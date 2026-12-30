@@ -15,7 +15,7 @@ import type { AnyRow, Kit } from '../pages/kit.ts';
 import { draftOfRows, keyOfPart, rowsIn } from '../pages/part-drafts.ts';
 import { failureText, filesOf } from './source-files.ts';
 import { putWhileHeard, sendFile, typeOf, UploadFailed, type AllowedUpload } from './upload.ts';
-import type { AsksSource, FormUploads, Started, Upload, Uploads, UploadState } from './uploads.ts';
+import type { AsksSource, FormUploads, Starts, Upload, Uploads, UploadState } from './uploads.ts';
 
 const UNSENT = 'Try this file again, or remove it.';
 const LONGEST_NAME = 255;
@@ -130,12 +130,16 @@ export const unfinishedIn = (
 
 export const started = (
 	{ row, files }: Pick<FormState, 'row' | 'files'>,
-	upload: Started
-): FormUploads => ({
-	...files,
-	uploads: { ...files.uploads, [upload.id]: { ...upload, state: { _tag: 'Waiting' } } },
-	newId: files.newId ?? (row ? undefined : upload.id)
-});
+	starts: Starts
+): FormUploads => {
+	const all = 'id' in starts ? [starts] : starts;
+	const waiting = all.map((each) => [each.id, { ...each, state: { _tag: 'Waiting' } }] as const);
+	return {
+		...files,
+		uploads: { ...files.uploads, ...Object.fromEntries(waiting) },
+		newId: files.newId ?? (row ? undefined : all[0]?.id)
+	};
+};
 
 export const moved = (
 	{ files, problems }: Pick<FormState, 'files' | 'problems'>,

@@ -33,11 +33,12 @@ import {
 import { inLanguage } from '#repo/core/internal';
 import { followersOf, type AnyBoundField, type ReadChoices } from '#repo/fields/internal';
 import type { FormFiles } from '../files/late-files.ts';
-import { MayStart, UploadState, Uploads, type AsksSource, type Started } from '../files/uploads.ts';
+import { MayStart, UploadState, Uploads, type AsksSource, type Starts } from '../files/uploads.ts';
 import { FocusInput, ShowFocused } from '../focus.ts';
 import { isLine, lackingIn, ownerOf, wholeTitleOf, type Entry, type Problem } from './entries.ts';
 import { capital, valuesOf, type Kit } from './kit.ts';
 import { DragByHandle } from './drag-by-handle.ts';
+import type { FileLines, SeveralFiles } from './file-lines.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
 import {
 	draftOfRows,
@@ -103,12 +104,14 @@ const LinesModel = Schema.Struct({
 });
 type LinesModel = typeof LinesModel.Type;
 
-const Step = Schema.Literals(['up', 'down']);
+const Step = Schema.Literals(['first', 'up', 'down']);
 type Step = typeof Step.Type;
 
 const LinesMessage = UiSchema.TaggedEnum({
 	ChangedProps: {},
 	Toggled: { part: Schema.String },
+	Added: { rows: Schema.Array(Row), uploads: MayStart },
+	Dropped: { part: Schema.String },
 	Typed: {
 		part: Schema.String,
 		input: Schema.String,
@@ -168,6 +171,11 @@ type LookComparedByIdentity = readonly [
 	label: string
 ];
 
+const LIST =
+	'isolation-auto has-[>[data-dragging]]:after:fixed has-[>[data-dragging]]:after:inset-0 has-[>[data-dragging]]:after:z-10';
+const FRAMED =
+	'-mx-4 border-y sm:mx-0 sm:rounded-md sm:border sm:not-has-[>[data-raised]]:overflow-clip';
+
 const Lines = Html.ref('PartLines', 'div');
 
 const FocusLine = Command.make(
@@ -189,14 +197,16 @@ const FocusLine = Command.make(
 );
 
 const PLACES = {
-	line: '[data-at=line]',
-	restore: '[data-at=restore]',
-	remedy: '[data-at=note] button, [data-at=line], [data-at=restore]'
+	line: '[data-at=line], [data-at=menu] button',
+	restore: '[data-at=restore], [data-slot=file-row-undo]',
+	remedy:
+		'[data-at=note] button, [data-at=line], [data-at=menu] button, [data-at=restore], [data-slot=file-row-undo]'
 };
 
 const focusLine = (part: string, at: keyof typeof PLACES) =>
 	FocusLine.make({ ref: Lines, part, at: PLACES[at] }).pipe(Command.asNoop);
 
+const STEPS_CLASS = 'px-4 pt-1 pb-3 md:pointer-fine:hidden';
 const STEPS = { up: 'Up', down: 'Down', putBack: 'Put back', placeHere: 'Place here' };
 
 const NewPart = Command.make('NewPart', {}, () => Effect.sync(() => SecureRandom.uuidV4Unsafe()));
@@ -234,7 +244,7 @@ const PartLine = Html.component({
 		const { busy, start, autofocus, full } = h.props;
 		const name = title === '' ? `Untitled ${noun}` : title;
 		const whenFull = full === '' ? {} : { note: full };
-		const tool = (what: 'toggle' | Step, label: string, icon: IconData, isOff = false) =>
+		const tool = (what: 'toggle' | 'up' | 'down', label: string, icon: IconData, isOff = false) =>
 			Button(h, {
 				variant: 'ghost',
 				size: 'icon-sm',
@@ -352,8 +362,14 @@ const PartLine = Html.component({
 	}
 });
 
-const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) => {
+const partLinesOf = (
+	{ resource }: Kit,
+	own: AnyBoundField,
+	files?: FormFiles,
+	severalFiles?: SeveralFiles
+) => {
 	const drafts = partDraftsOf(own);
+	const several = severalFiles?.(own, drafts);
 	const { inner, noun, field } = drafts;
 	const { title, columns } = own;
 	const { parts, most = Infinity } = own;
@@ -382,7 +398,9 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		const texts = others.map((column) => textIn(column, values, row, label)).filter(Boolean);
 		const shown = {
 			label,
-			title: lead?.text({ value: valuesOf(values)[lead.id] as never }).trim() ?? '',
+			title:
+				lead?.text({ value: valuesOf(values)[lead.id] as never }).trim() ||
+				(several?.nameOf(row) ?? ''),
 			summary: texts.slice(0, 2).join(', ')
 		};
 		known.set(row, shown);
@@ -425,7 +443,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		$: Update,
 		rows: readonly PartRow[],
 		more: Partial<Pick<LinesModel, 'open' | 'said' | 'label' | 'mine'>> = {},
-		upload?: Started
+		upload?: Starts
 	) => {
 		const next = { ...$.model, said: '', ...more, rows, sent: draftOfRows(rows) };
 		return $.set(next).emit(LinesEvents.Changed({ draft: next.sent, label: next.label, upload }));
@@ -485,10 +503,11 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		const { rows } = $.model;
 		const there = thereIn(rows);
 		const at = there.findIndex(({ id }) => id === part);
-		const [row, other] = [there[at], there[at + (step === 'up' ? -1 : 1)]];
-		if (!row || !other) return $.model;
+		const row = there[at];
+		const other = there[step === 'first' ? 0 : at + (step === 'up' ? -1 : 1)];
+		if (!row || !other || row === other) return $.model;
 		const others = rows.filter((each) => each !== row);
-		const next = others.toSpliced(others.indexOf(other) + (step === 'up' ? 0 : 1), 0, row);
+		const next = others.toSpliced(others.indexOf(other) + (step === 'down' ? 1 : 0), 0, row);
 		return placed($, row, next).run(ShowFocused.make({ ref: Lines }).pipe(Command.asNoop));
 	};
 
@@ -517,6 +536,25 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 		return change($, next, { open: id, said }).run(
 			FocusInput.make({ ref: Lines, id: start }).pipe(Command.asNoop)
 		);
+	};
+
+	const added = ($: Update, given: readonly PartRow[], uploads: Starts | undefined) => {
+		const { rows } = $.model;
+		const taken = given.slice(0, Math.max(0, most - thereIn(rows).length));
+		if (taken.length === 0) return $.model;
+		const said = `${taken.length} ${taken.length === 1 ? noun.one : noun.other} added.`;
+		return change($, [...rows, ...taken], { said }, uploads);
+	};
+
+	const dropped = ($: Update, part: string) => {
+		const { rows, label } = $.model;
+		const at = rows.findIndex(({ id }) => id === part);
+		const row = rows[at];
+		if (!row) return $.model;
+		const others = rows.toSpliced(at, 1);
+		const { id } = others[at] ?? others[at - 1] ?? { id: '' };
+		const said = `${nameOf(row, label, numberOf(rows, part))} removed.`;
+		return change($, others, { said }).run(focusLine(id, 'line'));
 	};
 
 	const typed = (
@@ -571,15 +609,24 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 	};
 
 	const did = (part: string, what: string) => {
-		if (what === 'up' || what === 'down') return LinesMessage.Moved({ part, step: what });
+		if (what === 'first' || what === 'up' || what === 'down')
+			return LinesMessage.Moved({ part, step: what });
 		if (what === 'below') return LinesMessage.Asked({ after: part, like: null });
 		if (what === 'copy') return LinesMessage.Asked({ after: part, like: part });
 		if (what === 'remove') return LinesMessage.Removed({ part });
 		if (what === 'restore') return LinesMessage.Restored({ part });
+		if (what === 'drop') return LinesMessage.Dropped({ part });
 		return LinesMessage.Toggled({ part });
 	};
 	const withList = (h: LinesHtml, list: SortableListParts): HtmlWithUncomparedList =>
 		Object.assign(Object.create(h), { list });
+
+	const handleOf = (h: HtmlWithUncomparedList, { id }: PartRow, number: number) =>
+		SortableListHandle(h, h.list, {
+			id,
+			label: `Move ${noun.one} ${number}`,
+			class: 'size-8 max-md:h-10 pointer-coarse:after:-inset-1.5'
+		});
 
 	const line = (
 		h: HtmlWithUncomparedList,
@@ -609,13 +656,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 						)
 					)
 					.children(
-						isRemoved || count < 2
-							? h.span.class('size-8 shrink-0')
-							: SortableListHandle(h, list, {
-									id: row.id,
-									label: `Move ${noun.one} ${number}`,
-									class: 'size-8 max-md:h-10 pointer-coarse:after:-inset-1.5'
-								}),
+						isRemoved || count < 2 ? h.span.class('size-8 shrink-0') : handleOf(h, row, number),
 						PartLine(h, {
 							key: row.id,
 							props: {
@@ -637,11 +678,7 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 							onEmit: { Did: ({ what }) => did(row.id, what) }
 						})
 					),
-				SortableListSteps(h, list, {
-					...STEPS,
-					id: row.id,
-					class: 'px-4 pt-1 pb-3 md:pointer-fine:hidden'
-				}),
+				SortableListSteps(h, list, { ...STEPS, id: row.id, class: STEPS_CLASS }),
 				h.div.children(
 					!isOpen && notes,
 					isOpen &&
@@ -673,6 +710,8 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 				$.set({ ...$.model, open: $.model.open === part ? null : part }).run(
 					focusLine(part, 'line')
 				),
+			Added: ($, { rows, uploads }) => added($, rows, uploads),
+			Dropped: ($, { part }) => dropped($, part),
 			Typed: typed,
 			MovedUpload: ($, { id, state }) => $.emit(LinesEvents.MovedUpload({ id, state })),
 			Moved: ($, { part, step }) => moved($, part, step),
@@ -730,7 +769,12 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 					: undefined;
 			};
 
-			const inputOf = (row: PartRow, entry: Entry, lacking: readonly Entry[]) => {
+			const inputOf = (
+				row: PartRow,
+				entry: Entry,
+				lacking: readonly Entry[],
+				isInRow = false
+			): LineInput => {
 				const { field, optional } = entry;
 				const { language: own, size } = field;
 				const notes = noteAt(keyOfPart(row.id, field.id));
@@ -751,8 +795,26 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 					error,
 					remedy: remedyFor(notes, inLanguage(wholeTitleOf(field).toLowerCase(), own))
 				};
-				const typed = (draft: string, name = '', upload?: Started) =>
+				const typed = (draft: string, name = '', upload?: Starts) =>
 					LinesMessage.Typed({ part: row.id, input: field.id, draft, name, upload });
+				const draw = (look: { readonly bare?: boolean; readonly placeholder?: string } = {}) =>
+					field.input(h, {
+						...about,
+						...look,
+						list: drafts.field.id,
+						drafts: row.drafts,
+						label: nameIn(label, field.id, draft ?? ''),
+						missing: lacking.includes(entry),
+						invalid: error !== undefined,
+						onChange: typed
+					});
+				if (isInRow)
+					return h.div
+						.class('contents')
+						.children(
+							draw({ bare: true, placeholder: field.title }),
+							FieldNotes(h, { ...about, help: undefined })
+						);
 				return h.div
 					.key(field.id)
 					.class(
@@ -775,22 +837,14 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 									onChange: typed,
 									onMoved: (id, state) => LinesMessage.MovedUpload({ id, state })
 								})
-							: field.input(h, {
-									...about,
-									list: drafts.field.id,
-									drafts: row.drafts,
-									label: nameIn(label, field.id, draft ?? ''),
-									missing: lacking.includes(entry),
-									invalid: error !== undefined,
-									onChange: typed
-								})
+							: draw()
 					);
 			};
 
 			const GRID = 'grid grid-cols-1 gap-x-7 gap-y-6 @xl:grid-cols-2';
-			const inputsOf = (row: PartRow) => {
+			const inputsOf = (row: PartRow, among = inner) => {
 				const lacking = lackingIn(inner, row.drafts);
-				return inLineGroups(inner).flatMap((group) => {
+				return inLineGroups(among).flatMap((group) => {
 					const [lead] = group;
 					const inputs = group.map((entry) => inputOf(row, entry, lacking));
 					return isLine(lead.field)
@@ -820,7 +874,10 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 			const partNotes = (row: PartRow) => {
 				const notes = row.removed
 					? told.filter(({ key }) => partIn(key) === row.id)
-					: noteAt(keyOfPart(row.id));
+					: [
+							...noteAt(keyOfPart(row.id)),
+							...(several ? noteAt(keyOfPart(row.id, several.input)) : [])
+						];
 				const number = numberOf(rows, row.id);
 				const what = `${noun.one} ${number}`;
 				return (
@@ -857,7 +914,52 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 				return `${name} goes to ${place}${below}.`;
 			};
 
+			const fileLineOf = (h: HtmlWithUncomparedList, files: FileLines, row: PartRow) => {
+				const number = numbers[row.id] ?? 0;
+				const body = inputId(id, row.id, 'fields');
+				const isRemoved = row.removed === true;
+				const isOpen = row.id === open && !isRemoved && files.folded.length > 0;
+				const typed = (input: string, draft: string, upload: Starts | undefined) =>
+					LinesMessage.Typed({ part: row.id, input, draft, name: '', upload });
+				return SortableListItem(h, h.list, {
+					id: row.id,
+					class: 'border-t first:border-transparent data-dragging:z-20'
+				})
+					.attr('data-part', row.id)
+					.onMount(DragByHandle())
+					.children(
+						files.line(h, {
+							id: inputId(id, row.id, files.input),
+							body,
+							row,
+							held: held.get(row.id),
+							number,
+							last: row === there.at(-1),
+							full: isFull,
+							open: isOpen,
+							busy,
+							uploads,
+							record,
+							handle: !isRemoved && there.length > 1 && handleOf(h, row, number),
+							inputOf: (entry, isInRow) =>
+								inputOf(row, entry, lackingIn(inner, row.drafts), isInRow),
+							onDid: (what) => did(row.id, what),
+							onChange: typed,
+							onRetried: (id) => LinesMessage.MovedUpload({ id, state: { _tag: 'Waiting' } })
+						}),
+						SortableListSteps(h, h.list, { ...STEPS, id: row.id, class: STEPS_CLASS }),
+						partNotes(row),
+						isOpen &&
+							h.div
+								.key('fields')
+								.id(body)
+								.class('@container border-t')
+								.children(h.div.class(cn(GRID, 'p-4')).children(inputsOf(row, files.folded)))
+					);
+			};
+
 			const lineOf = (h: HtmlWithUncomparedList, row: PartRow, index: number) => {
+				if (several) return fileLineOf(h, several, row);
 				const { moving, dragging } = h.list;
 				const problems = told.filter(({ key }) => partIn(key) === row.id).length;
 				const start = row === top ? id : undefined;
@@ -895,17 +997,33 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 
 			const error = textsOf(elsewhere);
 			const reason = `${id}-full`;
+			const lines =
+				rows.length > 0 &&
+				SortableList(h, {
+					props: { items: idsOf(rows), disabled: busy || there.length < 2 },
+					onEmit: ({ from, to }) => LinesMessage.Sorted({ from, to }),
+					view: (list) => {
+						const drawn = withList(h, list);
+						return h.div.children(
+							SortableListContent(h, list, { class: cn(LIST, !several && FRAMED) }).children(
+								rows.map((row, index) => lineOf(drawn, row, index))
+							),
+							SortableListStatus(h, list, saidOf)
+						);
+					}
+				});
 			return h.div
 				.ref(Lines)
 				.class('flex min-w-0 flex-col gap-4')
 				.attrs({
 					role: 'group',
-					'aria-label': named ? undefined : title,
-					'aria-labelledby': named ? labelOf(id) : undefined,
+					'aria-label': named || several ? undefined : title,
+					'aria-labelledby': named || several ? labelOf(id) : undefined,
 					'aria-describedby': (error ?? help) ? noteOf(id) : undefined
 				})
 				.children(
 					named &&
+						!several &&
 						h.p
 							.id(labelOf(id))
 							.class('text-sm leading-snug font-medium')
@@ -915,21 +1033,23 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 									.class('font-normal text-muted-foreground tabular-nums')
 									.children(` ${there.length}`)
 							),
-					rows.length > 0 &&
-						SortableList(h, {
-							props: { items: idsOf(rows), disabled: busy || there.length < 2 },
-							onEmit: ({ from, to }) => LinesMessage.Sorted({ from, to }),
-							view: (list) => {
-								const drawn = withList(h, list);
-								return h.div.children(
-									SortableListContent(h, list, {
-										class:
-											'isolation-auto -mx-4 border-y has-[>[data-dragging]]:after:fixed has-[>[data-dragging]]:after:inset-0 has-[>[data-dragging]]:after:z-10 sm:mx-0 sm:rounded-md sm:border sm:not-has-[>[data-raised]]:overflow-clip'
-									}).children(rows.map((row, index) => lineOf(drawn, row, index))),
-									SortableListStatus(h, list, saidOf)
-								);
-							}
-						}),
+					several
+						? several.frame(
+								h,
+								{
+									id,
+									form,
+									named,
+									title,
+									count: there.length,
+									rows: rows.length,
+									busy,
+									autofocus,
+									onAdded: (rows, uploads) => LinesMessage.Added({ rows, uploads })
+								},
+								lines
+							)
+						: lines,
 					(error ?? help) !== undefined &&
 						h.div.attrs({ 'data-part': '', 'data-at': 'note' }).children(
 							FieldNotes(h, {
@@ -955,22 +1075,23 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 									.id(mineId(id))
 									.children('Use your order')
 							),
-					h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
-						Button(h, {
-							variant: 'outline',
-							size: 'default',
-							class: 'max-md:h-10',
-							props: { type: 'button', disabled: busy || isFull, focusableWhenDisabled: true },
-							onPress: LinesMessage.Asked({ after: null, like: null })
-						})
-							.attrs({
-								id: top ? undefined : id,
-								'aria-describedby': isFull ? reason : undefined,
-								autofocus: autofocus && !top ? '' : undefined
+					!several &&
+						h.div.class('flex flex-wrap items-center gap-x-3 gap-y-2').children(
+							Button(h, {
+								variant: 'outline',
+								size: 'default',
+								class: 'max-md:h-10',
+								props: { type: 'button', disabled: busy || isFull, focusableWhenDisabled: true },
+								onPress: LinesMessage.Asked({ after: null, like: null })
 							})
-							.children(Icon(h, PlusIcon), `Add ${noun.one}`),
-						isFull && h.p.id(reason).class('text-sm text-muted-foreground').children(full)
-					),
+								.attrs({
+									id: top ? undefined : id,
+									'aria-describedby': isFull ? reason : undefined,
+									autofocus: autofocus && !top ? '' : undefined
+								})
+								.children(Icon(h, PlusIcon), `Add ${noun.one}`),
+							isFull && h.p.id(reason).class('text-sm text-muted-foreground').children(full)
+						),
 					h.p.class('sr-only').attr('role', 'status').children(said)
 				);
 		}
@@ -978,11 +1099,12 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 
 	return {
 		...drafts,
+		total: (draft: string) => (several ? several.readOf(drafts.total(draft)) : drafts.total(draft)),
 		field,
 		draw: <Msg>(
 			h: Html.H<Msg>,
 			{ problems, ...props }: Omit<LinesProps, 'told'> & { readonly problems: readonly Problem[] },
-			onChange: (draft: string, label?: string, upload?: Started) => Msg,
+			onChange: (draft: string, label?: string, upload?: Starts) => Msg,
 			onMoved: (id: string, state: UploadState) => Msg
 		): View.Content<Msg, ReadChoices | AsksSource> =>
 			linesView(h, {
@@ -1007,5 +1129,5 @@ const partLinesOf = ({ resource }: Kit, own: AnyBoundField, files?: FormFiles) =
 };
 export type PartLines = ReturnType<typeof partLinesOf>;
 
-export const linesFor = (kit: Kit, files?: FormFiles) =>
-	memoize((field: AnyBoundField) => partLinesOf(kit, field, files));
+export const linesFor = (kit: Kit, files?: FormFiles, severalFiles?: SeveralFiles) =>
+	memoize((field: AnyBoundField) => partLinesOf(kit, field, files, severalFiles));

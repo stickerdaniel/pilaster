@@ -22,6 +22,8 @@ export interface Started {
 	readonly instead: string | undefined;
 }
 
+export type Starts = Started | readonly Started[];
+
 export interface Upload extends Started {
 	readonly state: UploadState;
 }
@@ -38,4 +40,4 @@ const asGiven = <A>() =>
 export const UploadState = asGiven<UploadState>();
 export const Uploads = asGiven<Uploads>();
 export const FormUploads = asGiven<FormUploads>();
-export const MayStart = asGiven<Started | undefined>();
+export const MayStart = asGiven<Starts | undefined>();

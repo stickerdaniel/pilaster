@@ -68,6 +68,7 @@ export {
 } from './shadcn/field.ts';
 export {
 	FileDrop,
+	sortedFiles,
 	type ChosenFiles,
 	type FileDropParts,
 	type FileLimits,

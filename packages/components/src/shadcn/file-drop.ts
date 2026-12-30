@@ -71,7 +71,7 @@ const tooLarge = (size: number, limit: number) => {
 		: `It has ${has}, the limit is ${most}.`;
 };
 
-const sorted = (
+export const sortedFiles = (
 	chosen: readonly File[],
 	{ accept = [], maxSize, most = 1, count = 0 }: FileLimits
 ): ChosenFiles => {
@@ -230,7 +230,7 @@ export const FileDrop = <Msg, R = never>(
 	const isSeveral = most > 1;
 	const hasPictures = accept.some((token) => token.startsWith('image/'));
 	const choose = ({ files }: { readonly files: readonly File[] }) =>
-		onChoose(sorted(files, limits));
+		onChoose(sortedFiles(files, limits));
 	const kinds = accept.length === 0 ? 'Any file' : kindsIn(accept);
 	const limit =
 		maxSize === undefined

@@ -23,7 +23,7 @@ export const longText: FieldType<string> = {
 			}).attrs({
 				id,
 				lang,
-				placeholder: placeholderOf(field),
+				placeholder: placeholderOf(field, entered.placeholder),
 				autofocus: autofocus ? '' : undefined,
 				'aria-describedby': describedBy
 			})
