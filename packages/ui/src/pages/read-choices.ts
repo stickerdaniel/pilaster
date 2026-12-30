@@ -1,6 +1,7 @@
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import type * as Schema from 'effect/Schema';
+import { Query } from 'effect/ui';
 import {
 	actionsOf,
 	decodedIn,
@@ -12,8 +13,24 @@ import {
 } from '#repo/core/internal';
 import { ChoicesUnread, type Choices } from '#repo/fields/internal';
 import { isFinal, queriesOf } from '../resource/resource-queries.ts';
-import type { Caller } from '../session/sessions.ts';
+import { Caller } from '../session/sessions.ts';
 import type { Setup } from './kit.ts';
+
+const timesLeft = Effect.gen(function* () {
+	const signals = [yield* Query.Visibility, yield* Query.Connectivity];
+	let count = 0;
+	yield* Effect.forEach(signals, ({ subscribe }) =>
+		Effect.acquireRelease(
+			Effect.sync(() =>
+				subscribe((value) => {
+					if (!value) count += 1;
+				})
+			),
+			(release) => Effect.sync(release)
+		)
+	);
+	return () => count;
+});
 
 interface Asked {
 	readonly resource: string;
@@ -36,12 +53,10 @@ const targetOf = (resources: readonly AnyResource[], asker: AnyResource, field: 
 	return resources.find((resource) => resource.schema === relation);
 };
 
-export const readerOf = (
-	{ panel: { resources }, bound }: Pick<Setup, 'panel' | 'bound'>,
-	{ whileSignedIn }: Caller['Service'],
-	sources: Context.Context<SourceOf<string>>,
-	left: () => number
-) => {
+export const readerOf = Effect.fnUntraced(function* ({ panel: { resources }, bound }: Setup) {
+	const { whileSignedIn } = yield* Caller;
+	const left = yield* timesLeft;
+	const sources = yield* Effect.context<SourceOf<string>>();
 	const earlier = new Map<string, Choices>();
 	let current = '';
 
@@ -83,4 +98,7 @@ export const readerOf = (
 			Effect.mapError((failure) => new ChoicesUnread({ refused: isFinal(failure) }))
 		);
 	};
-};
+});
+
+export type Reader = Effect.Success<ReturnType<typeof readerOf>>;
+export type ReaderNeeds = Effect.Services<ReturnType<typeof readerOf>>;
