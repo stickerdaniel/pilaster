@@ -8,6 +8,7 @@ import { openCrews } from './testing/crews.ts';
 
 type Crews = Effect.Success<typeof openCrews>;
 type Session = Effect.Success<ReturnType<Crews['open']>>;
+type Client = Crews['client'];
 type Target = Parameters<typeof Locator.inside>[1];
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
@@ -26,6 +27,19 @@ const linesIn = ({ root }: Session) =>
 const press = (session: Session, target: Target) =>
 	Effect.andThen(session.click(target), session.answered);
 
+type Linking = Effect.Effect<
+	{
+		readonly commits: NonNullable<
+			NonNullable<Parameters<Client['PilasterLinkPast']>[1]>['atLeast']
+		>;
+	},
+	unknown
+>;
+const linkedWith = (client: Client, id: string, linking: Linking) =>
+	Effect.flatMap(linking, ({ commits }) =>
+		client.PilasterLinkPast({ resource: 'Crews', id, after: null }, { atLeast: commits })
+	);
+
 beforeAll(() => {
 	vi.stubGlobal('document', { querySelector: () => null, getElementById: () => null });
 	vi.stubGlobal('requestAnimationFrame', (draw: (at: number) => void) =>
@@ -39,9 +53,9 @@ test('the history of a record joins its own entries with those of its links and 
 		Effect.gen(function* () {
 			const { client, open } = yield* openCrews;
 			yield* client.AddTour({ crew: ['ada'], zone: ['north'] });
-			yield* client.RemoveTour({ id: 'ada:north' });
+			yield* linkedWith(client, 'ada', client.RemoveTour({ id: 'ada:north' }));
 			yield* client.UpdateCrew({ id: 'ada', revision: 1, changes: { name: 'Ada B' } });
-			yield* client.AddBorder({ zone: ['north'], neighbour: ['west'] });
+			yield* linkedWith(client, 'ada', client.AddBorder({ zone: ['north'], neighbour: ['west'] }));
 			const session = yield* open('/crews/ada');
 			expect(linesIn(session)).toEqual([
 				'Name Ada → changed to Ada B',
@@ -85,8 +99,12 @@ test('a long history of two kinds of links comes in pages, and each entry stands
 			yield* Effect.forEach(ids, (id) => client.CreateZone({ id, name: id }));
 			for (const [at, id] of ids.entries()) {
 				yield* Effect.sleep('2 millis');
-				if (at % 3 === 0) yield* client.AddTour({ crew: ['ben'], zone: [id] });
-				else yield* client.AddShift({ crew: ['ben'], zone: [id], ...TIMES });
+				const pair = { crew: ['ben'], zone: [id] };
+				yield* linkedWith(
+					client,
+					'ben',
+					at % 3 === 0 ? client.AddTour(pair) : client.AddShift({ ...pair, ...TIMES })
+				);
 				if (at === 2 || at === 20)
 					yield* client.UpdateCrew({
 						id: 'ben',

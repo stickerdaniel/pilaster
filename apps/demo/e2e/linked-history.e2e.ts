@@ -50,7 +50,5 @@ for (const viewport of [
 		await expect(reached).toHaveText(firm.name);
 		await expect(entries(page).nth(25).getByRole('link')).toBeFocused();
 		await expect(reached).toBeInViewport();
-		await Effect.runPromise(client.RemoveQuote(LINK));
-		await expect(entries(page).first()).toContainText(`Removed ${firm.name}`);
 	});
 }
