@@ -56,7 +56,7 @@ test('a copy gets a code and a time of its own where each new record does, in it
 			const [copy] = yield* made;
 			expect(copy).toMatchObject({ name: OLD.name, loads: [{ name: 'Bolts' }] });
 			expect(copy?.code).toMatch(/^.{36}$/);
-			expect(copy?.loads[0]?.packedAt).toBeGreaterThan(PACKED);
+			expect(copy?.loads?.[0]?.packedAt).toBeGreaterThan(PACKED);
 		})
 	));
 
@@ -105,7 +105,7 @@ test('"Create another" gives each copy new parts after the old record was delete
 			}
 			const copies = yield* made;
 			expect(copies.map(({ name }) => name).toSorted()).toEqual(['One', 'Three', 'Two']);
-			const ids = copies.flatMap(({ loads }) => loads.map(({ id }) => id));
+			const ids = copies.flatMap(({ loads = [] }) => loads.map(({ id }) => id));
 			expect(new Set(ids).size).toBe(3);
 		})
 	));

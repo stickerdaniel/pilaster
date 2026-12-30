@@ -94,8 +94,7 @@ const open = Effect.fn(function* (url: string) {
 			Layer.succeed(queriesOf(Prints).Source, labelsOf('Prints')),
 			Layer.succeed(queriesOf(Shelves).Source, {
 				...sourceOf('Shelves', [{ id: 'oak', name: 'Oak' }], []),
-				available: Effect.succeed({ Create: Open }),
-				run
+				available: Effect.succeed({ Create: Open })
 			})
 		),
 		person: personWith,
