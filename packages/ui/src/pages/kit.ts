@@ -63,7 +63,7 @@ import { AskedExport } from './exporting.ts';
 import { Choice } from './person-store.ts';
 import type { RowTrend } from './row-trends.ts';
 import { dashboardTo, pathOf, routeTo, type AnyRoutes } from './routes.ts';
-import { applySaved, type SavedChange } from './saved.ts';
+import { applySaved, SavedChange } from './saved.ts';
 import { Many } from './selection.ts';
 
 export type AnyRow = Row<AnyResource> & {
@@ -107,7 +107,8 @@ export const PageEvents = UiSchema.TaggedEnum({
 		copied: Schema.optional(Schema.String)
 	},
 	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
-	Exported: { asked: AskedExport }
+	Exported: { asked: AskedExport },
+	Saved: { change: SavedChange }
 });
 export type PageEvents = typeof PageEvents.Type;
 

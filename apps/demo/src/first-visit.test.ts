@@ -86,6 +86,7 @@ test('pages, queries, addresses and fields of a resource exist from its first vi
 			'query Rooms/CountRecords',
 			'query Rooms/FindLastPage',
 			'query Rooms/ReadAvailable',
+			'query Rooms/ReadEarlier',
 			'query Rooms/ReadPage',
 			'query Rooms/ReadRecord',
 			'query Rooms/TallyRecords'
