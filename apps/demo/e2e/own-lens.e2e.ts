@@ -137,6 +137,38 @@ test('an open menu closes when its row names another room, and the focus stays a
 	await expect(page.getByRole('dialog', { name: 'Close Room 3' })).toBeVisible();
 });
 
+test('a press ahead of the code of the menus opens nothing once its row names another room', async ({
+	page,
+	start
+}) => {
+	const demo = await start(twice);
+	const { promise: loaded, resolve: load } = Promise.withResolvers<void>();
+	await page.route('**/assets/menus-*.js', async (route) => {
+		await loaded;
+		await route.continue();
+	});
+	await open(page, demo, { path: '/requests' });
+	const [before, button] = [menuOf(page, 'Room 1'), menuOf(page, 'Room 3')];
+	await before.press('Enter');
+	await expect(before).toHaveAttribute('aria-expanded', 'true');
+	await Effect.runPromise(
+		demo.client.ChangeBooking({
+			bookingId: 'r001',
+			roomId: 'room-1',
+			revision: 1,
+			changes: { roomId: 'room-3' }
+		})
+	);
+	await returnToTab(page);
+	await expect(button).toHaveAttribute('aria-expanded', 'false');
+	load();
+	await expect(button).toHaveAttribute('data-slot', 'button');
+	await expect(page.getByRole('menuitem')).toHaveCount(0);
+	await expect(button).toBeFocused();
+	await button.press('Enter');
+	await expect(page.getByRole('menuitem', { name: 'Close room' })).toBeVisible();
+});
+
 for (const viewport of [
 	{ width: 1440, height: 900 },
 	{ width: 390, height: 844 }
