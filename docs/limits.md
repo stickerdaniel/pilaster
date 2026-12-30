@@ -25,7 +25,7 @@ What version 0.1 does not have, and what to do instead.
 - The form for email and password has no link for a forgotten password. Give `mountAdmin` a component of your own for more.
 - The versions of Effect and Domain are fixed while Domain is in beta. An update of the admin names the versions it needs.
 - TypeScript stops with TS7056 when it writes the type files of a large model. With resources as large as `Orders` in `examples/sales`, a model of 10 has its type files, and one of 11 has none. With small resources, 13 fit and 15 are too many. Leave `declaration` and `composite` off in the project of a larger admin.
-- TypeScript checks a model of 70 resources with 12 fields, 3 references and 4 actions each in about 25 seconds with 3 GB of memory. At 75 it stops with TS2589.
+- TypeScript checks a model of 70 resources with 12 fields, 3 references and 4 actions each in less than a minute with 3 GB of memory. At 75 it stops with TS2589.
 - Each resource adds about 0.6 kB (gzip) to the first load of the admin.
 
 ## Files
