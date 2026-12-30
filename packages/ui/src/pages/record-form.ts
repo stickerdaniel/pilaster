@@ -1112,13 +1112,12 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 				)
 		],
 		view: (h, model) => {
-			const { open, seen, row, newest, now, help, notes, problems, again, answer } = model;
+			const { open, seen, row, newest, now, help, notes, problems, again, answer, adding } = model;
 			const { action, entries, found, access, open: openEntries, changed, lost } = viewOf(model);
 			const run = runOf(model);
 			const busy = run._tag !== 'Idle' && run._tag !== 'Lacking';
 			const framed = isForm(action);
 			const { nested } = h.props;
-			const { adding } = model;
 			const own = action ? kit.shapeOf(action) : 'dialog';
 			const shape = nested && own === 'page' ? 'panel' : own;
 			const paged = !look && shape === 'page';
