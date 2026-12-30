@@ -59,6 +59,7 @@ import {
 import { nameKey } from '../filters/filter-words.ts';
 import { Focus, FocusIfLost, FocusInPlaceIfLost } from '../focus.ts';
 import { ReadServed, RefreshRows } from '../resource/panel-queries.ts';
+import { AT_WORK } from '../resource/still.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { KeptLong, lateLong, loadLong, Seen, type Long } from '../table/late-long.ts';
 import {
@@ -1246,8 +1247,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				waiting,
 				beside: viewed?.name(h)
 			});
+			const isAtWork = state !== 'none' || typing !== null || edits?.open != null;
 			const drawsFilters = filters.length > 0 || Object.keys(chosen).length > 0 || side === null;
 			return h.div
+				.attr(AT_WORK, isAtWork ? '' : undefined)
 				.class(
 					within
 						? 'contents'
