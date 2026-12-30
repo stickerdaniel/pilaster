@@ -33,7 +33,7 @@ export class Parts extends Records.Resource('Parts', {
 	search: ['name'],
 	filters: ['internal'],
 	sorts: ['name', 'price', 'internal'],
-	list: ['name', 'photo', 'price', 'madeIn', 'sizes', 'internal'],
+	list: ['name', 'photo', 'price', 'madeIn', 'sizes', 'pictures', 'internal'],
 	detail: [
 		'name',
 		'photo',

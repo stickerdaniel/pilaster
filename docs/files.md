@@ -38,7 +38,7 @@ export class Tools extends Records.Resource('Tools', {
 ```
 
 - Write `Schema.NullOr` around the field when a record may go without a file. Without it, the form asks for one.
-- For several files, give the record [parts](fields.md#parts-of-a-record) with one file each.
+- For several files, give the record parts with one file each. [Several files](#several-files) says what a person meets.
 - A part holds a file as a field of its own. A file inside another struct is refused.
 - The value is `{ key, name, type, size }`. A list, a page and the history show the name. A search and a filter find it by the name.
 - A field with a file is no title of a resource, and nobody sorts by it.
@@ -78,6 +78,19 @@ export const Product = Schema.Struct({
 - The server checks neither the bytes of the picture nor those of the small copy. A person who may change the record can send two different pictures with a client of their own. Look at the full size when it counts.
 - The browser keeps a picture for 15 minutes, also after the person signs out.
 - A picture field takes the files of a former `Admin.Attachment`. They have no small copy, so the list shows the mark, and the full size still opens.
+
+## Several files
+
+A person chooses several files at once for a part that needs nothing but its file. The part has exactly one field for a file, and each other field may start empty, as in `views` above. No option turns this on.
+
+- A person drops, pastes or chooses the files together. Each one becomes a part, in the order of the choice. Three upload at a time, and the others wait.
+- `most` of `Admin.Parts` is the limit. A file beyond it is refused with that number, and the others go on.
+- Each row shows one file with a text field beside it: the `title` of the part, or its first text when the title is the file. A button in the row opens the other fields.
+- A person sorts the files by dragging. The menu of a row replaces, moves and removes its file. "Make it first" puts a picture at the top.
+- A removed file stays in the form with "Undo" until the save.
+- A list that names the parts in `list` shows the first picture and the number, such as "4 pictures".
+
+A part with two files, or with another field that needs a value, keeps its own line in the form. A person adds such a part first and then gives it its file.
 
 ## In the form
 

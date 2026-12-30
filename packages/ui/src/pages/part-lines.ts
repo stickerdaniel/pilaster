@@ -157,6 +157,7 @@ interface HtmlWithUncomparedList extends LinesHtml {
 	readonly list: SortableListParts;
 }
 type LineInput = View.Input<LinesMessage, ReadChoices | AsksSource>;
+type LineContent = View.Content<LinesMessage, ReadChoices | AsksSource>;
 type LookComparedByIdentity = readonly [
 	row: PartRow,
 	number: number,
@@ -774,7 +775,7 @@ const partLinesOf = (
 				entry: Entry,
 				lacking: readonly Entry[],
 				isInRow = false
-			): LineInput => {
+			): LineContent => {
 				const { field, optional } = entry;
 				const { language: own, size } = field;
 				const notes = noteAt(keyOfPart(row.id, field.id));
@@ -884,7 +885,7 @@ const partLinesOf = (
 					notes.length > 0 &&
 					h.div
 						.key('notes')
-						.class(cn(row.removed ? 'pr-4 pb-4 pl-18' : 'px-4 pt-4'))
+						.class(row.removed ? 'pr-4 pb-4 pl-18' : several ? 'px-3 pb-3' : 'px-4 pt-4')
 						.attr('data-at', 'note')
 						.children(
 							FieldNotes(h, {
@@ -1016,10 +1017,10 @@ const partLinesOf = (
 				.ref(Lines)
 				.class('flex min-w-0 flex-col gap-4')
 				.attrs({
-					role: 'group',
+					role: several ? undefined : 'group',
 					'aria-label': named || several ? undefined : title,
-					'aria-labelledby': named || several ? labelOf(id) : undefined,
-					'aria-describedby': (error ?? help) ? noteOf(id) : undefined
+					'aria-labelledby': named && !several ? labelOf(id) : undefined,
+					'aria-describedby': (error ?? help) && !several ? noteOf(id) : undefined
 				})
 				.children(
 					named &&

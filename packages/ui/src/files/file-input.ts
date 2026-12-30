@@ -22,7 +22,7 @@ import type { Kit } from '../pages/kit.ts';
 import { draftFor, heldIn, pathFor } from './form-uploads.ts';
 import { openFile, saveFile } from './open-file.ts';
 import { pictureOf } from './picture.ts';
-import { MayStart, UploadState, type Started, type Uploads } from './uploads.ts';
+import { MayStart, UploadState, type Starts, type Uploads } from './uploads.ts';
 
 export const UploadShown = Schema.Struct({
 	id: Schema.String,
@@ -302,7 +302,7 @@ export interface FileAsked<Msg> {
 	readonly error?: string | undefined;
 	readonly repeats?: boolean;
 	readonly remedy?: Remedy<Msg> | undefined;
-	readonly onChange: (draft: string, label?: string, upload?: Started) => Msg;
+	readonly onChange: (draft: string, label?: string, upload?: Starts) => Msg;
 	readonly onMoved: (id: string, state: UploadState) => Msg;
 }
 

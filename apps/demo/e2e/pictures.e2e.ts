@@ -181,11 +181,9 @@ test('the keys open and close a picture, and the focus comes back', async ({ pag
 test('a picture in a part shows in the form and on the page', async ({ page, few }) => {
 	const { settled } = await open(page, few, { path: `/parts/${HINGE}/edit` });
 	await settled();
-	await page.getByRole('button', { name: 'Add picture' }).click();
-	const field = page.getByRole('group', { name: 'Photo (optional)' }).last();
 	const [chooser] = await Promise.all([
 		page.waitForEvent('filechooser'),
-		field.getByRole('button', { name: 'Choose picture' }).click()
+		page.getByRole('button', { name: 'Choose pictures' }).click()
 	]);
 	const buffer = await photoOf(page, 900, 600);
 	await chooser.setFiles({ name: 'above.jpg', mimeType: 'image/jpeg', buffer });
@@ -195,9 +193,7 @@ test('a picture in a part shows in the form and on the page', async ({ page, few
 	const { settled: again } = await open(page, few, { path: `/parts/${HINGE}/edit` });
 	await again();
 	const form = page.getByRole('dialog', { name: 'Edit Hinge' });
-	const saved = form.getByRole('button', { name: 'Open above.jpg' });
-	if (!(await saved.isVisible())) await form.locator('[data-at=line]').last().click();
-	await saved.click();
+	await form.getByRole('button', { name: 'Open above.jpg' }).click();
 	await expect(page.getByRole('dialog', { name: 'above.jpg' })).toContainText('900 x 600');
 });
 

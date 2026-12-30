@@ -184,6 +184,36 @@ test.concurrent('a small copy goes with its picture, saved or not', () =>
 	)
 );
 
+test.concurrent(
+	'a picture taken out of a part goes a day after the save, with its small copy',
+	() =>
+		run(({ files, gone, jump, open }) =>
+			Effect.gen(function* () {
+				const { ada } = yield* open();
+				const both = (key: string) => [key, `${key}.small`];
+				const [front, back] = [
+					yield* pictured(ada, 'drill', 'views.photo'),
+					yield* pictured(ada, 'drill', 'views.photo')
+				];
+				for (const key of [front.key, back.key].flatMap(both)) files.add(key);
+				const views = [
+					{ id: 'front', from: 'front', photo: front },
+					{ id: 'back', from: 'back', photo: back }
+				];
+				yield* ada.CreateTool({ id: 'drill', ...EMPTY, views });
+				yield* jump('48 hours');
+				expect([...files]).toEqual([front.key, back.key].flatMap(both));
+				const changes = { views: { ...NOTHING, removed: ['front'], order: ['back'] } };
+				yield* ada.UpdateTool({ id: 'drill', revision: 1, changes });
+				yield* jump('23 hours');
+				expect([...files]).toEqual([front.key, back.key].flatMap(both));
+				yield* jump('3 hours');
+				for (const key of both(front.key)) yield* gone(key);
+				expect([...files]).toEqual(both(back.key));
+			})
+		)
+);
+
 test.concurrent('each file has a day of its own, whatever else the record does', () =>
 	run(({ files, gone, jump, kept, open }) =>
 		Effect.gen(function* () {

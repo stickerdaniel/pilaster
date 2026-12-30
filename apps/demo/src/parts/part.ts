@@ -36,7 +36,7 @@ const Part = Schema.Struct({
 		Schema.withDecodingDefaultKey(NOTHING)
 	),
 	sizes: Parts(Size, { title: 'name' }),
-	pictures: Parts(View, { title: 'description' }),
+	pictures: Parts(View, { title: 'description', most: 12 }),
 	internal: Schema.Boolean.annotate({ admin: { help: 'Only the office sees an internal part.' } })
 });
 

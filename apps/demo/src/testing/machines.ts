@@ -33,11 +33,18 @@ const Picture = Schema.Struct({
 	file: Schema.NullOr(Admin.Attachment({ accept: ['image/*'], most: '5 MB' }))
 });
 
+const Drawing = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String.check(Schema.isNonEmpty()),
+	file: Schema.NullOr(Admin.Attachment({ accept: ['image/*'], most: '5 MB' }))
+});
+
 const Machine = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	manual: Schema.NullOr(Admin.Attachment({ accept: ['application/pdf'], most: '20 MB' })),
-	pictures: Admin.Parts(Picture, { title: 'about' })
+	pictures: Admin.Parts(Picture, { title: 'about', most: 12 }),
+	drawings: Admin.Parts(Drawing, { title: 'title' })
 });
 
 class MachineChecked extends Domain.Event('MachineChecked', snapshotOf(Machine)) {}
@@ -49,10 +56,14 @@ class CheckMachine extends Domain.Command('CheckMachine', {
 	rejects: [RecordMissing, RecordArchived, FileRefused]
 }) {}
 
+const onlyOffice = {
+	readOnly: ({ person }: { readonly person: { readonly role: string } }) => person.role !== 'office'
+};
+
 class MachineRecord extends Records.Aggregate('Machine', {
 	schema: Machine,
 	right: MayOpenRooms,
-	access: { manual: { readOnly: ({ person }) => person.role !== 'office' } },
+	access: { manual: onlyOffice, pictures: onlyOffice },
 	commands: [CheckMachine],
 	decide: { CheckMachine: (_, { protocol = null }) => ({ manual: protocol }) }
 }) {}

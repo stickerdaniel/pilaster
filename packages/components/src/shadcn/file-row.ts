@@ -180,7 +180,7 @@ export const FileRowsHeader = <Msg>(
 export const FileRow = <Msg, R = never>(
 	h: Html.H<Msg>,
 	{
-		element = h.li,
+		as = 'li',
 		look,
 		name,
 		type,
@@ -196,7 +196,7 @@ export const FileRow = <Msg, R = never>(
 		onDownload,
 		onRemove
 	}: {
-		readonly element?: Html.Element<Msg>;
+		readonly as?: 'li' | 'div';
 		readonly look: keyof typeof LOOKS;
 		readonly name: string;
 		readonly type: string;
@@ -269,7 +269,8 @@ export const FileRow = <Msg, R = never>(
 			);
 	const below = _tag !== 'Removed' && (reason || description);
 
-	return element
+	return h
+		.el(as)
 		.class('@container not-first:border-t')
 		.attrs({ 'data-slot': 'file-row', 'data-state': _tag.toLowerCase() })
 		.children(

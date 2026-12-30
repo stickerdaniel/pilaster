@@ -6,7 +6,6 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Component, Renderer, Subscription, UiSchema, type View } from 'effect/ui';
 import { Html, HtmlFiles } from 'effect/ui/html';
-import type { SortableList } from 'effect/ui/kit';
 import {
 	Button,
 	ChevronDownIcon,
@@ -30,10 +29,10 @@ import { MayStart, type AsksSource, type Starts, type Uploads } from '../files/u
 import { isInPage } from '../focus.ts';
 import { isLine, ownerOf, ownProblemsIn, type Entry } from './entries.ts';
 import { capital, type Kit } from './kit.ts';
-import type { PartRow, PartDrafts } from './part-drafts.ts';
+import type { PartDrafts, PartRow } from './part-drafts.ts';
 
 type Content<Msg> = View.Content<Msg, ReadChoices | AsksSource>;
-type SortableListParts = Component.Headless.Parts<typeof SortableList>;
+type Input<Msg> = View.Input<Msg, ReadChoices | AsksSource>;
 
 const Files = Schema.Array(Schema.instanceOf(File));
 const Refused = Schema.Array(
@@ -213,6 +212,7 @@ const fileLineOf = (kit: Kit) => {
 			record: Schema.NullOr(Schema.String),
 			picture: Schema.Boolean,
 			held: Schema.Boolean,
+			described: Schema.Boolean,
 			removed: Schema.Boolean,
 			last: Schema.Boolean,
 			full: Schema.Boolean,
@@ -339,7 +339,7 @@ const fileLineOf = (kit: Kit) => {
 				.on('dragstart', () => undefined, { preventDefault: true })
 				.children(
 					FileRow(h, {
-						element: h.div,
+						as: 'div',
 						look: 'gallery',
 						name: file?.name ?? `No ${nounOf(accept)}`,
 						type: file?.type ?? accept[0] ?? '',
@@ -352,7 +352,7 @@ const fileLineOf = (kit: Kit) => {
 							picture &&
 							Picture(h, { key: file.key, props: { record, file, look: 'part' } }),
 						handle: h.slots.handle,
-						description: h.slots.description,
+						description: h.props.described && h.slots.description,
 						disabled: busy || (removed && full),
 						actions: [
 							items.length > 0 &&
@@ -421,7 +421,7 @@ export interface FileLineAsked<Msg> {
 	readonly busy: boolean;
 	readonly uploads: Uploads;
 	readonly record: string | null;
-	readonly handle: Content<Msg>;
+	readonly handle: Input<Msg>;
 	readonly inputOf: (entry: Entry, isInRow: boolean) => Content<Msg>;
 	readonly onDid: (what: string) => Msg;
 	readonly onChange: (input: string, draft: string, upload: Starts | undefined) => Msg;
@@ -452,7 +452,7 @@ export const severalFilesOf = (kit: Kit) => {
 			frame: <Msg>(
 				h: Html.H<Msg>,
 				{ count, onAdded, ...asked }: FilesAsked<Msg>,
-				rows: Content<Msg>
+				rows: Input<Msg>
 			) =>
 				FileFrame(h, {
 					key: 'files',
@@ -506,6 +506,7 @@ export const severalFilesOf = (kit: Kit) => {
 						upload: uploadIn(uploads, draft),
 						picture: as === 'picture',
 						held: held !== undefined,
+						described: others.length > 0,
 						removed: row.removed === true
 					},
 					onEmit: {
@@ -545,4 +546,3 @@ export const severalFilesOf = (kit: Kit) => {
 };
 export type SeveralFiles = ReturnType<typeof severalFilesOf>;
 export type FileLines = NonNullable<ReturnType<SeveralFiles>>;
-export type { SortableListParts };
