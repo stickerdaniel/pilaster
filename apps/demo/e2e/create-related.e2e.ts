@@ -33,6 +33,7 @@ const ask = async (page: Page, picker: Locator, text: string) => {
 };
 
 const boxOf = async (locator: Locator) => {
+	await expect(locator.page().locator('[role=dialog][data-starting-style]')).toHaveCount(0);
 	await locator.evaluate((node) =>
 		Promise.all(
 			node.ownerDocument

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { atNow, block, CALENDAR, drawnWeek, fromNow, test } from './calendar.ts';
-import { holdBack, open, tabTo, type Demo } from './demo.ts';
+import { atNow, block, CALENDAR, drawnWeek, fromNow } from './calendar.ts';
+import { holdBack, open, tabTo, test, type Demo } from './demo.ts';
 
 test.use({ timezoneId: 'Europe/Berlin', viewport: { width: 1440, height: 900 } });
 
