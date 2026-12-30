@@ -591,11 +591,12 @@ const buildAggregate = <
 		...WithFiles<DecisionFor<N, Files['RequestFile']>>,
 		...DecisionsOf<N, Cs>
 	];
+	type OwnRestored = Extract<Cs[number]['events'][number], { readonly tag: `${N}Restored` }>;
 	type Events = readonly [
 		typeof Created,
 		typeof Updated,
 		typeof Archived,
-		...Back<typeof Restored>,
+		...([OwnRestored] extends [never] ? readonly [typeof Restored] : readonly []),
 		...([Deletes] extends [never]
 			? readonly []
 			: readonly [Gone['Deleted'], Gone['ErasureDue'], Gone['Emptied'], Gone['Erased']]),
@@ -603,7 +604,8 @@ const buildAggregate = <
 		...WithFiles<Files['FilesReleased']>,
 		...ReadonlyArray<Cs[number]['events'][number]>
 	];
-	const recorded = [Created, Updated, Archived, ...(restores ? [Restored] : []), ...events];
+	const isNamedAgain = events.some(({ tag }) => tag === Restored.tag);
+	const recorded = [Created, Updated, Archived, ...(isNamedAgain ? [] : [Restored]), ...events];
 	const aggregate = Domain.Aggregate<
 		N,
 		typeof Schema.String,
