@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { DIST } from '../src/testing/dist.ts';
-import { open, tabTo, test, three, type Demo } from './demo.ts';
+import { open, standsStill, tabTo, test, three, type Demo } from './demo.ts';
 import { fingerOn } from './finger.ts';
 import { button, EDIT, line, lines, question, withQuestions } from './questions.ts';
 
@@ -129,6 +129,7 @@ test('an open question keeps its text, its focus and its caret when a move takes
 	await expect(question(page)).toBeFocused();
 	await page.keyboard.type('really ');
 	await expect(question(page)).toHaveValue('Is really step 2 done now?');
+	await standsStill(page);
 	await dragBelow(page, 3, 4);
 	await expectSteps(page, [1, 3, 4, 2]);
 	await expect(question(page)).toHaveValue('Is really step 2 done now?');

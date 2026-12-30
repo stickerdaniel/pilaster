@@ -135,6 +135,7 @@ test('a question stays in sight for a person who moves it on while it glides', a
 	});
 	await open(page, await start(withQuestions(40)), { path: EDIT });
 	await line(page, 'step 1 done').click();
+	await expect(line(page, 'step 1 done')).toBeFocused();
 	await button(page, 'Move question 1 down').focus();
 	for (let number = 2; number <= 24; number++) {
 		await page.keyboard.press('Enter');
