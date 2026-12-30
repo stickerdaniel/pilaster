@@ -1249,6 +1249,7 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 										Saved: (saved) => CalendarMessage.SavedNew(saved),
 										Started: () => undefined,
 										Unanswered: () => undefined,
+										Weighed: () => undefined,
 										Closed: () => CalendarMessage.ClosedNew(),
 										Released: () => CalendarMessage.ReleasedNew(),
 										Settled: () => CalendarMessage.SettledNew()
