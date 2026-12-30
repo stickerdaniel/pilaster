@@ -187,7 +187,7 @@ export interface RunRows {
 	readonly stands: (run: string) => Effect.Effect<Standing>;
 	readonly own: (person: string) => Effect.Effect<readonly OwnRow[]>;
 	readonly leftOut: (run: string) => Effect.Effect<readonly LeftOutLine[]>;
-	readonly erase: (resource: string, id: string) => Effect.Effect<void>;
+	readonly erase: (resource: string, ids: readonly string[]) => Effect.Effect<void>;
 	readonly erasing: (resource: string) => Effect.Effect<number>;
 	readonly erased: (resource: string) => Effect.Effect<void>;
 	readonly forget: (run: string) => Effect.Effect<void>;
@@ -610,7 +610,7 @@ export const memoryRuns = (
 					settled?.outcome === 'done' ? [] : [{ id, settled }]
 				)
 			),
-		erase: (resource, id) =>
+		erase: (resource, ids) =>
 			Effect.sync(() => {
 				for (const held of readersOf(resource)) {
 					held.stale = held.end === null && held.total === null;
@@ -618,7 +618,7 @@ export const memoryRuns = (
 					held.result = null;
 					Object.assign(held, allSpent(held));
 					held.steps.clear();
-					emptied(held, [id]);
+					emptied(held, ids);
 				}
 			}),
 		erasing: (resource) =>

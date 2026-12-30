@@ -11,6 +11,8 @@ const loadFiles = (isNeeded: boolean) => (isNeeded ? import('../files/late-files
 
 const holdsFile = (fields: readonly AnyBoundField[]): boolean =>
 	fields.some(({ kind, columns }) => kind === 'file' || holdsFile(columns));
+const isFile = ({ parts, columns }: AnyBoundField) =>
+	holdsFile(columns.filter(({ id }) => id === parts?.title));
 
 export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 	const { create, update, resource } = kit;
@@ -32,6 +34,7 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 		kind: string,
 		parts: boolean,
 		files: boolean,
+		several: boolean,
 		copies: boolean,
 		leaving?: AnyAction
 	) =>
@@ -40,11 +43,12 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 				load(),
 				parts ? import('./part-lines.ts') : undefined,
 				loadFiles(files),
+				several ? import('./file-lines.ts') : undefined,
 				leaving && import('./hanging.ts').then(({ hangingOf }) => hangingOf(kit, leaving)),
 				copies ? import('./copied.ts') : undefined
-			]).then(([{ recordFormOf }, lines, held, hangs, copied]) => {
+			]).then(([{ recordFormOf }, lines, held, rows, hangs, copied]) => {
 				const files = held?.filesFor(kit);
-				const linesFor = lines?.linesFor(kit, files);
+				const linesFor = lines?.linesFor(kit, files, rows?.severalFilesOf(kit));
 				return recordFormOf(kit, linesFor, files, undefined, hangs, copied?.copiedFrom);
 			})
 		);
@@ -53,11 +57,13 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 		const inputs = actions.flatMap((action) => (action ? Object.values(kit.inputs(action)) : []));
 		const parts = inputs.some((input) => input.parts);
 		const files = holdsFile(inputs);
+		const several = inputs.some(isFile);
 		const copies = resource.copies && actions.includes(create);
 		const leaving =
 			actions.length === 1 ? actions.find((action) => action && weighs(action)) : undefined;
-		const kind = `${parts ? 'WithParts' : ''}${files ? 'WithFiles' : ''}${copies ? 'WithCopies' : ''}${leaving?.actionName ?? ''}`;
-		return (forms[kind] ??= formWith(kind, parts, files, copies, leaving));
+		const held = several ? 'WithSeveralFiles' : files ? 'WithFiles' : '';
+		const kind = `${parts ? 'WithParts' : ''}${held}${copies ? 'WithCopies' : ''}${leaving?.actionName ?? ''}`;
+		return (forms[kind] ??= formWith(kind, parts, files, several, copies, leaving));
 	};
 	const Form = formFor();
 	return {
