@@ -1,6 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Cause from 'effect/Cause';
 import * as Context from 'effect/Context';
+import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -275,13 +276,13 @@ const panelSourceOf =
 						: refuse(`${api.apiName} does not serve ${start}`);
 				},
 				answer: (id) => ask(answer, { id }) as ReturnType<RunSource['answer']>,
-				cancel: (id) => send(cancel, { id }, crypto.randomUUID())
+				cancel: (id) => send(cancel, { id }, SecureRandom.uuidV4Unsafe())
 			};
 		return {
 			...(runs && { runs }),
 			...(imports && { imports }),
 			...(arrange && {
-				arrange: (id, changes) => send(arrange, { id, changes }, crypto.randomUUID())
+				arrange: (id, changes) => send(arrange, { id, changes }, SecureRandom.uuidV4Unsafe())
 			}),
 			...(search && {
 				search: {

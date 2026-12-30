@@ -1,3 +1,4 @@
+import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
@@ -88,7 +89,7 @@ export interface ChoiceForAll {
 	readonly rows: readonly Row[];
 }
 
-const newRun = () => `import-${crypto.randomUUID()}`;
+const newRun = () => `import-${SecureRandom.uuidV4Unsafe()}`;
 
 export const bookOf = Effect.fnUntraced(function* (
 	opened: Opened,

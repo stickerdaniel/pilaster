@@ -63,13 +63,14 @@ export const openBoard = async (
 	page: Page,
 	path: string,
 	file = 'e2e/board.html',
-	person?: string
+	person?: string,
+	origin = ORIGIN
 ) => {
 	await signIn(page, person);
-	await page.route(`${ORIGIN}/**`, (route) =>
+	await page.route(`${origin}/**`, (route) =>
 		route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, file) })
 	);
-	await page.goto(`${ORIGIN}${path}`);
+	await page.goto(`${origin}${path}`);
 };
 
 const isStream = (request: Request) => /"tag":"\w+\.watch"/.test(request.postData() ?? '');

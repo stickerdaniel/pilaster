@@ -182,6 +182,22 @@ test('the menu keeps its pins over a reload while a pin is on its way', async ({
 	expect(await seenPins(page)).toEqual([pins.join()]);
 });
 
+test('a person who opens the panel over http has their own list and keeps a pin', async ({
+	page
+}) => {
+	await openBoard(page, '/rooms', 'e2e/house.html', undefined, 'http://panel.example');
+	expect(await page.evaluate(() => 'randomUUID' in crypto)).toBe(false);
+	await expectPins(page, FIRST);
+	await button(page, 'All resources').click();
+	await field(page).fill('keys');
+	await button(page, 'Pin Keys').click();
+	await expect
+		.poll(() => page.evaluate(() => localStorage.getItem('house') ?? ''))
+		.toContain('Keys');
+	await page.reload();
+	await expectPins(page, [...FIRST, 'Keys']);
+});
+
 test('a second tab holds a pin that the first one is still sending', async ({ page, context }) => {
 	await openHouse(page);
 	await expectPins(page, FIRST);

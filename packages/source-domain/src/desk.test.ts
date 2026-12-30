@@ -11,6 +11,7 @@ import { layerPostgres } from './postgres.ts';
 import { openMarket, rule } from './testing/market.ts';
 import { layerOneProcess } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
+import { withoutRandomUuid } from './testing/random-uuid.ts';
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -363,6 +364,17 @@ test('a panel arranges the desk and reads it through its source', () =>
 				_tag: 'Rejected',
 				rejection: { _tag: 'PilasterDeskOfAnother' }
 			});
+		})
+	));
+
+test('a panel that a person opened over http arranges the desk', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, panelOf } = yield* openMarket();
+			const { arrange } = yield* panelOf('ada');
+			if (!arrange) throw new Error('The source lacks the desk');
+			yield* withoutRandomUuid(() => arrange('ada', [pin('Products')]));
+			expect((yield* deskOn(ada))?.pins).toEqual(['Products']);
 		})
 	));
 

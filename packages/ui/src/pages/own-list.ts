@@ -1,4 +1,5 @@
 import * as Clock from 'effect/Clock';
+import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
@@ -85,7 +86,7 @@ const LongMenuEvents = UiSchema.TaggedEnum({ Left: {}, ...Changed });
 
 const dayOf = (at: number) => new Date(at).toDateString();
 
-const TAB = crypto.randomUUID();
+const TAB = SecureRandom.uuidV4Unsafe();
 
 const sending = (person: string, { id, first, change }: Unsent) =>
 	Effect.gen(function* () {
@@ -180,7 +181,7 @@ export const LongMenu = Html.component({
 		const keeps = keepsIn($.queries);
 		const { entries, first, pins = [], recent, open, lens } = ownOf($.props, keeps);
 		const arrange = (change: Unsent['change'], list: readonly string[]) => {
-			const step = { id: crypto.randomUUID(), tab: TAB, first, change };
+			const step = { id: SecureRandom.uuidV4Unsafe(), tab: TAB, first, change };
 			return $.emit(
 				LongMenuEvents.Chose({
 					key: PINS,
