@@ -74,7 +74,7 @@ export const Product = Schema.Struct({
 - The small copy lies beside the picture, under its key with the ending `.small`, and the server removes both together.
 - A list shows its small copies after one more request, `ProductPictures`. The original travels when a person opens the full size or presses "Download original".
 - The list needs the right `list`, and the full size needs the right `record`. [`access`](rights.md) and `sees` hold for both.
-- A picture that the storage no longer has leaves a mark with its name. A [lens](lenses.md#rows-of-your-own-queries) with own rows shows the name alone.
+- A picture that the storage no longer has leaves a mark with its name. So does one that a person may see on the page alone. A [lens](lenses.md#rows-of-your-own-queries) with own rows shows the name alone.
 - The server checks neither the bytes of the picture nor those of the small copy. A person who may change the record can send two different pictures with a client of their own. Look at the full size when it counts.
 - The browser keeps a picture for 15 minutes, also after the person signs out.
 - A picture field takes the files of a former `Admin.Attachment`. They have no small copy, so the list shows the mark, and the full size still opens.

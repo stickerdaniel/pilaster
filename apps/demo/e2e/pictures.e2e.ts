@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { holdBack, open, set, test, type Demo } from './demo.ts';
+import { holdBack, open, returnToTab, set, signOut, test, type Demo } from './demo.ts';
 import { catchPickers } from './picker.ts';
 
 const SMALL_MOST = 40_000;
@@ -70,6 +70,30 @@ const isDrawn = (page: Page, name: string) =>
 		)
 		.toBeGreaterThan(0);
 const view = (page: Page) => page.getByRole('dialog');
+const NAMES = PICTURED.map(({ photo }) => photo?.name ?? '');
+const areDrawn = (page: Page) => Promise.all(NAMES.map((name) => isDrawn(page, name)));
+const areMarked = (page: Page) =>
+	Promise.all(NAMES.map((name) => expect(tileOf(page, name).locator('svg')).toBeVisible()));
+
+const countOf = (page: Page, tag: string) => {
+	const asked: string[] = [];
+	page.on('request', (request) => {
+		const body = request.postData() ?? '';
+		if (body.includes(`"tag":"${tag}"`)) asked.push(body);
+	});
+	return asked;
+};
+
+const breakStorage = async (page: Page) => {
+	const refused: string[] = [];
+	const storage = { isDown: true, refused };
+	await page.route('**/api/files?*', (route) => {
+		if (!storage.isDown) return route.continue();
+		refused.push(route.request().url());
+		return route.fulfill({ status: 503 });
+	});
+	return storage;
+};
 
 test.beforeEach(({ page, browserName }) => catchPickers(page, browserName));
 
@@ -164,6 +188,142 @@ test('a picture that the storage lost leaves a mark with its name', async ({ pag
 	await expect(cell.locator('svg')).toBeVisible();
 	await tileOf(page, name).click();
 	await expect(view(page).getByRole('alert')).toHaveText('The picture could not be shown.');
+});
+
+test('the pictures come back after a short failure of the storage', async ({ page, few }) => {
+	await page.clock.install();
+	const asked = countOf(page, 'PartPictures');
+	const storage = await breakStorage(page);
+	await open(page, few, { path: '/parts' });
+	await areMarked(page);
+	expect(asked).toHaveLength(1);
+	storage.isDown = false;
+	await page.clock.runFor(8_000);
+	await areMarked(page);
+	await page.clock.runFor(4_000);
+	await areDrawn(page);
+	expect(asked).toHaveLength(2);
+});
+
+test('a lost picture gets one more try, and another when the person returns to the tab', async ({
+	page,
+	few
+}) => {
+	await page.clock.install();
+	const storage = await breakStorage(page);
+	await open(page, few, { path: '/parts' });
+	await areMarked(page);
+	expect(storage.refused).toHaveLength(NAMES.length);
+	await page.clock.runFor(12_000);
+	await expect.poll(() => storage.refused.length).toBe(2 * NAMES.length);
+	await page.clock.runFor(60_000);
+	await areMarked(page);
+	expect(storage.refused).toHaveLength(2 * NAMES.length);
+	storage.isDown = false;
+	await returnToTab(page);
+	await page.clock.runFor(1_000);
+	await areDrawn(page);
+});
+
+test('a lost picture out of sight waits until the person sees it', async ({ page, few }) => {
+	await page.clock.install();
+	await page.setViewportSize({ width: 1440, height: 420 });
+	const storage = await breakStorage(page);
+	await open(page, few, { path: `/parts/${SEAL}` });
+	const mark = tileOf(page, 'Rubber seal.jpg').locator('svg');
+	await expect(mark).toBeVisible();
+	await page.getByRole('heading', { name: 'Repairs' }).scrollIntoViewIfNeeded();
+	await expect(mark).not.toBeInViewport();
+	const { length } = storage.refused;
+	await page.clock.runFor(12_000);
+	expect(storage.refused).toHaveLength(length);
+	storage.isDown = false;
+	await mark.scrollIntoViewIfNeeded();
+	await page.clock.runFor(1_000);
+	await isDrawn(page, 'Rubber seal.jpg');
+});
+
+test('the tiles wait while the server does not answer, and draw once it does', async ({
+	page,
+	few
+}) => {
+	await page.clock.install();
+	let isDown = true;
+	const asked: string[] = [];
+	await page.route('**/api/', (route) => {
+		const body = route.request().postData() ?? '';
+		if (!isDown || !body.includes('"tag":"PartPictures"')) return route.fallback();
+		asked.push(body);
+		return route.abort();
+	});
+	await open(page, few, { path: '/parts' });
+	for (let sent = 1; sent < 5; sent += 1) {
+		await expect.poll(() => asked.length).toBeGreaterThanOrEqual(sent);
+		await page.clock.runFor(5_000);
+	}
+	const tile = tileOf(page, 'Rubber seal.jpg');
+	await expect(tile).toBeVisible();
+	await expect(tile.locator('svg, img')).toHaveCount(0);
+	isDown = false;
+	await page.clock.runFor(8_000);
+	await areDrawn(page);
+});
+
+test('a tile that comes back draws its picture without a request, and the next person asks anew', async ({
+	page,
+	few
+}) => {
+	const asked = countOf(page, 'PartPictures');
+	const main = page.getByRole('main');
+	await open(page, few, { path: '/parts' });
+	await areDrawn(page);
+	await main.getByRole('link', { name: 'Hinge' }).first().click();
+	await expect(page).toHaveURL(new RegExp(HINGE));
+	await expect(tileOf(page, 'Rubber seal.jpg')).toBeHidden();
+	await page.goBack();
+	await areDrawn(page);
+	expect(asked).toHaveLength(1);
+	await signOut(page);
+	const question = page.getByRole('alertdialog', { name: 'Sign in' });
+	await question.getByRole('combobox', { name: 'Person' }).click();
+	await page.getByRole('option', { name: 'Brisa Ashdown' }).click();
+	await question.getByRole('button', { name: 'Sign in as Brisa Ashdown' }).click();
+	await expect(question).toHaveCount(0);
+	await page.getByRole('link', { name: 'Parts', exact: true }).first().click();
+	await areDrawn(page);
+	expect(asked).toHaveLength(2);
+});
+
+test('a press says that the full size did not arrive, and the next press opens it', async ({
+	page,
+	few
+}) => {
+	await open(page, few, { path: '/parts' });
+	await isDrawn(page, 'Rubber seal.jpg');
+	await page.route('**/assets/picture-view-*.js', (route) => route.abort());
+	await tileOf(page, 'Rubber seal.jpg').click();
+	const alert = page.getByRole('alert');
+	await expect(alert).toHaveText('The picture did not arrive. Load it again');
+	await expect(view(page)).toBeHidden();
+	await page.unroute('**/assets/picture-view-*.js');
+	await tileOf(page, 'LED tube.jpg').click();
+	await expect(view(page)).toHaveCount(1);
+	await expect(page.getByRole('dialog', { name: 'LED tube.jpg' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await tileOf(page, 'Rubber seal.jpg').click();
+	await expect(page.getByRole('dialog', { name: 'Rubber seal.jpg' })).toBeVisible();
+	await expect(alert).toBeHidden();
+});
+
+test('a list shows the names of its pictures when their code does not arrive', async ({
+	page,
+	few
+}) => {
+	await page.route(/\/assets\/picture-(?!view)[^/]*\.js/, (route) => route.abort());
+	await open(page, few, { path: '/parts' });
+	await expect(
+		page.getByRole('main').getByRole('cell', { name: 'Rubber seal.jpg', exact: true })
+	).toHaveText('Rubber seal.jpg');
 });
 
 test('the keys open and close a picture, and the focus comes back', async ({ page, few }) => {

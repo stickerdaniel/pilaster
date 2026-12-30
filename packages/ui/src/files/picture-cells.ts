@@ -13,7 +13,7 @@ type Place = <Msg>(
 			readonly file: StoredFile;
 			readonly look: 'cell';
 		};
-		readonly fallback: () => View.Content<Msg>;
+		readonly fallback: (result: Component.Lazy.Result) => View.Content<Msg>;
 	}
 ) => View.Content<Msg>;
 
@@ -31,7 +31,8 @@ export const pictureCells = (whole: Whole) => {
 				return Picture(h, {
 					key: file.key,
 					props: { record: given.record, file, look: 'cell' },
-					fallback: () => field.skeleton(h, '')
+					fallback: ({ _tag }) =>
+						_tag === 'Failure' ? field.cell(h, given) : field.skeleton(h, '')
 				});
 			}
 		};
