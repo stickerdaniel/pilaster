@@ -33,9 +33,8 @@ const emptyLines: ErasureStep = ({ resourceName, origin }, PilasterRun) =>
 					until: (busy) => busy === 0,
 					schedule: Schedule.spaced('250 millis')
 				});
-				const removed = yield* Effect.exit(removeFiles(resource));
 				yield* rows.erased(resource);
-				yield* removed;
+				yield* removeFiles(resource);
 			});
 		return Effect.fn(function* (id: string) {
 			const named = yield* resourcesOf(aggregateName);

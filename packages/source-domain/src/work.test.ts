@@ -667,6 +667,54 @@ describe.each([
 		);
 	});
 
+	test('a deletion for good after an outage of the storage: the work begins again while ten old files go at once', () =>
+		run(
+			{ pace: { ...AGAIN_AT_ONCE, away: 0.05 } },
+			({ ada, deletionOf, ended, isErased, remove, settled, stock, storage }) =>
+				Effect.gen(function* () {
+					const gone = Latch.makeUnsafe(false);
+					const going = new Set<string>();
+					let isWriting = false;
+					yield* stock(SHELF.slice(0, 2));
+					storage.state.fails = 'away';
+					yield* ada.StockFile({ id: 'report', of: 'all' });
+					yield* settled(
+						Effect.sync(() => storage.state.uploads.length),
+						(uploads) => uploads > 12
+					);
+					storage.state.uploading = () =>
+						Effect.andThen(
+							Effect.sync(() => void (isWriting = true)),
+							Effect.never
+						);
+					storage.state.fails = null;
+					yield* settled(
+						Effect.sync(() => isWriting),
+						Boolean
+					);
+					storage.state.uploading = () => Effect.void;
+					storage.state.removing = (key) =>
+						Effect.suspend(() => {
+							going.add(key);
+							return Latch.await(gone);
+						});
+					yield* remove('p-1001');
+					expect(yield* ended('report', ada, '20 seconds')).toMatchObject({ how: 'done' });
+					yield* settled(
+						Effect.sync(() => going.size),
+						(removals) => removals >= 10,
+						'20 seconds'
+					);
+					yield* Effect.sleep('200 millis');
+					expect(going.size).toBe(10);
+					expect(yield* deletionOf('p-1001')).toBe('running');
+					yield* Latch.open(gone);
+					yield* isErased('p-1001');
+					expect(going.size).toBeGreaterThan(12);
+					expect(storage.texts()).toEqual(['p-1000,Product p-1000,0,900000\n']);
+				})
+		));
+
 	test('two products are deleted while a report writes, and one removal of the storage takes long: the next deletion finds the new file', () => {
 		const slow = Latch.makeUnsafe(false);
 		const both = Latch.makeUnsafe(false);

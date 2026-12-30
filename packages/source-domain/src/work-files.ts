@@ -4,6 +4,8 @@ import * as Option from 'effect/Option';
 import { FileWriter } from './files/writer.ts';
 import type { RunRows } from './run-rows.ts';
 
+const AT_ONCE = 10;
+
 export const removeErased = (rows: RunRows) =>
 	Effect.map(Effect.serviceOption(FileWriter), (storage) =>
 		Effect.fnUntraced(function* (resource: string) {
@@ -18,8 +20,10 @@ export const removeErased = (rows: RunRows) =>
 					`Files of old works stay and may hold a record that was deleted for good, because nobody provides their storage: ${left.map(({ file }) => file).join(', ')}`
 				);
 			}
-			const removed = yield* Effect.forEach(left, ({ file }) =>
-				storage.value.remove(file).pipe(Effect.orDie, Effect.exit)
+			const removed = yield* Effect.forEach(
+				left,
+				({ file }) => storage.value.remove(file).pipe(Effect.orDie, Effect.exit),
+				{ concurrency: AT_ONCE }
 			);
 			yield* Exit.asVoidAll(removed);
 		})
