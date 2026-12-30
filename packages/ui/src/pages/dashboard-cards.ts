@@ -37,6 +37,12 @@ interface TrendCard<Msg> extends Card<Msg> {
 	readonly period: string;
 }
 
+interface ColumnCard<Msg> extends Omit<Card<Msg>, 'href'> {
+	readonly title: string;
+	readonly href: string | undefined;
+	readonly compares: boolean;
+}
+
 interface PartsCard<Msg> extends Card<Msg> {
 	readonly nameOf: (part: Part) => string;
 	readonly hrefOf: (part: Part) => string | undefined;
@@ -50,6 +56,9 @@ const SHOWN_PARTS = 5;
 const CARD =
 	'relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-xl bg-card p-4 shadow-xs ring-1 ring-foreground/10 md:p-6';
 const FOCUS = 'outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50';
+const LINK = 'rounded-sm underline-offset-4 outline-hidden';
+const STRETCHED =
+	'after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50';
 
 const failureOf = (result: TallyResult) => {
 	if (!AsyncResult.isFailure(result)) return undefined;
@@ -66,14 +75,7 @@ const heading = <Msg>(h: Html.H<Msg>, { metric, href, help }: Card<Msg>, stretch
 	h.div.class('flex items-center gap-1.5 pb-1 text-muted-foreground max-md:col-span-2').children(
 		h.h2.children(
 			h.a
-				.class(
-					cn(
-						'rounded-sm underline-offset-4 outline-hidden group-hover:underline',
-						stretched
-							? 'after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50'
-							: FOCUS
-					)
-				)
+				.class(cn(LINK, 'group-hover:underline', stretched ? STRETCHED : FOCUS))
 				.attr('href', href)
 				.children(metric.title)
 		),
@@ -88,9 +90,13 @@ const readingOf = (metric: AnyMetric, tally: TallyWithFigure): Figure | undefine
 	return isWhole ? figure : undefined;
 };
 
-const stateOf = ({ metric, result }: Card<unknown>) => {
-	const tally = Option.getOrUndefined(AsyncResult.value(result));
-	return { tally, reading: tally && readingOf(metric, tally), failure: failureOf(result) };
+type Shown<Msg> = Omit<Card<Msg>, 'href'>;
+
+const stateOf = ({ metric, result, isOfAnother }: Shown<unknown>) => {
+	const held = Option.getOrUndefined(AsyncResult.value(result));
+	const reading = held && readingOf(metric, held);
+	const tally = reading || !isOfAnother ? held : undefined;
+	return { tally, reading, failure: failureOf(result) };
 };
 type State = ReturnType<typeof stateOf>;
 
@@ -101,12 +107,13 @@ const nounFor = ({ of: { noun } }: AnyMetric, count: number) =>
 
 const total = <Msg>(
 	h: Html.H<Msg>,
-	{ metric, amounts }: Card<Msg>,
+	{ metric, amounts }: Shown<Msg>,
 	{ tally, reading, failure }: State,
-	beside?: Drawn<Msg>
+	beside?: Drawn<Msg>,
+	size = 'gap-1.5 md:min-h-9 md:text-3xl'
 ) => {
 	const box = h.p.class(
-		'row-start-2 flex min-h-8 items-baseline gap-1.5 text-2xl font-semibold tabular-nums md:min-h-9 md:text-3xl'
+		cn('row-start-2 flex min-h-8 items-baseline text-2xl font-semibold tabular-nums', size)
 	);
 	if (!tally)
 		return failure === undefined
@@ -133,10 +140,10 @@ const total = <Msg>(
 	);
 };
 
-const old = ({ isOfAnother }: Card<unknown>) =>
+const old = ({ isOfAnother }: Shown<unknown>) =>
 	isOfAnother ? 'opacity-50 transition-opacity delay-150' : '';
 
-const again = <Msg>(h: Html.H<Msg>, { onRetry }: Card<Msg>) =>
+const again = <Msg>(h: Html.H<Msg>, { onRetry }: Shown<Msg>) =>
 	Button(h, {
 		variant: 'outline',
 		size: 'sm',
@@ -144,7 +151,7 @@ const again = <Msg>(h: Html.H<Msg>, { onRetry }: Card<Msg>) =>
 		onPress: onRetry
 	}).children('Try again');
 
-const previous = ({ amounts }: Card<unknown>, before: number | null) =>
+const previous = ({ amounts }: Shown<unknown>, before: number | null) =>
 	`Previous ${before === null ? '-' : amounts.text(before)}`;
 
 export const numberCard = <Msg>(h: Html.H<Msg>, card: Card<Msg>) => {
@@ -202,17 +209,20 @@ export const numberCard = <Msg>(h: Html.H<Msg>, card: Card<Msg>) => {
 		);
 };
 
+const saying =
+	<Msg>({ metric, amounts }: Shown<Msg>) =>
+	(amount: number | null) => {
+		if (amount === null) return `no ${metric.of.noun.other}`;
+		const text = amounts.text(amount);
+		return counts(metric) ? `${text} ${nounFor(metric, amount)}` : text;
+	};
+
 const WIDE = 'grow content-start gap-y-0 md:basis-[calc(50%-9px)]';
 
 export const trendCard = <Msg>(h: Html.H<Msg>, card: TrendCard<Msg>) => {
 	const { metric, amounts, period } = card;
 	const state = stateOf(card);
 	const { tally, reading, failure } = state;
-	const textOf = (amount: number | null) => {
-		if (amount === null) return `no ${metric.of.noun.other}`;
-		const text = amounts.text(amount);
-		return counts(metric) ? `${text} ${nounFor(metric, amount)}` : text;
-	};
 	const chart = () => {
 		if (!tally) return failure ?? Skeleton(h, { class: 'h-full' });
 		if (!reading) return again(h, card);
@@ -221,7 +231,7 @@ export const trendCard = <Msg>(h: Html.H<Msg>, card: TrendCard<Msg>) => {
 			props: trendOver(reading.steps, {
 				label: `${metric.title}, ${period}`,
 				amounts,
-				textOf
+				textOf: saying(card)
 			})
 		});
 	};
@@ -341,6 +351,103 @@ export const partsCard = <Msg>(h: Html.H<Msg>, card: PartsCard<Msg>) => {
 							.key('others')
 							.class(cn(LINE, 'text-muted-foreground'))
 							.children(h.span.class('col-span-2').children('Others'), beyond(rows))
+				)
+		);
+};
+
+const goalFoot = ({ amounts }: Shown<unknown>, now: number, goal: number) => {
+	if (now === goal) return 'Goal reached';
+	return now < goal
+		? `${amounts.text(goal - now)} to go`
+		: `${amounts.text(now - goal)} above the goal`;
+};
+
+export const columnCard = <Msg>(h: Html.H<Msg>, card: ColumnCard<Msg>) => {
+	const { metric, amounts, title, href, help, compares } = card;
+	const { goal, trend } = metric;
+	const state = stateOf(card);
+	const { tally, reading, failure } = state;
+	const isMissing = tally ? !reading : failure !== undefined;
+	const aside = () => {
+		if (failure !== undefined) return failed(h, 'Not up to date');
+		if (goal !== undefined) return `of ${amounts.text(goal)}`;
+		return compares && previous(card, reading?.before ?? null);
+	};
+	const beside = aside();
+	const number = () =>
+		isMissing
+			? [
+					h.div.class('mt-2 mb-3').children(failed(h, 'This number did not arrive')),
+					h.div.children(again(h, card))
+				]
+			: total(
+					h,
+					card,
+					state,
+					beside && h.span.class('text-sm font-normal text-muted-foreground').children(beside),
+					'mt-1 gap-2'
+				);
+	const chart = () =>
+		reading
+			? TrendChart(h, {
+					key: `trend ${metric.metricName}`,
+					props: trendOver(reading.steps, {
+						label: title,
+						amounts,
+						textOf: saying(card),
+						narrow: true
+					})
+				})
+			: h.div.class('h-full pb-6 pl-5').children(Skeleton(h, { class: 'h-full' }));
+	const meter = (goal: number) => [
+		h.div.class('mt-3 h-1.5').children(
+			reading
+				? GoalBar(h, {
+						label: title,
+						now: reading.now ?? 0,
+						goal,
+						of: `of ${amounts.text(goal)}`
+					})
+				: Skeleton(h, { class: 'h-full' })
+		),
+		h.p
+			.class('mt-2 min-h-5 text-muted-foreground tabular-nums')
+			.children(reading && goalFoot(card, reading.now ?? 0, goal))
+	];
+	return h.li
+		.class(cn(CARD, 'group flex flex-col text-sm md:p-4', href !== undefined && 'hover:bg-muted'))
+		.attr('aria-busy', card.isOfAnother ? 'true' : undefined)
+		.children(
+			h.div.class('flex min-h-5 items-start justify-between gap-2 text-muted-foreground').children(
+				h.div.class('flex min-w-0 items-center gap-1.5').children(
+					h.h2.children(
+						h.a
+							.class(cn(LINK, href !== undefined && `group-hover:underline ${STRETCHED}`))
+							.attrs({ href, tabindex: href === undefined ? '-1' : undefined })
+							.children(
+								title,
+								href !== undefined && Icon(h, ArrowRightIcon, 'ml-1.5 inline size-3.5')
+							)
+					),
+					help
+				),
+				reading &&
+					h.div
+						.class('shrink-0')
+						.children(
+							goal === undefined
+								? compares && Change(h, metric, reading)
+								: GoalBadge(h, reading.now ?? 0, goal)
+						)
+			),
+			h.div
+				.class(cn('contents', old(card)))
+				.children(
+					number(),
+					!isMissing &&
+						trend &&
+						h.div.class('relative mt-4 h-28 text-muted-foreground').children(chart()),
+					!isMissing && goal !== undefined && meter(goal)
 				)
 		);
 };

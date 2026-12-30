@@ -1,8 +1,8 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { generateFixtures } from '../src/fixtures.ts';
-import { holdBack, open, tabTo, test, type Demo } from './demo.ts';
+import { holdBack, holdTasks, open, tabTo, test, type Demo } from './demo.ts';
 
 const HOUR = 3_600_000;
 const { set } = Effect.runSync(generateFixtures(Math.floor(Date.now() / HOUR) * HOUR, 1000));
@@ -478,6 +478,95 @@ test('a list on the page of a room has the same editors, and a link that a perso
 	await page.getByRole('link', { name: 'Locations', exact: true }).click();
 	await expect(page).toHaveURL(/\/locations$/);
 	await expect.poll(async () => (await storedOf(demo, id))?.cost).toBe(77);
+});
+
+const costBelow = (page: Page) => cell(page, 2, 'cost');
+const searchOf = (page: Page) => page.getByRole('searchbox', { name: 'Search active repairs' });
+
+for (const { way, leaves, ends } of [
+	{
+		way: 'a link',
+		leaves: (page: Page) => page.getByRole('link', { name: 'Locations', exact: true }).click(),
+		ends: (page: Page) => expect(page).toHaveURL(/\/locations$/)
+	},
+	{
+		way: 'the heading',
+		leaves: (page: Page) => page.getByRole('heading', { level: 1 }).click(),
+		ends: (page: Page) => expect(input(page)).toHaveCount(0)
+	},
+	{
+		way: 'the pencil of another row',
+		leaves: async (page: Page) => {
+			await costBelow(page).hover();
+			await costBelow(page)
+				.getByRole('button', { name: /^Change "Cost in coins" of/ })
+				.click();
+		},
+		ends: (page: Page) => expect(costBelow(page).locator('input')).toBeFocused()
+	},
+	{
+		way: 'another cell and types there',
+		leaves: async (page: Page) => {
+			await costBelow(page).click({ position: { x: 4, y: 4 } });
+			await page.keyboard.press('Enter');
+			await page.keyboard.type('55');
+			await page.keyboard.press('Enter');
+		},
+		ends: (page: Page) => expect(costBelow(page)).toContainText('55')
+	},
+	{
+		way: 'the search and types there',
+		leaves: async (page: Page) => {
+			await searchOf(page).click();
+			await page.keyboard.type('Lock');
+		},
+		ends: async (page: Page) => {
+			await expect(input(page)).toHaveCount(0);
+			await page.keyboard.type(' sticks');
+			await expect(searchOf(page)).toHaveValue('Lock sticks');
+		}
+	}
+])
+	test(`a value typed before its editor opens is saved after a person presses ${way}`, async ({
+		page,
+		start
+	}) => {
+		const tasks = await holdTasks(page);
+		const demo = await start(few);
+		const { settled } = await list(page, demo);
+		await settled();
+		const [first, second] = [await idAt(page, 0), await idAt(page, 2)];
+		const other = (await storedOf(demo, second))?.cost;
+		await cell(page, 0, 'cost').focus();
+		await tasks.fromNow();
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('77');
+		await leaves(page);
+		await tasks.release();
+		await expect.poll(async () => (await storedOf(demo, first))?.cost).toBe(77);
+		await ends(page);
+		const typed = way.startsWith('another cell') ? 55 : other;
+		await expect.poll(async () => (await storedOf(demo, second))?.cost).toBe(typed);
+	});
+
+test('a person who presses elsewhere while the editor never arrives reads that and leaves the page', async ({
+	page,
+	start
+}) => {
+	const demo = await start(few);
+	const { settled } = await list(page, demo);
+	await settled();
+	await page.route('**/*.js', () => undefined);
+	const typeAndPress = async (target: Locator) => {
+		await cell(page, 0, 'cost').focus();
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('77');
+		await target.click();
+	};
+	await typeAndPress(page.getByRole('heading', { level: 1 }));
+	await expect(page.getByRole('alert')).toContainText('The editor did not arrive.');
+	await typeAndPress(page.getByRole('link', { name: 'Locations', exact: true }));
+	await expect(page).toHaveURL(/\/locations$/);
 });
 
 test('a choice, a yes or no and a relation are picked in the cell and saved at once', async ({
