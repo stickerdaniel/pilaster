@@ -683,8 +683,18 @@ export const appOf = (
 					undos: $.model.undos.filter((undo) => undo.turn !== turn),
 					asked: $.model.asked.filter((each) => each.sends || each.turn !== turn)
 				}),
-			OpenedForm: ($, { route, opener, typed }) =>
-				$.set({ ...$.model, opener, typed }).run(Router.push(routes, route).pipe(Command.asNoop)),
+			OpenedForm: ($, { route, opener, typed }) => {
+				const { form, place } = $.model;
+				const model = { ...$.model, opener, typed };
+				return form.closing && sameRoute(route, place.route)
+					? $.set(
+							holding({
+								...model,
+								form: { ...form, turn: form.turn + 1, held: false, closing: false }
+							})
+						)
+					: $.set(model).run(Router.push(routes, route).pipe(Command.asNoop));
+			},
 			ToggledList: ($, { list }) => {
 				const { folded, place } = $.model;
 				const lists = folded.includes(list)
