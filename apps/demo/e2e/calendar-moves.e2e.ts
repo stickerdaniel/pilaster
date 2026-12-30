@@ -1,7 +1,16 @@
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { atNow, block, bookedSet, CALENDAR, drawnRooms, drawnWeek, hourOn } from './calendar.ts';
-import { holdBack, open, returnToTab, test, type Demo } from './demo.ts';
+import {
+	atNow,
+	block,
+	bookedSet,
+	CALENDAR,
+	drawnRooms,
+	drawnWeek,
+	hourOn,
+	test
+} from './calendar.ts';
+import { holdBack, open, returnToTab, type Demo } from './demo.ts';
 import { fingerOn } from './finger.ts';
 
 test.use({ timezoneId: 'Europe/Berlin', viewport: { width: 1440, height: 900 } });
