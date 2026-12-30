@@ -108,12 +108,13 @@ export const RelationsPicker = Html.component({
 			return taken ? 'Linked already' : isFull ? `At most ${most}` : undefined;
 		};
 		const itemOf = (choice: typeof Choice.Type) => {
-			const { id, label } = choice;
+			const { id, label, detail } = choice;
 			const refused = refusalOf(choice);
 			return {
 				value: id,
 				label,
 				lang: languageOf(languages, label)?.code,
+				...(detail !== undefined && { detail }),
 				...(refused !== undefined && { refused })
 			};
 		};

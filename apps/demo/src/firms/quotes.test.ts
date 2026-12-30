@@ -16,6 +16,7 @@ const firmCalled = (wanted: string) => set.firms.find(({ name }) => name === wan
 const [HEATING, LOCKS, PAINTERS] = ['Halden Heating', 'Keystone Locks', 'Harbour Painters'].map(
 	firmCalled
 ) as [string, string, string];
+const cityOf = (id: string) => set.firms.find((each) => each.id === id)?.city ?? '';
 const DAY = '2027-01-04';
 const few = {
 	...set,
@@ -109,6 +110,26 @@ test('a person adds two firms to a repair with one price, and both pages show th
 		})
 	));
 
+test('two firms of one name have their cities below it in the choice', () =>
+	run(
+		Effect.gen(function* () {
+			const twins = set.firms.map((each) =>
+				each.id === LOCKS || each.id === PAINTERS
+					? { ...each, name: 'Twin Works', city: each.id === LOCKS ? 'Aarhus' : 'Bergen' }
+					: each
+			);
+			const { url } = yield* startDemo({ ...few, firms: twins });
+			const session = yield* adding(url);
+			yield* session.focus(firm);
+			yield* session.type(firm, 'twin');
+			expect(
+				textsOf(session, HtmlLocator.role('option', { name: /^Twin Works/ })).toSorted()
+			).toEqual(['Twin WorksAarhus', 'Twin WorksBergen']);
+			yield* session.press('Enter');
+			expect(chips(session)).toEqual(['Twin Works']);
+		})
+	));
+
 test('a missing firm is created on the way, and the panel links it with the rest', () =>
 	run(
 		Effect.gen(function* () {
@@ -145,7 +166,7 @@ test('a firm that is linked stands in the choice with a mark, and nobody can cho
 			const session = yield* adding(url);
 			yield* session.click(firm);
 			const linked = HtmlLocator.role('option', { name: /^Halden Heating/ });
-			yield* session.expect(linked).toHaveText('Halden HeatingLinked already');
+			yield* session.expect(linked).toHaveText(`Halden Heating${cityOf(HEATING)}Linked already`);
 			yield* session.expect(linked).toHaveAttribute('aria-disabled', 'true');
 		})
 	));

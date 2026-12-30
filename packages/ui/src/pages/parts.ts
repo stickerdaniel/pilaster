@@ -2,12 +2,18 @@ import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type { Renderer, View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
+import { ClippedText } from '#repo/components/internal';
 import type { AnyAction, Target } from '#repo/core/internal';
 import { isBehind, type Change } from '../action/changes.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 
 export const HEADING = 'text-2xl font-bold outline-hidden';
 export const PAGE = 'flex flex-col gap-6 px-4 py-4 text-sm md:py-6 lg:px-6 xl:px-8 2xl:px-16';
+
+export const twoLines = <Msg>(h: Html.H<Msg>, first: View.Content<Msg>, second: string) =>
+	h.div
+		.class('-my-0.5')
+		.children(first, ClippedText(h, second).class('text-xs font-normal text-muted-foreground'));
 
 export const COLUMNS_POPUP = 'columns-popup';
 

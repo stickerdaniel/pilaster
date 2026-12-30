@@ -405,6 +405,7 @@ export const queriesOf = <
 								id: Schema.String,
 								label: Schema.String,
 								note: Schema.optionalKey(Schema.String),
+								detail: Schema.optionalKey(Schema.Json),
 								...(origin.link && { taken: Schema.optionalKey(Schema.Literal(true)) })
 							})
 						),
@@ -415,7 +416,7 @@ export const queriesOf = <
 				waitingFor(offers)
 			),
 			{
-				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id and its name, or the tags in use.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}`
+				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}`
 			}
 		)
 	};

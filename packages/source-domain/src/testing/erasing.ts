@@ -16,7 +16,7 @@ import { oneProcessWith, type Seams } from './one-process.ts';
 import type { startPostgres } from './postgres.ts';
 import { openShop, SECRET, type OpenShop, type Release } from './shop.ts';
 
-type Step = 'begin' | 'forgetRows' | 'emptyLines';
+type Step = 'begin' | 'dropNotices' | 'forgetRows' | 'emptyLines';
 type Postgres = Effect.Success<typeof startPostgres>;
 export interface Serving extends Release {
 	readonly clock?: Clock.Clock;
@@ -45,7 +45,7 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 		});
 	return Layer.effect(
 		RecordStore,
-		Effect.map(RecordStore, ({ table, runs, deletions, here }) =>
+		Effect.map(RecordStore, ({ table, runs, deletions, here, notices }) =>
 			RecordStore.of({
 				table: (shape) =>
 					Effect.map(table(shape), (opened) =>
@@ -53,7 +53,8 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 					),
 				runs: each(runs, { erase: 'emptyLines' }),
 				deletions: each(deletions, { begin: 'begin', forget: 'forgetRows' }),
-				here
+				here,
+				notices: each(notices, { dropFor: 'dropNotices' })
 			})
 		)
 	);

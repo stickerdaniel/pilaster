@@ -36,8 +36,12 @@ const ComboboxItem = Schema.Struct({
 	label: Schema.String,
 	lang: Schema.optional(Schema.String),
 	initials: Schema.optionalKey(Schema.String),
+	detail: Schema.optionalKey(Schema.String),
 	...Drawn
 });
+
+export const ItemDetail = <Msg>(h: Html.H<Msg>, line: string) =>
+	h.span.class('text-xs text-pretty text-muted-foreground').children(line);
 
 export const ComboboxPopup = <Msg>(
 	h: Html.H<Msg>,
@@ -182,7 +186,7 @@ export const Combobox = Html.component({
 									})
 							),
 						combobox.items.map((item) => {
-							const { initials, lang, draw } =
+							const { initials, lang, detail, draw } =
 								items.find(({ value }) => value === item.value) ?? {};
 							if (draw) return draw(h, combobox);
 							return combobox
@@ -193,7 +197,12 @@ export const Combobox = Html.component({
 								.attr('data-slot', 'combobox-item')
 								.children(
 									avatar(initials),
-									h.span.class('min-w-0 truncate').attr('lang', lang).children(item.label),
+									h.span
+										.class('grid min-w-0')
+										.children(
+											h.span.class('truncate').attr('lang', lang).children(item.label),
+											detail !== undefined && ItemDetail(h, detail)
+										),
 									combobox
 										.itemIndicator({
 											element: h.span.class('absolute end-2 flex items-center'),

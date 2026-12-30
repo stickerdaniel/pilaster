@@ -22,7 +22,7 @@ const panel = (page: Page) => page.getByRole('dialog', { name: `Add firms to ${r
 const choice = (page: Page) => panel(page).getByRole('combobox', { name: 'Firm' });
 const pick = async (page: Page, name: string) => {
 	await choice(page).fill(name);
-	await expect(page.getByRole('option')).toHaveText([name, `New firm “${name}”`]);
+	await expect(page.getByRole('option')).toHaveText([new RegExp(`^${name}`), `New firm “${name}”`]);
 	await page.keyboard.press('Enter');
 };
 

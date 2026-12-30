@@ -16,7 +16,9 @@ import { resourceWith } from './resource.ts';
 import { runsOf } from './run.ts';
 import { searchOf } from './search.ts';
 import { isOfImport } from './strict.ts';
-import { openHereRows } from './store.ts';
+import { marksOf } from './notice-marks.ts';
+import { Notices } from './notices.ts';
+import { openHereRows, openNoticeRows } from './store.ts';
 import { forgetInTeam, forgetViews, sharingOf } from './team.ts';
 import { workWith } from './work.ts';
 
@@ -26,6 +28,7 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 	const runs = runsOf<Session, Person>(setup);
 	const imports = importsOf<Session, Person>(setup, runs);
 	const desk = deskOf<Session, Person>(setup);
+	const marks = marksOf<Session, Person>(setup);
 	return {
 		Aggregate: aggregateWith(setup),
 		Link: linkWith(setup),
@@ -35,14 +38,19 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 		Lens: lensWith<Person>(),
 		Work: workWith<Session, Person>(setup.session),
 		People: peopleOf<Person>(),
+		Notices,
 		isImport: ({ commandId }: { readonly commandId: string }) => isOfImport(commandId),
 		Desk: {
 			forget: (id: string) =>
 				Effect.gen(function* () {
 					yield* (yield* openHereRows).forget(id);
+					yield* (yield* openNoticeRows).forget(id);
 					const desks = yield* desk.Store;
 					const receipt = yield* Effect.orDie(desks.rewrite(id, new desk.Forget()));
 					yield* Effect.orDie(desks.rewritten(receipt));
+					const marked = yield* marks.Store;
+					const emptied = yield* Effect.orDie(marked.rewrite(id, new marks.Forget()));
+					yield* Effect.orDie(marked.rewritten(emptied));
 					yield* forgetInTeam(id);
 				})
 		},
@@ -51,6 +59,7 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 			runs,
 			imports,
 			desk,
+			marks,
 			sharingFor: sharingOf<Session, Person>(setup),
 			pulse: pulseOf<Session, Person>(setup),
 			search: searchOf<Session, Person>(setup)

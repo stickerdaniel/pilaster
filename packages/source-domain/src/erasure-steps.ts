@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
+import { removeNotices } from './erasure-notices.ts';
 import { FileStore, folderOf } from './files/store.ts';
 import { partsLeftIn } from './import-receiving.ts';
 import { linkedIdsOf } from './link-erasure.ts';
@@ -65,4 +66,4 @@ const removeFolder: ErasureStep = ({ origin: { aggregate, attaching } }) =>
 		: Effect.succeed(() => Effect.void);
 
 export const BEFORE_THE_VALUES_GO: readonly ErasureStep[] = [removeFolder];
-export const AFTER_THE_VALUES_ARE_GONE: readonly ErasureStep[] = [emptyLines];
+export const AFTER_THE_VALUES_ARE_GONE: readonly ErasureStep[] = [removeNotices, emptyLines];

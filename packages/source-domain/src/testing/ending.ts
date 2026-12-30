@@ -13,7 +13,7 @@ class InTransaction extends Context.Reference<boolean>('ending/InTransaction', {
 	defaultValue: () => false
 }) {}
 
-const WRITES = ['begin', 'finish', 'forget', 'erase', 'erased', 'write'];
+const WRITES = ['begin', 'finish', 'forget', 'erase', 'erased', 'write', 'dropFor'];
 
 export const endingBefore = (last = Number.POSITIVE_INFINITY, writes = WRITES) => {
 	const names: string[] = [];
@@ -63,11 +63,12 @@ export const endingBefore = (last = Number.POSITIVE_INFINITY, writes = WRITES) =
 		});
 	const layerStore = Layer.effect(
 		RecordStore,
-		Effect.map(RecordStore, ({ table, runs, deletions, here }) =>
+		Effect.map(RecordStore, ({ table, runs, deletions, here, notices }) =>
 			RecordStore.of({
 				runs: stepped('runs', runs),
 				deletions: stepped('deletions', deletions),
 				here,
+				notices: stepped('notices', notices),
 				table: (shape) =>
 					Effect.map(table(shape), (opened) => stepped(`table ${shape.name}`, opened))
 			})
