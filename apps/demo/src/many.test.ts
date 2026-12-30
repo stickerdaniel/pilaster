@@ -201,7 +201,7 @@ test.each([
 		Effect.gen(function* () {
 			const demo = yield* startDemo({ ...few, repairs: numbered(60) });
 			const session = yield* openList(demo.url, '/repairs?sort=title.asc');
-			const told = Locator.and(
+			const told = Locator.inside(
 				HtmlLocator.role('status'),
 				shown('Took this row alone. The first one is no longer loaded, so Shift starts here.')
 			);

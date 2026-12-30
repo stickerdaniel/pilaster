@@ -71,3 +71,16 @@ test('a click beside a box ticks it, and the focus returns from the question to 
 	await expect(question).toHaveCount(0);
 	await expect(button(page, 'Actions for 1 selected repair')).toBeFocused();
 });
+
+test('actions on many that do not load say so, and the rows stay ticked', async ({
+	page,
+	start
+}) => {
+	await page.route('**/assets/selected-*.js', (route) => route.abort());
+	await open(page, await start(eight), { path: '/repairs' });
+	await boxes(page).first().click();
+	await expect(
+		page.getByRole('status').filter({ hasText: 'The actions did not arrive.' })
+	).toHaveText('The actions did not arrive. Reload the page to try again.');
+	await expect(ticked(page)).toHaveCount(1);
+});

@@ -1,20 +1,11 @@
 import * as Schema from 'effect/Schema';
-import { Chosen, type Noun } from '#repo/core/internal';
+import { Chosen } from '#repo/core/internal';
 import { PartsOfImport } from './importing.ts';
 
 const MOST = 1000;
-const NAMED = 3;
 
 export const Named = Schema.Struct({ id: Schema.String, title: Schema.String });
 type Named = typeof Named.Type;
-
-const SAID = {
-	refused: 'An action takes up to 1,000 ticked rows, or all but 1,000.',
-	alone: 'Took this row alone. The first one is no longer loaded, so Shift starts here.'
-};
-const number = (count: number) => count.toLocaleString('en');
-const numbered = (count: number, { one, other }: Noun, between = ' ') =>
-	`${number(count)}${between}${count === 1 ? one : other}`;
 
 export const Many = Schema.Struct({
 	count: Schema.NullOr(Schema.Int),
@@ -65,12 +56,6 @@ export interface PageOfRows {
 	readonly near: ReadonlySet<string>;
 }
 
-export interface Nouns {
-	readonly rows: Noun;
-	readonly records: Noun;
-	readonly areOwn: boolean;
-}
-
 export interface InSight {
 	readonly rows: readonly Named[];
 	readonly isWhole: boolean;
@@ -97,7 +82,7 @@ export const allOf = (selection: Selection): Selection => ({
 const nowUnder = (selection: Selection, under: string) =>
 	selection.under === under ? selection : { ...cleared(selection), under };
 
-const recordsIn = (rows: readonly Named[]): readonly Named[] => [
+export const recordsIn = (rows: readonly Named[]): readonly Named[] => [
 	...new Map(rows.map(({ id, title }) => [id, { id, title }])).values()
 ];
 
@@ -172,7 +157,7 @@ export const isNone = (selection: Selection, { rows, isWhole, total, without }: 
 	return (counted === 0 || isWhole) && !rows.some(({ id }) => isTickedIn(selection)(id));
 };
 
-const countOf = ({ everything, marked }: Selection, { total, without }: InSight) => {
+export const countOf = ({ everything, marked }: Selection, { total, without }: InSight) => {
 	if (!everything) return marked.length;
 	if (marked.length === 0) return total ?? null;
 	if (without !== undefined) return without;
@@ -211,53 +196,3 @@ export const boxFor = (selection: Selection, seen: InSight): 'none' | 'some' | '
 
 export const exceptIn = ({ everything, marked }: Selection) =>
 	everything ? recordsIn(marked).map(({ id }) => id) : [];
-
-export const rowsOf = (selection: Selection, seen: InSight, { rows, records, areOwn }: Nouns) => {
-	const count = countOf(selection, seen);
-	if (count !== null) return numbered(count, rows, ' selected ');
-	const out = exceptIn(selection).length;
-	const but = areOwn ? `those of ${numbered(out, records)}` : number(out);
-	return `all ${rows.other}${out > 0 ? ` but ${but}` : ''}`;
-};
-
-const saidOf = (selection: Selection, seen: InSight, nouns: Nouns) =>
-	rowsOf(selection, seen, nouns).replace(/^a/, 'A');
-
-export const footOf = (selection: Selection, seen: InSight, nouns: Nouns) => {
-	if (selection.says) return SAID[selection.says];
-	const count = countOf(selection, seen);
-	return count === null
-		? saidOf(selection, seen, nouns)
-		: `${number(count)} of ${number(Math.max(count, seen.total ?? 0))} ${nouns.rows.other} selected`;
-};
-
-export const takenBy = (selection: Selection, seen: InSight, { areOwn }: Nouns) => {
-	if (!selection.everything) return recordsIn(selection.marked).length;
-	return areOwn ? null : countOf(selection, seen);
-};
-
-export const manyOf = (
-	selection: Selection,
-	asked: { readonly search: string; readonly filters: object; readonly lens?: string },
-	seen: InSight,
-	nouns: Nouns
-): Many => {
-	const { everything, marked } = selection;
-	const isTicked = isTickedIn(selection);
-	const ticked = recordsIn(everything ? seen.rows.filter(({ id }) => isTicked(id)) : marked);
-	const except = exceptIn(selection);
-	const isCounting = except.length > 0 && seen.without === undefined;
-	const known = isCounting ? { ...seen, without: null } : seen;
-	const count = takenBy(selection, known, nouns);
-	return {
-		count,
-		...(isCounting && seen.total !== undefined && { upTo: seen.total }),
-		...(count === null && {
-			rows: { said: saidOf(selection, known, nouns), areOwn: nouns.areOwn }
-		}),
-		names: ticked.slice(0, NAMED).map(({ title }) => title),
-		chosen: (everything
-			? { ...asked, ...(except.length > 0 && { except }) }
-			: { ids: ticked.map(({ id }) => id) }) as Chosen
-	};
-};

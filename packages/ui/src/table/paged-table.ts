@@ -108,7 +108,7 @@ export const widthOf = (
 
 export interface Selecting<Msg, Row> {
 	readonly state: 'none' | 'some' | 'ticked';
-	readonly text: string;
+	readonly text: View.Children<Msg, never>[number];
 	readonly isTicked: (row: Row) => boolean | undefined;
 	readonly nameOf: (row: Row) => string;
 	readonly onRow: (row: Row, range: boolean) => Msg;
@@ -512,7 +512,7 @@ export const PagedTable = <
 				h.p
 					.class('text-sm text-pretty text-muted-foreground tabular-nums')
 					.attr('role', 'status')
-					.children(isSelecting ? selecting.text : '')
+					.children(isSelecting && selecting.text)
 			);
 
 	const footer = h.div

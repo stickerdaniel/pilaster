@@ -32,7 +32,6 @@ import {
 	PageSize,
 	SIZES,
 	startOrder,
-	titleOfMany,
 	USUAL_SIZE,
 	type ListAddress as Address,
 	type AnyResource,
@@ -109,16 +108,13 @@ import {
 	EndedRun,
 	exceptIn,
 	followed,
-	footOf,
 	isEmptied,
 	isNone,
 	isTickedIn,
-	manyOf,
+	Many,
 	NOTHING,
 	rowPicked,
-	rowsOf,
 	Selection,
-	takenBy,
 	type InSight,
 	type PageOfRows
 } from './selection.ts';
@@ -171,7 +167,7 @@ const ListMessage = UiSchema.TaggedEnum({
 	PickedRow: { row: Schema.String, range: Schema.Boolean },
 	PickedAll: {},
 	FollowedRows: {},
-	PickedForMany: { action: Schema.String },
+	PickedForMany: { action: Schema.String, many: Many },
 	ClickedNew: {},
 	PressedExport: {},
 	AskedAgain: { resource: Schema.String },
@@ -200,13 +196,18 @@ interface TableRow extends AnyRow {
 export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName, lens } = resource;
-	const { noun: records } = kit.acts;
-	const nouns = { rows: noun, records, areOwn: !kit.showsRecords };
 	const RowMenu = rowMenuOf(kit);
 	const name = lens?.lensId ?? resourceName;
 	const Heading = Html.ref(`${name}Heading`, 'h1');
 	const ColumnsPopup = Component.lazy('Columns', () =>
 		import('./columns.ts').then(({ columnsPopupOf }) => columnsPopupOf(kit))
+	);
+
+	const SelectedMenu = Component.lazy('SelectedMenu', () =>
+		import('./selected.ts').then(({ selectedOf }) => selectedOf(kit).Menu)
+	);
+	const SelectedFoot = Component.lazy('SelectedFoot', () =>
+		import('./selected.ts').then(({ selectedOf }) => selectedOf(kit).Foot)
 	);
 
 	const Numbers = Component.lazy('Numbers', () =>
@@ -513,6 +514,11 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		};
 	};
 
+	const runOf = (props: RowsProps) => {
+		const { search, filters, lens = name } = listingIn(props);
+		return { search, filters, ...(lens !== kit.acts.resourceName && { lens }) };
+	};
+
 	const seenIn = (props: RowsProps, queries: Queried): InSight => {
 		const total = totalIn(queries.total);
 		const page = Option.getOrUndefined(AsyncResult.value(pageAfter(queries.page, props.saved)));
@@ -804,16 +810,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						? next.run(FocusInPlaceIfLost.make({ ref: heading }).pipe(Command.asNoop))
 						: next;
 				},
-				PickedForMany: ({ action }) => {
-					const { search, filters, lens = name } = listingIn($.props);
-					const many = manyOf(
-						$.model.selection,
-						{ search, filters, ...(name !== kit.acts.resourceName && { lens }) },
-						seenIn($.props, now()),
-						nouns
-					);
-					return $.emit(PageEvents.Asked({ action, row: null, many }));
-				},
+				PickedForMany: ({ action, many }) => $.emit(PageEvents.Asked({ action, row: null, many })),
 				PressedExport: () =>
 					$.emit(
 						PageEvents.Exported({
@@ -995,7 +992,14 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const selecting = offersMany.length > 0 &&
 				isServed && {
 					state,
-					text: footOf(selection, inSight, nouns),
+					text: SelectedFoot(h, {
+						key: 'selected',
+						props: { selection, seen: inSight },
+						fallback: ({ _tag }) =>
+							h.span.children(
+								_tag === 'Failure' && 'The actions did not arrive. Reload the page to try again.'
+							)
+					}),
 					isTicked: (row: TableRow) => {
 						const id = kit.recordIn(row);
 						return id === undefined ? undefined : isTicked(id);
@@ -1025,23 +1029,19 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						.key('many')
 						.class('contents')
 						.children(
-							DropdownMenu(h, {
+							SelectedMenu(h, {
 								key: 'many',
 								props: {
-									label: `Actions for ${rowsOf(selection, inSight, nouns)}`,
-									text: 'Actions',
-									variant: 'outline',
-									size: within ? 'sm' : 'default',
-									items: offersMany.map((action) => ({
-										value: action.actionName,
-										label: titleOfMany(action, records, takenBy(selection, inSight, nouns)),
-										danger: action.danger
-									}))
+									selection,
+									seen: inSight,
+									asked: runOf(h.props),
+									person,
+									within: !!within
 								},
 								onEmit: {
-									Opened: () => undefined,
-									Picked: ({ value }) => ListMessage.PickedForMany({ action: value })
-								}
+									Picked: ({ action, many }) => ListMessage.PickedForMany({ action, many })
+								},
+								fallback: () => h.el('template')
 							})
 						),
 				(available ? alone.length > 0 : kit.aloneFor(person).length > 0) &&
