@@ -298,7 +298,7 @@ test('the one search finds a view by its name, under the new one after renaming,
 		})
 	));
 
-test('a removed view leaves the list as it is, and Undo brings it back', () =>
+test('a removed view leaves the list as it is, Undo brings it back, and it can go again', () =>
 	run((demo) =>
 		Effect.gen(function* () {
 			yield* keeps(demo, OFFICE, view('one', { name: 'Public' }));
@@ -311,6 +311,8 @@ test('a removed view leaves the list as it is, and Undo brings it back', () =>
 			yield* press(session, button('Undo'));
 			expect(textsOf(session, viewName)).toEqual(['Public']);
 			expect(yield* viewsOf(demo)).toEqual([view('one', { name: 'Public' })]);
+			yield* pickOf(session, 'Public', 'Remove');
+			expect(yield* viewsOf(demo)).toEqual([]);
 		})
 	));
 
