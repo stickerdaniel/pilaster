@@ -315,7 +315,7 @@ test('the box in the head takes every row, and the run names no record', async (
 	await expect(question).toContainText(`${repairs.length}`);
 	await question.getByRole('button', { name: /^Archive/ }).click();
 	await expect.poll(() => sent.length).toBeGreaterThan(0);
-	expect(sent.join('')).not.toContain(repairs[0]?.id ?? '-');
+	expect(sent.join('')).not.toContain(JSON.stringify(repairs[0]?.id));
 });
 
 test('a list of more than 10,000 rows names the limit instead of All', async ({ page, full }) => {

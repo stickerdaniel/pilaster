@@ -1,13 +1,13 @@
 import * as Clock from 'effect/Clock';
 import * as Config from 'effect/Config';
+import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
-import * as Xml from 'effect/encoding/Xml';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as HttpBody from 'effect/http/HttpBody';
 import * as HttpClient from 'effect/http/HttpClient';
 import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
-import * as Stream from 'effect/Stream';
 import { signedAddress, type Bucket } from './sign.ts';
 import {
 	CACHE_CONTROL,
@@ -20,9 +20,15 @@ import {
 	UPLOAD_SECONDS,
 	windowOf
 } from './store.ts';
+import { bucketWriter, FileWriter } from './writer.ts';
+import { codeOf, elementsIn, textIn, within } from './xml.ts';
 
 type During = FileStoreFailed['during'];
 type Signing = Parameters<typeof signedAddress>[1];
+interface Asked extends Pick<Signing, 'method' | 'key' | 'query'> {
+	readonly type?: string;
+	readonly body?: Uint8Array;
+}
 
 const OWN_SECONDS = 60;
 const PATIENCE = '30 seconds';
@@ -35,21 +41,6 @@ const codeIn = (error: unknown): string | undefined => {
 	const code = 'code' in error ? error.code : undefined;
 	return typeof code === 'string' && /^\w+$/.test(code) ? code : codeIn(error.cause);
 };
-
-const elementsIn = (text: string, name: string) =>
-	Stream.make(text).pipe(
-		Stream.pipeThroughChannel(Xml.decodeString()),
-		Stream.pipeThroughChannel(Xml.elements([name])),
-		Stream.runCollect
-	);
-
-const within = (element: Xml.Element | undefined, name: string) =>
-	(element?.children ?? []).filter(
-		(child): child is Xml.Element => typeof child !== 'string' && child.name === name
-	);
-
-const textIn = (element: Xml.Element | undefined, name: string) =>
-	within(element, name)[0]?.children.join('') ?? '';
 
 const isEndpoint = (text: string) => {
 	if (!URL.canParse(text)) return false;
@@ -92,10 +83,12 @@ const openBucket = Effect.fnUntraced(function* (options: Config.Wrap<Bucket>) {
 		);
 
 	const ask = Effect.fnUntraced(
-		function* (during: During, asked: Pick<Signing, 'method' | 'key' | 'query'>) {
-			const address = yield* sign(during, { ...asked, seconds: OWN_SECONDS });
+		function* (during: During, { type, body, ...asked }: Asked) {
+			const own: Record<string, string> = type === undefined ? {} : { 'content-type': type };
+			const address = yield* sign(during, { ...asked, seconds: OWN_SECONDS, headers: own });
 			const request = HttpClientRequest.make(asked.method)(address, {
-				headers: { 'accept-encoding': 'identity' }
+				headers: { ...own, 'accept-encoding': 'identity' },
+				...(body && { body: HttpBody.uint8Array(body, type) })
 			});
 			const { status, headers, text } = yield* client.execute(request);
 			return { status, headers, text: yield* text };
@@ -113,12 +106,6 @@ const openBucket = Effect.fnUntraced(function* (options: Config.Wrap<Bucket>) {
 				)
 			)
 	);
-
-	const codeOf = (text: string) =>
-		elementsIn(text, 'Error').pipe(
-			Effect.map(([error]) => /^\w+$/.exec(textIn(error, 'Code'))?.[0]),
-			Effect.orElseSucceed(() => undefined)
-		);
 
 	const refused = (during: During, status: number, code?: string) =>
 		failed(during, `it answers ${[status, ...(code ? [code] : [])].join(' ')}`);
@@ -156,7 +143,7 @@ const openBucket = Effect.fnUntraced(function* (options: Config.Wrap<Bucket>) {
 			yield* removeAll(prefix, new Set(keys));
 		});
 
-	return checked({
+	const store = checked({
 		upload: ({ key, type, size }) => {
 			const headers = headersOf({ type });
 			const all = { ...headers, 'content-length': String(size) };
@@ -188,7 +175,8 @@ const openBucket = Effect.fnUntraced(function* (options: Config.Wrap<Bucket>) {
 			removeAll(`${folder}/`, new Set())
 		)
 	});
+	return Context.make(FileStore, store).pipe(Context.add(FileWriter, bucketWriter({ ask, sign })));
 });
 
 export const layerS3 = (options: Config.Wrap<Bucket>) =>
-	Layer.effect(FileStore, openBucket(options)).pipe(Layer.provide(FetchHttpClient.layer));
+	Layer.effectContext(openBucket(options)).pipe(Layer.provide(FetchHttpClient.layer));
