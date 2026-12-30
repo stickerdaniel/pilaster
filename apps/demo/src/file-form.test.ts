@@ -271,9 +271,7 @@ test('a file that somebody replaced meanwhile is named at the field, and the nex
 			yield* arrives(session);
 			yield* replacedBySomebody(hall, record.id);
 			yield* session.press('Save');
-			expect(said(session)).toEqual([
-				expect.stringMatching(/changed it.*Save again to replace it with yours\.$/)
-			]);
+			expect(said(session)).toEqual([expect.stringMatching(/changed it.* while you typed\.$/)]);
 			expect(chosen(session)).toEqual([expect.stringMatching(/^mine\.pdf/)]);
 			yield* saves(session);
 			expect((yield* kept)?.manual).toMatchObject({ name: 'mine.pdf' });
@@ -310,9 +308,7 @@ test('a file that somebody added is named, also when the page heard of it only b
 			yield* arrives(session);
 			yield* session.click(within(button('Save')));
 			yield* passes(session, () => said(session).length > 0 || !isOpen(session));
-			expect(said(session)).toEqual([
-				expect.stringMatching(/changed it.*Save again to replace it with yours\.$/)
-			]);
+			expect(said(session)).toEqual([expect.stringMatching(/changed it.* while you typed\.$/)]);
 			expect(yield* kept).toMatchObject({
 				name: 'Strap hinge',
 				dataSheet: { name: 'theirs.pdf' }

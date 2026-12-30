@@ -214,9 +214,7 @@ test.each([
 					until: () => textsOf(session, onPage).includes('Master key blank')
 				});
 			yield* save(session);
-			yield* session
-				.expect(alert)
-				.toHaveText(/ changed it\. Save again to add your changes to it\.$/);
+			yield* session.expect(alert).toHaveText(/ changed it while you typed\.$/);
 			expect(chips(session)).toEqual(
 				follows ? ['Fuse', 'Master key blank', 'Wood screws'] : ['Fuse', 'Hinge', 'Wood screws']
 			);

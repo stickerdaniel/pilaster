@@ -151,9 +151,11 @@ test('a text somebody else changed meanwhile is refused at its input, and one cl
 			const changes = { description: FORMATTED };
 			yield* client.UpdateRepair({ id: target.id, revision: 1, changes });
 			yield* press(session, button('Save'));
-			yield* session.expect(alert).toHaveText(new RegExp(` changed it to ${PLAIN}\\. Save again`));
+			yield* session
+				.expect(alert)
+				.toHaveText(new RegExp(` changed it to ${PLAIN} while you typed`));
 			yield* session.expect(input).toHaveValue('Bring *my* ladder.');
-			yield* session.click(button('Use their value for description'));
+			yield* session.click(button('Use theirs for description'));
 			yield* session.expect(input).toHaveValue(FORMATTED);
 			yield* session.expect(shown('No unsaved changes')).toExist();
 			expect(yield* stored).toMatchObject({ description: FORMATTED, revision: 2 });
