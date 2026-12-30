@@ -45,7 +45,7 @@ const serve = Effect.gen(function* () {
 		does: { text },
 		storage: { layer: Layer.succeed(FileWriter, writer) },
 		store: layerPostgres(client),
-		host: durableProcessWith({}, `${Number(GOES_ON)} seconds`).pipe(
+		host: durableProcessWith({ isOff: () => false }, `${Number(GOES_ON)} seconds`).pipe(
 			Layer.provide(client),
 			Layer.orDie
 		)
