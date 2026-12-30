@@ -193,11 +193,13 @@ describe('a link', () => {
 	test('a removed link is there again with its price', () =>
 		run(
 			Effect.gen(function* () {
-				const { session, press, quotes } = yield* openRepair;
+				const { client, session, press, quotes } = yield* openRepair;
 				expect(yield* quotes).toEqual([]);
 				yield* press(undo);
 				yield* session.expect(toast).toHaveText(/is back$/);
 				expect(yield* quotes).toMatchObject([quote]);
+				const found = yield* client.QuoteDetails({ id: `${quote.repair}:${quote.firm}` });
+				expect(found?.history.map(({ title }) => title)).toEqual(['Added', 'Removed', 'Added']);
 			})
 		));
 

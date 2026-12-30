@@ -163,7 +163,14 @@ class Signs extends Records.Resource('Signs', {
 }) {}
 
 const resources = Records.all(Goods, Makers, Signs);
-class Stall extends Domain.Model('Stall', resources) {}
+class PriceNews extends Domain.Policy('PriceNews', {
+	from: GoodRecord,
+	on: [GoodRecord.Updated]
+}) {}
+class Stall extends Domain.Model('Stall', {
+	...resources,
+	policies: [...resources.policies, PriceNews]
+}) {}
 class StallApi extends Domain.Api('StallApi', { model: Stall }) {}
 class StallAdmin extends Admin.Panel('StallAdmin', {
 	serves: StallApi,
@@ -197,9 +204,13 @@ export const HINGE = {
 export const openStall = Effect.fn(function* (
 	store: Layer.Layer<RecordStore> = RecordStore.layerMemory
 ) {
+	const news: number[] = [];
+	const priceNews = PriceNews.toLayer(
+		Effect.succeed(({ event }) => Effect.sync(() => void news.push(event.record.price)))
+	);
 	const services = yield* Layer.build(
 		resources.guards.pipe(
-			Layer.provideMerge(Stall.layer(resources.layer)),
+			Layer.provideMerge(Stall.layer(Layer.mergeAll(resources.layer, priceNews))),
 			Layer.provide(Domain.InMemory),
 			Layer.provide(PeopleLive),
 			Layer.provideMerge(GuardsLive),
@@ -286,5 +297,5 @@ export const openStall = Effect.fn(function* (
 			yield* found({ atLeast: commits });
 			return reply;
 		});
-	return { client, clients, views, rank, change, found, line, loseAnswers, sent };
+	return { client, clients, views, rank, change, found, line, loseAnswers, sent, news };
 });

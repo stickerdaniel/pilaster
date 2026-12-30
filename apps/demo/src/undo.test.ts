@@ -8,8 +8,10 @@ import { Locator } from 'effect/ui/testing';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { RecordStore } from '#repo/source-domain';
 import { startPostgres } from '#repo/source-domain/testing/postgres';
+import { generateFixtures } from './fixtures.ts';
 import { button, surface, visit } from './testing/app.ts';
 import { input, picker, within } from './testing/forms.ts';
+import { startDemo } from './testing/server.ts';
 import { HINGE, LASTING, openStall, PEOPLE, type Role } from './testing/stall.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
@@ -247,6 +249,21 @@ describe.each(['memory', 'Postgres'] as const)('a person takes back a save in %s
 				expect(yield* lengthOf(stall)).toBe(3);
 			})
 		));
+
+	test('and a save that goes out again tells its own change, never a later one', () =>
+		run(
+			Effect.gen(function* () {
+				const stall = yield* start;
+				const save = stall.client.UpdateGood(
+					{ id: 'hinge', revision: 1, changes: { price: 12 } },
+					{ commandId: 'again' }
+				);
+				const { reply } = yield* save;
+				yield* stall.change({ amount: 9 });
+				expect((yield* save).reply).toEqual(reply);
+				expect(reply).toEqual({ record: { id: 'hinge', revision: 2 }, changed: ['price'] });
+			})
+		));
 });
 
 test('a former name comes back, and an equal price of somebody else stays', () =>
@@ -468,5 +485,51 @@ test('a message that nobody presses goes, and the change stays', () =>
 			yield* session.play.expectIgnored();
 			expect(stall.sent).toHaveLength(1);
 			expect(yield* valuesOf(stall)).toMatchObject({ price: 12 });
+		})
+	));
+
+test('a policy of the project runs once for the save and once for the undo', () =>
+	run(
+		Effect.gen(function* () {
+			const stall = yield* openStall();
+			const heard = (count: number) =>
+				Effect.sleep('5 millis').pipe(
+					Effect.repeat({ until: () => stall.news.length >= count }),
+					Effect.timeout('5 seconds')
+				);
+			const session = yield* saved(stall);
+			yield* heard(1);
+			yield* session.press(undo);
+			yield* heard(2);
+			yield* stall.change({ price: 20 });
+			yield* heard(3);
+			expect(stall.news).toEqual([12, 14, 20]);
+		})
+	));
+
+test('a server that does not tell what changed gives a message without a button', () =>
+	run(
+		Effect.gen(function* () {
+			const { set } = yield* generateFixtures(Date.UTC(2027, 0, 4, 12), 1000);
+			const repair = set.repairs.find(({ archived, internal }) => !archived && !internal);
+			const { url } = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8) });
+			const older: string[] = [];
+			const answered = (body: string, tag: string) => {
+				if (tag !== 'UpdateRepair') return body;
+				older.push(body.replace(/,"changed":\[[^\]]*\]/, ''));
+				return older.at(-1) ?? body;
+			};
+			const session = yield* visit(url, {
+				url: `/repairs/${repair?.id}/edit`,
+				changed: { answered }
+			});
+			yield* session.answered;
+			yield* session.type(input('Title'), 'Another title');
+			yield* session.click(within(button('Save')));
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.expect(toast).toHaveText('Another title saved');
+			yield* session.expect(undo).toBeAbsent();
+			expect(older).toEqual([expect.not.stringContaining('changed')]);
 		})
 	));
