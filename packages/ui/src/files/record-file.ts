@@ -6,6 +6,7 @@ import {
 	Button,
 	cn,
 	DownloadIcon,
+	FileName,
 	FileTextIcon,
 	Icon,
 	ImageIcon,
@@ -66,9 +67,9 @@ export const recordFileOf = (kit: Kit) => {
 							.attr('aria-hidden', 'true')
 							.children(Icon(h, type.startsWith('image/') ? ImageIcon : FileTextIcon, 'size-4')),
 					h.div
-						.class('min-w-0 flex-1')
+						.class(cn('flex-1', small ? 'min-w-20' : 'min-w-0'))
 						.children(
-							h.p.class('text-pretty wrap-anywhere').children(name),
+							h.p.class('text-pretty wrap-anywhere').children(FileName(h, name)),
 							h.p.class('text-xs text-muted-foreground').children(sizeText(size))
 						),
 					(small || !picture) &&
