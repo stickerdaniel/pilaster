@@ -37,6 +37,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `calendar`         | the two times of a record that place it in a [calendar](calendars.md)                        | no calendar                                 |
 | `note`             | a short text beside the name, such as "3 seats", in a [calendar](calendars.md#options)       | no text                                     |
 | `create`, `update` | an [action](actions.md) of your own in place of the form                                     | the forms made from the schema              |
+| `copies`           | `true` offers a [copy](#copy-a-record) of each record                                        | no record has a copy                        |
 | `actions`          | [actions](actions.md) of your own                                                            | archive alone                               |
 | `version`          | a number to raise after a [change of the schema](storage.md)                                 | 0                                           |
 
@@ -147,6 +148,48 @@ A person reads the line in the list, on the page, in the preview of a link, in t
 - A person from whom the field is [hidden](rights.md) sees the title alone, and so do they for a record without a value.
 - The field is a short text, a number, a time, a date, a choice, an email address, a slug, a country or an amount. Every other kind stops the admin at the start with a message.
 - In a list, a [cell of your own](#change-a-cell-or-a-page) for the title has no second line.
+
+## Copy a record
+
+With `copies: true` the menu of a row and the page of a record offer "Duplicate". A person who may create a record gets the form for a new one, filled with the values they see. This is `events.ts`:
+
+```ts events.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Event = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	seats: Schema.Int,
+	slug: Schema.NullOr(Admin.Slug({ from: 'name' }))
+});
+
+export class EventRecord extends Records.Aggregate('Event', {
+	schema: Event,
+	right: SignedIn
+}) {}
+
+export class Events extends Records.Resource('Events', {
+	from: EventRecord,
+	right: SignedIn,
+	title: 'name',
+	copies: true
+}) {}
+```
+
+The form says which record it copies, and nothing is stored before the person saves. The new record has an id and a history of its own.
+
+| What the record has                              | What the form has                               |
+| ------------------------------------------------ | ----------------------------------------------- |
+| a value the person sees and may write            | the same value                                  |
+| [parts](fields.md#parts-of-a-record)             | the same parts, each with an id of its own      |
+| a relation to a record that is archived          | an empty box, as in every form for a new record |
+| a slug, a file or a picture                      | an empty field                                  |
+| a field that is [hidden](rights.md) or read only | the value every new record starts with          |
+
+A [`create` action of your own](actions.md) gets the values of the inputs that are named like a field of the record. An action without such an input stops the admin at the start with a message. The address of the form is `/events/new?copy-of=<id>`, so a page of your own can link to it.
 
 ## When a part is a record of its own
 
