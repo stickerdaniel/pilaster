@@ -11,7 +11,7 @@ export const newRow = (adds: string, term: string, isSettled: boolean) => {
 		draw: <Msg>(h: Html.H<Msg>, combobox: ComboboxParts) =>
 			h.div
 				.key(NEW)
-				.class('sticky bottom-0 -mx-1 -mb-1 mt-1 border-t bg-popover p-1')
+				.class('sticky -bottom-1 -mx-1 -mb-1 mt-1 border-t bg-popover p-1')
 				.children(
 					combobox
 						.item({ element: h.div.class(ROW), value: NEW })
