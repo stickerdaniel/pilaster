@@ -327,3 +327,23 @@ test('the keyboard reaches "Use …" after somebody else was faster', async ({ p
 	await expect(field(room(page))).toHaveText('Harbour');
 	await expect(field(room(page))).toBeFocused();
 });
+
+test('a taken name is as red as a missing one, and its way out is not', async ({ page }) => {
+	await openAt(page, '/rooms/new');
+	await ask(page, field(room(page)), 'Harbour');
+	const name = location(page).getByLabel('Name');
+	const alert = location(page).getByRole('alert');
+	await name.fill('');
+	await page.keyboard.press('Enter');
+	await expect(alert).toHaveText('Enter a name.');
+	const red = await alert.evaluate((node) => getComputedStyle(node).color);
+	await page.evaluate(() => window.venue.add('port', 'Harbour'));
+	await name.fill('Harbour');
+	await page.keyboard.press('Enter');
+	await expect(alert).toHaveText('Harbour exists already.');
+	await expect(alert).toHaveCSS('color', red);
+	await expect(location(page).getByRole('button', { name: 'Use Harbour' })).not.toHaveCSS(
+		'color',
+		red
+	);
+});
