@@ -161,7 +161,9 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 				loadTrends
 			),
 			choicesFrom(setup),
-			SignOut.layer.pipe(Layer.provideMerge(panelQueries(lists, isDeclared))),
+			SignOut.layer.pipe(
+				Layer.provideMerge(panelQueries(lists, isDeclared, { routes: anyRoutes, desks, ownPages }))
+			),
 			KeepSidebar.layer,
 			KeepFolded.layer,
 			Keep.layer

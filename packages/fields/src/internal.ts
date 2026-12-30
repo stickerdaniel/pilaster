@@ -14,4 +14,4 @@ export { chooseOne } from './parts.ts';
 export { nameAt, PREVIEW, relatedBy } from './previewed.ts';
 export { entriesIn, idsIn } from './relations.ts';
 export type { Offer } from './type.ts';
-export { daysIn, dayOfYear, dayOn, daySpan, pastDay, timeOrDay } from './time.ts';
+export { daysIn, dayOfYear, dayOn, daySpan, pastDay, timeOrDay, timeSince } from './time.ts';

@@ -24,6 +24,7 @@ import {
 } from '#repo/components/internal';
 import { OwnRun } from '#repo/core/internal';
 import { warnBeforeClosing } from '../action/warn-before-closing.ts';
+import { WantedRun } from '../bell.ts';
 import { focusHeading } from '../focus.ts';
 import { RefreshRows } from '../resource/panel-queries.ts';
 import { Side } from './archive.ts';
@@ -65,7 +66,8 @@ const ToolProps = Schema.Struct({
 	going: Schema.Array(GoingRun),
 	ended: Schema.Array(EndedOnPage),
 	exporting: StartedExport,
-	busy: Schema.Boolean
+	busy: Schema.Boolean,
+	wanted: Schema.NullOr(WantedRun)
 });
 type ToolProps = typeof ToolProps.Type;
 
@@ -99,7 +101,8 @@ const ToolMessage = UiSchema.TaggedEnum({
 		moved: Schema.Boolean,
 		shown: Schema.Boolean,
 		leftOut: Schema.Boolean,
-		exports: Schema.Boolean
+		exports: Schema.Boolean,
+		wants: Schema.NullOr(WantedRun)
 	},
 	...RunEventFields
 });
@@ -340,6 +343,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 					: [],
 				moved: props.page !== previous.page,
 				exports: props.exporting?.runs === true && !previous.exporting?.runs,
+				wants: props.wanted?.turn === previous.wanted?.turn ? null : props.wanted,
 				shown: here.some(({ shown }) => shown !== null),
 				leftOut: here.some(({ id, shown }) => {
 					const run = runs.get(id);
@@ -357,6 +361,15 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				top: [],
 				told: []
 			});
+			const asksFor = ({ id, name }: { readonly id: string; readonly name: string }) => {
+				const before = model.opening.find((each) => each.id === id);
+				if (before && !before.begun) return model;
+				const next = { id, name, turn: (before?.turn ?? 0) + 1, begun: false };
+				return {
+					...model,
+					opening: [...model.opening.filter((each) => each !== before), next]
+				};
+			};
 			const left = (model: typeof $.model) =>
 				$.set({ ...model, exporting: null })
 					.emit(ToolEvents.SetExport({ exporting: null }))
@@ -401,7 +414,13 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 						})
 					);
 				},
-				Followed: ({ started, over, moved, shown, leftOut, exports }) => {
+				Followed: ({ started, over, moved, shown, leftOut, exports, wants }) => {
+					if (wants)
+						return $.set(
+							wants.file === null
+								? { ...opened(false), top: [wants.id] }
+								: asksFor({ id: wants.id, name: wants.file })
+						);
 					const next = exports
 						? { ...opened(true), exporting: start($.props.exporting) }
 						: moved
@@ -424,15 +443,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 						ToolEvents.Repeated({ run: { ...run, opener, page: began, count: run.ids.length } })
 					);
 				},
-				AskedForFile: ({ id, name }) => {
-					const before = model.opening.find((each) => each.id === id);
-					if (before && !before.begun) return model;
-					const next = { id, name, turn: (before?.turn ?? 0) + 1, begun: false };
-					return $.set({
-						...model,
-						opening: [...model.opening.filter((each) => each !== before), next]
-					});
-				},
+				AskedForFile: (asked) => $.set(asksFor(asked)),
 				Opened: ({ id, failure }) => {
 					const { opening } = model;
 					if (failure === null)
