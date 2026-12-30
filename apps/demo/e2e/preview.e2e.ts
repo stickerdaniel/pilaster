@@ -120,7 +120,7 @@ test('a formatted text that nobody has written leaves no blank lines in the card
 		const locations = set.locations.map((each) => ({ ...each, oldText }));
 		await open(page, await start({ ...set, bookings: [], locations }), { path: `/rooms/${ROOM}` });
 		await page.locator('dl').getByRole('link').first().hover();
-		const text = card(page).getByRole('definition').last();
+		const text = card(page).getByRole('definition').nth(3);
 		await expect(text).toHaveText(oldText === '' ? '-' : /One\s*Two\s*Three/);
 		heights.push((await text.boundingBox())?.height);
 	}

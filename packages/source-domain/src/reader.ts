@@ -10,6 +10,7 @@ import {
 	acceptsNull,
 	actionsOf,
 	availableOn,
+	encodedIn,
 	fieldsOfWhere,
 	fileFieldsOf,
 	fileNameIn,
@@ -230,6 +231,15 @@ export const readerOf = <N extends string>(
 			const withheld = [...lists, ...withheldFrom(sightedOf(target), person, record)];
 			const text = readSeen(record, (field) => withheld.includes(field), note);
 			return text ? { note: text } : {};
+		};
+	};
+	const detailFor = (target: Listed, person: Person) => {
+		const resource = target.resource();
+		const { subtitle } = resource;
+		if (subtitle === undefined) return () => ({});
+		return (record: AnyRecord) => {
+			const value = seenPartOf(sightedOf(target), person, record)[subtitle] ?? '';
+			return value === '' ? {} : { detail: encodedIn(resource, subtitle, value) };
 		};
 	};
 	const withRight =
@@ -1098,6 +1108,7 @@ export const readerOf = <N extends string>(
 			if (!mayChoose(viewer, field, target)) return { entries: [], complete: term === '' };
 			const named = isNamed(target, asker);
 			const noteOn = noteFor(target, asker);
+			const detailOn = detailFor(target, asker);
 			const { entries, next } = yield* Effect.orDie(
 				table.page(
 					{
@@ -1120,6 +1131,7 @@ export const readerOf = <N extends string>(
 					id: record.id,
 					label: (named && titleIn(target, record)) || record.id,
 					...noteOn(record),
+					...detailOn(record),
 					...(taken.has(record.id) && { taken: true })
 				})),
 				complete: term === '' && next === null

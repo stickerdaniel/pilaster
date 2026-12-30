@@ -1,12 +1,13 @@
 import * as Schema from 'effect/Schema';
 import type { Html } from 'effect/ui/html';
 import { Combobox } from 'effect/ui/kit';
-import { Avatar, CheckIcon, cn, Icon, SearchIcon } from '#repo/components/internal';
+import { Avatar, CheckIcon, cn, Icon, ItemDetail, SearchIcon } from '#repo/components/internal';
 
 export const FilterItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
 	note: Schema.optionalKey(Schema.String),
+	detail: Schema.optionalKey(Schema.String),
 	lang: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
 	initials: Schema.optionalKey(Schema.String),
 	apart: Schema.optionalKey(Schema.Boolean)
@@ -85,7 +86,7 @@ export const FilterList = <Msg>(
 					.attr('aria-label', label)
 					.children(
 						combobox.items.flatMap(({ value, label }) => {
-							const { note, lang, initials, apart } =
+							const { note, detail, lang, initials, apart } =
 								items.find((item) => item.value === value) ?? {};
 							const mark = combobox.itemIndicator({ element: h.span, value });
 							return [
@@ -112,7 +113,12 @@ export const FilterList = <Msg>(
 												.children(mark?.children(Icon(h, CheckIcon, 'size-3.5'))),
 										initials !== undefined &&
 											Avatar(h, { fallback: initials, class: '-my-0.5 size-6' }),
-										h.span.class('min-w-0 truncate').attr('lang', lang).children(label),
+										h.span
+											.class('grid min-w-0')
+											.children(
+												h.span.class('truncate').attr('lang', lang).children(label),
+												detail !== undefined && ItemDetail(h, detail)
+											),
 										note !== undefined &&
 											h.span
 												.class('min-w-0 flex-1 truncate pl-2 text-right text-muted-foreground')

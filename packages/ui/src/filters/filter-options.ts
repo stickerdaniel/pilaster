@@ -21,6 +21,7 @@ export const filterOptionsOf = (kit: Kit) =>
 		name: 'FilterOptions',
 		props: Schema.Struct({
 			field: Schema.String,
+			person: Schema.String,
 			asks: Schema.Boolean,
 			none: Schema.NullOr(FilterItem),
 			items: Items,
@@ -65,7 +66,7 @@ export const filterOptionsOf = (kit: Kit) =>
 				)
 		},
 		view: (h, { text, taken }) => {
-			const { asks, none, items, chosen } = h.props;
+			const { asks, none, items, chosen, person } = h.props;
 			const { title, as, langOf } = kit.field(h.props.field);
 			const first = Option.getOrUndefined(AsyncResult.value(h.queries.first));
 			const searches = text.trim() !== '' && first?.complete === false;
@@ -73,11 +74,13 @@ export const filterOptionsOf = (kit: Kit) =>
 			const settled = AsyncResult.isSuccess(answer) && !(searches && answer.waiting);
 			const found =
 				Option.getOrUndefined(AsyncResult.value(answer))?.entries ?? first?.entries ?? [];
+			const showsDetail = kit.showsDetail(h.props.field, person);
 			const offered = asks
-				? found.map(({ id, label }) => ({
+				? found.map(({ id, label, detail }) => ({
 						value: JSON.stringify(id),
 						label,
 						lang: langOf(label),
+						...(detail !== undefined && showsDetail && { detail }),
 						...(as === 'person' && { initials: initialsOf(label) })
 					}))
 				: items;

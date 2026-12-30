@@ -37,3 +37,6 @@ export const usedIn = ({ items, section }: Group, values: Values) =>
 	section === undefined || isInUse(section, values)
 		? items
 		: items.filter(({ id }) => id in section.when);
+
+export const shownIn = (groups: readonly Group[], values: Values) =>
+	groups.flatMap((group) => usedIn(group, values));
