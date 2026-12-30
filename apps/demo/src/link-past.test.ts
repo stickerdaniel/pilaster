@@ -55,7 +55,11 @@ test('the history of a record joins its own entries with those of its links and 
 			yield* client.AddTour({ crew: ['ada'], zone: ['north'] });
 			yield* linkedWith(client, 'ada', client.RemoveTour({ id: 'ada:north' }));
 			yield* client.UpdateCrew({ id: 'ada', revision: 1, changes: { name: 'Ada B' } });
-			yield* linkedWith(client, 'ada', client.AddBorder({ zone: ['north'], neighbour: ['west'] }));
+			yield* linkedWith(
+				client,
+				'ada',
+				client.AddBorder({ zone: ['north'], neighbour: ['west'], toll: 5 })
+			);
 			const session = yield* open('/crews/ada');
 			expect(linesIn(session)).toEqual([
 				'Name Ada →changed to Ada B',
@@ -70,7 +74,7 @@ test('the history of a record joins its own entries with those of its links and 
 			const back = inHistory(HtmlLocator.role('button', { name: /^Go back to this/ }));
 			expect(session.root.all(back)).toHaveLength(1);
 			const zone = yield* open('/zones/west');
-			expect(linesIn(zone)).toEqual(['Linked North', 'Created']);
+			expect(linesIn(zone)).toEqual(['Linked NorthToll: €5.00', 'Created']);
 		})
 	));
 

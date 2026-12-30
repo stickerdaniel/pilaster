@@ -62,7 +62,7 @@ class Shifts extends Records.Resource('Shifts', {
 }) {}
 
 class BorderRecord extends Records.Link('Border', {
-	schema: Schema.Struct({ zone: toZone, neighbour: toZone }),
+	schema: Schema.Struct({ zone: toZone, neighbour: toZone, toll: Admin.Money('EUR') }),
 	between: ['zone', 'neighbour'],
 	right
 }) {}

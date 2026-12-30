@@ -20,12 +20,14 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 	const { resourceName, calendar, imports, list, title, detail } = resource;
 	const loadLinks = async () =>
 		resource.between && (await import('./link-panel.ts')).linkPanelOf(kit);
+	const linkKinds = linkKindsAt(kit);
 	const RecordPage = Component.lazy(`${resourceName}Record`, () =>
 		Promise.all([
 			load(),
 			loadFiles(holdsFile(detail.map(kit.field))),
 			kit.numbers.record.length > 0 ? import('./numbers.ts') : undefined,
-			linkKindsAt(kit).length > 0 ? import('./linked-history.ts') : undefined
+			linkKinds.length > 0 ? import('./linked-history.ts') : undefined,
+			...linkKinds.map((link) => kit.setup.bound.load(link))
 		]).then(([{ recordPageOf }, held, numbers, linked]) =>
 			recordPageOf(
 				kit,

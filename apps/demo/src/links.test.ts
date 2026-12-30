@@ -94,7 +94,7 @@ test('a row that was read before the save has the names of both records', () =>
 	run(
 		Effect.gen(function* () {
 			const { client, open } = yield* openCrews;
-			yield* client.AddBorder({ zone: ['north'], neighbour: ['west'] });
+			yield* client.AddBorder({ zone: ['north'], neighbour: ['west'], toll: 5 });
 			const session = yield* open('/zones/north');
 			yield* press(session, button('Add neighbours'));
 			yield* pick(session, 'Neighbour', 'south');
