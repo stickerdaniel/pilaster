@@ -21,6 +21,7 @@ import {
 	waitingToast
 } from '#repo/components/internal';
 import {
+	dismissOfMany,
 	grouped,
 	hasCondition,
 	inLanguage,
@@ -1614,7 +1615,11 @@ export const recordFormOf = (
 							? submitOfMany(action, noun, seen.many.count)
 							: (linked?.submitOf(action, model) ?? submitOf(action)),
 					keeps: paged && action === kit.update && action?.saves !== undefined,
-					dismiss: action?.dismiss ?? 'Cancel',
+					dismiss: !action
+						? 'Cancel'
+						: seen.many
+							? dismissOfMany(action, noun, seen.many.count)
+							: action.dismiss,
 					danger: action?.danger ?? false,
 					dirty: isDirty(model),
 					late: model.late && !model.saved,

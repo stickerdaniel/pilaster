@@ -38,6 +38,7 @@ export {
 export { Anchor, anchorLabel, anchorNote, Destination } from './anchor.ts';
 export { ArchivedBadge } from './archived-badge.ts';
 export { ClippedText, RevealClippedText } from './clipped-text.ts';
+export { FileName } from './file-name.ts';
 export { CopyButton } from './copy-button.ts';
 export { dressIn } from './dress.ts';
 export { ChangedDot, FilterButton, FilterChip } from './filter-chip.ts';
@@ -80,27 +81,18 @@ export { FileRow, FileRowsHeader, type FilePicture, type FileState } from './sha
 export {
 	ArchiveIcon,
 	ArrowDownIcon,
-	ArrowRightIcon,
 	ArrowUpDownIcon,
 	ArrowUpIcon,
-	BoldIcon,
 	CalendarClockIcon,
 	CalendarDaysIcon,
-	CalendarRangeIcon,
 	CheckIcon,
 	ChevronDownIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
-	ChevronUpIcon,
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
 	CircleCheckIcon,
-	CircleDashedIcon,
-	CircleQuestionMarkIcon,
-	CircleStopIcon,
-	ClockIcon,
-	CodeXmlIcon,
 	ChartColumnIcon,
 	Columns3Icon,
 	CopyIcon,
@@ -108,16 +100,12 @@ export {
 	EllipsisVerticalIcon,
 	ExternalLinkIcon,
 	FileTextIcon,
-	GripVerticalIcon,
 	Icon,
-	ItalicIcon,
 	LayoutDashboardIcon,
 	LinkIcon,
-	ListChecksIcon,
 	ListFilterIcon,
 	ListIcon,
 	ListOrderedIcon,
-	LockIcon,
 	LogOutIcon,
 	MapPinIcon,
 	PanelLeftIcon,
@@ -126,16 +114,25 @@ export {
 	SearchIcon,
 	ServerCogIcon,
 	Table2Icon,
-	TrendingDownIcon,
-	TrendingUpIcon,
 	UserPenIcon,
 	WrenchIcon,
 	XIcon,
-	ZapIcon,
 	Trash2Icon,
 	IconShapes,
 	type IconData
 } from './shadcn/icon.ts';
+export { BoldIcon, CodeXmlIcon, ItalicIcon } from './shadcn/editor-icons.ts';
+export { ChevronUpIcon, GripVerticalIcon } from './shadcn/order-icons.ts';
+export { CircleStopIcon, ClockIcon, ListChecksIcon } from './shadcn/run-icons.ts';
+export { CircleDashedIcon, LockIcon } from './shadcn/closed-icons.ts';
+export {
+	ArrowRightIcon,
+	CalendarRangeIcon,
+	CircleQuestionMarkIcon,
+	TrendingDownIcon,
+	TrendingUpIcon,
+	ZapIcon
+} from './shadcn/page-icons.ts';
 export { DownloadIcon } from './shadcn/download-icon.ts';
 export { ArrowLeftIcon, Grid3x3Icon, PinIcon } from './shadcn/menu-icons.ts';
 export { EyeOffIcon } from './shadcn/eye-off-icon.ts';
@@ -150,7 +147,9 @@ export { Popover, PopoverContent } from './shadcn/popover.ts';
 export { PreviewCard, PreviewCardContent } from './shadcn/preview-card.ts';
 export { Progress } from './shadcn/progress.ts';
 export { RadioGroup, type RadioChoice } from './shadcn/radio-group.ts';
-export { Select, SelectContent } from './shadcn/select.ts';
+export { loadChoosing } from './shadcn/late-choosing.ts';
+export { Select } from './shadcn/select.ts';
+export { SelectContent } from './shadcn/whole-select.ts';
 export { Sheet, SheetContent } from './shadcn/sheet.ts';
 export { Skeleton } from './shadcn/skeleton.ts';
 export {

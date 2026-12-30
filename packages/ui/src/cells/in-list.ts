@@ -322,7 +322,8 @@ export const editorsOf = (kit: Kit) => {
 							value: valuesOf(row.record)[other] as never,
 							label: row.labels[other as never]
 						});
-			const place = total === undefined ? `${first + index}` : `${first + index} of ${total}`;
+			const number = (first + index).toLocaleString('en');
+			const place = total === undefined ? number : `${number} of ${total.toLocaleString('en')}`;
 			return {
 				person,
 				row: plainRow(row),
