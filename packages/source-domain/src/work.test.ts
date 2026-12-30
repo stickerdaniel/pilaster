@@ -610,6 +610,7 @@ describe.each([
 	test('two products are deleted while a report writes, and one removal of the storage takes long: the next deletion finds the new file', () => {
 		const slow = Latch.makeUnsafe(false);
 		const both = Latch.makeUnsafe(false);
+		let isLate = false;
 		let attempts = 0;
 		return run(
 			{
@@ -633,12 +634,19 @@ describe.each([
 					storage.state.removing = () => {
 						if (storage.state.removals.length === 1) return Latch.await(both);
 						return storage.state.removals.length === 2
-							? Effect.andThen(Latch.open(both), Latch.await(slow))
+							? Latch.open(both).pipe(
+									Effect.andThen(Latch.await(slow)),
+									Effect.map(() => void (isLate = true))
+								)
 							: Effect.void;
 					};
 					yield* Effect.all([remove('p-1000'), remove('p-1001')], { concurrency: 2 });
 					expect(yield* ended('report')).toMatchObject({ how: 'done' });
 					yield* Latch.open(slow);
+					yield* settled(
+						Effect.sync(() => isLate),
+						Boolean
+					);
 					for (const id of ['p-1000', 'p-1001']) yield* isErased(id);
 					expect(storage.texts()).toEqual([
 						'p-1002,Product p-1002,2,900002\np-1003,Product p-1003,3,900003\n'
