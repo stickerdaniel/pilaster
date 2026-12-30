@@ -60,6 +60,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		archives,
 		attaching,
 		empties,
+		link,
 		recordOf,
 		sighted,
 		version
@@ -106,20 +107,23 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		events: [RecordTouched],
 		emit: { ...each(() => new RecordTouched()), ...quiet } as never
 	});
-	const rowsOf = (release: string, on: readonly Domain.Event.Any[]) =>
-		Domain.Projection(`${name}Rows${release}` as `${N}Rows`, {
-			from,
-			key: Schema.String,
-			keyOf,
-			on
-		});
-	const Rows = rowsOf(release, aggregate.definition.events);
+	const { events } = aggregate.definition;
+	const hearing = <const Named extends string>(
+		named: Named,
+		release: string,
+		on: readonly Domain.Event.Any[] = events
+	) => Domain.Projection(`${named}${release}` as Named, { from, key: Schema.String, keyOf, on });
+	const [rows, past] = [`${name}Rows` as `${N}Rows`, `${name}Past`];
+	const Rows = hearing(rows, release);
+	const Past = link && hearing(past, release);
 	const former = empties
 		? Array.from({ length: version }, (_, at) =>
-				rowsOf(at === 0 ? '' : String(at), [empties.Deleted, empties.Emptied])
-			)
+				(link ? [rows, past] : [rows]).map((named) =>
+					hearing(named, at === 0 ? '' : String(at), [empties.Deleted, empties.Emptied])
+				)
+			).flat()
 		: [];
-	return { Log, Changes, Rows, former };
+	return { Log, Changes, Rows, Past, former };
 };
 
 const rowOf = ({ sighted: { schema } }: Origin, actions: readonly AnyAction[]) => ({

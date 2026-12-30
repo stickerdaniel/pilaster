@@ -43,8 +43,9 @@ describe.each([
 	test('60 rows in two parts, each sent twice, make 58 records and name the 2 that stayed out', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, start, ended, listed } = yield* open;
-				yield* ada.CreateProduct({ id: 'there', ...mug(99) });
+				const { ada, start, ended, listed, settled } = yield* open;
+				const { commits: atLeast } = yield* ada.CreateProduct({ id: 'there', ...mug(99) });
+				yield* ada.ProductCount({ search: '', filters: {} }, { atLeast });
 				const first = mugs(1, 30, (line) =>
 					line === 7 ? { values: { ...mug(7), name: 'M'.repeat(41) } } : {}
 				);
@@ -88,8 +89,7 @@ describe.each([
 				expect((yield* ada.PilasterPulse({ desk: null })).runs).toMatchObject([
 					{ id: 'import-spring', count: 60, done: 58, left: 0, leftOut: 2 }
 				]);
-				const records = yield* listed();
-				expect(records).toHaveLength(59);
+				yield* settled(Effect.orDie(listed()), (records) => records.length === 59);
 				const made = yield* ada.ProductDetails({ id: 'f1-3' });
 				expect(made?.record).toMatchObject(mug(3));
 				expect(made?.history).toHaveLength(1);

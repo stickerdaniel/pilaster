@@ -3,7 +3,7 @@
 The admin has two stores:
 
 - **The events.** Domain keeps each change of a record as an event. They are the truth. They change in two cases alone: when a person [deletes a record for good](#delete-a-record-for-good), and when the server clears what a run or a desk kept.
-- **The tables.** Each resource has one table, filled from the events. The list, the search, the filters and the counts read it.
+- **The tables.** Each resource has one table, filled from the events, and a [link](resources.md#links-in-the-history) has a second one for its past. The list, the search, the filters and the counts read it.
 
 ## In memory
 
@@ -75,7 +75,7 @@ import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
 import ShopLive, { Database } from './host.ts';
 import { ShopApi } from './shop.ts';
-import { OpenSession } from './sign-in.ts';
+import { CloseSession, OpenSession } from './sign-in.ts';
 
 const Api = Layer.unwrap(Effect.map(ShopApi, ({ fetch }) => HttpRouter.add('*', '/api/*', fetch)));
 
@@ -93,7 +93,7 @@ export default class ShopServer extends Docker.Service<ShopServer>()(
 	}).pipe(Effect.provide(Database)),
 	Effect.gen(function* () {
 		const scope = yield* Scope.make();
-		const web = Layer.merge(OpenSession, Api).pipe(Layer.provide(ShopLive));
+		const web = Layer.mergeAll(OpenSession, CloseSession, Api).pipe(Layer.provide(ShopLive));
 		const fetch = yield* HttpRouter.toHttpEffect(web).pipe(Scope.provide(scope));
 		return { fetch };
 	})
@@ -128,14 +128,70 @@ bunx alchemy deploy src/stack.ts
 
 The server answers on port 3000. Serve the folder `dist` of `bunx vite build` with a web server, and pass `/api` on to this port.
 
+The lists and the pages follow a change a moment later, because they are filled from the events. A script that reads right after a change can get the record from before it. The answer to a generated command has the new `revision`, so the script can wait for it.
+
+### Files beside Postgres
+
+A resource with a [file](files.md) needs a [bucket](files.md#a-bucket) here. `layerFolder` writes into the container, and its files are gone after the next deploy or restart. The record still names them then.
+
+The server and the runners both open the bucket. This is `files.ts`:
+
+```ts files.ts
+import * as Config from 'effect/Config';
+import * as Layer from 'effect/Layer';
+import { layerS3 } from 'pilaster/domain/files';
+
+const settings = {
+	endpoint: Config.String('FILES_ENDPOINT'),
+	bucket: Config.String('FILES_BUCKET'),
+	region: Config.String('FILES_REGION'),
+	accessKey: Config.String('FILES_KEY'),
+	secretKey: Config.Redacted('FILES_SECRET')
+};
+
+export const FilesLive = layerS3(settings).pipe(Layer.orDie);
+export const FileSettings = Layer.effectDiscard(Config.all(settings)).pipe(Layer.orDie);
+```
+
+`host.ts` takes both. This is its new content:
+
+```ts host-with-files.ts
+import * as DomainCluster from '@alchemy.run/domain/EffectCluster';
+import * as Cluster from '@alchemy.run/effect-cluster';
+import * as ClusterDocker from '@alchemy.run/effect-cluster/Docker';
+import * as Layer from 'effect/Layer';
+import { FileSettings, FilesLive } from './files.ts';
+import { resources, Shop } from './shop.ts';
+import { SignedInLive } from './sign-in.ts';
+import { StoreLive } from './store.ts';
+
+export const Database = ClusterDocker.Database('Records');
+const Runners = ClusterDocker.SwarmPool('Runners', { replicas: 2 }).pipe(
+	Layer.provide(Database),
+	Layer.merge(FileSettings)
+);
+
+const EventsLive = DomainCluster.layerEntities().pipe(
+	Layer.provide(Cluster.layerObjectHost('Shop', { main: import.meta.url, pool: Runners }))
+);
+
+export default resources.guards.pipe(
+	Layer.provideMerge(Shop.layer(resources.layer)),
+	Layer.provide([EventsLive, StoreLive, FilesLive]),
+	Layer.provideMerge(SignedInLive)
+);
+```
+
+Set the five values in the terminal of the deploy. Alchemy gives the server each value that its layers read, and the runners each value that the layer of their pool reads. `FileSettings` reads the five for the runners. Without it they stop at the start, and their log has a `ConfigError` for `FILES_ENDPOINT`.
+
 ## Where a run stands
 
 An [action on many records](actions.md#run-it-on-many-records) keeps its records in `pilaster_runs` and `pilaster_run_lines`, beside the tables of your resources. The server makes both at the first request. The start and the cancel of a run are events of `PilasterRun`.
 
-A runner that stops works for up to 15 seconds more and then gives its records back. Docker kills it after 10. This gives the runners of the example 20 seconds, and `docker service ls` has their name. Run it once after the first deploy.
+A runner that stops works for up to 15 seconds more and then gives its records back. Docker kills it after 10. This gives the runners of the example 20 seconds. Run it once after the first deploy. Their name has the stack, the stage and the pool, and `docker service ls` shows it. Without `--stage`, the stage is `live_` and your user name, so this is the command for the user `ada`:
 
 ```sh
-docker service update --stop-grace-period 20s shop-local-runners
+docker service update --stop-grace-period 20s shop-live-ada-runners
 ```
 
 A [work](actions.md#work-that-takes-minutes) has a row in `pilaster_runs` too, with its progress, and with its text or the name of its file. `pilaster_run_steps` has the answers of its steps, and the [storage of your files](files.md#files-of-a-work) has the file.
@@ -237,6 +293,8 @@ The layer of `MayDelete` and `holds` say who has the right, as in [Rights](right
 
 The [links](resources.md#link-two-records) of the record go with it. Each gets `SupplyDeleted`, and `SupplyEmptied` with the ID of the link and of its two records takes the place of its earlier events. The server finds them in a list that every link is written into, and it asks the table of each `version` for links that a script wrote with a plain `import`. A link that no table has read yet stays with its values, so write links with [`bring`](resources.md#bring-links-from-another-system). The ID of a link holds the IDs of both records and stays for good.
 
+A link has a second table, `SupplyPast`, for the [histories of its two records](resources.md#links-in-the-history): a row for each event with the values of that time, and one with the values of today. The deletion empties it as well. One row stays for each link that stood until then, with the IDs, the time and the person who deleted the record, and after a higher `version` also rows with the IDs alone.
+
 The server keeps two small tables for that. `pilaster_tables` has the name of each table that a resource ever had, and `pilaster_deletions` the ID of each deleted record with the ID of the person who deleted it. Give a resource no name that a resource over another aggregate had before, or its runs leave out each record that has the ID of a deleted one.
 
 The events, the records that point at it and `pilaster_deletions` keep the ID for good, and a new record cannot take it. Make IDs without personal data, so no name and no email address.
@@ -326,7 +384,7 @@ To fill such a table again, give the projection a new name, such as `Arrivals1`,
 
 A table has a column for each field. After a change of the schema, the old table does not fit, and the server says so in its log with `TableUnfit`. The list fails, and so does each list with a relation to it. Two steps bring them back:
 
-1. Give a new field a first value, because the old events do not have it. Without one, the list stays empty, and the log repeats `backfill run-pass` for this resource.
+1. Give a new field a first value, because the old events do not have it. Without one, the list stays empty, and the log repeats `backfill run-pass` for this resource. A healthy start logs it too, for each table and view once with `discover` and once with `ready`, both with `done=true`.
 2. Raise `version` of the resource by one.
 
 ```ts tools.ts
@@ -354,7 +412,7 @@ export class Tools extends Records.Resource('Tools', {
 }) {}
 ```
 
-The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records. The page of a listed record can say for a moment that it does not exist. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
+The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
 
 Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds a column needs step 2 alone. `archivedAt` and `archivedBy` are such columns: raise `version` of each resource over a `Records.Aggregate`, and the new table has them for the earlier archives too.
 
@@ -365,6 +423,8 @@ An older release writes its changes into the older table alone. After the way ba
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
 
 A release without a [link](resources.md#link-two-records) does not know that a record has any. When it deletes the record for good, the values of the links stay, and the newer release does not remove them later. Delete no record of the two resources until the newer release runs again.
+
+A release without the [histories of links](resources.md#links-in-the-history) writes nothing into `SupplyPast`. Once the newer release runs again, raise `version` of each link. Until you do, a history lacks what happened in between, and a person reads entries about a link that has been hidden from them since. A deletion for good on the older release leaves streams and rows with the IDs of its links, and none of their values.
 
 On a release without any [file field](files.md#what-happens-to-a-file-that-nobody-names), the deletion for good of a record with an announced file does not end, and the log says `Unknown event 'ToolFileRequested'`. Go back to a release that has one file field at least, or keep one and hide it with `access`.
 

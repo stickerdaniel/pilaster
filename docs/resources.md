@@ -318,7 +318,7 @@ On the page of a product, the list has the title "Suppliers", and each name in i
 - A pair has one link. A second one is refused with `LinkExists`, which names the record that is linked already.
 - The ID is made from both, such as `mug:acme`. A `:` or a `%` in an ID is written as `%3A` or `%25`.
 - `AddSupply` takes a list of IDs for each side and at most 50 pairs. All of them are saved, or none. `UpdateSupply` changes the other fields, and `RemoveSupply` ends the link. Both records stay.
-- A link that was removed can be made again. It keeps its history.
+- A link that was removed can be made again. It keeps its [history](#links-in-the-history).
 - `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.
 - A link holds no [file](files.md) and takes no [import from a file](import.md). It has no [copy](#copy-a-record) either, because a pair has one link. `exports`, `lenses`, `calendar` and `actions` work as for every resource.
 - Both fields of `between` can refer to the same resource, such as a product and its spare part. The panel leaves the record of the page out of the choice, and the server takes a link of a record with itself from a script unless your project checks it.
@@ -327,6 +327,15 @@ On the page of a product, the list has the title "Suppliers", and each name in i
 "At most five suppliers for a product" is a rule over many links, and no stream of one link can check it. Write an aggregate by hand for such a rule.
 
 A link goes with its records: once one of them is [deleted for good](storage.md#delete-a-record-for-good), the values of its links are removed as well. The [question before it](actions.md#what-still-names-a-record) has the number of these links.
+
+### Links in the history
+
+The history of a product and of a supplier says who linked them, changed the link or removed it. These entries stand among those of the record, in the order of time: "Linked ACME", "Changed the link to ACME", "Removed ACME", with the values of the link below. The name leads to the page of the link. When two kinds of links lead to suppliers, each entry has the name of its kind behind it.
+
+- The page has the newest 25 entries about links. "Show earlier entries" will load the ones before them.
+- An entry about a link has no button "Go back to this".
+- Links from before the admin had these entries, and links that a script wrote, stand there too.
+- Once the supplier is [deleted for good](storage.md#delete-a-record-for-good), "A link to a deleted supplier ended" takes the place of all entries about it. [Rights](rights.md#which-links-a-person-sees) says who reads what.
 
 ### Bring links from another system
 
@@ -684,14 +693,14 @@ Beside the title a row shows three short fields, such as a name, a number or a d
 
 The list behind `?` has a switch that turns off `/`, `?`, `F` and every other key with one letter. A person also finds this list as "Keys" in the menu under their name.
 
-The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too. This is `find-lamp.ts`:
+The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too, and [Run a script](import.md#run-a-script) shows how it connects. This is `find-lamp.ts`:
 
 ```ts find-lamp.ts
 import * as Effect from 'effect/Effect';
 import { ShopApi } from './panel.ts';
 
 export const findLamp = Effect.gen(function* () {
-	const shop = yield* ShopApi.client;
+	const shop = yield* ShopApi.Client;
 	const { groups, unanswered } = yield* shop.PilasterSearch({ term: 'lamp', only: null });
 	return { found: groups.map(({ resource, count }) => `${resource}: ${count}`), unanswered };
 });
