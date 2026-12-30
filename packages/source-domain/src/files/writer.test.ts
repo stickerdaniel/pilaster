@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
@@ -168,6 +169,15 @@ const answering = async (answer: (request: IncomingMessage, response: ServerResp
 	return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 };
 
+const shopAt = (endpoint: string) =>
+	bucketOf({
+		endpoint,
+		bucket: 'shop',
+		region: 'auto',
+		accessKey: 'tester',
+		secret: 'secret'
+	});
+
 const failuresAt = (endpoint: string) =>
 	Effect.runPromise(
 		Effect.gen(function* () {
@@ -177,17 +187,7 @@ const failuresAt = (endpoint: string) =>
 				Effect.flip
 			);
 			return failures.map(({ _tag, reason }) => [_tag, reason]);
-		}).pipe(
-			Effect.provide(
-				bucketOf({
-					endpoint,
-					bucket: 'shop',
-					region: 'auto',
-					accessKey: 'tester',
-					secret: 'secret'
-				})
-			)
-		)
+		}).pipe(Effect.provide(shopAt(endpoint)))
 	);
 
 test.each([
@@ -227,4 +227,27 @@ test('an upload that somebody else took away begins again, and an error in a goo
 		['StorageAway', 'it answers 500 InternalError'],
 		['StorageAway', 'it answers 404 NoSuchUpload']
 	]);
+});
+
+test('a storage that hangs in the middle of a file lets a stopped writer go within three seconds', async () => {
+	const endpoint = await answering(({ method, url = '' }, response) => {
+		if (method === 'GET') response.end('<ListMultipartUploadsResult/>');
+		if (method === 'POST' && url.includes('uploads='))
+			response.end(
+				'<InitiateMultipartUploadResult><UploadId>one</UploadId></InitiateMultipartUploadResult>'
+			);
+	});
+	let sent = 0;
+	const content = Stream.tap(megabytes(20, 1), () => Effect.sync(() => void (sent += 1)));
+	await Effect.runPromise(
+		Effect.gen(function* () {
+			const { write } = yield* FileWriter;
+			const writing = yield* Effect.forkChild(write({ key: 'a', type: 'text/csv', content }));
+			while (sent < 16) yield* Effect.sleep('20 millis');
+			yield* Effect.sleep('200 millis');
+			const from = Date.now();
+			yield* Fiber.interrupt(writing);
+			expect(Date.now() - from).toBeLessThan(3000);
+		}).pipe(Effect.provide(shopAt(endpoint)))
+	);
 });

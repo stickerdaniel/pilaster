@@ -226,7 +226,9 @@ export const bucketWriter = ({ ask, sign }: Bucket): FileWriter['Service'] => {
 					});
 				})
 			),
-			Effect.onError(() => Effect.ignore(abort(key, uploadId)))
+			Effect.onError(() =>
+				Effect.ignore(Effect.timeout(Effect.interruptible(abort(key, uploadId)), '2 seconds'))
+			)
 		);
 		return size;
 	});
