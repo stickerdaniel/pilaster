@@ -87,7 +87,7 @@ export const Shell = Html.component({
 	view: (h, { sidebar, sheet }) => {
 		const menu = (shape: 'wide' | 'narrow' | 'sheet') =>
 			Menu(h, {
-				key: 'menu',
+				key: shape === 'sheet' ? 'sheet' : 'sidebar',
 				props: { ...h.props.menu, shape },
 				onEmit: {
 					Left: () => ShellMessage.RequestedCloseSheet(),
