@@ -163,12 +163,12 @@ test('a person who goes to the next month and at once into the small month stays
 	page,
 	start: serve
 }) => {
-	await stall(page, 200);
+	await stall(page, 300);
 	await start(page, await serve(drawnWeek));
 	await page.keyboard.press('3');
 	await expect(heading(page)).toHaveText('December 2026');
 	await page.keyboard.press('n');
-	await expect(small(page).getByRole('button', { name: 'January 28, 2027' })).toBeVisible();
+	await small(page).getByRole('button', { name: 'January 28, 2027' }).waitFor();
 	await page.keyboard.press('g');
 	await expect(small(page).locator(':focus')).toHaveCount(1);
 	await page.keyboard.press('ArrowRight');

@@ -226,7 +226,7 @@ const FocusArrived = Command.make('FocusArrived', { args: { id: Schema.String } 
 const dayToFocus = () =>
 	document.querySelector<HTMLElement>(`#${SIDE} [data-slot=calendar] [role=grid] [tabindex="0"]`);
 
-const isLostWithItsMonth = (day: HTMLElement) =>
+const losesFocusWithItsMonth = (day: HTMLElement) =>
 	Effect.callback<boolean>((resume) => {
 		const seen = new AbortController();
 		const { signal } = seen;
@@ -239,6 +239,7 @@ const isLostWithItsMonth = (day: HTMLElement) =>
 		});
 		signal.addEventListener('abort', () => redrawn.disconnect());
 		redrawn.observe(document, { subtree: true, childList: true });
+		day.focus();
 		for (const act of ['keydown', 'pointerdown', 'focusin'] as const)
 			addEventListener(act, () => end(false), { capture: true, signal });
 		return Effect.sync(() => seen.abort());
@@ -246,10 +247,11 @@ const isLostWithItsMonth = (day: HTMLElement) =>
 
 const FocusSmallMonth = Command.make('FocusSmallMonth', {}, () =>
 	Effect.gen(function* () {
-		yield* nextFrame;
-		for (let day = dayToFocus(); day; day = dayToFocus()) {
-			day.focus();
-			if (!(yield* isLostWithItsMonth(day))) break;
+		let isLooking = true;
+		while (isLooking) {
+			yield* nextFrame;
+			const day = dayToFocus();
+			isLooking = day !== null && (yield* losesFocusWithItsMonth(day));
 		}
 		return Component.noop;
 	})
