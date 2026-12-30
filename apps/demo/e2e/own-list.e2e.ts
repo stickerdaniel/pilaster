@@ -67,9 +67,17 @@ const filmPins = (page: Page) =>
 	});
 const seenPins = (page: Page) => page.evaluate(() => Reflect.get(window, 'seenPins')());
 
-test('a mouse drags a pin by its handle, and the order stays after a reload', async ({ page }) => {
+test('a mouse drags a pin by its handle alone, and the order stays after a reload', async ({
+	page
+}) => {
 	await openHouse(page);
 	await arrange(page);
+	const beside = await middleOf(page, 'People');
+	const top = await middleOf(page, 'Rooms');
+	await page.mouse.move(beside.x + 90, beside.y);
+	await page.mouse.down();
+	await page.mouse.move(beside.x + 90, top.y - 4, { steps: 6 });
+	await page.mouse.up();
 	const { x, y } = await middleOf(page, 'Rooms');
 	const to = await middleOf(page, 'Repairs');
 	await page.mouse.move(x, y);
