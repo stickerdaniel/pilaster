@@ -11,13 +11,11 @@ import {
 } from '#repo/core/internal';
 import { VIEWS } from './late-views.ts';
 import type { Kit } from './kit.ts';
-import type { Kept } from './person-store.ts';
+import { REMOVES, type Kept } from './person-store.ts';
 import { routeTo, type AnyRoutes, type RouteValue } from './routes.ts';
 
-const Removal = Schema.Struct({ id: Schema.String, tab: Schema.String, view: SavedView });
-
 const viewFrom = Schema.decodeUnknownOption(SavedView);
-const removalFrom = Schema.decodeUnknownOption(Removal);
+const removalFrom = Schema.decodeUnknownOption(Schema.Struct({ view: SavedView }));
 
 const listFrom = memoize((held: object) => {
 	const { list } = held as { readonly list?: unknown };
@@ -35,8 +33,7 @@ export const settledIn = (kept: Holder) => {
 	const { at } = heldIn(kept);
 	return Number.isFinite(at) ? Number(at) : 0;
 };
-export const removalIn = (kept: Holder) =>
-	Option.getOrUndefined(removalFrom(heldIn(kept)['removes']));
+export const removalIn = (kept: Kept) => Option.getOrUndefined(removalFrom(kept[REMOVES]))?.view;
 
 export type Content = Pick<SavedView, 'search' | 'filters' | 'sort' | 'columns'>;
 type Readable = Pick<Kit, 'resource' | 'seenBy' | 'mayHide'>;

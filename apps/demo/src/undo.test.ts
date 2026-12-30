@@ -8,6 +8,7 @@ import { Locator } from 'effect/ui/testing';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { RecordStore } from '#repo/source-domain';
 import { startPostgres } from '#repo/source-domain/testing/postgres';
+import { personWith } from './ChoosePerson.ts';
 import { generateFixtures } from './fixtures.ts';
 import { button, surface, visit } from './testing/app.ts';
 import { input, picker, within } from './testing/forms.ts';
@@ -342,6 +343,25 @@ test('Ctrl Z does what the button does, and two quick presses send one command',
 		})
 	));
 
+test('a message stays while its undo is under way', () =>
+	run(
+		Effect.gen(function* () {
+			const stall = yield* openStall();
+			const session = yield* saved(stall);
+			yield* session.wait('5 seconds');
+			yield* session.wait('2 seconds');
+			yield* session.wait('2 seconds');
+			yield* Latch.close(stall.line);
+			yield* session.click(undo);
+			yield* session.wait('1 second');
+			yield* session.wait('300 millis');
+			yield* session.expect(toast).toHaveText(/^Hinge saved/);
+			yield* Latch.open(stall.line);
+			yield* session.answered;
+			yield* session.expect(toast).toHaveText('Price is 14 again');
+		})
+	));
+
 test('a second save takes the place of the first', () =>
 	run(
 		Effect.gen(function* () {
@@ -362,7 +382,10 @@ test('one language goes back, and the other keeps the change of somebody else', 
 		Effect.gen(function* () {
 			const stall = yield* openStall();
 			const session = yield* open(stall);
-			yield* session.type(within(HtmlLocator.label('About', { exact: false })), 'A wrong text');
+			yield* session.type(
+				within(HtmlLocator.role('textbox', { name: /^About \(English/ })),
+				'A wrong text'
+			);
 			yield* session.save();
 			yield* stall.change({ about: { de: 'Ein gutes Scharnier' } });
 			yield* session.press(undo);
@@ -397,7 +420,7 @@ test('an update command of the project says that it saved, without a button', ()
 			const session = yield* open(stall, '/signs/sign/edit');
 			yield* session.type(input('Text'), 'Closed');
 			yield* session.press(within(button('Write')));
-			yield* session.expect(toast).toHaveText('Closed saved');
+			yield* session.expect(toast).toHaveText('Open saved');
 			yield* session.expect(undo).toBeAbsent();
 		})
 	));
@@ -435,7 +458,8 @@ test('a refused undo leads to the record from another page', () =>
 		Effect.gen(function* () {
 			const stall = yield* openStall();
 			const session = yield* saved(stall);
-			yield* session.press(HtmlLocator.role('link', { name: 'Makers' }));
+			yield* session.follow('/makers');
+			yield* session.answered;
 			yield* stall.change({ price: 13 });
 			yield* session.expect(undo).toExist();
 			yield* session.press(undo);
@@ -464,8 +488,16 @@ test('the next person at the same tab finds no message and nothing to take back'
 			const stall = yield* openStall();
 			const session = yield* saved(stall);
 			yield* session.expect(undo).toExist();
-			yield* session.press(HtmlLocator.role('button', { name: /Arlo Ashdown/ }));
-			yield* session.press(HtmlLocator.role('menuitem', { name: 'Sign out' }));
+			yield* session.follow('/sign-out');
+			yield* session.answered;
+			yield* session.expect(toast).toBeAbsent();
+			yield* session.click(HtmlLocator.role('combobox', { name: 'Person' }));
+			const { name } = personWith(PEOPLE.reception.id);
+			yield* session.click(HtmlLocator.role('option', { name }));
+			yield* session.press(button(`Sign in as ${name}`));
+			yield* session.follow('/goods/hinge');
+			yield* session.answered;
+			yield* session.expect(HtmlLocator.role('heading', { name: 'Hinge' })).toExist();
 			yield* session.expect(toast).toBeAbsent();
 			yield* session.undoKeys;
 			yield* session.play.expectIgnored();

@@ -105,7 +105,8 @@ import {
 	columnsOf,
 	Kept,
 	numbersKeyOf,
-	pageSizeOf
+	pageSizeOf,
+	REMOVES
 } from './person-store.ts';
 import { rowTrendColumn, rowTrendQueries, trendResults, type Results } from './row-trends.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
@@ -178,6 +179,7 @@ const ListMessage = UiSchema.TaggedEnum({
 	OpenedColumns: { open: Schema.Boolean },
 	ChoseColumns: { choice: Schema.NullOr(Columns) },
 	ArrangedView: { id: Schema.NullOr(Schema.String), choice: Choice },
+	RemovesView: { view: Choice },
 	ResetView: {},
 	LeftView: {},
 	MovedLong: { view: Seen },
@@ -839,6 +841,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						? $.evolve({ onView: () => viewed.changedTo(choice) })
 						: $.emit(PageEvents.Chose({ key: columnsKey, choice }));
 				},
+				RemovesView: ({ view }) => $.emit(PageEvents.Chose({ key: REMOVES, choice: { view } })),
 				ArrangedView: ({ id, choice }) => {
 					const next = $.emit(PageEvents.Chose({ key: VIEWS, choice }));
 					const { page, cursor } = positionIn($.props);
@@ -1349,7 +1352,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 										lateViews()?.ViewBar(h, {
 											key: 'views',
 											props: viewed.bar,
-											onEmit: { Arranged: (arranged) => ListMessage.ArrangedView(arranged) }
+											onEmit: {
+												Arranged: (arranged) => ListMessage.ArrangedView(arranged),
+												Removes: (removes) => ListMessage.RemovesView(removes)
+											}
 										})
 								),
 						searches,

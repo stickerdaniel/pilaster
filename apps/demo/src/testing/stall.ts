@@ -139,7 +139,7 @@ const Sign = Schema.Struct({
 class SignWritten extends Domain.Event('SignWritten', snapshotOf(Sign)) {}
 class WriteSign extends Domain.Command('WriteSign', {
 	middleware: [ActingPerson, MayListBookings],
-	input: { id: Schema.String, text: Schema.String },
+	input: { id: Schema.String, text: Sign.fields.text },
 	events: [SignWritten],
 	rejects: [RecordMissing, RecordArchived, RecordUnfit]
 }) {}
@@ -251,10 +251,11 @@ export const openStall = Effect.fn(function* (
 					UpdateGood: (...[input, options]: Parameters<typeof all.UpdateGood>) =>
 						Effect.gen(function* () {
 							sent.push(options?.commandId);
+							lost -= 1;
+							const isLost = lost >= 0;
 							yield* Latch.await(line);
 							const answer = yield* all.UpdateGood(input, options);
-							lost -= 1;
-							return lost >= 0 ? yield* Effect.never : answer;
+							return isLost ? yield* Effect.never : answer;
 						})
 				}))
 			).pipe(Layer.provide(inProcess), Layer.provide(carry(token)))

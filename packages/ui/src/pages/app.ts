@@ -47,6 +47,7 @@ import {
 	Keep,
 	Kept,
 	keptAfter,
+	keptWith,
 	LETTERS,
 	lettersIn,
 	OtherTabs
@@ -823,7 +824,7 @@ export const appOf = (
 					kept: (kept) => keptAfter(kept, key, choice),
 					stored: (stored) => keptAfter(stored, key, choice)
 				}).run(Keep.make({ person: $.props.person, key, choice }).pipe(Command.asNoop)),
-			ReadKept: ($, { kept }) => $.evolve({ stored: () => kept }),
+			ReadKept: ($, { kept }) => $.evolve({ stored: (stored) => keptWith(stored, kept) }),
 			AskedForKeys: ($) => $.evolve({ asksForKeys: (count) => count + 1 }),
 			RefusedForm: ($) => $.run(replaceWith($.model.page)),
 			Saved: ($, { turn, change, stays, before }) => {

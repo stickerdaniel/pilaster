@@ -34,7 +34,12 @@ const changeByOther = (demo: Demo, title: string) =>
 	);
 
 const save = async (page: Page, title: string) => {
-	await button(page, 'Edit').click();
+	const edit = button(page, 'Edit');
+	if (await edit.isVisible()) await edit.click();
+	else {
+		await button(page, 'More actions').click();
+		await page.getByRole('menuitem', { name: 'Edit' }).click();
+	}
 	await page.getByLabel('Title').fill(title);
 	await button(page, 'Save').click();
 	await expect(message(page)).toContainText(`${title} saved`);
