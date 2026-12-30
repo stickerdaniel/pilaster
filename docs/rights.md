@@ -164,11 +164,25 @@ export const PeopleLive = Layer.succeed(Records.People, {
 });
 ```
 
+The server knows the person by their `id` alone, so an `id` stands for one person over all your directories. When customers and employees come from two of them, put a prefix in front, such as `customer:ada`. Otherwise a run of the one works with the rights of the other, and each of them opens the results of both.
+
 Read the person from the place where you change roles, and answer with `null` or `undefined` for one who left. The server asks at least every second while a run works. It passes the answer to `holds` with the right of the session, both rights of the resource and each right of the command. Once one of them is gone, the run begins no other record. A command that has begun ends, and the rest of the records is left out.
 
 An [import](import.md#who-may-import) works for its person in the same way. It also needs the right of `imports` and each right to create a record, and for a file that may change records each right to change one.
 
 Let `holds` answer `false` for the right of the session when an account is closed. A run has no token that could end.
+
+### What a work reads
+
+A [work](actions.md#work-that-takes-minutes) runs for the person who started it. At least every second the server asks for the right of the session, the right of the work and both rights of each resource that it has read. Once one of them is gone, the work is stopped.
+
+- `run.rows` gives the records that `sees` leaves to this person. A person without a right of the resource gets no row, and the work is stopped.
+- A field that is hidden from the person is absent from its row. TypeScript knows each field with a rule `hidden` as optional, so a sum over it asks you what a missing value counts.
+- A field with a rule `readOnly` alone is in each row.
+- A filter over a field that is hidden from the person ends the work, and its answer names the field.
+- `run.rows` is the only part that applies these rules. A table that your function reads by itself gives it everything.
+
+The person who started a work opens its result, and only with the right of the session and of the work. A result holds what this person saw when its rows were read: a record that is hidden from them later stays in it until its 7 days are over. The answer of a step is kept too, so a later attempt writes values into the result that the person saw at the first one. An address of a file that they got before works until it ends.
 
 ## Who edits a record
 

@@ -65,6 +65,7 @@ import type { DeclaredImport, ImportOf, ImportParts } from './import.ts';
 import type { Runs, StartsOf } from './run.ts';
 import type { Searched } from './search.ts';
 import type { MappingOf } from './source.ts';
+import { isWork } from './work.ts';
 
 export type NameIn<O extends From> = O extends { readonly aggregateName: infer N extends string }
 	? N
@@ -270,9 +271,10 @@ export const resourceWith =
 		setup: Setup<Session, Asker>,
 		{
 			startOf,
+			workOf,
 			importOf,
 			PilasterRun
-		}: Pick<Runs, 'startOf'> &
+		}: Pick<Runs, 'startOf' | 'workOf'> &
 			Pick<ImportParts, 'importOf'> & { readonly PilasterRun: Domain.Aggregate.Any }
 	) =>
 	<
@@ -505,6 +507,7 @@ export const resourceWith =
 		const many = all
 			.filter((action) => action.many)
 			.map((action) => startOf({ listed, log: views.Log as never }, action, filteredBy(listed)));
+		const works = all.filter(isWork).map((action) => workOf(listed, action));
 		if (declared && !made)
 			refuse(
 				`${resourceName} imports records that Records.Aggregate does not write. Make its aggregate with Records.Aggregate, or leave imports out`
@@ -517,11 +520,13 @@ export const resourceWith =
 			reading: { listed, log: views.Log as never } as Reading,
 			tellsWhoIsHere: resource.update !== undefined,
 			many,
+			works,
 			imports,
 			exports: exported && { right: options.exports, query: exported },
 			importing: 'start' in importing ? [importing] : [],
 			starts: [
 				...many.map(({ start }) => start),
+				...works.map(({ start }) => start),
 				...('start' in importing ? [importing.start] : [])
 			] as unknown as readonly [
 				...StartsOf<
