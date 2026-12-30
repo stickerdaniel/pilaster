@@ -28,7 +28,7 @@ test('an action of the project archives in the place of Archive, and Undo brings
 		yield* office.expect(button('Put away')).toBeAbsent();
 		yield* office.click(button('Undo'));
 		yield* office.answered;
-		yield* office.expect(shown('Euro pallet restored')).toExist();
+		yield* office.expect(shown('Euro pallet is restored')).toExist();
 		yield* office.expect(badge).toBeAbsent();
 	}).pipe(Effect.scoped, Effect.runPromise));
 
@@ -44,7 +44,7 @@ test('a record from before stays in the list "Archived", also when nothing archi
 		yield* list.expect(shown('South ramp')).toBeAbsent();
 		const both = HtmlLocator.role('navigation', { name: 'Ramps' });
 		const links = list.root.all(Locator.inside(both, HtmlLocator.role('link')));
-		expect(links.map(Locator.textOf)).toEqual(['Active1', 'Archived1']);
+		expect(links.map(Locator.textOf)).toEqual(['Active 1', 'Archived 1']);
 
 		const page = yield* open('/ramps/south');
 		yield* page.expect(badge).toHaveText('Archived');
