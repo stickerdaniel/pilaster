@@ -4,6 +4,8 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Mount } from 'effect/ui';
+import { keptUntilSignOut } from '../session/sessions.ts';
+import { VIEWS } from './late-views.ts';
 
 export const Columns = Schema.Record(Schema.String, Schema.Unknown);
 
@@ -29,9 +31,18 @@ export const columnsIn = (kept: Kept, list: string): typeof Columns.Type => {
 
 const choiceIn = Schema.decodeUnknownOption(Schema.fromJsonString(Choice));
 
-const storeOf = (person: string) => KeyValueStore.prefix(`${encodeURIComponent(person)}/`);
+const storeOf = (person: string) => (all: KeyValueStore.KeyValueStore) => {
+	const store = KeyValueStore.prefix(all, `${encodeURIComponent(person)}/`);
+	const passing = KeyValueStore.prefix(all, keptUntilSignOut(person));
+	const at = (key: string) => (key === VIEWS ? passing : store);
+	return {
+		keys: Effect.map(store.keys, (keys) => [...keys, VIEWS]),
+		get: (key: string) => at(key).get(key),
+		set: (key: string, value: string) => at(key).set(key, value)
+	};
+};
 
-const readFrom = (store: KeyValueStore.KeyValueStore) =>
+const readFrom = (store: ReturnType<ReturnType<typeof storeOf>>) =>
 	Effect.gen(function* () {
 		const kept: Record<string, Choice> = {};
 		for (const key of yield* store.keys)

@@ -29,7 +29,10 @@ export const FilterButton = <Msg>(
 	options: Opener<Msg> & { readonly count: number; readonly shortcut?: string | undefined }
 ) => {
 	const { count, shortcut } = options;
-	return opener(h, options, { variant: 'outline', class: 'aria-expanded:bg-muted max-md:h-10' })
+	return opener(h, options, {
+		variant: 'outline',
+		class: 'aria-expanded:bg-muted max-md:order-first max-md:h-10'
+	})
 		.attrs({ 'aria-label': 'Filter', 'aria-keyshortcuts': shortcut })
 		.children(
 			Icon(h, ListFilterIcon),
@@ -39,22 +42,31 @@ export const FilterButton = <Msg>(
 		);
 };
 
+export const ChangedDot = <Msg>(h: Html.H<Msg>, mark: string | undefined) =>
+	mark !== undefined &&
+	h.span
+		.key('mark')
+		.class('mr-0.5 size-1.5 shrink-0 rounded-full bg-foreground')
+		.attrs({ role: 'img', 'aria-label': mark });
+
 export const FilterChip = <Msg>(
 	h: Html.H<Msg>,
 	options: Opener<Msg> & {
 		readonly title: string;
 		readonly text: string | undefined;
 		readonly any: string;
+		readonly mark?: string | undefined;
 		readonly class?: string;
 		readonly onRemove: NoInfer<Msg>;
 	}
 ) => {
-	const { title, text, any, onRemove } = options;
+	const { title, text, any, mark, onRemove } = options;
 	const isSet = text !== undefined;
 	return h.div
 		.class(
 			cn(
 				'flex h-9 max-w-80 min-w-24 shrink-0 items-center rounded-md border border-border bg-background shadow-xs max-md:h-10 dark:border-input dark:bg-input/30',
+				mark && 'border-foreground/60 max-md:order-first dark:border-foreground/60',
 				options.class
 			)
 		)
@@ -65,10 +77,11 @@ export const FilterChip = <Msg>(
 				class:
 					'h-full min-w-0 flex-1 shrink justify-between font-normal aria-expanded:bg-muted max-md:h-10'
 			})
-				.attr('title', isSet ? `${title}: ${text}` : undefined)
+				.attr('title', isSet ? `${title}: ${text}${mark ? `\n${mark}` : ''}` : mark)
 				.children(
+					ChangedDot(h, mark),
 					h.span
-						.class('truncate')
+						.class('mr-auto truncate')
 						.children(
 							isSet && h.span.class('text-muted-foreground').children(`${title}: `),
 							isSet ? h.span.class('font-medium').children(text) : any

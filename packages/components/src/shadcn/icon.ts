@@ -1,5 +1,9 @@
+import * as Schema from 'effect/Schema';
 import type { Html } from 'effect/ui/html';
 
+export const IconShapes = Schema.Array(
+	Schema.Tuple([Schema.String, Schema.Record(Schema.String, Schema.String)])
+);
 export type IconData = ReadonlyArray<readonly [string, Readonly<Record<string, string>>]>;
 
 export const ArchiveIcon: IconData = [

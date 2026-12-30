@@ -14,6 +14,7 @@ import { layerWithoutNarrowedCounts } from './kept-counts.ts';
 
 const STORED = 'session';
 const KEPT = 'signed-in/';
+export const keptUntilSignOut = (person: string) => `${KEPT}${encodeURIComponent(person)}/`;
 const LEAVING = '/sign-out';
 
 const Session = Schema.Struct({ person: Schema.String, token: Schema.String });
@@ -158,7 +159,7 @@ const keptFor = (person: string) =>
 		Effect.gen(function* () {
 			const store = yield* KeyValueStore.KeyValueStore;
 			const { state } = yield* Sessions;
-			const own = `${KEPT}${encodeURIComponent(person)}/`;
+			const own = keptUntilSignOut(person);
 			const keys = yield* Effect.orElseSucceed(store.keys, () => []);
 			const foreign = keys.filter((key) => key.startsWith(KEPT) && !key.startsWith(own));
 			yield* Effect.ignore(Effect.forEach(foreign, store.remove));

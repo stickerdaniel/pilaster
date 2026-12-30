@@ -370,6 +370,8 @@ On a release without any [file field](files.md#what-happens-to-a-file-that-nobod
 
 A release without [works](actions.md#work-that-takes-minutes) deletes a record for good and leaves the text and the file of a work that read it. After 7 days it forgets the work, and its file under `works/` stays until you remove it by hand. The newer release removes the answers of its steps when it starts.
 
+A release from before the pages could [save a view](resources.md#views-that-a-person-saves) does not know the columns and the lens of a view. It drops both from the views of a person as soon as this person changes a pin there.
+
 A release without [notices](notices.md) deletes a record for good and leaves its notices. The newer release removes these when a person opens the page. `Records.Desk.forget` on the older release leaves the notices to this person and what they read. Call it again on the newer one.
 
 A release without [shared views](#where-shared-views-stand) leaves the name of a person on them when you call `Records.Desk.forget`. Once the newer release runs again, call it again for each person who left in between.

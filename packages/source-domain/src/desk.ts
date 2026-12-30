@@ -5,6 +5,8 @@ import * as Equal from 'effect/Equal';
 import * as Schema from 'effect/Schema';
 import {
 	Desk,
+	LONGEST_NAME,
+	LONGEST_VIEW,
 	MOST_PINS,
 	pinsAfter,
 	SavedView,
@@ -17,8 +19,6 @@ import { onlyThese, StrictCommand } from './strict.ts';
 
 export const MOST_VIEWS = 200;
 const MOST_CHANGES = 200;
-const LONGEST_NAME = 200;
-const LONGEST_VIEW = 10_000;
 
 export const Name = Schema.String.check(
 	Schema.makeFilter(

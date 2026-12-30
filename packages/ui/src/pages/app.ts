@@ -7,10 +7,10 @@ import * as Stream from 'effect/Stream';
 import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead, HtmlSubscription } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
-import { linksOf, NOBODY, type AnyAction } from '#repo/core/internal';
+import { linksOf, NOBODY, SAVED_VIEW, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
-import { MOVED, MOVING } from '../cells/cells.ts';
+import { MOVED, MOVING, REMOVED } from '../cells/cells.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
 import { Downloads } from '../files/downloads.ts';
 import { Presence, Who } from '../resource/here.ts';
@@ -36,10 +36,20 @@ import {
 	type Board,
 	type Kit
 } from './kit.ts';
+import { lateViews, loadViews, VIEWS } from './late-views.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, readIn, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
-import { Choice, Keep, Kept, keptAfter, LETTERS, lettersIn, OtherTabs } from './person-store.ts';
+import {
+	Choice,
+	columnsOf,
+	Keep,
+	Kept,
+	keptAfter,
+	LETTERS,
+	lettersIn,
+	OtherTabs
+} from './person-store.ts';
 import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
 import { parseRoute, routeTo, RouteValue, SIGN_OUT, spotOf, type AnyRoutes } from './routes.ts';
@@ -164,6 +174,8 @@ export const appOf = (
 		turns: Schema.Int,
 		undos: Schema.Array(Undo),
 		undone: Schema.Int,
+		restores: Schema.Int,
+		hasViews: Schema.Boolean,
 		saved: Schema.Array(SavedChange),
 		going: Schema.Array(GoingRun),
 		ended: Schema.Array(EndedOnPage),
@@ -210,6 +222,7 @@ export const appOf = (
 		ReleasedForm: {},
 		ReadAnswers: {},
 		CameNear: {},
+		CameViews: {},
 		ReadWho: { who: Schema.NullOr(Who) },
 		SetExport: { exporting: StartedExport }
 	});
@@ -234,6 +247,12 @@ export const appOf = (
 	const isAsked = ({ asked }: AppModel, turn: number) => asked.some((each) => each.turn === turn);
 
 	const pressed = (model: AppModel, turn: number): AppModel => {
+		if (turn === REMOVED)
+			return {
+				...model,
+				restores: model.restores + 1,
+				undos: model.undos.filter((each) => each.turn !== turn)
+			};
 		if (turn < EDITING) return { ...model, undone: model.undone + 1 };
 		const undo = model.undos.find((each) => each.turn === turn);
 		if (!undo || isAsked(model, turn))
@@ -556,6 +575,35 @@ export const appOf = (
 				];
 	};
 
+	const pulseFor = (
+		model: AppModel,
+		served: Option.Option<typeof ReadServed.success.Type>
+	): typeof ReadPulse.args.Type | undefined => {
+		const serves = Option.getOrUndefined(served);
+		if (!serves) return undefined;
+		const own = [...model.going, ...model.ended.filter(({ shown }) => shown === null)];
+		const awaited = serves.runs ? own.map(({ id }) => id).toSorted() : null;
+		const spot = heldBy(model);
+		const here = spot && { ...spot, edits: showsForm(model) };
+		return awaited || here ? { awaited, here } : undefined;
+	};
+	const deskFor = (
+		model: AppModel,
+		served: Option.Option<typeof ReadServed.success.Type>,
+		pulse: Option.Option<typeof ReadPulse.success.Type>
+	) =>
+		pulseFor(model, served) &&
+		Option.match(pulse, {
+			onNone: () => null,
+			onSome: ({ desk, asked }) => desk && { views: desk.views, asked }
+		});
+
+	const mayUseViews = ({ place, stored }: AppModel, desk: ReturnType<typeof deskFor>) =>
+		desk === undefined ||
+		(desk !== null && desk.views.length > 0) ||
+		routes.print(place.route).includes('?') ||
+		Object.keys(stored).some((key) => key.startsWith(columnsOf('')));
+
 	return Html.component({
 		name: 'App',
 		props: SignedInApp.props,
@@ -565,15 +613,7 @@ export const appOf = (
 			served: { query: ReadServed, args: () => ({}) },
 			pulse: {
 				query: ReadPulse,
-				args: ({ model, queries: { served } }) => {
-					const serves = Option.getOrUndefined(AsyncResult.value(served));
-					if (!serves) return undefined;
-					const own = [...model.going, ...model.ended.filter(({ shown }) => shown === null)];
-					const awaited = serves.runs ? own.map(({ id }) => id).toSorted() : null;
-					const spot = heldBy(model);
-					const here = spot && { ...spot, edits: showsForm(model) };
-					return awaited || here ? { awaited, here } : undefined;
-				}
+				args: ({ model, queries: { served } }) => pulseFor(model, AsyncResult.value(served))
 			},
 			answers: {
 				queryMany: ReadAnswer,
@@ -603,6 +643,8 @@ export const appOf = (
 				turns: 0,
 				undos: [],
 				undone: 0,
+				restores: 0,
+				hasViews: false,
 				saved: [],
 				going: [],
 				ended: [],
@@ -785,6 +827,7 @@ export const appOf = (
 			PlacedForm: ($, { key }) => $.evolve({ placed: (placed) => [...placed, key] }),
 			Closed: ($, { turn }) => shut($.model, turn),
 			CameNear: ($) => $.evolve({ isNear: () => true }),
+			CameViews: ($) => $.evolve({ hasViews: () => true }),
 			ReadWho: ($, { who }) => $.evolve({ who: () => who }),
 			SetExport: ($, { exporting }) => $.evolve({ exporting: () => exporting }),
 			ReadAnswers: ($) => {
@@ -830,7 +873,9 @@ export const appOf = (
 					: land($, model, settled?.opener ?? model.opener);
 			}
 		},
-		subscriptions: ({ model, props: { person } }) => {
+		subscriptions: ({ model, props: { person }, queries }) => {
+			const served = AsyncResult.value(queries.served);
+			const desk = deskFor(model, served, AsyncResult.value(queries.pulse));
 			const { place, page, next, slow, form, wanted } = model;
 			const verdict = !next && !form.held && !form.closing && verdictOn(model, place.route);
 			const found = foundAt(model, place.route);
@@ -880,6 +925,13 @@ export const appOf = (
 							)
 						)
 					),
+				(page.search[SAVED_VIEW] ||
+					model.stored[VIEWS] ||
+					(isAnswered && mayUseViews(model, desk))) &&
+					Option.exists(served, ({ pins }) => pins) &&
+					Subscription.make('views', [], () =>
+						Stream.fromEffect(Effect.as(Effect.promise(loadViews), AppMessage.CameViews()))
+					),
 				verdict === 'refused' &&
 					Subscription.make('refused', form.turn, () => Stream.succeed(AppMessage.RefusedForm())),
 				wanted && !form.closing && Subscription.make('wanted', [], () => Stream.succeed(wanted)),
@@ -905,7 +957,8 @@ export const appOf = (
 		},
 		view: (h, model) => {
 			const { person, sidebar } = h.props;
-			const { place, page, next, slow, lists, behind, form, placed, landings, leaving } = model;
+			const { place, page, next, slow, lists, behind, form, placed, landings, leaving, stored } =
+				model;
 			const spot = spotOf(page);
 			const pages = pagesAt(page);
 			const editing = showsForm(model);
@@ -1095,7 +1148,7 @@ export const appOf = (
 
 			const toolOfRuns = () => {
 				const { pulse } = h.queries;
-				const { going, ended, asked, stored, exporting } = model;
+				const { going, ended, asked, exporting } = model;
 				const runs = Option.getOrNull(AsyncResult.value(pulse))?.runs ?? null;
 				const isAsked = asked.some(({ many }) => many);
 				if (!runs?.length && !going.length && !isAsked && !exporting) return false;
@@ -1117,6 +1170,8 @@ export const appOf = (
 				});
 			};
 
+			const views = model.hasViews ? lateViews() : undefined;
+			const menuLinks = menu(page, person);
 			const shell = () =>
 				Shell(h, {
 					props: {
@@ -1124,9 +1179,11 @@ export const appOf = (
 							title,
 							logo,
 							home: navigation.homeHref(person),
-							links: menu(page, person),
+							links:
+								views?.linksWith(entries, routes, menuLinks, { page, person, stored }) ?? menuLinks,
 							person,
-							stored: model.stored,
+							stored,
+							keepsViews: Option.exists(AsyncResult.value(h.queries.served), ({ pins }) => pins),
 							account: {
 								name,
 								detail,
@@ -1167,6 +1224,7 @@ export const appOf = (
 									person,
 									here: offersHere(),
 									letters: lettersIn(model.stored),
+									views: model.stored[VIEWS],
 									asks: model.asksForKeys
 								},
 								onEmit: {
@@ -1191,6 +1249,7 @@ export const appOf = (
 								landings,
 								folded: model.folded,
 								kept: model.kept,
+								views: views && (stored[VIEWS] ?? {}),
 								listed,
 								waiting: model.asked.filter(
 									({ open, tries, sends, weighs }) => open && (weighs || tries > 0) && sends
@@ -1242,6 +1301,24 @@ export const appOf = (
 											: AppMessage.ClosedMessage({ turn: MOVING })
 								},
 								view: () => Downloads(h, { view: shell })
+							}),
+							views?.ViewsKept(h, {
+								key: 'views',
+								props: {
+									person,
+									stored,
+									asks: page.search[SAVED_VIEW] !== undefined,
+									told: deskFor(
+										model,
+										AsyncResult.value(h.queries.served),
+										AsyncResult.value(h.queries.pulse)
+									),
+									restores: model.restores
+								},
+								onEmit: (event) =>
+									event._tag === 'Chose'
+										? event
+										: AppMessage.Saved({ turn: REMOVED, change: null, stays: true })
 							}),
 							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 							Previews(h, { props: { person, saved: model.saved } }),

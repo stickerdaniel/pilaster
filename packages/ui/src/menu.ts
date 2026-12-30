@@ -40,6 +40,7 @@ export const MenuProps = Schema.Struct({
 	links: Schema.Array(MenuLink),
 	person: Schema.String,
 	stored: Kept,
+	keepsViews: Schema.Boolean,
 	account: Account,
 	footer: Schema.UndefinedOr(Schema.String)
 });
@@ -59,6 +60,10 @@ const MenuEvents = UiSchema.TaggedEnum({
 
 const LongMenu = Component.lazy('LongMenu', () =>
 	import('./pages/own-list.ts').then(({ LongMenu }) => LongMenu)
+);
+
+const ViewsRead = Component.lazy('ViewsRead', () =>
+	import('./pages/saved-views.ts').then(({ ViewsRead }) => ViewsRead)
 );
 
 export const Menu = Html.component({
@@ -81,7 +86,7 @@ export const Menu = Html.component({
 		Unnamed: ($, { name }) => $.evolve({ named: (named) => (named === name ? null : named) })
 	},
 	view: (h, { named }) => {
-		const { title, logo, home, links, person, stored, footer, shape } = h.props;
+		const { title, logo, home, links, person, stored, keepsViews, footer, shape } = h.props;
 		const { name, detail, initials, signOut } = h.props.account;
 		const isNarrow = shape === 'narrow';
 		const isSheet = shape === 'sheet';
@@ -179,6 +184,14 @@ export const Menu = Html.component({
 				},
 				onEmit: (event) => event
 			}),
+			isSheet &&
+				keepsViews &&
+				ViewsRead(h, {
+					key: 'views',
+					props: { stored, asks: true, told: undefined },
+					onEmit: (event) => event,
+					fallback: () => h.el('template')
+				}),
 			footer &&
 				!isNarrow &&
 				h.p.class('px-2 pt-1.5 pb-1 text-xs text-pretty text-muted-foreground').children(footer)

@@ -419,6 +419,8 @@ The browser keeps what the person changed, for this person and this device. A co
 
 A list on the page of a record has the columns of the start and no button.
 
+In a [saved view](#views-that-a-person-saves) a change of the columns belongs to the view. It is gone when the person leaves the view, unless they save it.
+
 ### All rows on one page
 
 "Rows per page" below the list has "All" as its last entry. The person then scrolls through every row, and the arrows between the pages are gone. The foot says which rows are in view and how many there are, such as "Rows 501 to 510 of 1,000".
@@ -701,6 +703,22 @@ A resource gets one second. One that needs longer or fails is named in `unanswer
 All searches of a server together use seven connections to Postgres at most. The pool of `@effect/sql-pg` has ten, so give it more than seven when you set `maxConnections`.
 
 `inSearch: false` keeps a resource out, such as a log that nobody looks through. Its own list keeps its search.
+
+## Views that a person saves
+
+Once a person types a search, sets a filter, sorts a list or changes its columns, "Save view" stands at the right end of the filters. The view gets a name, and it keeps the search, the filters, the sort and the columns. It then stands in the menu below its list, and the one search finds it by its name. You declare nothing for it.
+
+- The server keeps the views of a person beside the pins, so each device has them. Another device shows a change within 30 seconds, a phone once its menu opens.
+- After a change of the list, "Save" changes the view, "Save as new" makes another one, and "Reset" goes back to the view. A dot marks each filter that differs from the view.
+- "View" renames the view or removes it. "Undo" brings a removed view back.
+- The address of a view holds its filters as well. Another person who opens it gets the filtered list without the name of the view.
+- A view of a list that a person may no longer open is out of the menu and the search. It comes back with the right.
+- A filter that the project removed, or that [`access`](rights.md) hides from the person by now, is left out, and a line above the list says so. "Save" keeps the filter of a hidden field and drops the one of a removed field.
+- A list with [`inMenu: false`](#options) has its views in the one search alone.
+
+A person has at most 200 views. Lists on the page of a record save none.
+
+A view needs the server of `connect`, and your model needs all parts of `Records.all`, as for the [pins](pages.md#a-menu-of-more-than-12-lists).
 
 ## Views that a team shares
 

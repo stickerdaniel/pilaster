@@ -42,7 +42,8 @@ import {
 	type RightsOf
 } from './right.ts';
 
-const ADDRESS_PARTS = ['search', 'sort', 'page', 'page_size', 'cursor'] as const;
+export const SAVED_VIEW = 'saved_view';
+const ADDRESS_PARTS = ['search', 'sort', 'page', 'page_size', 'cursor', SAVED_VIEW] as const;
 type AddressPart = (typeof ADDRESS_PARTS)[number];
 
 const filterMistake = <F extends string>(field: F) =>
