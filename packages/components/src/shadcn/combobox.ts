@@ -18,14 +18,26 @@ const ComboboxEvents = UiSchema.TaggedEnum({
 	Picked: { value: Schema.String }
 });
 
+export const ROW =
+	'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground';
+
+export type ComboboxParts = Component.Headless.Parts<typeof ComboboxPrimitive>;
+
+export const NEW = '+';
+
+type DrawRow = <Msg>(h: Html.H<Msg>, combobox: ComboboxParts) => View.Content<Msg>;
+export const Drawn = {
+	disabled: Schema.optionalKey(Schema.Boolean),
+	draw: Schema.optionalKey(Schema.Unknown as unknown as Schema.Codec<DrawRow, unknown>)
+};
+
 const ComboboxItem = Schema.Struct({
 	value: Schema.String,
 	label: Schema.String,
 	lang: Schema.optional(Schema.String),
-	initials: Schema.optionalKey(Schema.String)
+	initials: Schema.optionalKey(Schema.String),
+	...Drawn
 });
-
-type ComboboxParts = Component.Headless.Parts<typeof ComboboxPrimitive>;
 
 export const ComboboxPopup = <Msg>(
 	h: Html.H<Msg>,
@@ -44,11 +56,14 @@ export const ComboboxPopup = <Msg>(
 			.attrs({ 'data-slot': 'combobox-content', 'aria-label': label })
 			.children(
 				search,
-				combobox.empty(h.div.class('py-6 text-center text-sm empty:hidden')).children(empty),
+				h.div
+					.class('px-4 py-6 text-center text-sm text-pretty empty:hidden')
+					.attr('role', 'status')
+					.children((combobox.items[0]?.value ?? NEW) === NEW && empty),
 				combobox
 					.list(
 						h.div.class(
-							'max-h-72 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:p-0'
+							'max-h-72 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 has-[>.sticky]:scroll-pb-13 data-empty:p-0'
 						)
 					)
 					.attr('aria-label', label)
@@ -94,7 +109,11 @@ export const Combobox = Html.component({
 			props: {
 				id,
 				open,
-				items: items.map(({ value, label }) => ({ value, label })),
+				items: items.map(({ value, label, disabled }) => ({
+					value,
+					label,
+					disabled
+				})),
 				value: chosen?.value ?? null,
 				inputValue: text,
 				inputInPopup: true,
@@ -163,12 +182,12 @@ export const Combobox = Html.component({
 									})
 							),
 						combobox.items.map((item) => {
-							const { initials, lang } = items.find(({ value }) => value === item.value) ?? {};
+							const { initials, lang, draw } =
+								items.find(({ value }) => value === item.value) ?? {};
+							if (draw) return draw(h, combobox);
 							return combobox
 								.item({
-									element: h.div.class(
-										'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground'
-									),
+									element: h.div.class(ROW),
 									value: item.value
 								})
 								.attr('data-slot', 'combobox-item')

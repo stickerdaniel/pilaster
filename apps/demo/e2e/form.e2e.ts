@@ -105,7 +105,6 @@ test('the keyboard alone creates a booking', async ({ page, start: serve, browse
 	await keyboard.press('Enter');
 	await keyboard.type('zzz');
 	await expect(page.getByText('No matches.')).toBeVisible();
-	await keyboard.press('Enter');
 	await keyboard.press('Escape');
 	await expect(picker(page, 'Search room')).toHaveCount(0);
 	await expect(picker(page, 'Room')).toBeFocused();

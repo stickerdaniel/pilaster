@@ -64,6 +64,8 @@ const whyStopped = (run: OwnRun, kit: RunKit | undefined) => {
 			return `${name} is no longer there`;
 		case 'ListGone':
 			return 'its list is no longer there for you';
+		case 'ListRefused':
+			return 'its list did not answer';
 		case 'TookTooLong':
 			return givenBy(run, kit) ? 'it took too long' : 'it took more than 7 days';
 		case 'FieldUnseen':

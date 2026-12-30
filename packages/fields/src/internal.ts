@@ -12,5 +12,6 @@ export { narrowedText } from './narrowed.ts';
 export { pageLanguage } from './page-language.ts';
 export { chooseOne } from './parts.ts';
 export { nameAt, PREVIEW, relatedBy } from './previewed.ts';
-export { entriesIn } from './relations.ts';
+export { entriesIn, idsIn } from './relations.ts';
+export type { Offer } from './type.ts';
 export { daysIn, dayOfYear, dayOn, daySpan, pastDay, timeOrDay } from './time.ts';

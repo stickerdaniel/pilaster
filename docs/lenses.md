@@ -120,6 +120,12 @@ A run on "Select all" reads the records of the lens once, before it changes the 
 
 A run stops before its first record when the lens is gone by then, such as after a release that renamed it. The person reads that its list is no longer there for them.
 
+A run on a lens with [rows of its own](#rows-of-your-own-queries) asks your query for the page, as the person who started it. It reads every page with the search and the filters of the list, in the order of `sort`, before it changes the first record. Two rows of one record count once, and a row whose `by` is `null` is left out.
+
+- The right of the lens and the rights of its three queries hold until the end of the run. When the person loses one, the run stops, and the person reads that its list is no longer there for them.
+- A query that refuses ends the run, and the person reads that its list did not answer. A run whose reading breaks or takes more than a minute for all pages starts to read again, four times in all, and then ends as failed. No record has changed by then.
+- A row that moves to a page that the run has read already is missing in the run. Sort by a field that keeps its value, such as the day of a request.
+
 ## Rows of your own queries
 
 `Admin.Lens` declares a list whose rows come from three queries of yours. Each row names a record of the resource. This list has one row for each request, and each request names a room. This is `rooms.ts`:
@@ -187,6 +193,8 @@ export class Rooms extends Records.Resource('Rooms', {
 	lenses: [Requests]
 }) {}
 ```
+
+When the resource has an action with `many: true` or an `onMany`, a run asks the query for the page too. Give the layer of `Records.all` the layer of this query, such as `resources.layer.pipe(Layer.provide(RequestsLive))`. The types ask for it, and the start stops without it. The middleware of the query then provides the person alone, because a run knows nothing else of a call.
 
 Put the three queries into the model beside those of `Records.all`. `connect(api).sources(Rooms)` asks them. For an `Admin.Resource` with sources by hand, add the layer `connect(api).lenses(Rooms)`.
 

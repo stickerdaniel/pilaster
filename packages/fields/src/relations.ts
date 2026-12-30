@@ -5,7 +5,7 @@ import { Chips, controlOf, LockedInput, TextSkeleton } from './parts.ts';
 import { RelationsPicker } from './relations-picker.ts';
 import type { FieldType, Shown } from './type.ts';
 
-const idsIn = (draft: string): List => {
+export const idsIn = (draft: string): List => {
 	if (draft === '') return [];
 	return draft.startsWith('[') ? JSON.parse(draft) : [draft];
 };
@@ -72,7 +72,8 @@ export const relations: FieldType<List> = {
 					readonly: busy,
 					invalid,
 					describedBy,
-					autofocus
+					autofocus,
+					offer: entered.offer
 				},
 				onEmit: { Picked: ({ ids, label }) => onChange(draftOf(ids), label) }
 			})
