@@ -348,9 +348,10 @@ test('the keys open and close a picture, and the focus comes back', async ({ pag
 test('a picture in a part shows in the form and on the page', async ({ page, few }) => {
 	const { settled } = await open(page, few, { path: `/parts/${HINGE}/edit` });
 	await settled();
+	const field = page.getByRole('group', { name: 'Pictures', exact: true }).last();
 	const [chooser] = await Promise.all([
 		page.waitForEvent('filechooser'),
-		page.getByRole('button', { name: 'Choose pictures' }).click()
+		field.getByRole('button', { name: 'Choose pictures' }).click()
 	]);
 	const buffer = await photoOf(page, 900, 600);
 	await chooser.setFiles({ name: 'above.jpg', mimeType: 'image/jpeg', buffer });
