@@ -591,7 +591,7 @@ export const appOf = (
 	const mayUseViews = ({ place, stored }: AppModel, desk: ReturnType<typeof deskFor>) =>
 		desk === undefined ||
 		(desk !== null && desk.views.length > 0) ||
-		Object.values(place.route.search).some((value) => value !== undefined) ||
+		routes.print(place.route).includes('?') ||
 		Object.keys(stored).some((key) => key.startsWith(columnsOf('')));
 
 	return Html.component({
