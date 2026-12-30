@@ -188,7 +188,7 @@ describe.each([
 				yield* stock([{ id: at(1), locked: true }, { id: at(2) }]);
 				yield* ada.PutOnSaleOnMany(chosenBy('spring'));
 				yield* ended('spring');
-				yield* rows.erase('Products', at(1));
+				yield* rows.erase('Products', [at(1)]);
 				expect(yield* rows.leftOut('spring')).toEqual([
 					{ id: null, settled: { outcome: 'refused', reason: null } }
 				]);
@@ -200,7 +200,7 @@ describe.each([
 				yield* rows.enter('reads', started);
 				const { taken } = yield* rows.turn('reads');
 				yield* rows.reads('reads', 'Products');
-				yield* rows.erase('Products', at(1));
+				yield* rows.erase('Products', [at(1)]);
 				expect(yield* rows.erasing('Products')).toBe(1);
 				yield* rows.erased('Products');
 				expect(yield* rows.erasing('Products')).toBe(1);
@@ -460,7 +460,7 @@ describe.each([
 						rows.finish('report', turn, { text: `${turn}` })
 					]);
 				expect(yield* writes(lost)).toEqual([false, false, false]);
-				yield* rows.erase('Products', at(1));
+				yield* rows.erase('Products', [at(1)]);
 				expect(yield* writes(taken)).toEqual([false, false, false]);
 				yield* rows.leave('report', taken);
 				yield* rows.erased('Products');
@@ -471,7 +471,8 @@ describe.each([
 				expect(yield* writes(next)).toEqual([false, false, false]);
 				expect(yield* rows.result('report')).toEqual({
 					result: { text: `${next}` },
-					erased: false
+					erased: false,
+					reads: ['Products']
 				});
 			})
 		));
@@ -1053,7 +1054,7 @@ test('a run is canceled within 3 seconds while it reads its rows', () =>
 test.each([
 	['an action that is gone', { action: 'Discount' }],
 	['a resource that is gone', { resource: 'Vouchers' }],
-	['records it cannot read', { chosen: { lens: 'Low' } }],
+	['records it cannot read', { chosen: { lens: 'Unsold' } }],
 	['an input it cannot read', { input: { price: 3 } }]
 ])('a release ends a run of an earlier one that has %s', (_, earlier) =>
 	run(
@@ -1302,6 +1303,10 @@ const PARTS = [
 	['compactions', 'PilasterKeepDesk'],
 	['policies', 'PilasterTidyDesk'],
 	['rewrites', 'PilasterForgetDesk'],
+	['aggregates', 'PilasterTeam'],
+	['decisions', 'PilasterShareViews'],
+	['compactions', 'PilasterKeepTeam'],
+	['policies', 'PilasterTidyTeam'],
 	['queries', 'PilasterPulse'],
 	['queries', 'PilasterSearch']
 ] as const;
@@ -1339,7 +1344,8 @@ test.each([
 	['aggregates', 'PilasterRun', ['PilasterRunBegins', 'PilasterForgetRun', 'PilasterImportRows']],
 	['sagas', 'PilasterRunWork', []],
 	['aggregates', 'PilasterImportPart', ['PilasterEmptyPart', 'PilasterImportRows']],
-	['aggregates', 'PilasterDesk', ['PilasterTidyDesk', 'PilasterKeepDesk', 'PilasterForgetDesk']]
+	['aggregates', 'PilasterDesk', ['PilasterTidyDesk', 'PilasterKeepDesk', 'PilasterForgetDesk']],
+	['aggregates', 'PilasterTeam', ['PilasterTidyTeam', 'PilasterKeepTeam', 'PilasterShareViews']]
 ] as const)(
 	'a server whose model lacks of the %s its %s says at its start what to add',
 	(part, name, others) =>

@@ -47,7 +47,7 @@ export { Button, buttonClass } from './shadcn/button.ts';
 export { Calendar } from './shadcn/calendar.ts';
 export { Checkbox, TickBox } from './shadcn/checkbox.ts';
 export { Autocomplete } from './shadcn/autocomplete.ts';
-export { Combobox } from './shadcn/combobox.ts';
+export { Combobox, NEW } from './shadcn/combobox.ts';
 export {
 	AlertDialog,
 	Dialog,
@@ -68,6 +68,7 @@ export {
 } from './shadcn/clash.ts';
 export {
 	FileDrop,
+	sortedFiles,
 	type ChosenFiles,
 	type FileDropParts,
 	type FileLimits,
@@ -140,6 +141,7 @@ export { CameraIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './shadcn/file-ic
 export { Input } from './shadcn/input.ts';
 export { Kbd } from './shadcn/kbd.ts';
 export { MultiCombobox } from './shadcn/multi-combobox.ts';
+export { newRow } from './shadcn/new-row.ts';
 export { NativeSelect } from './shadcn/native-select.ts';
 export { Popover, PopoverContent } from './shadcn/popover.ts';
 export { PreviewCard, PreviewCardContent } from './shadcn/preview-card.ts';

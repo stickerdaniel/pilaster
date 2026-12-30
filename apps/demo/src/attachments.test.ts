@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
-import { input, within } from './testing/forms.ts';
+import { input } from './testing/forms.ts';
 import { openHall } from './testing/machines.ts';
 
 const stored = Effect.gen(function* () {
@@ -17,7 +17,9 @@ const stored = Effect.gen(function* () {
 		id: 'saw',
 		name: 'Saw',
 		manual: { key: one.reply.key, name: 'saw.pdf', ...manual },
-		pictures: [{ id: 'p1', about: 'Front', file }]
+		pictures: [{ id: 'p1', about: 'Front', year: null, file }],
+		drawings: [],
+		defects: []
 	};
 	const { commits: atLeast } = yield* client.CreateMachine(record);
 	yield* client.MachineDetails({ id: 'saw' }, { atLeast });
@@ -35,9 +37,7 @@ test('the page of a record names its files, and a changed form keeps them', () =
 		expect(told).not.toContain(record.manual.key);
 		const session = yield* open('/machines/saw/edit');
 		yield* session.type(input('Name (optional)'), 'Band saw');
-		yield* session.click(within(Locator.attr('data-at', 'line')));
-		yield* session.answered;
-		yield* session.type(input('About (optional)'), 'From the front');
+		yield* session.type(input('About'), 'From the front');
 		yield* session.press('Save');
 		expect(yield* kept).toMatchObject({
 			name: 'Band saw',

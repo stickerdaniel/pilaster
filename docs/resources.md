@@ -25,6 +25,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `list`             | the columns a list starts with                                                                                     | every field but the `id`                    |
 | `editInList`       | the columns that a person [changes in the list](#change-a-value-in-the-list)                                       | the form alone changes a record             |
 | `exports`          | the right to [save the list as a file](#export-a-list)                                                             | the list has no export                      |
+| `sharesViews`      | the right to [share a view of the list](#views-that-a-team-shares), or `false`                                     | the right to change the records             |
 | `detail`           | the rows of the page                                                                                               | every field, and the `id` at the end        |
 | `sections`         | groups of fields on the page and in the form                                                                       | one group                                   |
 | `widths`           | the width of a column in pixels                                                                                    | the width of its field type                 |
@@ -121,7 +122,7 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 | How many does a record have?                         | at most 200     | any number           |
 | Where does a person read its history?                | with the record | on a page of its own |
 
-The sizes of a mug are parts. The orders of a mug are records.
+The sizes of a mug are parts. The orders of a mug are records. The price that a supplier asks for a mug belongs to both, so it is a [link](#link-two-records).
 
 A record can also have one of something. The contract of a supplier has a page of its own, so it is a record, and the page of the supplier shows a list with one row. The office of a supplier needs no page, so it is a list of parts with `most: 1`:
 
@@ -178,6 +179,139 @@ export class Suppliers extends Records.Resource('Suppliers', {
 ```
 
 The types of the command refuse a second office. A second contract is possible, and the list then has two rows.
+
+## Link two records
+
+A supplier delivers many products, a product has many suppliers, and each pair has a price of its own. `Records.Link` declares such a pair. This is `supplies.ts`, with `SupplierRecord` from `suppliers.ts`:
+
+```ts supplies.ts
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+import { ProductRecord } from './shop.ts';
+import { SupplierRecord } from './suppliers.ts';
+
+export class SupplyRecord extends Records.Link('Supply', {
+	schema: Schema.Struct({
+		productId: Schema.String.pipe(Admin.refersTo(() => ProductRecord.schema)),
+		supplierId: Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)),
+		cost: Schema.Int.check(Schema.isGreaterThan(0)),
+		orderNumber: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('')))
+	}),
+	between: ['productId', 'supplierId'],
+	right: SignedIn
+}) {}
+
+export class Supplies extends Records.Resource('Supplies', {
+	from: SupplyRecord,
+	right: SignedIn,
+	noun: { one: 'supplier price', other: 'supplier prices' },
+	sorts: ['cost']
+}) {}
+```
+
+`lists: [{ of: () => Supplies, through: 'productId' }]` puts the links on the page of a product, and `through: 'supplierId'` on the page of a supplier. Put `Supplies` into `Records.all` and into the panel, like every resource.
+
+| Option           | What it sets                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `schema`         | the fields of the link, without an `id`                                              |
+| `between`        | the two fields that name the records. Each refers to one record, never null          |
+| `right`          | the right to link, change and remove. It is apart from the rights of the two records |
+| `sees`, `access` | the rules of a record, as in [Rights](rights.md)                                     |
+
+- A pair has one link. A second one is refused with `LinkExists`, which names the record that is linked already.
+- The ID is made from both, such as `mug:acme`. A `:` or a `%` in an ID is written as `%3A` or `%25`.
+- `AddSupply` takes a list of IDs for each side and at most 50 pairs. All of them are saved, or none. `UpdateSupply` changes the other fields, and `RemoveSupply` ends the link. Both records stay.
+- A link that was removed can be made again. It keeps its history.
+- `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.
+- A link holds no [file](files.md) and takes no [import from a file](import.md). `exports`, `lenses`, `calendar` and `actions` work as for every resource.
+- A field cannot refer to a link. Refer to one of its two records.
+
+"At most five suppliers for a product" is a rule over many links, and no stream of one link can check it. Write an aggregate by hand for such a rule.
+
+A link goes with its records: once one of them is [deleted for good](storage.md#delete-a-record-for-good), the values of its links are removed as well.
+
+### Bring links from another system
+
+`bring` writes links from a script. It runs on the server, beside the layer of the model:
+
+```ts bring-supplies.ts
+import * as Effect from 'effect/Effect';
+import { SupplyRecord } from './supplies.ts';
+
+export const bringSupplies = Effect.gen(function* () {
+	yield* SupplyRecord.bring([{ productId: 'mug', supplierId: 'acme', cost: 400 }], {
+		commandId: 'supplies of 2026'
+	});
+});
+```
+
+A second run with the same links changes nothing. A pair that is linked already keeps its values, and a pair with a deleted record is left out, also one that was deleted before the link existed. `bring` asks no person, no right and no check, so read the values with your schema first. Use it in place of a plain `import` of `SupplyAdded`, which leaves out the lists that a deletion reads.
+
+A project that has a record for each pair moves over in three steps:
+
+1. Declare the link beside the former resource, under a new name.
+2. Read the former records in a script and hand them to `bring`.
+3. Remove the former resource once every page uses the link.
+
+A record for each pair stays when one of its two records is deleted for good, and it keeps its values. A link goes with them.
+
+## Point at one of several kinds
+
+A field refers to records of one kind. A task about an order or a supplier gets a choice between the two, a field for each kind, and a section for each field. The check asks for exactly the field that was chosen:
+
+```ts tasks.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { OrderRecord } from './orders.ts';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+import { SupplierRecord } from './suppliers.ts';
+
+const ABOUT = { order: 'orderId', supplier: 'supplierId' } as const;
+
+const Task = Schema.Struct({
+	id: Schema.String,
+	text: Schema.String.check(Schema.isNonEmpty()),
+	about: Admin.Choice({ order: 'An order', supplier: 'A supplier' }),
+	orderId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => OrderRecord.schema))),
+	supplierId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)))
+}).check(
+	Schema.makeFilter((task) =>
+		(['order', 'supplier'] as const).flatMap((kind) => {
+			const field = ABOUT[kind];
+			if (kind === task.about)
+				return task[field] === null ? [{ path: [field], issue: `Choose one ${kind}.` }] : [];
+			return task[field] === null ? [] : [{ path: [field], issue: 'Leave this empty.' }];
+		})
+	)
+);
+
+export class TaskRecord extends Records.Aggregate('Task', { schema: Task, right: SignedIn }) {}
+
+export class Tasks extends Records.Resource('Tasks', {
+	from: TaskRecord,
+	right: SignedIn,
+	title: 'text',
+	filters: ['about', 'orderId', 'supplierId'],
+	sections: {
+		Order: {
+			fields: ['orderId'],
+			when: { about: ['order'] },
+			otherwise: 'The task is about a supplier.'
+		},
+		Supplier: {
+			fields: ['supplierId'],
+			when: { about: ['supplier'] },
+			otherwise: 'The task is about an order.'
+		}
+	}
+}) {}
+```
+
+A person who changes a task from an order to a supplier is asked to empty the order, and its input opens for that. Each kind keeps its own list of tasks with `lists`, its own filter and its own rights.
 
 ## Columns and page size
 
@@ -464,6 +598,84 @@ A resource gets one second. One that needs longer or fails is named in `unanswer
 All searches of a server together use seven connections to Postgres at most. The pool of `@effect/sql-pg` has ten, so give it more than seven when you set `maxConnections`.
 
 `inSearch: false` keeps a resource out, such as a log that nobody looks through. Its own list keeps its search.
+
+## Views that a team shares
+
+A person who may change the records of a list can share a view of it: a name with the search, the filters, the sort and the columns. Everybody who may open the list then gets this view from the server. The pages of the admin have no button for it yet. A script or a component of your own sends `PilasterShareViews` and reads the views with `PilasterPulse`. When the views take longer than 2 seconds, the answer comes without `team`.
+
+`sharesViews` names another right. `sharesViews: false` closes the list for shared views: the ones that stand reach nobody, and they come back when the word goes. A resource whose aggregate you wrote by hand shares views only with a right in `sharesViews`.
+
+```ts office.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn, type CurrentPerson } from './session.ts';
+
+export class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {}) {}
+
+export class MayCurate extends RpcMiddleware.Service<MayCurate, { requires: CurrentPerson }>()(
+	'MayCurate',
+	{ error: NotAllowed }
+) {}
+
+export class OrderRecord extends Records.Aggregate('Order', {
+	schema: Schema.Struct({ id: Schema.String, number: Schema.String, city: Schema.String }),
+	right: SignedIn
+}) {}
+
+export class Orders extends Records.Resource('Orders', {
+	from: OrderRecord,
+	right: SignedIn,
+	title: 'number',
+	filters: ['city'],
+	sharesViews: MayCurate
+}) {}
+
+export const resources = Records.all(Orders);
+export class Office extends Domain.Model('Office', resources) {}
+export class OfficeApi extends Domain.Api('OfficeApi', { model: Office }) {}
+
+export const shareBerlin = Effect.gen(function* () {
+	const client = yield* OfficeApi.Client;
+	yield* client.PilasterShareViews({
+		change: {
+			_tag: 'KeepView',
+			view: {
+				id: crypto.randomUUID(),
+				name: 'Berlin',
+				resource: 'Orders',
+				search: '',
+				filters: { city: [{ contains: 'Berlin' }] },
+				sort: { by: 'id', descending: true },
+				columns: ['number', 'city']
+			},
+			replaces: null
+		}
+	});
+	const { team } = yield* client.PilasterPulse({ desk: null, team: null });
+	return team?.views ?? [];
+});
+```
+
+A view of a [lens](lenses.md) has its name in `lens`. Only people who may use the lens get this view.
+
+**Changing one.** `replaces` is the `version` of the view that the person read last, and `null` for a new view. `DropView` removes a view for everybody. When somebody else saved it meanwhile, the server refuses with `PilasterViewChanged`, which has the view as it stands now, the name of this person and the time.
+
+**What a person gets whose rights hide a part.** The server leaves the part out. `closedFilters` names the fields of such filters without their values. The view of this person has `mayChange: false`, and the server refuses each change and the removal with `PilasterViewClosed`. Otherwise their save would drop the hidden part for everybody.
+
+**What the project removed.** A view with a filter, a sort or a column that the list no longer has comes without it, and `hasGoneParts` is `true`. The views of a list or a lens that is gone reach nobody, and they come back with it. Remove them for good on the server:
+
+```ts old-views.ts
+import { Records } from './records.ts';
+
+export const forgetOldViews = Records.Team.forget(({ resource }) => resource === 'Offers');
+```
+
+`Records.Team.forget` asks no right. It removes each shared view that passes your test, and answers how many. The test reads the `id`, `name`, `resource`, `lens`, `search` and `filters` of the view, and in `savedBy` the name of the person who saved it last. The text of these views is out of the database when it answers.
+
+A panel holds at most 200 shared views, without those of a list or a lens that is gone or closed. [Storage](storage.md#where-shared-views-stand) says where they stand, and [Rights](rights.md#when-a-person-leaves) what happens when a person leaves.
 
 ## Group the fields
 

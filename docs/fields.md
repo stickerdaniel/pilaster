@@ -56,6 +56,8 @@ More annotations help a person to fill in the form:
 - `admin.whenEmpty` is the text in place of an empty value.
 - `admin.follows` names the fields that decide which records a person can choose.
 
+A person who misses a record in a relation [creates it on the way](#create-a-missing-record).
+
 ```ts rooms.ts
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
@@ -338,6 +340,7 @@ export class Mugs extends Records.Resource('Mugs', {
 - `most` is 50 without a number of your own, and at most 200.
 - `noun` gives the words for one part and for many, such as `{ one: 'size', other: 'sizes' }`. Without it, they come from the name of the field.
 - The page of a record shows the parts as a table. A cell in a list says "3 sizes".
+- Parts whose `title` is a file take [several files](files.md#several-files) at once.
 - A part holds each kind of field that a record holds, except lists of references, parts, and keys and values. The server names a field of another kind when it starts.
 - A record from before the list existed has no parts.
 - The server checks each part like a record. A [check over several fields](resources.md#check-several-fields-together) of the part gets the values of one part. A check of the record can name a part with the path `['sizes', 1, 'price']`.
@@ -452,6 +455,90 @@ A small card opens beside the name of a related record when the pointer or the f
 `detail` of the related resource decides the five fields, so put the ones that people look up most often first. The card obeys the same rights as the page: a field hidden from a person is absent, and a record that they may not open has no card.
 
 A name has a card once its schema belongs to a resource of the panel. A cell of your own draws its value alone, and in a list, several names in one cell have no card.
+
+## Create a missing record
+
+The list of a reference ends with a row such as "New factory" when the person may create one. After a search for "Harbour" the row reads "New factory “Harbour”". It opens the form of the factory over the form that the person is filling in, with "Harbour" as its title. The new factory is saved at once and chosen in the field, and the first form keeps what was typed. When the person cancels the first form, the factory stays.
+
+- The row stands in the form of a record, in its [parts](#parts-of-a-record), in the calendar and in the form of an [action](actions.md). A cell of a list, a filter and the import have none.
+- A person without the right to create reads "You can choose a factory, but not create one." after a search without a result.
+- An [action](actions.md) of your own in place of the form needs `saves`, or the row is absent.
+- Up to three forms lie on each other. The third has no such row.
+- A new record can be out of reach for the field, because its creator may not see it or because the field follows another one. The field stays empty then and says that the record exists.
+
+`create: false` takes the row away from one field:
+
+```ts machines.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { RecordTaken } from 'pilaster/domain';
+import { Records } from './records.ts';
+import { CurrentPerson, SignedIn } from './session.ts';
+
+const Factory = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty())
+});
+export class FactoryRecord extends Records.Aggregate('Factory', {
+	schema: Factory,
+	right: SignedIn
+}) {}
+
+export const Machine = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	factoryId: Schema.String.pipe(Admin.refersTo(() => FactoryRecord.schema)),
+	formerFactoryId: Schema.NullOr(
+		Schema.String.pipe(Admin.refersTo(() => FactoryRecord.schema, { create: false }))
+	)
+});
+
+class NameTaken extends Domain.Event('NameTaken', { id: Schema.String }) {}
+export class FactoryName extends Domain.Aggregate('FactoryName', {
+	id: Schema.String,
+	state: Schema.NullOr(Schema.String),
+	initial: null,
+	events: [NameTaken],
+	evolve: { NameTaken: (_, { id }) => id }
+}) {}
+
+class AddFactory extends Domain.Command('AddFactory', {
+	middleware: [SignedIn],
+	input: Factory.fields,
+	events: [FactoryRecord.Created, NameTaken],
+	rejects: [RecordTaken],
+	reply: { factory: Schema.NullOr(Factory) }
+}) {}
+
+export class FactoryAddition extends Domain.Decision(AddFactory, {
+	reads: { factory: FactoryRecord, name: FactoryName },
+	keyOf: ({ id, name }) => ({ factory: id, name: name.trim().toLowerCase() }),
+	decide: Effect.fn(function* ({ factory, name }, input) {
+		if (name.state !== null) return yield* new RecordTaken({ field: 'name', id: name.state });
+		const { id, name: called } = yield* CurrentPerson;
+		const record = { ...input, revision: 1, archived: false };
+		return [
+			factory.record(new FactoryRecord.Created({ record, by: { id, name: called } })),
+			name.record(new NameTaken({ id: input.id }))
+		];
+	}),
+	reply: (_, [created]) => ({
+		factory: created && 'record' in created ? created.record : null
+	})
+}) {}
+
+export class CreateFactory extends Admin.Action('Create', {
+	command: AddFactory,
+	right: SignedIn,
+	title: 'New factory',
+	given: { id: Admin.NewId },
+	saves: ({ factory }) => factory
+}) {}
+```
+
+Two people can miss the same factory at the same moment. `AddFactory` keeps each name once and answers the second person with `RecordTaken`, which names the field and the `id` of the record that is there. Their form says "Harbour exists already." and has a button "Use Harbour". When the record is hidden from them, they read "This name is taken." and no more. The `id` reaches the browser in both cases, so draw it at random.
 
 ## A field type of your own
 

@@ -5,6 +5,10 @@ import { partOf, type Recorded } from './flat.ts';
 
 export class CursorRefused extends Domain.Rejection('CursorRefused') {}
 export class RecordExists extends Domain.Rejection('RecordExists') {}
+export class RecordTaken extends Domain.Rejection('RecordTaken', {
+	field: Schema.String,
+	id: Schema.String
+}) {}
 export class RecordIdRefused extends Domain.Rejection('RecordIdRefused', {
 	reason: Schema.String
 }) {}
@@ -26,6 +30,11 @@ export class FileRefused extends Domain.Rejection('FileRefused', {
 }) {}
 export class ReferenceRefused extends Domain.Rejection('ReferenceRefused', {
 	chosen: Schema.Array(ChosenReference)
+}) {}
+export class LinkExists extends Domain.Rejection('LinkExists', {
+	chosen: Schema.Array(
+		Schema.Struct({ field: Schema.String, id: Schema.String, link: Schema.String })
+	)
 }) {}
 export class FieldUnseen extends Domain.Rejection('FieldUnseen', { field: Schema.String }) {}
 export class LensMissing extends Domain.Rejection('LensMissing', { lens: Schema.String }) {}

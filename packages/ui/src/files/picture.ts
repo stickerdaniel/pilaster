@@ -35,11 +35,37 @@ const isDrawable = (address: string) =>
 		);
 	});
 
-export const pictureOf = (kit: Whole) => {
-	const smallCopy = smallCopiesOf(kit);
+export const FullView = Schema.Literals(['None', 'Open', 'Missed', 'Closing']);
+
+export const fullViewOf = (kit: Whole) => {
 	const View = Component.lazy('PictureView', () =>
 		import('./picture-view.ts').then(({ pictureViewOf }) => pictureViewOf(kit))
 	);
+	return <Msg>(
+		h: Html.H<Msg>,
+		view: typeof FullView.Type,
+		{ record, file }: { readonly record: string; readonly file: StoredFile },
+		told: Readonly<Record<'closed' | 'settled' | 'missed', Msg>>
+	) =>
+		view === 'Missed'
+			? searchFallback(h, file.name, 'The picture')
+			: view !== 'None' &&
+				View(h, {
+					key: file.key,
+					props: { record, file, open: view === 'Open' },
+					onEmit: { Closed: () => told.closed, Settled: () => told.settled },
+					fallback: ({ _tag }) => {
+						const nothing = h.span.class('hidden');
+						return _tag === 'Failure'
+							? nothing.onMount(Miss().pipe(Mount.map(() => told.missed)))
+							: nothing;
+					}
+				});
+};
+
+export const pictureOf = (kit: Whole) => {
+	const smallCopy = smallCopiesOf(kit);
+	const fullView = fullViewOf(kit);
 	return Html.component({
 		name: 'Picture',
 		props: Schema.Struct({
@@ -52,7 +78,7 @@ export const pictureOf = (kit: Whole) => {
 			foundAt: Schema.Finite,
 			state: Schema.Literals(['Asks', 'Draws', 'Lost', 'Gone']),
 			tries: Schema.Int,
-			view: Schema.Literals(['None', 'Open', 'Missed', 'Closing'])
+			view: FullView
 		}),
 		message: Message,
 		restore: false
@@ -98,7 +124,7 @@ export const pictureOf = (kit: Whole) => {
 		},
 		view: (h, { address, state, view }) => {
 			const { record, file, look } = h.props;
-			const { key, name } = file;
+			const { name } = file;
 			const isLost = state === 'Lost' || state === 'Gone';
 			const mark = h.span.key(state).children(Icon(h, ImageIcon, 'size-4'));
 			const tile = Button(h, {
@@ -123,23 +149,18 @@ export const pictureOf = (kit: Whole) => {
 									: mark),
 					h.span.class('absolute inset-0 rounded-[inherit] border')
 				);
-			return h.div.class('flex min-w-0 items-center gap-2').children(
-				tile,
-				isLost && look === 'cell' && ClippedText(h, name),
-				view === 'Missed' && searchFallback(h, name, 'The picture'),
-				(view === 'Open' || view === 'Closing') &&
-					View(h, {
-						key,
-						props: { record, file, open: view === 'Open' },
-						onEmit: { Closed: () => Message.Closed(), Settled: () => Message.Settled() },
-						fallback: ({ _tag }) => {
-							const nothing = h.span.class('hidden');
-							return _tag === 'Failure'
-								? nothing.onMount(Miss().pipe(Mount.map(() => Message.Missed())))
-								: nothing;
-						}
-					})
-			);
+			return h.div
+				.class('flex min-w-0 items-center gap-2')
+				.children(
+					tile,
+					isLost && look === 'cell' && ClippedText(h, name),
+					fullView(
+						h,
+						view,
+						{ record, file },
+						{ closed: Message.Closed(), settled: Message.Settled(), missed: Message.Missed() }
+					)
+				);
 		}
 	});
 };

@@ -4,7 +4,7 @@ import type * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import type * as Stream from 'effect/Stream';
 import type { AnyAction, InputOf, RejectionOf } from './action.ts';
-import { PageSize, type Filtered, type Listing, type PartOf } from './address.ts';
+import { PageSize, type Counting, type Filtered, type Listing, type PartOf } from './address.ts';
 import type { ActionOf, AvailableAlone, AvailableOn } from './availability.ts';
 import type { Response } from './description.ts';
 import { TimeZone } from './period.ts';
@@ -98,6 +98,7 @@ export interface Offers {
 		readonly id: string;
 		readonly label: string;
 		readonly note?: string;
+		readonly taken?: boolean;
 	}>;
 	readonly complete: boolean;
 }
@@ -106,6 +107,7 @@ export interface Asking<R extends AnyResource> {
 	readonly search: string;
 	readonly values: Partial<RecordOf<R['schema']>>;
 	readonly form?: string;
+	readonly other?: string;
 }
 
 export interface Counted<R extends AnyResource> extends Filtered<R> {
@@ -239,7 +241,7 @@ export interface Source<R extends AnyResource> {
 		listing: Listing<R>,
 		place: ListPlace
 	) => Effect.Effect<PlacedPage<R>, ListFailure<R>>;
-	readonly total: (filtered: Filtered<R>) => Effect.Effect<number, ReadFailure<R, 'total'>>;
+	readonly total: (counting: Counting<R>) => Effect.Effect<number, ReadFailure<R, 'total'>>;
 	readonly lastPage: (
 		listing: Listing<R>
 	) => Effect.Effect<string | null, ReadFailure<R, 'lastPage'>>;

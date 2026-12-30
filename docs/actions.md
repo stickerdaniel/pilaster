@@ -489,7 +489,7 @@ export const sendAllPacked = Effect.gen(function* () {
 });
 ```
 
-- `chosen` takes `{ search, filters }` for everything that matches when the run begins, or `{ ids }` for at most 1,000 records.
+- `chosen` takes `{ search, filters }` for everything that matches when the run begins, or `{ ids }` for at most 1,000 records. `except` beside `search` and `filters` takes the ids of up to 1,000 records that will stay as they are, and the query for the number of records, such as `PartCount`, takes it too. `lens` takes the name of a [lens](lenses.md#a-run-on-a-lens) and limits the run to its records.
 - `id` is the name of the run, and each is good for one run. A script that runs each week puts the week into it, such as `weekly-2027-01-04`. A second start with the same `id` answers `PilasterRunIdTaken`, so a script that starts twice sends nothing twice. `PilasterRunNotYours` says that somebody else took the `id`, or that nobody knows after 7 days whose run it was. Nothing was sent then. Look at the records before you take another `id`: when the first run was yours, a second one does its work twice.
 - The other inputs are those that the action asks a person for. `given` fills the rest from each record.
 
@@ -596,9 +596,9 @@ export const nightlyReport = Effect.gen(function* () {
 });
 ```
 
-`PilasterResult` answers with the text, or with the name, the type, the size and an address of the file for 15 minutes. It answers the person who started the work alone, and only while they have its right. It is `null` for a work without a result, and `Erased` once a record that the work read was [deleted for good](storage.md#delete-a-record-for-good).
+`PilasterResult` answers with the text, or with the name, the type, the size and an address of the file for 15 minutes. It is `null` for a work without a result, and `Erased` once a record that the work read was [deleted for good](storage.md#delete-a-record-for-good). It answers the person who started the work alone, and only while they have its right and the [rights to what it has read](rights.md#what-a-work-reads). Without one of them it fails with `PilasterResultClosed`. The field `right` names the right of the work, and is `null` when the right to a resource is missing.
 
-The person follows the work in "Your actions", which opens by itself at the start. The bar moves with `run.progress`, and a work that never calls it reads "At work". The person can stop it there. At the end, the same place has the text, or the file with its name, its size and the button "Download". Each press asks for a new address, so the button works for the whole 7 days. When the person loses the right of the work, or a record that it read is deleted for good, the text or the file leaves the open panel within 30 seconds.
+The person follows the work in "Your actions", which opens by itself at the start. The bar moves with `run.progress`, and a work that never calls it reads "At work". The person can stop it there. At the end, the same place has the text, or the file with its name, its size and the button "Download". Each press asks for a new address, so the button works for the whole 7 days. When the person loses the right of the work or a right to what it has read, or a record that it read is deleted for good, the text or the file leaves the open panel within 30 seconds.
 
 One work runs at a time on all servers together. The others wait, and actions on many records go beside them. A work without an end holds back the others for up to an hour. Only the person who started it can stop it before.
 

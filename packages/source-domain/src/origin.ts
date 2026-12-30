@@ -24,6 +24,7 @@ import { FILE_PASTS, type Attaching } from './attaching.ts';
 import { DELETION_PASTS, type Deletion } from './deletion.ts';
 import type { PartOf } from './flat.ts';
 import { late } from './late.ts';
+import type { LinkParts } from './link.ts';
 import type { Holds } from './named.ts';
 import type { TableShape } from './store.ts';
 import type { AnyRecord, AnySighted, Checked, Rules, RulesOn, Where } from './sight.ts';
@@ -144,14 +145,41 @@ export interface Origin {
 	readonly messageOf: (event: AnyEvent) => string | null;
 	readonly storedIn: (state: unknown) => AnyRecord | null;
 	readonly deletion?: Deletion | undefined;
+	readonly link?: LinkParts | undefined;
+	readonly empties?: Pick<Deletion, 'Deleted' | 'Emptied'> | LinkParts | undefined;
 	readonly attaching?: Attaching | undefined;
 }
+
+const recordIn = (held: unknown) =>
+	(held as { readonly record?: AnyRecord } | null)?.record ?? null;
+
+const recordOrEvent = (event: AnyEvent) =>
+	(event as { readonly record?: AnyRecord }).record ?? (event as unknown as AnyRecord);
 
 export type From = { readonly schema: RecordSchema } & (
 	{ readonly aggregateName: string } | { readonly aggregate: { readonly aggregateName: string } }
 );
 
 export const originOf = (from: From): Origin => {
+	if ('between' in from) {
+		const { link, checks } = from as unknown as {
+			readonly link: LinkParts;
+			readonly checks: RecordChecks;
+		};
+		return {
+			aggregate: from as unknown as Domain.Aggregate.Any,
+			sighted: from as unknown as AnySighted,
+			archives: false,
+			checks,
+			choosable: {},
+			link,
+			empties: link,
+			removedBy: [link.Removed.tag, link.Deleted.tag],
+			recordOf: recordOrEvent,
+			messageOf: () => null,
+			storedIn: recordIn
+		};
+	}
 	if ('aggregateName' in from) {
 		const deletion = 'Emptied' in from ? (from as unknown as Deletion) : undefined;
 		const attaching = FILE_PASTS.every((past) => past in from)
@@ -164,17 +192,12 @@ export const originOf = (from: From): Origin => {
 			checks: (from as unknown as { readonly checks: RecordChecks }).checks,
 			choosable: { archived: false } as Where,
 			deletion,
+			empties: deletion,
 			attaching,
 			removedBy: deletion ? DELETION_PASTS.map((past) => deletion[past].tag) : [],
-			recordOf: (event) => {
-				const { id, record } = event as unknown as {
-					readonly id: string;
-					readonly record?: AnyRecord;
-				};
-				return record ?? { id };
-			},
+			recordOf: recordOrEvent,
 			messageOf: () => null,
-			storedIn: (held) => (held as { readonly record?: AnyRecord } | null)?.record ?? null
+			storedIn: recordIn
 		};
 	}
 	const origin = from as unknown as ByHand<Domain.Aggregate.Any, RecordSchema, never>;
@@ -226,11 +249,18 @@ export interface Reference extends Omit<Relation, 'relation'> {
 	readonly target: Listed;
 }
 
-export const listedOf = (relation: RecordSchema, field: string) =>
-	listed.get(relation) ??
-	refuse(
-		`${field} refers to a schema that no resource made with Records.Resource shows. Make a resource for it, and refer to the schema of its aggregate`
-	);
+export const listedOf = (relation: RecordSchema, field: string) => {
+	const target =
+		listed.get(relation) ??
+		refuse(
+			`${field} refers to a schema that no resource made with Records.Resource shows. Make a resource for it, and refer to the schema of its aggregate`
+		);
+	return target.origin.link
+		? refuse(
+				`${field} refers to ${target.resourceName}, which shows links. Refer to one of the two records that a link is between`
+			)
+		: target;
+};
 
 const keepsOne = ({ aggregate, archives, sighted }: Origin) => {
 	const { members = [] } = aggregate.definition.state as {

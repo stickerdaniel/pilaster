@@ -150,7 +150,8 @@ test('a picture that uploads arrives in its part while the line moves', () =>
 				id: 'saw',
 				name: 'Saw',
 				manual: null,
-				pictures: ['Front', 'Back'].map((about) => ({ id: about, about, file: null }))
+				pictures: [],
+				drawings: ['Front', 'Back'].map((title) => ({ id: title, title, file: null }))
 			});
 			yield* hall.client.MachineDetails({ id: 'saw' }, { atLeast });
 			const session = yield* hall.open('/machines/saw/edit');
@@ -160,18 +161,18 @@ test('a picture that uploads arrives in its part while the line moves', () =>
 				session.until(
 					Effect.promise(() => pause(2)).pipe(Effect.repeat({ until: isTrue }), Effect.asVoid)
 				);
-			yield* session.click(within(HtmlLocator.role('button', { name: /^1\s*Front/ })));
+			yield* session.click(within(HtmlLocator.role('button', { name: /^1\s*Untitled drawing/ })));
 			const release = yield* hall.uploads.hold;
 			yield* session.drop(placeFor('File (optional)'), { files: [png('front.png')] });
 			yield* eventually(() => count(onItsWay) === 1);
-			yield* session.press('Move picture 1');
-			yield* session.press('Move picture 2');
+			yield* session.press('Move drawing 1');
+			yield* session.press('Move drawing 2');
 			expect(count(onItsWay)).toBe(1);
 			yield* release;
 			yield* session.press('Save');
 			yield* eventually(() => count(surface) === 0);
 			const found = yield* hall.client.MachineDetails({ id: 'saw' });
-			expect(found?.record.pictures).toMatchObject([
+			expect(found?.record.drawings).toMatchObject([
 				{ id: 'Back', file: null },
 				{ id: 'Front', file: { name: 'front.png' } }
 			]);

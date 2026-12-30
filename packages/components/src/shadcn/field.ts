@@ -1,7 +1,7 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Badge } from './badge.ts';
-import { CLASHES, MarkedClash, type Clash } from './clash.ts';
+import { CLASHES, ClashNote, MarkedClash, type Clash } from './clash.ts';
 import { cn } from './utils.ts';
 
 interface Notes<Msg> {
@@ -36,11 +36,14 @@ export const FieldNotes = <Msg>(
 ) => {
 	const said = clash?.text ?? error;
 	if (said === undefined && help === undefined && reserved.length === 0) return false;
+	const how = { id: noteOf(id), tells: !repeats };
 	const note = clash
-		? h.div
-				.class('col-start-1 row-start-1')
-				.attr('data-clash', '')
-				.children(MarkedClash(h, clash, { id: noteOf(id), tells: !repeats }))
+		? error === undefined
+			? h.div
+					.class('col-start-1 row-start-1')
+					.attr('data-clash', '')
+					.children(MarkedClash(h, clash, how))
+			: h.div.class(`${NOTE} text-destructive`).children(ClashNote(h, clash, how))
 		: error !== undefined
 			? h.p
 					.class(`${NOTE} text-destructive`)
@@ -80,7 +83,12 @@ export const Field = <Msg, R = never>(
 			);
 	const about = [language, optional === true && 'optional'].filter(Boolean).join(', ');
 	return h.div
-		.class(cn('relative flex min-w-0 flex-col gap-3', notes.clash && CLASHES))
+		.class(
+			cn(
+				'relative flex min-w-0 flex-col gap-3',
+				notes.error === undefined && notes.clash && CLASHES
+			)
+		)
 		.attr('data-slot', 'field')
 		.children(
 			h.div.class('flex items-baseline justify-between gap-3').children(

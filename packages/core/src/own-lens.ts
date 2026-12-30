@@ -38,9 +38,14 @@ export type OwnLensOf<S extends RecordSchema> = OwnLens & {
 
 export type LensSource = Pick<Source<AnyResource>, 'list' | 'listAt' | 'total' | 'lastPage'>;
 
-export interface OwnLensClass<Name extends string, Of extends RecordSchema> extends OwnLens {
+export interface OwnLensClass<
+	Name extends string,
+	Of extends RecordSchema,
+	Page extends Query = Query
+> extends OwnLens {
 	new (_: never): object;
 	readonly lensId: Name;
+	readonly reads: Omit<LensReads, 'list'> & { readonly list: Page };
 	readonly record: { readonly of: Of; readonly by: string };
 	readonly Source: Context.Key<SourceOf<Name>, LensSource>;
 }
@@ -166,7 +171,7 @@ export const Lens = <
 		readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
 		readonly actions?: ReadonlyArray<AnyAction & { readonly on: NoInfer<Of> | undefined }>;
 	}
-): OwnLensClass<Name, Of> => {
+): OwnLensClass<Name, Of, Q['list']> => {
 	const { by } = options.record;
 	return declare({
 		title: wordsOf(lensId),
@@ -183,7 +188,7 @@ export const Lens = <
 		kind: 'OwnLens' as const,
 		lensId,
 		Source: sourceServiceOf({ resourceName: lensId } as unknown as AnyResource)
-	}) as unknown as OwnLensClass<Name, Of>;
+	}) as unknown as OwnLensClass<Name, Of, Q['list']>;
 };
 
 export const isOwn = (lens: AnyLens): lens is OwnLens => lens.kind === 'OwnLens';

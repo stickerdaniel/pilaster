@@ -45,6 +45,7 @@ declare module 'effect/Schema' {
 						readonly unit?: Unit;
 						readonly whenEmpty?: string;
 						readonly relation?: () => RecordSchema;
+						readonly creates?: boolean;
 						readonly follows?: readonly string[];
 						readonly help?: string;
 						readonly headings?: readonly string[];
@@ -67,6 +68,7 @@ export interface FieldOutline {
 	readonly kind: Kind;
 	readonly as: Look | undefined;
 	readonly relation: RecordSchema | undefined;
+	readonly creates: boolean | undefined;
 	readonly follows: readonly string[];
 	readonly from: string | undefined;
 	readonly schema: Schema.Constraint;
@@ -411,7 +413,11 @@ const adminOf = memoize((schema: Schema.Constraint): Admin => {
 	const listed = inItemsOf(schema).find((found) => found?.admin?.relation)?.admin;
 	return Object.assign(
 		{},
-		listed && { relation: listed.relation, follows: listed.follows },
+		listed && {
+			relation: listed.relation,
+			follows: listed.follows,
+			creates: listed.creates
+		},
 		...annotationsOf(schema)
 			.map((found) => found?.admin)
 			.reverse()
@@ -419,9 +425,14 @@ const adminOf = memoize((schema: Schema.Constraint): Admin => {
 });
 
 export const refersTo =
-	<Target extends RecordSchema>(relation: () => Target) =>
+	<Target extends RecordSchema>(
+		relation: () => Target,
+		{ create = true }: { readonly create?: boolean } = {}
+	) =>
 	<S extends Schema.Top>(schema: S) =>
-		schema.annotate({ admin: { ...adminOf(schema), relation } }) as unknown as S & RefersTo<Target>;
+		schema.annotate({
+			admin: { ...adminOf(schema), relation, creates: create }
+		}) as unknown as S & RefersTo<Target>;
 
 export const targetOf = (schema: Schema.Constraint | undefined) =>
 	schema && adminOf(schema).relation?.();
@@ -456,8 +467,8 @@ export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]):
 			: text && kindOf(present(text.ast)));
 	if (!schema || !kind) throw new KindUnknown({ field: id });
 	if (kind === 'duration' && !admin.unit) throw new UnitMissing({ field: id });
-	const { as, from, follows = [] } = admin;
-	return { id, kind, as, relation, follows, from, schema };
+	const { as, from, follows = [], creates } = admin;
+	return { id, kind, as, relation, creates, follows, from, schema };
 };
 
 const eachCheck = (schemas: readonly Schema.Constraint[]) =>

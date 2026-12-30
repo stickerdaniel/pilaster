@@ -3,7 +3,7 @@ import * as Schedule from 'effect/Schedule';
 import type { SqlClient } from 'effect/sql/SqlClient';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import type { DeletedRow, DeletionRows, OfAggregate } from './deletion-rows.ts';
-import { ordered, quoted, restored, storable } from './postgres-where.ts';
+import { disordered, ordered, quoted, restored, storable } from './postgres-where.ts';
 
 export const TABLES_NAME = `${PRODUCT_NAME}_tables`;
 export const DELETIONS_NAME = `${PRODUCT_NAME}_deletions`;
@@ -20,7 +20,7 @@ export const lacksColumn = (sql: SqlClient, table: string, column: string) =>
 
 export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 	const [tables, deletions] = [sql(TABLES_NAME), sql(DELETIONS_NAME)];
-	const at = (millis: number) => sql`to_timestamp(${millis}::float8 / 1000)`;
+	const at = (millis: number | null) => sql`to_timestamp(${millis}::float8 / 1000)`;
 	const done = (statement: Effect.Effect<unknown, unknown>) =>
 		Effect.orDie(Effect.asVoid(statement));
 
@@ -40,6 +40,21 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 				yield* sql`ALTER TABLE ${deletions} ADD COLUMN emptied text[] NOT NULL DEFAULT '{}'`;
 		})
 	);
+
+	const standingOf = (aggregate: string) =>
+		sql<{ readonly name: string }>`SELECT DISTINCT name FROM ${tables}
+			WHERE aggregate = ${aggregate}`.pipe(
+			Effect.flatMap((opened) =>
+				Effect.filter(opened, ({ name }) =>
+					Effect.map(
+						sql<{ readonly stands: boolean }>`
+							SELECT to_regclass(${quoted(name)}) IS NOT NULL AS stands`,
+						([found]) => found?.stands === true
+					)
+				)
+			),
+			Effect.map((standing) => standing.map(({ name }) => name))
+		);
 
 	const rows: DeletionRows = {
 		begin: (aggregate, deleted) =>
@@ -77,14 +92,10 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 		emptied: (aggregate, id, resource) =>
 			done(sql`UPDATE ${deletions} SET emptied = array_append(emptied, ${resource})
 				WHERE aggregate = ${aggregate} AND id = ${storable(id)}`),
-		forget: (aggregate, id) =>
+		forget: (aggregate, ids) =>
 			Effect.gen(function* () {
-				const opened = yield* sql<{ readonly name: string }>`SELECT DISTINCT name FROM ${tables}
-					WHERE aggregate = ${aggregate}`;
-				for (const { name } of opened) {
-					const [found] = yield* sql<{ readonly stands: boolean }>`
-						SELECT to_regclass(${quoted(name)}) IS NOT NULL AS stands`;
-					if (!found?.stands) continue;
+				if (ids.length === 0) return;
+				for (const name of yield* standingOf(aggregate)) {
 					const table = sql.literal(quoted(name));
 					yield* sql
 						.withTransaction(
@@ -93,7 +104,7 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 									sql`SET LOCAL lock_timeout = '500ms'`,
 									sql`LOCK TABLE ${table} IN SHARE ROW EXCLUSIVE MODE`
 								),
-								sql`DELETE FROM ${table} WHERE id = ${ordered(id)}`
+								sql`DELETE FROM ${table} WHERE id = ANY (${ids.map(ordered)}::text[])`
 							)
 						)
 						.pipe(
@@ -103,7 +114,23 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 							})
 						);
 				}
-			}).pipe(done)
+			}).pipe(done),
+		named: (aggregate, { begins, ends, field, id }) =>
+			Effect.gen(function* () {
+				const ids = new Set<string>();
+				for (const name of yield* standingOf(aggregate)) {
+					const table = sql.literal(quoted(name));
+					const column = `value.${field}`;
+					const points = (yield* lacksColumn(sql, quoted(name), column))
+						? sql`FALSE`
+						: sql`${sql.literal(quoted(column))} = ${storable(id)}`;
+					const found = yield* sql<{ readonly id: string }>`SELECT id FROM ${table}
+						WHERE ${points} OR (starts_with(id, ${ordered(begins)})
+							AND right(id, length(${ordered(ends)}::text)) = ${ordered(ends)}::text)`;
+					for (const { id } of found) ids.add(disordered(id));
+				}
+				return [...ids];
+			}).pipe(Effect.orDie)
 	};
 	return rows;
 });

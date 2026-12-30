@@ -167,6 +167,14 @@ Domain folds the stream into one event after every 50 changes. After each view t
 
 Your model needs `policies`, `compactions` and `rewrites` of `Records.all` for that. [Rights](rights.md#when-a-person-leaves) has the way to delete the stream of one person.
 
+## Where shared views stand
+
+The [views that a team shares](resources.md#views-that-a-team-shares) are events of `PilasterTeam`, one stream for the whole panel. They have no table. A panel has at most 200 of them. Each has the `id` and the name of the person who saved it last, and the time.
+
+The server folds the stream into one event after each change. The earlier search, the earlier filters and the text of a removed view leave the database within seconds. A backup from before still has them.
+
+Your model needs `aggregates`, `decisions`, `policies` and `compactions` of `Records.all` for that. `Records.Desk.forget` takes the `id` and the name of a person off the views, and the views stay.
+
 ## Where the names of those who edit stand
 
 The table `pilaster_here` has a row for each tab with the form of a record open: the `id` and the name of the person, the tab, the resource, the record, and the end of the row. A person who only reads has no row. The server makes the table at the first of these requests.
@@ -216,6 +224,8 @@ export class Guests extends Records.Resource('Guests', {
 The layer of `MayDelete` and `holds` say who has the right, as in [Rights](rights.md).
 
 `DeleteGuest` answers at once, and from then on the record reads "Deleted". The server then removes the values: it puts `GuestEmptied`, with the ID alone, in the place of each event that held the record, waits for every view and table, deletes the rows from the tables of each `version`, and empties the lines of runs. It also removes the text, the file and the answers of steps of each [work](actions.md#work-that-takes-minutes) that read this resource, and a work that is still reading starts again. A record with [files](files.md#what-happens-to-a-file-that-nobody-names) loses its folder first. `GuestErased` is the last event, and it stands only when nothing is left. A server that stops in between goes on after its start, and once an hour it looks for a deletion that got stuck. The log names each record whose removal failed. A second `DeleteGuest` on such a record starts the removal again.
+
+The [links](resources.md#link-two-records) of the record go with it. Each gets `SupplyDeleted`, and `SupplyEmptied` with the ID of the link and of its two records takes the place of its earlier events. The server finds them in a list that every link is written into, and it asks the table of each `version` for links that a script wrote with a plain `import`. A link that no table has read yet stays with its values, so write links with [`bring`](resources.md#bring-links-from-another-system). The ID of a link holds the IDs of both records and stays for good.
 
 The server keeps two small tables for that. `pilaster_tables` has the name of each table that a resource ever had, and `pilaster_deletions` the ID of each deleted record with the ID of the person who deleted it. Give a resource no name that a resource over another aggregate had before, or its runs leave out each record that has the ID of a deleted one.
 
@@ -292,6 +302,7 @@ To fill such a table again, give the projection a new name, such as `Arrivals1`,
 | an event in the queue of a policy of your own                                                           | until this policy succeeds                                 | repair a policy that keeps failing                                                                  |
 | the input of a saga of your own, and the answers of its steps                                           | for good                                                   | start it with IDs alone, and let each step answer with IDs                                          |
 | the search and the filters of a saved view                                                              | until its person removes it                                | ask this person to remove the view, it may hold a name                                              |
+| the search and the filters of a [shared view](resources.md#views-that-a-team-shares)                    | until somebody removes it                                  | remove it with `Records.Team.forget`, it may hold a name                                            |
 | the search, the filters and the typed input of a run                                                    | 7 days after its end                                       | wait, each may hold a value                                                                         |
 | the inputs of a [work](actions.md#work-that-takes-minutes)                                              | 7 days after its end                                       | wait, each may hold a value                                                                         |
 | the text, the file and the answers of steps of a work, over records of another resource                 | 7 days after its end                                       | copy no value of one resource into the report over another                                          |
@@ -343,8 +354,12 @@ An older release writes its changes into the older table alone. After the way ba
 
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
 
+A release without a [link](resources.md#link-two-records) does not know that a record has any. When it deletes the record for good, the values of the links stay, and the newer release does not remove them later. Delete no record of the two resources until the newer release runs again.
+
 On a release without any [file field](files.md#what-happens-to-a-file-that-nobody-names), the deletion for good of a record with an announced file does not end, and the log says `Unknown event 'ToolFileRequested'`. Go back to a release that has one file field at least, or keep one and hide it with `access`.
 
 A release without [works](actions.md#work-that-takes-minutes) deletes a record for good and leaves the text and the file of a work that read it. After 7 days it forgets the work, and its file under `works/` stays until you remove it by hand. The newer release removes the answers of its steps when it starts.
+
+A release without [shared views](#where-shared-views-stand) leaves the name of a person on them when you call `Records.Desk.forget`. Once the newer release runs again, call it again for each person who left in between.
 
 A newer release that started and went back may leave events in the queue of its table. When the older release then deletes one of these records, the page says that its values are gone, and the queue still holds them until the newer release starts again. That release empties the queue and leaves the record out of its table. When you never go back to it, raise `version` above the number it had, in the release that you keep. The server then empties the queues of all lower numbers.

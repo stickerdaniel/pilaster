@@ -1,8 +1,8 @@
+import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import {
 	keyHashOf,
-	type Desk,
 	type GivenResult,
 	type HereWord,
 	type Pulse,
@@ -13,22 +13,30 @@ import type { StoreOfPerson } from './desk.ts';
 import type { Actor } from './flat.ts';
 import { whoIsHere, type Reading } from './here-live.ts';
 import type { Person } from './reader.ts';
+import { orLeftOut, soonOrLeftOut } from './pulse-part.ts';
 import type { pulseOf } from './pulse.ts';
 import { closedIn, IMPORT, workIn, type Working } from './run.ts';
 import { standsOf, type OwnRow } from './run-rows.ts';
+import type { Searched } from './search.ts';
 import { openRunRows } from './store.ts';
+import { allToldTo } from './team-told.ts';
+import { PANEL, PilasterTeam } from './team.ts';
 
 type ListRights = ReadonlyMap<string, Right>;
 
-const changedSince = Effect.fnUntraced(function* (held: string | null, desk: Desk) {
-	const revision = yield* keyHashOf(JSON.stringify(desk));
-	return revision === held ? null : { revision, ...desk };
+const changedSince = Effect.fnUntraced(function* <Kept extends object>(
+	held: string | null,
+	kept: Kept
+) {
+	const revision = yield* keyHashOf(JSON.stringify(kept));
+	return revision === held ? null : { revision, ...kept };
 });
 
 interface Serves {
 	readonly rights: ListRights;
 	readonly readings: ReadonlyMap<string, Reading>;
 	readonly works: readonly Working[];
+	readonly searched: readonly Searched[];
 }
 
 const given = ({ made, erased }: OwnRow): GivenResult | undefined => {
@@ -41,19 +49,21 @@ export const pulseLive = (
 	setup: Setup<Right, Actor>,
 	PilasterPulse: ReturnType<typeof pulseOf<Right, Actor>>,
 	{ Store }: StoreOfPerson,
-	{ rights, readings, works }: Serves
+	{ rights, readings, works, searched }: Serves
 ) => {
 	const { person: asker, holds } = setup;
 	return PilasterPulse.toLayer(
 		Effect.gen(function* () {
 			const desks = yield* Store;
+			const teams = yield* PilasterTeam;
 			const rows = yield* openRunRows;
 			const hereFor = yield* whoIsHere({ holds: holds as never }, readings);
 
 			const resultOf = (row: OwnRow, person: Actor) => {
 				const work = workIn(works, row);
 				if (!work || row.end?.how !== 'done') return undefined;
-				return closedIn(setup, work, person) ? ({ _tag: 'Closed' } as const) : given(row);
+				const closed = closedIn(setup, searched, work, row.reads, person);
+				return closed ? ({ _tag: 'Closed' } as const) : given(row);
 			};
 			const runsOf = (person: Actor) =>
 				Effect.map(rows.own(person.id), (own) =>
@@ -87,20 +97,34 @@ export const pulseLive = (
 				};
 			});
 
+			const teamOf = Effect.fnUntraced(function* (person: Actor) {
+				const { views } = yield* teams.get(PANEL);
+				const now = yield* Clock.currentTimeMillis;
+				return { views: yield* allToldTo(readings, { person, holds: holds(person), now }, views) };
+			});
+			const teamSince = (revision: string | null, person: Actor) =>
+				soonOrLeftOut(Effect.flatMap(teamOf(person), (told) => changedSince(revision, told)));
+
 			return Effect.fn(function* (held: {
 				readonly desk: string | null;
+				readonly team?: string | null;
 				readonly here?: HereWord;
 			}) {
 				const person = yield* asker as Context.Key<never, Actor>;
-				const here =
-					held.here &&
-					(yield* hereFor(person as Person, held.here).pipe(
-						Effect.catchCause((cause) => Effect.as(Effect.logError(cause), undefined))
-					));
+				const here = held.here && (yield* orLeftOut(hereFor(person as Person, held.here)));
+				const [team, runs, desk] = yield* Effect.all(
+					[
+						held.team === undefined ? Effect.undefined : teamSince(held.team, person),
+						runsOf(person),
+						Effect.flatMap(deskOf(person), (kept) => changedSince(held.desk, kept))
+					],
+					{ concurrency: 'unbounded' }
+				);
 				return {
 					...(here && { here }),
-					runs: yield* runsOf(person),
-					desk: yield* changedSince(held.desk, yield* deskOf(person))
+					...(team !== undefined && { team }),
+					runs,
+					desk
 				} satisfies Pulse;
 			});
 		}) as never

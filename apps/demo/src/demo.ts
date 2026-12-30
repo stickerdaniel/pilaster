@@ -58,7 +58,7 @@ export const DemoHandlers = Layer.mergeAll(
 	QueriesLive,
 	NewPartsLive,
 	RequestsLive,
-	resources.layer
+	resources.layer.pipe(Layer.provide(RequestsLive))
 ).pipe(Layer.provide([PeopleLive, PartsReportLive]));
 
 const DAY = 24 * 3_600_000;
@@ -167,13 +167,18 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			together
 		);
 		const { put } = yield* FirstFiles;
-		yield* Effect.forEach(set.parts, ({ name, dataSheet: file, photo }) =>
+		yield* Effect.forEach(set.parts, ({ name, dataSheet: file, photo, pictures }) =>
 			Effect.gen(function* () {
 				if (file) yield* put(file, dataSheet);
-				const picture = pictureOf(name);
-				if (!photo || !picture) return;
-				yield* put(photo, picture.whole);
-				yield* put({ key: `${photo.key}.small`, type: 'image/jpeg' }, picture.small);
+				const shown = [[name, photo] as const].concat(
+					pictures.map(({ photo }) => [photo?.name.replace('.jpg', '') ?? '', photo] as const)
+				);
+				for (const [name, photo] of shown) {
+					const picture = pictureOf(name);
+					if (!photo || !picture) continue;
+					yield* put(photo, picture.whole);
+					yield* put({ key: `${photo.key}.small`, type: 'image/jpeg' }, picture.small);
+				}
 			})
 		);
 		const stored = yield* Effect.forEach(
