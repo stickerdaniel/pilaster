@@ -308,6 +308,7 @@ export class Bookings extends Admin.Resource('Bookings', {
 	title: 'code',
 	search: ['roomId', 'personId', 'teamId'],
 	filters: ['status', 'roomId', 'personId', 'end', 'reason'],
+	waits: { status: 'requested' },
 	sorts: ['start', 'end'],
 	list: ['code', 'roomId', 'personId', 'teamId', 'start', 'end', 'status'],
 	widths: { code: 80, teamId: 120 },

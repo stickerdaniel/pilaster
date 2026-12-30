@@ -145,11 +145,11 @@ test('the menu holds the lenses of a person under the list, and an address of an
 			const office = yield* openList(url);
 			const lenses = HtmlLocator.role('list', { name: 'Lenses of Repairs' });
 			expect(textsOf(office, Locator.inside(lenses, HtmlLocator.role('link')))).toEqual([
-				'Overdue',
+				'Overdue 1 waiting',
 				'Archived by me'
 			]);
 			const current = Locator.and(HtmlLocator.role('link'), Locator.attr('aria-current', 'page'));
-			expect(textsOf(office, Locator.inside(area('Menu'), current))).toEqual(['Overdue']);
+			expect(textsOf(office, Locator.inside(area('Menu'), current))).toEqual(['Overdue 1 waiting']);
 
 			const reception = yield* openList(url, '/overdue', RECEPTION);
 			yield* reception.expect(lenses).toBeAbsent();
@@ -356,9 +356,12 @@ test('a list outside the menu offers its lenses beside its title', () =>
 			define({ inMenu: false });
 			const { url } = yield* startDemo(one);
 			const session = yield* openList(url, '/repairs');
-			yield* session.click(button('Lenses'));
-			expect(textsOf(session, HtmlLocator.role('menuitem'))).toEqual(['Overdue', 'Archived by me']);
-			yield* follow(session, HtmlLocator.role('menuitem', { name: 'Overdue' }));
+			yield* session.click(button('Lenses, 1 waiting'));
+			expect(textsOf(session, HtmlLocator.role('menuitem'))).toEqual([
+				'Overdue 1',
+				'Archived by me'
+			]);
+			yield* follow(session, HtmlLocator.role('menuitem', { name: /^Overdue/ }));
 			const reception = yield* openList(url, '/repairs', RECEPTION);
 			yield* reception.expect(heading).toHaveText('Repairs');
 			yield* reception.expect(button('Lenses')).toBeAbsent();

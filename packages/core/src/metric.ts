@@ -1,10 +1,9 @@
-import * as Schema from 'effect/Schema';
 import { mayHide } from './access.ts';
 import { sentAs, type AskedFilters, type PartOf, type PeriodIn } from './address.ts';
 import { declare, refuse, type Mistake } from './declare.ts';
 import { fieldOf } from './field.ts';
 import type { RecordOf } from './record.ts';
-import { filterableIn, filterValueOf, mayRead, narrowingIn, type AnyResource } from './resource.ts';
+import { filterableIn, mayRead, narrowingIn, takes, type AnyResource } from './resource.ts';
 import type { Query, Right } from './right.ts';
 import type { Counted, TallyWithEach } from './source.ts';
 import { wordsOf } from './words.ts';
@@ -82,9 +81,6 @@ type Drawn<R extends AnyResource> =
 			readonly by?: never;
 			readonly goal?: never;
 	  };
-
-const takes = (resource: AnyResource, field: string, values: readonly unknown[]) =>
-	values.every(Schema.is(Schema.toType(filterValueOf(resource, field, 'asked'))));
 
 const DAYS_OF_A_SPAN = [{ from: '2026-01-01', to: '2026-01-02' }];
 

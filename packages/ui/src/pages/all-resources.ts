@@ -18,6 +18,7 @@ import { listening } from '../focus.ts';
 import { MenuLink, MenuShape } from '../menu-rows.ts';
 import { openedIn } from './own-store.ts';
 import { Kept } from './person-store.ts';
+import { IN_ROW, waitingMark } from './waiting.ts';
 
 const Message = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
@@ -182,7 +183,8 @@ export const AllResources = Html.component({
 										!isSheet &&
 										at !== undefined &&
 										h.span.class(`truncate ${MUTED}`).children(`Opened ${dayOf(at)}`)
-								)
+								),
+							!isHit && waitingMark(h, place.waiting ?? 0, IN_ROW)
 						),
 					pins &&
 						Button(h, {

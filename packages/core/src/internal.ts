@@ -215,6 +215,7 @@ export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { countedForEach, mayCount, takesHere } from './metric.ts';
 export { askedBy, countedBy, countedHere, isFigure, type CountedHere } from './numbers.ts';
 export { MOST_PINS, pinsAfter } from './pins.ts';
+export { MOST_COUNTED, tellsWaiting, Waiting, waitingText } from './waiting.ts';
 export {
 	Chosen,
 	Desk,
@@ -269,6 +270,7 @@ export {
 	narrowingIn,
 	SAVED_VIEW,
 	ARCHIVED_AT,
+	marksArchived,
 	showsArchived,
 	startOrder,
 	type EachRefers,

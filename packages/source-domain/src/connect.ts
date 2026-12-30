@@ -308,7 +308,10 @@ const panelSourceOf =
 					ask(query as unknown as Domain.Query.Any, asked) as ReturnType<Exporting>
 			}),
 			...(past && { linkPast: (asked) => ask(past, asked) as ReturnType<Remembering> }),
-			...(pulse && { pulse: (held) => ask(pulse, held) as ReturnType<Pulsing> })
+			...(pulse && {
+				pulse: (held) => ask(pulse, held) as ReturnType<Pulsing>,
+				counted: resources.map(({ resourceName }) => resourceName)
+			})
 		};
 	};
 

@@ -28,6 +28,7 @@ import {
 	type Found,
 	type Link,
 	type Listing,
+	type ListOf,
 	type ListOn,
 	type Mistake,
 	type Note,
@@ -223,7 +224,7 @@ export interface Options<
 	readonly update?: U;
 	readonly actions?: A;
 	readonly onMany?: O extends Written
-		? ReadonlyArray<Exclude<M, Lacks<O, 'Restore'> | Lacks<O, 'Delete'>>>
+		? ReadonlyArray<Exclude<M, { [Part in OnMany]: Lacks<O, Part> }[OnMany]>>
 		: never;
 	readonly imports?: O extends Written
 		? I | { readonly right: I; readonly by?: KeyField<O['schema']> }
@@ -231,6 +232,7 @@ export interface Options<
 	readonly exports?: E;
 	readonly sharesViews?: Right | false;
 	readonly lenses?: Ns;
+	readonly waits?: Domain.Filter<Omit<O['schema']['Type'], ListOf<O['schema']>>>;
 	readonly open?: Open<O['schema'], NoInfer<F>>;
 	readonly version?: number;
 }

@@ -85,7 +85,7 @@ test('a reload and Back show the second person of a tab nothing of the first', a
 	}, codesOf('6'));
 	await button(page, `Sign in as ${nameOf('9')}`).click();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
-	await page.getByRole('link', { name: 'Bookings', exact: true }).click();
+	await page.getByRole('link', { name: /^Bookings( \S+ waiting)?$/ }).click();
 	await expect(codes).toHaveText(codesOf('9'));
 	await page.goBack();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
@@ -115,7 +115,7 @@ test('a page that comes back shows the person who is signed in by now', async ({
 	await page.evaluate((session) => localStorage.setItem('admin/session', session), session);
 	await returnToTab(page);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
-	await page.getByRole('link', { name: 'Bookings', exact: true }).click();
+	await page.getByRole('link', { name: /^Bookings( \S+ waiting)?$/ }).click();
 	await expect(codes).toHaveText(codesOf('9'));
 	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 });

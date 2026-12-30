@@ -5,7 +5,6 @@ What version 0.1 does not have, and what to do instead.
 | Not in 0.1                                                                          | Instead                                                                                      |
 | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | a search, a filter or a sort by a field of a part                                   | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part         |
-| a rule that forbids an archive of a `Records.Aggregate`                             | a [question](actions.md#what-still-names-a-record) that says what still names the record     |
 | a rule over many [links](resources.md#link-two-records), such as five for a product | an aggregate by hand                                                                         |
 | a filter of a [lens](lenses.md) by a list of relations                              | a field of the record that says the same, which a command of yours sets                      |
 | a [calendar](calendars.md) over days without a time                                 | two times at midnight, which the calendar shows as a whole day                               |

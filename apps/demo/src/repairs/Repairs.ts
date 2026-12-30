@@ -25,7 +25,8 @@ class Overdue extends Records.Lens('Overdue', {
 	list: ['title', 'due', 'roomId', 'cost'],
 	sort: { by: 'due' },
 	filters: ['cost', 'internal'],
-	actions: [Plan]
+	actions: [Plan],
+	waits: true
 }) {}
 
 class ArchivedByMe extends Records.Lens('ArchivedByMe', {
