@@ -167,6 +167,25 @@ test('a canceled picture leaves no trace, and the others keep their places', () 
 		})
 	));
 
+test('a picture arrives in its row while a person moves it', () =>
+	run(
+		Effect.gen(function* () {
+			const { hall, edit } = yield* withPictures(2);
+			const session = yield* edit;
+			const release = yield* hall.uploads.hold;
+			yield* session.drop(pictures, { files: pngs(1, 3) });
+			yield* eventually(session, () => hall.uploads.sent.includes('3.png'));
+			yield* session.press('Move picture 3');
+			yield* session.press('Move picture 1');
+			expect(rowsIn(session)).toEqual(['3.png', '1.png', '2.png']);
+			expect(hall.uploads.cut).toEqual([]);
+			yield* release;
+			yield* arrive(session);
+			yield* save(session);
+			expect(yield* storedIn(hall)).toEqual(['3.png', '1.png', '2.png']);
+		})
+	));
+
 test('a removed picture comes back before the save and is gone after it', () =>
 	run(
 		Effect.gen(function* () {

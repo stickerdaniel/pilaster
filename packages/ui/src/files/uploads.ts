@@ -15,7 +15,7 @@ export type UploadState =
 	| { readonly _tag: 'Failed'; readonly sent: number; readonly reason: string }
 	| { readonly _tag: 'There'; readonly key: string };
 
-export interface Started {
+interface Started {
 	readonly id: string;
 	readonly file: File;
 	readonly path: string;

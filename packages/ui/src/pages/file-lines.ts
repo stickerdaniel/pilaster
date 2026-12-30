@@ -475,7 +475,7 @@ export const severalFilesOf = (kit: Kit) => {
 								uploads
 							)
 					},
-					slots: { rows: [rows] }
+					slots: { rows: [h.div.class('contents').children(rows)] }
 				}),
 			line: <Msg>(
 				h: Html.H<Msg>,
@@ -515,7 +515,7 @@ export const severalFilesOf = (kit: Kit) => {
 						Retried: ({ id }) => onRetried(id)
 					},
 					slots: {
-						handle: [handle],
+						handle: [h.span.class('contents').children(handle)],
 						description: [
 							h.div.class('flex items-start gap-1').children(
 								h.div
