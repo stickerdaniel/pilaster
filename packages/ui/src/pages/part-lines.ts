@@ -391,11 +391,13 @@ const partLinesOf = (
 	type Shown = { readonly label: string; readonly title: string; readonly summary: string };
 	const known = new WeakMap<PartRow, Shown>();
 
-	const textIn = (column: AnyBoundField, values: object, row: PartRow, label: string) => {
-		const text = column.text({
+	const wordsIn = (column: AnyBoundField, values: object, row: PartRow, label: string) =>
+		column.text({
 			value: valuesOf(values)[column.id] as never,
 			label: nameIn(label, column.id, row.drafts[column.id] ?? '')
 		});
+	const textIn = (column: AnyBoundField, values: object, row: PartRow, label: string) => {
+		const text = wordsIn(column, values, row, label);
 		if (text === '' || column.kind === 'boolean')
 			return text !== '' && valuesOf(values)[column.id] === true ? column.title : '';
 		return column.kind === 'number' ? `${column.title}: ${text}` : text;
@@ -410,7 +412,7 @@ const partLinesOf = (
 		const texts = others.map((column) => textIn(column, values, row, label)).filter(Boolean);
 		const shown = {
 			label,
-			title: lead?.text({ value: valuesOf(values)[lead.id] as never }).trim() ?? '',
+			title: lead ? wordsIn(lead, values, row, label).trim() : '',
 			summary: texts.slice(0, 2).join(', ')
 		};
 		known.set(row, shown);

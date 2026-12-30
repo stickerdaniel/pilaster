@@ -100,19 +100,75 @@ class Trucks extends Records.Resource('Trucks', {
 	title: 'name'
 }) {}
 
+class PassRecord extends Records.Aggregate('Pass', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: MayChangeRooms
+}) {}
+
+class Passes extends Records.Resource('Passes', {
+	from: PassRecord,
+	right: MayChangeRooms,
+	noun: { one: 'pass', other: 'passes' },
+	title: 'name'
+}) {}
+
+const Stop = Schema.Struct({
+	id: Schema.String,
+	crateId: Schema.String.pipe(Admin.refersTo(() => CrateRecord.schema)),
+	pieces: Schema.Int
+});
+const Check = Schema.Struct({
+	id: Schema.String,
+	passId: Schema.String.pipe(Admin.refersTo(() => PassRecord.schema))
+});
+
+class TourRecord extends Records.Aggregate('Tour', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String,
+		stops: Admin.Parts(Stop, { title: 'crateId' }),
+		checks: Admin.Parts(Check, { title: 'passId' })
+	}),
+	right: MayOpenRooms
+}) {}
+
+class Tours extends Records.Resource('Tours', {
+	from: TourRecord,
+	right: MayOpenRooms,
+	title: 'name'
+}) {}
+
 class Yard extends Domain.Model('Yard', {
-	aggregates: [CrateRecord, DriverRecord, TruckRecord],
-	decisions: [...CrateRecord.decisions, ...DriverRecord.decisions, ...TruckRecord.decisions],
-	views: [...Crates.views, ...Drivers.views, ...Trucks.views],
-	projections: [...Crates.projections, ...Drivers.projections, ...Trucks.projections],
-	queries: [...Crates.queries, ...Drivers.queries, ...Trucks.queries],
-	policies: [...Crates.policies, ...Trucks.policies],
+	aggregates: [CrateRecord, DriverRecord, TruckRecord, PassRecord, TourRecord],
+	decisions: [
+		...CrateRecord.decisions,
+		...DriverRecord.decisions,
+		...TruckRecord.decisions,
+		...PassRecord.decisions,
+		...TourRecord.decisions
+	],
+	views: [...Crates.views, ...Drivers.views, ...Trucks.views, ...Passes.views, ...Tours.views],
+	projections: [
+		...Crates.projections,
+		...Drivers.projections,
+		...Trucks.projections,
+		...Passes.projections,
+		...Tours.projections
+	],
+	queries: [
+		...Crates.queries,
+		...Drivers.queries,
+		...Trucks.queries,
+		...Passes.queries,
+		...Tours.queries
+	],
+	policies: [...Crates.policies, ...Trucks.policies, ...Passes.policies, ...Tours.policies],
 	rewrites: [...Crates.rewrites, ...Trucks.rewrites]
 }) {}
 class YardApi extends Domain.Api('YardApi', { model: Yard }) {}
 class YardAdmin extends Admin.Panel('YardAdmin', {
 	serves: YardApi,
-	resources: [Crates, Drivers, Trucks]
+	resources: [Crates, Drivers, Trucks, Passes, Tours]
 }) {}
 
 class CratesAdmin extends Admin.Panel('CratesAdmin', {
@@ -123,14 +179,24 @@ class CratesAdmin extends Admin.Panel('CratesAdmin', {
 		TruckRecord.Update,
 		TruckRecord.Archive,
 		TruckRecord.Restore,
-		TruckRecord.Delete
+		TruckRecord.Delete,
+		PassRecord.Create,
+		PassRecord.Update,
+		PassRecord.Archive,
+		PassRecord.Restore,
+		TourRecord.Create,
+		TourRecord.Update,
+		TourRecord.Archive,
+		TourRecord.Restore
 	]
 }) {}
 
 const yard = connect(YardApi);
 
-const server = Records.all(Crates, Drivers, Trucks).guards.pipe(
-	Layer.provideMerge(Yard.layer(Layer.mergeAll(Crates.layer, Drivers.layer, Trucks.layer))),
+const server = Records.all(Crates, Drivers, Trucks, Passes, Tours).guards.pipe(
+	Layer.provideMerge(
+		Yard.layer(Layer.mergeAll(Crates.layer, Drivers.layer, Trucks.layer, Passes.layer, Tours.layer))
+	),
 	Layer.provide(Domain.InMemory),
 	Layer.provideMerge(GuardsLive),
 	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
@@ -163,7 +229,7 @@ export const openYard = Effect.gen(function* () {
 		title: 'Yard',
 		fieldTypes,
 		sources: yard
-			.sources(Crates, Drivers, Trucks)
+			.sources(Crates, Drivers, Trucks, Passes, Tours)
 			.pipe(Layer.provide(yard.layer), Layer.provide(asCaller)),
 		person: personWith,
 		holds,
