@@ -1486,7 +1486,7 @@ test('an option that nobody reads stops the start', () => {
 	expect(() =>
 		// @ts-expect-error The types refuse it too
 		Records.Aggregate('Secret', { schema, right: MayBorrow, see })
-	).toThrow('Secret has no option see. It takes schema, right, restores, deletes, sees');
+	).toThrow('Secret has no option see. It takes schema, right, archives, restores, deletes, sees');
 	const aggregate = Records.Aggregate('Secret', { schema, right: MayBorrow });
 	expect(() =>
 		// @ts-expect-error The types refuse it too
