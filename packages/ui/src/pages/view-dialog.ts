@@ -3,27 +3,32 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Field, Input, noteOf } from '#repo/components/internal';
-import { LONGEST_NAME } from '#repo/core/internal';
+import { Checkbox, cn, Field, Input, noteOf } from '#repo/components/internal';
+import { LONGEST_NAME, TeamView } from '#repo/core/internal';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
 import { FocusInput } from '../focus.ts';
-import { Choice } from './person-store.ts';
-import { whyNot } from './view-bar.ts';
-import { Content, KeepView, Sent } from './view-sending.ts';
+import { TEAM, VIEWS } from './late-views.ts';
+import { Arranged, whyNot, whyNotShared } from './view-bar.ts';
+import { Content, isTwin, KeepView, Sent } from './view-sending.ts';
+import { Shared, ShareView } from './view-sharing.ts';
+import { savedOf } from './view-store.ts';
+import { nameOf } from './view-words.ts';
 
 const DialogMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
+	Ticked: { forAll: Schema.Boolean },
 	Submitted: {},
 	WaitedForAnswer: {},
 	Answered: { sent: Sent },
+	AnsweredForAll: { sent: Shared },
 	Closed: {},
 	Released: {},
 	Settled: {}
 });
 
 const DialogEvents = UiSchema.TaggedEnum({
-	Kept: { id: Schema.String, choice: Choice },
+	Kept: Arranged,
 	Closed: {},
 	Released: {},
 	Settled: {}
@@ -31,6 +36,7 @@ const DialogEvents = UiSchema.TaggedEnum({
 
 const Body = Html.ref('ViewDialog', 'div');
 const NAME = 'view-name';
+const BOX = 'view-for-all';
 
 const mistakeIn = (name: string) =>
 	name === ''
@@ -48,11 +54,17 @@ export const ViewDialog = Html.component({
 		name: Schema.String,
 		resource: Schema.String,
 		lens: Schema.UndefinedOr(Schema.String),
+		title: Schema.String,
 		content: Schema.NullOr(Content),
+		shares: Schema.NullOr(Content),
+		renames: Schema.NullOr(TeamView),
+		team: Schema.Array(TeamView),
 		keeps: Schema.String
 	}),
 	model: Schema.Struct({
 		name: Schema.String,
+		forAll: Schema.Boolean,
+		renames: Schema.NullOr(TeamView),
 		mistake: Schema.UndefinedOr(Schema.String),
 		late: Schema.Boolean,
 		run: Run
@@ -61,8 +73,10 @@ export const ViewDialog = Html.component({
 	events: DialogEvents,
 	restore: false
 }).make({
-	init: ({ props: { name } }) => ({
+	init: ({ props: { name, renames } }) => ({
 		name,
+		forAll: false,
+		renames,
 		mistake: undefined,
 		late: false,
 		run: Run.Idle()
@@ -70,6 +84,25 @@ export const ViewDialog = Html.component({
 	update: ($, message) => {
 		const { props, model } = $;
 		const focusName = FocusInput.make({ ref: Body, id: NAME }).pipe(Command.asNoop);
+		const shareAs = (name: string, renames: TeamView | null) => {
+			const { id, resource, lens, shares, team } = props;
+			const view = renames
+				? { ...savedOf(renames), name }
+				: shares && { ...shares, id, resource, ...(lens !== undefined && { lens }), name };
+			if (!view) return $.model;
+			if (team.some((other) => isTwin(view, other)))
+				return $.evolve({
+					mistake: () => 'The team has another view of this name.',
+					run: () => Run.Idle()
+				}).run(focusName);
+			return $.evolve({ late: () => false, renames: () => renames, run: () => Run.Sending() }).run(
+				ShareView.make({ team, view, replaces: renames && renames.version }).pipe(
+					Command.map((sent) => DialogMessage.AnsweredForAll({ sent }))
+				)
+			);
+		};
+		const lacking = (reason: string) =>
+			$.evolve({ run: () => Run.Lacking({ title: 'The view is not saved', reason }) });
 		return DialogMessage.match(message, {
 			Typed: ({ text }) =>
 				$.evolve({
@@ -77,12 +110,14 @@ export const ViewDialog = Html.component({
 					mistake: () => undefined,
 					run: (run) => (run._tag === 'Lacking' ? Run.Idle() : run)
 				}),
+			Ticked: ({ forAll }) => $.evolve({ forAll: () => forAll, mistake: () => undefined }),
 			Submitted: () => {
 				if (model.run._tag === 'Sending') return model;
 				const name = model.name.trim();
 				const mistake = mistakeIn(name);
 				if (mistake !== undefined)
 					return $.evolve({ mistake: () => mistake, run: () => Run.Idle() }).run(focusName);
+				if (model.forAll || model.renames) return shareAs(name, model.renames);
 				const { person, id, resource, lens, content } = props;
 				return $.evolve({ late: () => false, run: () => Run.Sending() }).run(
 					KeepView.make({
@@ -100,14 +135,40 @@ export const ViewDialog = Html.component({
 			Answered: ({ sent }) => {
 				if (sent._tag === 'Done')
 					return $.evolve({ run: () => Run.Idle() }).emit(
-						DialogEvents.Kept({ id: props.id, choice: { list: sent.list, at: sent.at } })
+						DialogEvents.Kept({
+							id: props.id,
+							choices: { [VIEWS]: { list: sent.list, at: sent.at } },
+							shows: null
+						})
 					);
 				if (sent._tag === 'Taken')
 					return $.evolve({ mistake: () => whyNot(sent), run: () => Run.Idle() }).run(focusName);
 				if (sent._tag === 'Unanswered') return $.evolve({ run: () => Run.Unanswered() });
-				return $.evolve({
-					run: () => Run.Lacking({ title: 'The view is not saved', reason: whyNot(sent) })
-				});
+				return lacking(whyNot(sent));
+			},
+			AnsweredForAll: ({ sent }) => {
+				if (sent._tag === 'Unanswered') return $.evolve({ run: () => Run.Unanswered() });
+				if (sent._tag === 'Refused') return lacking(whyNotShared(sent));
+				if (sent._tag === 'Done')
+					return $.evolve({ run: () => Run.Idle() }).emit(
+						DialogEvents.Kept({
+							id: `team.${props.id}`,
+							choices: { [TEAM]: { list: sent.team, at: sent.at } },
+							shows: null
+						})
+					);
+				const { view } = sent;
+				const { renames } = model;
+				if (!view || !renames) return lacking(whyNotShared(sent));
+				const name = model.name.trim();
+				return view.name === renames.name || view.name === name
+					? shareAs(name, view)
+					: $.evolve({
+							renames: () => view,
+							mistake: () =>
+								`${nameOf(view)} has named it "${view.name}". Press "Rename" again to replace that name.`,
+							run: () => Run.Idle()
+						}).run(focusName);
 			},
 			Closed: () => $.emit(DialogEvents.Closed()),
 			Released: () => $.emit(DialogEvents.Released()),
@@ -121,8 +182,8 @@ export const ViewDialog = Html.component({
 				Stream.fromEffect(Effect.as(Effect.sleep('5 seconds'), DialogMessage.WaitedForAnswer()))
 			)
 	],
-	view: (h, { name, mistake, late, run }) => {
-		const { open, content, keeps } = h.props;
+	view: (h, { name, forAll, renames, mistake, late, run }) => {
+		const { open, title, content, shares, keeps } = h.props;
 		const muted = 'text-pretty text-muted-foreground';
 		return Surface(h, {
 			props: {
@@ -139,7 +200,7 @@ export const ViewDialog = Html.component({
 				keeps: false,
 				dismiss: 'Cancel',
 				danger: false,
-				dirty: name.trim() !== h.props.name,
+				dirty: name.trim() !== h.props.name || forAll,
 				late,
 				waits: false,
 				who: null,
@@ -179,7 +240,29 @@ export const ViewDialog = Html.component({
 								})
 							),
 							content && h.p.class(muted).children(keeps),
-							h.p.class(muted).children('Only you will see it.')
+							shares
+								? h.div.class('rounded-md border px-3 py-2').children(
+										Checkbox(h, {
+											id: BOX,
+											label: `For everybody who can open ${title}`,
+											class: 'min-h-7 w-full',
+											checked: forAll,
+											readonly: run._tag === 'Sending',
+											describedBy: `${BOX}-note`,
+											onToggle: ({ checked }) => DialogMessage.Ticked({ forAll: checked })
+										}),
+										h.p
+											.id(`${BOX}-note`)
+											.class(cn(muted, 'pl-6'))
+											.children(
+												shares.search === ''
+													? 'They will also see what you filter by.'
+													: 'They will also see the words you searched for.'
+											)
+									)
+								: h.p
+										.class(muted)
+										.children(renames ? 'The team will see the new name.' : 'Only you will see it.')
 						)
 				]
 			}

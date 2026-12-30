@@ -27,6 +27,7 @@ export const MENU_ITEM =
 export const MENU_POPUP =
 	'min-w-32 rounded-md bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0';
 export const MENU_SEPARATOR = '-mx-1 my-1 h-px bg-border';
+const HINT = 'text-xs text-pretty text-muted-foreground';
 const FOOT = 'text-xs text-pretty text-muted-foreground in-data-[side=top]:order-first';
 export const MENU_POSITIONER = 'z-50 overflow-visible border-0 bg-transparent p-0 outline-hidden';
 
@@ -44,6 +45,7 @@ const MenuItem = Schema.Struct({
 	closed: Schema.optionalKey(Schema.Boolean),
 	atFoot: Schema.optionalKey(Schema.Boolean),
 	note: Schema.optionalKey(Schema.String),
+	hint: Schema.optionalKey(Schema.String),
 	link: Schema.optionalKey(Destination),
 	keepsIcon: Schema.optionalKey(Schema.Boolean),
 	beside: Schema.optionalKey(Schema.String)
@@ -140,6 +142,7 @@ export const DropdownMenu = Html.component({
 										closed,
 										atFoot,
 										note,
+										hint,
 										link,
 										keepsIcon,
 										beside
@@ -181,12 +184,14 @@ export const DropdownMenu = Html.component({
 														note === undefined
 															? closed && !atFoot
 																? h.span.class('opacity-50').children(label)
-																: label
+																: hint
+																	? h.span
+																			.class('flex flex-col gap-0.5')
+																			.children(label, h.span.class(HINT).children(hint))
+																	: label
 															: [
 																	h.span.class('opacity-50').children(label),
-																	h.span
-																		.class('text-xs text-pretty text-muted-foreground')
-																		.children(note)
+																	h.span.class(HINT).children(note)
 																],
 														keepsIcon && placeOfIcon(h)
 													)

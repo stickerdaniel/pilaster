@@ -25,6 +25,7 @@ import {
 	marksArchived,
 	mayCount,
 	mayExport,
+	mayShareViews,
 	mayImport,
 	listsFor,
 	refusalText,
@@ -85,6 +86,13 @@ export const plainRow = (row: AnyRow): AnyRow =>
 
 export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
 
+export const Before = Schema.Struct({
+	row: AnyRow,
+	changed: Schema.Array(Schema.String),
+	says: Schema.String
+});
+export type Before = typeof Before.Type;
+
 export interface NumberCard {
 	readonly metric: AnyMetric;
 	readonly through?: string;
@@ -110,7 +118,7 @@ export const PageEvents = UiSchema.TaggedEnum({
 	},
 	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 	Exported: { asked: AskedExport },
-	Saved: { change: SavedChange }
+	Saved: { change: SavedChange, before: Schema.optional(Before) }
 });
 export type PageEvents = typeof PageEvents.Type;
 
@@ -256,6 +264,11 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const withPicture = opens === undefined ? pictureCells({ whole }) : identity;
 	const field = (id: string): AnyBoundField =>
 		(fields[id] ??= withPicture(bound.field(resource, id)));
+
+	const lastingIn = (ids: readonly string[]) =>
+		[...new Set(ids.flatMap((id) => (id in schema.fields ? (field(id).lasting ?? []) : [])))].join(
+			' '
+		);
 
 	const badge = resource.detail
 		.filter((id) => id !== resource.title)
@@ -425,16 +438,28 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 
 	const isPlain = (action: AnyAction) => Object.keys(inputs(action)).length === 0 && !action.answer;
 
+	const isSure = ({ right, blockedBy, during }: AnyAction, person: string) =>
+		!blockedBy && !during && holds(person)(right);
+
+	const oppositeOf = ({ undoneBy, sets }: AnyAction, { record }: AnyRow, person: string) => {
+		const after = Object.entries({ ...Struct.pick(valuesOf(record), ['archived']), ...sets });
+		return onRecord.find(
+			(back) =>
+				back.command === undoneBy &&
+				isSure(back, person) &&
+				after.every(
+					([id, value]) => back.when[id]?.includes(value) ?? !(id === 'archived' && value === true)
+				)
+		);
+	};
+
 	const undoOf = (action: AnyAction, { row, many }: Aim, person: string) => {
+		if (action.undoneBy) return row && !many ? oppositeOf(action, row, person) : undefined;
 		if (!action.archives || !isPlain(action) || !row || many) return undefined;
 		const after = { ...row.record, ...action.sets };
 		return onRecord.find(
 			(back) =>
-				back.restores &&
-				!back.blockedBy &&
-				!back.during &&
-				holds(person)(back.right) &&
-				stateAvailability(back, after)._tag === 'Open'
+				back.restores && isSure(back, person) && stateAvailability(back, after)._tag === 'Open'
 		);
 	};
 
@@ -469,6 +494,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		afterSaved: <Each extends AnyRow>(row: Each, saved: readonly SavedChange[]) =>
 			opens === undefined ? applySaved(resource, row, saved) : row,
 		field,
+		lastingIn,
 		draws: bound.draws(resource),
 		filter: (id: string) => bound.filters(resource)[id],
 		inputs,
@@ -577,6 +603,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
 				Stream.flatMap(({ record }) => record(id))
 			),
+		mayShare: (person: string) => mayShareViews(whole, holds(person)),
 		mayExport: (person: string) => opens === undefined && mayExport(whole, holds(person)),
 		trends,
 		trendsFor: (person: string) => trends.filter(isSeenBy(person)),
@@ -600,7 +627,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		undoOf,
 		runsAtOnce: (action: AnyAction, { row, many }: Aim, person: string) =>
 			(!action.ask && (many ? (many.upTo ?? many.count ?? Infinity) : 1) <= MOST_AT_ONCE) ||
-			undoOf(action, { row, many }, person) !== undefined,
+			(action.archives && undoOf(action, { row, many }, person) !== undefined),
 		mayChange: (person: string) => update !== undefined && holds(person)(update.right),
 		onRowFor,
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
