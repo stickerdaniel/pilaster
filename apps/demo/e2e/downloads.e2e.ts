@@ -153,3 +153,22 @@ for (const [name, { href, here, there = file }] of Object.entries<{
 		const found = await Effect.runPromise(demo.client.BookingRecord({ bookingId: id }));
 		expect(found?.status).toBe('confirmed');
 	});
+
+test('a file without a name says so too when the browser gets no code to open it', async ({
+	page,
+	start,
+	storage
+}) => {
+	const demo = await start(bookings);
+	await page.addInitScript(() => sessionStorage.setItem('name', ''));
+	const cut: string[] = [];
+	await page.route('**/assets/frame-*.js', (route) => {
+		cut.push(route.request().url());
+		return route.abort();
+	});
+	await openWith(page, demo, storage.address);
+	await confirm(page);
+	await expect(messages(page).filter({ hasText: 'The file could not be opened' })).toBeVisible();
+	expect(cut).not.toEqual([]);
+	expect(storage.asked).toEqual([]);
+});
