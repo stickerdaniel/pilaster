@@ -437,6 +437,8 @@ test('an action with an opposite has the button, and the opposite has none', () 
 			yield* session.press(undo);
 			yield* session.expect(toast).toHaveText('Hinge taken off sale');
 			yield* session.expect(undo).toBeAbsent();
+			yield* session.undoKeys;
+			yield* session.play.expectIgnored();
 			expect(yield* valuesOf(stall)).toMatchObject({ status: 'off' });
 		})
 	));
