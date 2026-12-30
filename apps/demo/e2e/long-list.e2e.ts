@@ -393,6 +393,24 @@ test('archived repairs come back at once up to a hundred, and one more asks firs
 	await expect(dialog).toContainText('100 done.');
 });
 
+test('a person who opens All asks for one page, also while the code for all rows is on its way', async ({
+	page,
+	full
+}) => {
+	const code = Promise.withResolvers<void>();
+	await page.route('**/assets/long-table-*.js', async (route) => {
+		await code.promise;
+		await route.fallback();
+	});
+	const asked = placesAsked(page);
+	const { settled } = await open(page, full, { path: `/bookings?${ALL}` });
+	await expect(page.locator('tbody')).toContainText('BK-1');
+	code.resolve();
+	await expect(foot(page, 'Rows 1 to 10 of 1,000')).toBeVisible();
+	await settled();
+	expect(asked).toEqual(['null']);
+});
+
 test('a room with several requests keeps its ticks together, and no box takes them all', async ({
 	page,
 	start
