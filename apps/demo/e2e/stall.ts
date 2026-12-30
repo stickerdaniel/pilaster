@@ -14,3 +14,10 @@ export const stall = (page: Page, ms: number) =>
 			} as typeof post;
 		}
 	}, ms);
+
+export const holdShortTimers = (page: Page) =>
+	page.evaluate(() => {
+		const later = window.setTimeout.bind(window);
+		window.setTimeout = ((run: () => void, ms = 0) =>
+			later(run, ms || 60_000)) as typeof window.setTimeout;
+	});
