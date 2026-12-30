@@ -13,7 +13,7 @@ import {
 	FileDrop,
 	FileRow,
 	type FileState,
-	type Remedy
+	type Clash
 } from '#repo/components/internal';
 import { fileIn, type StoredFile } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
@@ -301,7 +301,7 @@ export interface FileAsked<Msg> {
 	readonly reserved?: readonly string[] | undefined;
 	readonly error?: string | undefined;
 	readonly repeats?: boolean;
-	readonly remedy?: Remedy<Msg> | undefined;
+	readonly clash?: Clash<Msg> | undefined;
 	readonly onChange: (draft: string, label?: string, upload?: Started) => Msg;
 	readonly onMoved: (id: string, state: UploadState) => Msg;
 }

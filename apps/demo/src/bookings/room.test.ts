@@ -334,11 +334,9 @@ test('a new room of one person stops the new time of another until they choose',
 			yield* save(b);
 			yield* b
 				.expect(alert)
-				.toHaveText(
-					`${personNamed('4')} changed the room to ${roomNamed(to)}. Save again to replace it with yours.`
-				);
+				.toHaveText(`${personNamed('4')} changed the room to ${roomNamed(to)} while you typed.`);
 			yield* b.expect(picker).toHaveText(roomNamed(from));
-			yield* b.click(button('Use their value for room'));
+			yield* b.click(button(`Use ${roomNamed(to)} for room`));
 			yield* b.expect(picker).toHaveText(roomNamed(to));
 			yield* save(b);
 			yield* b.expect(surface).toBeAbsent();
