@@ -551,8 +551,9 @@ export const PagedTable = <
 					h.div.class('min-w-28 text-sm font-medium tabular-nums lg:min-w-32').children(
 						long?.foot ??
 							Option.match(pageCount, {
-								onNone: () => `Page ${position.page}`,
-								onSome: (count) => `Page ${position.page} of ${count}`
+								onNone: () => `Page ${position.page.toLocaleString('en')}`,
+								onSome: (count) =>
+									`Page ${position.page.toLocaleString('en')} of ${count.toLocaleString('en')}`
 							})
 					),
 					!long &&

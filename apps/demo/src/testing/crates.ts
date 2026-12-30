@@ -7,6 +7,7 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import {
 	connect,
+	RecordArchived,
 	RecordMissing,
 	RecordNotArchived,
 	RecordStore,
@@ -58,6 +59,52 @@ class Crates extends Records.Resource('Crates', {
 	right: MayOpenRooms,
 	title: 'name',
 	actions: [Return]
+}) {}
+
+const Pallet = Schema.Struct({ id: Schema.String, name: Schema.String });
+
+class PalletStored extends Domain.Event('PalletStored', snapshotOf(Pallet)) {}
+class StorePallet extends Domain.Command('StorePallet', {
+	middleware: [ActingPerson, MayChangeRooms],
+	input: { id: Schema.String },
+	events: [PalletStored],
+	rejects: [RecordMissing, RecordArchived]
+}) {}
+
+class PalletRecord extends Records.Aggregate('Pallet', {
+	schema: Pallet,
+	right: MayOpenRooms,
+	archives: false,
+	commands: [StorePallet],
+	decide: { StorePallet: () => ({ archived: true }) }
+}) {}
+
+const Store = Admin.Action('Store', {
+	command: StorePallet,
+	right: MayChangeRooms,
+	on: PalletRecord.schema,
+	title: 'Put away',
+	archives: true,
+	given: { id: 'id' }
+});
+
+class Pallets extends Records.Resource('Pallets', {
+	from: PalletRecord,
+	right: MayOpenRooms,
+	title: 'name',
+	actions: [Store]
+}) {}
+
+class RampRecord extends Records.Aggregate('Ramp', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: MayOpenRooms,
+	archives: false
+}) {}
+
+class Ramps extends Records.Resource('Ramps', {
+	from: RampRecord,
+	right: MayOpenRooms,
+	title: 'name'
 }) {}
 
 class DriverRecord extends Records.Aggregate('Driver', {
@@ -138,42 +185,17 @@ class Tours extends Records.Resource('Tours', {
 	title: 'name'
 }) {}
 
-class Yard extends Domain.Model('Yard', {
-	aggregates: [CrateRecord, DriverRecord, TruckRecord, PassRecord, TourRecord],
-	decisions: [
-		...CrateRecord.decisions,
-		...DriverRecord.decisions,
-		...TruckRecord.decisions,
-		...PassRecord.decisions,
-		...TourRecord.decisions
-	],
-	views: [...Crates.views, ...Drivers.views, ...Trucks.views, ...Passes.views, ...Tours.views],
-	projections: [
-		...Crates.projections,
-		...Drivers.projections,
-		...Trucks.projections,
-		...Passes.projections,
-		...Tours.projections
-	],
-	queries: [
-		...Crates.queries,
-		...Drivers.queries,
-		...Trucks.queries,
-		...Passes.queries,
-		...Tours.queries
-	],
-	policies: [...Crates.policies, ...Trucks.policies, ...Passes.policies, ...Tours.policies],
-	rewrites: [...Crates.rewrites, ...Trucks.rewrites]
-}) {}
+const resources = Records.all(Crates, Drivers, Trucks, Pallets, Ramps, Passes, Tours);
+class Yard extends Domain.Model('Yard', resources) {}
 class YardApi extends Domain.Api('YardApi', { model: Yard }) {}
 class YardAdmin extends Admin.Panel('YardAdmin', {
 	serves: YardApi,
-	resources: [Crates, Drivers, Trucks, Passes, Tours]
+	resources: [Crates, Drivers, Trucks, Pallets, Ramps, Passes, Tours]
 }) {}
 
 class CratesAdmin extends Admin.Panel('CratesAdmin', {
 	serves: YardApi,
-	resources: [Crates, Drivers],
+	resources: [Crates, Drivers, Pallets, Ramps],
 	leftOut: [
 		TruckRecord.Create,
 		TruckRecord.Update,
@@ -193,10 +215,8 @@ class CratesAdmin extends Admin.Panel('CratesAdmin', {
 
 const yard = connect(YardApi);
 
-const server = Records.all(Crates, Drivers, Trucks, Passes, Tours).guards.pipe(
-	Layer.provideMerge(
-		Yard.layer(Layer.mergeAll(Crates.layer, Drivers.layer, Trucks.layer, Passes.layer, Tours.layer))
-	),
+const server = resources.guards.pipe(
+	Layer.provideMerge(Yard.layer(resources.layer)),
 	Layer.provide(Domain.InMemory),
 	Layer.provideMerge(GuardsLive),
 	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
@@ -229,7 +249,7 @@ export const openYard = Effect.gen(function* () {
 		title: 'Yard',
 		fieldTypes,
 		sources: yard
-			.sources(Crates, Drivers, Trucks, Passes, Tours)
+			.sources(Crates, Drivers, Trucks, Pallets, Ramps, Passes, Tours)
 			.pipe(Layer.provide(yard.layer), Layer.provide(asCaller)),
 		person: personWith,
 		holds,
@@ -242,5 +262,25 @@ export const openYard = Effect.gen(function* () {
 			return session;
 		});
 	const open = opening(pagesOf(YardAdmin, shared));
-	return { client, clientOf, open, openCrates: opening(pagesOf(CratesAdmin, shared)) };
+	const archivedBefore = Effect.fn(function* (id: string, name: string) {
+		const ramps = yield* Effect.provideContext(Ramps.from, services);
+		const by = { id: OFFICE, name: office.name };
+		const record = { id, name, revision: 1 };
+		const { stream, version } = yield* ramps.import(
+			id,
+			[
+				new Ramps.from.Created({ record: { ...record, archived: false }, by }),
+				new Ramps.from.Archived({ record: { ...record, revision: 2, archived: true }, by })
+			],
+			{ commandId: id }
+		);
+		yield* client.RampDetails({ id }, { atLeast: [{ stream, version }] });
+	});
+	return {
+		client,
+		clientOf,
+		archivedBefore,
+		open,
+		openCrates: opening(pagesOf(CratesAdmin, shared))
+	};
 });

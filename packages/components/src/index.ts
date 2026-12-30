@@ -24,22 +24,17 @@ export {
 	ArrowDownIcon,
 	ArrowUpDownIcon,
 	ArrowUpIcon,
-	BoldIcon,
 	BriefcaseIcon,
 	CalendarDaysIcon,
 	ChevronDownIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
-	ChevronUpIcon,
 	ChevronsLeftIcon,
 	ChevronsRightIcon,
 	CircleAlertIcon,
-	CodeXmlIcon,
 	DoorOpenIcon,
 	FileTextIcon,
-	GripVerticalIcon,
 	Icon,
-	ItalicIcon,
 	LinkIcon,
 	ListFilterIcon,
 	ListIcon,
@@ -57,6 +52,8 @@ export {
 	Trash2Icon,
 	type IconData
 } from './shadcn/icon.ts';
+export { BoldIcon, CodeXmlIcon, ItalicIcon } from './shadcn/editor-icons.ts';
+export { ChevronUpIcon, GripVerticalIcon } from './shadcn/order-icons.ts';
 export { DownloadIcon } from './shadcn/download-icon.ts';
 export { CameraIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './shadcn/file-icons.ts';
 export { Input } from './shadcn/input.ts';
