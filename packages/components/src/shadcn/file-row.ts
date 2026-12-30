@@ -271,8 +271,11 @@ export const FileRow = <Msg, R = never>(
 
 	return h
 		.el(as)
-		.class('@container not-first:border-t')
-		.attrs({ 'data-slot': 'file-row', 'data-state': _tag.toLowerCase() })
+		.attrs({
+			class: '@container not-first:border-t',
+			'data-slot': 'file-row',
+			'data-state': _tag.toLowerCase()
+		})
 		.children(
 			h.div.class(cn('grid items-center py-2', at.grid, below && 'pb-3 @xl:pb-2')).children(
 				handle && h.span.key('handle').class('col-start-1 row-start-1').children(handle),
