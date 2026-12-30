@@ -13,12 +13,13 @@ import * as Option from 'effect/Option';
 import * as References from 'effect/References';
 import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Tracer from 'effect/Tracer';
-import type { RecordStore } from '#repo/source-domain';
+import type { Notice, RecordStore } from '#repo/source-domain';
 import { FileStore, FolderFiles } from '#repo/source-domain/files';
 import { actAs } from '../acting.ts';
 import { endSessionsOf } from '../acting-live.ts';
 import { DemoApi, layerDemo } from '../demo.ts';
 import type { FixtureSet } from '../fixtures.ts';
+import { Records } from '../records.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
 import { DIST } from './dist.ts';
 
@@ -196,6 +197,11 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 		stored: (key: string) =>
 			Effect.flatMap(Effect.provide(FileStore, services), ({ head }) => head(key)),
 		clientOf,
+		notify: (notice: Notice) =>
+			Effect.provide(
+				Effect.flatMap(Records.Notices, (notices) => notices.send(notice)),
+				services
+			),
 		bookingIndex,
 		nextRead,
 		endSessionsOf: (person: string) => Effect.provide(endSessionsOf(person), services),

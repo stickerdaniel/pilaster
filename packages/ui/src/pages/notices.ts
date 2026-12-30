@@ -197,6 +197,11 @@ const rowsAfter = (
 		}, rows);
 
 const unreadIn = (rows: readonly Row[]) => rows.filter(({ isUnread }) => isUnread);
+const isGoing = (sent: readonly Sent[]) => sent.some(({ at }) => at === null);
+const countOf = (answer: Parameters<typeof rowsAfter>[0], sent: readonly Sent[]) => ({
+	unread: unreadIn(rowsAfter(answer, sent)).length,
+	at: isGoing(sent) ? null : Math.max(answer.asked, ...sent.map(({ at }) => at ?? 0))
+});
 const keysOf = (rows: readonly Row[]) => rows.map(({ key }) => key);
 
 const timeOf = (at: number, now: number) => {
@@ -230,7 +235,8 @@ export const NoticesPanel = Html.component({
 	queries: {
 		notices: {
 			query: ReadNotices,
-			args: ({ model: { asks }, props: { person } }) => (asks ? { person } : undefined)
+			args: ({ model: { asks, sent }, props: { person } }) =>
+				asks || isGoing(sent) ? { person } : undefined
 		}
 	},
 	restore: false
@@ -273,14 +279,13 @@ export const NoticesPanel = Html.component({
 					const ref = next ? Remove.at(next.key) : Heading;
 					return mark(as, keys).run(FocusIfLost.make({ ref }).pipe(Command.asNoop));
 				},
-				Answered: ({ turn, at, isTaken }) =>
-					$.set({
-						...model,
-						lost: model.lost || !isTaken,
-						sent: isTaken
-							? model.sent.map((each) => (each.turn === turn ? { ...each, at } : each))
-							: model.sent.filter((each) => each.turn !== turn)
-					}),
+				Answered: ({ turn, at, isTaken }) => {
+					const sent = isTaken
+						? model.sent.map((each) => (each.turn === turn ? { ...each, at } : each))
+						: model.sent.filter((each) => each.turn !== turn);
+					const next = $.set({ ...model, lost: model.lost || !isTaken, sent });
+					return answer ? next.emit(Events.Counted(countOf(answer, sent))) : next;
+				},
 				Followed: ({ key, run }) => {
 					const isUnread = rows.some((row) => row.key === key && row.isUnread);
 					const next = isUnread ? mark('read', [key]) : $.set(model);
@@ -292,13 +297,10 @@ export const NoticesPanel = Html.component({
 		subscriptions: ({ model: { sent }, queries }) => {
 			const answer = answerIn(queries);
 			if (!answer) return [];
-			const unread = unreadIn(rowsAfter(answer, sent)).length;
-			const at = sent.some((each) => each.at === null)
-				? null
-				: Math.max(answer.asked, ...sent.map((each) => each.at ?? 0));
+			const count = countOf(answer, sent);
 			return [
-				Subscription.make('count', [unread, at], () =>
-					Stream.succeed(Message.ToldCount({ unread, at }))
+				Subscription.make('count', [count.unread, count.at], () =>
+					Stream.succeed(Message.ToldCount(count))
 				)
 			];
 		},

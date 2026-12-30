@@ -3,6 +3,7 @@ import * as Layer from 'effect/Layer';
 import { mountAdmin } from '#repo/ui';
 import { SessionEnded } from '../src/acting.ts';
 import { ChoosePerson } from '../src/ChoosePerson.ts';
+import { noticesIn } from '../src/testing/notices.ts';
 import { deskIn, houseWith, SMALL, WHOLE, type Kept } from '../src/testing/house.ts';
 import '../src/app.css';
 
@@ -33,6 +34,11 @@ const personNow = (): string =>
 let questions = 0;
 Object.assign(window, { questions: () => questions });
 
+const list = localStorage.getItem('house-notices');
+const told = list === null ? undefined : noticesIn(JSON.parse(list));
+Object.assign(window, { notices: told?.server });
+const sourceFor = (person: string) => told?.sourceFor(person, kept) ?? deskIn(person, kept);
+
 const app = mountAdmin(
 	localStorage.getItem('house-size') === 'small'
 		? houseWith(SMALL)
@@ -44,10 +50,16 @@ const app = mountAdmin(
 							Effect.andThen(deskIn(id, kept).arrange(id, changes, commandId)),
 							Effect.tap(freed('receipts'))
 						),
+					...(told && {
+						mark: (id, as, keys, commandId) =>
+							Effect.andThen(late, told.sourceFor(id, kept).mark(id, as, keys, commandId)).pipe(
+								Effect.tap(freed('receipts'))
+							)
+					}),
 					pulse: (held) =>
 						Effect.suspend(() => {
 							questions += 1;
-							return Effect.andThen(late, deskIn(personNow(), kept).pulse(held));
+							return Effect.andThen(late, sourceFor(personNow()).pulse(held));
 						}).pipe(Effect.tap(freed('answers')))
 				},
 				{ twins: localStorage.getItem('house-twins') !== null }

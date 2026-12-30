@@ -146,7 +146,7 @@ const rows = ['Heating stays cold', 'Lock sticks', 'Window does not close'].map(
 
 export const houseWith = (
 	groups: Readonly<Record<string, string | readonly string[]>>,
-	desk?: Pick<PanelSources, 'arrange' | 'pulse'>,
+	desk?: Partial<PanelSources>,
 	{
 		pinned = PINNED,
 		twins = false,
