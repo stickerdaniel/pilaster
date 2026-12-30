@@ -2,7 +2,7 @@ import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { build, ROOT, typeErrors } from './pack.ts';
 
-const isInPackage = (error: string) => error.startsWith('../dist/') && !error.includes('TS2307');
+const OURS = /^(src\/|\.\.\/dist\/(?!.*TS2307))/;
 
 const folder = await mkdtemp(join(ROOT, 'apps/demo/node_modules/.package-'));
 try {
@@ -15,9 +15,8 @@ try {
 				recursive: true,
 				filter: (path) => !/node_modules|package\.json$/.test(path)
 			});
-			const own = await typeErrors(project, '--declaration', '--noErrorTruncation');
-			const strict = await typeErrors(project, '--skipLibCheck', 'false');
-			return [...own, ...strict.filter(isInPackage)].map((error) => `${example}: ${error}`);
+			const errors = await typeErrors(project, '--skipLibCheck', 'false', '--noErrorTruncation');
+			return errors.filter((error) => OURS.test(error)).map((error) => `${example}: ${error}`);
 		})
 	);
 	if (found.flat().length > 0) {
