@@ -84,6 +84,13 @@ export const plainRow = (row: AnyRow): AnyRow =>
 
 export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
 
+export const Before = Schema.Struct({
+	row: AnyRow,
+	changed: Schema.Array(Schema.String),
+	says: Schema.String
+});
+export type Before = typeof Before.Type;
+
 export interface NumberCard {
 	readonly metric: AnyMetric;
 	readonly through?: string;
@@ -109,7 +116,7 @@ export const PageEvents = UiSchema.TaggedEnum({
 	},
 	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 	Exported: { asked: AskedExport },
-	Saved: { change: SavedChange }
+	Saved: { change: SavedChange, before: Schema.optional(Before) }
 });
 export type PageEvents = typeof PageEvents.Type;
 
@@ -422,7 +429,16 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 
 	const isPlain = (action: AnyAction) => Object.keys(inputs(action)).length === 0 && !action.answer;
 
+	const oppositeOf = ({ undoneBy, sets }: AnyAction, person: string) =>
+		onRecord.find(
+			({ command, right, when }) =>
+				command === undoneBy &&
+				holds(person)(right) &&
+				Object.entries(sets).every(([id, value]) => when[id]?.includes(value) ?? true)
+		);
+
 	const undoOf = (action: AnyAction, { row, many }: Aim, person: string) => {
+		if (action.undoneBy) return row && !many ? oppositeOf(action, person) : undefined;
 		if (!action.archives || !isPlain(action) || !row || many) return undefined;
 		const after = { ...row.record, ...action.sets };
 		return onRecord.find(
@@ -597,7 +613,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		undoOf,
 		runsAtOnce: (action: AnyAction, { row, many }: Aim, person: string) =>
 			(!action.ask && (many ? (many.upTo ?? many.count ?? Infinity) : 1) <= MOST_AT_ONCE) ||
-			undoOf(action, { row, many }, person) !== undefined,
+			(action.archives && undoOf(action, { row, many }, person) !== undefined),
 		mayChange: (person: string) => update !== undefined && holds(person)(update.right),
 		onRowFor,
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),

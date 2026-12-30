@@ -560,6 +560,14 @@ export const checkResource = (resource: AnyResource) => {
 		const [picked] = reads.choices ? [] : relations;
 		if (picked) refuse(needsChoices(`input ${picked.id}`, action.actionName, resourceName));
 	}
+	for (const { actionName, undoneBy } of actions) {
+		if (!undoneBy) continue;
+		const back = actions.find(({ command }) => command === undoneBy);
+		if (!back?.on)
+			refuse(
+				`${actionName} is undone by ${undoneBy.tag}, and no action of ${resourceName} on a record sends it. Declare one`
+			);
+	}
 	checkEdits(resource);
 	checkCalendar(resource);
 	checkCopies(resource);

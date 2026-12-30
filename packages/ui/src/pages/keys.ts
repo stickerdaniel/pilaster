@@ -53,7 +53,7 @@ const groupsFor = (mod: string, calendar: boolean): readonly Group[] => [
 		[
 			['Search everything', [mod, 'K']],
 			['Search this list', ['/']],
-			[`Undo the last archive${calendar ? ' or move' : ''}`, [mod, 'Z']],
+			['Undo the last change', [mod, 'Z']],
 			['Show all keys', ['?']]
 		]
 	],

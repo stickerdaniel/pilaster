@@ -266,6 +266,8 @@ const saves = (
 	sent: Readonly<Record<string, unknown>>
 ) => record && { ...sent, ...record };
 
+const changed = ({ changed }: { readonly changed?: readonly string[] }) => changed;
+
 const WHILE_KEPT = { archived: [false] };
 
 const createWith = <C extends Admin.Command, W extends Admin.Right>(
@@ -291,17 +293,20 @@ const updateWith = <C extends Admin.Command, W extends Admin.Right, S extends Ad
 	on: S,
 	noun: Admin.Noun
 ) =>
-	Admin.Action<'Edit', C, W, S, never, never>('Edit', {
-		command,
-		right,
-		on,
-		title: 'Edit',
-		submit: 'Save',
-		when: WHILE_KEPT,
-		given: { id: 'id', revision: 'revision' },
-		saves,
-		refusals: refusalsOf(command, noun, on.fields)
-	} as never);
+	Object.assign(
+		Admin.Action<'Edit', C, W, S, never, never>('Edit', {
+			command,
+			right,
+			on,
+			title: 'Edit',
+			submit: 'Save',
+			when: WHILE_KEPT,
+			given: { id: 'id', revision: 'revision' },
+			saves,
+			refusals: refusalsOf(command, noun, on.fields)
+		} as never),
+		{ changed }
+	);
 
 const archiveWith = <
 	C extends Admin.Command,

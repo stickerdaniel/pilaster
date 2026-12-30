@@ -26,6 +26,7 @@ import { clockTime, isSameDay, pastDay, pastTime, type ReadChoices } from '#repo
 import { lateAnswer } from '../action/late-answer.ts';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
+import { SAVED } from '../cells/cells.ts';
 import { FocusFirstClash, FocusInput } from '../focus.ts';
 import { Attempt, refusalIn } from '../resource/resource-queries.ts';
 import { ARCHIVED } from './archive.ts';
@@ -45,7 +46,7 @@ import {
 	type Told,
 	type Trouble
 } from './go-back-lines.ts';
-import { AnyRow, labelsOf, plainRow, valuesOf, type Kit } from './kit.ts';
+import { AnyRow, Before, labelsOf, plainRow, valuesOf, type Kit } from './kit.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
 import { revisionIn, SavedChange, sentFrom } from './saved.ts';
 
@@ -63,7 +64,7 @@ const GoBackProps = Schema.Struct({
 
 const GoBackEvents = UiSchema.TaggedEnum({
 	Arrived: {},
-	Saved: { change: SavedChange },
+	Saved: { change: SavedChange, before: Before },
 	Closed: {}
 });
 
@@ -230,8 +231,8 @@ export const goBackOf = (kit: Kit) => {
 
 	const saved = (
 		$: Step,
-		{ newest }: Held,
-		{ action, labels }: Plan,
+		{ row, newest }: Held,
+		{ action, labels, stored }: Plan,
 		{ reply, at, sent }: Extract<typeof Answer.Type, { readonly _tag: 'Saved' }>
 	) => {
 		const { id, person } = $.props;
@@ -250,9 +251,18 @@ export const goBackOf = (kit: Kit) => {
 		return $.set({ ...$.model, saved: true, open: false, run: Run.Idle() })
 			.send(
 				ToastProvider,
-				successToast(`${resourceName} ${id}`, `${title} saved`, action.tells?.(reply as never))
+				successToast(String(SAVED), `${title} saved`, action.tells?.(reply as never))
 			)
-			.emit(GoBackEvents.Saved({ change: { resource: resourceName, id, at, record, labels } }));
+			.emit(
+				GoBackEvents.Saved({
+					change: { resource: resourceName, id, at, record, labels },
+					before: {
+						row: { ...row, record: { ...row.record, ...stored } },
+						changed: action.changed?.(reply as never) ?? [],
+						says: `${title} saved`
+					}
+				})
+			);
 	};
 
 	const answered = ($: Step, answer: typeof Answer.Type) => {

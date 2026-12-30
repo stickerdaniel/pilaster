@@ -52,6 +52,7 @@ declare module 'effect/Schema' {
 						readonly from?: string;
 						readonly syntax?: string;
 						readonly currency?: string;
+						readonly lasting?: string;
 				  }
 				| undefined;
 			readonly decimals?: number | undefined;
@@ -93,6 +94,7 @@ export interface Field extends FieldOutline {
 	readonly syntax: string | undefined;
 	readonly isStored: boolean;
 	readonly whenEmpty: string | undefined;
+	readonly lasting: string | undefined;
 	readonly initial: unknown;
 	readonly within: Within | undefined;
 	readonly language: Language | undefined;
@@ -434,6 +436,11 @@ export const refersTo =
 			admin: { ...adminOf(schema), relation, creates: create }
 		}) as unknown as S & RefersTo<Target>;
 
+export const lasting =
+	(says: string) =>
+	<S extends Schema.Top>(schema: S): S =>
+		schema.annotate({ admin: { ...adminOf(schema), lasting: says } }) as unknown as S;
+
 export const targetOf = (schema: Schema.Constraint | undefined) =>
 	schema && adminOf(schema).relation?.();
 
@@ -493,7 +500,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 	const labels =
 		[...annotations, ...inItemsOf(schema)].find((found) => found?.labels)?.labels ?? {};
 	const decimals = annotations.find((found) => found?.decimals)?.decimals ?? 0;
-	const { variants = {}, unit, whenEmpty, headings = [] } = adminIn(schemas);
+	const { variants = {}, unit, whenEmpty, lasting, headings = [] } = adminIn(schemas);
 	const { currency, syntax } = adminIn(withTexts(schemas));
 	const accepts = Schema.is(Schema.toType(schema));
 	const holdsMany = isList(schema);
@@ -543,6 +550,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		syntax,
 		isStored: false,
 		whenEmpty,
+		lasting,
 		initial: schemas
 			.filter((each) => !isMadeAtEachCall(each))
 			.map(defaultOf)

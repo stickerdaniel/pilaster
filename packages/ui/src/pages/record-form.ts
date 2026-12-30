@@ -46,6 +46,7 @@ import {
 } from '#repo/fields/internal';
 import { lateAnswer } from '../action/late-answer.ts';
 import { Run } from '../action/run.ts';
+import { SAVED } from '../cells/cells.ts';
 import { Downloads, DownloadsMessage } from '../files/downloads.ts';
 import type { FormFiles } from '../files/late-files.ts';
 import type { Adding } from './adding.ts';
@@ -93,6 +94,7 @@ import {
 import type { Hangs } from './hanging.ts';
 import {
 	AnyRow,
+	Before,
 	doneWith,
 	labelsOf,
 	surfaceTitle,
@@ -127,6 +129,7 @@ const FormProps = Schema.Struct({
 	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
 	copied: Schema.optional(AnyRow),
 	typed: Schema.optional(TypedAhead),
+	undoes: Schema.optional(Schema.Boolean),
 	anchor: Schema.optional(Schema.String),
 	nested: Schema.optional(Schema.Unknown as unknown as Schema.Codec<Nested, unknown>)
 });
@@ -137,7 +140,11 @@ const Heard = { news: Schema.Unknown as unknown as Schema.Codec<News, unknown> }
 const FormEvents = UiSchema.TaggedEnum({
 	Placed: {},
 	Typed: { typed: TypedAhead, leaves: Schema.Boolean },
-	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
+	Saved: {
+		change: Schema.NullOr(SavedChange),
+		stays: Schema.Boolean,
+		before: Schema.optional(Before)
+	},
 	Started: { id: Schema.String },
 	Unanswered: {},
 	Told: Heard,
@@ -461,10 +468,14 @@ export const recordFormOf = (
 	) => {
 		const { id, title, help, follows, textOf } = field;
 		if (lines) return help;
+		const { lasting } = kit.field(ownerOf({ field }));
 		if (field.kind === 'file' && [model.drafts[id], before].includes('')) return help;
 		const isEdited = before !== undefined && model.drafts[id] !== before;
 		if (model.row && actionIn(model) === kit.update && isEdited)
-			return `Was ${textOf(before, model.base.labels[id]) || 'empty'}`;
+			return [
+				`Was ${textOf(before, model.base.labels[id]) || 'empty'}`,
+				...(lasting === undefined ? [] : [lasting])
+			].join('. ');
 		if (help !== undefined) return help;
 		const linked = linking(model)?.helpAt(id, model.seen);
 		if (linked !== undefined) return linked;
@@ -935,6 +946,14 @@ export const recordFormOf = (
 						run: Run.Idle()
 					}).emit(FormEvents.Saved({ change, stays: true }));
 				const { leftOut } = model;
+				const told = linking(model)?.toldOf(model) ?? `${title} ${says}`;
+				const before = action === kit.update &&
+					model.row && {
+						row: model.row,
+						changed: action.changed?.(reply as never) ?? [],
+						says: told
+					};
+				const event = { change, ...(before && { before }) };
 				if ((model.keeps || leftOut.length > 0) && reported && current) {
 					const row = stillLocked(current, model);
 					const fresh = startWith({ ...idle.seen, row }, idle.language, idle.round + 1);
@@ -954,20 +973,17 @@ export const recordFormOf = (
 							},
 							$.queries.choices
 						)
-					).emit(FormEvents.Saved({ change, stays: true }));
+					).emit(FormEvents.Saved({ ...event, stays: true }));
 				}
 				const stays = model.again && action === kit.create;
-				const { tries, turn, person, many } = model.seen;
-				const told = linking(model)?.toldOf(model) ?? `${title} ${says}`;
-				const isLive = tries > 0 || action.restores;
+				const { tries, turn, person, many, undoes } = model.seen;
+				const isLive = tries > 0 || action.restores || action.undoneBy !== undefined;
+				const live = before ? String(SAVED) : isLive ? String(turn) : `${resourceName} ${id}`;
+				const mayUndo = !undoes && (tries > 0 || action.undoneBy !== undefined);
 				const toast =
-					tries > 0 && kit.undoOf(action, { row, many }, person)
+					mayUndo && kit.undoOf(action, { row, many }, person)
 						? undoToast(String(turn), told)
-						: successToast(
-								isLive ? String(turn) : `${resourceName} ${id}`,
-								told,
-								action.tells?.(reply as never)
-							);
+						: successToast(live, told, action.tells?.(reply as never));
 				const next = $.set(
 					stays
 						? withHelp(
@@ -977,7 +993,7 @@ export const recordFormOf = (
 						: { ...model, saved: true }
 				)
 					.send(ToastProvider, toast)
-					.emit(FormEvents.Saved({ change, stays }));
+					.emit(FormEvents.Saved({ ...event, stays }));
 				return stays ? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop)) : next;
 			},
 			Refused: ({ rejection, labels }) => {
