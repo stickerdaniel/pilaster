@@ -100,7 +100,8 @@ export const openPlaces = Effect.fn(function* ({ emptyDatabase }: Postgres) {
 	const quiet = (patience?: `${number} seconds`) =>
 		eventually(underway, (places) => places.length === 0, patience);
 	const resting = Effect.map(
-		sql`SELECT 1 FROM cluster_messages WHERE payload::json ->> 'name' = 'kept'`,
+		sql`SELECT 1 FROM cluster_messages
+			WHERE payload::json ->> 'name' = 'kept' AND payload::json ->> 'workflowName' LIKE '%/PilasterRunWork'`,
 		(found) => found.length
 	);
 	return { sql, database, tables, placesOf, idsIn, quiet, resting };
