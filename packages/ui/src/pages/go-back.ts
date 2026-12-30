@@ -48,7 +48,8 @@ import {
 import { AnyRow, Before, labelsOf, plainRow, valuesOf, type Kit } from './kit.ts';
 import { pairsIn } from './pair-list.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
-import { knownIn, readSince, revisionIn, SavedChange, sentFrom } from './saved.ts';
+import { knownIn, readSince } from './known.ts';
+import { revisionIn, SavedChange, sentFrom } from './saved.ts';
 
 const Texts = Schema.Record(Schema.String, Schema.String);
 const Names = Schema.Array(Schema.String);
