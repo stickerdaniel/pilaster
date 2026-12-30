@@ -17,15 +17,11 @@ test('a call without a field names it at once', async ({ page }) => {
 	);
 });
 
-test('a page that cannot store its first records ends the test with the reason', async ({
-	page
-}) => {
+test('a page that cannot start ends the test with the reason', async ({ page }) => {
 	await page.addInitScript(() => {
-		const random = crypto.getRandomValues.bind(crypto);
-		crypto.getRandomValues = (values) => {
-			if (window.started) throw new Error('There are no random numbers');
-			return random(values);
+		document.getElementById = () => {
+			throw new Error('There is no place for the app');
 		};
 	});
-	await expect(openBoard(page, '/products', SHOP)).rejects.toThrow('There are no random numbers');
+	await expect(openBoard(page, '/products', SHOP)).rejects.toThrow('There is no place for the app');
 });

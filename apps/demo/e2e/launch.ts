@@ -37,12 +37,13 @@ export const launch = <O extends Opened, E, Handle extends object>(
 	const ready = Promise.withResolvers<Calls>();
 	window.started = ready.promise.then(() => undefined);
 	const app = Effect.map(opened, (opened) => {
-		ready.resolve(handleOn(opened) as Calls);
-		return mountAdmin(opened.views, {
+		const mounted = mountAdmin(opened.views, {
 			root: document.getElementById('app') ?? document.body,
 			signIn: ChoosePerson,
 			ended: SessionEnded
 		});
+		ready.resolve(handleOn(opened) as Calls);
+		return mounted;
 	}).pipe(
 		Effect.tapCause((cause) => Effect.sync(() => ready.reject(readable(Cause.squash(cause)))))
 	);
