@@ -6,9 +6,13 @@ import {
 	field,
 	filmPins,
 	FIRST,
+	lateStorage,
+	listOf,
 	openHouse,
 	panel,
-	seenPins
+	releaseStorage,
+	seenPins,
+	stallStorage
 } from './house-menu.ts';
 
 const hold = (page: Page, what: 'steps' | 'receipts' | 'answers') =>
@@ -30,6 +34,7 @@ const twoTabs = async (page: Page, context: BrowserContext) => {
 	await openHouse(page);
 	await expectPins(page, FIRST);
 	const other = await context.newPage();
+	await lateStorage(other);
 	await openHouse(other);
 	await expectPins(other, FIRST);
 	return other;
@@ -160,17 +165,20 @@ test('a tab that reloads keeps the pin of a closed one that the server has, with
 	const other = await twoTabs(page, context);
 	const pins = [...FIRST, 'Keys'];
 	const stored = () =>
-		other.evaluate(() => JSON.parse(localStorage.getItem('admin/1/pins') ?? '{}'));
+		other.evaluate(() => ({
+			list: JSON.parse(localStorage.getItem('admin/1/pins') ?? '{}').list,
+			unsent: Object.keys(localStorage).filter((key) => key.startsWith('admin/1/unsent.')).length
+		}));
 	await hold(page, 'receipts');
 	await press(page, 'Keys');
 	await expectPins(other, pins);
 	await expectServer(other, pins);
 	await page.close();
 	await other.clock.runFor(31_000);
-	await expect.poll(stored).toMatchObject({ list: pins, unsent: [{}] });
+	await expect.poll(stored).toEqual({ list: pins, unsent: 1 });
 	await other.reload();
 	await other.clock.runFor(1000);
-	await expect.poll(stored).toMatchObject({ list: pins, unsent: [] });
+	await expect.poll(stored).toEqual({ list: pins, unsent: 0 });
 	await expectPins(other, pins);
 	await expect(other.locator('#sidebar').getByRole('alert')).toHaveCount(0);
 });
@@ -204,6 +212,71 @@ test('each open tab tells that a change got lost, until the person goes on there
 	await button(page, 'Close the message').click();
 	await expect(told(page)).toHaveCount(0);
 	await expect(button(page, 'All resources')).toBeFocused();
+});
+
+test('a message that a person closed stays closed when a tab writes that has not heard of it', async ({
+	page,
+	context
+}) => {
+	const told = page.locator('#sidebar').getByRole('alert');
+	await context.clock.install();
+	const other = await twoTabs(page, context);
+	await hold(page, 'steps');
+	await press(page, 'Keys');
+	await button(page, 'Close').click();
+	for (let second = 0; second < 32; second += 1) await context.clock.runFor(1000);
+	await expect(told).toHaveCount(1);
+	await stallStorage(other);
+	await button(page, 'Close the message').click();
+	await expect(told).toHaveCount(0);
+	await press(other, 'Vouchers');
+	await expectPins(page, [...FIRST, 'Vouchers']);
+	await releaseStorage(other);
+	await page.waitForTimeout(500);
+	await expect(told).toHaveCount(0);
+});
+
+test('two tabs keep both pins when the second one has not heard of the first', async ({
+	page,
+	context
+}) => {
+	const other = await twoTabs(page, context);
+	await hold(page, 'steps');
+	await stallStorage(other);
+	await press(page, 'Keys');
+	await press(other, 'Vouchers');
+	await expectServer(other, [...FIRST, 'Vouchers']);
+	await releaseStorage(other);
+	const pins = [...FIRST, 'Vouchers', 'Keys'];
+	for (const tab of [page, other]) await expectPins(tab, pins);
+	await release(page);
+	await expectServer(page, pins);
+	for (const tab of [page, other]) await expectPins(tab, pins);
+});
+
+test('a tab that has not heard of a pin takes it out of no tab with the answer from before', async ({
+	page,
+	context
+}) => {
+	await openHouse(page);
+	await expectPins(page, FIRST);
+	const other = await context.newPage();
+	await lateStorage(other);
+	await other.addInitScript(() => sessionStorage.setItem('house-holds', 'answers'));
+	await openHouse(other);
+	await expect
+		.poll(() => other.evaluate(() => Reflect.get(window, 'questions')()))
+		.toBeGreaterThan(0);
+	await stallStorage(other);
+	await press(page, 'Keys');
+	const pins = [...FIRST, 'Keys'];
+	await expectServer(page, pins);
+	await expect
+		.poll(() => page.evaluate(() => localStorage.getItem('admin/1/pins') ?? ''))
+		.toContain('Keys');
+	await release(other);
+	await page.waitForTimeout(500);
+	expect(await listOf(page, 'Pinned').getByRole('link').allTextContents()).toEqual(pins);
 });
 
 test.describe('on a phone', () => {

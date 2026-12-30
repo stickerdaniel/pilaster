@@ -8,5 +8,6 @@ const scripts = pages.map((page) => page.replace(/html$/, 'ts'));
 export default {
 	workspaces: { 'apps/demo': { entry: [...scripts, 'alchemy.run.ts'] } },
 	ignore: ['examples/**'],
+	ignoreExportsUsedInFile: { interface: true, type: true },
 	ignoreDependencies: [new RegExp(`^@${PRODUCT_NAME}/`)]
 } satisfies KnipConfig;
