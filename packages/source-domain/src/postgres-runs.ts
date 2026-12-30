@@ -56,6 +56,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			FROM ${runs} AS other WHERE mine.ended IS NULL AND other.ended IS NULL AND other.id <> ${run}
 			AND other.lane = COALESCE(mine.lane, 'actions')
 			AND (other.busy > ${now} OR other.asked > ${now} - ${seconds(ALIVE)})`;
+	const totalSeen = sql`CASE WHEN mine.lane = 'works' AND others.before > 0 AND (mine.busy > ${now}) IS NOT TRUE
+		THEN NULL ELSE COALESCE(mine.total, mine.goal) END`;
 	const isOpen = (run: string, ids: readonly string[]) =>
 		sql`run = ${run} AND id = ANY (${[...ids]}::text[]) AND outcome IS NULL`;
 
@@ -518,7 +520,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					before: number;
 					beside: number;
 				}>`
-					SELECT COALESCE(mine.total, mine.goal) AS total,
+					SELECT ${totalSeen} AS total,
 						COALESCE(mine.total - counted.open, mine.progress, 0) AS settled, counted.done, others.before, others.beside
 					FROM (SELECT 1) AS one LEFT JOIN ${runs} AS mine ON mine.id = ${run}
 					CROSS JOIN LATERAL (SELECT (count(*) - count(outcome))::int AS open,
@@ -531,7 +533,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		own: (person) =>
 			sql<Omit<OwnRow, 'end'> & { ended: string | null }>`
 				SELECT mine.id, mine.resource, mine.action, mine.ended::text AS ended,
-					COALESCE(mine.total, mine.goal) AS total,
+					${totalSeen} AS total,
 					(extract(epoch FROM mine.began) * 1000)::float8 AS began,
 					COALESCE(mine.total, mine.chosen) AS count,
 					COALESCE(mine.done, counted.done) AS done,

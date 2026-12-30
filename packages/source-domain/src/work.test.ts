@@ -333,6 +333,40 @@ describe.each([
 				})
 		));
 
+	test('a work whose attempt died waits behind the one that took its turn', () => {
+		const broken = Latch.makeUnsafe(false);
+		return run(
+			{
+				pace: AGAIN_AT_ONCE,
+				does: {
+					text: ({ of }, run) =>
+						run
+							.progress(1, 2)
+							.pipe(
+								Effect.andThen(of === 'mine' ? Latch.await(broken) : Effect.never),
+								Effect.andThen(Effect.fail('broken'))
+							)
+				}
+			},
+			({ ada, as, settled }) =>
+				Effect.gen(function* () {
+					const bo = yield* as('bo');
+					const mine = Effect.map(ada.PilasterRunAnswer({ id: 'mine' }), ({ stands }) => stands);
+					yield* ada.StockText({ id: 'mine', of: 'mine' });
+					yield* settled(mine, (stands) => stands._tag === 'Working' && stands.total === 2);
+					yield* bo.StockText({ id: 'other', of: 'other' });
+					yield* settled(mine, (stands) => stands._tag === 'Working' && stands.beside === 1);
+					yield* Latch.open(broken);
+					const behind = { _tag: 'Waiting', before: 1 };
+					yield* settled(mine, ({ _tag }) => _tag === 'Waiting', '10 seconds');
+					expect(yield* mine).toEqual(behind);
+					expect((yield* ada.PilasterPulse({ desk: null })).runs).toMatchObject([
+						{ id: 'mine', stands: behind }
+					]);
+				})
+		);
+	});
+
 	test('a step that is done answers at once in the next attempt, and a step that failed runs again', () => {
 		const asked: string[] = [];
 		return run(

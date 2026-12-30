@@ -277,13 +277,15 @@ export const memoryRuns = (
 	const standingOf = (run: string, held: Held | undefined, now: number): Standing => {
 		const beside = others(run, laneOf(held), now);
 		const lines = held?.lines ?? [];
+		const before = beside.filter((other) => !held || isBefore(other, held, now)).length;
+		const isBehind = laneOf(held) === 'works' && before > 0 && !(held && held.busy > now);
 		return {
-			total: held?.total ?? held?.progress?.of ?? null,
+			total: isBehind ? null : (held?.total ?? held?.progress?.of ?? null),
 			settled: held?.total
 				? held.total - lines.filter(({ settled }) => settled === null).length
 				: (held?.progress?.done ?? 0),
 			done: lines.filter(({ settled }) => settled?.outcome === 'done').length,
-			before: beside.filter((other) => !held || isBefore(other, held, now)).length,
+			before,
 			beside: beside.length
 		};
 	};
