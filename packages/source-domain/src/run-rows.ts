@@ -87,7 +87,6 @@ export const Result = Schema.Union([
 export type Result = typeof Result.Type;
 
 export interface SpentFile {
-	readonly run: string;
 	readonly file: string;
 	readonly forgotten: boolean;
 }
@@ -556,8 +555,8 @@ export const memoryRuns = (
 		spentFiles: (run) => at(run, [], ({ spent }) => spent),
 		erasedFiles: (resource) =>
 			Effect.sync(() =>
-				[...runs].flatMap(([run, { reads, spent, forgotten }]) =>
-					reads.has(resource) ? spent.map((file) => ({ run, file, forgotten })) : []
+				[...runs.values()].flatMap(({ reads, spent, forgotten }) =>
+					reads.has(resource) ? spent.map((file) => ({ file, forgotten })) : []
 				)
 			),
 		fileGone: (run, file) =>

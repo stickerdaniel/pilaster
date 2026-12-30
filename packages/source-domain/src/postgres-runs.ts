@@ -471,7 +471,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			),
 		erasedFiles: (resource) =>
 			Effect.orDie(
-				sql<SpentFile>`SELECT id AS run, forgotten, unnest(spent) AS file FROM ${runs}
+				sql<SpentFile>`SELECT forgotten, unnest(spent) AS file FROM ${runs}
 					WHERE ${resource} = ANY (reads) AND spent <> '{}' ORDER BY id`
 			),
 		fileGone: (run, file) =>

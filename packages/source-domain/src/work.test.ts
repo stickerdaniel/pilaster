@@ -628,6 +628,42 @@ describe.each([
 		);
 	});
 
+	test('an upload that lands after a deletion for good goes with the 7 days of its work', () => {
+		let attempts = 0;
+		return run(
+			{
+				does: {
+					file: (_, run) => {
+						attempts += 1;
+						const rows = run.rows(Products).pipe(Stream.map(lineOf), Stream.encodeText);
+						const waits = Stream.fromEffect(attempts === 1 ? Effect.never : Effect.void);
+						return Effect.succeed(csvOf(Stream.concat(rows, Stream.drain(waits))));
+					}
+				}
+			},
+			({ ada, ended, isErased, remove, settled, stock, storage, time }) =>
+				Effect.gen(function* () {
+					yield* stock(SHELF.slice(0, 2));
+					yield* ada.StockFile({ id: 'report', of: 'all' });
+					yield* settled(
+						Effect.sync(() => storage.state.uploads.length),
+						(uploads) => uploads === 1
+					);
+					yield* remove('p-1001');
+					yield* isErased('p-1001');
+					expect(yield* ended('report')).toMatchObject({ how: 'done' });
+					const [late = ''] = storage.state.uploads;
+					storage.files.set(late, { type: 'text/csv', text: 'p-1001' });
+					yield* time.jump('7 days');
+					yield* settled(
+						Effect.sync(() => storage.texts().join()),
+						(texts) => !texts.includes('p-1000')
+					);
+					expect(storage.texts()).toEqual([]);
+				})
+		);
+	});
+
 	test('two products are deleted while a report writes, and one removal of the storage takes long: the next deletion finds the new file', () => {
 		const slow = Latch.makeUnsafe(false);
 		const both = Latch.makeUnsafe(false);
