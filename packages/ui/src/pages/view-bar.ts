@@ -270,7 +270,11 @@ const moved = ($: Step, view: SavedView, to: 'share' | 'own', { own, all }: Move
 			ToastProvider,
 			to === 'share'
 				? failedToast(toast, `${name} is in your own views too`, why)
-				: failedToast(toast, `The team still has ${name}`, `You have a copy of your own. ${why}`)
+				: failedToast(
+						toast,
+						`The team ${second?._tag === 'Unanswered' ? 'may still have' : 'still has'} ${name}`,
+						`You have a copy of your own. ${why}`
+					)
 		);
 	return next.send(
 		ToastProvider,
