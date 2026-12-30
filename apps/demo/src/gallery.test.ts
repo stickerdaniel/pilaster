@@ -323,7 +323,8 @@ test.each(['Cancel', 'Remove'] as const)(
 				const session = yield* edit;
 				yield* session.expect(within(Locator.text('No picture'))).toExist();
 				const goOn = yield* ENDINGS[ending](hall);
-				yield* pick(session, 'picture 2', 'Choose a picture');
+				yield* session.press('Actions for picture 2');
+				yield* session.click(HtmlLocator.role('menuitem', { name: 'Choose a picture' }));
 				yield* session.choose([png('new.png')]);
 				yield* eventually(
 					session,

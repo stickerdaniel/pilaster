@@ -188,7 +188,7 @@ test('a part that may have a photo is added without one', () =>
 			const { kept, edit } = yield* made;
 			const session = yield* edit;
 			yield* session.press('Add defect');
-			yield* session.type(input('Text'), 'The guard is loose');
+			yield* session.type(input('Text (optional)'), 'The guard is loose');
 			yield* saves(session);
 			expect((yield* kept)?.defects).toMatchObject([
 				{ text: 'The guard is loose', minutes: null, photo: null }
