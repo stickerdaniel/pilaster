@@ -54,6 +54,10 @@ export const FocusInPlaceIfLost = focusOn(
 
 export const Focus = focusOn('Focus', (element) => element);
 
+export const FocusInPlace = focusOn('FocusInPlace', (element) => element, {
+	preventScroll: true
+});
+
 const firstInputIn = (element: HTMLElement) =>
 	element.querySelector<HTMLElement>(
 		':is(button, input, textarea, [role=textbox]):not([role=toolbar] :not(input), [hidden], [hidden] *)'
@@ -149,13 +153,19 @@ export const WatchBarHeight = Mount.make('WatchBarHeight', {}, (bar: HTMLElement
 
 const SEEN = 40;
 
+const glideOf = (element: Element) => {
+	const row = element.closest('[data-sortable-item]');
+	return row ? new DOMMatrixReadOnly(getComputedStyle(row).transform).m42 : 0;
+};
+
 const showFocused = (element: HTMLElement) => {
 	const [scroller, { activeElement }] = [scrollerOf(element), document];
 	if (!scroller || !activeElement?.closest(`[data-${PLACE}]`)) return;
-	const { top, bottom, height } = activeElement.getBoundingClientRect();
+	const { top: drawn, height } = activeElement.getBoundingClientRect();
+	const top = drawn - glideOf(activeElement);
 	const first = lineIn(scroller);
 	const last = boxIn(scroller, 'footer')?.top ?? scroller.getBoundingClientRect().bottom;
-	const seen = Math.min(bottom, last) - Math.max(top, first);
+	const seen = Math.min(top + height, last) - Math.max(top, first);
 	if (seen < Math.min(height, SEEN) - 1)
 		scroller.scrollBy({ top: top - first - Math.max(0, (last - first - height) / 2) });
 };

@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { Mount, Subscription } from 'effect/ui';
+import { isInPage } from '../focus.ts';
 import type { To } from './cells.ts';
 import { forgetKeys, takeKeys } from './typed-ahead.ts';
 
@@ -43,10 +44,13 @@ export const FocusValue = Mount.make('FocusValue', {}, (box: HTMLElement) =>
 	Effect.sync(() => {
 		if (box.querySelector('[aria-expanded=true]')) return typeAhead(null);
 		const value = box.querySelector<HTMLElement>(`${VALUE} :is(input, button)`);
+		const before = document.activeElement;
 		value?.setAttribute('autofocus', '');
 		value?.focus();
 		if (value instanceof HTMLInputElement) value.select();
-		return typeAhead(value);
+		const ahead = typeAhead(value);
+		if (ahead.to === 'away' && isInPage(before)) before.focus({ preventScroll: true });
+		return ahead;
 	})
 );
 

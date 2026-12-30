@@ -347,6 +347,7 @@ export class Mugs extends Records.Resource('Mugs', {
 The form shows one line for each part. A person opens a line and changes the fields of the part in place. They add, duplicate, sort and remove parts, and one save stores them together with the record:
 
 - The line shows the title and the first two short fields that hold a value.
+- A person sorts the parts by dragging a line by its handle, with the arrow keys on the handle, with two taps on two handles, or with "Move up" and "Move down".
 - A removed part stays in the list with the button "Restore" until the save.
 - A person reads what a save would do next to its button, such as "Sizes: 1 added, 2 changed".
 - When the server refuses a part, its line opens and says what is wrong.
