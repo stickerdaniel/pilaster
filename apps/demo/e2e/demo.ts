@@ -25,7 +25,7 @@ export const three = threeBookings(set);
 
 export type Demo = Effect.Success<ReturnType<typeof startDemo>>;
 
-type Start = (bookings: FixtureSet) => Promise<Demo>;
+export type Start = (bookings: FixtureSet, now?: number) => Promise<Demo>;
 
 const endRoutes = (browser: Browser) =>
 	Promise.allSettled(
@@ -37,8 +37,10 @@ const endRoutes = (browser: Browser) =>
 
 export const serve = async (browser: Browser, use: (start: Start) => Promise<void>) => {
 	const scope = Scope.makeUnsafe();
-	await use((bookings) =>
-		Effect.runPromise(Effect.provideService(startDemo(bookings), Scope.Scope, scope))
+	await use((bookings, now) =>
+		Effect.runPromise(
+			Effect.provideService(startDemo(bookings, undefined, now), Scope.Scope, scope)
+		)
 	);
 	await endRoutes(browser);
 	await Effect.runPromise(Scope.close(scope, Exit.void));

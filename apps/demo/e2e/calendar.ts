@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test';
 import type { FixtureSet, TeamBooking } from '../src/fixtures.ts';
-import { set } from './demo.ts';
+import { set, test as base, type Start } from './demo.ts';
 
 const HOUR = 3_600_000;
 const BERLIN = 1;
 
-const NOW = Date.UTC(2026, 11, 28, 12, 40);
+export const NOW = Date.UTC(2026, 11, 28, 12, 40);
 export const hourOn = (day: number, hour: number) =>
 	Date.UTC(2026, 11, 28 + day) + (hour - BERLIN) * HOUR;
 
@@ -153,3 +153,7 @@ export const atNow = (page: Page) => page.clock.setFixedTime(NOW);
 export const fromNow = (page: Page) => page.clock.install({ time: NOW });
 export const block = (page: Page, name: string | RegExp) =>
 	page.locator('[data-slot=calendar-entry]').and(page.getByRole('button', { name }));
+
+export const test = base.extend<{ start: Start }>({
+	start: ({ start }, use) => use((bookings, now = NOW) => start(bookings, now))
+});
