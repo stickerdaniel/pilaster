@@ -14,7 +14,7 @@ import { RoomCalendar, type Booking } from './booking.ts';
 import { bookingHistory, Demo, DemoApi, DemoHandlers } from './demo.ts';
 import { FilesLive } from './files.ts';
 import { generateFixtures, threeBookings } from './fixtures.ts';
-import { Locations } from './locations/Locations.ts';
+import { Checklists } from './checklists/Checklists.ts';
 import { BookingList } from './queries.ts';
 import { Records } from './records.ts';
 import { BookingIndexGate, Tables } from './tables.ts';
@@ -53,7 +53,7 @@ const submission = {
 
 test('a model whose resources run nothing on many has these names beside its own', () => {
 	const { aggregates, decisions, queries, policies, sagas, rewrites, compactions } =
-		Records.all(Locations);
+		Records.all(Checklists);
 	const names = [
 		...aggregates.map(({ aggregateName }) => aggregateName),
 		...decisions.map(({ decisionName }) => decisionName),
@@ -63,7 +63,7 @@ test('a model whose resources run nothing on many has these names beside its own
 		...rewrites.map(({ rewriteName }) => rewriteName),
 		...compactions.map(({ compactionName }) => compactionName)
 	];
-	expect(names.filter((name) => !name.includes('Location'))).toEqual([
+	expect(names.filter((name) => !name.includes('Checklist'))).toEqual([
 		'PilasterRun',
 		'PilasterDesk',
 		'PilasterNoticeMarks',

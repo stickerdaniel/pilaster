@@ -93,15 +93,17 @@ export const openPlaces = Effect.fn(function* ({ emptyDatabase }: Postgres) {
 		);
 	const underway = sql<{ readonly place: string }>`
 		SELECT object || ' ' || key AS place FROM ${sql(TABLE)}
-		WHERE key = '~alarm' OR starts_with(key, 'cb:') ORDER BY 1`.pipe(
+		WHERE starts_with(key, 'cb:') ORDER BY 1`.pipe(
 		Effect.map((found) => found.map(({ place }) => place)),
 		Effect.orDie
 	);
-	return { sql, database, tables, placesOf, idsIn, underway };
+	const quiet = (patience?: `${number} seconds`) =>
+		eventually(underway, (places) => places.length === 0, patience);
+	return { sql, database, tables, placesOf, idsIn, quiet };
 });
 
 export const openDatabase = Effect.fn(function* (postgres: Postgres) {
-	const { sql, database, tables, placesOf, idsIn, underway } = yield* openPlaces(postgres);
+	const { sql, database, tables, placesOf, idsIn, quiet } = yield* openPlaces(postgres);
 	const serve = Effect.fn(function* ({
 		ending,
 		hold,
@@ -123,7 +125,7 @@ export const openDatabase = Effect.fn(function* (postgres: Postgres) {
 		}).pipe(Scope.provide(scope));
 		return { ...shop, stop: Scope.close(scope, Exit.void) };
 	});
-	return { sql, database, tables, placesOf, places: placesOf(SECRET), idsIn, underway, serve };
+	return { sql, database, tables, placesOf, places: placesOf(SECRET), idsIn, quiet, serve };
 });
 export type Database = Effect.Success<ReturnType<typeof openDatabase>>;
 
@@ -160,11 +162,11 @@ export const progressOf = (client: Client, id: string) =>
 export const isFinished = (client: Client, id: string, patience?: `${number} seconds`) =>
 	eventually(progressOf(client, id), (state) => state === 'finished', patience);
 
-export const leaveUnfinished = Effect.fn(function* ({ serve, underway }: Database, id: string) {
+export const leaveUnfinished = Effect.fn(function* ({ serve, quiet }: Database, id: string) {
 	const withoutPolicy = yield* serve({ erases: false, onRunner: true });
 	yield* keepCustomer(withoutPolicy.ada, id);
 	yield* withoutPolicy.ada.DeleteCustomer({ id });
-	yield* eventually(underway, (places) => places.length === 0);
+	yield* quiet();
 	expect(yield* progressOf(withoutPolicy.ada, id)).toBe('running');
 	yield* withoutPolicy.stop;
 });
