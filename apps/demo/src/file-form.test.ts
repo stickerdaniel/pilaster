@@ -34,7 +34,7 @@ const recordsOf = ({ client }: Hall) =>
 	);
 const textsIn = (session: Opened, target: Locator.Locator) =>
 	session.root.all(target).map(Locator.textOf);
-const said = (session: Session) => textsIn(session, alert);
+const said = (session: Opened) => textsIn(session, alert);
 const eventually = (session: Opened, isTrue: () => boolean) =>
 	session.until(
 		Effect.asVoid(
@@ -44,25 +44,25 @@ const eventually = (session: Opened, isTrue: () => boolean) =>
 			)
 		)
 	);
-const passes = (session: Session, isTrue: () => boolean) =>
+const passes = (session: Opened, isTrue: () => boolean) =>
 	Effect.repeat(session.wait('1 second'), { until: () => isTrue(), times: 60 });
-const statuses = (session: Session) =>
+const statuses = (session: Opened) =>
 	textsIn(session, HtmlLocator.role('status')).filter((text) => text !== '');
-const asked = (session: Session) => textsIn(session, HtmlLocator.role('alertdialog')).join();
-const comesBack = (session: Session) =>
+const asked = (session: Opened) => textsIn(session, HtmlLocator.role('alertdialog')).join();
+const comesBack = (session: Opened) =>
 	session
 		.setVisible(false)
 		.pipe(Effect.andThen(session.setVisible(true)), Effect.andThen(session.answered));
 const isOpen = (session: Opened) => session.root.all(surface).length > 0;
 const onItsWay = within(HtmlLocator.role('progressbar'));
-const arrives = (session: Session) =>
+const arrives = (session: Opened) =>
 	eventually(session, () => session.root.all(onItsWay).length === 0 || said(session).length > 0);
 const saves = (session: Session, name = 'Save') =>
 	Effect.andThen(
 		session.pressButton(name),
 		eventually(session, () => !isOpen(session))
 	);
-const chosen = (session: Session, field: Locator.Locator = manual) =>
+const chosen = (session: Opened, field: Locator.Locator = manual) =>
 	textsIn(session, Locator.inside(field, HtmlLocator.role('listitem')));
 
 const replacedBySomebody = ({ client }: Hall, id: string) =>
