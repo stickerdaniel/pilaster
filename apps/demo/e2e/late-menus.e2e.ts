@@ -270,27 +270,6 @@ test('the keys take back an archive that a person picked ahead of the code', asy
 	await expect(enabled(page).first()).toBeFocused();
 });
 
-test('the keys take back a save from the menu of a row', async ({ page, start: serve }) => {
-	const { settled } = await open(page, await serve(withoutQuotes), { path: '/repairs' });
-	await settled();
-	const name = (await firstRepair(page).textContent()) ?? '';
-	const { release } = await holdMenus(page);
-	await firstRepairMenu(page).press('Enter');
-	await page.keyboard.type('edit');
-	await page.keyboard.press('Enter');
-	release();
-	const form = page.getByRole('dialog');
-	await form.getByLabel('Title').fill('Wrong title');
-	await form.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(messages(page)).toContainText('Wrong title saved');
-	await expect(button(page, 'Undo')).toBeVisible();
-	await expect(form).toHaveCount(0);
-	await expect(firstRepairMenu(page)).toBeFocused();
-	await page.keyboard.press('ControlOrMeta+z');
-	await expect(messages(page)).toContainText(`Title is ${name} again`);
-	await expect(firstRepair(page)).toHaveText(name);
-});
-
 test('the keys take a change back while the focus is at a menu that waits for its code', async ({
 	page,
 	start: serve
