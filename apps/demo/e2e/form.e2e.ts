@@ -2,7 +2,17 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { toInput } from '../src/bookings/format.ts';
 import type { Booking } from '../src/booking.ts';
 import type { TeamBooking } from '../src/fixtures.ts';
-import { firstFocus, holdTasks, open, set, tabTo, test, visit, write } from './demo.ts';
+import {
+	firstFocus,
+	holdTasks,
+	open,
+	set,
+	standsStill,
+	tabTo,
+	test,
+	visit,
+	write
+} from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -468,6 +478,7 @@ test('a link to the form opens it over its booking, and Back asks before input i
 	await page.goBack();
 	await expect(question(page)).toBeVisible();
 	await button(page, 'Keep editing').click();
+	await expect(question(page)).toHaveCount(0);
 	await expect(reason(page)).toHaveValue('Another reason');
 	await page.keyboard.press('Escape');
 	await button(page, 'Discard').click();
@@ -514,6 +525,7 @@ for (const [way, leave] of Object.entries(EXITS))
 			await button(page, name).click();
 			if (way === 'a click beside it') await page.setViewportSize(TABLET);
 			await expect(page.locator(PANEL)).toBeInViewport({ ratio: 1 });
+			await standsStill(page);
 			await reason(page).focus();
 			const address = page.url();
 			await page.evaluate(() => void Reflect.get(window, 'holdTasks')());
