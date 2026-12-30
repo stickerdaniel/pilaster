@@ -216,7 +216,7 @@ test('a record that leaves the lens stays open, and its row goes with the next r
 			yield* follow(page, link('Late 00'));
 			yield* list.expect(link('Late 00')).toExist();
 			const { commits } = yield* client.PlanRepair({ id: 'late-0', due: dayIn(20) });
-			yield* client.RepairDetails({ id: 'late-0' }, { atLeast: commits });
+			yield* client.RepairCount({ search: '', filters: {} }, { atLeast: commits });
 			yield* list.wait('10 minutes');
 			yield* list.answered;
 			yield* list.expect(link('Late 00')).toBeAbsent();
