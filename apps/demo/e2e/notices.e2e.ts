@@ -85,11 +85,17 @@ test('the bell goes on counting after the panel closed on a mark under way', asy
 	await page.keyboard.press('Escape');
 	await expect(panel(page)).toHaveCount(0);
 	await page.evaluate(() => sessionStorage.removeItem('house-holds'));
-	await page.evaluate(() =>
-		Reflect.get(window, 'notices').list.push({ key: 'late', at: Date.now(), text: 'Late' })
-	);
-	await page.clock.runFor('01:00');
-	await expect(bell(page, 3)).toBeVisible();
+	for (const [key, unread] of [
+		['late', 3],
+		['later', 4]
+	] as const) {
+		await page.evaluate(
+			(key) => Reflect.get(window, 'notices').list.push({ key, at: Date.now(), text: key }),
+			key
+		);
+		await page.clock.runFor('01:00');
+		await expect(bell(page, unread)).toBeVisible();
+	}
 });
 
 test('the sidebar has room for the largest number, wide and narrowed', async ({ page }) => {
