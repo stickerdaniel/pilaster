@@ -262,7 +262,10 @@ export const tabTo = async (target: Locator) => {
 		if (way === null) return;
 		await target.page().keyboard.press(way);
 	}
-	await expect(target).toBeFocused();
+	const passed = await target.evaluate(({ localName, role, ariaLabel }) =>
+		[localName, role, ariaLabel].filter(Boolean).join(' ')
+	);
+	await expect(target, `The Tab key passes over: ${passed}`).toBeFocused();
 };
 
 export const placesIn = (page: Page, those = 'input, textarea, button, label, [role=textbox]') =>
