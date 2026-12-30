@@ -105,6 +105,13 @@ describe('a link that cannot work is refused where it is declared', () => {
 			})
 		).toThrow('an access rule on person of Member would hide nothing');
 	});
+
+	test('with a copy of a pair that is linked already', () => {
+		expect(() =>
+			// @ts-expect-error The types refuse it too
+			Records.Resource('Members', { from: MemberRecord, right, copies: true })
+		).toThrow('Members has copies, and its records are links');
+	});
 });
 
 test('a field that refers to a link stops the start', () => {

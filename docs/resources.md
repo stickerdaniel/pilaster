@@ -320,7 +320,7 @@ On the page of a product, the list has the title "Suppliers", and each name in i
 - `AddSupply` takes a list of IDs for each side and at most 50 pairs. All of them are saved, or none. `UpdateSupply` changes the other fields, and `RemoveSupply` ends the link. Both records stay.
 - A link that was removed can be made again. It keeps its history.
 - `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.
-- A link holds no [file](files.md) and takes no [import from a file](import.md). `exports`, `lenses`, `calendar` and `actions` work as for every resource.
+- A link holds no [file](files.md) and takes no [import from a file](import.md). It has no [copy](#copy-a-record) either, because a pair has one link. `exports`, `lenses`, `calendar` and `actions` work as for every resource.
 - Both fields of `between` can refer to the same resource, such as a product and its spare part. The panel leaves the record of the page out of the choice, and the server takes a link of a record with itself from a script unless your project checks it.
 - A field cannot refer to a link. Refer to one of its two records.
 

@@ -174,7 +174,7 @@ export interface Options<
 	readonly links?: ReadonlyArray<Link<O['schema']>>;
 	readonly lists?: Ls & EachRefers<Ls, O['schema'], Name>;
 	readonly create?: C;
-	readonly copies?: boolean;
+	readonly copies?: O extends { readonly link: unknown } ? never : boolean;
 	readonly update?: U;
 	readonly actions?: A;
 	readonly onMany?: O extends Written
@@ -562,6 +562,10 @@ export const resourceWith =
 		if (declared && !written)
 			refuse(
 				`${resourceName} imports records that Records.Aggregate does not write. Make its aggregate with Records.Aggregate, or leave imports out`
+			);
+		if (link && options.copies)
+			refuse(
+				`${resourceName} has copies, and its records are links. A pair has one link, so leave copies out`
 			);
 		const { imports, ...importing } =
 			declared && written

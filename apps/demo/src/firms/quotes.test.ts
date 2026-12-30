@@ -201,6 +201,10 @@ test('a person changes the price of one firm, and removes it from the repair', (
 			const session = yield* opened(url);
 			const menu = within('Firms', button(MENU));
 			yield* session.click(menu);
+			expect(textsOf(session, HtmlLocator.role('menuitem'))).toEqual([
+				'Edit quote',
+				'Remove quote'
+			]);
 			yield* press(session, item('Edit quote'));
 			yield* session.type(inPanel(input('Price')), '140');
 			yield* press(session, button('Save'));
