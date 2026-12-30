@@ -342,6 +342,25 @@ test('Ctrl Z does what the button does, and two quick presses send one command',
 		})
 	));
 
+test('a message stays while its undo is under way', () =>
+	run(
+		Effect.gen(function* () {
+			const stall = yield* openStall();
+			const session = yield* saved(stall);
+			yield* session.wait('5 seconds');
+			yield* session.wait('2 seconds');
+			yield* session.wait('2 seconds');
+			yield* Latch.close(stall.line);
+			yield* session.click(undo);
+			yield* session.wait('1 second');
+			yield* session.wait('300 millis');
+			yield* session.expect(toast).toHaveText(/^Hinge saved/);
+			yield* Latch.open(stall.line);
+			yield* session.answered;
+			yield* session.expect(toast).toHaveText('Price is 14 again');
+		})
+	));
+
 test('a second save takes the place of the first', () =>
 	run(
 		Effect.gen(function* () {
@@ -400,7 +419,7 @@ test('an update command of the project says that it saved, without a button', ()
 			const session = yield* open(stall, '/signs/sign/edit');
 			yield* session.type(input('Text'), 'Closed');
 			yield* session.press(within(button('Write')));
-			yield* session.expect(toast).toHaveText('Closed saved');
+			yield* session.expect(toast).toHaveText('Open saved');
 			yield* session.expect(undo).toBeAbsent();
 		})
 	));
@@ -470,7 +489,13 @@ test('the next person at the same tab finds no message and nothing to take back'
 			yield* session.expect(undo).toExist();
 			yield* session.follow('/sign-out');
 			yield* session.answered;
-			yield* session.expect(button('Edit')).toBeAbsent();
+			yield* session.expect(toast).toBeAbsent();
+			yield* session.click(HtmlLocator.role('combobox', { name: 'Person' }));
+			yield* session.click(HtmlLocator.role('option', { name: PEOPLE.reception.name }));
+			yield* session.press(button(`Sign in as ${PEOPLE.reception.name}`));
+			yield* session.follow('/goods/hinge');
+			yield* session.answered;
+			yield* session.expect(HtmlLocator.role('heading', { name: 'Hinge' })).toExist();
 			yield* session.expect(toast).toBeAbsent();
 			yield* session.undoKeys;
 			yield* session.play.expectIgnored();

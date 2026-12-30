@@ -46,6 +46,7 @@ type Job = typeof Job.Type;
 const SHORT = 40;
 const STAYS = 'The change stays';
 const own = (turn: number) => SAVED - turn;
+const heldToast = (id: string) => ({ _tag: 'RequestedUpdate' as const, id, timeout: 0 });
 
 const fieldAt = (kit: Kit, path: string) => {
 	const { fields } = kit.resource.schema;
@@ -244,7 +245,7 @@ export const undoesWith = (kitOf: (resource: string) => Kit | undefined) => {
 				.emit(Events.Opened(Struct.pick(job.change, ['resource', 'id'])));
 		const sent = step.set(withJob(model, { ...job, stands: 'sending' })).run(...send(kit, job));
 		const isAgain = job.stands === 'unanswered';
-		return isAgain ? sent.send(ToastProvider, waiting(job)) : sent;
+		return sent.send(ToastProvider, isAgain ? waiting(job) : heldToast(String(job.toast)));
 	};
 
 	const waiting = ({ toast, before }: Job) => {

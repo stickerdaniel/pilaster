@@ -627,7 +627,7 @@ test('on a phone the pencil in the head opens a drawer that goes from row to row
 	const wide = await across(page);
 	const cost = page.getByRole('dialog').getByLabel('Cost in coins', { exact: true });
 	await button(page, 'Change "Cost in coins" row by row').click();
-	const drawer = page.getByRole('dialog', { name: 'Cost in coins' });
+	const drawer = page.locator('[data-slot=drawer-content]');
 	await expect(drawer).toContainText(/, 1 of \d+/);
 	await expect(drawer).toContainText('Now ');
 	await expect(cost).toBeFocused();
