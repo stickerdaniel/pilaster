@@ -88,11 +88,13 @@ export const open = async (
 		readonly person?: string;
 		readonly editor?: () => Promise<'loads' | 'fails'>;
 		readonly shape?: 'dialog' | 'panel' | undefined;
+		readonly file?: string;
 	} = {}
 ) => {
 	await signIn(page, options.person);
 	const gate = Promise.withResolvers<void>();
 	const { held = false, shape, editor, path = '/bookings' } = options;
+	const file = shape ? 'e2e/shaped.html' : options.file;
 	if (held)
 		await page.route(`${url}/api/`, async (route) => {
 			const body = route.request().postData() ?? '';
@@ -105,13 +107,12 @@ export const open = async (
 			const isEditor = (await readFile(file, 'utf8')).includes('ProseMirror');
 			return isEditor && (await editor()) === 'fails' ? route.abort() : route.continue();
 		});
-	if (shape) {
-		await page.addInitScript((shape) => sessionStorage.setItem('shape', shape), shape);
+	if (shape) await page.addInitScript((shape) => sessionStorage.setItem('shape', shape), shape);
+	if (file)
 		await page.route(
 			(address) => address.origin === url && !/^\/(api|assets)\//.test(address.pathname),
-			(route) => route.fulfill({ path: join(DIST, 'e2e/shaped.html') })
+			(route) => route.fulfill({ path: join(DIST, file) })
 		);
-	}
 	const settled = settles(page);
 	await page.goto(`${url}${path}`);
 	return { answer: () => gate.resolve(), settled };

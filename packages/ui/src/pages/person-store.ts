@@ -14,6 +14,7 @@ export const Kept = Schema.Record(Schema.String, Choice);
 export type Kept = typeof Kept.Type;
 
 export const columnsOf = (list: string) => `columns.${list}`;
+export const numbersKeyOf = (list: string) => `numbers.${list}`;
 export const pageSizeOf = (list: string) => `page-size.${list}`;
 
 export const LETTERS = 'letters';

@@ -6,7 +6,7 @@ import { afterEach, expect, test } from 'vitest';
 import { ActingPerson, MayOpenRooms } from '../acting.ts';
 import { generateFixtures } from '../fixtures.ts';
 import { persons } from '../persons.ts';
-import { button, surface, visit } from '../testing/app.ts';
+import { badge, button, surface, visit } from '../testing/app.ts';
 import type { Room } from '../room.ts';
 import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';
@@ -42,7 +42,6 @@ const texts = (session: Session, locator: Parameters<Session['root']['all']>[0])
 	session.root.all(locator).map(Locator.textOf);
 const headers = (session: Session) => texts(session, HtmlLocator.role('columnheader'));
 const heading = HtmlLocator.role('heading', { level: 1 });
-const badge = Locator.attr('data-slot', 'badge');
 const rate = HtmlLocator.label('Coins per hour (optional)');
 const locked = HtmlLocator.label('Coins per hour');
 const page = {

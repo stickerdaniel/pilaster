@@ -4,7 +4,7 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { generateFixtures } from '../fixtures.ts';
-import { button, surface, visit } from '../testing/app.ts';
+import { badge, button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 
 const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -140,7 +140,7 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.click(Locator.inside(surface, button('Close room')));
 			yield* session.answered;
 			yield* session.expect(shown('Attic closed')).toExist();
-			yield* session.expect(Locator.attr('data-slot', 'badge')).toHaveText('Closed');
+			yield* session.expect(badge).toHaveText('Closed');
 			yield* session.expect(Locator.inside(actionsOnPage, button('Close room'))).toBeAbsent();
 			yield* session.follow('/rooms');
 			yield* session.answered;

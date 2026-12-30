@@ -285,6 +285,23 @@ export const panel = Admin.Panel('Shop', {
 });
 `;
 
+const BESIDE = IN_ROWS.replace(
+	`{
+			inRowsOf: Buyers,
+			through: 'buyerId',
+			metrics: [Hand]
+		}`,
+	`{
+			besideListOf: ByHand,
+			metrics: [Hand]
+		},
+		{
+			onRecordsOf: Buyers,
+			through: 'friendIds',
+			metrics: [Hand]
+		}`
+);
+
 const SPLIT = `import { MayOpenRooms } from './acting.ts';
 import { Records } from './records.ts';
 const about = { right: MayOpenRooms };
@@ -1018,6 +1035,22 @@ const CASES: readonly Case[] = [
 		line: "through: 'friendIds'",
 		message:
 			'The field friendIds of SalesByHand holds a list of references, and a number in a row counts through a field with one reference'
+	},
+	{
+		name: 'a number beside the list of another resource',
+		valid: BESIDE,
+		change: ['besideListOf: ByHand', 'besideListOf: Buyers'],
+		line: 'metrics: [Hand]',
+		message:
+			'Hand counts SalesByHand, and the search and the filters of Buyers say nothing about them. Put it on a dashboard'
+	},
+	{
+		name: 'a number on a record through a field that refers to nothing',
+		valid: BESIDE,
+		change: ["through: 'friendIds'", "through: 'state'"],
+		line: "through: 'state'",
+		message:
+			'The field state of SalesByHand is no reference to the schema of Buyers. Declare it with Admin.refersTo'
 	},
 	{
 		name: 'a sum over a text',
