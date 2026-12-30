@@ -877,7 +877,11 @@ export const recordFormOf = (
 				const reported = action.saves?.(reply as never, sent as never) ?? null;
 				const id = reported?.id ?? row?.record.id;
 				const record = action.removes ? null : { ...action.sets, ...reported };
-				const labels = isForm(action) ? model.labels : {};
+				const typedLabels = isForm(action) ? model.labels : {};
+				const linked = linking(model)?.labelsIn(model, reported);
+				const labels = linked
+					? { ...Struct.omit(typedLabels, resource.between ?? []), ...linked }
+					: typedLabels;
 				const { typed } = viewOf(model);
 				const known = row ? valuesOf(row.record) : typed;
 				const saved = { ...known, ...mergedInto(resource.schema.fields, known, reported ?? {}) };
@@ -950,6 +954,8 @@ export const recordFormOf = (
 				return stays ? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop)) : next;
 			},
 			Refused: ({ rejection, labels }) => {
+				const closed = linking(model)?.closedIn(model.seen, rejection);
+				if (closed !== undefined) return $.set(refuse(idle, closed));
 				const { refused, current, now, after, told } = refusalOn(
 					kit,
 					action,

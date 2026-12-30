@@ -15,6 +15,10 @@ interface Typing {
 	readonly labels: Texts;
 }
 
+interface Closed {
+	readonly chosen?: ReadonlyArray<{ readonly field: string; readonly id: string }>;
+}
+
 export const linkPanelOf = ({ resource, inputs, noun, create, peerOf }: Kit) => {
 	const ends: readonly string[] = resource.between ?? [];
 	const inputsOf = (action: AnyAction | undefined) => (action ? inputs(action) : {});
@@ -27,14 +31,16 @@ export const linkPanelOf = ({ resource, inputs, noun, create, peerOf }: Kit) => 
 		const end = ends.find((id) => id in given);
 		const here = given[end ?? ''];
 		const peer = peerOf(end ?? '');
-		return end !== undefined && here && peer ? { ...here, end, peer } : undefined;
+		return end !== undefined && here && peer
+			? { ...here, end, peer, counted: peer.isShared ? noun : peer.noun }
+			: undefined;
 	};
 
 	const countIn = (typing: Typing) => {
 		const here = hereIn(typing.seen);
 		const counts = ends.map((end) => idsAt(end, typing).length);
 		const count = counts.reduce((pairs, each) => pairs * each, 1);
-		const { one, other } = here?.peer.noun ?? noun;
+		const { one, other } = here?.counted ?? noun;
 		return { count, here, text: `${count} ${count === 1 ? one : other}` };
 	};
 
@@ -61,7 +67,7 @@ export const linkPanelOf = ({ resource, inputs, noun, create, peerOf }: Kit) => 
 		},
 		titleOf: (action: AnyAction, { given }: Seen) => {
 			const here = hereIn({ given });
-			return here ? `Add ${here.peer.noun.other} to ${here.label}` : action.title;
+			return here ? `Add ${here.counted.other} to ${here.label}` : action.title;
 		},
 		submitOf: (action: AnyAction, typing: Typing) => {
 			const { count, text } = countIn(typing);
@@ -73,6 +79,21 @@ export const linkPanelOf = ({ resource, inputs, noun, create, peerOf }: Kit) => 
 				? 'Each one will get the values below.'
 				: undefined;
 		},
+		closedIn: (seen: Seen, rejection: object) => {
+			const here = hereIn(seen);
+			const { chosen } = rejection as Closed;
+			return here && chosen?.some(({ field, id }) => field === here.end && id === here.id)
+				? `${here.label} can take no new links.`
+				: undefined;
+		},
+		labelsIn: ({ labels }: Pick<Typing, 'labels'>, record: object | null): Texts =>
+			Object.fromEntries(
+				ends.flatMap((end) => {
+					const id = record && (record as Texts)[end];
+					const name = id ? namesIn(labels[end]).get(id) : undefined;
+					return name === undefined ? [] : [[end, name]];
+				})
+			),
 		toldOf: (typing: Typing) => {
 			const { count, here, text } = countIn(typing);
 			const [name] = here && count === 1 ? chosenAt(here.peer.end, typing) : [];

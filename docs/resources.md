@@ -258,7 +258,7 @@ export class Supplies extends Records.Resource('Supplies', {
 
 `lists: [{ of: () => Supplies, through: 'productId' }]` puts the links on the page of a product, and `through: 'supplierId'` on the page of a supplier. Put `Supplies` into `Records.all` and into the panel, like every resource.
 
-On the page of a product, the list has the title "Suppliers", and each name in it leads to the supplier. "Add suppliers" opens a panel beside the page. The person chooses up to 50 suppliers there and gives the other values once, for all of them. A supplier that is linked already stands in the choice with the words "Linked already". The menu of a row changes or removes the link.
+On the page of a product, the list has the title "Suppliers", and each name in it leads to the supplier. "Add suppliers" opens a panel beside the page. The person chooses up to 50 suppliers there and gives the other values once, for all of them. A supplier that is linked already stands in the choice with the words "Linked already". The menu of a row changes or removes the link. The page of an archived product has no "Add suppliers". When two kinds of links lead from a product to suppliers, the lists, the buttons and the panels have the names of the links in place of "Suppliers".
 
 | Option           | What it sets                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------ |
@@ -273,6 +273,7 @@ On the page of a product, the list has the title "Suppliers", and each name in i
 - A link that was removed can be made again. It keeps its history.
 - `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.
 - A link holds no [file](files.md) and takes no [import from a file](import.md). `exports`, `lenses`, `calendar` and `actions` work as for every resource.
+- Both fields of `between` can refer to the same resource, such as a product and its spare part. The panel leaves the record of the page out of the choice, and the server takes a link of a record with itself from a script unless your project checks it.
 - A field cannot refer to a link. Refer to one of its two records.
 
 "At most five suppliers for a product" is a rule over many links, and no stream of one link can check it. Write an aggregate by hand for such a rule.

@@ -402,7 +402,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 
 	const peerOf = (through: string) => {
 		const other = opens === undefined ? otherEndOf(resource, through, panel.resources) : undefined;
-		return other && { end: other.field, noun: other.noun };
+		return other && { end: other.field, noun: other.noun, isShared: other.isShared };
 	};
 
 	const isPlain = (action: AnyAction) => Object.keys(inputs(action)).length === 0 && !action.answer;

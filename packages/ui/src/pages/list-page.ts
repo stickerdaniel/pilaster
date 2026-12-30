@@ -136,7 +136,12 @@ export const ListProps = Schema.Struct({
 const RowsProps = Schema.Struct({
 	...ListProps.fields,
 	within: Schema.optional(
-		Schema.Struct({ list: Schema.String, through: Schema.String, id: Schema.String })
+		Schema.Struct({
+			list: Schema.String,
+			through: Schema.String,
+			id: Schema.String,
+			archived: Schema.Boolean
+		})
 	)
 });
 type RowsProps = typeof RowsProps.Type;
@@ -969,6 +974,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const mayCreate =
 				side !== 'archived' &&
 				kit.mayCreate(person) &&
+				!(resource.between && within?.archived) &&
 				(!within || (kit.create !== undefined && within.through in kit.inputs(kit.create)));
 			const countIn = (result: typeof h.queries.total) =>
 				Option.map(AsyncResult.value(result), ({ count }) => count);
@@ -1157,7 +1163,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						onPress: ListMessage.ClickedNew()
 					})
 						.attr('title', create?.reason)
-						.children(Icon(h, PlusIcon), resource.between ? `Add ${noun.other}` : `New ${noun.one}`)
+						.children(
+							Icon(h, PlusIcon),
+							resource.between
+								? `Add ${(peer?.isShared ? kit.noun : noun).other}`
+								: `New ${noun.one}`
+						)
 			];
 			const isBeside = h.props.kept[numbersKey] !== 0;
 			const isOpen = wide === false ? numbers === true : isBeside;

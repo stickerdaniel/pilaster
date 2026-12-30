@@ -140,12 +140,15 @@ export const linkDecidingWith = ({ parts, rejects, ...rules }: LinkRules) => {
 		];
 		if (refused.length > 0) return yield* new ReferenceRefused({ chosen: refused });
 		yield* Effect.forEach(begun, ({ record }) => checkValues(person, record), { discard: true });
+		const across = between.find((field) => field !== chosen) ?? between[0];
+		const hasSeveral = new Set(begun.map(({ record }) => textOf(record, across))).size > 1;
 		if (taken.length > 0)
 			return yield* new LinkExists({
 				chosen: taken.map(({ id, record }) => ({
 					field: chosen,
 					id: String(record[chosen]),
-					link: id
+					link: id,
+					...(hasSeveral && { other: { field: across, id: textOf(record, across) } })
 				}))
 			});
 		const by = signatureOf(person);

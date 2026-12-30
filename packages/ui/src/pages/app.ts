@@ -1178,6 +1178,7 @@ export const appOf = (
 							content(h, {
 								page,
 								person,
+								archived: live != null && pages?.kit.isArchived(valuesOf(live.record)) === true,
 								saved: model.saved,
 								landings,
 								folded: model.folded,

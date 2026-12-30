@@ -255,6 +255,16 @@ export const hangingOf = (kit: Kit, action: AnyAction) => {
 				action.command === resource.erases
 					? `. ${count === 1 ? 'This link' : 'These links'} will be deleted too.`
 					: '';
+			if (isAlone && other.isShared)
+				return {
+					counted: own,
+					says: (isOne: boolean) =>
+						isOne
+							? `links ${it} with ${withArticle(other.noun.one)}`
+							: `link ${it} with ${other.noun.other}`,
+					isPlain: false,
+					ending: goesToo
+				};
 			if (isAlone)
 				return {
 					counted: other.noun,

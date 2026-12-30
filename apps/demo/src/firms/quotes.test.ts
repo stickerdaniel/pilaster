@@ -276,3 +276,53 @@ test('a person who sees no internal repair finds no quote for it on the page of 
 			}
 		})
 	));
+
+test('the page of an archived repair has no way to add a firm', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			yield* client.ArchiveRepair({ id: repair.id });
+			const session = yield* opened(url);
+			expect(rowsIn(session, 'Firms')).toHaveLength(1);
+			yield* session.expect(within('Firms', button('Add firms'))).toBeAbsent();
+		})
+	));
+
+test('a person reads that the repair takes no new links once somebody archived it', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const session = yield* adding(url);
+			yield* pick(session, 'keystone');
+			yield* fill(session);
+			yield* client.ArchiveRepair({ id: repair.id });
+			yield* press(session, button('Add 1 firm'));
+			const [told] = textsOf(session, inPanel(alert));
+			expect(told).toContain(`${repair.title} can take no new links.`);
+			expect(told).not.toContain('Choose another one');
+			expect(chips(session)).toEqual(['Keystone Locks']);
+		})
+	));
+
+test('a refused pair is named by both records when the form has several on both sides', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* opened(url, '1', '/quotes/new');
+			const repairs = HtmlLocator.role('combobox', { name: 'Repair' });
+			for (const { title } of [repair, other]) {
+				yield* session.focus(repairs);
+				yield* session.type(repairs, title);
+				yield* session.wait('300 millis');
+				yield* session.answered;
+				yield* session.press('Enter');
+			}
+			yield* pick(session, 'halden');
+			yield* pick(session, 'keystone');
+			yield* fill(session);
+			yield* press(session, button('Add 4 quotes'));
+			expect(textsOf(session, alert)).toContain(
+				`Halden Heating is linked with ${repair.title} already.`
+			);
+		})
+	));

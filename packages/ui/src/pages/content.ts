@@ -36,6 +36,7 @@ interface Shown<Msg> {
 	readonly folded: readonly string[];
 	readonly kept: Kept;
 	readonly listed: readonly ListOnPage[];
+	readonly archived: boolean;
 	readonly covered: boolean;
 	readonly busy: boolean;
 	readonly letters: boolean;
@@ -105,7 +106,7 @@ export const contentOf =
 		const titleOf = ({ resource, through }: ListOnPage) => {
 			const kit = desks.get(resource.resourceName)?.pages().kit;
 			const peer = kit?.peerOf(through);
-			return peer ? capital(peer.noun.other) : kit?.title;
+			return peer && !peer.isShared ? capital(peer.noun.other) : kit?.title;
 		};
 		const titles = listed.map(titleOf);
 
@@ -139,7 +140,7 @@ export const contentOf =
 										available: availableFor(resourceName),
 										ended: endedFor(resourceName, name),
 										exporting: shown.exporting,
-										within: { list: name, through, id }
+										within: { list: name, through, id, archived: shown.archived }
 									},
 									onEmit: onEmit(resourceName, name, { [through]: id })
 								})
