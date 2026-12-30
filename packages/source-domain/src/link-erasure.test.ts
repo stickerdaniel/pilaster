@@ -116,7 +116,7 @@ test.concurrent(
 			Effect.gen(function* () {
 				const { ada, here } = yield* database.serve();
 				yield* fill(ada);
-				yield* add(ada, 'mug', 'acme');
+				yield* add(ada, 'mug', 'acme', 'brio');
 				yield* ada.AddSupply({ product: ['cap'], supplier: ['acme'], cost: 7 });
 				const tell = (id: string, link: string, text: string) =>
 					here(
@@ -130,7 +130,13 @@ test.concurrent(
 						)
 					);
 				yield* tell('early', 'mug:acme', NOTE);
+				yield* tell('removed', 'mug:brio', NOTE);
 				yield* tell('other', 'cap:acme', 'The price rose');
+				yield* eventually(
+					ada.PilasterPulse({ desk: null }),
+					({ notices }) => notices?.unread === 3
+				);
+				yield* ada.RemoveSupply({ id: 'mug:brio' });
 				yield* eventually(
 					ada.PilasterPulse({ desk: null }),
 					({ notices }) => notices?.unread === 2
@@ -139,6 +145,7 @@ test.concurrent(
 				yield* isGone(ada, 'mug');
 				yield* staysEmpty(database);
 				yield* tell('late', 'mug:acme', NOTE);
+				yield* tell('late too', 'mug:brio', NOTE);
 				yield* staysEmpty(database);
 				const later = yield* ada.PilasterPulse({ desk: null, notices: true });
 				expect(later.notices?.list).toMatchObject([{ text: 'The price rose' }]);
