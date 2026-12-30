@@ -303,6 +303,7 @@ test.describe('on a phone', () => {
 		await page.clock.install();
 		await openHouse(page);
 		await expect(heading(page, 'Rooms')).toBeVisible();
+		await expect.poll(questions).toBe(1);
 		await page.clock.runFor(5000);
 		const before = await questions();
 		await page.clock.runFor(65_000);
