@@ -73,6 +73,8 @@ export interface Progress {
 	readonly of: number;
 }
 
+export const MOST_COUNTED = 2 ** 31 - 1;
+
 export const Result = Schema.Union([
 	Schema.Struct({ text: Schema.String }),
 	Schema.Struct({

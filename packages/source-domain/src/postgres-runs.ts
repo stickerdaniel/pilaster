@@ -23,7 +23,6 @@ const endIn = (ended: string | null) => (ended === null ? null : (JSON.parse(end
 
 const LOCK = `${PRODUCT_NAME}_runs`;
 const LINES = `${PRODUCT_NAME}_run_lines`;
-const MOST_COUNTED = 2 ** 31 - 1;
 const decodeResult = Schema.decodeSync(Schema.fromJsonString(Result));
 
 export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
@@ -222,8 +221,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				sql<{
 					stale: boolean;
 				}>`UPDATE ${runs} SET asked = ${now}, busy = ${now} + ${seconds(LEASE)},
-					progress = COALESCE(${progress && Math.min(progress.done, MOST_COUNTED)}::int, progress),
-					goal = COALESCE(${progress && Math.min(progress.of, MOST_COUNTED)}::int, goal),
+					progress = COALESCE(${progress && progress.done}::int, progress),
+					goal = COALESCE(${progress && progress.of}::int, goal),
 					due = ${waitAfter(waits, begun)} WHERE id = ${run} AND taken = ${taken} RETURNING stale`,
 				{ stale: true },
 				({ stale }) => ({ stale })

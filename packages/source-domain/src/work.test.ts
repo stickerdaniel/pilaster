@@ -307,6 +307,20 @@ describe.each([
 				})
 		));
 
+	test('a count without an end stands at the largest one that fits, and the person still reads their runs', () =>
+		run(
+			{ does: { text: (_, run) => Effect.andThen(run.progress(1, 1 / 0), Effect.never) } },
+			({ ada, settled }) =>
+				Effect.gen(function* () {
+					yield* ada.StockText({ id: 'odd', of: 'all' });
+					const { runs } = yield* settled(
+						ada.PilasterPulse({ desk: null }),
+						({ runs: [own] }) => own?.stands._tag === 'Working' && own.stands.done > 0
+					);
+					expect(runs).toMatchObject([{ stands: { done: 1, total: 2 ** 31 - 1 } }]);
+				})
+		));
+
 	test('one work runs at a time, and an action on many goes beside it', () =>
 		run(
 			{

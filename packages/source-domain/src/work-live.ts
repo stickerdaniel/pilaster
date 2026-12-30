@@ -12,7 +12,7 @@ import { codecOfAsked } from './begin-run.ts';
 import { FileWriter, StorageAway, StorageRefused } from './files/writer.ts';
 import { readerOf, RightMissing, type Filtered, type Person, type Reader } from './reader.ts';
 import { FieldUnseen } from './refusals.ts';
-import type { Progress, RunRows } from './run-rows.ts';
+import { MOST_COUNTED, type Progress, type RunRows } from './run-rows.ts';
 import type { KnownRun, Working } from './run.ts';
 import type { Searched } from './search.ts';
 import { rightsIn } from './standing.ts';
@@ -46,7 +46,7 @@ const failed = (reason: NonNullable<RunEnd['reason']>): RunEnd => ({ how: 'faile
 
 const tookTooLong: RunEnd = { how: 'stopped', reason: { _tag: 'TookTooLong' } };
 
-const wholeOf = (count: number) => (count > 0 ? Math.floor(count) : 0);
+const wholeOf = (count: number) => (count > 0 ? Math.min(Math.floor(count), MOST_COUNTED) : 0);
 
 export const worksOf = Effect.fnUntraced(function* (
 	{ session, holds }: Pick<Setup<never, never>, 'session' | 'holds'>,
