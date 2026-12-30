@@ -280,3 +280,47 @@ test.concurrent('a key outside of the folder of the record is neither opened nor
 		})
 	)
 );
+
+test.concurrent('a file that was taken off comes back until the server has deleted it', () =>
+	run(({ gone, jump, kept, open }) =>
+		Effect.gen(function* () {
+			const tools = yield* open();
+			const { ada } = tools;
+			const kim = yield* tools.as('kim');
+			const manual = yield* kept(ada, 'drill');
+			const bill = yield* kept(ada, 'drill', 'bill');
+			const front = yield* kept(ada, 'drill', 'gallery.file', 'Front.png');
+			const gallery = [{ id: 'p1', about: 'Front', file: front }];
+			yield* ada.CreateTool({ id: 'drill', ...EMPTY, manual, bill, gallery });
+			const off = { ...NOTHING, changed: { p1: { file: null } }, order: ['p1'] };
+			const { commits: atLeast } = yield* ada.UpdateTool({
+				id: 'drill',
+				revision: 1,
+				changes: { manual: null, bill: null, gallery: off }
+			});
+			const read = (client: typeof ada) =>
+				client.ToolDetails({ id: 'drill', past: 1 }, { atLeast });
+			const yesterday = yield* read(ada);
+			expect(yesterday?.past?.values).toMatchObject({ manual, bill, gallery });
+			expect(yesterday?.past?.stays).toEqual([]);
+			const hidden = yield* read(kim);
+			expect(hidden?.past?.stays).toContainEqual({ field: 'bill', why: 'closed' });
+			expect(JSON.stringify(hidden)).not.toContain(bill.key);
+
+			yield* ada.UpdateTool({ id: 'drill', revision: 2, changes: { manual } });
+			yield* jump('26 hours');
+			yield* gone(bill.key);
+			yield* gone(front.key);
+			const later = yield* eventually(read(ada), (found) => (found?.past?.stays.length ?? 0) === 2);
+			expect(later?.past?.values).toMatchObject({
+				manual,
+				gallery: [{ id: 'p1', about: 'Front', file: null }]
+			});
+			expect(later?.past?.values).not.toHaveProperty('bill');
+			expect(later?.past?.stays).toEqual([
+				{ field: 'bill', why: 'gone', name: bill.name },
+				{ field: 'gallery.p1.file', part: 'Front', why: 'gone', name: 'Front.png' }
+			]);
+		})
+	)
+);

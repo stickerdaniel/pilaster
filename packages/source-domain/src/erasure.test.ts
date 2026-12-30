@@ -112,11 +112,12 @@ test.concurrent(
 					bo.CustomerPage(ARCHIVED, { atLeast }),
 					bo.CustomerPage({ ...ARCHIVED, search: SECRET }, { atLeast }),
 					bo.CustomerCount({ search: SECRET, filters: {} }, { atLeast }),
-					bo.CustomerDetails({ id: 'mug' }, { atLeast }),
+					bo.CustomerDetails({ id: 'mug', past: 1 }, { atLeast }),
 					bo.OrderChoices(choice, { atLeast })
 				]);
 				expect(JSON.stringify(answers)).not.toContain(SECRET);
 				expect(answers[2]).toBe(0);
+				expect(answers[3]?.past).toBeNull();
 				expect(yield* progressOf(ada, 'mug')).toBe('running');
 				expect(yield* database.places).not.toEqual([]);
 				yield* gate.open;

@@ -82,6 +82,7 @@ import {
 	type LinesFor,
 	type Problem
 } from './entries.ts';
+import type { Hangs } from './hanging.ts';
 import {
 	AnyRow,
 	doneWith,
@@ -101,6 +102,7 @@ import { Many } from './selection.ts';
 
 const Texts = Schema.Record(Schema.String, Schema.String);
 const Names = Schema.Array(Schema.String);
+const Held = Schema.Record(Schema.String, Schema.Unknown);
 
 const FormProps = Schema.Struct({
 	open: Schema.Boolean,
@@ -124,6 +126,7 @@ const FormEvents = UiSchema.TaggedEnum({
 	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
 	Started: { id: Schema.String },
 	Unanswered: {},
+	Weighed: { stands: Schema.String },
 	Closed: {},
 	Released: {},
 	Settled: {}
@@ -145,7 +148,7 @@ const FormModel = Schema.Struct({
 	language: Schema.String,
 	row: Schema.NullOr(AnyRow),
 	newest: Schema.NullOr(AnyRow),
-	now: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+	now: Schema.NullOr(Held),
 	drafts: Texts,
 	labels: Texts,
 	base: Schema.Struct({ drafts: Texts, labels: Texts }),
@@ -176,6 +179,7 @@ const FormModel = Schema.Struct({
 	files: FormUploads,
 	answer: Schema.NullOr(Answered),
 	late: Schema.Boolean,
+	weighed: Schema.NullOr(Held),
 	run: Run
 });
 type FormModel = typeof FormModel.Type;
@@ -301,7 +305,13 @@ export interface Look {
 	readonly bodyOf: <Msg>(h: Html.H<Msg>, form: FormInLook<Msg>) => View.Children<Msg, InputNeeds>;
 }
 
-export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, look?: Look) => {
+export const recordFormOf = (
+	kit: Kit,
+	linesFor?: LinesFor,
+	files?: FormFiles,
+	look?: Look,
+	hangs?: Hangs
+) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
 	const { Answer } = queries;
@@ -326,6 +336,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 		Answered: { answer: Answer },
 		AnsweredStart: { answer: StartAnswer },
 		WaitedForAnswer: { late: Schema.Boolean },
+		Weighed: { learned: Held },
 		Placed: {},
 		AskedToLeave: {},
 		Closed: { leaving: Schema.Boolean },
@@ -526,6 +537,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 			files: NO_UPLOADS,
 			answer: null,
 			late: false,
+			weighed: null,
 			run: Run.Idle()
 		};
 		return { ...started, writable: writableIn(started) };
@@ -944,6 +956,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 					told: idle.told,
 					suggested: idle.suggested,
 					files: idle.files,
+					weighed: idle.weighed,
 					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(typed.drafts)) },
 					labels: { ...fresh.labels, ...Object.fromEntries(mine(typed.labels)) },
 					problems: problems.map(({ inputs, keys, by, message }) => {
@@ -1058,6 +1071,12 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 				const step = $.evolve({ late: () => late });
 				return late && $.model.seen.tries > 0 ? tell(step, $.model, NO_ANSWER_YET, true) : step;
 			},
+			Weighed: ($, { learned }) => {
+				const weighed = hangs?.after($.model, learned);
+				if (!weighed) return $.model;
+				const { stands } = weighed;
+				return $.set({ ...$.model, weighed }).emit(FormEvents.Weighed({ stands }));
+			},
 			Placed: ($) => $.emit(FormEvents.Placed()),
 			AskedToLeave: ($) => $.evolve({ submits: () => false }),
 			Closed: ($, { leaving }) => (leaving ? $.model : $.emit(FormEvents.Closed())),
@@ -1070,6 +1089,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 					Stream.succeed(FormMessage.Submitted({ keeps: false }))
 				),
 			model.seen.tries > 0 && model.run._tag === 'Sending' && warnBeforeClosing,
+			...(hangs?.steps(model, (learned) => FormMessage.Weighed({ learned })) ?? []),
 			...((model.open && !model.saved && files?.running(viewOf(model).open, model)) || []).map(
 				({ id, states }) =>
 					Subscription.make('upload', id, () =>
@@ -1096,6 +1116,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 			const run = runOf(model);
 			const busy = run._tag !== 'Idle' && run._tag !== 'Lacking';
 			const framed = isForm(action);
+			const asked = hangs?.askedOf(h, model);
 			const shape = action ? kit.shapeOf(action) : 'dialog';
 			const paged = !look && shape === 'page';
 			const isLeftOut = (entry: Entry) =>
@@ -1141,7 +1162,8 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 			const refusedEntries = inOrder.filter(isRefused);
 			const refused = refusedEntries.map(({ field }) => field);
 			const hasLinks = paged && groups.length > (listed.length > 0 ? 1 : 2);
-			const startsBelow = firstOpen > 0 || (paged && (hasLinks || isSwitched));
+			const hasBox = !answer && asked?.box !== undefined;
+			const startsBelow = firstOpen > 0 || (paged ? hasLinks || isSwitched : hasBox);
 			const first = startsBelow ? inOrder[firstOpen] : undefined;
 
 			const problemsAt = (items: readonly Entry[]) =>
@@ -1332,6 +1354,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 
 			const bodyOf = (): View.Children<FormMessage, ReadChoices | Scope.Scope | AsksSource> => [
 				seen.many && chosenRecords(h, seen.many, noun),
+				asked?.box,
 				inOrder.length > 0 &&
 					(paged
 						? h.div
@@ -1475,7 +1498,9 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 					waits: model.submits,
 					anchor: h.props.anchor,
 					who: h.props.who,
-					run
+					run,
+					startsAtDismiss: hasBox && firstOpen < 0,
+					...(!answer && asked?.props)
 				},
 				onEmit: {
 					Placed: () => FormMessage.Placed(),
