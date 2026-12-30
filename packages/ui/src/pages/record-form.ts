@@ -46,6 +46,7 @@ import {
 	type Choices
 } from '#repo/fields/internal';
 import { Run } from '../action/run.ts';
+import { Downloads, DownloadsMessage } from '../files/downloads.ts';
 import type { FormFiles } from '../files/late-files.ts';
 import {
 	FormUploads,
@@ -684,9 +685,19 @@ export const recordFormOf = (
 			: surfaceTitle(action, kit, row ? kit.titleOf(row, seen.person) : '');
 	};
 
+	const notStarted = (
+		model: FormModel,
+		reason: string,
+		run: 'Refused' | 'Lacking' = 'Refused'
+	) => ({
+		...model,
+		run: Run[run]({ title: 'Nothing has started', reason })
+	});
+
 	const refuse = (model: FormModel, reason: string, run: 'Refused' | 'Lacking' = 'Refused') => {
 		const action = actionIn(model);
 		const { now, seen } = model;
+		if (action?.gives) return notStarted(model, reason, run);
 		if (!action || isForm(action))
 			return {
 				...model,
@@ -800,15 +811,6 @@ export const recordFormOf = (
 		);
 	};
 
-	const notStarted = (
-		model: FormModel,
-		reason: string,
-		run: 'Refused' | 'Lacking' = 'Refused'
-	) => ({
-		...model,
-		run: Run[run]({ title: 'Nothing has started', reason })
-	});
-
 	const withInvalid = (
 		model: FormModel,
 		inputs: Extract<typeof StartAnswer.Type, { readonly _tag: 'Invalid' }>['inputs']
@@ -852,7 +854,9 @@ export const recordFormOf = (
 		const { entries, open, changed, lost } = viewOf(idle);
 		const { row, newest } = idle;
 		return Answer.match(answer, {
-			Saved: ({ reply, key, at, sent }) => {
+			Saved: ({ reply, attempt, at, sent }) => {
+				if (action.gives)
+					return $.set({ ...model, saved: true }).emit(FormEvents.Started({ id: attempt.newId }));
 				const reported = action.saves?.(reply as never, sent as never) ?? null;
 				const id = reported?.id ?? row?.record.id;
 				const record = action.removes ? null : { ...action.sets, ...reported };
@@ -869,7 +873,7 @@ export const recordFormOf = (
 				const says = action.ask ? done : `is ${done}`;
 				const change = id === undefined ? null : { resource: resourceName, id, at, record, labels };
 				const current = newest && change && applySaved(resource, newest, [change]);
-				const shown = action.answer?.(reply as never, key as never);
+				const shown = action.answer?.(reply as never, attempt.key as never);
 				if (shown)
 					return $.set({
 						...model,
@@ -1072,7 +1076,12 @@ export const recordFormOf = (
 							stopped: false,
 							went: { turn: $.model.went.turn + 1, key: null }
 						}),
-			Answered: ($, { answer }) => toldAtOnce($, answered($, answer), answer._tag),
+			Answered: ($, { answer }) => {
+				const step = toldAtOnce($, answered($, answer), answer._tag);
+				const file =
+					answer._tag === 'Saved' && actionIn($.model)?.downloads?.(answer.reply as never);
+				return file ? step.send(Downloads, DownloadsMessage.Given(file)) : step;
+			},
 			AnsweredStart: ($, { answer }) => toldAtOnce($, answeredStart($, answer), answer._tag),
 			WaitedForAnswer: ($, { late }) => {
 				const step = $.evolve({ late: () => late });

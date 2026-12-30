@@ -17,6 +17,7 @@ export {
 } from './access.ts';
 export {
 	currentAfter,
+	Download,
 	foreseenIn,
 	givenFrom,
 	inputNamesOf,
@@ -221,6 +222,7 @@ export {
 	type PanelSources,
 	type HereWord,
 	type RunSource,
+	GivenResult,
 	OwnRun,
 	WhoIsHere
 } from './panel-source.ts';

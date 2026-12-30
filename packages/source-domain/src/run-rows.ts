@@ -122,6 +122,8 @@ export interface OwnRow extends Omit<Started, 'person' | 'chosen' | 'lane'>, Sta
 	readonly left: number;
 	readonly leftOut: number;
 	readonly end: RunEnd | null;
+	readonly made: Result | 'text' | null;
+	readonly erased: boolean;
 }
 
 export const standsOf = (
@@ -587,7 +589,7 @@ export const memoryRuns = (
 					)
 					.slice(0, MOST_OWN)
 					.map(([id, held]) => {
-						const { resource, action, began, chosen, end } = held;
+						const { resource, action, began, chosen, end, result, erased } = held;
 						return {
 							id,
 							resource,
@@ -596,7 +598,9 @@ export const memoryRuns = (
 							count: held.total ?? chosen,
 							...standingOf(id, held, now),
 							...(end ? Struct.pick(end, ['done', 'left', 'leftOut']) : tallyOf(held)),
-							end: end && { how: end.how, reason: end.reason }
+							end: end && { how: end.how, reason: end.reason },
+							made: result && 'text' in result ? 'text' : result,
+							erased
 						};
 					})
 			),

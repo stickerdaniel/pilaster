@@ -190,7 +190,11 @@ export const allWith =
 						runsLive(setup as never, runs as never, { many, importing, works, searched }),
 						importsLive(setup as never, runs as never, imports as never, importing),
 						deskLive(desk as never),
-						pulseLive(setup as never, pulse as never, desk as never, rights, readings),
+						pulseLive(setup as never, pulse as never, desk as never, {
+							rights,
+							readings,
+							works
+						}),
 						searchLive(setup as never, search as never, searched)
 					)
 			)

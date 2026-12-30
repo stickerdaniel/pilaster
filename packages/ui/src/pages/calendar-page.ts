@@ -326,7 +326,7 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 	const choicesOf = (search: string) =>
 		beside === undefined
 			? undefined
-			: { resource: resourceName, form: 'calendar', field: beside, search, follows: {} };
+			: { resource: resourceName, field: beside, search, follows: {} };
 
 	interface Queries {
 		readonly offered: AsyncResult.AsyncResult<Offered, unknown>;
