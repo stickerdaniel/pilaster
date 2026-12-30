@@ -59,7 +59,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		aggregate,
 		archives,
 		attaching,
-		deletion,
+		empties,
 		recordOf,
 		sighted,
 		version
@@ -71,6 +71,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		[aggregateName]: ({ event }: { readonly event: AnyEvent }) => recordOf(event).id
 	} as never;
 	const release = version === 0 ? '' : String(version);
+	const keepsLog = archives || empties !== undefined;
 	const silent: readonly string[] = attaching ? FILE_PASTS.map((past) => attaching[past].tag) : [];
 	const tags = aggregate.definition.events.map(({ tag }) => tag);
 	const each = (handler: unknown) =>
@@ -80,7 +81,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 					tags.filter((tag) => !silent.includes(tag)).map((tag) => [tag, handler])
 				);
 	const quiet = Object.fromEntries(silent.map((tag) => [tag, () => undefined]));
-	const Log = Domain.View(`${name}Log${archives ? '' : release}` as `${N}Log`, {
+	const Log = Domain.View(`${name}Log${keepsLog ? '' : release}` as `${N}Log`, {
 		from,
 		rejects: [RecordHidden],
 		key: Schema.String,
@@ -88,8 +89,8 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		state: Schema.NullOr(sighted.schema as unknown as Schema.Codec<object>),
 		initial: null,
 		evolve: each((held: unknown, event: AnyEvent) => {
-			if (!deletion || 'record' in event) return recordOf(event);
-			return event._tag === deletion.Emptied.tag ? held : null;
+			if (!empties || 'record' in event) return recordOf(event);
+			return event._tag === empties.Emptied.tag ? held : null;
 		}) as never,
 		...(silent.length > 0 && { emit: quiet as never })
 	});
@@ -113,9 +114,9 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 			on
 		});
 	const Rows = rowsOf(release, aggregate.definition.events);
-	const former = deletion
+	const former = empties
 		? Array.from({ length: version }, (_, at) =>
-				rowsOf(at === 0 ? '' : String(at), [deletion.Deleted, deletion.Emptied])
+				rowsOf(at === 0 ? '' : String(at), [empties.Deleted, empties.Emptied])
 			)
 		: [];
 	return { Log, Changes, Rows, former };
@@ -204,11 +205,15 @@ export const sortedBy = <R extends AnyResource>({ shape }: Listed) => ({
 	}) as unknown as Schema.Codec<Listing<R>['sort']>
 });
 
+const OTHER = { other: Schema.optionalKey(Schema.String) };
+export type OtherSide = typeof OTHER;
+
 export const queriesOf = <
 	R extends AnyResource,
 	const N extends string,
 	Session extends Right,
-	Rights extends RightPair
+	Rights extends RightPair,
+	Other extends Schema.Struct.Fields = Record<never, never>
 >(
 	name: N,
 	session: Session,
@@ -389,13 +394,18 @@ export const queriesOf = <
 			define(
 				{
 					middleware: forRecord,
-					input: { field: Schema.String, search: Schema.String },
+					input: {
+						field: Schema.String,
+						search: Schema.String,
+						...((origin.link ? OTHER : {}) as unknown as Other)
+					},
 					success: Schema.Struct({
 						entries: Schema.Array(
 							Schema.Struct({
 								id: Schema.String,
 								label: Schema.String,
-								note: Schema.optionalKey(Schema.String)
+								note: Schema.optionalKey(Schema.String),
+								...(origin.link && { taken: Schema.optionalKey(Schema.Literal(true)) })
 							})
 						),
 						complete: Schema.Boolean
@@ -405,7 +415,7 @@ export const queriesOf = <
 				waitingFor(offers)
 			),
 			{
-				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id and its name, or the tags in use.`
+				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id and its name, or the tags in use.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}`
 			}
 		)
 	};

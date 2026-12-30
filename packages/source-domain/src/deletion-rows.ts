@@ -13,7 +13,7 @@ export interface DeletedRow {
 export interface DeletionRows {
 	readonly begin: (
 		aggregate: string,
-		deleted: DeletedRow & { readonly at: number }
+		deleted: DeletedRow & { readonly at: number | null }
 	) => Effect.Effect<void>;
 	readonly finish: (aggregate: string, id: string) => Effect.Effect<void>;
 	readonly due: (aggregate: string, before?: number) => Effect.Effect<readonly string[]>;
@@ -24,11 +24,20 @@ export interface DeletionRows {
 	readonly resourcesOf: (aggregate: string) => Effect.Effect<readonly string[]>;
 	readonly emptiedFor: (aggregate: string, id: string) => Effect.Effect<readonly string[]>;
 	readonly emptied: (aggregate: string, id: string, resource: string) => Effect.Effect<void>;
-	readonly forget: (aggregate: string, id: string) => Effect.Effect<void>;
+	readonly forget: (aggregate: string, ids: readonly string[]) => Effect.Effect<void>;
+	readonly named: (aggregate: string, named: NamedLinks) => Effect.Effect<readonly string[]>;
+}
+
+export interface NamedLinks {
+	readonly begins: string;
+	readonly ends: string;
+	readonly field: string;
+	readonly id: string;
 }
 
 export interface OpenedTable extends OfAggregate {
 	readonly forget: (id: string) => void;
+	readonly named: (named: NamedLinks) => readonly string[];
 }
 
 interface Kept extends DeletedRow {
@@ -71,10 +80,12 @@ export const memoryDeletions = (tables: ReadonlyMap<string, OpenedTable>) => {
 			Effect.sync(() => [...(kept.get(keyOf(aggregate, id))?.emptied ?? [])]),
 		emptied: (aggregate, id, resource) =>
 			Effect.sync(() => void kept.get(keyOf(aggregate, id))?.emptied.add(resource)),
-		forget: (aggregate, id) =>
+		forget: (aggregate, ids) =>
 			Effect.sync(() => {
-				for (const table of tablesOf(aggregate)) table.forget(id);
-			})
+				for (const table of tablesOf(aggregate)) ids.forEach(table.forget);
+			}),
+		named: (aggregate, named) =>
+			Effect.sync(() => [...new Set(tablesOf(aggregate).flatMap((table) => table.named(named)))])
 	};
 	const isDeleted = (aggregate: string, id: string) => kept.has(keyOf(aggregate, id));
 	return { rows, deletedFrom: idsFrom, isDeleted };

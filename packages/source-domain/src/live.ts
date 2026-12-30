@@ -12,7 +12,6 @@ import { deletionIn } from './deletion.ts';
 import { seesDeletion } from './references.ts';
 import { readerOf, RightMissing, writerOf, type Log as LogOf, type Person } from './reader.ts';
 import { RecordHidden } from './refusals.ts';
-import { isInSight } from './sight.ts';
 import type { RecordStore } from './store.ts';
 
 interface Declared {
@@ -54,11 +53,11 @@ export const liveOf = <N extends string>(
 	listed: Listed,
 	{ Log, Changes, Rows, reads, former, exported }: Declarations
 ) => {
-	const { sighted, deletion } = listed.origin;
+	const { deletion, empties } = listed.origin;
 	const person = asking as unknown as Effect.Effect<Person>;
 	const log = Log as LogOf<N>;
 	const reader = readerOf({ holds }, listed, log);
-	const answer = (read: keyof Effect.Success<typeof reader>) =>
+	const answer = (read: Exclude<keyof Effect.Success<typeof reader>, 'shows'>) =>
 		Effect.map(reader, (built) => {
 			const ask = built[read] as (asker: Person, input: never) => Effect.Effect<unknown, unknown>;
 			return (input: never) =>
@@ -77,14 +76,14 @@ export const liveOf = <N extends string>(
 		implement(
 			Changes,
 			Effect.map(
-				log,
-				(host) =>
+				Effect.all([log, reader]),
+				([host, { shows }]) =>
 					({ mode, key }: { readonly mode: Mode; readonly key: string }) =>
 						Effect.gen(function* () {
 							if (!WITHOUT_COMMAND_IDS.includes(mode)) return yield* new RecordHidden();
 							const record = Option.getOrUndefined(yield* Effect.orDie(host.get(key)));
 							const asker = yield* person;
-							if (record && isInSight(sighted, asker, record)) return;
+							if (record && (yield* shows(asker, record))) return;
 							const { entries } = record || !deletion ? NO_ENTRIES : yield* host.list(key);
 							const deleted = deletion && deletionIn(entries, deletion);
 							if (!deleted || !seesDeletion(holds, asker, listed, deleted.by.id))
@@ -94,7 +93,7 @@ export const liveOf = <N extends string>(
 		),
 		implement(
 			Rows,
-			Effect.map(writerOf(listed), (write) => (deletion ? { write, rewrite: nothing } : write))
+			Effect.map(writerOf(listed), (write) => (empties ? { write, rewrite: nothing } : write))
 		),
 		...former.map((each) => implement(each, DRAINED)),
 		implement(reads.list, answer('page')),

@@ -152,6 +152,29 @@ for (const [stands, what] of [
 		await expect(other.locator('#sidebar').getByRole('alert')).toHaveCount(0);
 	});
 
+test('a tab that reloads keeps the pin of a closed one that the server has, without a message', async ({
+	page,
+	context
+}) => {
+	await context.clock.install();
+	const other = await twoTabs(page, context);
+	const pins = [...FIRST, 'Keys'];
+	const stored = () =>
+		other.evaluate(() => JSON.parse(localStorage.getItem('admin/1/pins') ?? '{}'));
+	await hold(page, 'receipts');
+	await press(page, 'Keys');
+	await expectPins(other, pins);
+	await expectServer(other, pins);
+	await page.close();
+	await other.clock.runFor(31_000);
+	await expect.poll(stored).toMatchObject({ list: pins, unsent: [{}] });
+	await other.reload();
+	await other.clock.runFor(1000);
+	await expect.poll(stored).toMatchObject({ list: pins, unsent: [] });
+	await expectPins(other, pins);
+	await expect(other.locator('#sidebar').getByRole('alert')).toHaveCount(0);
+});
+
 test('each open tab tells that a change got lost, until the person goes on there or closes it', async ({
 	page,
 	context

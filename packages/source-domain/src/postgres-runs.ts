@@ -463,10 +463,14 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				WHERE ${atWork(run, taken)} RETURNING id`),
 		result: (run) =>
 			first(
-				sql<{ result: string | null; erased: boolean }>`SELECT result, erased FROM ${runs}
-					WHERE id = ${run}`,
-				{ result: null, erased: false },
-				({ result, erased }) => ({ result: result === null ? null : decodeResult(result), erased })
+				sql<
+					Pick<OwnRow, 'erased' | 'reads'> & { readonly result: string | null }
+				>`SELECT result, erased, reads FROM ${runs} WHERE id = ${run}`,
+				{ result: null, erased: false, reads: [] },
+				({ result, ...kept }) => ({
+					...kept,
+					result: result === null ? null : decodeResult(result)
+				})
 			),
 		spentFiles: (run) =>
 			first(
@@ -550,7 +554,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					COALESCE(mine.unsent, counted.unsent) AS left,
 					COALESCE(mine.left_out, counted.settled - counted.done) AS "leftOut",
 					COALESCE(mine.total - counted.unsent, mine.progress, 0) AS settled, others.before, others.beside,
-					mine.erased, mine.result IS NOT NULL AS made, CASE WHEN mine.file IS NOT NULL THEN mine.result END AS file
+					mine.erased, mine.reads, mine.result IS NOT NULL AS made, CASE WHEN mine.file IS NOT NULL THEN mine.result END AS file
 				FROM (SELECT * FROM ${runs} WHERE person = ${person} AND NOT forgotten
 					ORDER BY ended IS NOT NULL, began DESC, turn DESC LIMIT ${MOST_OWN}) AS mine
 				CROSS JOIN LATERAL (SELECT count(outcome)::int AS settled,
@@ -580,7 +584,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				),
 				Effect.orDie
 			),
-		erase: (resource, id) =>
+		erase: (resource, ids) =>
 			sql
 				.withTransaction(
 					Effect.andThen(
@@ -594,7 +598,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 									WHERE run = reader.id AND ${resource} = ANY (reader.reads)`
 							)
 						),
-						emptyNamed(sql`ARRAY[${id}]::text[]`, sql`${resource} = ANY (reader.reads)`)
+						emptyNamed(sql`${ids}::text[]`, sql`${resource} = ANY (reader.reads)`)
 					)
 				)
 				.pipe(done),

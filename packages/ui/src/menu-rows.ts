@@ -46,7 +46,7 @@ export const ROW = `flex items-center gap-2 p-2 text-sm hover:bg-sidebar-accent/
 export const heightIn = (shape: MenuShape) => (shape === 'sheet' ? 'h-10' : 'h-8');
 export const gapIn = (shape: MenuShape) => (shape === 'sheet' ? '' : 'gap-1');
 
-export const waysIn = ({ lenses = [], views = [] }: Partial<MenuLink>) => [...lenses, ...views];
+const waysIn = ({ lenses = [], views = [] }: Partial<MenuLink>) => [...lenses, ...views];
 export const isOpen = (link: MenuLink) => link.active || waysIn(link).some(({ active }) => active);
 
 export const rowsOf = <Msg>(

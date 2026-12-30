@@ -11,10 +11,17 @@ import {
 	ZapIcon,
 	type IconData
 } from '#repo/components/internal';
-import { lineOf, valueIn, type Hit, type SavedView, type Target } from '#repo/core/internal';
+import {
+	lineOf,
+	namingOf,
+	valueIn,
+	type Hit,
+	type SavedView,
+	type Target
+} from '#repo/core/internal';
 import { iconOf } from './action-icon.ts';
 import type { Desk } from './desk.ts';
-import { labelsOf, surfaceTitle, valuesOf, type AnyRow, type Kit } from './kit.ts';
+import { labelsOf, surfaceTitle, valuesOf, weighs, type AnyRow, type Kit } from './kit.ts';
 import type { Navigation } from './navigation.ts';
 import { routeTo, type AnyRoutes } from './routes.ts';
 import type { Here } from './search-here.ts';
@@ -77,6 +84,7 @@ const link = (href: string, opens: Target['opens'] = 'here'): Goal => ({
 
 const FORM = { meta: 'Will open the form', verb: 'Open the form' };
 const AT_ONCE = { meta: 'Will run at once', verb: 'Run' };
+const ASKS = { meta: 'Will ask first when a record names it', verb: 'Run' };
 
 const textIn = (kit: Kit, id: string, value: unknown, label: string | undefined) => {
 	if (value === undefined || value === null) return [];
@@ -141,6 +149,7 @@ export const searchRowsOf = (
 		const values = valuesOf(row.record);
 		const { badge, line } = lineOf(kit.resource);
 		const name = kit.titleOf(row, person);
+		const isNamed = namingOf(kit.resource, kit.setup.panel.resources).length > 0;
 		return {
 			id: 'here',
 			title: `On this ${kit.noun.one}`,
@@ -158,7 +167,9 @@ export const searchRowsOf = (
 								title: surfaceTitle(action, kit, name),
 								alias: action.title,
 								...(!isEdit && kit.runsAtOnce(action, { row, many: null }, person)
-									? AT_ONCE
+									? isNamed && weighs(action)
+										? ASKS
+										: AT_ONCE
 									: { ...FORM, meta: 'Will open the form here' }),
 								icon: iconOf(action, isEdit ? PencilIcon : ZapIcon),
 								goal: isEdit
