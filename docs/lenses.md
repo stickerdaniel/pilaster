@@ -123,7 +123,7 @@ A run stops before its first record when the lens is gone by then, such as after
 A run on a lens with [rows of its own](#rows-of-your-own-queries) asks your query for the page, as the person who started it. It reads every page with the search and the filters of the list, in the order of `sort`, before it changes the first record. Two rows of one record count once, and a row whose `by` is `null` is left out.
 
 - The right of the lens and the rights of its three queries hold until the end of the run. When the person loses one, the run stops, and the person reads that its list is no longer there for them.
-- A query that refuses ends the run. One that breaks or takes more than a minute is asked four times in all. The person then reads that its list did not answer. No record has changed by then.
+- A query that refuses ends the run, and the person reads that its list did not answer. A run whose reading breaks or takes more than a minute for all pages starts to read again, four times in all, and then ends as failed. No record has changed by then.
 - A row that moves to a page that the run has read already is missing in the run. Sort by a field that keeps its value, such as the day of a request.
 
 ## Rows of your own queries

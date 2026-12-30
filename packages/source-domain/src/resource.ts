@@ -20,6 +20,7 @@ import {
 	type CalendarOptions,
 	type Command,
 	type Counted,
+	type Counting,
 	type EachRefers,
 	type EditableIn,
 	type FieldOf,
@@ -478,7 +479,10 @@ export const resourceWith =
 		const mapping = {
 			list: pageOf,
 			listAt: pageOf,
-			total: filteredOf,
+			total: ({ except, ...filtered }: Counting<AnyResource>) => ({
+				...filteredOf(filtered),
+				...(except !== undefined && { except })
+			}),
 			tally: ({ search, filters, lens, ...measured }: Counted<AnyResource>) => ({
 				...filteredOf({ search, filters, ...(lens !== undefined && { lens }) }),
 				...measured

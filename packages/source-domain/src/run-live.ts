@@ -40,7 +40,14 @@ import {
 	type OwnRows
 } from './own-rows.ts';
 import { personNow } from './person-now.ts';
-import { readerOf, RightMissing, type Filtered, type Person, type Reader } from './reader.ts';
+import {
+	readerOf,
+	RightMissing,
+	type Filtered,
+	type Leaving,
+	type Person,
+	type Reader
+} from './reader.ts';
 import { FieldUnseen, LensMissing, RecordMissing } from './refusals.ts';
 import {
 	standsOf,
@@ -140,10 +147,6 @@ interface Doing extends Pick<Offered, 'listed' | 'list'> {
 		person: Person
 	) => Effect.Effect<Settled>;
 	readonly reads: { readonly many: Offered } | { readonly file: Importer };
-}
-
-interface Leaving {
-	readonly except?: readonly string[];
 }
 
 interface Allowed<Work = Doing> {

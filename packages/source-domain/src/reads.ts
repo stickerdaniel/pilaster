@@ -38,6 +38,7 @@ import {
 	Stay
 } from '#repo/core/internal';
 import { FILE_PASTS } from './attaching.ts';
+import { except } from './chosen-ids.ts';
 import { KEPT, kindOf, partOf } from './flat.ts';
 import { CursorRefused, FieldUnseen, LensMissing, RecordHidden } from './refusals.ts';
 import { onlyThese, StrictQuery } from './strict.ts';
@@ -300,14 +301,14 @@ export const queriesOf = <
 			define(
 				{
 					middleware: forTotals,
-					input: filters,
+					input: { ...filters, except },
 					success: Schema.Int,
 					rejects: [FieldUnseen, LensMissing] as const
 				},
 				listWaits
 			),
 			{
-				description: `The number of ${other} that match the search and the filters.${searched}`
+				description: `The number of ${other} that match the search and the filters.${searched} except takes the ids of up to 1,000 ${other} that will not count.`
 			}
 		),
 		tally: StrictQuery(
