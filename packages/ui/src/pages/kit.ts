@@ -156,7 +156,7 @@ export const capital = (text: string) => text.charAt(0).toUpperCase() + text.sli
 export const valuesOf = (record: object) => record as Values;
 export const labelsOf = ({ labels }: Pick<AnyRow, 'labels'>) => labels as Labels;
 
-const viewerOf = ({ personOf, holds }: Setup, person: string) => ({
+export const viewerOf = ({ personOf, holds }: Setup, person: string) => ({
 	person: personOf(person),
 	holds: holds(person),
 	now: Date.now()

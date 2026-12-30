@@ -111,12 +111,12 @@ test('the dashboard is the first page after the sign-in and the first entry of t
 			yield* session.expect(heading).toHaveText('Dashboard');
 			expect(menuOf(session)).toEqual([
 				'Dashboard',
-				'Bookings',
+				'Bookings 2 waiting',
 				'Calendar',
 				'Rooms',
 				'Requests',
 				'Repairs',
-				'Overdue',
+				'Overdue 9 waiting',
 				'Archived by me',
 				'Parts',
 				'Locations',

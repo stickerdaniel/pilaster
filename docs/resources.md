@@ -37,6 +37,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `alsoCalled`       | other words that [find the list](pages.md#a-menu-of-more-than-12-lists)                                            | its name and its group find it              |
 | `links`            | links on the page, in the menu of a row and above the list                                                         | none                                        |
 | `lists`            | the lists of other resources on the page                                                                           | none                                        |
+| `waits`            | a filter for the [records that wait](#how-many-records-wait), such as `{ paid: false }`                            | no number in the menu                       |
 | `lenses`           | [second lists](lenses.md), each for one task                                                                       | none                                        |
 | `calendar`         | the two times of a record that place it in a [calendar](calendars.md)                                              | no calendar                                 |
 | `note`             | a short text beside the name, such as "3 seats", in a [calendar](calendars.md#options)                             | no text                                     |
@@ -633,6 +634,38 @@ export const count = (orders: Table<typeof OrderRecord.schema.Type>, asked: type
 ```
 
 `count` with `{ productId: ['p1', 'p2'], pieces: [{ from: 10 }] }` counts the orders of both products with 10 pieces or more. With the time of now as its second argument, `oneOf(asked, now)` also reads words such as `last 7 days`. For a sum or a trend over a query of your own, see [Dashboards](dashboards.md#a-resource-with-queries-of-your-own).
+
+## How many records wait
+
+`waits` names the records that ask for work. The menu then says how many there are, such as "Lost items 7". This is `lost-items.ts`:
+
+```ts lost-items.ts
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+export class LostItemRecord extends Records.Aggregate('LostItem', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		code: Schema.String,
+		handedOut: Schema.Boolean
+	}),
+	right: SignedIn
+}) {}
+
+export class LostItems extends Records.Resource('LostItems', {
+	from: LostItemRecord,
+	right: SignedIn,
+	title: 'code',
+	waits: { handedOut: false }
+}) {}
+```
+
+Archived records are left out. A number for a rule with a time or with the person needs a [lens](lenses.md#how-many-records-wait), which also says where the numbers stand.
+
+The number counts the records that a person sees. A person has no number when they may not read the list, or when `access` may hide a field of `waits` from them.
+
+An `Admin.Resource` with queries of its own takes the values of fields in `filters`, such as `waits: { status: 'requested' }`. The page then asks the query `total` with this filter every 30 seconds. A field whose filter takes a span or a part of a text, such as a time or a note, stops the start. Count its records with a [lens](lenses.md#rows-of-your-own-queries).
 
 ## Export a list
 

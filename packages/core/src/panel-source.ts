@@ -7,6 +7,7 @@ import type { LinkPage } from './link-past.ts';
 import type { PlaceValue } from './place.ts';
 import type { AnyResource, Exports } from './resource.ts';
 import type { Command } from './right.ts';
+import { Waiting } from './waiting.ts';
 
 export const RunEnd = Schema.Struct({
 	how: Schema.Literals(['done', 'canceled', 'stopped', 'refused', 'failed']),
@@ -191,7 +192,8 @@ export const Pulse = Schema.Struct({
 		Schema.NullOr(Schema.Struct({ revision: Schema.String, views: Schema.Array(TeamView) }))
 	),
 	here: Schema.optionalKey(WhoIsHere),
-	notices: Schema.optionalKey(Notices)
+	notices: Schema.optionalKey(Notices),
+	waiting: Schema.optionalKey(Schema.Array(Waiting))
 });
 export type Pulse = typeof Pulse.Type;
 
@@ -362,7 +364,9 @@ export interface PanelSources {
 		readonly team?: string | null;
 		readonly here?: HereWord;
 		readonly notices?: true;
+		readonly waiting?: true;
 	}) => Effect.Effect<Pulse, Failure>;
+	readonly counted?: readonly string[];
 }
 
 export class PanelSource extends Context.Service<PanelSource, PanelSources>()('Panel/Source') {}

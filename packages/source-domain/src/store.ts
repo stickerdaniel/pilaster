@@ -4,9 +4,8 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
 import { languagesOf, type After, type Contains, type RecordSchema } from '#repo/core/internal';
-import type { DeletionRows, OfAggregate, OpenedTable } from './deletion-rows.ts';
+import type { DeletionRows, OfAggregate } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
-import type { RowsOf } from './memory-table.ts';
 import type { Cell } from './paging.ts';
 import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
@@ -148,6 +147,11 @@ export interface AnyRow {
 	readonly id: string;
 }
 
+export interface CountedRows {
+	readonly table: string;
+	readonly selection: Selection<AnyRow>;
+}
+
 export type Fields = RecordSchema['fields'];
 
 export const languagesIn = (fields: Fields, field: string) => {
@@ -180,6 +184,10 @@ export class RecordStore extends Context.Service<
 		readonly table: <S extends RecordSchema>(
 			shape: TableShape<S>
 		) => Effect.Effect<Table<S['Type']>>;
+		readonly counts: (
+			asked: readonly CountedRows[],
+			most: number
+		) => Effect.Effect<ReadonlyArray<number | undefined>>;
 		readonly runs: RunRows;
 		readonly deletions: DeletionRows;
 		readonly here: HereRows;
@@ -190,34 +198,7 @@ export class RecordStore extends Context.Service<
 		RecordStore,
 		Effect.map(
 			Effect.promise(() => import('./server.ts')),
-			({ memoryDeletions, memoryHere, memoryNotices, memoryRuns, memoryTable }) => {
-				const tables = new Map<string, ReturnType<typeof memoryTable<AnyRow>>>();
-				const rowsOf: RowsOf = ({ table, where, search }) =>
-					tables
-						.get(table)
-						?.rowsIn({ where, ...(search && { search: { ...search, refers: {} } }) }) ?? [];
-				const opened = new Map<string, OpenedTable>();
-				const { rows, deletedFrom, isDeleted } = memoryDeletions(opened);
-				return {
-					deletions: rows,
-					runs: memoryRuns(undefined, deletedFrom),
-					here: memoryHere(),
-					notices: memoryNotices(),
-					table: <S extends RecordSchema>({ name, schema, of }: TableShape<S>) =>
-						Effect.sync(() => {
-							const held =
-								tables.get(name) ??
-								memoryTable<AnyRow>(
-									schema,
-									rowsOf,
-									(id) => of !== undefined && isDeleted(of.aggregate, id)
-								);
-							tables.set(name, held);
-							if (of) opened.set(name, { ...of, forget: held.forget, named: held.named });
-							return held.table as unknown as Table<S['Type']>;
-						})
-				};
-			}
+			({ memoryStore }) => memoryStore()
 		)
 	);
 }
@@ -225,6 +206,7 @@ export class RecordStore extends Context.Service<
 export const openRunRows = Effect.map(RecordStore, ({ runs }) => runs);
 export const openDeletions = Effect.map(RecordStore, ({ deletions }) => deletions);
 export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
+export const openCounts = Effect.map(RecordStore, ({ counts }) => counts);
 export const openNoticeRows = Effect.map(RecordStore, ({ notices }) => notices);
 
 const WRITE_AGAIN = {

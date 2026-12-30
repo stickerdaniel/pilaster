@@ -3,12 +3,14 @@ import type { Component, View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { cn, Icon, IconShapes, Tooltip, TooltipContent } from '#repo/components/internal';
 import { Choice } from './pages/person-store.ts';
+import { AT_ICON, IN_ROW, waitingIn, waitingMark } from './pages/waiting.ts';
 
 const Way = Schema.Struct({
 	label: Schema.String,
 	entry: Schema.String,
 	href: Schema.String,
-	active: Schema.Boolean
+	active: Schema.Boolean,
+	waiting: Schema.optionalKey(Schema.Int)
 });
 export type Way = typeof Way.Type;
 
@@ -87,7 +89,7 @@ export const rowsOf = <Msg>(
 	const way = (link: Way & Partial<MenuLink>) => {
 		const { label, entry, href, active, icon } = link;
 		return h.a
-			.class(cn(ROW, heightIn(shape)))
+			.class(cn(ROW, heightIn(shape), isNarrow && 'relative'))
 			.attrs({
 				href,
 				'aria-current': active
@@ -100,7 +102,12 @@ export const rowsOf = <Msg>(
 			.on('keydown', (pressed) => onKey?.(entry, pressed), { preventDefault: true })
 			.children(
 				icon && Icon(h, icon, 'size-4 shrink-0'),
-				h.span.class(isNarrow ? 'sr-only' : 'min-w-0 truncate').children(label)
+				h.span.class(isNarrow ? 'sr-only' : 'min-w-0 truncate').children(label),
+				waitingMark(
+					h,
+					isNarrow ? waitingIn(link) : (link.waiting ?? 0),
+					isNarrow ? AT_ICON : IN_ROW
+				)
 			);
 	};
 
