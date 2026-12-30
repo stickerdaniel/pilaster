@@ -99,13 +99,9 @@ const linkedAgain = (kit: Kit, { row, says }: Before) => {
 	const { between = [] } = resource;
 	if (!create || (row.withheld ?? []).length > 0) return undefined;
 	const stored = valuesOf(row.record);
-	const ends = between.map((id) => [id, [stored[id]]]);
-	return {
-		action: create as AnyAction,
-		record: null,
-		typed: { ...stored, ...Object.fromEntries(ends) },
-		says
-	};
+	const ends: Values = Object.fromEntries(between.map((id) => [id, [stored[id]]]));
+	const typed = { ...stored, ...ends };
+	return { action: create as AnyAction, record: null, typed, says, lasting: undefined };
 };
 
 const isWhole = (kit: Kit, { changed }: Before, stored: Values, saved: Values, id: string) => {

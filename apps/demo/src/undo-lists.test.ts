@@ -128,7 +128,7 @@ describe('a file', () => {
 			Effect.map(client.RequestMachineFile({ id: 'm', field, ...file }), ({ reply }) => reply.key);
 		const manual = { key: yield* askFor('manual', about), name: 'first.pdf', ...about };
 		const file = { key: yield* askFor('pictures', photo), name: 'front.png', ...photo };
-		const pictures = [{ id: 'front', file }];
+		const pictures = [{ id: 'front', about: 'The front', year: 2026, file }];
 		const { commits } = yield* client.CreateMachine({ id: 'm', name: 'Drill', manual, pictures });
 		yield* client.MachineDetails({ id: 'm' }, { atLeast: commits });
 		const session = yield* open('/machines/m/edit');
@@ -157,7 +157,7 @@ describe('a file', () => {
 				yield* session.press('Save');
 				expect((yield* record)?.pictures).toEqual([]);
 				yield* undone;
-				expect((yield* record)?.pictures).toMatchObject(pictures);
+				expect((yield* record)?.pictures).toEqual(pictures);
 			})
 		));
 });
