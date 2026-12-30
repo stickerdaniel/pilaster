@@ -1208,7 +1208,7 @@ export const appOf = (
 											? AppMessage.Saved({ turn: MOVING, change: null, stays: true })
 											: AppMessage.ClosedMessage({ turn: MOVING })
 								},
-								view: () => Downloads(h, { key: 'downloads', view: shell })
+								view: () => Downloads(h, { view: shell })
 							}),
 							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 							Previews(h, { props: { person, saved: model.saved } }),

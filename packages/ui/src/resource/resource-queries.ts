@@ -345,10 +345,9 @@ const buildQueries = <R extends Admin.AnyResource>(
 	const Answer = UiSchema.TaggedEnum({
 		Saved: {
 			reply,
-			key: Schema.String,
+			attempt: Attempt,
 			at: Schema.Number,
-			sent: Schema.Record(Schema.String, Schema.Unknown),
-			newId: Schema.String
+			sent: Schema.Record(Schema.String, Schema.Unknown)
 		},
 		Refused: { rejection, labels: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String)) },
 		Invalid: {
@@ -529,10 +528,9 @@ const buildQueries = <R extends Admin.AnyResource>(
 							const at = yield* Clock.currentTimeMillis;
 							return Answer.Saved({
 								reply: sent.success.reply as never,
-								key: attempt.key,
+								attempt,
 								at,
-								sent: typed,
-								newId: attempt.newId
+								sent: typed
 							});
 						}
 						if (sent.failure._tag === 'Rejected') {

@@ -4,18 +4,18 @@ import { Command, Component, UiSchema } from 'effect/ui';
 import { failedToast, ToastProvider } from '#repo/components/internal';
 import { Download } from '#repo/core/internal';
 
-const Open = Command.make('OpenDownload', { args: { file: Download } }, ({ file }) =>
+export const DownloadsMessage = UiSchema.TaggedEnum({
+	Given: Download.fields,
+	Answered: { name: Schema.String, isSaved: Schema.Boolean }
+});
+
+const Open = Command.make('OpenDownload', { args: Download.fields }, ({ href, name }) =>
 	Effect.tryPromise(() => import('./frame.ts')).pipe(
-		Effect.flatMap(({ openDownload }) => openDownload(file)),
-		Effect.catch(() => Effect.succeed(file.name)),
-		Effect.map((unopened) => ({ unopened }))
+		Effect.flatMap(({ openDownload }) => openDownload(href)),
+		Effect.catch(() => Effect.succeed(false)),
+		Effect.map((isSaved) => DownloadsMessage.Answered({ name, isSaved }))
 	)
 );
-
-export const DownloadsMessage = UiSchema.TaggedEnum({
-	Given: { file: Download },
-	Answered: { unopened: Schema.String }
-});
 
 export const Downloads = Component.define({
 	name: 'Downloads',
@@ -26,17 +26,17 @@ export const Downloads = Component.define({
 }).make({
 	init: () => null,
 	update: {
-		Given: ($, { file }) => $.run(Open.make({ file }).pipe(Command.map(DownloadsMessage.Answered))),
-		Answered: ($, { unopened }) =>
-			unopened
-				? $.send(
+		Given: ($, file) => $.run(Open.make(file)),
+		Answered: ($, { name, isSaved }) =>
+			isSaved
+				? $.model
+				: $.send(
 						ToastProvider,
 						failedToast(
-							unopened,
-							`${unopened} could not be opened`,
+							name,
+							`${name || 'The file'} could not be opened`,
 							'The address gave no file to save.'
 						)
 					)
-				: $.model
 	}
 });

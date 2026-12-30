@@ -572,9 +572,7 @@ const checkMany = ({ actionName, on, many, given, titleOfMany, downloads }: AnyA
 	if (many && !on)
 		refuse(`${actionName} runs on many records, so name the schema of these records with on`);
 	if (many && (downloads || Object.values(given).includes(NewKey)))
-		refuse(
-			`${actionName} runs on many records, and nobody would see the new key or the file of each`
-		);
+		refuse(`${actionName} runs on many records, and nobody would see the key or file of each`);
 };
 
 const checkRestores = ({ actionName, on, restores, archives, removes }: AnyAction) => {

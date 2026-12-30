@@ -819,9 +819,9 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 		const { entries, open, changed, lost } = viewOf(idle);
 		const { row, newest } = idle;
 		return Answer.match(answer, {
-			Saved: ({ reply, key, at, sent, newId }) => {
+			Saved: ({ reply, attempt, at, sent }) => {
 				if (action.gives)
-					return $.set({ ...model, saved: true }).emit(FormEvents.Started({ id: newId }));
+					return $.set({ ...model, saved: true }).emit(FormEvents.Started({ id: attempt.newId }));
 				const reported = action.saves?.(reply as never, sent as never) ?? null;
 				const id = reported?.id ?? row?.record.id;
 				const record = action.removes ? null : { ...action.sets, ...reported };
@@ -838,7 +838,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 				const says = action.ask ? done : `is ${done}`;
 				const change = id === undefined ? null : { resource: resourceName, id, at, record, labels };
 				const current = newest && change && applySaved(resource, newest, [change]);
-				const shown = action.answer?.(reply as never, key as never);
+				const shown = action.answer?.(reply as never, attempt.key as never);
 				if (shown)
 					return $.set({
 						...model,
@@ -1039,7 +1039,7 @@ export const recordFormOf = (kit: Kit, linesFor?: LinesFor, files?: FormFiles, l
 				const step = toldAtOnce($, answered($, answer), answer._tag);
 				const file =
 					answer._tag === 'Saved' && actionIn($.model)?.downloads?.(answer.reply as never);
-				return file ? step.send(Downloads, DownloadsMessage.Given({ file })) : step;
+				return file ? step.send(Downloads, DownloadsMessage.Given(file)) : step;
 			},
 			AnsweredStart: ($, { answer }) => toldAtOnce($, answeredStart($, answer), answer._tag),
 			WaitedForAnswer: ($, { late }) => {
