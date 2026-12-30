@@ -173,6 +173,28 @@ test('a person replaces a picture, and "Cancel" brings the old one back', async 
 	expect(await viewsOf(few, CLOSER)).toContainEqual(['new.png', 'The door closer from the front']);
 });
 
+test('the menu says that the full size did not arrive, and opens it the next time', async ({
+	page,
+	few
+}) => {
+	const { settled } = await open(page, few, EDIT);
+	await settled();
+	const openInFull = async (number: number) => {
+		await menuOf(page, number).click();
+		await item(page, 'Open in full size').click();
+	};
+	await page.route('**/assets/picture-view-*.js', (route) => route.abort());
+	await openInFull(1);
+	const alert = page.getByRole('alert');
+	await expect(alert).toHaveText('The picture did not arrive. Load it again');
+	await page.unroute('**/assets/picture-view-*.js');
+	await openInFull(1);
+	await expect(page.getByRole('dialog', { name: 'Door closer, front.jpg' })).toBeVisible();
+	await expect(alert).toBeHidden();
+	await page.keyboard.press('Escape');
+	await expect(menuOf(page, 1)).toBeFocused();
+});
+
 test('the first picture stands in the list beside the number', async ({ page, few }) => {
 	await open(page, few, { path: '/parts' });
 	const cell = page

@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
-import { Command, Component, Renderer, Subscription, UiSchema, type View } from 'effect/ui';
+import { Command, Renderer, Subscription, UiSchema, type View } from 'effect/ui';
 import { Html, HtmlFiles } from 'effect/ui/html';
 import {
 	Button,
@@ -24,7 +24,7 @@ import type { AnyBoundField, ReadChoices } from '#repo/fields/internal';
 import { nounOf, uploadIn, UploadShown } from '../files/file-input.ts';
 import { draftFor, heldIn, pathFor } from '../files/form-uploads.ts';
 import { openFile, saveFile } from '../files/open-file.ts';
-import { pictureOf } from '../files/picture.ts';
+import { FullView, fullViewOf, pictureOf } from '../files/picture.ts';
 import { MayStart, type AsksSource, type Starts, type Uploads } from '../files/uploads.ts';
 import { moveFocus, unlessLeft } from '../focus.ts';
 import { isLine, ownerOf, ownProblemsIn, type Entry } from './entries.ts';
@@ -180,6 +180,7 @@ const LineMessage = UiSchema.TaggedEnum({
 	Retried: {},
 	Answered: { failure: Schema.String },
 	Closed: {},
+	Missed: {},
 	Settled: {}
 });
 const LineEvents = UiSchema.TaggedEnum({
@@ -190,9 +191,7 @@ const LineEvents = UiSchema.TaggedEnum({
 
 const fileLineOf = (kit: Kit) => {
 	const Picture = pictureOf(kit);
-	const PictureView = Component.lazy('PictureView', () =>
-		import('../files/picture-view.ts').then(({ pictureViewOf }) => pictureViewOf(kit))
-	);
+	const fullView = fullViewOf(kit);
 	return Html.component({
 		name: 'FileLine',
 		props: Schema.Struct({
@@ -213,7 +212,7 @@ const fileLineOf = (kit: Kit) => {
 			busy: Schema.Boolean
 		}),
 		model: Schema.Struct({
-			view: Schema.Literals(['None', 'Open', 'Closing']),
+			view: FullView,
 			saves: Schema.Int,
 			failure: Schema.String
 		}),
@@ -267,6 +266,7 @@ const fileLineOf = (kit: Kit) => {
 				$.props.upload ? $.emit(LineEvents.Retried({ id: $.props.upload.id })) : $.model,
 			Answered: ($, { failure }) => $.evolve({ failure: () => failure, saves: () => 0 }),
 			Closed: ($) => $.evolve({ view: () => 'Closing' }),
+			Missed: ($) => $.evolve({ view: () => 'Missed' }),
 			Settled: ($) => $.evolve({ view: () => 'None' })
 		},
 		subscriptions: ({ props: { draft, record, picture }, model: { saves } }) => {
@@ -376,14 +376,17 @@ const fileLineOf = (kit: Kit) => {
 							.class('px-3 pb-3 text-sm text-destructive-text')
 							.attr('role', 'alert')
 							.children(failure),
-					view !== 'None' &&
-						isSaved &&
-						PictureView(h, {
-							key: file.key,
-							props: { record, file, open: view === 'Open' },
-							onEmit: { Closed: () => LineMessage.Closed(), Settled: () => LineMessage.Settled() },
-							fallback: () => h.span.class('hidden')
-						})
+					isSaved &&
+						fullView(
+							h,
+							view,
+							{ record, file },
+							{
+								closed: LineMessage.Closed(),
+								settled: LineMessage.Settled(),
+								missed: LineMessage.Missed()
+							}
+						)
 				);
 		}
 	});
