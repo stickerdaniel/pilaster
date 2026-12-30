@@ -38,8 +38,7 @@ const samples = (count: number) =>
 		picture: COLORS[at % COLORS.length] ?? ''
 	}));
 
-const isOriginal = (request: Request) =>
-	request.method() === 'PUT' && !decodeURIComponent(request.url()).includes('.small');
+const isUpload = (request: Request) => request.method() === 'PUT';
 
 test.beforeEach(({ page, browserName }) => catchPickers(page, browserName));
 
@@ -47,7 +46,7 @@ test('twelve pictures upload three at a time and keep their order', async ({ pag
 	const running = new Set<Request>();
 	let most = 0;
 	page.on('request', (request) => {
-		if (isOriginal(request)) most = Math.max(most, running.add(request).size);
+		if (isUpload(request)) most = Math.max(most, running.add(request).size);
 	});
 	page.on('response', (response) => running.delete(response.request()));
 	await page.route('**/api/files?*', async (route) => {
