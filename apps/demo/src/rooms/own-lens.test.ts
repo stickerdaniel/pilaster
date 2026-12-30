@@ -111,7 +111,8 @@ const views = pagesOf(ShelfAdmin, setup);
 const runs = {
 	start: () => Effect.void,
 	answer: () => Effect.never,
-	cancel: () => Effect.void
+	cancel: () => Effect.void,
+	result: () => Effect.succeed(null)
 };
 const pulse = () => Effect.succeed({ runs: [], desk: null });
 const viewsOfMany = pagesOf(ManyAdmin, {

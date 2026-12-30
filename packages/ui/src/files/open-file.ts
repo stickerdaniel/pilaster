@@ -3,27 +3,10 @@ import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { PICTURE_TYPES, type StoredFile } from '#repo/core/internal';
 import { Sessions } from '../session/sessions.ts';
+import { download, UNOPENED } from './frame.ts';
 import { failureText, filesOf, type Whole } from './source-files.ts';
 
 const GONE = 'This file is no longer there.';
-const UNOPENED = 'The file could not be opened. Try again.';
-
-const download = (address: string) =>
-	Effect.gen(function* () {
-		const frame = document.createElement('iframe');
-		frame.hidden = true;
-		frame.src = address;
-		yield* Effect.forkDetach(
-			Effect.delay(
-				Effect.sync(() => frame.remove()),
-				'1 minute'
-			)
-		);
-		return yield* Effect.callback<string>((resume) => {
-			frame.onload = () => resume(Effect.succeed(UNOPENED));
-			document.body.append(frame);
-		});
-	}).pipe(Effect.timeoutOrElse({ duration: '1 minute', orElse: () => Effect.succeed('') }));
 
 const isPicture = (address: string) =>
 	Effect.suspend(() => {

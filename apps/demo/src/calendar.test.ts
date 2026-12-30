@@ -402,6 +402,22 @@ describe('the ticks of the rooms', () => {
 			})
 		));
 
+	test('a person who comes back to the calendar finds the room that a colleague added', () =>
+		run(
+			Effect.gen(function* () {
+				const { open, build } = yield* yardWith(three);
+				const session = yield* open(WEEK);
+				expect(ticks(session)).toEqual(['North x', 'South x', 'No bay x']);
+				yield* session.follow('/bays');
+				yield* session.answered;
+				yield* session.expect(HtmlLocator.role('checkbox', { name: 'North' })).toBeAbsent();
+				yield* build({ id: 'c', name: 'East', width: 3 });
+				yield* session.follow(WEEK);
+				yield* session.answered;
+				expect(ticks(session).toSorted()).toEqual(['East x', 'No bay x', 'North x', 'South x']);
+			})
+		));
+
 	test('a room keeps its color from week to week, whichever rooms have entries', () =>
 		run(
 			Effect.gen(function* () {

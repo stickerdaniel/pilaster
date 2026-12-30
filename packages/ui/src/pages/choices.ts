@@ -96,7 +96,7 @@ const readerOf = Effect.fnUntraced(function* ({ panel: { resources }, bound }: S
 			source.choices(field as never, {
 				search,
 				values: follows as never,
-				form: `${resource} ${form} ${left()}`
+				...(form !== undefined && { form: `${resource} ${form} ${left()}` })
 			})
 		).pipe(
 			Effect.flatMap((offers) => withDetails(asker, field, offers)),
