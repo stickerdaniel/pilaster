@@ -131,7 +131,7 @@ test('a repair whose due date they take back is in the number again', () =>
 	run(
 		Effect.gen(function* () {
 			const { session } = yield* opens(OFFICE, '/repairs/lamp/edit');
-			yield* session.type(input('Due'), '2099-01-04');
+			yield* session.type(input('Due on (optional)'), '2099-01-04');
 			yield* press(session, within(button('Save')));
 			yield* session.wait('1 second');
 			yield* session.answered;
