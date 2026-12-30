@@ -16,6 +16,7 @@ import type { Person } from './reader.ts';
 import type { pulseOf } from './pulse.ts';
 import { closedIn, IMPORT, workIn, type Working } from './run.ts';
 import { standsOf, type OwnRow } from './run-rows.ts';
+import type { Searched } from './search.ts';
 import { openRunRows } from './store.ts';
 
 type ListRights = ReadonlyMap<string, Right>;
@@ -29,6 +30,7 @@ interface Serves {
 	readonly rights: ListRights;
 	readonly readings: ReadonlyMap<string, Reading>;
 	readonly works: readonly Working[];
+	readonly searched: readonly Searched[];
 }
 
 const given = ({ made, erased }: OwnRow): GivenResult | undefined => {
@@ -41,7 +43,7 @@ export const pulseLive = (
 	setup: Setup<Right, Actor>,
 	PilasterPulse: ReturnType<typeof pulseOf<Right, Actor>>,
 	{ Store }: StoreOfPerson,
-	{ rights, readings, works }: Serves
+	{ rights, readings, works, searched }: Serves
 ) => {
 	const { person: asker, holds } = setup;
 	return PilasterPulse.toLayer(
@@ -53,7 +55,8 @@ export const pulseLive = (
 			const resultOf = (row: OwnRow, person: Actor) => {
 				const work = workIn(works, row);
 				if (!work || row.end?.how !== 'done') return undefined;
-				return closedIn(setup, work, person) ? ({ _tag: 'Closed' } as const) : given(row);
+				const closed = closedIn(setup, searched, work, row.reads, person);
+				return closed ? ({ _tag: 'Closed' } as const) : given(row);
 			};
 			const runsOf = (person: Actor) =>
 				Effect.map(rows.own(person.id), (own) =>

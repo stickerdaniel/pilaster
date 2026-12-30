@@ -76,7 +76,7 @@ export class PilasterRunNotYours extends Domain.Rejection('PilasterRunNotYours',
 }) {}
 export class PilasterRunMissing extends Domain.Rejection('PilasterRunMissing') {}
 export class PilasterResultClosed extends Domain.Rejection('PilasterResultClosed', {
-	right: Schema.String
+	right: Schema.NullOr(Schema.String)
 }) {}
 
 const Forgotten = Schema.Struct({ forgotten: Schema.Literal(true) });
@@ -229,9 +229,22 @@ export const workIn = (
 
 export const closedIn = <Session extends Right, Person extends Actor>(
 	{ session, holds }: Pick<Setup<Session, Person>, 'session' | 'holds'>,
+	resources: ReadonlyArray<Pick<ManyAction, 'listed'>>,
 	{ action }: Working,
+	read: readonly string[],
 	person: Person
-) => [session, ...rightsIn(action.command.middleware)].find((right) => !holds(person)(right));
+): PilasterResultClosed | null => {
+	const holdsRight = holds(person);
+	const own = [session, ...rightsIn(action.command.middleware)].find((right) => !holdsRight(right));
+	if (own) return new PilasterResultClosed({ right: own.key });
+	const mayRead = (name: string) => {
+		const right = resources
+			.find(({ listed }) => listed.resourceName === name)
+			?.listed.resource().right;
+		return right !== undefined && holdsRight(right.list) && holdsRight(right.record);
+	};
+	return read.every(mayRead) ? null : new PilasterResultClosed({ right: null });
+};
 
 const senderOf = (
 	{ aggregate }: Origin,
@@ -327,7 +340,7 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 		},
 		{
 			description:
-				'What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work or ended with nothing, and Erased when a record it read was deleted for good.'
+				'What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work or ended with nothing, Erased when a record it read was deleted for good, and closed while you lack a right to what it read.'
 		}
 	);
 	const PilasterRunBegins = Domain.Policy('PilasterRunBegins', {

@@ -193,7 +193,8 @@ export const allWith =
 						pulseLive(setup as never, pulse as never, desk as never, {
 							rights,
 							readings,
-							works
+							works,
+							searched
 						}),
 						searchLive(setup as never, search as never, searched)
 					)

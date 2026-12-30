@@ -535,9 +535,9 @@ export const nightlyReport = Effect.gen(function* () {
 });
 ```
 
-`PilasterResult` answers with the text, or with the name, the type, the size and an address of the file for 15 minutes. It answers the person who started the work alone, and only while they have its right. It is `null` for a work without a result, and `Erased` once a record that the work read was [deleted for good](storage.md#delete-a-record-for-good).
+`PilasterResult` answers with the text, or with the name, the type, the size and an address of the file for 15 minutes. It is `null` for a work without a result, and `Erased` once a record that the work read was [deleted for good](storage.md#delete-a-record-for-good). It answers the person who started the work alone, and only while they have its right and the [rights to what it has read](rights.md#what-a-work-reads). Without one of them it fails with `PilasterResultClosed`. The field `right` names the right of the work, and is `null` when the right to a resource is missing.
 
-The person follows the work in "Your actions", which opens by itself at the start. The bar moves with `run.progress`, and a work that never calls it reads "At work". The person can stop it there. At the end, the same place has the text, or the file with its name, its size and the button "Download". Each press asks for a new address, so the button works for the whole 7 days. When the person loses the right of the work, or a record that it read is deleted for good, the text or the file leaves the open panel within 30 seconds.
+The person follows the work in "Your actions", which opens by itself at the start. The bar moves with `run.progress`, and a work that never calls it reads "At work". The person can stop it there. At the end, the same place has the text, or the file with its name, its size and the button "Download". Each press asks for a new address, so the button works for the whole 7 days. When the person loses the right of the work or a right to what it has read, or a record that it read is deleted for good, the text or the file leaves the open panel within 30 seconds.
 
 One work runs at a time on all servers together. The others wait, and actions on many records go beside them. A work without an end holds back the others for up to an hour. Only the person who started it can stop it before.
 

@@ -16,7 +16,9 @@ export const Result = UiSchema.TaggedEnum({
 });
 export type Result = typeof Result.Type;
 
-const isClosed = Schema.is(Schema.Struct({ rejection: Schema.Struct({ right: Schema.String }) }));
+export const isClosed = Schema.is(
+	Schema.Struct({ rejection: Schema.Struct({ right: Schema.NullOr(Schema.String) }) })
+);
 
 export const askForResult = (id: string) =>
 	Effect.flatMap(FileCalls, ({ runs, whileSignedIn }) =>
@@ -33,6 +35,7 @@ const SHORT = 200;
 const isLong = (text: string) => text.length > SHORT || text.includes('\n');
 
 export const NO_ANSWER = 'The server gives no answer.';
+export const CLOSED = 'You may no longer open this result.';
 const TEXTS = {
 	Nothing: 'Done.',
 	Erased: 'Removed, because a record was deleted for good.',
@@ -78,7 +81,7 @@ export const resultOf = <Msg>(
 	return Result.match(result, {
 		Nothing: () => line(said(TEXTS.Nothing)),
 		Erased: () => line(said(TEXTS.Erased)),
-		Closed: () => line(said(`You may no longer use "${title}".`)),
+		Closed: () => line(said(CLOSED)),
 		Unread: () => line(said(TEXTS.Unread), button(onRead).children('Try again')),
 		Text: ({ text }) =>
 			isLong(text)

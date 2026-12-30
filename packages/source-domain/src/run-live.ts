@@ -48,7 +48,6 @@ import {
 	closedIn,
 	IMPORT,
 	knownRun,
-	PilasterResultClosed,
 	PilasterRunForgotten,
 	PilasterRunMissing,
 	PilasterRunWork,
@@ -290,11 +289,12 @@ interface Offers {
 }
 
 const workOf = (
-	{ session, person: asking, holds }: Setup<never, never>,
+	setup: Setup<never, never>,
 	{ PilasterRun, PilasterForgetRun }: Runs,
 	{ many, importing, works, searched }: Offers
 ) =>
 	Effect.gen(function* () {
+		const { session, person: asking, holds } = setup;
 		const pace = yield* RunPace;
 		const { waits } = pace;
 		const runs = yield* PilasterRun;
@@ -305,7 +305,7 @@ const workOf = (
 			importerOf({ holds, person: asking }, each)
 		);
 		const { begun, dropped, ...working } = yield* worksOf(
-			{ session, holds },
+			{ holds },
 			{ works, searched },
 			{ rows, pace }
 		);
@@ -346,12 +346,12 @@ const workOf = (
 			if (isEnd(said)) return said;
 			const { run, offered } = said;
 			const read = 'working' in offered ? yield* rows.readBy(key) : [];
-			const rights = offered.rightsFor(run, read);
+			const holdsAll = (person: Person) =>
+				'working' in offered
+					? !closedIn(setup, searched, offered.working, read, person as never)
+					: offered.rightsFor(run).every(holds(person as never));
 			const found = yield* directory(run.by.id).pipe(
-				Effect.map((person) => ({
-					person,
-					holdsAll: person !== null && rights.every(holds(person as never))
-				})),
+				Effect.map((person) => ({ person, mayGoOn: person !== null && holdsAll(person) })),
 				Effect.timeout(pace.directory),
 				Effect.catchCause((cause) =>
 					Effect.as(Effect.logWarning('The directory of people does not answer', cause), AWAY)
@@ -359,9 +359,9 @@ const workOf = (
 				Effect.raceFirst(eachSecond(ending(key)))
 			);
 			if (isEnd(found) || 'away' in found) return found;
-			const { person, holdsAll } = found;
+			const { person, mayGoOn } = found;
 			if (!person) return ends('stopped', 'PersonGone');
-			return holdsAll ? { run, offered, person } : ends('stopped', 'RightGone');
+			return mayGoOn ? { run, offered, person } : ends('stopped', 'RightGone');
 		});
 
 		const refused = (key: string) =>
@@ -909,7 +909,7 @@ const answerOf = (
 		});
 	});
 
-const resultOf = (setup: Setup<never, never>, { PilasterRun }: Runs, works: readonly Working[]) =>
+const resultOf = (setup: Setup<never, never>, { PilasterRun }: Runs, { works, searched }: Offers) =>
 	Effect.gen(function* () {
 		const runs = yield* PilasterRun;
 		const rows = yield* openRunRows;
@@ -919,9 +919,9 @@ const resultOf = (setup: Setup<never, never>, { PilasterRun }: Runs, works: read
 			const run = knownRun(yield* runs.get(id));
 			const work = run && workIn(works, run);
 			if (!work || run?.by.id !== person.id) return yield* new PilasterRunMissing();
-			const closed = closedIn(setup, work, person as never);
-			if (closed) return yield* new PilasterResultClosed({ right: closed.key });
-			return yield* opened(id);
+			const kept = yield* rows.result(id);
+			const closed = closedIn(setup, searched, work, kept.reads, person as never);
+			return yield* closed ?? opened(id, kept);
 		});
 	});
 
@@ -950,5 +950,5 @@ export const runsLive = (setup: Setup<never, never>, runs: Runs, offers: Offers)
 		),
 		implement(PilasterRunWork, workOf(setup, runs, offers)),
 		implement(runs.PilasterRunAnswer, answerOf(setup, runs, offers)),
-		implement(runs.PilasterResult, resultOf(setup, runs, offers.works))
+		implement(runs.PilasterResult, resultOf(setup, runs, offers))
 	);

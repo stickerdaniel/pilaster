@@ -182,7 +182,9 @@ A [work](actions.md#work-that-takes-minutes) runs for the person who started it.
 - A filter over a field that is hidden from the person ends the work, and its answer names the field.
 - `run.rows` is the only part that applies these rules. A table that your function reads by itself gives it everything.
 
-The person who started a work opens its result, and only with the right of the session and of the work. A result holds what this person saw when its rows were read: a record that is hidden from them later stays in it until its 7 days are over. The answer of a step is kept too, so a later attempt writes values into the result that the person saw at the first one. An address of a file that they got before works until it ends.
+The person who started a work opens its result, and only while they hold the same rights: the one of the session, the one of the work and both of each resource that it has read. Without one of them the panel and `PilasterResult` give no result, and it opens again once the person has the right back within the 7 days. A resource that your model no longer has closes the results that were read from it.
+
+The rights are asked at each opening, and `sees` and hidden fields only when a row is read. So a result holds what this person saw at that time: a record or a field that is hidden from them later stays in it until its 7 days are over. The answer of a step is kept too, so a later attempt writes values into the result that the person saw at the first one. An address of a file that they got before works until it ends.
 
 ## Who edits a record
 

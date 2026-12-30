@@ -124,6 +124,7 @@ export interface OwnRow extends Omit<Started, 'person' | 'chosen' | 'lane'>, Sta
 	readonly end: RunEnd | null;
 	readonly made: Result | 'text' | null;
 	readonly erased: boolean;
+	readonly reads: readonly string[];
 }
 
 export const standsOf = (
@@ -178,7 +179,7 @@ export interface RunRows {
 	readonly finish: (run: string, taken: number, result: Result) => Effect.Effect<boolean>;
 	readonly result: (
 		run: string
-	) => Effect.Effect<{ readonly result: Result | null; readonly erased: boolean }>;
+	) => Effect.Effect<Pick<OwnRow, 'erased' | 'reads'> & { readonly result: Result | null }>;
 	readonly spentFiles: (run: string) => Effect.Effect<readonly string[]>;
 	readonly erasedFiles: (resource: string) => Effect.Effect<readonly SpentFile[]>;
 	readonly fileGone: (run: string, file: string) => Effect.Effect<void>;
@@ -553,7 +554,11 @@ export const memoryRuns = (
 				Object.assign(held, { result, end, erased: false, busy: 0 });
 			}),
 		result: (run) =>
-			at(run, { result: null, erased: false }, ({ result, erased }) => ({ result, erased })),
+			at(run, { result: null, erased: false, reads: [] }, ({ result, erased, reads }) => ({
+				result,
+				erased,
+				reads: [...reads]
+			})),
 		spentFiles: (run) => at(run, [], ({ spent }) => spent),
 		erasedFiles: (resource) =>
 			Effect.sync(() =>
@@ -589,7 +594,7 @@ export const memoryRuns = (
 					)
 					.slice(0, MOST_OWN)
 					.map(([id, held]) => {
-						const { resource, action, began, chosen, end, result, erased } = held;
+						const { resource, action, began, chosen, end, result, erased, reads } = held;
 						return {
 							id,
 							resource,
@@ -600,7 +605,8 @@ export const memoryRuns = (
 							...(end ? Struct.pick(end, ['done', 'left', 'leftOut']) : tallyOf(held)),
 							end: end && { how: end.how, reason: end.reason },
 							made: result && 'text' in result ? 'text' : result,
-							erased
+							erased,
+							reads: [...reads]
 						};
 					})
 			),

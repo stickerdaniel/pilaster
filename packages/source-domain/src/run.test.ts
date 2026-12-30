@@ -471,7 +471,8 @@ describe.each([
 				expect(yield* writes(next)).toEqual([false, false, false]);
 				expect(yield* rows.result('report')).toEqual({
 					result: { text: `${next}` },
-					erased: false
+					erased: false,
+					reads: ['Products']
 				});
 			})
 		));
