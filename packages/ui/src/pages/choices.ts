@@ -1,8 +1,23 @@
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import { Query } from 'effect/ui';
-import type { AnyResource, SourceOf } from '#repo/core/internal';
-import { ChoicesUnread, ReadChoices, type Choices } from '#repo/fields/internal';
+import {
+	actionsOf,
+	decodedIn,
+	inputOutlinesOf,
+	relationsOf,
+	type AnyPanel,
+	type AnyResource,
+	type Offers,
+	type SourceOf
+} from '#repo/core/internal';
+import {
+	ChoicesUnread,
+	ReadChoices,
+	type bindFields,
+	type Choices,
+	type FieldTypes
+} from '#repo/fields/internal';
 import { isFinal, queriesOf } from '../resource/resource-queries.ts';
 import { Caller } from '../session/sessions.ts';
 
@@ -22,7 +37,23 @@ const timesLeft = Effect.gen(function* () {
 	return () => count;
 });
 
-export const choicesFrom = (resources: readonly AnyResource[]) =>
+const targetOf = (resources: readonly AnyResource[], asker: AnyResource, field: string) => {
+	const { schema } = asker;
+	const own = relationsOf(schema)
+		.find((each) => each.field === field)
+		?.relation();
+	const relation =
+		own ??
+		actionsOf(asker)
+			.flatMap((action) => inputOutlinesOf(action, schema))
+			.find(({ id }) => id === field)?.relation;
+	return resources.find((resource) => resource.schema === relation);
+};
+
+export const choicesFrom = (
+	{ resources }: AnyPanel,
+	bound: ReturnType<typeof bindFields<AnyPanel, FieldTypes>>
+) =>
 	ReadChoices.toLayer(
 		Effect.gen(function* () {
 			const { whileSignedIn } = yield* Caller;
@@ -37,6 +68,18 @@ export const choicesFrom = (resources: readonly AnyResource[]) =>
 				if (current !== `${resource} ${form}`) earlier.clear();
 				current = `${resource} ${form}`;
 				const asked = JSON.stringify([field, follows]);
+				const withDetails = ({ entries, complete }: Offers): Choices => {
+					const target = targetOf(resources, asker, field);
+					const subtitle = target?.subtitle;
+					return {
+						entries: entries.map(({ detail, ...entry }) => {
+							if (detail === undefined || !target || subtitle === undefined) return entry;
+							const value = decodedIn(target, subtitle, detail) as never;
+							return { ...entry, detail: bound.field(target, subtitle).text({ value }) };
+						}),
+						complete
+					};
+				};
 				const stillOffered = (found: Choices) => {
 					if (search !== '' || Object.keys(follows).length === 0) return found;
 					const offered = found.entries.length === 0 ? (earlier.get(asked) ?? found) : found;
@@ -50,7 +93,7 @@ export const choicesFrom = (resources: readonly AnyResource[]) =>
 						form: `${resource} ${form} ${left()}`
 					})
 				).pipe(
-					Effect.map(stillOffered),
+					Effect.map((offers) => stillOffered(withDetails(offers))),
 					Effect.mapError((failure) => new ChoicesUnread({ refused: isFinal(failure) }))
 				);
 			};

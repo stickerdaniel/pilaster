@@ -356,7 +356,8 @@ export const queriesOf = <
 							Schema.Struct({
 								id: Schema.String,
 								label: Schema.String,
-								note: Schema.optionalKey(Schema.String)
+								note: Schema.optionalKey(Schema.String),
+								detail: Schema.optionalKey(Schema.Json)
 							})
 						),
 						complete: Schema.Boolean
@@ -366,7 +367,7 @@ export const queriesOf = <
 				waitingFor(offers)
 			),
 			{
-				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id and its name, or the tags in use.`
+				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use.`
 			}
 		)
 	};

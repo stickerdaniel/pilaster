@@ -411,10 +411,11 @@ const targetIn = ({ resources }: AnyPanel, { relation }: Field) =>
 	resources.find(({ schema }) => relation !== undefined && schema === relation);
 
 const outlinesOf = (resource: AnyResource) => {
-	const { schema, title, list, detail } = resource;
+	const { schema, title, subtitle = title, list, detail } = resource;
 	const shows = actionsOf(resource).flatMap((action) => action.shows);
 	const ids = new Set([
 		title,
+		subtitle,
 		...list,
 		...detail,
 		...shows,

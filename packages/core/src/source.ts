@@ -80,6 +80,7 @@ export interface Offers {
 		readonly id: string;
 		readonly label: string;
 		readonly note?: string;
+		readonly detail?: Schema.Json;
 	}>;
 	readonly complete: boolean;
 }

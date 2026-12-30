@@ -75,10 +75,11 @@ export const filterOptionsOf = (kit: Kit) =>
 			const found =
 				Option.getOrUndefined(AsyncResult.value(answer))?.entries ?? first?.entries ?? [];
 			const offered = asks
-				? found.map(({ id, label }) => ({
+				? found.map(({ id, label, detail }) => ({
 						value: JSON.stringify(id),
 						label,
 						lang: langOf(label),
+						...(detail !== undefined && { detail }),
 						...(as === 'person' && { initials: initialsOf(label) })
 					}))
 				: items;

@@ -45,7 +45,7 @@ import type { numbersOf } from './numbers.ts';
 import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn, PAGE } from './parts.ts';
 import { Place, PlaceLinks } from './places.ts';
 import { whoEdits } from './who-edits.ts';
-import { recordFieldsOf, usedIn, valuesIn, type Group } from './record-fields.ts';
+import { recordFieldsOf, shownIn, usedIn, valuesIn, type Group } from './record-fields.ts';
 import { iconOf } from './action-icon.ts';
 import { routeTo } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
@@ -644,6 +644,8 @@ export const recordPageOf = (
 			const removed = found.removed || changed === null;
 			const title = kit.titleOf(current, person);
 			const groups = groupsOf(person, current.record, current.withheld);
+			const beside = shownIn(groups, valuesIn(current)).map(({ id }) => id);
+			const second = kit.subtitleOf(current, person, beside);
 			const isArchived = !removed && kit.isArchived(valuesOf(current.record));
 			return h.div
 				.class(PAGE)
@@ -670,6 +672,7 @@ export const recordPageOf = (
 									.attr('role', 'status')
 									.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), notice)
 						),
+						second !== '' && h.p.class('mt-1 text-muted-foreground wrap-anywhere').children(second),
 						who && whoEdits(h, who, 'page')
 					),
 					isArchived && archivedNote(h, kit, current, person),

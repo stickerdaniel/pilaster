@@ -26,6 +26,7 @@ import { checkLinks, type Link } from './link.ts';
 import { When } from './period.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
 import { linesOf } from './lines.ts';
+import { checkSubtitle } from './subtitle.ts';
 import { partsIn } from './part-list.ts';
 import { nounOf, type Noun } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
@@ -157,6 +158,7 @@ export interface AnyResource {
 	readonly right: RightPair;
 	readonly reads: Reads;
 	readonly title: string;
+	readonly subtitle: string | undefined;
 	readonly search: readonly string[];
 	readonly filters: readonly string[];
 	readonly filterAs: { readonly [field in string]?: Schema.Constraint };
@@ -252,6 +254,7 @@ export const Resource = <
 		readonly right: R & OneRightOrTwo<R>;
 		readonly reads: Q & EachCarries<Q, R>;
 		readonly title: FieldOf<S>;
+		readonly subtitle?: FieldOf<S>;
 		readonly search?: ReadonlyArray<FieldOf<S>>;
 		readonly filters?: readonly F[] & FreeInAddress<F>;
 		readonly filterAs?: V & EachFilters<V, F>;
@@ -288,6 +291,7 @@ export const Resource = <
 		right: ('list' in right ? right : { list: right, record: right }) as RightsOf<R>,
 		reads: options.reads,
 		title: options.title,
+		subtitle: options.subtitle,
 		search: options.search ?? [],
 		filters: options.filters ?? [],
 		filterAs: (options.filterAs ?? {}) as V,
@@ -496,6 +500,7 @@ export const checkResource = (resource: AnyResource) => {
 		if (mistake) refuse(`The field ${field} of ${resourceName} ${mistake}`);
 	}
 	checkAsked(resourceName, resource);
+	checkSubtitle(resource);
 	checkSections(resourceName, resource.sections);
 	checkLinks(resourceName, resource);
 	const unknown = Object.keys(reads).find((read) => !(read in NEEDS));

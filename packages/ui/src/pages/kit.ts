@@ -463,6 +463,19 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			const [value, label] = [valuesOf(record)[title], labelsOf({ labels })[title]];
 			return field(title).text({ value: value as never, label }) || record.id;
 		},
+		subtitleOf: (
+			{ record, withheld }: State,
+			person: string,
+			beside: readonly string[]
+		): string => {
+			const { subtitle } = resource;
+			const values = valuesOf(record);
+			return subtitle === undefined ||
+				beside.includes(subtitle) ||
+				isHidden(subtitle, person, values, withheld)
+				? ''
+				: field(subtitle).text({ value: values[subtitle] as never });
+		},
 		langOf: field(resource.title).langOf,
 		veilOf,
 		textOf: (action: AnyAction, row: AnyRow | null, person: string) => {

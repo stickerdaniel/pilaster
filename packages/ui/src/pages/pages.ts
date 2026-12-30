@@ -119,7 +119,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		panel.resources.map((resource) => [resource.resourceName, deskOf(resource)])
 	);
 	const columnsFor = (kept: Kept) => (resource: AnyResource) => {
-		const { resourceName, list, title, schema, filters } = resource;
+		const { resourceName, list, title, subtitle = title, schema, filters } = resource;
 		const lenses = narrowedOf(resource);
 		const each = [resourceName, ...lenses.map(({ lensId }) => lensId)].map((name) =>
 			columnsIn(kept, name)
@@ -127,7 +127,13 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		const added = Object.keys(schema.fields).filter((id) =>
 			each.some((columns) => columns[id] === true)
 		);
-		const shown = [...list, title, ...filters, ...lenses.flatMap(({ list }) => list ?? [])];
+		const shown = [
+			...list,
+			title,
+			subtitle,
+			...filters,
+			...lenses.flatMap(({ list }) => list ?? [])
+		];
 		return [...shown, ...added.filter(setup.bound.draws(resource))];
 	};
 	const lists = panel.resources.flatMap((resource) => [resource, ...ownListsOf(resource)]);
@@ -145,7 +151,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 				},
 				loadTrends
 			),
-			choicesFrom(panel.resources),
+			choicesFrom(panel, setup.bound),
 			SignOut.layer.pipe(Layer.provideMerge(panelQueries(lists))),
 			KeepSidebar.layer,
 			KeepFolded.layer,

@@ -92,10 +92,11 @@ export const Picker = Html.component({
 				id !== '' && label !== '' && known.findIndex((each) => each.id === id) === index
 		);
 		const choices = asks || !first ? found : offered;
-		const itemOf = ({ id, label }: typeof Choice.Type) => ({
+		const itemOf = ({ id, label, detail }: typeof Choice.Type) => ({
 			value: id,
 			label,
 			lang: languageOf(languages, label)?.code,
+			...(detail !== undefined && { detail }),
 			...(avatars && { initials: initialsOf(label) })
 		});
 		const chosen = value === '' ? null : (known.find(({ id }) => id === value) ?? null);

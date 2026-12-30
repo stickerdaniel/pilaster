@@ -6,7 +6,8 @@ import { Query } from 'effect/ui';
 export const Choice = Schema.Struct({
 	id: Schema.String,
 	label: Schema.String,
-	note: Schema.optionalKey(Schema.String)
+	note: Schema.optionalKey(Schema.String),
+	detail: Schema.optionalKey(Schema.String)
 });
 
 export const Choices = Schema.Struct({
