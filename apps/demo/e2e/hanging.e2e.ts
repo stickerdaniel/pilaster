@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { open, set, tabTo, test } from './demo.ts';
+import { open, set, standsStill, tabTo, test } from './demo.ts';
 
 const [unused, used] = set.locations as [
 	(typeof set.locations)[number],
@@ -23,6 +23,8 @@ const question = (page: Page, { name } = used) =>
 	page.getByRole('dialog', { name: `Archive ${name}` });
 const box = (page: Page) => question(page).locator('[data-slot=hanging]');
 const line = (page: Page) => box(page).getByRole('link');
+const standing = (page: Page) =>
+	page.locator('[role=dialog]:not([data-starting-style]) [data-slot=hanging]');
 const placeOf = (page: Page) =>
 	question(page).evaluate((shown) => {
 		const { x, y, width, height } = shown.getBoundingClientRect();
@@ -71,7 +73,13 @@ for (const [width, colorScheme] of [
 		await page.clock.install();
 		await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
 		await button(page, 'Archive').click();
-		await page.clock.runFor(400);
+		await expect
+			.poll(async () => {
+				await page.clock.runFor(100);
+				return standing(page).count();
+			})
+			.toBe(1);
+		await standsStill(page);
 		await expect(line(page)).toContainText('rooms name this location, of them open');
 		await expect(button(page, 'Archive location')).toBeDisabled();
 		const before = await placeOf(page);

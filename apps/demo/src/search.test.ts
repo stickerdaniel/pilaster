@@ -410,6 +410,20 @@ describe('pages and actions', () => {
 			})
 		));
 
+	test('a person reads before the press that a record with a name elsewhere asks first', () =>
+		run(
+			Effect.gen(function* () {
+				for (const [path, says] of [
+					['/locations/1', 'Will ask first when a record names it'],
+					['/repairs/seen', 'Will run at once']
+				] as const) {
+					const { session } = yield* openDemo('office', path);
+					yield* session.type(field, 'archive');
+					expect(options(session)[0]).toMatch(new RegExp(`^Archive .* ${says}$`));
+				}
+			})
+		));
+
 	test('a room that nobody can close now is not offered to be closed', () =>
 		run(
 			Effect.gen(function* () {
