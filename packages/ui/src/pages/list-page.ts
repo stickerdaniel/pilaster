@@ -571,9 +571,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const neighboursOf = (props: RowsProps, shown: PageResult, long: Long | null = null) => {
 		const position = positionIn(props);
 		const page = Option.getOrUndefined(AsyncResult.value(shown));
+		const next = page?.places && longUnder(props) ? null : page?.next;
 		const cursors = long?.asks ?? [
 			...(page && position.page > 1 ? [pageBefore(position, page).cursor] : []),
-			...(page?.next ? [page.next] : [])
+			...(next ? [next] : [])
 		];
 		return cursors.map((cursor) => ({ listing: listingIn(props), cursor }));
 	};
