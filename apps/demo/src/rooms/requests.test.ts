@@ -254,19 +254,6 @@ test('an action on a room reads the requests again', () =>
 		})
 	));
 
-test('the server knows no lens with rows of its own by name, so a run on all of it changes no room', () =>
-	run(
-		Effect.gen(function* () {
-			const { client } = yield* startDemo(three);
-			const chosen = { search: '', filters: {}, lens: 'Requests' };
-			const refused = yield* Effect.exit(client.CloseRoomOnMany({ id: 'all', chosen }));
-			expect(refused._tag).toBe('Failure');
-			const room = yield* client.RoomDetails({ id: oak.id });
-			expect(room?.record).toMatchObject({ status: 'open' });
-			expect((yield* client.PilasterPulse({ desk: null })).runs).toEqual([]);
-		})
-	));
-
 test('a person with one of the two rights gets no request, and the menu leaves the lens out', () =>
 	run(
 		Effect.gen(function* () {

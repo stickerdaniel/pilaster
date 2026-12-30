@@ -15,6 +15,7 @@ export const RunEnd = Schema.Struct({
 			Schema.TaggedStruct('PersonGone', {}),
 			Schema.TaggedStruct('ActionGone', {}),
 			Schema.TaggedStruct('ListGone', {}),
+			Schema.TaggedStruct('ListRefused', {}),
 			Schema.TaggedStruct('TookTooLong', {}),
 			Schema.TaggedStruct('Died', {}),
 			Schema.TaggedStruct('StoodStill', {}),
@@ -69,11 +70,29 @@ export const SavedView = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	resource: Schema.String,
+	lens: Schema.optionalKey(Schema.String),
 	search: Schema.String,
 	filters: Schema.Record(Schema.String, Schema.Array(Schema.Json)),
-	sort: Schema.NullOr(Schema.Struct({ by: Schema.String, descending: Schema.Boolean }))
+	sort: Schema.NullOr(Schema.Struct({ by: Schema.String, descending: Schema.Boolean })),
+	columns: Schema.optionalKey(Schema.Array(Schema.String))
 });
 export type SavedView = typeof SavedView.Type;
+
+export const TeamView = Schema.Struct({
+	...SavedView.fields,
+	version: Schema.Int,
+	savedBy: Schema.NullOr(Schema.String),
+	savedAt: Schema.Number,
+	closedFilters: Schema.Array(Schema.String),
+	hasGoneParts: Schema.Boolean,
+	mayChange: Schema.Boolean
+});
+export type TeamView = typeof TeamView.Type;
+
+export type ViewPlace = Pick<SavedView, 'id' | 'resource' | 'lens'>;
+export type TeamChange =
+	| { readonly _tag: 'KeepView'; readonly view: SavedView; readonly replaces: number | null }
+	| { readonly _tag: 'DropView'; readonly view: ViewPlace; readonly replaces: number };
 
 export type DeskChange =
 	| { readonly _tag: 'Pin'; readonly entry: string; readonly before: string | null }
@@ -139,6 +158,9 @@ export const NOBODY: WhoIsHere = { others: [], count: 0, editsElsewhere: false }
 export const Pulse = Schema.Struct({
 	runs: Schema.Array(OwnRun),
 	desk: Schema.NullOr(Schema.Struct({ revision: Schema.String, ...Desk.fields })),
+	team: Schema.optionalKey(
+		Schema.NullOr(Schema.Struct({ revision: Schema.String, views: Schema.Array(TeamView) }))
+	),
 	here: Schema.optionalKey(WhoIsHere)
 });
 export type Pulse = typeof Pulse.Type;
@@ -167,7 +189,8 @@ export const Chosen = Schema.Union([
 	Schema.Struct({
 		search: Schema.String,
 		filters: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.Array(Schema.Unknown))),
-		lens: Schema.optionalKey(Schema.String)
+		lens: Schema.optionalKey(Schema.String),
+		except: Schema.optionalKey(Schema.Array(Schema.String))
 	}),
 	Schema.Struct({ run: Schema.String })
 ]);
@@ -294,6 +317,7 @@ export interface PanelSources {
 	) => Effect.Effect<void, Failure>;
 	readonly pulse?: (held: {
 		readonly desk: string | null;
+		readonly team?: string | null;
 		readonly here?: HereWord;
 	}) => Effect.Effect<Pulse, Failure>;
 }

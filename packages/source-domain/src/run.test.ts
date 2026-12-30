@@ -1053,7 +1053,7 @@ test('a run is canceled within 3 seconds while it reads its rows', () =>
 test.each([
 	['an action that is gone', { action: 'Discount' }],
 	['a resource that is gone', { resource: 'Vouchers' }],
-	['records it cannot read', { chosen: { lens: 'Low' } }],
+	['records it cannot read', { chosen: { lens: 'Unsold' } }],
 	['an input it cannot read', { input: { price: 3 } }]
 ])('a release ends a run of an earlier one that has %s', (_, earlier) =>
 	run(
@@ -1302,6 +1302,10 @@ const PARTS = [
 	['compactions', 'PilasterKeepDesk'],
 	['policies', 'PilasterTidyDesk'],
 	['rewrites', 'PilasterForgetDesk'],
+	['aggregates', 'PilasterTeam'],
+	['decisions', 'PilasterShareViews'],
+	['compactions', 'PilasterKeepTeam'],
+	['policies', 'PilasterTidyTeam'],
 	['queries', 'PilasterPulse'],
 	['queries', 'PilasterSearch']
 ] as const;
@@ -1339,7 +1343,8 @@ test.each([
 	['aggregates', 'PilasterRun', ['PilasterRunBegins', 'PilasterForgetRun', 'PilasterImportRows']],
 	['sagas', 'PilasterRunWork', []],
 	['aggregates', 'PilasterImportPart', ['PilasterEmptyPart', 'PilasterImportRows']],
-	['aggregates', 'PilasterDesk', ['PilasterTidyDesk', 'PilasterKeepDesk', 'PilasterForgetDesk']]
+	['aggregates', 'PilasterDesk', ['PilasterTidyDesk', 'PilasterKeepDesk', 'PilasterForgetDesk']],
+	['aggregates', 'PilasterTeam', ['PilasterTidyTeam', 'PilasterKeepTeam', 'PilasterShareViews']]
 ] as const)(
 	'a server whose model lacks of the %s its %s says at its start what to add',
 	(part, name, others) =>

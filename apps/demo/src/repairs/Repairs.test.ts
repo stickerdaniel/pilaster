@@ -464,7 +464,11 @@ test('a new room can be chosen at once, a closed one cannot, and its name stays 
 			const room = HtmlLocator.role('combobox', { name: 'Room' });
 			yield* session.expect(room).toHaveText('Attic');
 			yield* session.click(room);
-			const options = () => session.root.all(HtmlLocator.role('option')).map(Locator.textOf);
+			const options = () =>
+				session.root
+					.all(HtmlLocator.role('option'))
+					.map(Locator.textOf)
+					.filter((text) => text !== 'New room');
 			expect(options()).toHaveLength(set.rooms.length + 1);
 			yield* session.follow(`${pageOf(active[1] ?? target)}/edit`);
 			yield* session.answered;
