@@ -357,23 +357,45 @@ describe.each([
 		));
 });
 
-test('going back to an earlier list and taking that back leaves the maker of somebody else', () =>
-	run(
-		Effect.gen(function* () {
-			const stall = yield* openStall();
-			yield* stall.change({ besideIds: { added: ['brio'], removed: [] } }, 'office');
-			const session = yield* open(stall, '/goods/hinge');
-			yield* session.press(HtmlLocator.role('button', { name: /^Go back to this/ }));
-			yield* stall.change({ besideIds: { added: ['zeta'], removed: [] } });
-			const bring = within(HtmlLocator.role('button', { name: /^Bring back/ }));
-			yield* session.press(bring);
-			yield* session.press(bring);
-			yield* session.expect(surface).toBeAbsent();
-			expect((yield* valuesOf(stall)).besideIds).toEqual(['acme', 'zeta']);
-			yield* session.press(undo);
-			expect((yield* valuesOf(stall)).besideIds).toEqual(['acme', 'zeta', 'brio']);
-		})
-	));
+describe('going back to an earlier list while somebody else adds a maker', () => {
+	const bring = within(HtmlLocator.role('button', { name: /^Bring back/ }));
+	const opened = Effect.gen(function* () {
+		const stall = yield* openStall();
+		yield* stall.change({ besideIds: { added: ['brio'], removed: [] } }, 'office');
+		const session = yield* open(stall, '/goods/hinge');
+		yield* session.press(HtmlLocator.role('button', { name: /^Go back to this/ }));
+		return { stall, session };
+	});
+	const theirs = { besideIds: { added: ['zeta'], removed: [] } };
+
+	test('and taking that back keeps their maker', () =>
+		run(
+			Effect.gen(function* () {
+				const { stall, session } = yield* opened;
+				yield* stall.change(theirs);
+				yield* session.press(bring);
+				yield* session.press(bring);
+				yield* session.expect(surface).toBeAbsent();
+				expect((yield* valuesOf(stall)).besideIds).toEqual(['acme', 'zeta']);
+				yield* session.press(undo);
+				expect((yield* valuesOf(stall)).besideIds).toEqual(['acme', 'zeta', 'brio']);
+			})
+		));
+
+	test('has no button while the page still reads the older list', () =>
+		run(
+			Effect.gen(function* () {
+				const { stall, session } = yield* opened;
+				yield* stall.fallBehind;
+				yield* stall.change(theirs);
+				yield* session.press(bring);
+				yield* session.press(bring);
+				yield* session.expect(toast).toHaveText('Hinge saved');
+				yield* session.expect(undo).toBeAbsent();
+				expect((yield* valuesOf(stall)).besideIds).toEqual(['acme', 'zeta']);
+			})
+		));
+});
 
 test('a text that a person set over the one of somebody else goes back to that one', () =>
 	run(
