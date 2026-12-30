@@ -493,11 +493,10 @@ const checkFiles = (resourceName: string, schema: RecordSchema, action: AnyActio
 export const DUPLICATE = 'Duplicate';
 
 const checkCopies = ({ resourceName, schema, create, copies }: AnyResource) => {
-	if (!copies) return;
 	const inputs = create ? inputOutlinesOf(create, schema) : [];
-	if (!inputs.some(({ id }) => id in schema.fields))
+	if (copies && !inputs.some(({ id }) => id in schema.fields))
 		refuse(
-			`${resourceName} has copies, and no input of create is named like a field of the record. Name one like its field, or leave copies out`
+			`${resourceName} has copies, so name an input of its create action like a field, or leave copies out`
 		);
 };
 

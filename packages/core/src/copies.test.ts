@@ -28,7 +28,7 @@ test.each([
 	['a create action with other inputs', { create: creating({ reason: Schema.String }) }]
 ])('copies with %s stop the admin at the start with one sentence', (_, options) => {
 	expect(() => cratesWith(options)).toThrow(
-		'Crates has copies, and no input of create is named like a field of the record. Name one like its field, or leave copies out'
+		'Crates has copies, so name an input of its create action like a field, or leave copies out'
 	);
 });
 

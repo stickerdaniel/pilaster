@@ -219,13 +219,14 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const { resource, whole, acts } = entry;
 	const { resourceName, noun, schema, lens } = resource;
 	const { create, update, actions, copies } = acts;
-	const copy =
-		create && copies
-			? (Object.assign(Object.create(create), {
-					actionName: DUPLICATE,
-					title: DUPLICATE
-				}) as AnyAction)
-			: undefined;
+	const copy = Object.assign(Object.create(create ?? null), {
+		actionName: DUPLICATE,
+		title: DUPLICATE
+	}) as AnyAction;
+	const copyFor = (person: string) =>
+		copies && create && holds(person)(create.right) && entry.mayOpen(person, 'record')
+			? [copy]
+			: [];
 	const opens = lens && isOwn(lens) ? lens.record.by : undefined;
 	const fields: Record<string, AnyBoundField> = {};
 	const shapes = new Map(
@@ -348,15 +349,13 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const onRecord = actions.filter(({ on }) => on);
 	const alone = actions.filter(({ on }) => !on);
 	const onMany = actions.filter(({ many }) => many);
-	const onRowFor = (person: string) => {
-		const mayDo = ({ right }: AnyAction) => holds(person)(right);
-		return [
+	const onRowFor = (person: string) =>
+		[
 			...onRecord.filter((action) => !standsLast(action)),
 			...(update ? [update] : []),
-			...(copy && entry.mayOpen(person, 'record') ? [copy] : []),
+			...copyFor(person),
 			...onRecord.filter(standsLast)
-		].filter(mayDo);
-	};
+		].filter(({ right }) => holds(person)(right));
 	const archive = actions.find(({ archives }) => archives);
 	const records = queriesOf<AnyResource>(whole);
 	const queries = opens === undefined ? records : queriesOf<AnyResource>(resource);
@@ -519,9 +518,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			),
 		otherOffers: (available: object, person?: string) => [
 			...offers(update ? [update] : [], available),
-			...(copy && person !== undefined && onRowFor(person).includes(copy)
-				? [{ action: copy, reason: undefined }]
-				: []),
+			...(person === undefined
+				? []
+				: copyFor(person).map((action) => ({ action, reason: undefined }))),
 			...offers(
 				onRecord.filter((action) => standsLast(action) && !action.restores),
 				available
@@ -529,7 +528,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		],
 		askedFor: (action: string, row: AnyRow): PageEvents => {
 			const { id } = row.record;
-			if (action === copy?.actionName) return PageEvents.OpenedForm({ id: null, copied: id });
+			if (action === DUPLICATE) return PageEvents.OpenedForm({ id: null, copied: id });
 			return action === update?.actionName
 				? PageEvents.OpenedForm({ id })
 				: PageEvents.Asked({ action, row });
