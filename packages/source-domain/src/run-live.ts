@@ -31,8 +31,23 @@ import { receivingOf } from './import-receiving.ts';
 import { saidIn } from './import-texts.ts';
 import { PilasterImportPart, PilasterImports, type Importing } from './import.ts';
 import { checkServed } from './served.ts';
+import {
+	lacksLens,
+	lensNamedIn,
+	ownLensIn,
+	ownRowsOf,
+	rightsOfOwn,
+	type OwnRows
+} from './own-rows.ts';
 import { personNow } from './person-now.ts';
-import { readerOf, RightMissing, type Filtered, type Person, type Reader } from './reader.ts';
+import {
+	readerOf,
+	RightMissing,
+	type Filtered,
+	type Leaving,
+	type Person,
+	type Reader
+} from './reader.ts';
 import { FieldUnseen, LensMissing, RecordMissing } from './refusals.ts';
 import {
 	standsOf,
@@ -108,6 +123,7 @@ interface Offered extends ManyAction {
 	readonly reader: Reader;
 	readonly sending: Sender;
 	readonly list: Progress;
+	readonly own: ReadonlyMap<string, OwnRows>;
 }
 
 interface Made {
@@ -119,6 +135,7 @@ type Ended = Settled & Pick<SettledLine, 'met'>;
 
 interface Doing extends Pick<Offered, 'listed' | 'list'> {
 	readonly rightsFor: (run: KnownRun) => readonly Right[];
+	readonly rightsOfList: (run: KnownRun) => readonly Right[];
 	readonly begin: (
 		key: string,
 		run: KnownRun,
@@ -211,7 +228,8 @@ const offeredOf = Effect.fn(function* (
 				...each,
 				reader: yield* readerOf({ holds }, listed, log),
 				sending: yield* sender as Context.Key<never, Sender>,
-				list: yield* listed.rows.Progress as Context.Key<never, Progress>
+				list: yield* listed.rows.Progress as Context.Key<never, Progress>,
+				own: yield* ownRowsOf(listed)
 			};
 			return [keyOf(listed.resourceName, action.actionName), offered] as const;
 		})
@@ -234,6 +252,10 @@ const manyDoing = (session: Right, offered: Offered): Doing => {
 		listed,
 		list,
 		rightsFor: () => rights,
+		rightsOfList: ({ chosen }) => {
+			const own = ownLensIn(listed, chosen);
+			return own ? rightsOfOwn(own) : [];
+		},
 		reads: { many: offered },
 		begin: Effect.fnUntraced(function* (key, run) {
 			const asked = yield* Effect.option(Schema.decodeEffect(codecOfAsked(action))(run.input));
@@ -271,6 +293,7 @@ const importDoing = (importer: Importer): Doing => {
 		listed,
 		list,
 		rightsFor,
+		rightsOfList: () => [],
 		settledBy,
 		reads: { file: importer },
 		begin: (_, __, person, lines) =>
@@ -373,11 +396,13 @@ const workOf = (
 			const { run, offered } = said;
 			const read = 'working' in offered ? yield* rows.readBy(key) : [];
 			const rights = offered.rightsFor(run, read);
+			const ofList = 'rightsOfList' in offered ? offered.rightsOfList(run) : [];
 			const found = yield* directory(run.by.id).pipe(
-				Effect.map((person) => ({
-					person,
-					holdsAll: person !== null && rights.every(holds(person as never))
-				})),
+				Effect.map((person) => {
+					const lacks = (some: readonly Right[]) =>
+						person !== null && !some.every(holds(person as never));
+					return { person, lacksRight: lacks(rights), lacksList: lacks(ofList) };
+				}),
 				Effect.timeout(pace.directory),
 				Effect.catchCause((cause) =>
 					Effect.as(Effect.logWarning('The directory of people does not answer', cause), AWAY)
@@ -385,9 +410,10 @@ const workOf = (
 				Effect.raceFirst(eachSecond(ending(key)))
 			);
 			if (isEnd(found) || 'away' in found) return found;
-			const { person, holdsAll } = found;
+			const { person, lacksRight, lacksList } = found;
 			if (!person) return ends('stopped', 'PersonGone');
-			return holdsAll ? { run, offered, person } : ends('stopped', 'RightGone');
+			if (lacksRight) return ends('stopped', 'RightGone');
+			return lacksList ? ends('stopped', 'ListGone') : { run, offered, person };
 		});
 
 		const refused = (key: string) =>
@@ -473,8 +499,9 @@ const workOf = (
 		const matchingLines = Effect.fnUntraced(function* (
 			key: string,
 			{ offered, person }: Allowed<Offered>,
-			filtered: Filtered
+			{ except, ...filtered }: Filtered & Leaving
 		) {
+			const stays = new Set(except);
 			const lines: PlannedLine[] = [];
 			const at = yield* Clock.currentTimeMillis;
 			let id: string | null = null;
@@ -483,20 +510,40 @@ const workOf = (
 					person,
 					{ ...filtered, id, at, take: pace.read }
 				);
-				lines.push(...(yield* Effect.forEach(found, (row) => lineOf(key, offered, row))));
+				const taken = found.filter(({ record }) => !stays.has(record.id));
+				lines.push(...(yield* Effect.forEach(taken, (row) => lineOf(key, offered, row))));
 				id = found.at(-1)?.record.id ?? null;
 				if (found.length < pace.read) return lines;
 			}
 		});
 
-		const madeLines = Effect.fnUntraced(function* (
+		const linesOf = (key: string, may: Allowed<Offered>, ids: readonly string[]) =>
+			Effect.map(
+				Effect.forEach(chunksOf(ids), (chunk) => chosenLines(key, may, chunk)),
+				(lines) => lines.flat()
+			);
+
+		const ownLines = Effect.fnUntraced(function* (
 			key: string,
 			may: Allowed<Offered>,
-			run: string
+			read: OwnRows,
+			{ except, ...filtered }: Filtered & Leaving
 		) {
-			const ids = yield* rows.made(run);
-			const lines = yield* Effect.forEach(chunksOf(ids), (chunk) => chosenLines(key, may, chunk));
-			return lines.flat();
+			const ids = yield* read(filtered).pipe(
+				Effect.provideService(asking as unknown as Context.Key<never, unknown>, may.person),
+				Effect.catch((failure) =>
+					Effect.andThen(
+						Effect.logError(`The list of the run ${key} refused to answer`, failure),
+						Effect.fail(ends('stopped', 'ListRefused'))
+					)
+				)
+			);
+			const stays = new Set(except);
+			return yield* linesOf(
+				key,
+				may,
+				[...ids].filter((id) => !stays.has(id))
+			);
 		});
 
 		const plan = (key: string, may: Allowed<Offered>) =>
@@ -506,14 +553,22 @@ const workOf = (
 				const chosen = yield* Effect.catch(read, (error) =>
 					Effect.andThen(
 						Effect.logError(`This release cannot read what the run ${key} was given`, error),
-						Effect.fail(ends('stopped', 'ActionGone'))
+						Effect.fail(
+							ends(
+								'stopped',
+								lacksLens(may.offered.listed, may.run.chosen) ? 'ListGone' : 'ActionGone'
+							)
+						)
 					)
 				);
+				const own = may.offered.own.get(String(lensNamedIn(chosen)));
 				const lines = yield* 'ids' in chosen
 					? chosenLines(key, may, chosen.ids)
 					: 'run' in chosen
-						? madeLines(key, may, chosen.run)
-						: matchingLines(key, may, chosen);
+						? Effect.flatMap(rows.made(chosen.run), (ids) => linesOf(key, may, ids))
+						: own
+							? ownLines(key, may, own, chosen)
+							: matchingLines(key, may, chosen);
 				return (yield* rows.plan(key, lines)) ? null : AWAY;
 			}).pipe(
 				Effect.catch((failure) => {

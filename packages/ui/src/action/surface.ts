@@ -87,6 +87,7 @@ const SurfaceProps = Schema.Struct({
 	holds: Schema.optional(Schema.Boolean),
 	startsAtDismiss: Schema.optional(Schema.Boolean),
 	anchor: Schema.optional(Schema.String),
+	nested: Schema.Boolean,
 	who: Schema.NullOr(WhoIsHere),
 	run: Run
 });
@@ -251,7 +252,7 @@ export const surfaceOf = (
 					FocusFirstClash.make({ ref: SurfaceForm }).pipe(Command.asNoop)
 				),
 			ShowedAnswer: ($) => $.run(Focus.make({ ref: titleOf($.props) }).pipe(Command.asNoop)),
-			StartedToClose: ($) => $.set({ ...$.model, closing: true }),
+			StartedToClose: ($) => $.set({ ...$.model, closing: !$.props.nested }),
 			Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),
 			SettledClosed: ($) => $.emit(SurfaceEvents.Settled())
 		},

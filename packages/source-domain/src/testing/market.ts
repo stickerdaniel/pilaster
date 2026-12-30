@@ -164,6 +164,83 @@ class Unsold extends Records.Lens('Unsold', {
 	where: (asked) => task.where(asked)
 }) {}
 
+const Offer = Schema.Struct({
+	id: Schema.String,
+	productId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => ProductRecord.schema))),
+	shop: Schema.Literals(['north', 'south'])
+});
+class MayCount extends RpcMiddleware.Service<MayCount>()('Market/MayCount', {
+	error: NotAllowed
+}) {}
+class OffersClosed extends Domain.Rejection('OffersClosed') {}
+const reading = [SignedIn, MayList, MayOpen, MaySort] as const;
+const offered = {
+	search: Schema.String,
+	filters: Schema.Struct({
+		shop: Schema.optionalKey(Schema.Array(Schema.String)),
+		unlisted: Schema.optionalKey(Schema.Array(Schema.String))
+	})
+};
+const ordered = {
+	...offered,
+	sort: Schema.Struct({ by: Schema.Literal('id'), descending: Schema.Boolean }),
+	take: Admin.PageSize
+};
+class OfferPage extends Domain.Query('OfferPage', {
+	middleware: reading,
+	input: { ...ordered, after: Schema.NullOr(Schema.String) },
+	success: Admin.LensPage(Offer),
+	rejects: [OffersClosed]
+}) {}
+class OfferCount extends Domain.Query('OfferCount', {
+	middleware: [...reading, MayCount],
+	input: offered,
+	success: Schema.Int
+}) {}
+class OfferLastPage extends Domain.Query('OfferLastPage', {
+	middleware: reading,
+	input: ordered,
+	success: Schema.NullOr(Schema.String)
+}) {}
+export const offers: {
+	rows: ReadonlyArray<typeof Offer.Type>;
+	askers: string[];
+	before: (after: string | null) => Effect.Effect<void, 'closed'>;
+} = { rows: [], askers: [], before: () => Effect.void };
+
+const matching = ({ search, filters: { shop } }: (typeof OfferCount)['~input']) =>
+	offers.rows.filter((row) => row.id.includes(search) && (shop?.includes(row.shop) ?? true));
+const OffersLive = Layer.mergeAll(
+	OfferPage.toLayer(
+		Effect.succeed(
+			Effect.fn(function* ({ after, take, ...asked }) {
+				offers.askers.push((yield* Asker).id);
+				yield* Effect.mapError(offers.before(after), () => new OffersClosed());
+				const from = Number(after ?? 0);
+				const found = matching(asked);
+				return {
+					entries: found.slice(from, from + take).map((record) => ({ record, labels: {} })),
+					previous: null,
+					before: null,
+					next: from + take < found.length ? String(from + take) : null
+				};
+			})
+		)
+	),
+	OfferCount.toLayer(Effect.succeed((asked) => Effect.sync(() => matching(asked).length))),
+	OfferLastPage.toLayer(Effect.succeed(() => Effect.succeed(null)))
+);
+class Offers extends Admin.Lens('Offers', {
+	schema: Offer,
+	reads: { list: OfferPage, total: OfferCount, lastPage: OfferLastPage },
+	right: MaySort,
+	record: { of: ProductRecord.schema, by: 'productId' },
+	list: ['shop'],
+	sort: { by: 'id' },
+	search: true,
+	filters: ['shop']
+}) {}
+
 class Products extends Records.Resource('Products', {
 	from: ProductRecord,
 	right: { list: MayList, record: MayOpen },
@@ -173,7 +250,7 @@ class Products extends Records.Resource('Products', {
 	sorts: ['name'],
 	actions: [Sell, Label],
 	onMany: ['Archive', 'Restore'],
-	lenses: [Unsold]
+	lenses: [Unsold, Offers]
 }) {}
 
 const Stall = Schema.Struct({ id: Schema.String, place: Schema.String, open: Schema.Boolean });
@@ -252,7 +329,8 @@ class Caused extends Domain.View('Caused', {
 }) {}
 class Market extends Domain.Model('Market', {
 	...resources,
-	views: [...resources.views, Heard, Caused]
+	views: [...resources.views, Heard, Caused],
+	queries: [...resources.queries, OfferPage, OfferCount, OfferLastPage]
 }) {}
 export class MarketApi extends Domain.Api('MarketApi', { model: Market }) {}
 Admin.Panel('Market', { serves: MarketApi, resources: [Products, Stalls] });
@@ -331,6 +409,17 @@ export const sendWithoutParts = Effect.flatMap(Records.Notices, ({ send }) =>
 		)
 	)
 );
+export const serveWithoutOffers = () =>
+	Layer.build(
+		(
+			Market.layer(
+				Layer.merge(resources.layer as never, OffersLive)
+			) as unknown as Layer.Layer<never>
+		).pipe(
+			Layer.provide([InMemory.make().layer, WorkflowEngine.layerMemory, RecordStore.layerMemory]),
+			Layer.provide(Layer.succeed(People, { now: () => Effect.succeed(null) }))
+		)
+	);
 const market = connect(MarketApi);
 
 const person = (id: string, role: Someone['role'], lacks: readonly string[] = []): Someone => ({
@@ -378,6 +467,7 @@ export const openMarket = Effect.fn(function* ({
 		askers: []
 	});
 	task.where = () => ({ state: 'draft' });
+	Object.assign(offers, { rows: [], askers: [], before: () => Effect.void });
 	const time = yield* makeTime;
 	const broken = yield* Deferred.make<never>();
 	const listener = Logger.make(({ cause }) => {
@@ -406,6 +496,8 @@ export const openMarket = Effect.fn(function* ({
 		Layer.succeed(MayList, allow(MayList)),
 		Layer.succeed(MayOpen, allow(MayOpen)),
 		Layer.succeed(MaySell, allow(MaySell)),
+		Layer.succeed(MaySort, (effect) => effect),
+		Layer.succeed(MayCount, (effect) => effect),
 		Layer.succeed(People, {
 			now: (id) =>
 				Effect.suspend(() => {
@@ -421,7 +513,9 @@ export const openMarket = Effect.fn(function* ({
 	);
 	const context = yield* Layer.build(
 		resources.guards.pipe(
-			Layer.provideMerge(Market.layer(resources.layer)),
+			Layer.provideMerge(
+				Market.layer(Layer.merge(resources.layer.pipe(Layer.provide(OffersLive)), OffersLive))
+			),
 			Layer.provide(host ? Layer.empty : WorkflowEngine.layerMemory),
 			Layer.provide(host ?? InMemory.make({ now: time.now }).layer),
 			Layer.provideMerge(store),
