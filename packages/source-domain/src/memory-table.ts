@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import type { RecordSchema } from '#repo/core/internal';
 import type { NamedLinks } from './deletion-rows.ts';
 import { cellOf } from './paging.ts';
+import { deletedWith, LINK, SEQ_LENGTH } from './past-rows.ts';
 import { bySize, pagesIn, searchedIn, sortKindOf, sortedIn, termsIn } from './rows-in-order.ts';
 import {
 	exact,
@@ -84,13 +85,19 @@ export const memoryTable = <Row extends AnyRow>(
 	isDeleted: (id: string) => boolean
 ) => {
 	const kept = new Map<string, { row: Row | null; readonly seen: Map<string, number> }>();
-	const rowsIn = ({ where, within = {}, search, contains }: Selection<Row>) => {
+	const isIn = ({ where, within = {} }: Pick<Selection<Row>, 'where' | 'within'>) => {
 		const among = meantBy(rowsOf, within);
+		return (row: Row) =>
+			matches(where, row) && among.every(([field, ids]) => ids.has(String(cellOf(row, field))));
+	};
+	const rowsIn = ({ search, contains, either, ...chosen }: Selection<Row>) => {
+		const isChosen = isIn(chosen);
+		const branches = either?.map(isIn);
 		const isFound = search && finds(fields, rowsOf, search);
 		return [...kept.values()].flatMap(({ row }) =>
 			row &&
-			matches(where, row) &&
-			among.every(([field, ids]) => ids.has(String(cellOf(row, field)))) &&
+			isChosen(row) &&
+			(branches?.some((isInBranch) => isInBranch(row)) ?? true) &&
 			(!isFound || isFound(row)) &&
 			holdsTerms(fields, row, { contains })
 				? [row]
@@ -108,7 +115,8 @@ export const memoryTable = <Row extends AnyRow>(
 		write: (writes) =>
 			Effect.sync(() => {
 				for (const { id, row, stream, seq } of writes) {
-					if (row && isDeleted(id)) continue;
+					const owner = row && deletedWith(row);
+					if (owner && isDeleted(owner)) continue;
 					const held = kept.get(id) ?? { row: null, seen: new Map<string, number>() };
 					if ((held.seen.get(stream) ?? 0) >= seq) continue;
 					kept.set(id, { row, seen: held.seen.set(stream, seq) });
@@ -165,11 +173,19 @@ export const memoryTable = <Row extends AnyRow>(
 			Effect.sync(() => [...new Set(rowsIn(selection).flatMap((row) => wordsIn(row, field)))]),
 		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId))
 	};
+	const isPast = LINK in fields;
 	const named = ({ begins, ends, field, id }: NamedLinks) =>
-		[...kept].flatMap(([key, { row }]) =>
-			(key.startsWith(begins) && key.endsWith(ends)) || (row && cellOf(row, field) === id)
-				? [key]
-				: []
-		);
-	return { table, rowsIn, named, forget: (id: string) => void kept.delete(id) };
+		[...kept].flatMap(([key, { row }]) => {
+			const isMeant =
+				(key.startsWith(begins) && key.endsWith(ends)) || (row && cellOf(row, field) === id);
+			if (!isMeant || (isPast && !row)) return [];
+			return [isPast && row ? String(cellOf(row, LINK)) : key];
+		});
+	const forget = (id: string) => {
+		kept.delete(id);
+		if (!isPast) return;
+		for (const [key, { row }] of kept)
+			if ((row ? deletedWith(row) : key.slice(0, -SEQ_LENGTH)) === id) kept.delete(key);
+	};
+	return { table, rowsIn, named, forget };
 };

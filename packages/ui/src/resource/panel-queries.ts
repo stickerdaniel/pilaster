@@ -137,7 +137,7 @@ export class CancelRun extends Command.Service<CancelRun>()('ui/CancelRun', {
 export class LateCalls extends Context.Service<
 	LateCalls,
 	Pick<Caller['Service'], 'whileSignedIn'> &
-		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'runs'> & {
+		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'linkPast' | 'runs'> & {
 			readonly isDeclared: (entry: string) => boolean;
 			readonly notices?:
 				| {
@@ -168,7 +168,7 @@ export const panelQueries = (
 				yield* Effect.serviceOption(PanelSource),
 				() => ({})
 			);
-			const { runs, arrange, exported, imports, mark, counted = [] } = panel;
+			const { runs, arrange, exported, imports, linkPast, mark, counted = [] } = panel;
 			const names = resources.filter(hasWaiting).map(({ resourceName }) => resourceName);
 			const waiting =
 				panel.pulse && names.some((name) => counted.includes(name))
@@ -245,6 +245,7 @@ export const panelQueries = (
 					exported,
 					imports,
 					isDeclared,
+					linkPast,
 					notices: mark && { read: whileSignedIn(ask(undefined, true)), mark, places },
 					runs,
 					whileSignedIn

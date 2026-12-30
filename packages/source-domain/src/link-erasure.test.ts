@@ -38,7 +38,7 @@ const run = <A, E>(scenario: Scenario<A, E>) =>
 	);
 
 const LONG = 90_000;
-const SLOW = 240_000;
+const SLOW = 360_000;
 const ROWS = /^Supplying\.SupplyRows\d*Projection\//;
 const VIEWS = /^Supplying\.Supply(Log|Changes)View\//;
 

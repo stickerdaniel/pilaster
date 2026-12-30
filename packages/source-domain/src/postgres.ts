@@ -22,6 +22,7 @@ import {
 import type { DeletionRows } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
 import { cellOf, cursorIn, parse, positionOf, print, type Cell, type Position } from './paging.ts';
+import { deletedWith } from './past-rows.ts';
 import { CursorRefused } from './refusals.ts';
 import { DELETIONS_NAME, enterTable, openDeletions } from './postgres-deletions.ts';
 import { orLeftOut } from './pulse-part.ts';
@@ -58,6 +59,7 @@ import {
 	type Table,
 	type TableShape,
 	type Tallied,
+	type Within,
 	type Write
 } from './store.ts';
 
@@ -265,14 +267,20 @@ const openTable = Effect.fnUntraced(function* (
 		]);
 	};
 
-	const chosen = ({ where, within = {}, search, contains }: Selection<AnyRow>) =>
+	const allWithin = (within: Within = {}) =>
+		Object.entries(within).map(([field, related]) =>
+			standsIn(related, sql`${table}.${named(`value.${field}`)}::text`)
+		);
+
+	const chosen = ({ where, within, either, search, contains }: Selection<AnyRow>) =>
 		sql.and([
 			sql`${row} IS NOT NULL`,
 			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
 			matching(where),
-			...Object.entries(within).map(([field, related]) =>
-				standsIn(related, sql`${table}.${named(`value.${field}`)}::text`)
-			),
+			...allWithin(within),
+			...(either
+				? [some(either.map((each) => every([matching(each.where), ...allWithin(each.within)])))]
+				: []),
 			...(search ? [sought(search)] : []),
 			...termsIn({ contains }).map(({ field, terms }) => {
 				const names = searchPartsOf(schema, field).map(({ name }) => name);
@@ -456,10 +464,11 @@ const openTable = Effect.fnUntraced(function* (
 			value: sql`${written && valueIn(written)}::${raw(type)}`
 		}));
 		const source = storable(stream);
+		const owner = written && deletedWith(written);
 		const isTaken =
-			written && of
+			owner && of
 				? sql`NOT EXISTS (SELECT 1 FROM ${sql(DELETIONS_NAME)} AS deleted
-					WHERE deleted.aggregate = ${of.aggregate} AND deleted.id = ${storable(key)})`
+					WHERE deleted.aggregate = ${of.aggregate} AND deleted.id = ${storable(owner)})`
 				: sql`TRUE`;
 		return sql`INSERT INTO ${table} AS kept (${sql.csv([id, row, seen, ...cells.map(({ column }) => column)])})
 			SELECT ${sql.csv([
@@ -596,9 +605,14 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 				const related = ready.get(table) ?? refuse(`The table ${table} was not opened in time`);
 				return related.chosen({ where, ...(search && { search: { ...search, refers: {} } }) });
 			};
-			const openFor = ({ within = {}, search }: Partial<Selection<AnyRow>>, beginning?: Sought) =>
+			const openFor = (
+				{ within, either = [], search }: Partial<Selection<AnyRow>>,
+				beginning?: Sought
+			) =>
 				Effect.forEach(
-					[within, search?.refers, beginning?.refers].flatMap((each) => Object.values(each ?? {})),
+					[within, ...either.map((each) => each.within), search?.refers, beginning?.refers].flatMap(
+						(each) => Object.values(each ?? {})
+					),
 					(each) => ('table' in each ? openingOf(each.table) : Effect.void),
 					{ discard: true }
 				);

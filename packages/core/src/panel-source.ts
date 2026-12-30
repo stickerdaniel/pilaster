@@ -3,6 +3,7 @@ import type * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import type { AnyAction } from './action.ts';
 import type { Listing } from './address.ts';
+import type { LinkPage } from './link-past.ts';
 import type { PlaceValue } from './place.ts';
 import type { AnyResource, Exports } from './resource.ts';
 import type { Command } from './right.ts';
@@ -347,6 +348,11 @@ export interface PanelSources {
 		changes: readonly DeskChange[],
 		commandId: string
 	) => Effect.Effect<void, Failure>;
+	readonly linkPast?: (asked: {
+		readonly resource: string;
+		readonly id: string;
+		readonly after: string | null;
+	}) => Effect.Effect<LinkPage, Failure>;
 	readonly mark?: (
 		person: string,
 		as: 'read' | 'removed',
