@@ -116,6 +116,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				cells text,
 				PRIMARY KEY (run, at)
 			)`;
+			yield* sql`DELETE FROM ${steps} AS kept
+				WHERE NOT EXISTS (SELECT 1 FROM ${runs} WHERE id = kept.run)`;
 			if (yield* lacksColumn(sql, LOCK, 'forgotten'))
 				yield* sql`ALTER TABLE ${runs} ADD COLUMN lane text NOT NULL DEFAULT 'actions',
 					ADD COLUMN taken int NOT NULL DEFAULT 0, ADD COLUMN progress int, ADD COLUMN goal int,

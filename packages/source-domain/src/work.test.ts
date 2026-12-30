@@ -739,7 +739,7 @@ test('a work that waits for the directory of people goes on when it answers agai
 		})
 	));
 
-test('a server adds what a work needs to the tables of an older version', () =>
+test('a server adds what a work needs to the tables of an older version, and removes the steps that it left', () =>
 	inTime(
 		Effect.gen(function* () {
 			const { client, store } = yield* postgres.emptyDatabase;
@@ -753,16 +753,18 @@ test('a server adds what a work needs to the tables of an older version', () =>
 				})
 			);
 			yield* Effect.provide(
-				Effect.flatMap(
-					SqlClient,
-					(sql) =>
-						sql`ALTER TABLE ${sql(`${PRODUCT_NAME}_runs`)} DROP COLUMN lane, DROP COLUMN taken,
-							DROP COLUMN progress, DROP COLUMN goal, DROP COLUMN result, DROP COLUMN file, DROP COLUMN spent,
-							DROP COLUMN erased, DROP COLUMN forgotten`
-				),
+				Effect.gen(function* () {
+					const sql = yield* SqlClient;
+					yield* sql`ALTER TABLE ${sql(`${PRODUCT_NAME}_runs`)} DROP COLUMN lane, DROP COLUMN taken,
+						DROP COLUMN progress, DROP COLUMN goal, DROP COLUMN result, DROP COLUMN file, DROP COLUMN spent,
+						DROP COLUMN erased, DROP COLUMN forgotten`;
+					yield* sql`ALTER TABLE ${sql(`${PRODUCT_NAME}_deletions`)} DROP COLUMN emptied`;
+					yield* sql`INSERT INTO ${sql(`${PRODUCT_NAME}_run_steps`)} (run, step, answer)
+						VALUES ('text', 'left', '"900000"')`;
+				}),
 				client
 			);
-			const { ada, ended } = yield* openReports({
+			const { ada, ended, isErased, remove, rows, stock } = yield* openReports({
 				store,
 				does: { text: () => Effect.succeed('all') }
 			});
@@ -771,5 +773,9 @@ test('a server adds what a work needs to the tables of an older version', () =>
 			yield* ada.StockText({ id: 'text', of: 'all' });
 			expect(yield* ended('text')).toMatchObject({ how: 'done' });
 			expect(yield* ada.PilasterResult({ id: 'text' })).toEqual({ _tag: 'Text', text: 'all' });
+			expect(yield* rows.answer('text', 'left')).toBeNull();
+			yield* stock(SHELF.slice(1, 2));
+			yield* remove('p-1001');
+			yield* isErased('p-1001');
 		})
 	));
