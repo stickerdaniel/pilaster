@@ -4,7 +4,10 @@ import { defineConfig } from 'eslint/config';
 import ts from 'typescript-eslint';
 
 const sources = { files: ['{apps,packages}/*/src/**'] };
-const production = { ...sources, allow: ['**/*.test.ts', 'apps/demo/src/main.ts'] };
+const production = {
+	...sources,
+	allow: ['**/*.test.ts', '**/testing/report-server.ts', 'apps/demo/src/main.ts']
+};
 
 const TABLES = {
 	regex: '(/(store|index)\\.ts|/source-domain)$',

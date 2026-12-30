@@ -65,9 +65,10 @@ test('the focus stands on the heading once the keyboard has restored a whole sel
 	const repairs = few.repairs.map((repair) => ({ ...repair, partIds: [] }));
 	await open(page, await start({ ...few, repairs }), { path: ARCHIVED });
 	const box = page.getByRole('checkbox', { name: 'Select this page' });
+	const count = repairs.filter(({ archived }) => archived).length;
+	await expect(titles(page)).toHaveCount(count);
 	await tabTo(box);
 	await page.keyboard.press('Space');
-	const count = repairs.filter(({ archived }) => archived).length;
 	await tabTo(button(page, `Actions for ${count} selected repairs`));
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('menuitem', { name: `Restore ${count} repairs` })).toBeFocused();

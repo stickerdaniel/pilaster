@@ -88,9 +88,9 @@ test('a person hears the removed question that a lifted one goes below', () =>
 			yield* remove('question 2');
 			yield* press('Move question 1');
 			yield* session.press('ArrowDown');
-			expect(said()).toContain('One goes to number 1 of 3, below Two, which is removed.');
+			expect(said()).toContain('One will go to number 1 of 3, below Two, which is removed.');
 			yield* session.press('ArrowDown');
-			expect(said()).toContain('One goes to number 2 of 3.');
+			expect(said()).toContain('One will go to number 2 of 3.');
 		})
 	));
 

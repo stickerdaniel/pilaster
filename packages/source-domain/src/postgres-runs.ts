@@ -1,18 +1,21 @@
 import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
 import type { SqlClient } from 'effect/sql/SqlClient';
 import type { Fragment } from 'effect/sql/Statement';
 import { PRODUCT_NAME, type RunEnd } from '#repo/core/internal';
-import { DELETIONS_NAME, TABLES_NAME } from './postgres-deletions.ts';
+import { DELETIONS_NAME, lacksColumn, TABLES_NAME } from './postgres-deletions.ts';
 import {
 	ALIVE,
 	LEASE,
 	MOST_LINKED,
 	MOST_OWN,
+	Result,
 	type LeftOutLine,
 	type OpenLine,
 	type OwnRow,
 	type Repeated,
 	type RunRows,
+	type SpentFile,
 	type StrayLine
 } from './run-rows.ts';
 
@@ -20,11 +23,17 @@ const endIn = (ended: string | null) => (ended === null ? null : (JSON.parse(end
 
 const LOCK = `${PRODUCT_NAME}_runs`;
 const LINES = `${PRODUCT_NAME}_run_lines`;
+const decodeResult = Schema.decodeSync(Schema.fromJsonString(Result));
 
 export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
-	const [runs, lines, turns] = ['runs', 'run_lines', 'run_turns'].map((name) =>
+	const [runs, lines, turns, steps] = ['runs', 'run_lines', 'run_turns', 'run_steps'].map((name) =>
 		sql(`${PRODUCT_NAME}_${name}`)
-	) as [ReturnType<typeof sql>, ReturnType<typeof sql>, ReturnType<typeof sql>];
+	) as [
+		ReturnType<typeof sql>,
+		ReturnType<typeof sql>,
+		ReturnType<typeof sql>,
+		ReturnType<typeof sql>
+	];
 	const locked = sql`SELECT pg_advisory_xact_lock(hashtextextended(${LOCK}, 0))`;
 	const now = sql`clock_timestamp()`;
 	const nextTurn = sql`nextval(${`${PRODUCT_NAME}_run_turns`}::regclass)`;
@@ -44,7 +53,10 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			(count(*) FILTER (WHERE mine.id IS NULL OR other.busy > ${now}
 				OR (other.turn < mine.turn AND NOT other.stale AND other.due <= ${now})))::int AS before
 			FROM ${runs} AS other WHERE mine.ended IS NULL AND other.ended IS NULL AND other.id <> ${run}
+			AND other.lane = COALESCE(mine.lane, 'actions')
 			AND (other.busy > ${now} OR other.asked > ${now} - ${seconds(ALIVE)})`;
+	const totalSeen = sql`CASE WHEN mine.lane = 'works' AND others.before > 0 AND (mine.busy > ${now}) IS NOT TRUE
+		THEN NULL ELSE COALESCE(mine.total, mine.goal) END`;
 	const isOpen = (run: string, ids: readonly string[]) =>
 		sql`run = ${run} AND id = ANY (${[...ids]}::text[]) AND outcome IS NULL`;
 
@@ -70,7 +82,22 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				left_out int,
 				ended json,
 				reads text[] NOT NULL DEFAULT '{}',
-				stale boolean NOT NULL DEFAULT false
+				stale boolean NOT NULL DEFAULT false,
+				lane text NOT NULL DEFAULT 'actions',
+				taken int NOT NULL DEFAULT 0,
+				progress int,
+				goal int,
+				result text,
+				file text,
+				spent text[] NOT NULL DEFAULT '{}',
+				erased boolean NOT NULL DEFAULT false,
+				forgotten boolean NOT NULL DEFAULT false
+			)`;
+			yield* sql`CREATE TABLE IF NOT EXISTS ${steps} (
+				run text,
+				step text,
+				answer text NOT NULL,
+				PRIMARY KEY (run, step)
 			)`;
 			yield* sql`CREATE TABLE IF NOT EXISTS ${lines} (
 				run text,
@@ -90,9 +117,16 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				cells text,
 				PRIMARY KEY (run, at)
 			)`;
-			const [old] = yield* sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pg_attribute
-				WHERE attrelid = to_regclass(${LINES}) AND attname = 'cells')`;
-			if (old) {
+			yield* sql`DELETE FROM ${steps} AS kept
+				WHERE NOT EXISTS (SELECT 1 FROM ${runs} WHERE id = kept.run)`;
+			if (yield* lacksColumn(sql, LOCK, 'forgotten'))
+				yield* sql`ALTER TABLE ${runs} ADD COLUMN lane text NOT NULL DEFAULT 'actions',
+					ADD COLUMN taken int NOT NULL DEFAULT 0, ADD COLUMN progress int, ADD COLUMN goal int,
+					ADD COLUMN result text, ADD COLUMN file text,
+					ADD COLUMN spent text[] NOT NULL DEFAULT '{}',
+					ADD COLUMN erased boolean NOT NULL DEFAULT false,
+					ADD COLUMN forgotten boolean NOT NULL DEFAULT false`;
+			if (yield* lacksColumn(sql, LINES, 'cells')) {
 				yield* sql`ALTER TABLE ${runs} ADD COLUMN left_out int`;
 				yield* sql`ALTER TABLE ${lines} ADD COLUMN line int, ADD COLUMN revision int,
 					ADD COLUMN key text, ADD COLUMN met text[] NOT NULL DEFAULT '{}', ADD COLUMN cells text`;
@@ -116,7 +150,12 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 	const done = (statement: Effect.Effect<unknown, unknown>) =>
 		Effect.orDie(Effect.asVoid(statement));
 
+	const allSpent = sql`spent = spent || array_remove(ARRAY[file], NULL), file = NULL`;
 	const holding = (run: string) => sql`SELECT 1 FROM ${runs} WHERE id = ${run} FOR UPDATE`;
+	const atWork = (run: string, taken: number) =>
+		sql`id = ${run} AND taken = ${taken} AND NOT stale AND ended IS NULL`;
+	const isMade = (statement: Effect.Effect<readonly unknown[], unknown>) =>
+		Effect.orDie(Effect.map(statement, (made) => made.length > 0));
 	const holdingReaders = (resource: string) =>
 		sql`SELECT 1 FROM ${runs} WHERE ${resource} = ANY (reads) ORDER BY id FOR UPDATE`;
 	const emptyDeleted = (run: string) =>
@@ -144,40 +183,54 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		);
 
 	const rows: RunRows = {
-		enter: (run, { person, resource, action, chosen }) =>
-			done(sql`INSERT INTO ${runs} (id, person, resource, action, chosen, turn)
-				VALUES (${run}, ${person}, ${resource}, ${action}, ${chosen}, ${nextTurn}) ON CONFLICT DO NOTHING`),
+		enter: (run, { person, resource, action, chosen, lane = 'actions' }) =>
+			done(sql`INSERT INTO ${runs} (id, person, resource, action, chosen, lane, turn)
+				VALUES (${run}, ${person}, ${resource}, ${action}, ${chosen}, ${lane}, ${nextTurn})
+				ON CONFLICT DO NOTHING`),
 		turn: (run) =>
 			sql
 				.withTransaction(
 					Effect.gen(function* () {
 						yield* locked;
-						const [mine] = yield* sql<{ turn: string; wait: number; stale: boolean }>`
-							UPDATE ${runs} SET asked = ${now} WHERE id = ${run}
-							RETURNING turn::text, stale, extract(epoch FROM due - ${now})::float8 AS wait`;
-						if (!mine) return { ahead: 0, wait: 0 };
-						if (mine.stale || mine.wait > 0) return { ahead: 0, wait: Math.max(mine.wait, 0.25) };
+						const [mine] = yield* sql<{
+							turn: string;
+							wait: number;
+							stale: boolean;
+							lane: string;
+							taken: number;
+						}>`UPDATE ${runs} SET asked = ${now} WHERE id = ${run}
+							RETURNING turn::text, stale, lane, taken, extract(epoch FROM due - ${now})::float8 AS wait`;
+						if (!mine) return { ahead: 0, wait: 0, taken: 0 };
+						const { taken } = mine;
+						if (mine.stale || mine.wait > 0)
+							return { ahead: 0, wait: Math.max(mine.wait, 0.25), taken };
 						const [before] = yield* sql<{ ahead: number }>`
 							SELECT count(*)::int AS ahead FROM ${runs}
-							WHERE ended IS NULL AND id <> ${run} AND ${isAsking} AND (busy > ${now}
+							WHERE ended IS NULL AND id <> ${run} AND lane = ${mine.lane} AND ${isAsking} AND (busy > ${now}
 								OR (turn < ${mine.turn}::bigint AND NOT stale AND due <= ${now}))`;
 						const ahead = before?.ahead ?? 0;
-						if (ahead === 0)
-							yield* sql`UPDATE ${runs} SET busy = ${now} + ${seconds(LEASE)} WHERE id = ${run}`;
-						return { ahead, wait: 0 };
+						if (ahead > 0) return { ahead, wait: 0, taken };
+						yield* sql`UPDATE ${runs} SET busy = ${now} + ${seconds(LEASE)}, taken = taken + 1
+							WHERE id = ${run}`;
+						return { ahead, wait: 0, taken: taken + 1 };
 					})
 				)
 				.pipe(Effect.orDie),
-		hold: (run, waits) =>
+		hold: (run, taken, waits, progress) =>
 			first(
 				sql<{
 					stale: boolean;
 				}>`UPDATE ${runs} SET asked = ${now}, busy = ${now} + ${seconds(LEASE)},
-					due = ${waitAfter(waits, begun)} WHERE id = ${run} RETURNING stale`,
-				{ stale: false },
+					progress = COALESCE(${progress && progress.done}::int, progress),
+					goal = COALESCE(${progress && progress.of}::int, goal),
+					due = ${waitAfter(waits, begun)} WHERE id = ${run} AND taken = ${taken} RETURNING stale`,
+				{ stale: true },
 				({ stale }) => ({ stale })
 			),
-		leave: (run) => done(sql`UPDATE ${runs} SET busy = NULL, turn = ${nextTurn} WHERE id = ${run}`),
+		leave: (run, taken) =>
+			done(
+				sql`UPDATE ${runs} SET busy = NULL, turn = ${nextTurn} WHERE id = ${run} AND taken = ${taken}`
+			),
 		rest: (run, wait) =>
 			done(sql`UPDATE ${runs} SET due = ${now} + ${seconds(wait)} WHERE id = ${run}`),
 		age: (run) =>
@@ -191,7 +244,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			sql
 				.withTransaction(
 					Effect.andThen(
-						sql`UPDATE ${runs} SET begun = begun + 1 WHERE id = ${run}`,
+						sql`UPDATE ${runs} SET begun = begun + 1,
+							goal = CASE WHEN lane = 'works' THEN COALESCE(goal, 0) END WHERE id = ${run}`,
 						first(
 							sql<{ begun: number }>`UPDATE ${runs} SET due = ${waitAfter(waits, begun)}
 								WHERE id = ${run} RETURNING begun`,
@@ -373,6 +427,62 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		reads: (run, resource) =>
 			done(sql`UPDATE ${runs} SET reads = array_append(reads, ${resource})
 				WHERE id = ${run} AND NOT ${resource} = ANY (reads)`),
+		readBy: (run) =>
+			first(
+				sql<{ reads: readonly string[] }>`SELECT reads FROM ${runs} WHERE id = ${run}`,
+				[],
+				({ reads }) => reads
+			),
+		answer: (run, step) =>
+			first(
+				sql<{ answer: string }>`SELECT kept.answer FROM ${steps} AS kept
+					JOIN ${runs} AS mine ON mine.id = kept.run AND NOT mine.stale
+					WHERE kept.run = ${run} AND kept.step = ${step}`,
+				null,
+				({ answer }) => answer
+			),
+		remember: (run, taken, step, answer) =>
+			isMade(sql`WITH mine AS (SELECT id FROM ${runs} WHERE ${atWork(run, taken)} FOR UPDATE)
+				INSERT INTO ${steps} (run, step, answer) SELECT id, ${step}, ${answer} FROM mine
+				ON CONFLICT (run, step) DO UPDATE SET answer = excluded.answer RETURNING run`),
+		writes: (run, taken, file) =>
+			isMade(sql`UPDATE ${runs} SET spent = spent || array_remove(ARRAY[file], NULL), file = ${file}
+				WHERE ${atWork(run, taken)} RETURNING id`),
+		spend: (run, file) =>
+			done(sql`UPDATE ${runs} SET spent = array_append(array_remove(spent, ${file}), ${file}),
+				file = NULLIF(file, ${file})
+				WHERE id = ${run} AND (ended IS NULL OR file IS DISTINCT FROM ${file})`),
+		finish: (run, taken, result) =>
+			isMade(sql`UPDATE ${runs} SET result = ${JSON.stringify(result)}, erased = false, busy = NULL,
+				done = 0, unsent = 0, left_out = 0, ended = ${JSON.stringify({ how: 'done', reason: null })}::json
+				WHERE ${atWork(run, taken)} RETURNING id`),
+		result: (run) =>
+			first(
+				sql<{ result: string | null; erased: boolean }>`SELECT result, erased FROM ${runs}
+					WHERE id = ${run}`,
+				{ result: null, erased: false },
+				({ result, erased }) => ({ result: result === null ? null : decodeResult(result), erased })
+			),
+		spentFiles: (run) =>
+			first(
+				sql<{ spent: readonly string[] }>`SELECT spent FROM ${runs} WHERE id = ${run}`,
+				[],
+				({ spent }) => spent
+			),
+		erasedFiles: (resource) =>
+			Effect.orDie(
+				sql<SpentFile>`SELECT forgotten, unnest(spent) AS file FROM ${runs}
+					WHERE ${resource} = ANY (reads) AND spent <> '{}' ORDER BY id`
+			),
+		fileGone: (run, file) =>
+			sql
+				.withTransaction(
+					Effect.andThen(
+						sql`UPDATE ${runs} SET spent = array_remove(spent, ${file}) WHERE id = ${run}`,
+						sql`DELETE FROM ${runs} WHERE id = ${run} AND forgotten AND spent = '{}'`
+					)
+				)
+				.pipe(done),
 		end: (run, end) =>
 			sql
 				.withTransaction(
@@ -389,6 +499,9 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 						sql`UPDATE ${runs} AS mine SET ended = COALESCE(mine.ended, ${JSON.stringify(end)}::json),
 							done = COALESCE(mine.done, tally.done), unsent = COALESCE(mine.unsent, tally.unsent),
 							left_out = COALESCE(mine.left_out, tally.settled - tally.done),
+							spent = CASE WHEN mine.ended IS NULL THEN mine.spent || array_remove(ARRAY[mine.file], NULL)
+								ELSE mine.spent END,
+							file = CASE WHEN mine.ended IS NULL THEN NULL ELSE mine.file END,
 							busy = NULL, stale = false
 							FROM (SELECT (count(*) FILTER (WHERE outcome = 'done'))::int AS done,
 								(count(*) - count(outcome))::int AS unsent, count(outcome)::int AS settled
@@ -412,7 +525,8 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					before: number;
 					beside: number;
 				}>`
-					SELECT mine.total, COALESCE(mine.total - counted.open, 0) AS settled, counted.done, others.before, others.beside
+					SELECT ${totalSeen} AS total,
+						COALESCE(mine.total - counted.open, mine.progress, 0) AS settled, counted.done, others.before, others.beside
 					FROM (SELECT 1) AS one LEFT JOIN ${runs} AS mine ON mine.id = ${run}
 					CROSS JOIN LATERAL (SELECT (count(*) - count(outcome))::int AS open,
 						(count(*) FILTER (WHERE outcome = 'done'))::int AS done
@@ -423,14 +537,15 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 			),
 		own: (person) =>
 			sql<Omit<OwnRow, 'end'> & { ended: string | null }>`
-				SELECT mine.id, mine.resource, mine.action, mine.ended::text AS ended, mine.total,
+				SELECT mine.id, mine.resource, mine.action, mine.ended::text AS ended,
+					${totalSeen} AS total,
 					(extract(epoch FROM mine.began) * 1000)::float8 AS began,
 					COALESCE(mine.total, mine.chosen) AS count,
 					COALESCE(mine.done, counted.done) AS done,
 					COALESCE(mine.unsent, counted.unsent) AS left,
 					COALESCE(mine.left_out, counted.settled - counted.done) AS "leftOut",
-					COALESCE(mine.total - counted.unsent, 0) AS settled, others.before, others.beside
-				FROM (SELECT * FROM ${runs} WHERE person = ${person}
+					COALESCE(mine.total - counted.unsent, mine.progress, 0) AS settled, others.before, others.beside
+				FROM (SELECT * FROM ${runs} WHERE person = ${person} AND NOT forgotten
 					ORDER BY ended IS NOT NULL, began DESC, turn DESC LIMIT ${MOST_OWN}) AS mine
 				CROSS JOIN LATERAL (SELECT count(outcome)::int AS settled,
 					(count(*) FILTER (WHERE outcome = 'done'))::int AS done,
@@ -459,7 +574,13 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 					Effect.andThen(
 						Effect.andThen(
 							holdingReaders(resource),
-							sql`UPDATE ${runs} SET stale = ended IS NULL AND total IS NULL WHERE ${resource} = ANY (reads)`
+							Effect.andThen(
+								sql`UPDATE ${runs} SET stale = ended IS NULL AND total IS NULL, erased = true, result = NULL,
+									${allSpent}
+									WHERE ${resource} = ANY (reads)`,
+								sql`DELETE FROM ${steps} USING ${runs} AS reader
+									WHERE run = reader.id AND ${resource} = ANY (reader.reads)`
+							)
 						),
 						emptyNamed(sql`ARRAY[${id}]::text[]`, sql`${resource} = ANY (reader.reads)`)
 					)
@@ -477,7 +598,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				.withTransaction(
 					Effect.andThen(
 						holdingReaders(resource),
-						sql`UPDATE ${runs} SET due = ${now}, stale = false
+						sql`UPDATE ${runs} SET due = ${now}, stale = false, taken = taken + 1
 							WHERE ${resource} = ANY (reads) AND stale AND (busy IS NULL OR busy <= ${now})`
 					)
 				)
@@ -485,10 +606,12 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 		forget: (run) =>
 			sql
 				.withTransaction(
-					Effect.andThen(
-						sql`DELETE FROM ${runs} WHERE id = ${run}`,
-						sql`DELETE FROM ${lines} WHERE run = ${run}`
-					)
+					Effect.all([
+						sql`DELETE FROM ${runs} WHERE id = ${run} AND file IS NULL AND spent = '{}'`,
+						sql`UPDATE ${runs} SET person = '', result = NULL, forgotten = true, ${allSpent} WHERE id = ${run}`,
+						sql`DELETE FROM ${lines} WHERE run = ${run}`,
+						sql`DELETE FROM ${steps} WHERE run = ${run}`
+					])
 				)
 				.pipe(done)
 	};

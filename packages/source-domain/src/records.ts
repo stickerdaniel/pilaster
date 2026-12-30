@@ -16,6 +16,7 @@ import { runsOf } from './run.ts';
 import { searchOf } from './search.ts';
 import { isOfImport } from './strict.ts';
 import { openHereRows } from './store.ts';
+import { workWith } from './work.ts';
 
 export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 	setup: Setup<Session, Person> & { readonly person: Context.Key<Id, Person> }
@@ -29,6 +30,7 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 		ByHand: byHandWith<Person>(),
 		Resource: resourceWith<Session, Person, Id>(setup, { ...runs, ...imports }),
 		Lens: lensWith<Person>(),
+		Work: workWith<Session, Person>(setup.session),
 		People: peopleOf<Person>(),
 		isImport: ({ commandId }: { readonly commandId: string }) => isOfImport(commandId),
 		Desk: {

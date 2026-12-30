@@ -138,7 +138,9 @@ A runner that stops works for up to 15 seconds more and then gives its records b
 docker service update --stop-grace-period 20s shop-local-runners
 ```
 
-Seven days after the end the server deletes these rows, and it clears the filter, the inputs and the name from the events. Your model needs `rewrites` of `Records.all` for that, also in a release without such an action.
+A [work](actions.md#work-that-takes-minutes) has a row in `pilaster_runs` too, with its progress, and with its text or the name of its file. `pilaster_run_steps` has the answers of its steps, and the [storage of your files](files.md#files-of-a-work) has the file.
+
+Seven days after the end the server deletes these rows and the file, and it clears the filter, the inputs and the name from the events. Your model needs `rewrites` of `Records.all` for that, also in a release without such an action.
 
 ## Where an import stands
 
@@ -213,7 +215,7 @@ export class Guests extends Records.Resource('Guests', {
 
 The layer of `MayDelete` and `holds` say who has the right, as in [Rights](rights.md).
 
-`DeleteGuest` answers at once, and from then on the record reads "Deleted". The server then removes the values: it puts `GuestEmptied`, with the ID alone, in the place of each event that held the record, waits for every view and table, deletes the rows from the tables of each `version`, and empties the lines of runs. A record with [files](files.md#what-happens-to-a-file-that-nobody-names) loses its folder first. `GuestErased` is the last event, and it stands only when nothing is left. A server that stops in between goes on after its start, and once an hour it looks for a deletion that got stuck. The log names each record whose removal failed. A second `DeleteGuest` on such a record starts the removal again.
+`DeleteGuest` answers at once, and from then on the record reads "Deleted". The server then removes the values: it puts `GuestEmptied`, with the ID alone, in the place of each event that held the record, waits for every view and table, deletes the rows from the tables of each `version`, and empties the lines of runs. It also removes the text, the file and the answers of steps of each [work](actions.md#work-that-takes-minutes) that read this resource, and a work that is still reading starts again. A record with [files](files.md#what-happens-to-a-file-that-nobody-names) loses its folder first. `GuestErased` is the last event, and it stands only when nothing is left. A server that stops in between goes on after its start, and once an hour it looks for a deletion that got stuck. The log names each record whose removal failed. A second `DeleteGuest` on such a record starts the removal again.
 
 The server keeps two small tables for that. `pilaster_tables` has the name of each table that a resource ever had, and `pilaster_deletions` the ID of each deleted record with the ID of the person who deleted it. Give a resource no name that a resource over another aggregate had before, or its runs leave out each record that has the ID of a deleted one.
 
@@ -291,6 +293,9 @@ To fill such a table again, give the projection a new name, such as `Arrivals1`,
 | the input of a saga of your own, and the answers of its steps                                           | for good                                                   | start it with IDs alone, and let each step answer with IDs                                          |
 | the search and the filters of a saved view                                                              | until its person removes it                                | ask this person to remove the view, it may hold a name                                              |
 | the search, the filters and the typed input of a run                                                    | 7 days after its end                                       | wait, each may hold a value                                                                         |
+| the inputs of a [work](actions.md#work-that-takes-minutes)                                              | 7 days after its end                                       | wait, each may hold a value                                                                         |
+| the text, the file and the answers of steps of a work, over records of another resource                 | 7 days after its end                                       | copy no value of one resource into the report over another                                          |
+| a file of a work that a person has saved                                                                | until this person removes it                               | ask them                                                                                            |
 | a value in the [refusal](actions.md#run-it-on-many-records) of a run over records of another resource   | 7 days after its end                                       | give your rejections IDs and no values                                                              |
 | a table or a view of your own with a `version` of Domain, or with a key made from a value               | until you remove it                                        | a new name in place of the `version`, with the former one still in the model, and the ID as the key |
 | an event in the queue of a table whose newer release [went back](#after-a-rollback) before the deletion | until that release starts again                            | start it again, or raise `version` above its number                                                 |
@@ -339,5 +344,7 @@ An older release writes its changes into the older table alone. After the way ba
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
 
 On a release without any [file field](files.md#what-happens-to-a-file-that-nobody-names), the deletion for good of a record with an announced file does not end, and the log says `Unknown event 'ToolFileRequested'`. Go back to a release that has one file field at least, or keep one and hide it with `access`.
+
+A release without [works](actions.md#work-that-takes-minutes) deletes a record for good and leaves the text and the file of a work that read it. After 7 days it forgets the work, and its file under `works/` stays until you remove it by hand. The newer release removes the answers of its steps when it starts.
 
 A newer release that started and went back may leave events in the queue of its table. When the older release then deletes one of these records, the page says that its values are gone, and the queue still holds them until the newer release starts again. That release empties the queue and leaves the record out of its table. When you never go back to it, raise `version` above the number it had, in the release that you keep. The server then empties the queues of all lower numbers.

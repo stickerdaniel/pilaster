@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { drawn, firstFocus, holdTasks, open, set, test } from './demo.ts';
+import { drawn, firstFocus, holdTasks, open, set, standsStill, test } from './demo.ts';
 
 const LINES = Array.from({ length: 60 }, (_, at) => `Line ${at + 1}`);
 const TEXT = LINES.join('\n\n');
@@ -72,6 +72,7 @@ for (const viewport of [
 				const field = page.locator('[data-slot=field]').filter({ has: text });
 				await expect(field.getByRole('toolbar')).toBeVisible();
 				await firstFocus(page);
+				await standsStill(page);
 				const tool = (name: string) => field.getByRole('button', { name, exact: true });
 				return { text, tool, save: page.getByRole('button', { name: 'Save', exact: true }) };
 			};
@@ -135,6 +136,7 @@ for (const viewport of [
 				await walk('ArrowUp', 8);
 				await walk('ArrowDown', 16);
 				await tool('Show Markdown').click();
+				await expect(text).toBeFocused();
 				await text.evaluate((node: HTMLTextAreaElement) => {
 					const at = node.value.indexOf('Line 30');
 					node.setSelectionRange(at, at);
@@ -165,4 +167,30 @@ test('keys faster than the page go through the toolbar and back to the text', as
 	await tasks.release();
 	await drawn(page);
 	await expect(text).toBeFocused();
+});
+
+test('keys faster than the page leave the toolbar after "Bold", and the focus stays there', async ({
+	page,
+	start
+}) => {
+	const tasks = await holdTasks(page);
+	await open(page, await start(long), { path: REPAIR.path });
+	const text = page.getByRole('textbox', { name: REPAIR.name, exact: true });
+	const bold = page.getByRole('button', { name: 'Bold', exact: true });
+	const room = page.getByRole('combobox', { name: 'Room', exact: true });
+	await expect(bold).toBeVisible();
+	await firstFocus(page);
+	await text.click();
+	await tasks.fromNow();
+	await page.keyboard.type('Bring ');
+	await page.keyboard.press('Shift+Tab');
+	await page.keyboard.press('ArrowRight');
+	await expect(bold).toBeFocused();
+	await page.keyboard.press('Space');
+	await expect(bold).toHaveAttribute('aria-pressed', 'true');
+	await page.keyboard.press('Shift+Tab');
+	await expect(room).toBeFocused();
+	await tasks.release();
+	await drawn(page);
+	await expect(room).toBeFocused();
 });

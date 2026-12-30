@@ -906,7 +906,7 @@ const partLinesOf = (
 				const below = next?.removed
 					? `, below ${nameOf(next, label, number)}, which is removed`
 					: '';
-				return `${name} goes to ${place}${below}.`;
+				return `${name} will go to ${place}${below}.`;
 			};
 
 			const fileLineOf = (h: HtmlWithUncomparedList, files: FileLines, row: PartRow) => {

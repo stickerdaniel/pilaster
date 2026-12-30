@@ -113,6 +113,7 @@ test('a photo on its side stands upright, small in the list and whole after one 
 		field.getByRole('button', { name: 'Choose picture' }).click()
 	]);
 	await chooser.setFiles({ name: 'IMG_1.jpg', mimeType: 'image/jpeg', buffer });
+	await expect(field).toContainText('IMG_1.jpg');
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Edit Hinge' })).toBeHidden();
 	expect((await recordOf(few, HINGE))?.photo).toMatchObject({
@@ -353,6 +354,7 @@ test('a picture in a part shows in the form and on the page', async ({ page, few
 	]);
 	const buffer = await photoOf(page, 900, 600);
 	await chooser.setFiles({ name: 'above.jpg', mimeType: 'image/jpeg', buffer });
+	await expect(field).toContainText('above.jpg');
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByRole('dialog', { name: 'Edit Hinge' })).toBeHidden();
 	await isDrawn(page, 'above.jpg');

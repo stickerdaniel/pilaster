@@ -19,8 +19,11 @@ const start = async (page: Page, demo: Demo, query = '', person?: string) => {
 	await expect(page.getByRole('button', { name: 'New booking' })).toBeVisible();
 };
 
-const pressAt = (column: Locator, hour: number) =>
-	column.click({ position: { x: 30, y: hour * HOUR } });
+const pressAt = async (column: Locator, hour: number) => {
+	const position = { x: 30, y: hour * HOUR };
+	await column.hover({ position });
+	await column.click({ position });
+};
 
 const roomNote = (page: Page) =>
 	form(page)
@@ -40,6 +43,17 @@ const fill = async (page: Page, reason = 'Pricing talk') => {
 	await choose(page, 'Person', PERSON);
 	await choose(page, 'Team', TEAM);
 };
+
+test('the hours stay under the pointer as the bookings arrive', async ({ page, start: serve }) => {
+	const bookings = await holdBack(page, 'BookingPage');
+	await start(page, await serve(drawnWeek));
+	await day(page, '2026-12-30').hover({ position: { x: 30, y: 14.2 * HOUR } });
+	bookings.release();
+	await expect(region(page).getByText('All day', { exact: true })).toBeVisible();
+	await page.mouse.down();
+	await page.mouse.up();
+	await expect(added(page)).toHaveText('New booking2 – 3pm');
+});
 
 test('a click on free time books it, and the booking stands where it was drawn', async ({
 	page,

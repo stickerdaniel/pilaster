@@ -233,7 +233,7 @@ test('the list of rooms gives one link for every room, without a record', () =>
 				.expect(
 					inBox(
 						Locator.text(
-							'Anyone with the link sees the bookings of every room, without signing in.'
+							'Anyone with the link will see the bookings of every room, without signing in.'
 						)
 					)
 				)

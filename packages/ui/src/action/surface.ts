@@ -113,7 +113,7 @@ const leave = (
 export const NO_ANSWER_YET = ['No answer yet', 'Sending it again.'] as const;
 export const UNANSWERED = [
 	'No answer from the server',
-	'It may or may not be saved. You can safely send it again, it counts once.'
+	'It may or may not be saved. You can safely send it again, it will count once.'
 ] as const;
 
 export const noticeOf = (
@@ -170,8 +170,8 @@ export const discardOf = Definition.fragment((h, isAsking: boolean) =>
 							.description(h.p.class('text-pretty text-muted-foreground'))
 							.children(
 								h.props.run._tag === 'Unanswered'
-									? 'It may or may not be saved, and it cannot be restored here.'
-									: 'It is not saved and cannot be restored.'
+									? 'It may or may not be saved, and it will be lost here.'
+									: 'It is not saved and will be lost.'
 							)
 					),
 				h.div.class('flex flex-wrap-reverse justify-end gap-2 max-md:*:flex-1').children(

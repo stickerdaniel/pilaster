@@ -49,8 +49,8 @@ export const takesOf = (kit: Kit, person: string): Takes => {
 		closed: targetsOf(shown.filter((id) => !isOpen(id)).map(kit.field)).map((target) => ({
 			...target,
 			why: settable.has(ownerIn(target))
-				? 'You may see it, but not set it. The import leaves it out.'
-				: 'Nobody fills it in. The import leaves it out.'
+				? 'You may see it, but not set it. The import will leave it out.'
+				: 'Nobody fills it in. The import will leave it out.'
 		})),
 		required: required.map((id) => ({
 			id,
@@ -80,7 +80,7 @@ export interface FileColumn {
 
 type Undecided = Extract<Stands, { readonly _tag: 'Undecided' }>;
 
-const WROTE_IT = 'An earlier import wrote these reasons. The import leaves them out.';
+const WROTE_IT = 'An earlier import wrote these reasons. The import will leave them out.';
 
 export const matchedIn = (heads: readonly string[], { targets, closed }: Takes) =>
 	matched(heads, [...targets, ...closed]);

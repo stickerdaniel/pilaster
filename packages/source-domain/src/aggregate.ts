@@ -92,6 +92,7 @@ import {
 	type ChangedMeanwhile
 } from './refusals.ts';
 
+import type { Checked, RulesOn } from './sight.ts';
 import { goneFor, needsStanding, standingFor, Standings } from './standing.ts';
 import { onlyThese, StrictCommand } from './strict.ts';
 
@@ -234,12 +235,15 @@ export interface Options<
 	readonly restores?: Restores;
 	readonly deletes?: Deletes;
 	readonly sees?: (person: Person) => Domain.Filter<S['Type'] & Schema.Struct.Type<Kept>>;
-	readonly access?: {
-		readonly [F in Exclude<keyof S['fields'], 'id'>]?: Rule<Person, Recorded<S>['Type']>;
-	};
+	readonly access?: RulesOn<Ruled<S>, Person, Recorded<S>['Type']>;
 	readonly commands?: Cs & EachFits<N, S, Session, W, Cs, Restores, Deletes>;
 	readonly decide?: Decide<S, Cs>;
 }
+
+type Ruled<S extends RecordSchema> = Exclude<keyof S['fields'], 'id'>;
+type WithAccess<S extends RecordSchema, Person, Ac> = {
+	readonly access?: Checked<Ac, Ruled<S>, Person, Recorded<S>['Type']>;
+};
 
 type WithDecide<S extends RecordSchema, Cs extends readonly OwnCommand[]> = Cs extends readonly []
 	? unknown
@@ -383,11 +387,12 @@ const buildAggregate = <
 	Person extends Actor,
 	const Cs extends readonly OwnCommand[],
 	const Restores extends boolean,
-	Deletes extends Right
+	Deletes extends Right,
+	const Ac
 >(
 	{ session, person: asker, holds }: Setup<Session, Person>,
 	name: N,
-	options: Options<N, S, Session, W, Person, Cs, Restores, Deletes>
+	options: Options<N, S, Session, W, Person, Cs, Restores, Deletes> & WithAccess<S, Person, Ac>
 ) => {
 	refuseUnknown(name, options, OPTIONS);
 	const { right, sees, access, commands = [], decide = {}, restores = true, deletes } = options;
@@ -485,7 +490,7 @@ const buildAggregate = <
 			rejects: [RecordMissing, RecordArchived]
 		},
 		{
-			description: `Archive ${one}. It leaves the list, and nobody can change it while it is archived.`
+			description: `Archive ${one}. It will leave the list, and nobody can change it while it is archived.`
 		}
 	);
 	const Restore = needsStanding(
@@ -676,7 +681,7 @@ const buildAggregate = <
 		access: Object.defineProperties(
 			{ archivedBy: { hidden: ({ person }: { readonly person: Person }) => !mayOpen(person) } },
 			Object.getOwnPropertyDescriptors(access ?? {})
-		),
+		) as { readonly archivedBy: Pick<Required<Rule<Person, never>>, 'hidden'> } & Ac,
 		checks,
 		writes: right,
 		editable,
@@ -707,9 +712,12 @@ export const aggregateWith =
 		W extends Right,
 		const Cs extends readonly OwnCommand[] = readonly [],
 		const Restores extends boolean = true,
-		Deletes extends Right = never
+		Deletes extends Right = never,
+		const Ac extends RulesOn<Ruled<S>, Person, Recorded<S>['Type']> = Record<never, never>
 	>(
 		name: N,
-		options: Options<N, S, Session, W, Person, Cs, Restores, Deletes> & WithDecide<S, Cs>
+		options: Options<N, S, Session, W, Person, Cs, Restores, Deletes> &
+			WithDecide<S, Cs> &
+			WithAccess<S, Person, Ac>
 	) =>
-		buildAggregate(setup, name, options);
+		buildAggregate<N, S, Session, W, Person, Cs, Restores, Deletes, Ac>(setup, name, options);

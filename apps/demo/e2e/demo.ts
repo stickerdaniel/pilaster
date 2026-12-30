@@ -15,8 +15,10 @@ import { tokenOf } from '../src/acting.ts';
 import { generateFixtures, threeBookings, type FixtureSet } from '../src/fixtures.ts';
 import { startDemo } from '../src/testing/server.ts';
 import { DIST } from '../src/testing/dist.ts';
+import { stall } from './stall.ts';
 
 const ORIGIN = 'http://localhost';
+const LATE = Number(process.env['STALL'] ?? 0);
 
 export const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 export const three = threeBookings(set);
@@ -166,6 +168,17 @@ export const returnToTab = (page: Page) =>
 export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
 
+export const standsStill = async (page: Page) => {
+	await expect(page.locator('[role=dialog][data-starting-style]')).toHaveCount(0);
+	await page.evaluate(() =>
+		Promise.all(
+			[...document.querySelectorAll('[role=dialog]')]
+				.flatMap((dialog) => dialog.getAnimations({ subtree: true }))
+				.map(({ finished }) => finished)
+		)
+	);
+};
+
 export const holdTasks = async (page: Page, from?: string, { framesRun = false } = {}) => {
 	const given = { from, framesRun };
 	await page.addInitScript(({ from, framesRun }) => {
@@ -272,6 +285,7 @@ export const write = async (field: Locator, text: string) => {
 
 export const test = base.extend<{ few: Demo; start: Start }, { full: Demo }>({
 	page: async ({ page }, use) => {
+		if (LATE > 0) await stall(page, LATE);
 		await use(page);
 		void page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
 	},

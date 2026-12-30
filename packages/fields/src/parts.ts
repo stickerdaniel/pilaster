@@ -127,7 +127,7 @@ export const controlOf = <Msg>(entered: Entered<Msg>) => {
 	};
 };
 
-const MADE_ON_SAVE = 'Set when you save';
+const MADE_ON_SAVE = 'Will be set when you save';
 
 export const placeholderOf = ({ madeOnSave }: Field, otherwise?: string) =>
 	madeOnSave ? MADE_ON_SAVE : otherwise;

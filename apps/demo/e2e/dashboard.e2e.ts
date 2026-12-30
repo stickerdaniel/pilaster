@@ -139,6 +139,7 @@ test('the chart is one stop of the keyboard, and a day tells its number to the k
 	start
 }) => {
 	await open(page, await start(set), { path: '/overview' });
+	await expect(chart(page)).toBeVisible();
 	await tabTo(link(page, 'Bookings held over time'));
 	await page.keyboard.press('Tab');
 	await expect(chart(page)).toBeFocused();

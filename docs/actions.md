@@ -74,7 +74,7 @@ class Stop extends Admin.Action('Stop', {
 	when: { state: ['active'], archived: [false] },
 	given: { id: 'id' },
 	sets: { state: 'stopped' },
-	text: ({ code }) => `Nobody can use ${code} any more.`,
+	text: ({ code }) => `Nobody will be able to use ${code} any more.`,
 	refusals: {
 		IsStopped: {
 			current: () => ({ state: 'stopped' as const }),
@@ -446,6 +446,111 @@ A record that somebody else changed, archived or closed to the person is left ou
 Runs take turns of 40 records on all servers together. Give a server [20 seconds to stop](storage.md#where-a-run-stands). One that is killed earlier costs each run at work one of its four attempts.
 
 The answer stays for 7 days after the end. Then the server removes the filter, the inputs and the name of the person, and keeps only the `id` of the run.
+
+## Work that takes minutes
+
+`Records.Work` declares an action whose work is a function of yours on the server, such as a report over all items. The person starts it and goes on. The server runs the function in the background and keeps its result for 7 days.
+
+```ts stocktaking.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Stream from 'effect/Stream';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+class ItemRecord extends Records.Aggregate('Item', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String, pieces: Schema.Int }),
+	right: SignedIn
+}) {}
+
+export const StockReport = Records.Work('StockReport', {
+	right: SignedIn,
+	title: 'Write stock report',
+	input: { below: Schema.Int.annotate({ title: 'Fewer pieces than' }) },
+	gives: 'file'
+});
+
+export class Items extends Records.Resource('Items', {
+	from: ItemRecord,
+	right: SignedIn,
+	title: 'name',
+	actions: [StockReport]
+}) {}
+
+export const resources = Records.all(Items);
+class Stocktaking extends Domain.Model('Stocktaking', resources) {}
+export class StocktakingApi extends Domain.Api('StocktakingApi', { model: Stocktaking }) {}
+
+export const StockReportLive = StockReport.toLayer(
+	Effect.succeed(({ below }, run) =>
+		Effect.gen(function* () {
+			const total = yield* run.step('count', Schema.Int, Stream.runCount(run.rows(Items)));
+			let read = 0;
+			const lines = run.rows(Items).pipe(
+				Stream.tap(() => run.progress((read += 1), total)),
+				Stream.filter(({ pieces }) => pieces < below),
+				Stream.map(({ name, pieces }) => `${Admin.cell(name)},${Admin.cell(pieces)}\n`)
+			);
+			return { name: 'stock.csv', type: 'text/csv', content: Stream.encodeText(lines) };
+		})
+	)
+);
+```
+
+`StockReportLive` stands beside the other layers of the server, with `Layer.provide(StockReportLive)`. TypeScript names a work whose layer is missing. The server also needs [`Records.People`](rights.md#who-a-run-works-for), and a work with `gives: 'file'` needs a [storage](files.md#files-of-a-work).
+
+| Part of `run`                    | What it does                                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `run.rows(Items, filters)`       | a stream of the rows that this person sees now, by their ID, 1,000 at a time                            |
+| `run.step(name, schema, effect)` | keeps the answer. After a crash the function starts at the top, and a step that is done answers at once |
+| `run.progress(done, of)`         | says how far the work is                                                                                |
+| `run.person`                     | the person as they are now                                                                              |
+
+- `right` says who may start the work. The rows need the rights of the resource too, and [Rights](rights.md#what-a-work-reads) has the rules for its fields.
+- `gives: 'text'`, the usual one, keeps a text of up to 10,000 bytes. `gives: 'file'` writes `content` into your storage, and nobody has to know the size before.
+- `Admin.cell` writes one cell of a CSV file. It quotes each value, and a spreadsheet reads a name such as `=1+1` as a text.
+- Give each step of a work a name of its own. The answer of a step stays until 7 days after the end, so let it hold no more than the next steps need. Give a step a new name when a release changes what it answers, or a work that is under way goes on with the old answer.
+- A work belongs to no record. For a report about one record, take its ID as an input.
+- `id` is the name of the run, so no input can have this name.
+
+A script starts it like a run on many records, and asks for the result when it has ended.
+
+```ts nightly.ts
+import * as Effect from 'effect/Effect';
+import { StocktakingApi } from './stocktaking.ts';
+
+export const nightlyReport = Effect.gen(function* () {
+	const { StockReport, PilasterRunAnswer, PilasterResult } = yield* StocktakingApi.client;
+	const id = 'stock-2027-01-04';
+	yield* StockReport({ id, below: 5 });
+	yield* PilasterRunAnswer({ id }).pipe(
+		Effect.delay('2 seconds'),
+		Effect.repeat({ until: ({ stands }) => stands._tag === 'Ended' })
+	);
+	const result = yield* PilasterResult({ id });
+	return result?._tag === 'File' ? result.address : null;
+});
+```
+
+`PilasterResult` answers with the text, or with the name, the type, the size and an address of the file for 15 minutes. It answers the person who started the work alone, and only while they have its right. It is `null` for a work without a result, and `Erased` once a record that the work read was [deleted for good](storage.md#delete-a-record-for-good).
+
+One work runs at a time on all servers together. The others wait, and actions on many records go beside them. A work without an end holds back the others for up to an hour. Only the person who started it can stop it before.
+
+| What happens                                            | How the work goes on                                                                              |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| the function fails, dies or ends its server             | it starts again after 1, 5 and 30 seconds. After the fourth time the work is `failed` with `Died` |
+| it gives no sign for 10 minutes                         | `failed` with `StoodStill`. Each row, each step and each `run.progress` is a sign                 |
+| one attempt takes longer than an hour                   | `stopped` with `TookTooLong`, and no other attempt                                                |
+| the storage is down                                     | it starts again every 30 seconds, for up to 7 days                                                |
+| the storage refuses the file, such as for a wrong key   | `failed` with `StorageRefused` and the answer of the storage                                      |
+| the person loses a right or their account               | `stopped` within a few seconds, without a result                                                  |
+| the person stops it                                     | `canceled` within three seconds                                                                   |
+| a filter reads a field that is hidden from the person   | `refused` with `FieldUnseen` and the name of the field                                            |
+| a record that it has read is deleted for good meanwhile | it starts again from the top, without this record                                                 |
+
+The function can run more than once, so a mail or a payment inside of it can go out twice. Put it into a step, and give the other side a key that it knows again, such as the `id` of your report.
 
 ## Show an answer once
 

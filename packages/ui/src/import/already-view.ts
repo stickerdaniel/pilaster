@@ -61,7 +61,7 @@ export const alreadySection = <Msg>(
 	const { way } = book;
 	const them = isOne ? 'it' : 'them';
 	const their = isOne ? `Its ${one}` : `Their ${other}`;
-	const stays = `${their} ${isOne ? 'stays as it is' : 'stay as they are'}.`;
+	const stays = `${their} will stay as ${isOne ? 'it is' : 'they are'}.`;
 	const items: ReadonlyArray<{
 		readonly value: Treatment;
 		readonly label: string;
@@ -73,7 +73,7 @@ export const alreadySection = <Msg>(
 			text:
 				before > 0 || fresh === 0
 					? stays
-					: `Only the ${fresh === 1 ? 'new row goes' : `${number(fresh)} new rows go`} in.`
+					: `Only the ${fresh === 1 ? 'new row' : `${number(fresh)} new rows`} will go in.`
 		},
 		...(mayChange
 			? [
@@ -82,8 +82,8 @@ export const alreadySection = <Msg>(
 						label: `Change ${them}`,
 						text:
 							way === 'change'
-								? 'Only the fields with a tick change.'
-								: `${their} ${isOne ? 'takes' : 'take'} the values of the file.`
+								? 'Only the fields with a tick will change.'
+								: `${their} will take the values of the file.`
 					}
 				]
 			: []),
@@ -92,7 +92,7 @@ export const alreadySection = <Msg>(
 					{
 						value: 'asNew' as const,
 						label: `Bring ${them} in as new`,
-						text: `Makes ${counted(mayBeNew, `more ${one}`, `more ${other}`)}, for example after you archived the first ${mayBeNew === 1 ? 'one' : 'ones'}.`
+						text: `Will make ${counted(mayBeNew, `more ${one}`, `more ${other}`)}, for example after you archived the first ${mayBeNew === 1 ? 'one' : 'ones'}.`
 					}
 				]
 			: [])
@@ -105,11 +105,11 @@ export const alreadySection = <Msg>(
 				changes.length === 0
 					? h.p
 							.class('text-pretty text-muted-foreground')
-							.children('The file has the values that are there. Nothing changes.')
+							.children('The file has the values that are there. Nothing will change.')
 					: [
 							h.ul
 								.class('rounded-md border')
-								.attr('aria-label', 'Fields that change')
+								.attr('aria-label', 'Fields that will change')
 								.children(
 									changes.map((change) => {
 										const { field, rows } = change;
@@ -130,7 +130,7 @@ export const alreadySection = <Msg>(
 												}),
 												h.span
 													.class('text-muted-foreground tabular-nums')
-													.children(`changes in ${counted(rows, 'row')}`),
+													.children(`will change in ${counted(rows, 'row')}`),
 												h.span
 													.class(
 														'min-w-0 flex-1 truncate pl-6 tabular-nums max-md:basis-full max-md:pb-1 md:text-right'
@@ -138,7 +138,7 @@ export const alreadySection = <Msg>(
 													.attr('title', `${today} → ${next}`)
 													.children(
 														h.span.class('text-muted-foreground').children(today),
-														h.span.class('sr-only').children(' becomes '),
+														h.span.class('sr-only').children(' will become '),
 														h.span.attr('aria-hidden', 'true').children(' → '),
 														next
 													)

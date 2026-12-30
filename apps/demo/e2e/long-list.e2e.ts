@@ -68,10 +68,17 @@ test('a person takes All with the keyboard, drags to the middle with one request
 	await settled();
 	asked.length = 0;
 	await box(page).evaluate(async (box) => {
+		const holdsBar = new AbortController();
+		document.addEventListener('scrollend', (event) => event.stopImmediatePropagation(), {
+			capture: true,
+			signal: holdsBar.signal
+		});
 		for (let step = 1; step <= 20; step += 1) {
 			box.scrollTop = (700 * 49 * step) / 20;
 			await new Promise(requestAnimationFrame);
 		}
+		holdsBar.abort();
+		box.dispatchEvent(new Event('scrollend'));
 	});
 	await expect(row(page, 700)).toContainText('BK-701');
 	await expect(row(page, 700)).toHaveAttribute('aria-rowindex', '702');
@@ -308,7 +315,7 @@ test('the box in the head takes every row, and the run names no record', async (
 	await expect(question).toContainText(`${repairs.length}`);
 	await question.getByRole('button', { name: /^Archive/ }).click();
 	await expect.poll(() => sent.length).toBeGreaterThan(0);
-	expect(sent.join('')).not.toContain(repairs[0]?.id ?? '-');
+	expect(sent.join('')).not.toContain(JSON.stringify(repairs[0]?.id));
 });
 
 test('a list of more than 10,000 rows names the limit instead of All', async ({ page, full }) => {

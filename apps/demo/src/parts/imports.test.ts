@@ -1,3 +1,4 @@
+import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
@@ -30,7 +31,9 @@ const rowOf = (line: number, name: string) => ({
 
 test('the log names a part that a person made, and none that came in with a file', () => {
 	const logged: string[] = [];
-	const kept = Logger.make(({ message }) => void logged.push(String(message)));
+	const kept = Logger.make(
+		({ message, cause }) => void logged.push(`${message} ${Cause.pretty(cause)}`.trim())
+	);
 	return Effect.gen(function* () {
 		const services = yield* Layer.build(
 			layerDemo(few).pipe(Layer.provideMerge(Logger.layer([kept])))
