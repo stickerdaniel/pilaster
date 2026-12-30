@@ -264,7 +264,7 @@ export const goBackOf = (kit: Kit) => {
 				GoBackEvents.Saved({
 					change: { resource: resourceName, id, at, record, labels },
 					before: {
-						row: { ...former, record: { ...former.record, ...stored } },
+						row: knownIn({ ...former, record: { ...former.record, ...stored } }, former),
 						changed: action.changed?.(reply as never) ?? [],
 						says: `${title} saved`
 					}
