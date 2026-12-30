@@ -72,6 +72,7 @@ const RunsPage = Html.component({
 								at: readAt(pulse),
 								person: h.props.person,
 								opens: run.id === 'opens',
+								opening: false,
 								staysSelected: run.id === 'opens',
 								arrives: null
 							},
@@ -82,7 +83,8 @@ const RunsPage = Html.component({
 										text: `Shown: ${records.map(({ title }) => title).join(', ')}`
 									}),
 								AskedForMany: ({ action, many }) =>
-									PageMessage.Told({ text: `Asked: ${action} ${many.count}` })
+									PageMessage.Told({ text: `Asked: ${action} ${many.count}` }),
+								AskedForFile: ({ name }) => PageMessage.Told({ text: `Asked: ${name}` })
 							}
 						})
 					)

@@ -3,6 +3,7 @@ import { MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { Records } from '../records.ts';
 import { Repairs } from '../repairs/Repairs.ts';
 import { PartRecord, ShowPart } from './part.ts';
+import { PartsReport } from './report.ts';
 
 class Show extends Admin.Action('Show', {
 	command: ShowPart,
@@ -46,7 +47,7 @@ export class Parts extends Records.Resource('Parts', {
 		'internal',
 		'id'
 	],
-	actions: [Show],
+	actions: [Show, PartsReport],
 	exports: MayChangeRooms,
 	imports: { right: MayChangeRooms, by: 'name' },
 	lists: [{ of: () => Repairs, through: 'partIds' }]
