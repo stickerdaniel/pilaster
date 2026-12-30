@@ -98,6 +98,7 @@ export interface Offers {
 		readonly id: string;
 		readonly label: string;
 		readonly note?: string;
+		readonly taken?: boolean;
 	}>;
 	readonly complete: boolean;
 }
@@ -106,6 +107,7 @@ export interface Asking<R extends AnyResource> {
 	readonly search: string;
 	readonly values: Partial<RecordOf<R['schema']>>;
 	readonly form?: string;
+	readonly other?: string;
 }
 
 export interface Counted<R extends AnyResource> extends Filtered<R> {

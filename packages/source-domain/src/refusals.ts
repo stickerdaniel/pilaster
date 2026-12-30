@@ -27,6 +27,11 @@ export class FileRefused extends Domain.Rejection('FileRefused', {
 export class ReferenceRefused extends Domain.Rejection('ReferenceRefused', {
 	chosen: Schema.Array(ChosenReference)
 }) {}
+export class LinkExists extends Domain.Rejection('LinkExists', {
+	chosen: Schema.Array(
+		Schema.Struct({ field: Schema.String, id: Schema.String, link: Schema.String })
+	)
+}) {}
 export class FieldUnseen extends Domain.Rejection('FieldUnseen', { field: Schema.String }) {}
 export class LensMissing extends Domain.Rejection('LensMissing', { lens: Schema.String }) {}
 export class RecordHidden extends Domain.Rejection('RecordHidden') {}

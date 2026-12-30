@@ -580,7 +580,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 				),
 				Effect.orDie
 			),
-		erase: (resource, id) =>
+		erase: (resource, ids) =>
 			sql
 				.withTransaction(
 					Effect.andThen(
@@ -594,7 +594,7 @@ export const openRuns = Effect.fnUntraced(function* (sql: SqlClient) {
 									WHERE run = reader.id AND ${resource} = ANY (reader.reads)`
 							)
 						),
-						emptyNamed(sql`ARRAY[${id}]::text[]`, sql`${resource} = ANY (reader.reads)`)
+						emptyNamed(sql`${ids}::text[]`, sql`${resource} = ANY (reader.reads)`)
 					)
 				)
 				.pipe(done),

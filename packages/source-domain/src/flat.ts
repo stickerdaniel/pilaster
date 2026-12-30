@@ -236,6 +236,19 @@ export const recordOf = <S extends RecordSchema>(schema: S & Flat<S>): Recorded<
 	return record;
 };
 
+export type Linked<F extends Schema.Struct.Fields> = Schema.Struct<
+	F & { readonly id: typeof Schema.String; readonly revision: Kept['revision'] }
+> &
+	RecordSchema;
+
+export const linkedOf = <F extends Schema.Struct.Fields>(schema: RecordSchema) => {
+	checkFlat(schema);
+	return Schema.Struct({
+		...storedIn(schema.fields),
+		revision: KEPT.revision
+	}) as unknown as Linked<F>;
+};
+
 const SNAPSHOT = ['_tag', 'record', 'by'];
 
 export const isSnapshotOf = (

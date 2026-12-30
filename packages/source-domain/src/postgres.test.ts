@@ -555,7 +555,7 @@ test('the lines of a deleted record come from an index, and a plan or a part com
 	await run(sql`INSERT INTO ${named('run_lines')} (run, at, line, id, met, input, cells)
 		SELECT 'r', n, n, 'new-' || n, ARRAY['met-' || n], '{}', '[]' FROM generate_series(1, ${LINES}::int) AS n`);
 	await run(sql.unsafe('ANALYZE'));
-	expect(await readBy(runs.erase('Parts', 'met-7'))).toBeLessThan(100);
+	expect(await readBy(runs.erase('Parts', ['met-7']))).toBeLessThan(100);
 	const part = Array.from({ length: 500 }, (_, index) => ({
 		at: LINES + 1 + index,
 		line: LINES + 1 + index,
@@ -597,7 +597,7 @@ test('a row whose write began before the deletion goes with it', async () => {
 			const writing = yield* Effect.forkScoped(table.write([write(1, 1)]));
 			yield* Effect.repeat(waiting, { until: ([found]) => found?.count === 1 });
 			yield* deletions.begin('Part', { id: 'a', by: 'ada', at: 1 });
-			const forgetting = yield* Effect.forkScoped(deletions.forget('Part', 'a'));
+			const forgetting = yield* Effect.forkScoped(deletions.forget('Part', ['a']));
 			yield* Effect.sleep('500 millis');
 			yield* Deferred.succeed(release, undefined);
 			yield* Effect.exit(Fiber.join(holding));
@@ -651,7 +651,7 @@ test('a deletion waits for a VACUUM, and a save beside it goes on', () =>
 			const asVacuum = sql`LOCK TABLE "Parts" IN SHARE UPDATE EXCLUSIVE MODE`;
 			const endVacuum = yield* holdWith(sql, asVacuum);
 			yield* deletions.begin('Part', { id: 'a', by: 'ada', at: 1 });
-			const forgetting = yield* Effect.forkScoped(deletions.forget('Part', 'a'));
+			const forgetting = yield* Effect.forkScoped(deletions.forget('Part', ['a']));
 			yield* untilBlocked(sql, 1);
 			const bolt = { id: 'b', row: { id: 'b', name: 'bolt', price: 2 }, stream: 'Part/b', seq: 1 };
 			yield* table.write([bolt]).pipe(Effect.timeout('3 seconds'));
@@ -683,7 +683,7 @@ test('200 deletions, 4 at once, end beside 10 runs that read the resource', () =
 				);
 			yield* Effect.forEach(
 				ids,
-				(id) => Effect.andThen(runs.erase('Parts', id), runs.erased('Parts')),
+				(id) => Effect.andThen(runs.erase('Parts', [id]), runs.erased('Parts')),
 				{ concurrency: 4 }
 			);
 			for (const name of chosen) expect(yield* runs.left(name)).toMatchObject({ count: 0 });
@@ -709,7 +709,7 @@ test.each(['end', 'forget'] as const)(
 					step === 'end' ? runs.end('r', { how: 'canceled', reason: null }) : runs.forget('r')
 				);
 				yield* untilBlocked(sql, 1);
-				const erasing = yield* Effect.forkScoped(runs.erase('Parts', 'a'));
+				const erasing = yield* Effect.forkScoped(runs.erase('Parts', ['a']));
 				yield* untilBlocked(sql, 2);
 				yield* letGo;
 				yield* Fiber.join(stepping);

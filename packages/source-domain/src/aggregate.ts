@@ -164,7 +164,7 @@ const heldMistake = (tag: string, field: string) =>
 	`${tag} takes ${field}, which holds several values, so it needs the rejection RecordUnfit for a list that is too long or a value that is missing`;
 const repeatedMistake = (tag: string, field: string) =>
 	`${tag} takes ${field} twice, and only one of the two is checked. Give one of them another name, with refersTo for its record`;
-const ruleMistake = <F extends string>(field: F) =>
+export const ruleMistake = <F extends string>(field: F) =>
 	`Nobody asks an access rule for ${field}. A rule belongs to a field of the schema, except the id` as const;
 
 interface Snapped<S extends RecordSchema> {
@@ -254,7 +254,7 @@ type Refusing<S extends RecordSchema> =
 
 type Known<C> = Extract<C, Domain.Command.Any>;
 
-type DecisionFor<N extends string, C> = DecisionClass<
+export type DecisionFor<N extends string, C> = DecisionClass<
 	Known<C>,
 	{ readonly record: Domain.Aggregate.Any & { readonly aggregateName: N } }
 >;
@@ -267,7 +267,7 @@ type Listing<S extends RecordSchema> = [ListedIn<S, ReferenceOf<S>>] extends [ne
 	? readonly []
 	: readonly [typeof Standings];
 
-const readFor = (relation: Relation, value: unknown) =>
+export const readFor = (relation: Relation, value: unknown) =>
 	relation.inner === undefined
 		? namedIn(value)
 				.filter((id) => id !== '')
@@ -619,7 +619,7 @@ const buildAggregate = <
 				name,
 				rejects: { update: Update.rejects, archive: Archive.rejects, restore: Restore.rejects },
 				restoring: Restore.tag
-			})
+			}).decide
 	);
 
 	const decisionOn = (self: Domain.Aggregate.Any, command: Domain.Command.Any, step: Step) =>

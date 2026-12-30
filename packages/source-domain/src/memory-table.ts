@@ -1,6 +1,7 @@
 import { matches } from '@alchemy.run/domain/Filter';
 import * as Effect from 'effect/Effect';
 import type { RecordSchema } from '#repo/core/internal';
+import type { NamedLinks } from './deletion-rows.ts';
 import { cellOf, pagesIn } from './paging.ts';
 import {
 	bySize,
@@ -34,12 +35,15 @@ const holdsTerm = (fields: Fields, row: AnyRow, field: string, term: string) =>
 
 export type RowsOf = (related: Related) => readonly AnyRow[];
 
-const finds = (schema: Fields, rowsOf: RowsOf, { term, fields, refers, begins }: Sought) => {
-	const matches = begins ? beginsWith : holdsTerm;
-	const meant = Object.entries(refers).map(
+const meantBy = (rowsOf: RowsOf, refers: Sought['refers']) =>
+	Object.entries(refers).map(
 		([field, related]) =>
 			[field, new Set('table' in related ? rowsOf(related).map(({ id }) => id) : related)] as const
 	);
+
+const finds = (schema: Fields, rowsOf: RowsOf, { term, fields, refers, begins }: Sought) => {
+	const matches = begins ? beginsWith : holdsTerm;
+	const meant = meantBy(rowsOf, refers);
 	return (row: AnyRow) =>
 		fields.some((field) => matches(schema, row, field, term)) ||
 		meant.some(([field, ids]) => [cellOf(row, field)].flat().some((held) => ids.has(String(held))));
@@ -84,11 +88,13 @@ export const memoryTable = <Row extends AnyRow>(
 	isDeleted: (id: string) => boolean
 ) => {
 	const kept = new Map<string, { row: Row | null; readonly seen: Map<string, number> }>();
-	const rowsIn = ({ where, search, contains }: Selection<Row>) => {
+	const rowsIn = ({ where, within = {}, search, contains }: Selection<Row>) => {
+		const among = meantBy(rowsOf, within);
 		const isFound = search && finds(fields, rowsOf, search);
 		return [...kept.values()].flatMap(({ row }) =>
 			row &&
 			matches(where, row) &&
+			among.every(([field, ids]) => ids.has(String(cellOf(row, field)))) &&
 			(!isFound || isFound(row)) &&
 			holdsTerms(fields, row, { contains })
 				? [row]
@@ -163,5 +169,11 @@ export const memoryTable = <Row extends AnyRow>(
 			Effect.sync(() => [...new Set(rowsIn(selection).flatMap((row) => wordsIn(row, field)))]),
 		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId))
 	};
-	return { table, rowsIn, forget: (id: string) => void kept.delete(id) };
+	const named = ({ begins, ends, field, id }: NamedLinks) =>
+		[...kept].flatMap(([key, { row }]) =>
+			(key.startsWith(begins) && key.endsWith(ends)) || (row && cellOf(row, field) === id)
+				? [key]
+				: []
+		);
+	return { table, rowsIn, named, forget: (id: string) => void kept.delete(id) };
 };

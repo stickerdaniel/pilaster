@@ -3,6 +3,7 @@ import * as Admin from '#repo/core/internal';
 import {
 	FieldClosed,
 	FileRefused,
+	LinkExists,
 	RecordArchived,
 	RecordExists,
 	RecordIdRefused,
@@ -42,6 +43,14 @@ interface Chosen {
 		readonly id: string;
 		readonly isRemoved?: boolean;
 		readonly isGone?: boolean;
+	}>;
+}
+
+interface Linked {
+	readonly chosen: ReadonlyArray<{
+		readonly field: string;
+		readonly id: string;
+		readonly link: string;
 	}>;
 }
 
@@ -123,6 +132,14 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 						? `You can no longer remove ${label(field, id)}. You can still save the rest.`
 						: `${label(field, id)} can no longer be chosen. Choose another one.`
 				)
+				.join(' ')
+	},
+	LinkExists: {
+		each: (refused: Linked) => refused.chosen.map((each) => ({ ...refused, chosen: [each] })),
+		at: ({ chosen }: Linked) => chosen.map(({ field }) => field),
+		text: ({ chosen }: Linked, { label }: Admin.About) =>
+			chosen
+				.map(({ field, id }) => `${label(field, id)} is linked already. Choose another one.`)
 				.join(' ')
 	},
 	RecordUnfit: {
@@ -208,6 +225,7 @@ const refusalsOf = (
 const OURS: readonly unknown[] = [
 	FieldClosed,
 	FileRefused,
+	LinkExists,
 	RecordArchived,
 	RecordExists,
 	RecordIdRefused,
@@ -399,3 +417,83 @@ export const actionsFor = <const O extends Written, M extends OnMany = never>(
 			: undefined
 	};
 };
+
+export interface WrittenLink {
+	readonly schema: Admin.RecordSchema;
+	readonly writes: Admin.Right;
+	readonly between: readonly [string, string];
+	readonly editable: readonly string[];
+	readonly Add: Admin.Command;
+	readonly Update: Admin.Command;
+	readonly Remove: Admin.Command;
+}
+
+const addWith = <C extends Admin.Command, W extends Admin.Right>(
+	command: C,
+	right: W,
+	noun: Admin.Noun
+) =>
+	Admin.Action<'Add', C, W, undefined, { readonly chosen: never } & object, never>('Add', {
+		command,
+		right,
+		title: `Add ${noun.other}`,
+		submit: 'Add',
+		given: { chosen: 'chosen' },
+		saves: ({ ids: [id] }: { readonly ids: readonly string[] }) =>
+			id === undefined ? null : { id },
+		done: 'added',
+		refusals: refusalsOf(command, noun)
+	} as never);
+
+const editWith = <C extends Admin.Command, W extends Admin.Right, S extends Admin.RecordSchema>(
+	command: C,
+	right: W,
+	on: S,
+	noun: Admin.Noun
+) =>
+	Admin.Action<'Edit', C, W, S, never, never>('Edit', {
+		command,
+		right,
+		on,
+		title: `Edit ${noun.one}`,
+		submit: 'Save',
+		given: { id: 'id', revision: 'revision' },
+		saves,
+		refusals: refusalsOf(command, noun, on.fields)
+	} as never);
+
+const removeWith = <C extends Admin.Command, W extends Admin.Right, S extends Admin.RecordSchema>(
+	command: C,
+	right: W,
+	on: S,
+	noun: Admin.Noun,
+	[first, second]: WrittenLink['between']
+) =>
+	Admin.Action<'Remove', C, W, S, never, never>('Remove', {
+		command,
+		right,
+		on,
+		title: `Remove ${noun.one}`,
+		submit: `Remove ${noun.one}`,
+		dismiss: `Keep ${noun.one}`,
+		danger: true,
+		given: { id: 'id' },
+		removes: true,
+		done: 'removed',
+		text: (_: never, label: (field: string) => string) =>
+			`${label(first)} and ${label(second)} will no longer be linked. Both will stay.`,
+		refusals: refusalsOf(command, noun)
+	} as never);
+
+export const linkActionsFor = <const O extends WrittenLink>(
+	{ schema, writes, between, editable, Add, Update, Remove }: O,
+	noun: Admin.Noun
+) => ({
+	create: addWith<O['Add'], O['writes']>(Add, writes, noun),
+	update: (editable.length > 0
+		? editWith<O['Update'], O['writes'], O['schema']>(Update, writes, schema, noun)
+		: undefined) as ReturnType<typeof editWith<O['Update'], O['writes'], O['schema']>>,
+	archive: undefined,
+	restore: undefined,
+	remove: removeWith<O['Remove'], O['writes'], O['schema']>(Remove, writes, schema, noun, between)
+});
