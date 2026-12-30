@@ -111,15 +111,8 @@ import { inLineGroups, LineGroup } from './line-group.ts';
 import type { LinkPanel } from './link-panel.ts';
 import { PlaceLinks } from './places.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
-import {
-	applySaved,
-	knownIn,
-	readSince,
-	SavedChange,
-	sentFrom,
-	type Nested,
-	type News
-} from './saved.ts';
+import { knownIn, readSince } from './known.ts';
+import { applySaved, SavedChange, sentFrom, type Nested, type News } from './saved.ts';
 import { Many } from './selection.ts';
 
 const Texts = Schema.Record(Schema.String, Schema.String);
