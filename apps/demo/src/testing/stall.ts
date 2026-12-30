@@ -139,7 +139,7 @@ const Sign = Schema.Struct({
 class SignWritten extends Domain.Event('SignWritten', snapshotOf(Sign)) {}
 class WriteSign extends Domain.Command('WriteSign', {
 	middleware: [ActingPerson, MayListBookings],
-	input: { id: Schema.String, text: Schema.String },
+	input: { id: Schema.String, text: Sign.fields.text },
 	events: [SignWritten],
 	rejects: [RecordMissing, RecordArchived, RecordUnfit]
 }) {}

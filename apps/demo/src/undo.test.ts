@@ -362,7 +362,10 @@ test('one language goes back, and the other keeps the change of somebody else', 
 		Effect.gen(function* () {
 			const stall = yield* openStall();
 			const session = yield* open(stall);
-			yield* session.type(within(HtmlLocator.label('About', { exact: false })), 'A wrong text');
+			yield* session.type(
+				within(HtmlLocator.role('textbox', { name: /^About \(English/ })),
+				'A wrong text'
+			);
 			yield* session.save();
 			yield* stall.change({ about: { de: 'Ein gutes Scharnier' } });
 			yield* session.press(undo);
@@ -435,7 +438,8 @@ test('a refused undo leads to the record from another page', () =>
 		Effect.gen(function* () {
 			const stall = yield* openStall();
 			const session = yield* saved(stall);
-			yield* session.press(HtmlLocator.role('link', { name: 'Makers' }));
+			yield* session.follow('/makers');
+			yield* session.answered;
 			yield* stall.change({ price: 13 });
 			yield* session.expect(undo).toExist();
 			yield* session.press(undo);
@@ -464,8 +468,9 @@ test('the next person at the same tab finds no message and nothing to take back'
 			const stall = yield* openStall();
 			const session = yield* saved(stall);
 			yield* session.expect(undo).toExist();
-			yield* session.press(HtmlLocator.role('button', { name: /Arlo Ashdown/ }));
-			yield* session.press(HtmlLocator.role('menuitem', { name: 'Sign out' }));
+			yield* session.follow('/sign-out');
+			yield* session.answered;
+			yield* session.expect(button('Edit')).toBeAbsent();
 			yield* session.expect(toast).toBeAbsent();
 			yield* session.undoKeys;
 			yield* session.play.expectIgnored();
