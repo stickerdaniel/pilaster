@@ -345,42 +345,6 @@ test.each(['Cancel', 'Remove'] as const)(
 		)
 );
 
-const PICKERS = {
-	'the button of the gallery': (session: Session) =>
-		session.click(within(HtmlLocator.role('button', { name: /pictures$/ }))),
-	'"Replace" of a row': (session: Session) =>
-		Effect.andThen(
-			session.press('Actions for picture 1'),
-			session.click(HtmlLocator.role('menuitem', { name: 'Replace' }))
-		)
-};
-
-test.each(['the button of the gallery', '"Replace" of a row'] as const)(
-	'a form that saves takes no picture from %s',
-	(way) =>
-		run(
-			Effect.gen(function* () {
-				const { hall, edit } = yield* withPictures(1);
-				const session = yield* edit;
-				yield* session.type(input('Name (optional)'), 'Press');
-				yield* PICKERS[way](session);
-				const { caught, release } = yield* session.delayNext('UpdateMachine');
-				yield* session.press('Save');
-				yield* caught;
-				yield* session.choose([png('late.png')]);
-				yield* session.drop(pictures, { files: [png('later.png')] });
-				expect(rowsIn(session)).toEqual(['1.png']);
-				yield* release;
-				yield* eventually(session, () => session.root.all(surface).length === 0);
-				expect(hall.uploads.sent).toEqual(['1.png']);
-				expect(yield* only(hall)).toMatchObject({
-					name: 'Press',
-					pictures: [{ file: { name: '1.png' } }]
-				});
-			})
-		)
-);
-
 test('a picture goes by the name of its file, and by its number without one', () =>
 	run(
 		Effect.gen(function* () {

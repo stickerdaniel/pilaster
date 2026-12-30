@@ -13,6 +13,7 @@ import { placeFor, pdf, png, stubUploads } from './testing/uploads.ts';
 
 type Hall = Effect.Success<typeof openHall>;
 type Session = Effect.Success<ReturnType<Hall['open']>>;
+type Opened = Effect.Success<ReturnType<typeof visit>>;
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 
@@ -31,10 +32,10 @@ const recordsOf = ({ client }: Hall) =>
 		}),
 		({ entries }) => entries.map(({ record }) => record)
 	);
-const textsIn = (session: Session, target: Locator.Locator) =>
+const textsIn = (session: Opened, target: Locator.Locator) =>
 	session.root.all(target).map(Locator.textOf);
 const said = (session: Session) => textsIn(session, alert);
-const eventually = (session: Session, isTrue: () => boolean) =>
+const eventually = (session: Opened, isTrue: () => boolean) =>
 	session.until(
 		Effect.asVoid(
 			Effect.repeat(
@@ -52,7 +53,7 @@ const comesBack = (session: Session) =>
 	session
 		.setVisible(false)
 		.pipe(Effect.andThen(session.setVisible(true)), Effect.andThen(session.answered));
-const isOpen = (session: Session) => session.root.all(surface).length > 0;
+const isOpen = (session: Opened) => session.root.all(surface).length > 0;
 const onItsWay = within(HtmlLocator.role('progressbar'));
 const arrives = (session: Session) =>
 	eventually(session, () => session.root.all(onItsWay).length === 0 || said(session).length > 0);
@@ -312,7 +313,6 @@ test('a file that somebody added is named, also when the page heard of it only b
 				revision: (yield* kept)?.revision ?? 0,
 				changes: { dataSheet: { key: reply.key, name: 'theirs.pdf', ...about } }
 			});
-			const sheet = placeFor('Data sheet (optional)');
 			yield* session.type(input('Name'), 'Strap hinge');
 			yield* session.click(within(button('Save and keep editing')));
 			yield* passes(session, () => statuses(session).includes('All changes saved'));
@@ -548,26 +548,46 @@ test('two parts with one file stand on the page of their record', () =>
 		})
 	));
 
-test('a form that saves takes no file from a picker that was open before', () =>
-	run(
-		Effect.gen(function* () {
-			const { hall, kept, edit } = yield* made;
-			const session = yield* edit;
-			yield* session.type(input('Name (optional)'), 'Press');
-			yield* session.press('Replace first.pdf');
-			const { caught, release } = yield* session.delayNext('UpdateMachine');
-			yield* session.press('Save');
-			yield* caught;
-			yield* session.choose([pdf('late.pdf')]);
-			yield* session.drop(manual, { files: [pdf('later.pdf')] });
-			expect(chosen(session).join()).toContain('first.pdf');
-			expect(chosen(session).join()).not.toContain('late');
-			yield* release;
-			yield* eventually(session, () => !isOpen(session));
-			expect(hall.uploads.sent).toEqual(['first.pdf']);
-			expect(yield* kept).toMatchObject({ name: 'Press', manual: { name: 'first.pdf' } });
-		})
-	));
+const sheet = placeFor('Data sheet (optional)');
+const pictures = placeFor('Pictures');
+const PICKERS = {
+	'a single field': (session: Opened) =>
+		session.click(Locator.inside(sheet, button('Choose file'))),
+	'the gallery': (session: Opened) =>
+		session.click(Locator.inside(pictures, HtmlLocator.role('button', { name: /pictures$/ }))),
+	'a row of the gallery': (session: Opened) =>
+		Effect.andThen(
+			session.click(within(button('Actions for picture 1'))),
+			session.click(HtmlLocator.role('menuitem', { name: 'Replace' }))
+		)
+};
+
+test.each(['a single field', 'the gallery', 'a row of the gallery'] as const)(
+	'a form that saves takes no file from a picker that is still open, in %s',
+	(place) =>
+		run(
+			Effect.gen(function* () {
+				const demo = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8), repairs: [] });
+				const uploads = yield* stubUploads(async () => 200);
+				const closer = set.parts.find(({ name }) => name === 'Door closer');
+				const session = yield* visit(demo.url, { url: `/parts/${closer?.id}/edit` });
+				yield* session.answered;
+				yield* session.type(input('Name'), 'Closer');
+				yield* PICKERS[place](session);
+				const { caught, release } = yield* session.delayNext('UpdatePart');
+				yield* session.click(within(button('Save')));
+				yield* session.until(caught);
+				const files = place === 'a single field' ? [pdf('late.pdf')] : [png('late.png')];
+				yield* session.choose(files);
+				yield* session.drop(place === 'a single field' ? sheet : pictures, { files });
+				expect(textsIn(session, surface).join()).not.toContain('late');
+				yield* release;
+				yield* eventually(session, () => !isOpen(session));
+				expect(uploads.sent).toEqual([]);
+				expect(session.inputs('UpdatePart')).toMatchObject([{ changes: { name: 'Closer' } }]);
+			})
+		)
+);
 
 test('an upload goes on after the sign-in, however long that took', () =>
 	run(
@@ -577,7 +597,6 @@ test('an upload goes on after the sign-in, however long that took', () =>
 			const hinge = set.parts.find(({ name }) => name === 'Hinge')?.id ?? '';
 			const session = yield* visit(demo.url, { url: `/parts/${hinge}/edit` });
 			yield* session.answered;
-			const sheet = placeFor('Data sheet (optional)');
 			yield* session.type(input('Name'), 'Strap hinge');
 			const { caught, release } = yield* session.delayNext('RequestPartFile');
 			yield* session.drop(sheet, { files: [pdf('plan.pdf')] });
