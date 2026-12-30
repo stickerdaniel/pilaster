@@ -346,6 +346,12 @@ export interface PanelSources {
 		commandId: string
 	) => Effect.Effect<void, Failure>;
 	readonly share?: (change: TeamChange, commandId: string) => Effect.Effect<void, Failure>;
+	readonly mark?: (
+		person: string,
+		as: 'read' | 'removed',
+		keys: readonly string[],
+		commandId: string
+	) => Effect.Effect<void, Failure>;
 	readonly pulse?: (held: {
 		readonly desk: string | null;
 		readonly team?: string | null;

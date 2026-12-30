@@ -22,6 +22,9 @@ import {
 	type PanelSources
 } from '#repo/core/internal';
 import { untilAnswered } from '../action/run.ts';
+import type { Desk } from '../pages/desk.ts';
+import type { OwnPage } from '../pages/own-page.ts';
+import type { AnyRoutes } from '../pages/routes.ts';
 import { Caller } from '../session/sessions.ts';
 import { HereArgs, Presence, presence } from './here.ts';
 import { Attempt, changedBy, newAttempt } from './resource-queries.ts';
@@ -31,7 +34,11 @@ const [SOON, LATER] = ['2 seconds', '30 seconds'] as const;
 export class PanelUnread extends Schema.TaggedError<PanelUnread>()('PanelUnread', {}) {}
 
 export class ReadServed extends Query.Service<ReadServed>()('ui/ReadServed', {
-	success: Schema.Struct({ runs: Schema.Boolean, pins: Schema.Boolean }),
+	success: Schema.Struct({
+		runs: Schema.Boolean,
+		pins: Schema.Boolean,
+		notices: Schema.Boolean
+	}),
 	staleTime: '365 days'
 }) {}
 
@@ -114,14 +121,28 @@ export class LateCalls extends Context.Service<
 	Pick<Caller['Service'], 'whileSignedIn'> &
 		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'runs' | 'share'> & {
 			readonly isDeclared: (entry: string) => boolean;
+			readonly notices?:
+				| {
+						readonly read: Effect.Effect<Pulse, unknown>;
+						readonly mark: NonNullable<PanelSources['mark']>;
+						readonly places: Places;
+				  }
+				| undefined;
 		}
 >()('ui/LateCalls') {}
+
+export interface Places {
+	readonly routes: AnyRoutes;
+	readonly desks: ReadonlyMap<string, Desk>;
+	readonly ownPages: readonly OwnPage[];
+}
 
 const Refusal = Schema.Struct({ rejection: Schema.Struct({ field: Schema.String }) });
 
 export const panelQueries = (
 	resources: readonly AnyResource[],
-	isDeclared: (entry: string) => boolean
+	isDeclared: (entry: string) => boolean,
+	places: Places
 ) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
@@ -129,7 +150,7 @@ export const panelQueries = (
 				yield* Effect.serviceOption(PanelSource),
 				() => ({})
 			);
-			const { runs, pulse, arrange, share, exported, imports } = sources;
+			const { runs, pulse, arrange, share, exported, imports, mark } = sources;
 			const { whileSignedIn, isStored } = yield* Caller;
 			const cache = yield* Query.Cache;
 			const resourceOf = (name: string) =>
@@ -139,13 +160,14 @@ export const panelQueries = (
 					? Effect.mapError(whileSignedIn(call), () => new PanelUnread())
 					: Effect.fail(new PanelUnread());
 			let [desk, team]: [Pulse['desk'], NonNullable<Pulse['team']> | null] = [null, null];
-			const ask = (here?: HereWord) =>
+			const ask = (here?: HereWord, notices?: true) =>
 				pulse
 					? Effect.map(
 							pulse({
 								desk: desk?.revision ?? null,
 								team: team?.revision ?? null,
-								...(here && { here })
+								...(here && { here }),
+								...(notices && { notices })
 							}),
 							(answer) => {
 								desk = answer.desk ?? desk;
@@ -201,6 +223,7 @@ export const panelQueries = (
 					exported,
 					imports,
 					isDeclared,
+					notices: mark && { read: whileSignedIn(ask(undefined, true)), mark, places },
 					runs,
 					share,
 					whileSignedIn
@@ -208,7 +231,8 @@ export const panelQueries = (
 				ReadServed.toLayer(() =>
 					Effect.succeed({
 						runs: runs !== undefined && pulse !== undefined,
-						pins: arrange !== undefined && pulse !== undefined
+						pins: arrange !== undefined && pulse !== undefined,
+						notices: mark !== undefined && pulse !== undefined
 					})
 				),
 				ReadPulse.toLayer((args) =>
