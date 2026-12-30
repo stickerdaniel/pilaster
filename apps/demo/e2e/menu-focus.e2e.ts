@@ -137,7 +137,7 @@ for (const viewport of [PHONE, DESKTOP])
 		page,
 		start
 	}) => {
-		const tasks = await holdTasks(page);
+		const tasks = await holdTasks(page, undefined, { framesRun: true });
 		await page.setViewportSize(viewport);
 		await open(page, await start(few), { path: `/bookings/${confirmed.id}` });
 		const [menu, edit] = [button(page, 'More actions'), button(page, 'Edit')];
@@ -149,6 +149,7 @@ for (const viewport of [PHONE, DESKTOP])
 		await page.getByLabel('Reason').fill('Another reason');
 		await tasks.fromNextPopup();
 		await button(page, 'Cancel').click();
+		await expect(page.getByRole('alertdialog').locator(':focus')).toHaveCount(1);
 		await button(page, 'Discard').click();
 		await tasks.release();
 		await expect(surface(page)).toHaveCount(0);
