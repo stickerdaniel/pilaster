@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { describe, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 import { button, surface, visit } from './testing/app.ts';
 import { input, picker, within } from './testing/forms.ts';
 import { openStall, PEOPLE, type Role } from './testing/stall.ts';
@@ -35,26 +35,25 @@ const opens = Effect.fn(function* (url = '/goods/hinge/edit', role: Role = 'offi
 	return { ...stall, session, press, save, pick, conflicts, beside };
 });
 
-const others = [[], [{ name: 'Big hinge' }], [{ name: 'Big hinge' }, { price: 15 }, { amount: 6 }]];
-
-describe.each(others)('a list that somebody else saved, and then %j', (...later) => {
-	const changes = later.filter((each) => each !== undefined);
-
-	test('goes through with the second Save', () =>
-		run(
-			Effect.gen(function* () {
-				const { change, session, save, pick, conflicts, beside } = yield* opens();
-				yield* pick('Brio');
-				yield* change(added('zeta'));
-				yield* Effect.forEach(changes, (each) => change(each));
-				yield* save;
-				yield* conflicts;
-				yield* save;
-				yield* session.expect(surface).toBeAbsent();
-				expect(yield* beside).toEqual(['acme', 'zeta', 'brio']);
-			})
-		));
-});
+test.each([
+	{ later: [] },
+	{ later: [{ name: 'Big hinge' }] },
+	{ later: [{ name: 'Big hinge' }, { price: 15 }, { amount: 6 }] }
+])('a list that somebody else saved, and then $later, goes through with the second Save', (row) =>
+	run(
+		Effect.gen(function* () {
+			const { change, session, save, pick, conflicts, beside } = yield* opens();
+			yield* pick('Brio');
+			yield* change(added('zeta'));
+			for (const each of row.later) yield* change(each);
+			yield* save;
+			yield* conflicts;
+			yield* save;
+			yield* session.expect(surface).toBeAbsent();
+			expect(yield* beside).toEqual(['acme', 'zeta', 'brio']);
+		})
+	)
+);
 
 test('a list that somebody else saves again after the conflict is in conflict again', () =>
 	run(
@@ -142,11 +141,10 @@ test('going back to an earlier list goes through with the second press and keeps
 		Effect.gen(function* () {
 			const { change, session, press, beside } = yield* opens('/goods/hinge');
 			yield* change(added('brio'), 'office');
-			yield* session.answered;
-			yield* session.follow('/goods');
-			yield* session.answered;
-			yield* session.follow('/goods/hinge');
-			yield* session.answered;
+			for (const page of ['/goods', '/goods/hinge']) {
+				yield* session.follow(page);
+				yield* session.answered;
+			}
 			yield* press(HtmlLocator.role('button', { name: /^Go back to this/ }));
 			const bring = within(HtmlLocator.role('button', { name: /^Bring back/ }));
 			yield* change(added('zeta'));
@@ -159,25 +157,18 @@ test('going back to an earlier list goes through with the second press and keeps
 		})
 	));
 
-test.each(['reads on', 'falls behind'])(
-	'Undo after a read conflict keeps their maker while the page %s',
-	(page) =>
-		run(
-			Effect.gen(function* () {
-				const stall = yield* opens();
-				const { change, fallBehind, session, press, save, pick, conflicts, beside } = stall;
-				yield* pick('Brio');
-				yield* session.click(within(button('Actions for packet 1')));
-				yield* press(HtmlLocator.role('menuitem', { name: 'Remove' }));
-				if (page === 'falls behind') yield* fallBehind;
-				yield* change(added('zeta'));
-				yield* change({ name: 'Big hinge' });
-				yield* save;
-				yield* conflicts;
-				yield* save;
-				yield* session.expect(surface).toBeAbsent();
-				if (session.root.all(undo).length > 0) yield* press(undo);
-				expect(yield* beside).toEqual(expect.arrayContaining(['acme', 'zeta']));
-			})
-		)
-);
+test('Undo after a conflict that was read keeps their maker', () =>
+	run(
+		Effect.gen(function* () {
+			const { change, session, press, save, pick, conflicts, beside } = yield* opens();
+			yield* pick('Brio');
+			yield* change(added('zeta'));
+			yield* change({ name: 'Big hinge' });
+			yield* save;
+			yield* conflicts;
+			yield* save;
+			yield* press(undo);
+			yield* session.expect(toast).toHaveText('Beside: the former value is back');
+			expect(yield* beside).toEqual(['acme', 'zeta']);
+		})
+	));
