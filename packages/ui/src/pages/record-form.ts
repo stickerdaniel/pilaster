@@ -950,16 +950,11 @@ export const recordFormOf = (
 					}).emit(FormEvents.Saved({ change, stays: true }));
 				const { leftOut } = model;
 				const told = linking(model)?.toldOf(model) ?? `${title} ${says}`;
-				const isUnlinked =
-					action.removes === true &&
-					resource.between !== undefined &&
-					kit.mayCreate(model.seen.person);
-				const before = (action === kit.update || isUnlinked) &&
+				const before = action === kit.update &&
 					model.row && {
 						row: model.row,
 						changed: action.changed?.(reply as never) ?? [],
-						says: told,
-						...(isUnlinked && { isUnlinked })
+						says: told
 					};
 				const event = { change, ...(before && { before }) };
 				if ((model.keeps || leftOut.length > 0) && reported && current) {
