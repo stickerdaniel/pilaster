@@ -220,7 +220,7 @@ export const houseWith = (
 		...Array<Layer.Layer<never>>
 	];
 	return pagesOf(panel, {
-		title: 'Admin Panel',
+		title: 'Pilaster admin',
 		fieldTypes,
 		sources: Layer.mergeAll(first, ...others),
 		person: personWith,

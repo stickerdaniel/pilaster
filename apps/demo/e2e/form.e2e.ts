@@ -465,7 +465,7 @@ test('a link to the form opens it over its booking, and Back asks before input i
 	await visit(page, `/bookings/${confirmed.id}/edit`);
 	await expect(heading(page)).toHaveText(confirmed.code);
 	await expect(form(page)).toBeVisible();
-	await expect(page).toHaveTitle(`Edit ${confirmed.code} - Admin Panel`);
+	await expect(page).toHaveTitle(`Edit ${confirmed.code} - Pilaster admin`);
 	await expect(picker(page, 'Room')).toBeFocused();
 	await button(page, 'Cancel').click();
 	await expect(form(page)).toHaveCount(0);
@@ -548,12 +548,12 @@ for (const [way, leave] of Object.entries(EXITS))
 
 test('every way out of a form leaves its address, also while the browser draws slowly', async ({
 	page,
-	full
+	start: serve
 }) => {
 	await page.addInitScript(() => {
 		window.requestAnimationFrame = (draw) => window.setTimeout(() => draw(performance.now()), 100);
 	});
-	await open(page, full);
+	await open(page, await serve(few));
 	const leave = async (how: string) => {
 		await expect(form(page)).toBeInViewport({ ratio: 1 });
 		await button(page, how).last().click();

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { atNow, block, CALENDAR, drawnWeek, NOW } from './calendar.ts';
+import { atNow, block, CALENDAR, drawnWeek } from './calendar.ts';
 import { drawn, holdTasks, open, set, test, type Demo } from './demo.ts';
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -169,7 +169,7 @@ for (const { what, on, path, first, from, returnsTo = from, popup = dialog, book
 		}) => {
 			await page.setViewportSize(viewport);
 			if (booked) await atNow(page);
-			const { tasks } = await start(page, await serve(booked ?? few, booked && NOW), path);
+			const { tasks } = await start(page, await serve(booked ?? few), path);
 			await expect(first ? page.locator('main h1') : from(page)).toBeVisible();
 			await first?.(page);
 			await from(page).focus();
@@ -306,7 +306,7 @@ test('an entry of the calendar that is half in sight stays there when a key open
 }) => {
 	await page.setViewportSize(PHONE);
 	await atNow(page);
-	await start(page, await serve(drawnWeek, NOW), CALENDAR);
+	await start(page, await serve(drawnWeek), CALENDAR);
 	const entry = block(page, /^Client visit, Loft/);
 	await entry.focus();
 	await drawn(page);

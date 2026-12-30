@@ -1,6 +1,7 @@
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
+import { test } from './day.ts';
 
 const ORIGIN = 'http://localhost';
 
