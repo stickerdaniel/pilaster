@@ -556,7 +556,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 					h.p
 						.class('shrink-0 border-t bg-muted/50 px-4 py-2.5 text-xs text-muted-foreground')
 						.children(
-							`Only you see them. ${exporting ? 'An action' : 'Each one'} stays for 7 days.`
+							`Only you see them. ${exporting ? 'An action' : 'Each one'} will stay for 7 days.`
 						)
 			];
 			const heading = h.h2.class('flex-1 text-base font-medium');

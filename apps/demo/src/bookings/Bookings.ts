@@ -173,7 +173,7 @@ export class Confirm extends Admin.Action('Confirm', {
 	given: place,
 	sets: { status: 'confirmed' },
 	text: ({ start, end }, label) =>
-		`${label('roomId')} is then booked for ${label('teamId') || label('personId')} on ${period(start, end)}.`,
+		`${label('roomId')} will be booked for ${label('teamId') || label('personId')} on ${period(start, end)}.`,
 	refusals: {
 		BookingMissing: missing,
 		BookingMoved: elsewhere,
@@ -194,7 +194,7 @@ export class Decline extends Admin.Action('Decline', {
 	given: place,
 	sets: { status: 'declined' },
 	text: ({ start, end }, label) =>
-		`Declining frees ${label('roomId')} on ${period(start, end)}. The reason appears in the history of the booking.`,
+		`Declining will free ${label('roomId')} on ${period(start, end)}. The reason will appear in the history of the booking.`,
 	refusals: { BookingMissing: missing, BookingMoved: elsewhere, StatusRefused: moved }
 }) {}
 
@@ -210,7 +210,7 @@ export class Finish extends Admin.Action('Finish', {
 	given: place,
 	saves: ({ booking }) => booking,
 	text: ({ start, end }, label) =>
-		`${label('teamId')} has ${label('roomId')} on ${period(start, end)}. The booking ends now, and others can book the rest of that time.`,
+		`${label('teamId')} has ${label('roomId')} on ${period(start, end)}. The booking will end now, and the rest of that time will be free for others.`,
 	refusals: {
 		BookingMissing: missing,
 		BookingMoved: elsewhere,
@@ -232,7 +232,7 @@ export class Repeat extends Admin.Action('Repeat', {
 	tells: ({ starts }) =>
 		`New ${starts.length === 1 ? 'booking' : 'bookings'} on ${daysOf(starts)}.`,
 	text: ({ start, end, status }, label) =>
-		`${label('teamId')} has ${label('roomId')} on ${period(start, end)}. Each new booking lasts as long, starts at the same time of day and is ${status} too.`,
+		`${label('teamId')} has ${label('roomId')} on ${period(start, end)}. Each new booking will last as long, start at the same time of day and be ${status} too.`,
 	refusals: {
 		BookingExists: { text: () => 'Another booking has this ID already.' },
 		BookingMissing: missing,
@@ -259,7 +259,7 @@ export class Resend extends Admin.Action('Resend', {
 	when: { status: ['confirmed'] },
 	given: place,
 	done: 'sent again',
-	text: ({ code }, label) => `${label('personId')} gets the code ${code} once more.`,
+	text: ({ code }, label) => `${label('personId')} will get the code ${code} once more.`,
 	refusals: { BookingMissing: missing, BookingMoved: elsewhere, StatusRefused: moved }
 }) {}
 
@@ -274,7 +274,7 @@ export class Cancel extends Admin.Action('Cancel', {
 	given: place,
 	sets: { status: 'canceled' },
 	text: ({ start, end }, label) =>
-		`${label('personId')} loses ${label('roomId')} on ${period(start, end)}. Others can book that time again.`,
+		`${label('personId')} will lose ${label('roomId')} on ${period(start, end)}. That time will be free for others again.`,
 	refusals: { BookingMissing: missing, BookingMoved: elsewhere, StatusRefused: moved }
 }) {}
 
@@ -289,7 +289,7 @@ export class Remove extends Admin.Action('Remove', {
 	given: place,
 	removes: true,
 	text: ({ code, start, end }, label) =>
-		`${code} leaves the list for good: the booking of ${label('personId')} for ${label('roomId')} on ${period(start, end)}, with its reason. You cannot undo this.`,
+		`${code} will leave the list for good: the booking of ${label('personId')} for ${label('roomId')} on ${period(start, end)}, with its reason. You cannot undo this.`,
 	refusals: { BookingMissing: missing, BookingMoved: elsewhere }
 }) {}
 

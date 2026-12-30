@@ -100,7 +100,7 @@ test('a person makes a record with two files, and the save waits for both', () =
 			yield* session.drop(placeFor('File (optional)'), { files: [png('front.png')] });
 			yield* session.click(within(button('Create machine')));
 			yield* session.wait('1 second');
-			yield* session.expect(within(Locator.text('Saving starts after them.'))).toExist();
+			yield* session.expect(within(Locator.text('Saving will start after them.'))).toExist();
 			expect(yield* recordsOf(hall)).toEqual([]);
 			yield* release;
 			yield* eventually(session, () => !isOpen(session));
@@ -271,9 +271,7 @@ test('a file that somebody replaced meanwhile is named at the field, and the nex
 			yield* arrives(session);
 			yield* replacedBySomebody(hall, record.id);
 			yield* session.press('Save');
-			expect(said(session)).toEqual([
-				expect.stringMatching(/changed it.*Save again to replace it with yours\.$/)
-			]);
+			expect(said(session)).toEqual([expect.stringMatching(/changed it.* while you typed\.$/)]);
 			expect(chosen(session)).toEqual([expect.stringMatching(/^mine\.pdf/)]);
 			yield* saves(session);
 			expect((yield* kept)?.manual).toMatchObject({ name: 'mine.pdf' });
@@ -310,9 +308,7 @@ test('a file that somebody added is named, also when the page heard of it only b
 			yield* arrives(session);
 			yield* session.click(within(button('Save')));
 			yield* passes(session, () => said(session).length > 0 || !isOpen(session));
-			expect(said(session)).toEqual([
-				expect.stringMatching(/changed it.*Save again to replace it with yours\.$/)
-			]);
+			expect(said(session)).toEqual([expect.stringMatching(/changed it.* while you typed\.$/)]);
 			expect(yield* kept).toMatchObject({
 				name: 'Strap hinge',
 				dataSheet: { name: 'theirs.pdf' }
@@ -604,7 +600,7 @@ test('the question before leaving ends a save that waits', () =>
 			);
 			expect(asked(session)).toContain('Discard what you typed?');
 			yield* session.click(button('Keep editing'));
-			expect(statuses(session).join()).toContain('Save waits for it.');
+			expect(statuses(session).join()).toContain('Save will wait for it.');
 			yield* release;
 			yield* arrives(session);
 			yield* session.wait('5 seconds');
@@ -649,7 +645,7 @@ test('a person who types while the save waits reads that they have to save again
 			yield* session.type(input('Name (optional)'), 'Saw');
 			expect(statuses(session).join()).toContain(again);
 			yield* session.click(within(button('Save')));
-			expect(statuses(session).join()).toContain('Saving starts after it.');
+			expect(statuses(session).join()).toContain('Saving will start after it.');
 			yield* session.type(input('Name (optional)'), 'Jigsaw');
 			yield* release;
 			yield* arrives(session);
@@ -657,7 +653,7 @@ test('a person who types while the save waits reads that they have to save again
 			expect((yield* kept)?.manual?.name).toBe('first.pdf');
 			yield* hall.uploads.hold;
 			yield* session.drop(manual, { files: [pdf('later.pdf')] });
-			expect(statuses(session).join()).toContain('Save waits for it.');
+			expect(statuses(session).join()).toContain('Save will wait for it.');
 		})
 	));
 

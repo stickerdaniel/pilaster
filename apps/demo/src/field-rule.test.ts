@@ -108,7 +108,7 @@ test.each([
 			if (isCut) yield* cutReads;
 			yield* session.click(button('Save'));
 			yield* session.progressed;
-			yield* session.click(button('Use their value for place'));
+			yield* session.click(button('Use vault for place'));
 			yield* session.progressed;
 			yield* session.expect(place).toHaveText('vault');
 		}).pipe(Effect.scoped, Effect.runPromise)
@@ -247,7 +247,7 @@ test.each([
 		const hours = HtmlLocator.label('Hours (optional)');
 		const save = Effect.andThen(session.click(button('Save')), session.answered);
 		const kept = Locator.text('You can no longer change this. It will not be saved.');
-		const theirs = button('Use their value for title');
+		const theirs = button('Use Walls for title');
 		yield* session.answered;
 		yield* session.type(hours, '12');
 		yield* session.type(title, 'VIP paint');

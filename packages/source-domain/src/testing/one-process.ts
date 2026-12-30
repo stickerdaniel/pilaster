@@ -210,8 +210,8 @@ const processWith = <R>(
 export const oneProcessWith = (seams: Partial<Seams>) =>
 	processWith(seams, WorkflowEngine.layerMemory);
 export const durableProcessWith = (
-	seams: Partial<Seams>,
+	seams: Partial<Seams> & Pick<Seams, 'isOff'>,
 	goesOnFor: Duration.Input = '15 seconds'
-) => processWith(seams, layerDurable(seams.isOff ?? UNTOUCHED.isOff, goesOnFor));
+) => processWith(seams, layerDurable(seams.isOff, goesOnFor));
 
 export const layerOneProcess = oneProcessWith({});

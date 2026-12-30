@@ -180,10 +180,10 @@ export const way = <Msg>(
 	const [failed, those] =
 		unsent.length === 1 ? ['1 file', 'it'] : [`${unsent.length} files`, 'them'];
 	const then = submits
-		? `Saving starts after ${them}.`
+		? `Saving will start after ${them}.`
 		: stopped
 			? 'You changed the form, so press Save again.'
-			: `Save waits for ${them}.`;
+			: `Save will wait for ${them}.`;
 	return (
 		running.length + unsent.length > 0 &&
 		h.div.key('files').children(

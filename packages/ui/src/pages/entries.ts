@@ -44,7 +44,7 @@ export interface Problem {
 	readonly inputs: readonly string[];
 	readonly keys?: readonly string[] | undefined;
 	readonly message: string;
-	readonly theirs?: boolean | undefined;
+	readonly by?: string | undefined;
 }
 
 export interface Entry {
@@ -479,7 +479,7 @@ export const misfitsIn = (
 };
 
 export const stillTold = (
-	{ inputs, keys, theirs }: Problem,
+	{ inputs, keys, by }: Problem,
 	open: readonly Entry[],
 	touched: readonly string[],
 	former: Drafts,
@@ -488,7 +488,7 @@ export const stillTold = (
 	const [input = ''] = inputs;
 	const lines = open.find(({ field: { id } }) => id === input)?.lines;
 	const valueOf = (draft = '', key: string) =>
-		lines ? lines.at(draft, key, theirs) : valueAt(draft, key);
+		lines ? lines.at(draft, key, by !== undefined) : valueAt(draft, key);
 	return keys && touched.includes(input)
 		? keys.every((key) => valueOf(former[input], key) === valueOf(drafts[input], key))
 		: !inputs.some((id) => touched.includes(id));

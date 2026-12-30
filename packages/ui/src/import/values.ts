@@ -447,7 +447,7 @@ export const columnIn = (
 	const reader: Reader | undefined = readerFor(types, field, cells);
 	if (!reader) {
 		const why = WHY_NOT[field.kind] ?? `has the kind ${field.kind}, which no cell can be read as`;
-		return { _tag: 'LeftOut', reason: `${field.title} ${why}. The import leaves it out.` };
+		return { _tag: 'LeftOut', reason: `${field.title} ${why}. The import will leave it out.` };
 	}
 	const { ways, read, asks } = reader;
 	const { language } = field;

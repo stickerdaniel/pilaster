@@ -291,7 +291,7 @@ test('a member keeps their new time in the form after the office moved the booki
 			yield* save;
 			const office = 'Arlo Ashdown changed the';
 			expect(yield* alerts).toEqual([
-				`${office} reason to "Talk". Save again to replace it with yours.`,
+				`${office} reason to "Talk" while you typed.`,
 				`${own.code} was not saved${office} room to ${roomOf(inside).name}. Save again to keep your changes.`
 			]);
 			yield* session.expect(HtmlLocator.label('Room')).toHaveValue(roomOf(inside).name);

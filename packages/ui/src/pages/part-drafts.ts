@@ -238,16 +238,9 @@ export const partDraftsOf = (field: AnyBoundField) => {
 		return JSON.stringify([removed, input === '' ? drafts : drafts?.[input]]);
 	};
 
-	const again = (key: string, draft: string, now: string) => {
-		if (key === '') return 'keep your order';
-		const isOf = ({ id }: PartRow) => id === partIn(key);
-		if (rowsIn(draft).find(isOf)?.removed) return 'remove it';
-		return rowsIn(now).some(isOf) ? 'replace it with yours' : 'bring it back';
-	};
-
 	const toldIn = (problems: readonly Problem[]) =>
-		problems.flatMap(({ inputs, keys = [''], message, theirs = false }) =>
-			inputs.includes(list) ? keys.map((key) => ({ key, text: message, theirs })) : []
+		problems.flatMap(({ inputs, keys = [''], message, by }) =>
+			inputs.includes(list) ? keys.map((key) => ({ key, text: message, by })) : []
 		);
 
 	const refusedIn = (
@@ -290,7 +283,6 @@ export const partDraftsOf = (field: AnyBoundField) => {
 		carried,
 		keyAt,
 		at,
-		again,
 		toldIn,
 		refusedIn,
 		placesIn,

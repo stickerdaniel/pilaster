@@ -153,6 +153,21 @@ export const RoutePage = Html.component({
 
 `inMenu: false` on a [resource](resources.md) takes its list out of the menu. The list keeps its address, and links to its records still work. Use it for records that a person only opens from another record, such as the lines of an order. Its [lenses](lenses.md) stand behind a button beside the title.
 
+## A logo, and a menu that a person narrows
+
+`logo` of `pagesOf` is the address of a picture. It stands before the title at the head of the menu, and above the title of the sign-in. Without it, the menu has a gear.
+
+```ts logo.ts
+export const looks = {
+	title: 'Shop',
+	logo: '/logo.svg'
+};
+```
+
+The picture is 20 pixels wide and high in the menu and 32 at the sign-in, so take a square one. An SVG with a style for `prefers-color-scheme: dark` follows the colors of the panel.
+
+A person folds a group of the menu with a press on its name. The group stays folded for this person in this browser, and the page that is open stays in sight under it. The button at the top left narrows the menu to its icons, so give each resource and each page an `icon` in [`views`](resources.md#change-a-cell-or-a-page).
+
 ## Links under the name, and a line at the foot
 
 `account` of `pagesOf` says what stands beside the initials of the signed-in person. The name opens a menu with "Keys", the list of all keys, and "Sign out". `links` puts your own links above them. `footer` is a line of text under the name, such as the version.

@@ -50,7 +50,7 @@ class Close extends Admin.Action('Close', {
 	blockedBy: blocksClosing,
 	given: { roomId: 'id' },
 	sets: { status: 'closed' },
-	text: ({ name }) => `New bookings can no longer choose ${name}. Its bookings stay.`,
+	text: ({ name }) => `${name} will be closed for new bookings. Its bookings will stay.`,
 	refusals: {
 		RoomMissing: missing,
 		RoomIsClosed: {
@@ -76,9 +76,9 @@ class LinkCalendar extends Admin.Action('LinkCalendar', {
 	command: LinkRoom,
 	on: Room,
 	given: { roomId: 'id', keyHash: Admin.NewKey },
-	text: ({ name }) => `Anyone with the link sees the bookings of ${name}, without signing in.`,
+	text: ({ name }) => `Anyone with the link will see the bookings of ${name}, without signing in.`,
 	answer: ({ feed }, key) => ({
-		text: 'Add this address to a calendar app. The bookings of the room then show up there. Copy it now, it is shown only once.',
+		text: 'Add this address to a calendar app. The bookings of the room will show up there. Copy it now, it is shown only once.',
 		values: addressIn(feed, key)
 	}),
 	refusals: { RoomMissing: missing }
@@ -88,10 +88,10 @@ class LinkCalendars extends Admin.Action('LinkCalendars', {
 	...calendar,
 	command: LinkEveryRoom,
 	given: { keyHash: Admin.NewKey },
-	text: () => 'Anyone with the link sees the bookings of every room, without signing in.',
+	text: () => 'Anyone with the link will see the bookings of every room, without signing in.',
 	answer: ({ feed }, key) => ({
 		title: 'Calendar link of all rooms',
-		text: 'Add this address to a calendar app. The bookings of every room then show up there. Copy it now, it is shown only once.',
+		text: 'Add this address to a calendar app. The bookings of every room will show up there. Copy it now, it is shown only once.',
 		values: addressIn(feed, key)
 	})
 }) {}

@@ -96,6 +96,7 @@ export const baseOf = (kit: Kit, opened: AnyRow, field: string, newest: AnyRow) 
 	if (detects(updateOf(kit))) return { row: opened, meanwhile: null };
 	const [before, now] = [opened, newest].map(({ record }) => valuesOf(record)[field]);
 	const theirs = { by: 'Somebody', text: textIn(kit, newest, field) };
-	const meanwhile: Told = { reason: '', elsewhere: false, theirs };
+	const reason = `${theirs.by} changed it to ${theirs.text}.`;
+	const meanwhile: Told = { reason, elsewhere: false, theirs };
 	return { row: newest, meanwhile: Equal.equals(before, now) ? null : meanwhile };
 };

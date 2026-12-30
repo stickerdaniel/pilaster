@@ -211,11 +211,9 @@ test('the second person is asked at the field of the question that both changed'
 				)
 			);
 			yield* press('Save');
-			expect(alerts()).toEqual([
-				expect.stringMatching(/changed it to Theirs\. Save again to replace it with yours\.$/)
-			]);
+			expect(alerts()).toEqual([expect.stringMatching(/changed it to Theirs while you typed\.$/)]);
 			yield* session.expect(question).toHaveValue('Mine');
-			yield* session.click(within(button('Use their value for question')));
+			yield* session.click(within(button('Use Theirs for question')));
 			yield* session.expect(question).toHaveValue('Theirs');
 			expect(alerts()).toEqual([]);
 			yield* press('Save');
@@ -236,9 +234,7 @@ test('a question that somebody removed comes back only when the person keeps it'
 			yield* session.type(question, 'Mine');
 			yield* changeAs((before) => before.filter(({ id }) => id !== 'q3'));
 			yield* press('Save');
-			expect(alerts()).toEqual([
-				expect.stringMatching(/removed it\. Save again to bring it back\.$/)
-			]);
+			expect(alerts()).toEqual([expect.stringMatching(/removed it while you typed\.$/)]);
 			expect(lines()[2]).toContain('New');
 			yield* press('Save');
 			yield* session.expect(surface).toBeAbsent();
@@ -262,7 +258,7 @@ test('a question that both people brought back is asked about at that question',
 				changes: { questions: partsChange(without, back) }
 			});
 			yield* press('Save');
-			expect(alerts()).toEqual([expect.stringMatching(/Save again to replace it with yours\.$/)]);
+			expect(alerts()).toEqual([expect.stringMatching(/while you typed\.$/)]);
 			yield* session.expect(question).toHaveValue('Mine');
 			yield* press('Save');
 			yield* session.expect(surface).toBeAbsent();
@@ -273,16 +269,17 @@ test('a question that both people brought back is asked about at that question',
 test('a question that somebody changed goes only when the person removes it again', () =>
 	run(
 		Effect.gen(function* () {
-			const { press, pick, changeAs, alerts, lines, stored } = yield* openForm();
+			const { session, press, pick, changeAs, alerts, lines, stored } = yield* openForm();
 			yield* pick('question 3', 'Remove');
 			yield* changeAs((before) =>
 				before.map((each) => (each.id === 'q3' ? { ...each, text: 'Theirs' } : each))
 			);
 			yield* press('Save');
-			expect(alerts()).toEqual([
-				expect.stringMatching(/changed it to Theirs\. Save again to remove it\.$/)
-			]);
+			expect(alerts()).toEqual([expect.stringMatching(/changed it to Theirs while you typed\.$/)]);
 			expect(lines()[2]).toContain('Theirs');
+			yield* session.expect(within(button('Use theirs for Theirs'))).toBeAbsent();
+			yield* press('Keep it removed for Theirs');
+			expect(alerts()).toEqual([]);
 			yield* press('Restore Theirs');
 			yield* press('Save');
 			expect(textsIn(yield* stored)).toEqual([KEY, WINDOWS, 'Theirs', BOARD, BROKEN, HEATING]);
@@ -296,10 +293,8 @@ test('two people sort the questions, and the second is asked about the order', (
 			yield* pick('question 1', 'Move down');
 			yield* changeAs((before) => before.toReversed());
 			yield* press('Save');
-			expect(alerts()).toEqual([
-				expect.stringMatching(/changed the order\. Save again to keep your order\.$/)
-			]);
-			yield* session.click(within(button('Use their value for questions')));
+			expect(alerts()).toEqual([expect.stringMatching(/changed the order while you typed\.$/)]);
+			yield* session.click(within(button('Use their order')));
 			expect(lines()[0]).toContain(HEATING);
 			expect(alerts()).toEqual([]);
 			yield* press('Cancel');

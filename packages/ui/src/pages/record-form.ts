@@ -13,6 +13,7 @@ import { Html } from 'effect/ui/html';
 import {
 	Badge,
 	Checkbox,
+	clashChoices,
 	cn,
 	CopyButton,
 	successToast,
@@ -83,8 +84,10 @@ import {
 	typedIn,
 	wholeTitleOf,
 	withoutRefused,
+	type Drafts,
 	type Entry,
-	type LinesFor
+	type LinesFor,
+	type Problem
 } from './entries.ts';
 import {
 	AnyRow,
@@ -161,7 +164,7 @@ const FormModel = Schema.Struct({
 			inputs: Names,
 			keys: Schema.optional(Names),
 			message: Schema.String,
-			theirs: Schema.optional(Schema.Boolean)
+			by: Schema.optional(Schema.String)
 		})
 	),
 	went: Schema.Struct({ turn: Schema.Int, key: Schema.NullOr(Schema.String) }),
@@ -218,6 +221,8 @@ const NotInUse = <Msg>(h: Html.H<Msg>, text: string, used: boolean) =>
 			h.p.class('invisible').children(text),
 			h.p.attr('role', 'status').children(!used && text)
 		);
+
+const WITHOUT_SHORT_TEXT: readonly string[] = ['markdown', 'code', 'file', 'relations'];
 
 const copyLabel = (label: string) => `Copy ${label.toLowerCase()}`;
 
@@ -323,6 +328,7 @@ export const recordFormOf = (
 		Typed: { ...Draft.fields, upload: MayStart, also: Schema.optional(Draft) },
 		Moved: { id: Schema.String, state: UploadState },
 		TookTheirs: { inputs: Names, focus: Schema.String },
+		KeptMine: { inputs: Names, keys: Schema.NullOr(Names), focus: Schema.String },
 		PickedLanguage: { language: Schema.String },
 		WentTo: {
 			language: Schema.UndefinedOr(Schema.String),
@@ -938,7 +944,11 @@ export const recordFormOf = (
 					const known = { ...idle, now: current === undefined ? { ...newest?.record } : now };
 					return $.set(refuse(known, reasons));
 				}
-				if (!now || !newest || !after) return $.set({ ...idle, problems });
+				if (!now || !newest || !after)
+					return $.set({
+						...idle,
+						problems: problems.map(({ inputs, keys, message }) => ({ inputs, keys, message }))
+					});
 				const kept = new Set([...changed, ...lost, ...problems.flatMap(({ inputs }) => inputs)]);
 				const stillNamed = Object.entries(labelsOf(newest)).filter(([id]) =>
 					Equal.equals(valuesOf(now)[id], valuesOf(newest.record)[id])
@@ -961,20 +971,9 @@ export const recordFormOf = (
 					files: idle.files,
 					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(typed.drafts)) },
 					labels: { ...fresh.labels, ...Object.fromEntries(mine(typed.labels)) },
-					problems: problems.map(({ inputs, keys, message }) => {
-						const isList = inputs.some((id) => kit.field(id).kind === 'relations');
-						const [id = ''] = inputs;
-						const again =
-							entries
-								.find(({ field }) => field.id === id)
-								?.lines?.again(keys?.[0] ?? '', model.drafts[id] ?? '', fresh.drafts[id] ?? '') ??
-							(isList ? 'add your changes to it' : 'replace it with yours');
-						return {
-							inputs,
-							keys,
-							message: `${message} Save again to ${again}.`,
-							theirs: inputs.some((id) => fresh.drafts[id] !== opened[id])
-						};
+					problems: problems.map(({ inputs, keys, by, message }) => {
+						const isTheirs = inputs.some((id) => fresh.drafts[id] !== opened[id]);
+						return { inputs, keys, message, by: by ?? (isTheirs ? '' : undefined) };
 					})
 				};
 				const reasons = [
@@ -1040,6 +1039,19 @@ export const recordFormOf = (
 				$.set(takeTheirs($.model, $.queries.choices, inputs)).run(
 					FocusInput.make({ ref: Fields, id: focus }).pipe(Command.asNoop)
 				),
+			KeptMine: ($, { inputs, keys, focus }) => {
+				const step = $.evolve({
+					problems: (problems) =>
+						problems.filter(
+							(problem) =>
+								!inputs.some((id) => problem.inputs.includes(id)) ||
+								(keys !== null && !problem.keys?.every((key) => keys.includes(key)))
+						)
+				});
+				return keys === null
+					? step.run(FocusInput.make({ ref: Fields, id: focus }).pipe(Command.asNoop))
+					: step;
+			},
 			PickedLanguage: ($, { language }) => $.evolve({ language: () => language }),
 			WentTo: ($, { language, focus, key }) => {
 				const step = $.evolve({
@@ -1166,14 +1178,15 @@ export const recordFormOf = (
 				!isRefused(entry);
 
 			const toldIn = (input: string) =>
-				problems.flatMap(({ inputs, keys = [], message, theirs }) =>
+				problems.flatMap(({ inputs, keys = [], message, by }) =>
 					inputs.includes(input)
 						? keys.map((key) => ({
 								key,
 								text: message,
-								theirs: theirs
-									? { value: valueAt(model.base.drafts[input] ?? '', key) ?? null }
-									: undefined
+								clash:
+									by === undefined
+										? undefined
+										: { by, value: valueAt(model.base.drafts[input] ?? '', key) ?? null }
 							}))
 						: []
 				);
@@ -1183,6 +1196,33 @@ export const recordFormOf = (
 				(input: string) =>
 				(draft: string, label = '', upload?: Started) =>
 					FormMessage.Typed({ input, draft, label, upload });
+
+			const keptAt = (input: string) => (keys: readonly string[]) =>
+				FormMessage.KeptMine({ inputs: [input], keys, focus: '' });
+
+			const clashAt = ({ field }: Entry, { inputs, by = '', message }: Problem) => {
+				const { id, kind, language } = field;
+				const focus = h.id(id);
+				const isAlone =
+					inputs.length === 1 &&
+					by !== '' &&
+					message.startsWith(by) &&
+					!WITHOUT_SHORT_TEXT.includes(kind);
+				const shownIn = (texts: Drafts, names: Drafts) =>
+					isAlone ? field.textOf(texts[id] ?? '', names[id]) || 'empty' : undefined;
+				const sides = {
+					theirs: shownIn(model.base.drafts, model.base.labels),
+					mine: shownIn(drafts, labels as Drafts),
+					isBoth: kind === 'relations'
+				};
+				const on = {
+					theirs: FormMessage.TookTheirs({ inputs, focus }),
+					mine: FormMessage.KeptMine({ inputs, keys: null, focus })
+				};
+				const what = inLanguage(wholeTitleOf(field).toLowerCase(), language);
+				const isAsked = inputs[0] === id && !busy;
+				return { by, text: message, choices: isAsked ? clashChoices(sides, 'Keep', on, what) : [] };
+			};
 
 			const linesOf = (entry: Entry, isAlone: boolean, isLocked: boolean) => {
 				const { field, lines } = entry;
@@ -1214,7 +1254,8 @@ export const recordFormOf = (
 						record: row?.record.id ?? null
 					},
 					typedFrom(id),
-					onMoved
+					onMoved,
+					keptAt(id)
 				);
 			};
 
@@ -1233,6 +1274,7 @@ export const recordFormOf = (
 					? { inputs: [id], message: NO_LONGER }
 					: problems.find(({ inputs, keys }) => !keys && inputs.includes(id));
 				const [noted] = problem?.inputs ?? [];
+				const clash = problem && problem.by !== undefined ? clashAt(entry, problem) : undefined;
 				const about = {
 					id: h.id(id),
 					form: formOf(model),
@@ -1241,16 +1283,9 @@ export const recordFormOf = (
 					autofocus: !paged && entry === first,
 					help: isLost ? undefined : help[id],
 					reserved: isLost ? undefined : notes[id],
-					error: problem?.message,
+					error: clash ? undefined : problem?.message,
 					repeats: noted !== id,
-					remedy:
-						noted === id && problem?.theirs && !busy
-							? {
-									label: 'Use their value',
-									name: `Use their value for ${inLanguage(wholeTitleOf(field).toLowerCase(), language)}`,
-									onPress: FormMessage.TookTheirs({ inputs: problem.inputs, focus: h.id(id) })
-								}
-							: undefined
+					clash
 				};
 				const input =
 					files && field.kind === 'file' && !isLocked
@@ -1271,8 +1306,9 @@ export const recordFormOf = (
 								label: labels[id],
 								missing: lacking.includes(field),
 								readOnly: isLocked,
-								invalid: problem !== undefined,
+								invalid: problem !== undefined && !clash,
 								told: toldIn(id),
+								onKept: keptAt(id),
 								onChange: typedFrom(id)
 							});
 				return look || !inGrid
