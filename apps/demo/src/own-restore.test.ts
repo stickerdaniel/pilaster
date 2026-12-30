@@ -13,9 +13,9 @@ const box = { id: 'box', name: 'Box crate' };
 
 test('Undo runs the restore of the project, and a person without its right gets the question', () =>
 	Effect.gen(function* () {
-		const { client, open } = yield* openYard;
+		const { client, openCrates } = yield* openYard;
 		yield* client.CreateCrate(oak);
-		const office = yield* open('/crates/oak');
+		const office = yield* openCrates('/crates/oak');
 		yield* office.click(button('Archive'));
 		yield* office.answered;
 		yield* office.expect(surface).toBeAbsent();
@@ -25,7 +25,7 @@ test('Undo runs the restore of the project, and a person without its right gets 
 		yield* office.expect(shown('Oak crate brought back')).toExist();
 		yield* office.expect(badge).toBeAbsent();
 
-		const guest = yield* open('/crates/oak', GUEST);
+		const guest = yield* openCrates('/crates/oak', GUEST);
 		yield* guest.click(button('Archive'));
 		yield* guest.expect(Locator.inside(surface, button('Archive crate'))).toExist();
 		yield* guest.expect(badge).toBeAbsent();

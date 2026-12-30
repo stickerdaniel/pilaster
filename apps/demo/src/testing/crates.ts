@@ -114,6 +114,18 @@ class YardAdmin extends Admin.Panel('YardAdmin', {
 	resources: [Crates, Drivers, Trucks]
 }) {}
 
+class CratesAdmin extends Admin.Panel('CratesAdmin', {
+	serves: YardApi,
+	resources: [Crates, Drivers],
+	leftOut: [
+		TruckRecord.Create,
+		TruckRecord.Update,
+		TruckRecord.Archive,
+		TruckRecord.Restore,
+		TruckRecord.Delete
+	]
+}) {}
+
 const yard = connect(YardApi);
 
 const server = Records.all(Crates, Drivers, Trucks).guards.pipe(
@@ -146,7 +158,7 @@ export const openYard = Effect.gen(function* () {
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);
-	const views = pagesOf(YardAdmin, {
+	const shared = {
 		title: 'Yard',
 		fieldTypes,
 		sources: yard
@@ -154,12 +166,14 @@ export const openYard = Effect.gen(function* () {
 			.pipe(Layer.provide(yard.layer), Layer.provide(asCaller)),
 		person: personWith,
 		holds,
-		account: ({ name }) => ({ name, detail: 'Yard' })
-	});
-	const open = Effect.fn(function* (url: string, person = OFFICE) {
-		const session = yield* visit('', { url, person, views });
-		yield* session.answered;
-		return session;
-	});
-	return { client, clientOf, open };
+		account: ({ name }: { readonly name: string }) => ({ name, detail: 'Yard' })
+	};
+	const opening = (views: NonNullable<NonNullable<Parameters<typeof visit>[1]>['views']>) =>
+		Effect.fn(function* (url: string, person = OFFICE) {
+			const session = yield* visit('', { url, person, views });
+			yield* session.answered;
+			return session;
+		});
+	const open = opening(pagesOf(YardAdmin, shared));
+	return { client, clientOf, open, openCrates: opening(pagesOf(CratesAdmin, shared)) };
 });

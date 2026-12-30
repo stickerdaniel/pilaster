@@ -84,6 +84,8 @@ const SurfaceProps = Schema.Struct({
 	dirty: Schema.Boolean,
 	late: Schema.Boolean,
 	waits: Schema.Boolean,
+	holds: Schema.optional(Schema.Boolean),
+	startsAtDismiss: Schema.optional(Schema.Boolean),
 	anchor: Schema.optional(Schema.String),
 	nested: Schema.Boolean,
 	who: Schema.NullOr(WhoIsHere),
@@ -241,7 +243,8 @@ export const surfaceOf = (
 			Discarded: ($, { attempt }) => leave($, attempt),
 			ClickedSubmit: ($, { keeps }) => {
 				const { _tag: run } = $.props.run;
-				if (run === 'Sending' || run === 'Refused' || $.props.answered) return $.model;
+				if (run === 'Sending' || run === 'Refused' || $.props.answered || $.props.holds)
+					return $.model;
 				return $.emit(SurfaceEvents.Submitted({ keeps }));
 			},
 			ReceivedAnswer: ($) =>
@@ -292,7 +295,7 @@ export const surfaceOf = (
 	});
 
 export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
-	const { shape, docks, framed, title, text, answered, late, run, who } = h.props;
+	const { shape, docks, framed, title, text, answered, late, holds, run, who } = h.props;
 	const open = h.props.open && placed;
 	const sending = run._tag === 'Sending';
 	const refused = run._tag === 'Refused';
@@ -309,7 +312,7 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 			open ? undefined : SurfaceMessage.SettledClosed()
 	};
 
-	const form = (parts: Pick<DialogParts, 'title' | 'description' | 'close'>) => {
+	const form = (parts: Pick<DialogParts, 'title' | 'description' | 'close' | 'initialFocus'>) => {
 		const heading = parts
 			.title(
 				paged
@@ -326,7 +329,9 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 		const dismiss = Button(h, {
 			variant: 'outline',
 			size: 'default',
-			element: parts.close(h.button),
+			element: h.props.startsAtDismiss
+				? parts.initialFocus(parts.close(h.button))
+				: parts.close(h.button),
 			props: { disabled: sending }
 		}).children(refused || answered ? 'Close' : h.props.dismiss);
 		const keep = Button(h, {
@@ -340,7 +345,7 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 		const submit = Button(h, {
 			variant: h.props.danger ? 'destructive' : 'default',
 			size: 'default',
-			props: { type: 'submit', disabled: sending, focusableWhenDisabled: true }
+			props: { type: 'submit', disabled: sending || holds, focusableWhenDisabled: true }
 		})
 			.attr('aria-busy', sending || h.props.waits ? 'true' : undefined)
 			.children(run._tag === 'Unanswered' ? 'Send again' : h.props.submit);
@@ -450,7 +455,9 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 		});
 	};
 
-	const content = (parts: Pick<DialogParts, 'title' | 'description' | 'close'>): Contents => [
+	const content = (
+		parts: Pick<DialogParts, 'title' | 'description' | 'close' | 'initialFocus'>
+	): Contents => [
 		frame === 'sheet' && DrawerHandle(h),
 		form(parts),
 		frame !== 'sheet' &&

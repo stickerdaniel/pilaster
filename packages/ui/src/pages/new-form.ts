@@ -262,6 +262,7 @@ export const NewForm = Html.component({
 				Saved: (saved) => NewFormMessage.Saved(saved),
 				Started: () => undefined,
 				Unanswered: () => undefined,
+				Weighed: () => undefined,
 				Told: ({ news }) => NewFormMessage.Told({ news }),
 				Closed: () => NewFormMessage.Closed(),
 				Released: () => undefined,

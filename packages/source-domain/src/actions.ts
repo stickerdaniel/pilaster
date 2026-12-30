@@ -289,7 +289,8 @@ const archiveWith = <
 	right: W,
 	on: S,
 	noun: Admin.Noun,
-	many: M
+	many: M,
+	isBack: boolean
 ) =>
 	Admin.Action<'Archive', C, W, S, never, never, M>('Archive', {
 		command,
@@ -304,7 +305,9 @@ const archiveWith = <
 		sets: { archived: true },
 		archives: true,
 		text: () =>
-			`It leaves the list, and nobody can change it any more. The list "Archived" still shows it.`,
+			isBack
+				? 'It will leave the list. You can restore it.'
+				: 'It will leave the list. The list "Archived" will still show it.',
 		refusals: refusalsOf(command, noun)
 	} as never);
 
@@ -357,7 +360,7 @@ const deleteWith = <
 		given: { id: 'id' },
 		removes: true,
 		done: 'deleted',
-		text: () => 'Its values are removed for good. Nobody can bring them back.',
+		text: () => 'Nobody will be able to restore it.',
 		refusals: refusalsOf(command, noun, on.fields, refusalsToDelete)
 	} as never);
 
@@ -375,7 +378,8 @@ export const actionsFor = <const O extends Written, M extends OnMany = never>(
 			writes,
 			schema,
 			noun,
-			isOnMany('Archive') as Offers<M, 'Archive'>
+			isOnMany('Archive') as Offers<M, 'Archive'>,
+			Restore !== undefined
 		),
 		restore: (Restore &&
 			restoreWith(
