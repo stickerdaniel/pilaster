@@ -23,6 +23,7 @@ import {
 	type importsOf
 } from './import.ts';
 import type { Reading } from './here-live.ts';
+import type { LinkedPast, linkedPastOf } from './linked-past.ts';
 import type { MarksForget, MarksKeep, marksOf, MarksStore } from './notice-marks.ts';
 import { PilasterOldNotices, type Notices } from './notices.ts';
 import type { From } from './origin.ts';
@@ -107,6 +108,7 @@ interface Own<Session extends Right, Person extends Actor> {
 	readonly sharingFor: ReturnType<typeof sharingOf<Session, Person>>;
 	readonly pulse: ReturnType<typeof pulseOf<Session, Person>>;
 	readonly search: ReturnType<typeof searchOf<Session, Person>>;
+	readonly pastFor: ReturnType<typeof linkedPastOf<Session, Person>>;
 }
 
 type OwnLayer<Rs extends readonly Registered[], Person> = Layer.Layer<
@@ -124,7 +126,8 @@ type OwnLayer<Rs extends readonly Registered[], Person> = Layer.Layer<
 	| PolicyKey<'PilasterTidyTeam'>
 	| CompactionKey<'PilasterKeepTeam'>
 	| QueryKey<'PilasterPulse'>
-	| QueryKey<'PilasterSearch'>,
+	| QueryKey<'PilasterSearch'>
+	| QueryKey<'PilasterLinkPast'>,
 	never,
 	| RecordStore
 	| WorkflowEngine
@@ -162,7 +165,8 @@ export interface All<
 		ImportCheck<Session>,
 		ImportLeftOut<Session>,
 		PulseQuery<Session>,
-		SearchQuery<Session>
+		SearchQuery<Session>,
+		LinkedPast<Session>
 	];
 	readonly policies: readonly [
 		RunBegins<Session>,
@@ -194,13 +198,15 @@ export interface All<
 export const allWith =
 	<Session extends Right, Person extends Actor>(
 		setup: Setup<Session, Person>,
-		{ runs, imports, desk, marks, sharingFor, pulse, search }: Own<Session, Person>
+		{ runs, imports, desk, marks, sharingFor, pulse, search, pastFor }: Own<Session, Person>
 	) =>
 	<const Rs extends readonly Registered[]>(...resources: Rs) => {
 		const many = resources.flatMap(({ many }) => many);
 		const works = resources.flatMap(({ works }) => works);
 		const importing = resources.flatMap(({ importing }) => importing);
 		const searched = resources.map(({ searched }) => searched);
+		const links = resources.flatMap(({ from, searched }) => ('between' in from ? [searched] : []));
+		const linkedPast = pastFor(links);
 		const twice = repeatedIn(many.map(({ start }) => start.command.tag));
 		if (twice)
 			refuse(
@@ -225,6 +231,7 @@ export const allWith =
 				({
 					deskLive,
 					importsLive,
+					linkedPastLive,
 					marksLive,
 					oldNoticesLive,
 					pulseLive,
@@ -251,17 +258,15 @@ export const allWith =
 							marks: marks as never,
 							searched
 						}),
-						searchLive(setup as never, search as never, searched)
+						searchLive(setup as never, search as never, searched),
+						linkedPastLive(setup as never, linkedPast as never, links)
 					)
 			)
 		);
 		const linked = Layer.unwrap(
 			Effect.map(
 				Effect.promise(() => import('./server.ts')),
-				({ linksLive }) =>
-					linksLive(
-						resources.flatMap(({ from, reading }) => ('between' in from ? [reading.listed] : []))
-					)
+				({ linksLive }) => linksLive(links.map(({ listed }) => listed))
 			)
 		);
 		return {
@@ -294,7 +299,8 @@ export const allWith =
 				imports.PilasterImportCheck,
 				imports.PilasterImportLeft,
 				pulse,
-				search
+				search,
+				linkedPast
 			],
 			policies: [
 				runs.PilasterRunBegins,

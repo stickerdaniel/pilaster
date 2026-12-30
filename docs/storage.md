@@ -3,7 +3,7 @@
 The admin has two stores:
 
 - **The events.** Domain keeps each change of a record as an event. They are the truth. They change in two cases alone: when a person [deletes a record for good](#delete-a-record-for-good), and when the server clears what a run or a desk kept.
-- **The tables.** Each resource has one table, filled from the events. The list, the search, the filters and the counts read it.
+- **The tables.** Each resource has one table, filled from the events, and a [link](resources.md#links-in-the-history) has a second one for its past. The list, the search, the filters and the counts read it.
 
 ## In memory
 
@@ -293,6 +293,8 @@ The layer of `MayDelete` and `holds` say who has the right, as in [Rights](right
 
 The [links](resources.md#link-two-records) of the record go with it. Each gets `SupplyDeleted`, and `SupplyEmptied` with the ID of the link and of its two records takes the place of its earlier events. The server finds them in a list that every link is written into, and it asks the table of each `version` for links that a script wrote with a plain `import`. A link that no table has read yet stays with its values, so write links with [`bring`](resources.md#bring-links-from-another-system). The ID of a link holds the IDs of both records and stays for good.
 
+A link has a second table, `SupplyPast`, for the [histories of its two records](resources.md#links-in-the-history): a row for each event with the values of that time, and one with the values of today. The deletion empties it as well. One row stays for each link that stood until then, with the IDs, the time and the person who deleted the record, and after a higher `version` also rows with the IDs alone.
+
 The server keeps two small tables for that. `pilaster_tables` has the name of each table that a resource ever had, and `pilaster_deletions` the ID of each deleted record with the ID of the person who deleted it. Give a resource no name that a resource over another aggregate had before, or its runs leave out each record that has the ID of a deleted one.
 
 The events, the records that point at it and `pilaster_deletions` keep the ID for good, and a new record cannot take it. Make IDs without personal data, so no name and no email address.
@@ -410,7 +412,7 @@ export class Tools extends Records.Resource('Tools', {
 }) {}
 ```
 
-The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records. The page of a listed record can say for a moment that it does not exist. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
+The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
 
 Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds a column needs step 2 alone. `archivedAt` and `archivedBy` are such columns: raise `version` of each resource over a `Records.Aggregate`, and the new table has them for the earlier archives too.
 
@@ -421,6 +423,8 @@ An older release writes its changes into the older table alone. After the way ba
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
 
 A release without a [link](resources.md#link-two-records) does not know that a record has any. When it deletes the record for good, the values of the links stay, and the newer release does not remove them later. Delete no record of the two resources until the newer release runs again.
+
+A release without the [histories of links](resources.md#links-in-the-history) writes nothing into `SupplyPast`. Once the newer release runs again, raise `version` of each link. Until you do, a history lacks what happened in between, and a person reads entries about a link that has been hidden from them since. A deletion for good on the older release leaves streams and rows with the IDs of its links, and none of their values.
 
 On a release without any [file field](files.md#what-happens-to-a-file-that-nobody-names), the deletion for good of a record with an announced file does not end, and the log says `Unknown event 'ToolFileRequested'`. Go back to a release that has one file field at least, or keep one and hide it with `access`.
 

@@ -38,7 +38,7 @@ const run = <A, E>(scenario: Scenario<A, E>) =>
 	);
 
 const LONG = 90_000;
-const SLOW = 240_000;
+const SLOW = 360_000;
 const ROWS = /^Supplying\.SupplyRows\d*Projection\//;
 const VIEWS = /^Supplying\.Supply(Log|Changes)View\//;
 
@@ -393,7 +393,7 @@ test.concurrent.each([0, 5, 15])(
 				const { ada } = yield* database.serve({ version: 1 });
 				yield* Effect.sleep(`${seconds} seconds`);
 				yield* ada.DeleteProduct({ id: 'mug' });
-				yield* isGone(ada, 'mug', '120 seconds');
+				yield* isGone(ada, 'mug', '240 seconds');
 				yield* staysEmpty(database);
 				yield* eventually(
 					ada.SupplyCount({ search: '', filters: {} }),

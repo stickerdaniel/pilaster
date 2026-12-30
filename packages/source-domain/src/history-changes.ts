@@ -1,9 +1,10 @@
+import * as Record from 'effect/Record';
 import type * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import { differencesIn } from '#repo/core/internal';
 import type { Changes, Past } from './history.ts';
 
-type Values = Readonly<Record<string, unknown>>;
+type Values = { readonly [field: string]: unknown };
 
 interface Teller<Event> {
 	readonly valuesOf: (event: Event) => Values;
@@ -13,13 +14,15 @@ interface Teller<Event> {
 
 export const changesWith =
 	<Event>(fields: Schema.Struct.Fields, { valuesOf, told, titleOf }: Teller<Event>) =>
-	(before: Event, after: Event): Changes => {
-		const [earlier, later] = [valuesOf(before), valuesOf(after)];
+	(before: Event | undefined, after: Event): Changes => {
+		const later = valuesOf(after);
+		const earlier =
+			before === undefined ? Record.map(later, (): unknown => null) : valuesOf(before);
 		const compared = Object.keys(later).filter((field) => field in earlier);
 		return differencesIn(Struct.pick(fields, compared), earlier, later).map((difference) => {
 			const { path, field, part } = difference;
 			const values = {
-				before: told(before, field, difference.before),
+				before: before === undefined ? null : told(before, field, difference.before),
 				after: told(after, field, difference.after)
 			};
 			const named = part?.before ?? part?.after;

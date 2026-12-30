@@ -4,6 +4,7 @@ import type { AnyAction } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
 import { loadCells } from '../cells/late-cells.ts';
 import { weighs, type Kit } from './kit.ts';
+import { linkKindsAt } from './link-kinds.ts';
 import type { AnyRoutes } from './routes.ts';
 
 const load = () => import('./record.ts');
@@ -20,16 +21,20 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 	const { resourceName, calendar, imports, list, title, detail } = resource;
 	const loadLinks = async () =>
 		resource.between && (await import('./link-panel.ts')).linkPanelOf(kit);
+	const linkKinds = linkKindsAt(kit);
 	const RecordPage = Component.lazy(`${resourceName}Record`, () =>
 		Promise.all([
 			load(),
 			loadFiles(holdsFile(detail.map(kit.field))),
-			kit.numbers.record.length > 0 ? import('./numbers.ts') : undefined
-		]).then(([{ recordPageOf }, held, numbers]) =>
+			kit.numbers.record.length > 0 ? import('./numbers.ts') : undefined,
+			linkKinds.length > 0 ? import('./linked-history.ts') : undefined,
+			...linkKinds.map((link) => kit.setup.bound.load(link))
+		]).then(([{ recordPageOf }, held, numbers, linked]) =>
 			recordPageOf(
 				kit,
 				held?.recordFileOf(kit),
-				numbers && (() => numbers.numbersOf(kit, routes, 'record'))
+				numbers && (() => numbers.numbersOf(kit, routes, 'record')),
+				linked?.linkedHistoryOf(kit)
 			)
 		)
 	);

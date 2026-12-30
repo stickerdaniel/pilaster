@@ -142,6 +142,17 @@ The second answer still tells something. The person chose a record that the choi
 
 The `revision` of a link counts its whole past. A link that a person makes anew after a hidden one was removed starts above 1, so they can conclude that the pair was linked before. The history leaves out who linked it then, and when: an entry from before the last "Added" stands there only for a person who may see that state of the link.
 
+The [histories of both records](resources.md#links-in-the-history) name a link only to a person who may see it with its values of today, or with its last ones once it was removed. Each entry also has to pass `sees` with the values of its own time. Take a person who sees costs below 100 €:
+
+| The link                         | The histories of the product and the supplier  |
+| -------------------------------- | ---------------------------------------------- |
+| cost 50 €, and costs 500 € today | have no entry about it                         |
+| cost 500 €, and costs 60 € today | have the change with 60 €, and leave 500 € out |
+
+This person can conclude from the second one that the link was hidden from them before.
+
+After one of the two records was deleted for good, its values are gone, and the server can no longer ask `sees` about them. "A link to a deleted supplier ended" goes to a person who may read both resources and the links, and for whom `sees` of the supplier and of the link is missing or answers with an empty filter. The person who deleted the supplier reads it as well, as long as they may read all three. A link that was removed before the deletion has no such entry.
+
 `access` of a link takes its own fields, such as `cost`. The ID of a link names both records, so a rule on a field of `between` would hide nothing, and the declaration refuses it. Hide the whole link with `sees`.
 
 ## Who sees that a record was deleted

@@ -119,7 +119,7 @@ export class CancelRun extends Command.Service<CancelRun>()('ui/CancelRun', {
 export class LateCalls extends Context.Service<
 	LateCalls,
 	Pick<Caller['Service'], 'whileSignedIn'> &
-		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'runs'> & {
+		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'linkPast' | 'runs'> & {
 			readonly isDeclared: (entry: string) => boolean;
 			readonly notices?:
 				| {
@@ -146,7 +146,7 @@ export const panelQueries = (
 ) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
-			const { runs, pulse, arrange, exported, imports, mark }: Partial<PanelSources> =
+			const { runs, pulse, arrange, exported, imports, linkPast, mark }: Partial<PanelSources> =
 				Option.getOrElse(yield* Effect.serviceOption(PanelSource), () => ({}));
 			const { whileSignedIn, isStored } = yield* Caller;
 			const cache = yield* Query.Cache;
@@ -218,6 +218,7 @@ export const panelQueries = (
 					exported,
 					imports,
 					isDeclared,
+					linkPast,
 					notices: mark && { read: whileSignedIn(ask(undefined, true)), mark, places },
 					runs,
 					whileSignedIn
