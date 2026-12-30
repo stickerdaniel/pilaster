@@ -36,7 +36,7 @@ test('an agent reads how to run an action on many records and what belongs to it
 		]
 	}).toolkit;
 	expect(Object.values(tools).map(({ description }) => description)).toEqual([
-		'Stop a run of your own. The records that are done stay changed.',
+		'Stop a run of your own. The records that are done will stay changed.',
 		'Change your own pins and saved views. The id is your own id as a person.',
 		'Put on sale, for many products in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.',
 		'Archive, for many products in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.',
@@ -70,7 +70,7 @@ test('an agent reads how to bring in a file and how to see the rows that stayed 
 			.toSorted()
 	).toEqual([
 		'A part of an import of your own, with at most 500 rows. The first part is 0.',
-		'Ask the PilasterImportCheck query. What an import would do with up to 500 rows. Nothing is written.',
+		'Ask the PilasterImportCheck query. What an import would do with up to 500 rows. Nothing will be written.',
 		'Ask the PilasterImportLeft query. The rows that stayed out of an import of your own. Send next as after for the page that follows.',
 		'Import a file with tools, under a new id that begins with import-. Send its parts with PilasterImportRows, and ask PilasterRunAnswer for the result.'
 	]);

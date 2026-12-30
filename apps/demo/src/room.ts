@@ -102,7 +102,7 @@ export const Room = Schema.Struct({
 			title: 'Slot length',
 			admin: {
 				...DURATION,
-				help: 'Bookings start and end on a multiple of it. It stays as it is once the room exists.'
+				help: 'Bookings start and end on a multiple of it. It will stay as it is once the room exists.'
 			}
 		}),
 		15

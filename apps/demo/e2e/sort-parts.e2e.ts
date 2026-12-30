@@ -89,9 +89,9 @@ for (const width of [1440, 390])
 				'Is step 2 done? lifted from number 2 of 4. The arrows move it, Enter places it, Escape puts it back.'
 			);
 			await page.keyboard.press('ArrowDown');
-			await expect(status(page)).toHaveText('Is step 2 done? goes to number 3 of 4.');
+			await expect(status(page)).toHaveText('Is step 2 done? will go to number 3 of 4.');
 			await page.keyboard.press('Home');
-			await expect(status(page)).toHaveText('Is step 2 done? goes to number 1 of 4.');
+			await expect(status(page)).toHaveText('Is step 2 done? will go to number 1 of 4.');
 			await page.keyboard.press('Escape');
 			await expect(status(page)).toHaveText('Put back.');
 			await expect(handle(page, 2)).toBeFocused();
@@ -278,7 +278,7 @@ test.describe('on a phone', () => {
 		for (const name of ['Up', 'Down', 'Put back', 'Place here'])
 			await expect(button(page, name)).toBeVisible();
 		await button(page, 'Up').tap();
-		await expect(status(page)).toHaveText('Is step 3 done? goes to number 2 of 4.');
+		await expect(status(page)).toHaveText('Is step 3 done? will go to number 2 of 4.');
 		await button(page, 'Place here').tap();
 		await expectSteps(page, [1, 3, 2, 4]);
 		await expect(button(page, 'Up')).toHaveCount(0);
