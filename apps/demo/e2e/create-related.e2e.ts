@@ -217,6 +217,7 @@ test('the first form opens again while both forms close, and starts empty', asyn
 	await expect(field(room(page))).toHaveText('Harbour');
 	await room(page).getByRole('button', { name: 'Create room' }).press('Enter');
 	await expect(closing(room(page))).toHaveCount(1);
+	await expect(page).toHaveURL(/\/rooms$/);
 	await page.getByRole('button', { name: 'New room' }).press('Enter');
 	await expect(closing(room(page))).toHaveCount(0);
 	await expect(location(page)).toHaveCount(0);
