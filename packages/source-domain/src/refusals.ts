@@ -33,7 +33,12 @@ export class ReferenceRefused extends Domain.Rejection('ReferenceRefused', {
 }) {}
 export class LinkExists extends Domain.Rejection('LinkExists', {
 	chosen: Schema.Array(
-		Schema.Struct({ field: Schema.String, id: Schema.String, link: Schema.String })
+		Schema.Struct({
+			field: Schema.String,
+			id: Schema.String,
+			link: Schema.String,
+			other: Schema.optionalKey(Schema.Struct({ field: Schema.String, id: Schema.String }))
+		})
 	)
 }) {}
 export class FieldUnseen extends Domain.Rejection('FieldUnseen', { field: Schema.String }) {}

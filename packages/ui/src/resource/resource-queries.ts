@@ -380,6 +380,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 		args: {
 			action: Schema.String,
 			record,
+			picked: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 			typed: Schema.Record(Schema.String, Schema.Unknown),
 			attempt: Schema.NullOr(Attempt),
 			newId: Schema.optional(Schema.String),
@@ -514,6 +515,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 					Effect.fn(function* ({
 						action: name,
 						record,
+						picked,
 						typed,
 						attempt: earlier,
 						newId: kept,
@@ -525,7 +527,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 						const fresh = yield* newAttempt;
 						const attempt = earlier ?? { ...fresh, newId: kept ?? fresh.newId };
 						const input = Admin.inputOf<Admin.AnyAction>(action, {
-							record: record as never,
+							record: (record ?? picked ?? null) as never,
 							typed,
 							newId: attempt.newId,
 							keyHash: yield* hashOf(action, attempt.key)

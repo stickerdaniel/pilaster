@@ -432,6 +432,7 @@ describe('an action on repairs of the list', () => {
 				yield* session
 					.expect(Locator.inside(question, Locator.text('Repair 00, Repair 01, Repair 02')))
 					.toExist();
+				yield* session.wait('1 second');
 				yield* press(session, Locator.inside(question, button('Archive 3 repairs')));
 				expect(session.inputs('ArchiveRepairOnMany')).toMatchObject([
 					{ chosen: { ids: ['n0', 'n1', 'n2'] } }

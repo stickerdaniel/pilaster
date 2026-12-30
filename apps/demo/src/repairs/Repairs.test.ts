@@ -303,13 +303,14 @@ test('changes of two people in different fields both stay', () =>
 test('a repair that somebody else has archived refuses both the save and a second archive', () =>
 	run(
 		Effect.gen(function* () {
-			const { url, client } = yield* startDemo(few);
+			const { url, client } = yield* startDemo({ ...few, quotes: [] });
 			const { a, b } = yield* twoEdits(url);
 			yield* a.type(cost, '300');
 			yield* b.click(button('Cancel'));
 			yield* b.answered;
 			yield* b.hold(['ArchiveRepair']);
 			yield* b.click(button('Archive'));
+			yield* b.progressed;
 			yield* client.ArchiveRepair({ id: target.id });
 			yield* save(a);
 			yield* a

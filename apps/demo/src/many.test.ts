@@ -67,7 +67,7 @@ const openList = Effect.fn(function* (url: string, path = '/repairs', person?: s
 const ask = (session: Session, count: string, name: string) =>
 	Effect.andThen(press(session, button(`Actions for ${count}`)), press(session, item(name)));
 const start = (session: Session, name: string) =>
-	press(session, Locator.inside(surface, button(name)));
+	Effect.andThen(session.wait('1 second'), press(session, Locator.inside(surface, button(name))));
 const eventually = (session: Session, isTrue: () => boolean) =>
 	Effect.gen(function* () {
 		for (let left = 40; left > 0 && !isTrue(); left -= 1) {
@@ -404,7 +404,8 @@ test('a start whose answer got lost is sent again as the same run', () =>
 			yield* tick(session, namesIn(session).slice(0, 2));
 			yield* demo.dropReplyTo('ArchiveRepairOnMany');
 			yield* session.click(button('Actions for 2 selected repairs'));
-			yield* session.click(item('Archive 2 repairs'));
+			yield* press(session, item('Archive 2 repairs'));
+			yield* session.wait('1 second');
 			yield* session.click(Locator.inside(surface, button('Archive 2 repairs')));
 			yield* session.progressed;
 			yield* session.wait('1 second');

@@ -1133,8 +1133,14 @@ export const readerOf = <N extends string>(
 				entries.map(({ id }) => id),
 				other
 			);
+			const isInside =
+				origin.link?.between.includes(field) === true &&
+				origin.link.between.every(
+					(end) => offers.find((each) => each.field === end)?.target === target
+				);
+			const offered = isInside ? entries.filter(({ id }) => id !== other) : entries;
 			return {
-				entries: entries.map((record) => ({
+				entries: offered.map((record) => ({
 					id: record.id,
 					label: (named && titleIn(target, record)) || record.id,
 					...noteOn(record),

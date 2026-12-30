@@ -79,7 +79,7 @@ const readerOf = Effect.fnUntraced(function* ({ panel: { resources }, bound }: S
 		return told;
 	});
 
-	return ({ resource, form, field, search, follows }: typeof ReadChoices.args.Type) => {
+	return ({ resource, form, field, search, follows, other }: typeof ReadChoices.args.Type) => {
 		const asker = resources.find(({ resourceName }) => resourceName === resource);
 		if (!asker) return Effect.fail(new ChoicesUnread({ refused: true }));
 		const source = Context.get(sources, queriesOf(asker).Source);
@@ -96,7 +96,8 @@ const readerOf = Effect.fnUntraced(function* ({ panel: { resources }, bound }: S
 			source.choices(field as never, {
 				search,
 				values: follows as never,
-				...(form !== undefined && { form: `${resource} ${form} ${left()}` })
+				...(form !== undefined && { form: `${resource} ${form} ${left()}` }),
+				...(other !== undefined && { other })
 			})
 		).pipe(
 			Effect.flatMap((offers) => withDetails(asker, field, offers)),

@@ -31,6 +31,7 @@ import {
 	mayRead,
 	mayShow,
 	mayUse,
+	otherEndOf,
 	partsIn,
 	referencesIn,
 	seenBy,
@@ -414,6 +415,11 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const relatedBy = (relation: unknown) =>
 		panel.resources.find(({ schema }) => schema === relation);
 
+	const peerOf = (through: string) => {
+		const other = opens === undefined ? otherEndOf(resource, through, panel.resources) : undefined;
+		return other && { end: other.field, noun: other.noun, isShared: other.isShared };
+	};
+
 	const isPlain = (action: AnyAction) => Object.keys(inputs(action)).length === 0 && !action.answer;
 
 	const undoOf = (action: AnyAction, { row, many }: Aim, person: string) => {
@@ -495,7 +501,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			const { title } = resource;
 			if (isHidden(title, person, valuesOf(record), withheld)) return record.id;
 			const [value, label] = [valuesOf(record)[title], labelsOf({ labels })[title]];
-			return field(title).text({ value: value as never, label }) || record.id;
+			const named = field(title).text({ value: value as never, label }) || record.id;
+			const other = labelsOf({ labels })[peerOf(title)?.end ?? ''];
+			return other ? `${named}, ${other}` : named;
 		},
 		subtitleOf: (
 			{ record, withheld }: State,
@@ -601,6 +609,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		linksOn: ({ record, withheld }: State, person: string) =>
 			linksOn(acts, record, (id) => hiddenOn(acts)(id, person, valuesOf(record), withheld)),
 		relatedBy,
+		peerOf,
 		showsDetail: (id: string, person: string) => {
 			const target = relatedBy(field(id).relation);
 			const subtitle = target?.subtitle;

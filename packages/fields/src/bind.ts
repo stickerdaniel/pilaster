@@ -80,6 +80,7 @@ interface Entry<Msg> extends Note {
 	readonly clash?: Clash<Msg> | undefined;
 	readonly told?: readonly Told[];
 	readonly list?: string;
+	readonly other?: string | undefined;
 	readonly onChange: (draft: string, label?: string) => Msg;
 	readonly onKept?: (keys: readonly string[]) => Msg;
 }

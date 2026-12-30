@@ -253,6 +253,37 @@ test.concurrent(
 );
 
 test.concurrent(
+	'a link is left out when its product is deleted while a script brings it',
+	() =>
+		run((database) =>
+			Effect.gen(function* () {
+				const { ada, here, SupplyRecord } = yield* database.serve();
+				yield* fill(ada);
+				const [arrived, gate] = [yield* held, yield* held];
+				const bringing = Effect.gen(function* () {
+					const lists = yield* SupplyRecord.End;
+					yield* SupplyRecord.bring([{ product: 'mug', supplier: 'acme', cost: 12, note: NOTE }], {
+						commandId: 'meanwhile'
+					}).pipe(
+						Effect.provideService(SupplyRecord.End, {
+							...lists,
+							get: (id) => Effect.andThen(Effect.andThen(arrived.open, gate.wait), lists.get(id))
+						})
+					);
+				});
+				const script = yield* Effect.forkScoped(here(bringing));
+				yield* arrived.wait;
+				yield* deletes(ada, 'mug');
+				yield* isGone(ada, 'mug');
+				yield* gate.open;
+				yield* Fiber.join(script);
+				yield* staysEmpty(database);
+			})
+		),
+	LONG
+);
+
+test.concurrent(
 	'a link that a script brings for a product that an earlier release deleted is left out',
 	() =>
 		run((database) =>

@@ -7,6 +7,7 @@ export const Choice = Schema.Struct({
 	id: Schema.String,
 	label: Schema.String,
 	note: Schema.optionalKey(Schema.String),
+	taken: Schema.optionalKey(Schema.Boolean),
 	detail: Schema.optionalKey(Schema.String)
 });
 
@@ -31,7 +32,8 @@ export class ReadChoices extends Query.Service<ReadChoices>()('fields/ReadChoice
 		form: Schema.optional(Schema.String),
 		field: Schema.String,
 		search: Schema.String,
-		follows: Follows
+		follows: Follows,
+		other: Schema.optionalKey(Schema.String)
 	},
 	success: Choices,
 	error: ChoicesUnread,

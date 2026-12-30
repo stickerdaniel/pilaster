@@ -2,6 +2,7 @@ import * as Layer from 'effect/Layer';
 import { Component } from 'effect/ui';
 import { fieldTypes } from '#repo/fields';
 import {
+	BriefcaseIcon,
 	CalendarDaysIcon,
 	DoorOpenIcon,
 	ListIcon,
@@ -16,6 +17,8 @@ import { BookingSource } from './bookings/reads.ts';
 import { Checklists } from './checklists/Checklists.ts';
 import { personWith, ROLES } from './ChoosePerson.ts';
 import { demo, DemoClient } from './connection.ts';
+import { Firms } from './firms/Firms.ts';
+import { Quotes } from './firms/Quotes.ts';
 import { Locations } from './locations/Locations.ts';
 import { Parts } from './parts/Parts.ts';
 import { Repairs } from './repairs/Repairs.ts';
@@ -23,7 +26,7 @@ import { Rooms } from './rooms/Rooms.ts';
 
 export const DemoSources = Layer.mergeAll(
 	BookingSource,
-	demo.sources(Rooms, Repairs, Parts, Locations, Checklists)
+	demo.sources(Rooms, Repairs, Parts, Locations, Checklists, Firms, Quotes)
 ).pipe(Layer.provide(demo.layer), Layer.provide(DemoClient));
 
 const HouseRulesPage = Component.lazy('HouseRulesPage', () =>
@@ -50,7 +53,8 @@ const views = {
 	Repairs: { icon: WrenchIcon },
 	Parts: { icon: ListIcon },
 	Locations: { icon: MapPinIcon },
-	Checklists: { icon: ListOrderedIcon }
+	Checklists: { icon: ListOrderedIcon },
+	Firms: { icon: BriefcaseIcon }
 };
 
 export const pagesFrom = (sources: typeof DemoSources) => pagesWith(views, sources);

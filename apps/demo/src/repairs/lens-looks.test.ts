@@ -6,7 +6,8 @@ import { pagesWith } from '../pages.ts';
 import { Records } from '../records.ts';
 import { visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
-import { RepairRecord, Repairs } from './Repairs.ts';
+import { RepairRecord } from './repair.ts';
+import { Repairs } from './Repairs.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 

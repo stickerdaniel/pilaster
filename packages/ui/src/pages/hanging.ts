@@ -17,6 +17,7 @@ import {
 	holdsReferences,
 	namingOf,
 	sentAs,
+	withArticle,
 	type AnyAction,
 	type Naming
 } from '#repo/core/internal';
@@ -220,7 +221,7 @@ export const hangingOf = (kit: Kit, action: AnyAction) => {
 			return { as: holdsMany ? 'among' : 'as', title };
 		};
 
-		const namesIn = ({ naming }: Line, isFirst: boolean, isOne: boolean) => {
+		const namesIn = (naming: Naming, isFirst: boolean, isOne: boolean) => {
 			const role = roleIn(naming);
 			const verb = isOne ? 'names' : 'name';
 			const it = isFirst ? `this ${noun.one}` : 'it';
@@ -231,30 +232,77 @@ export const hangingOf = (kit: Kit, action: AnyAction) => {
 		const openIn = (line: Line, count: number | undefined) => {
 			if (!line.open || count === 0) return [];
 			const open = counts[`${line.key} open`];
-			if (open === undefined) return [', ', bar(), ' of them open'];
+			const [it, them] = line.naming.other ? ['this link', 'these links'] : ['it', 'them'];
+			if (open === undefined) return [', ', bar(), ` of ${them} open`];
 			if (open === null) return [', and the number of open ones is unknown right now'];
-			if (count === 1) return [', ', strong(open === 0 ? 'and it is not open' : 'and it is open')];
-			return [', ', strong(`${open === 0 ? 'none' : number(open)} of them open`)];
+			if (count === 1) return [', ', strong(`and ${it} is ${open === 0 ? 'not open' : 'open'}`)];
+			return [', ', strong(`${open === 0 ? 'none' : number(open)} of ${them} open`)];
+		};
+
+		const wordsOf = ({ naming, key }: Line, isFirst: boolean) => {
+			const { noun: own } = naming.resource;
+			const { other } = naming;
+			if (!other)
+				return {
+					counted: own,
+					says: (isOne: boolean) => namesIn(naming, isFirst, isOne),
+					isPlain: !roleIn(naming),
+					ending: ''
+				};
+			const count = counts[key];
+			const it = isFirst ? `this ${noun.one}` : 'it';
+			const goesToo =
+				action.command === resource.erases
+					? `. ${count === 1 ? 'This link' : 'These links'} will be deleted too.`
+					: '';
+			if (isAlone && other.isShared)
+				return {
+					counted: own,
+					says: (isOne: boolean) =>
+						isOne
+							? `links ${it} with ${withArticle(other.noun.one)}`
+							: `link ${it} with ${other.noun.other}`,
+					isPlain: false,
+					ending: goesToo
+				};
+			if (isAlone)
+				return {
+					counted: other.noun,
+					says: (isOne: boolean) => `${isOne ? 'is' : 'are'} linked with ${it}`,
+					isPlain: false,
+					ending: goesToo
+				};
+			return {
+				counted: own,
+				says: (isOne: boolean) =>
+					isOne
+						? `links ${count === 0 ? 'them' : 'one of them'} with ${withArticle(other.noun.one)}`
+						: `link them with ${other.noun.other}`,
+				isPlain: false,
+				ending: goesToo
+			};
 		};
 
 		const sentenceOf = (line: Line, isFirst: boolean) => {
-			const { one, other } = line.naming.resource.noun;
+			const { counted, says, isPlain, ending } = wordsOf(line, isFirst);
+			const { one, other } = counted;
 			const count = counts[line.key];
-			const names = ` ${namesIn(line, isFirst, false)}`;
 			if (count === null)
 				return [
 					'The number of ',
 					goes([other]),
-					roleIn(line.naming) && ` that${names}`,
-					' is unknown right now.'
+					!isPlain && ` that ${says(false)}`,
+					' is unknown right now',
+					ending || '.'
 				];
-			if (count === undefined) return [goes([bar(), ` ${other}`]), names, ...openIn(line, count)];
-			if (count === 0) return ['No ', goes([one]), ` ${namesIn(line, isFirst, true)}`];
-			const said = count === 1 ? one : other;
+			if (count === undefined)
+				return [goes([bar(), ` ${other}`]), ` ${says(false)}`, ...openIn(line, count), ending];
+			if (count === 0) return ['No ', goes([one]), ` ${says(true)}`];
 			return [
-				goes([strong(number(count)), ` ${said}`]),
-				` ${namesIn(line, isFirst, count === 1)}`,
-				...openIn(line, count)
+				goes([strong(number(count)), ` ${count === 1 ? one : other}`]),
+				` ${says(count === 1)}`,
+				...openIn(line, count),
+				ending
 			];
 		};
 

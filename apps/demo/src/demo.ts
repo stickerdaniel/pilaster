@@ -26,6 +26,9 @@ import {
 } from './booking.ts';
 import { PersonAdded, PersonRecord, TeamAdded, TeamRecord, type Person } from './directory.ts';
 import { FilesLive, FirstFiles } from './files.ts';
+import { FirmRecord } from './firms/firm.ts';
+import { Firms } from './firms/Firms.ts';
+import { QuoteRecord, Quotes } from './firms/Quotes.ts';
 import type { FixtureSet } from './fixtures.ts';
 import { ChecklistRecord, Checklists } from './checklists/Checklists.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
@@ -35,7 +38,8 @@ import { NewPartsLive } from './parts/new-parts.ts';
 import { PartRecord } from './parts/part.ts';
 import { Parts } from './parts/Parts.ts';
 import { PartsReportLive } from './parts/report-live.ts';
-import { RepairRecord, Repairs } from './repairs/Repairs.ts';
+import { RepairRecord } from './repairs/repair.ts';
+import { Repairs } from './repairs/Repairs.ts';
 import { RoomAdded, RoomRecord } from './room.ts';
 import { Rooms } from './rooms/Rooms.ts';
 import { BookingDetailLive, QueriesLive } from './queries-live.ts';
@@ -123,6 +127,7 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			parts,
 			locations,
 			checklists,
+			firms,
 			teams,
 			persons
 		] = yield* Effect.all([
@@ -135,6 +140,7 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			PartRecord,
 			LocationRecord,
 			ChecklistRecord,
+			FirmRecord,
 			TeamRecord,
 			PersonRecord
 		]);
@@ -208,6 +214,16 @@ export const load = (set: FixtureSet, until = Infinity) =>
 				checklists.import(record.id, [new ChecklistRecord.Created({ record, by: founder })], once),
 			together
 		);
+		const hired = yield* Effect.forEach(
+			set.firms,
+			(record) => firms.import(record.id, [new FirmRecord.Created({ record, by: founder })], once),
+			together
+		);
+		yield* QuoteRecord.bring(set.quotes, { ...once, by: founder });
+		const quoted = set.quotes.map(({ repair, firm }) => ({
+			stream: `Quote/${repair}:${firm}`,
+			version: 1
+		}));
 		const numbers = set.bookings.flatMap(({ code }) => numberIn(code) ?? []);
 		yield* counter.import(
 			EVERY_NUMBER,
@@ -238,18 +254,20 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			([roomId, events]) => calendars.import(roomId, events, once),
 			together
 		);
-		return { directory, reported, stored, placed, listed, booked };
+		return { directory, reported, stored, placed, listed, hired, quoted, booked };
 	});
 
 export const seed = (set: FixtureSet) =>
 	Effect.gen(function* () {
-		const { directory, reported, stored, placed, listed, booked } = yield* load(set);
+		const { directory, reported, stored, placed, listed, hired, quoted, booked } = yield* load(set);
 		yield* Effect.forEach(directory, (receipt) => DirectoryIndex.caughtUp(receipt));
 		yield* Effect.forEach(directory, (receipt) => Rooms.projection.caughtUp(receipt));
 		yield* Effect.forEach(reported, (receipt) => Repairs.projection.caughtUp(receipt));
 		yield* Effect.forEach(stored, (receipt) => Parts.projection.caughtUp(receipt));
 		yield* Effect.forEach(placed, (receipt) => Locations.projection.caughtUp(receipt));
 		yield* Effect.forEach(listed, (receipt) => Checklists.projection.caughtUp(receipt));
+		yield* Effect.forEach(hired, (receipt) => Firms.projection.caughtUp(receipt));
+		yield* Effect.forEach(quoted, (receipt) => Quotes.projection.caughtUp(receipt));
 		const details = yield* BookingDetail;
 		yield* Effect.forEach(
 			booked,

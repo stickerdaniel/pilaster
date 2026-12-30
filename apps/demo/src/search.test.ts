@@ -88,7 +88,16 @@ const openWith = Effect.fnUntraced(function* (
 	const asked: Asked[] = [];
 	const stub = Layer.succeed(PanelSource, {
 		search: {
-			resources: ['Bookings', 'Rooms', 'Repairs', 'Parts', 'Locations', 'Checklists'],
+			resources: [
+				'Bookings',
+				'Rooms',
+				'Repairs',
+				'Parts',
+				'Locations',
+				'Checklists',
+				'Firms',
+				'Quotes'
+			],
 			find: (question) =>
 				Effect.suspend(() => {
 					asked.push(question);
@@ -379,7 +388,8 @@ describe('pages and actions', () => {
 					const { session } = yield* openDemo(role);
 					const menu = HtmlLocator.role('navigation', { name: 'Menu' });
 					const pages = hrefs(session, HtmlLocator.role('group', { name: 'Pages' }));
-					expect(pages.toSorted()).toEqual([...new Set(hrefs(session, menu))].toSorted());
+					const inMenu = pages.filter((href) => href !== '/quotes');
+					expect(inMenu.toSorted()).toEqual([...new Set(hrefs(session, menu))].toSorted());
 				}
 				const { session } = yield* openDemo('office');
 				yield* session.type(field, 'rules house');
@@ -415,7 +425,9 @@ describe('pages and actions', () => {
 			Effect.gen(function* () {
 				for (const [path, says] of [
 					['/locations/1', 'Will ask first when a record names it'],
-					['/repairs/seen', 'Will run at once']
+					['/repairs/seen', 'Will ask first when a record names it'],
+					[`/firms/${set.firms[0]?.id}`, 'Will ask first when a record names it'],
+					[`/checklists/${set.checklists[0]?.id}`, 'Will run at once']
 				] as const) {
 					const { session } = yield* openDemo('office', path);
 					yield* session.type(field, 'archive');

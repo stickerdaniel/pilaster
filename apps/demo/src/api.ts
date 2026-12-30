@@ -10,6 +10,8 @@ import {
 import { CalendarLinks, RoomLink } from './calendar-link.ts';
 import { PersonRecord, TeamRecord } from './directory.ts';
 import { Checklists } from './checklists/Checklists.ts';
+import { Firms } from './firms/Firms.ts';
+import { Quotes } from './firms/Quotes.ts';
 import { Locations } from './locations/Locations.ts';
 import { NewParts } from './parts/new-parts.ts';
 import { Parts } from './parts/Parts.ts';
@@ -31,7 +33,7 @@ import {
 } from './queries.ts';
 import { BookingIndex, DirectoryIndex } from './tables.ts';
 
-export const resources = Records.all(Rooms, Repairs, Parts, Locations, Checklists);
+export const resources = Records.all(Rooms, Repairs, Parts, Locations, Checklists, Firms, Quotes);
 
 export class Demo extends Domain.Model('Demo', {
 	aggregates: [

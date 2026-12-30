@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core/internal';
+import { pairIn } from './link-ids.ts';
 import {
 	FieldClosed,
 	FileRefused,
@@ -52,6 +53,7 @@ interface Linked {
 		readonly field: string;
 		readonly id: string;
 		readonly link: string;
+		readonly other?: { readonly field: string; readonly id: string };
 	}>;
 }
 
@@ -146,7 +148,11 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 		at: ({ chosen }: Linked) => chosen.map(({ field }) => field),
 		text: ({ chosen }: Linked, { label }: Admin.About) =>
 			chosen
-				.map(({ field, id }) => `${label(field, id)} is linked already. Choose another one.`)
+				.map(({ field, id, other }) =>
+					other
+						? `${label(field, id)} is linked with ${label(other.field, other.id)} already.`
+						: `${label(field, id)} is linked already. Choose another one.`
+				)
 				.join(' ')
 	},
 	RecordUnfit: {
@@ -439,7 +445,8 @@ export interface WrittenLink {
 const addWith = <C extends Admin.Command, W extends Admin.Right>(
 	command: C,
 	right: W,
-	noun: Admin.Noun
+	noun: Admin.Noun,
+	[first, second]: WrittenLink['between']
 ) =>
 	Admin.Action<'Add', C, W, undefined, { readonly chosen: never } & object, never>('Add', {
 		command,
@@ -447,8 +454,10 @@ const addWith = <C extends Admin.Command, W extends Admin.Right>(
 		title: `Add ${noun.other}`,
 		submit: 'Add',
 		given: { chosen: 'chosen' },
-		saves: ({ ids: [id] }: { readonly ids: readonly string[] }) =>
-			id === undefined ? null : { id },
+		saves: ({ ids: [id = ''] }: { readonly ids: readonly string[] }) => {
+			const pair = pairIn(id);
+			return pair ? { id, [first]: pair[0], [second]: pair[1] } : null;
+		},
 		done: 'added',
 		refusals: refusalsOf(command, noun)
 	} as never);
@@ -497,7 +506,7 @@ export const linkActionsFor = <const O extends WrittenLink>(
 	{ schema, writes, between, editable, Add, Update, Remove }: O,
 	noun: Admin.Noun
 ) => ({
-	create: addWith<O['Add'], O['writes']>(Add, writes, noun),
+	create: addWith<O['Add'], O['writes']>(Add, writes, noun, between),
 	update: (editable.length > 0
 		? editWith<O['Update'], O['writes'], O['schema']>(Update, writes, schema, noun)
 		: undefined) as ReturnType<typeof editWith<O['Update'], O['writes'], O['schema']>>,

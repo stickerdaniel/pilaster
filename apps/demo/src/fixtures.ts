@@ -4,12 +4,13 @@ import { occupies, type Booking, type BookingStatus } from './booking.ts';
 import type { ChecklistRecord } from './checklists/Checklists.ts';
 import { dayOf } from './day.ts';
 import type { Person, Team } from './directory.ts';
+import type { FirmRecord } from './firms/firm.ts';
 import type { LocationRecord } from './locations/Locations.ts';
 import { BOOKING_TERM, ONE_TEAM, persons, RARE_PERSON, teams, THREE_TEAMS } from './persons.ts';
 import { dataSheet } from './parts/data-sheet.ts';
 import { pictureOf } from './parts/pictures.ts';
 import type { PartRecord } from './parts/part.ts';
-import type { RepairRecord } from './repairs/Repairs.ts';
+import type { RepairRecord } from './repairs/repair.ts';
 import type { Room } from './room.ts';
 
 const MINUTE = 60_000;
@@ -242,6 +243,13 @@ type Repair = (typeof RepairRecord)['schema']['Type'];
 type Part = (typeof PartRecord)['schema']['Type'];
 type Location = (typeof LocationRecord)['schema']['Type'];
 type Checklist = (typeof ChecklistRecord)['schema']['Type'];
+type Firm = (typeof FirmRecord)['schema']['Type'];
+interface Quote {
+	readonly repair: string;
+	readonly firm: string;
+	readonly price: number;
+	readonly day: string;
+}
 
 export interface FixtureSet {
 	readonly rooms: readonly Room[];
@@ -250,6 +258,8 @@ export interface FixtureSet {
 	readonly formerParts: readonly Part[];
 	readonly locations: readonly Location[];
 	readonly checklists: readonly Checklist[];
+	readonly firms: readonly Firm[];
+	readonly quotes: readonly Quote[];
 	readonly teams: readonly Team[];
 	readonly persons: readonly Person[];
 	readonly bookings: readonly Booking[];
@@ -348,6 +358,38 @@ const checklists = Object.entries(QUESTIONS).map(([title, questions], index) => 
 	revision: 1,
 	archived: false
 })) as readonly Checklist[];
+
+const firms: readonly Firm[] = (
+	[
+		['Halden Heating', 'Hamburg'],
+		['Brightline Electrics', 'London'],
+		['Tidewater Plumbing', 'Hamburg'],
+		['Oak and Angle', 'London'],
+		['Keystone Locks', 'Bremen'],
+		['Clearpane Glazing', 'Hamburg'],
+		['Harbour Painters', 'London'],
+		['Northside Floors', 'Bremen'],
+		['Relay Networks', 'London'],
+		['Copper Lane', 'Hamburg']
+	] as const
+).map(([name, city], index) => ({
+	id: String(index + 1),
+	name,
+	city,
+	contact: index % 5 === 4 ? null : `office@${name.toLowerCase().replaceAll(' ', '-')}.example`,
+	revision: 1,
+	archived: false
+}));
+
+const QUOTES_PER_REPAIR = [3, 1, 0, 2];
+
+const quotesAt = (reference: number, repair: string, index: number): readonly Quote[] =>
+	Array.from({ length: cycle(QUOTES_PER_REPAIR, index) }, (_, at) => ({
+		repair,
+		firm: cycle(firms, at === 0 ? 0 : index + 3 * at + 1).id,
+		price: 45 + ((index * 37 + at * 58) % 320) + (at === 1 ? 0.5 : 0),
+		day: dayOf(reference - (2 + ((index + at) % 20)) * DAY)
+	})).filter(({ firm }, at, all) => all.findIndex((other) => other.firm === firm) === at);
 
 const isForMembers = (index: number) => index % 12 !== 11;
 
@@ -628,13 +670,16 @@ const manifestOf = Effect.fn(function* (reference: number, set: FixtureSet) {
 });
 
 export const generateFixtures = Effect.fn(function* (reference: number, bookingCount: number) {
+	const repairs = Array.from({ length: 90 }, (_, index) => repairAt(reference, index));
 	const set: TeamFixtures = {
 		rooms,
-		repairs: Array.from({ length: 90 }, (_, index) => repairAt(reference, index)),
+		repairs,
 		parts,
 		formerParts,
 		locations,
 		checklists,
+		firms,
+		quotes: repairs.flatMap(({ id }, index) => quotesAt(reference, id, index)),
 		teams,
 		persons,
 		bookings: Array.from({ length: bookingCount }, (_, index) =>

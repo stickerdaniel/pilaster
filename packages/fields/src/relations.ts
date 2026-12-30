@@ -49,7 +49,7 @@ export const relations: FieldType<List> = {
 		),
 	input: (h, entered) => {
 		if (entered.readOnly) return LockedInput(h, entered);
-		const { field, id, draft, label, languages, resource, form, busy, autofocus, onChange } =
+		const { field, id, draft, label, languages, resource, form, other, busy, autofocus, onChange } =
 			entered;
 		const { options, invalid, describedBy } = controlOf(entered);
 		return Field(
@@ -63,6 +63,7 @@ export const relations: FieldType<List> = {
 					form,
 					field: field.id,
 					title: field.title,
+					other,
 					languages,
 					chosen: entriesIn({ value: idsIn(draft), label }).map(({ id, name }) => ({
 						id,

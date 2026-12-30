@@ -12,7 +12,7 @@ const repairs = set.repairs.map((repair) => ({
 	...repair,
 	title: `${repair.title} ${repair.id}`
 }));
-const few = { ...set, repairs, bookings: set.bookings.slice(0, 8) };
+const few = { ...set, repairs, quotes: [], bookings: set.bookings.slice(0, 8) };
 const RECEPTION = '10';
 const LIMITED = 'internal=false&description=the';
 const isLimited = ({ internal, description }: (typeof set.repairs)[number]) =>

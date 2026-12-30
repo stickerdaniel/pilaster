@@ -17,6 +17,8 @@ const isFile = ({ parts, columns }: AnyBoundField) =>
 export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 	const { create, update, resource } = kit;
 	const { resourceName, calendar, imports, list, title, detail } = resource;
+	const loadLinks = async () =>
+		resource.between && (await import('./link-panel.ts')).linkPanelOf(kit);
 	const RecordPage = Component.lazy(`${resourceName}Record`, () =>
 		Promise.all([
 			load(),
@@ -45,11 +47,12 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 				loadFiles(files),
 				several ? import('./file-lines.ts') : undefined,
 				leaving && import('./hanging.ts').then(({ hangingOf }) => hangingOf(kit, leaving)),
+				loadLinks(),
 				copies ? import('./copied.ts') : undefined
-			]).then(([{ recordFormOf }, lines, held, rows, hangs, copied]) => {
+			]).then(([{ recordFormOf }, lines, held, rows, hangs, links, copied]) => {
 				const files = held?.filesFor(kit);
 				const linesFor = lines?.linesFor(kit, files, rows?.severalFilesOf(kit));
-				return recordFormOf(kit, linesFor, files, undefined, hangs, copied?.copiedFrom);
+				return recordFormOf(kit, linesFor, files, undefined, hangs, links, copied?.copiedFrom);
 			})
 		);
 	const forms: Record<string, ReturnType<typeof formWith>> = {};
@@ -73,8 +76,9 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 				Promise.all([
 					import('./calendar-page.ts'),
 					loadCells(),
+					loadLinks(),
 					kit.load([...list, title, ...calendar.name, ...Object.keys(calendar.outlined)])
-				]).then(([{ calendarPageOf }]) => calendarPageOf(kit, calendar, routes))
+				]).then(([{ calendarPageOf }, , links]) => calendarPageOf(kit, calendar, routes, links))
 			),
 		ImportPage:
 			imports &&

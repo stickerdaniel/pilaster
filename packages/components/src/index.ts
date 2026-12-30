@@ -25,6 +25,7 @@ export {
 	ArrowUpDownIcon,
 	ArrowUpIcon,
 	BoldIcon,
+	BriefcaseIcon,
 	CalendarDaysIcon,
 	ChevronDownIcon,
 	ChevronLeftIcon,

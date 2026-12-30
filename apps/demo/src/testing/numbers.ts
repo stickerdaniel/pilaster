@@ -5,6 +5,8 @@ import { DemoApi } from '../api.ts';
 import { holds } from '../acting.ts';
 import { Bookings } from '../bookings/Bookings.ts';
 import { Checklists } from '../checklists/Checklists.ts';
+import { Firms } from '../firms/Firms.ts';
+import { Quotes } from '../firms/Quotes.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Locations } from '../locations/Locations.ts';
 import { Held, HeldPerDay, RepairCost } from '../overview.ts';
@@ -35,7 +37,7 @@ export class InternalCost extends Admin.Metric('InternalCost', {
 	goal: 10_000
 }) {}
 
-const resources = [Bookings, Rooms, Repairs, Parts, Locations, Checklists] as const;
+const resources = [Bookings, Rooms, Repairs, Parts, Locations, Checklists, Firms, Quotes] as const;
 
 export const numbersPages = (cards: readonly Admin.AnyCard[]) =>
 	pagesOf(

@@ -101,6 +101,7 @@ import { BLOCKED, HEADING, message, noticeOn } from './parts.ts';
 import { Kept } from './person-store.ts';
 import { RouteValue, type AnyRoutes } from './routes.ts';
 import { recordFormOf } from './record.ts';
+import type { LinkPanel } from './link-panel.ts';
 import { SavedChange } from './saved.ts';
 
 const [PHONE, WIDE] = [672, 960];
@@ -273,7 +274,12 @@ const zoneOn = (at: number) => {
 	return { short: named('shortOffset'), long: `${named('long')}, ${timeZone}` };
 };
 
-export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) => {
+export const calendarPageOf = (
+	kit: Kit,
+	calendar: Calendar,
+	routes: AnyRoutes,
+	links?: LinkPanel
+) => {
 	const { resource, noun } = kit;
 	const { resourceName } = resource;
 	const { beside } = calendar;
@@ -282,7 +288,8 @@ export const calendarPageOf = (kit: Kit, calendar: Calendar, routes: AnyRoutes) 
 	const rooms = entries.noun;
 	const moves = calendarMovesOf(kit, calendar, entries);
 	const news = calendarNewOf(kit, calendar, entries);
-	const Form = kit.create && recordFormOf(kit, undefined, undefined, smallLookOf(calendar));
+	const Form =
+		kit.create && recordFormOf(kit, undefined, undefined, smallLookOf(calendar), undefined, links);
 	const Card = calendarCardOf(kit, calendar, entries);
 	const Heading = Html.ref(`${resourceName}CalendarHeading`, 'h1');
 	const key = keptKey(resourceName);
