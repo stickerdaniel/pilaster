@@ -255,7 +255,7 @@ test('the list of the bell opens without a count, and the numbers stay', () =>
 		Effect.gen(function* () {
 			const { session, asked } = yield* opens(seven, { bell: true });
 			asked.splice(0);
-			yield* press(session, button('Notices'));
+			yield* press(session, 'Notices');
 			expect(asked.filter(({ notices }) => notices)).toHaveLength(1);
 			expect(asked.filter(({ waiting }) => waiting)).toEqual([]);
 			expect(linksIn(session, 'Pinned')).toContain('Bookings 7 waiting');
