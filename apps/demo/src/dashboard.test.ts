@@ -132,7 +132,7 @@ test('a card names its number, the number before and whether the change is good'
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(few);
 			const session = yield* opens(url);
-			expect(cardOf(session, ToConfirm)).toBe('1bookingNowPrevious -');
+			expect(cardOf(session, ToConfirm)).toBe('1bookingNow');
 			expect(cardOf(session, Held)).toBe('3bookings+50% (better)Previous 2');
 			expect(cardOf(session, Declined)).toBe('1bookingPrevious 0');
 
@@ -359,8 +359,8 @@ test('each person sees the cards of their rights, counted over the records they 
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(few);
 			const member = yield* opens(url, { person: MEMBER });
-			expect(cardsOf(member).filter((text) => text.includes('Previous'))).toEqual([
-				'Bookings to confirm0bookingsNowPrevious -',
+			expect(cardsOf(member).filter((text) => /Now$|Previous/.test(text))).toEqual([
+				'Bookings to confirm0bookingsNow',
 				'Bookings held1bookingPrevious 0',
 				'Declined bookings0bookingsPrevious 0'
 			]);
@@ -368,8 +368,8 @@ test('each person sees the cards of their rights, counted over the records they 
 
 			const visible = set.repairs.filter(({ archived, internal }) => !archived && !internal);
 			const caretaker = yield* opens(url, { person: personIn('caretaker') });
-			const card = `Open repairs${visible.length}repairsNowPrevious -`;
-			expect(cardsOf(caretaker).filter((text) => text.includes('Previous'))).toEqual([card]);
+			const card = `Open repairs${visible.length}repairsNow`;
+			expect(cardsOf(caretaker).filter((text) => /Now$|Previous/.test(text))).toEqual([card]);
 			expect(cardsOf(caretaker, inParts)).toEqual([
 				expect.stringMatching(/^Coins for repairs per room/)
 			]);
@@ -435,7 +435,7 @@ test('a number that fails says so and tries again, and the others stay', () =>
 			delete renamed['RepairTally'];
 			yield* session.wait('5 seconds');
 			yield* session.answered;
-			const known = '84repairsNowPrevious -';
+			const known = '84repairsNow';
 			expect(cardOf(session, OpenRepairs)).toBe(known);
 
 			renamed['RepairTally'] = 'Nothing';
