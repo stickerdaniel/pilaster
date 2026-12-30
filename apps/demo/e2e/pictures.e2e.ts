@@ -41,20 +41,21 @@ const photoOf = async (page: Page, width = 4000, height = 3000) => {
 
 const looksOf = (page: Page, src: string) =>
 	page.evaluate(async (src) => {
-		const picture = new Image();
-		picture.src = src;
-		await picture.decode();
-		const { naturalWidth: width, naturalHeight: height } = picture;
+		const picture = await createImageBitmap(await (await fetch(src)).blob());
+		const { width, height } = picture;
 		const canvas = document.createElement('canvas');
 		canvas.width = width;
 		canvas.height = height;
 		const pen = canvas.getContext('2d');
-		pen?.drawImage(picture, 0, 0);
-		const isRed = (x: number) => {
-			const [red = 0, , blue = 0] = pen?.getImageData(x, height / 2, 1, 1).data ?? [];
-			return red > 200 && blue < 60;
+		if (!pen) throw new Error('no canvas');
+		pen.drawImage(picture, 0, 0);
+		const colorAt = (x: number) => {
+			const [red = 0, , blue = 0, alpha = 0] = pen.getImageData(x, height / 2, 1, 1).data;
+			if (alpha === 0) return 'none';
+			if (red > 200 && blue < 60) return 'red';
+			return blue > 200 && red < 60 ? 'blue' : 'mixed';
 		};
-		return { width, height, left: isRed(width * 0.1), right: isRed(width * 0.9) };
+		return { width, height, left: colorAt(width * 0.1), right: colorAt(width * 0.9) };
 	}, src);
 
 const tileOf = (page: Page, name: string) =>
@@ -122,7 +123,7 @@ test('a photo on its side stands upright, small in the list and whole after one 
 	await open(page, few, { path: '/parts' });
 	await isDrawn(page, 'IMG_1.jpg');
 	const small = new URL(await srcOf(page, 'IMG_1.jpg'), page.url()).href;
-	const upright = { left: false, right: true };
+	const upright = { left: 'blue', right: 'red' };
 	expect(await looksOf(page, small)).toEqual({ width: 240, height: 320, ...upright });
 	const { length } = await (await page.request.get(small)).body();
 	expect(length).toBeLessThan(SMALL_MOST);

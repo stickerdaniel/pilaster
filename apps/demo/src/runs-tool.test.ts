@@ -8,8 +8,8 @@ import { describe, expect, test } from 'vitest';
 import { PanelSource, type OwnRun, type RunSource } from '#repo/core/internal';
 import { generateFixtures } from './fixtures.ts';
 import { DemoSources, pagesFrom } from './pages.ts';
-import { button, visit } from './testing/app.ts';
-import { STATES } from './testing/run-states.ts';
+import { bringIntoView, button, visit } from './testing/app.ts';
+import { STATES, WORKS } from './testing/run-states.ts';
 import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -88,7 +88,7 @@ const planOnMany = Effect.fn(function* (session: Session, names: readonly string
 	yield* press(session, Locator.inside(question, button(`Plan ${count} repairs`)));
 });
 
-const stateOf = (id: string) => STATES.find((each) => each.id === id) as OwnRun;
+const stateOf = (id: string) => [...STATES, ...WORKS].find((each) => each.id === id) as OwnRun;
 const working = (done: number): OwnRun => ({
 	...stateOf('works'),
 	done,
@@ -100,10 +100,12 @@ const following = Effect.fn(function* (
 	{
 		path = '/repairs',
 		start = () => Effect.void,
+		result = () => Effect.succeed(null),
 		...options
 	}: Parameters<typeof visit>[1] & {
 		readonly path?: string;
 		readonly start?: RunSource['start'];
+		readonly result?: RunSource['result'];
 	} = {}
 ) {
 	const { url } = yield* startDemo(with46(3));
@@ -112,7 +114,8 @@ const following = Effect.fn(function* (
 		runs: {
 			start,
 			cancel: () => Effect.void,
-			answer: () => Effect.fail({ _tag: 'Unknown' })
+			answer: () => Effect.fail({ _tag: 'Unknown' }),
+			result
 		}
 	});
 	const views = pagesFrom(Layer.merge(DemoSources, panelSource) as typeof DemoSources);
@@ -165,6 +168,144 @@ describe('the button of the own actions', () => {
 				expect(label(reloaded)).toBe('Your actions');
 				const other = yield* following(() => runs, { store, person: '10' });
 				expect(label(other)).toBe('Your actions, 3 left out');
+			})
+		));
+});
+
+describe('a work of the project', () => {
+	test('the button names a work, and its file stays new until the panel is open', () =>
+		run(
+			Effect.gen(function* () {
+				let runs: readonly OwnRun[] = [];
+				const session = yield* following(() => runs);
+				for (const [next, name] of [
+					['silent', 'Your actions, At work'],
+					['counts', 'Your actions, 612 of 1,204 done'],
+					['file', 'Your actions, File ready']
+				] as const) {
+					runs = [stateOf(next)];
+					yield* session.wait('10 minutes');
+					yield* session.answered;
+					expect(label(session)).toBe(name);
+				}
+				yield* session.follow('/rooms');
+				yield* session.answered;
+				expect(label(session)).toBe('Your actions, File ready');
+				yield* press(session, opener);
+				yield* session.expect(Locator.inside(panel, button('Download parts.csv'))).toExist();
+				yield* press(session, Locator.inside(panel, button('Close')));
+				expect(label(session)).toBe('Your actions');
+			})
+		));
+
+	test('"Try again" reads a result that did not arrive', () =>
+		run(
+			Effect.gen(function* () {
+				let isAway = true;
+				const session = yield* following(() => [stateOf('text')], {
+					result: () =>
+						Effect.suspend(() =>
+							isAway
+								? Effect.fail({ _tag: 'Unknown' as const })
+								: Effect.succeed({ _tag: 'Text' as const, text: '12 invoices sent.' })
+						)
+				});
+				yield* press(session, opener);
+				yield* bringIntoView(session);
+				yield* Effect.andThen(session.wait('10 minutes'), session.answered);
+				expect(rows(session)[0]).toMatch(/The server gives no answer\.Try again$/);
+				isAway = false;
+				yield* press(session, Locator.inside(row, button('Try again')));
+				yield* Effect.andThen(bringIntoView(session), session.answered);
+				expect(rows(session)[0]).toMatch(/12 invoices sent\.$/);
+			})
+		));
+
+	test('the open panel reads a text once it is in sight, and no file', () =>
+		run(
+			Effect.gen(function* () {
+				const asked: string[] = [];
+				const files = Array.from({ length: 98 }, (_, index) => ({
+					...stateOf('file'),
+					id: `file-${index}`
+				}));
+				const session = yield* following(() => [stateOf('text'), stateOf('lines'), ...files], {
+					result: (id) =>
+						Effect.sync(() => {
+							asked.push(id);
+							return { _tag: 'Text' as const, text: `The text of ${id}.` };
+						})
+				});
+				yield* press(session, opener);
+				expect(rows(session)).toHaveLength(100);
+				expect(rows(session).at(-1)).toMatch(/parts\.csv 312 kBDownload$/);
+				expect(asked).toEqual([]);
+				yield* Effect.andThen(bringIntoView(session, 1), session.answered);
+				expect(asked).toEqual(['lines']);
+				expect(rows(session)[1]).toMatch(/The text of lines\.$/);
+			})
+		));
+
+	test('a text leaves with the right to it or with a deleted record, while the panel is open', () =>
+		run(
+			Effect.gen(function* () {
+				for (const [_tag, answer] of [
+					['Closed', /You may no longer use "Write parts report"\.$/],
+					['Erased', /Removed, because a record was deleted for good\.$/]
+				] as const) {
+					let result: OwnRun['result'] = { _tag: 'Text' };
+					const session = yield* following(() => [{ ...stateOf('text'), result }], {
+						result: () => Effect.succeed({ _tag: 'Text', text: 'The salary is 4711.' })
+					});
+					yield* press(session, opener);
+					yield* Effect.andThen(bringIntoView(session), session.answered);
+					expect(rows(session)[0]).toMatch(/The salary is 4711\.$/);
+					result = { _tag };
+					yield* Effect.andThen(session.wait('30 seconds'), session.answered);
+					expect(rows(session)[0]).toMatch(answer);
+				}
+			})
+		));
+
+	test('the button promises no file that is gone or closed', () =>
+		run(
+			Effect.gen(function* () {
+				for (const id of ['erased', 'shut']) {
+					const session = yield* following(() => [stateOf(id)]);
+					expect(label(session)).toBe('Your actions, Done');
+				}
+			})
+		));
+
+	test('a download without an answer locks its button and ends with a message, also in a closed panel', () =>
+		run(
+			Effect.gen(function* () {
+				let asked = 0;
+				const arrived = Promise.withResolvers<void>();
+				const session = yield* following(() => [stateOf('file')], {
+					result: () =>
+						Effect.suspend(() => {
+							asked += 1;
+							arrived.resolve();
+							return Effect.never;
+						})
+				});
+				const opening = Locator.inside(panel, button('Opening parts.csv'));
+				yield* press(session, opener);
+				yield* session.click(Locator.inside(panel, button('Download parts.csv')));
+				yield* session.expect(opening).toHaveAttribute('aria-disabled', 'true');
+				expect(rows(session)[0]).toMatch(/Opening$/);
+				yield* session.until(Effect.promise(() => arrived.promise));
+				yield* session.click(opening);
+				yield* session.play.expectIgnored();
+				expect(asked).toBe(1);
+				yield* session.click(Locator.inside(panel, button('Close')));
+				yield* session.wait('30 seconds');
+				expect(session.root.all(Locator.attr('data-slot', 'toast')).map(Locator.textOf)).toEqual([
+					expect.stringContaining('parts.csv could not be openedThe server gives no answer.')
+				]);
+				yield* session.click(opener);
+				yield* session.expect(Locator.inside(panel, button('Download parts.csv'))).toExist();
 			})
 		));
 });

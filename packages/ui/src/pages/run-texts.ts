@@ -1,7 +1,7 @@
 import { IMPORT, titleOfMany, wordsOf, type OwnRun, type RunLeftOut } from '#repo/core/internal';
 import type { Kit } from './kit.ts';
 
-export type RunKit = Pick<Kit, 'noun' | 'actionNamed' | 'field'>;
+export type RunKit = Pick<Kit, 'noun' | 'actionNamed' | 'field' | 'draws'>;
 
 export interface Pace {
 	readonly at: number;
@@ -18,12 +18,16 @@ const nameOf = ({ action }: OwnRun, kit: RunKit | undefined) =>
 
 export const isImport = ({ action }: Pick<OwnRun, 'action'>) => action === IMPORT;
 
+export const givenBy = ({ action }: Pick<OwnRun, 'action'>, kit: RunKit | undefined) =>
+	kit?.actionNamed(action)?.gives;
+
 const titleOfImport = ({ count }: OwnRun, { one, other }: RunKit['noun']) =>
 	count === null ? `${IMPORT} ${other}` : `${IMPORT} ${number(count)} ${count === 1 ? one : other}`;
 
 export const titleOfRun = (run: OwnRun, kit: RunKit | undefined) => {
 	if (kit && isImport(run)) return titleOfImport(run, kit.noun);
 	const action = kit?.actionNamed(run.action);
+	if (action?.gives) return action.title;
 	return kit && action ? titleOfMany(action, kit.noun, run.count) : wordsOf(run.action);
 };
 
@@ -63,14 +67,21 @@ const whyStopped = (run: OwnRun, kit: RunKit | undefined) => {
 		case 'ListRefused':
 			return 'its list did not answer';
 		case 'TookTooLong':
-			return 'it took more than 7 days';
+			return givenBy(run, kit) ? 'it took too long' : 'it took more than 7 days';
 		case 'FieldUnseen':
 			return kit
-				? `the filter "${kit.field(reason.field).title}" is closed to you`
+				? `the filter "${kit.draws(reason.field) ? kit.field(reason.field).title : wordsOf(reason.field)}" is closed to you`
 				: 'a filter is closed to you';
 		default:
 			return 'the server ended it';
 	}
+};
+
+const whyFailed = (reason: Extract<OwnRun['stands'], { readonly _tag: 'Ended' }>['reason']) => {
+	if (reason?._tag === 'StoodStill') return 'Failed. It gave no sign for 10 minutes.';
+	return reason?._tag === 'StorageRefused'
+		? `Failed. The storage refused the file: ${reason.said}`
+		: 'Failed. The server has the reason in its log.';
 };
 
 export const answerOfRun = (run: OwnRun, kit: RunKit | undefined) => {
@@ -79,16 +90,19 @@ export const answerOfRun = (run: OwnRun, kit: RunKit | undefined) => {
 		return stands.before === 0
 			? 'Waiting for its turn.'
 			: `Waiting. ${actions(stands.before)} first.`;
-	if (stands._tag === 'Working') return progressOf(stands);
+	const gives = givenBy(run, kit);
+	if (stands._tag === 'Working') return progressOf(stands, gives);
 	switch (stands.how) {
 		case 'done':
+			if (gives) return run.result?._tag === 'File' ? 'The file is ready.' : 'Done.';
 			return `${doneIn(run)}.`;
 		case 'canceled':
+			if (gives) return 'You stopped it.';
 			return done === 0
 				? 'You canceled it. Nothing has changed.'
 				: `You stopped it. ${doneIn(run)}, ${number(left)} left.`;
 		case 'failed':
-			return 'Failed. The server has the reason in its log.';
+			return whyFailed(stands.reason);
 		default: {
 			if (stands.reason?._tag === 'FileMissing') {
 				const { came, of } = stands.reason;
@@ -102,8 +116,13 @@ export const answerOfRun = (run: OwnRun, kit: RunKit | undefined) => {
 
 type Working = Extract<OwnRun['stands'], { readonly _tag: 'Working' }>;
 
-export const progressOf = ({ done, total }: Pick<Working, 'done' | 'total'>) =>
-	total === 0 ? 'Starting' : `${number(done)} of ${number(total)}`;
+export const progressOf = (
+	{ done, total }: Pick<Working, 'done' | 'total'>,
+	gives?: ReturnType<typeof givenBy>
+) => {
+	if (total > 0) return `${number(done)} of ${number(total)}`;
+	return gives ? 'At work' : 'Starting';
+};
 
 export const turnsOf = ({ beside }: Pick<Working, 'beside'>) =>
 	beside === 0
@@ -120,7 +139,7 @@ export const timeLeft = (
 ) => {
 	const settled = done - (pace?.settled ?? done);
 	const took = at - (pace?.at ?? at);
-	if (settled <= 0 || took <= 0) return undefined;
+	if (settled <= 0 || took <= 0 || done >= total) return undefined;
 	const seconds = ((total - done) * took) / settled / 1000;
 	if (seconds < 8) return 'A few seconds left';
 	if (seconds < 55) return about(Math.ceil(seconds / 10) * 10, 'second');

@@ -171,6 +171,9 @@ export interface AnswerShown {
 	readonly values: Readonly<Record<string, string>>;
 }
 
+export const Download = Schema.Struct({ href: Schema.String, name: Schema.String });
+export type Download = typeof Download.Type;
+
 interface ActionOptions<
 	C extends Command,
 	R extends Right,
@@ -206,6 +209,7 @@ interface ActionOptions<
 	readonly done?: string;
 	readonly tells?: { tells(reply: ReplyOf<C>): string }['tells'];
 	readonly answer?: { answer(reply: ReplyOf<C>, key: KeyIn<G>): AnswerShown }['answer'];
+	readonly downloads?: { downloads(reply: ReplyOf<C>): Download }['downloads'];
 	readonly text?: { text(record: RecordOf<S>, label: Label<S>): string }['text'];
 	readonly refusals?: {
 		readonly [Tag in C['rejects'][number]['Type']['_tag']]?: Refusal<
@@ -258,6 +262,8 @@ export interface AnyAction {
 	readonly done: string | undefined;
 	readonly tells: ((reply: never) => string) | undefined;
 	readonly answer: ((reply: never, key: never) => AnswerShown) | undefined;
+	readonly downloads: ((reply: never) => Download) | undefined;
+	readonly gives?: 'text' | 'file';
 	readonly text: ((record: never, label: never) => string) | undefined;
 	readonly refusals: { readonly [tag in string]?: AnyRefusal };
 }
@@ -325,6 +331,7 @@ export const Action = <
 		done: options.done,
 		tells: options.tells,
 		answer: options.answer,
+		downloads: options.downloads,
 		text: options.text,
 		refusals: (options.refusals ?? {}) as AnyAction['refusals']
 	});
@@ -559,13 +566,13 @@ export const strayTextIn = (command: Command, { fields }: RecordSchema) =>
 export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
 	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));
 
-const checkMany = ({ actionName, on, many, given, titleOfMany }: AnyAction) => {
+const checkMany = ({ actionName, on, many, given, titleOfMany, downloads }: AnyAction) => {
 	if (!many && titleOfMany)
 		refuse(`${actionName} has titleOfMany and runs on one record. Add many: true, or remove it`);
 	if (many && !on)
 		refuse(`${actionName} runs on many records, so name the schema of these records with on`);
-	if (many && Object.values(given).includes(NewKey))
-		refuse(`${actionName} runs on many records, and nobody would see the new key of each`);
+	if (many && (downloads || Object.values(given).includes(NewKey)))
+		refuse(`${actionName} runs on many records, and nobody would see the key or file of each`);
 };
 
 const checkRestores = ({ actionName, on, restores, archives, removes }: AnyAction) => {

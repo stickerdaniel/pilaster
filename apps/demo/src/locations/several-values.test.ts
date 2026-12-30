@@ -209,6 +209,27 @@ test('a new location takes an address with every needed line or none at all', ()
 		})
 	));
 
+test('a location without an address saves a new name', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, session, press, stored } = yield* openForm('/locations/1/edit');
+			const { commits } = yield* client.UpdateLocation({
+				id: '1',
+				revision: 1,
+				changes: { address: null }
+			});
+			yield* client.LocationDetails({ id: '1' }, { atLeast: commits });
+			yield* session.follow('/locations');
+			yield* session.follow('/locations/1/edit');
+			yield* session.answered;
+			yield* session.expect(line('City')).toHaveValue('');
+			yield* session.type(within(HtmlLocator.label('Name')), 'Quiet corner');
+			yield* press('Save');
+			yield* session.expect(surface).toBeAbsent();
+			expect(yield* stored).toMatchObject({ name: 'Quiet corner', address: null });
+		})
+	));
+
 test('the page shows the address and the entries, and its history names each', () =>
 	run(
 		Effect.gen(function* () {

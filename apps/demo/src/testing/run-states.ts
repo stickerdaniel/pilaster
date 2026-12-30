@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import type { OwnRun, RunAnswer, RunLeftOut } from '#repo/core/internal';
+import type { OwnRun, RunAnswer, RunLeftOut, RunResult } from '#repo/core/internal';
 import { PanelSource } from '#repo/core/internal';
 
 const HOUR = 3_600_000;
@@ -93,6 +93,60 @@ export const STATES: readonly OwnRun[] = [
 	run('failed', { began: 55, count: null, stands: ended('failed', { _tag: 'Died' }) })
 ];
 
+const work = (id: string, given: Partial<OwnRun> = {}) =>
+	run(id, { resource: 'Parts', action: 'PartsReport', count: null, ...given });
+
+export const WORKS: readonly OwnRun[] = [
+	work('counts', { stands: { _tag: 'Working', done: 612, total: 1204, beside: 0 } }),
+	work('silent', { stands: { _tag: 'Working', done: 0, total: 0, beside: 0 } }),
+	work('next', { stands: { _tag: 'Waiting', before: 2 } }),
+	work('file', { began: 1, result: { _tag: 'File', name: 'parts.csv', size: 312_000 } }),
+	work('text', { began: 2, result: { _tag: 'Text' } }),
+	work('lines', { began: 3, result: { _tag: 'Text' } }),
+	work('empty', { began: 4 }),
+	work('erased', { began: 5, result: { _tag: 'Erased' } }),
+	work('shut', { began: 6, result: { _tag: 'Closed' } }),
+	work('unread', { began: 7, result: { _tag: 'Text' } }),
+	work('ceased', { began: 26, stands: ended('canceled') }),
+	work('unseen', { began: 27, stands: ended('refused', { _tag: 'FieldUnseen', field: 'price' }) }),
+	work('foreign', {
+		began: 28,
+		stands: ended('refused', { _tag: 'FieldUnseen', field: 'stockValue' })
+	}),
+	work('lost', { began: 29, stands: ended('stopped', { _tag: 'RightGone' }) }),
+	work('endless', { began: 30, stands: ended('stopped', { _tag: 'TookTooLong' }) }),
+	work('still', { began: 50, stands: ended('failed', { _tag: 'StoodStill' }) }),
+	work('locked', {
+		began: 51,
+		stands: ended('failed', { _tag: 'StorageRefused', said: '403 AccessDenied' })
+	}),
+	work('died', { began: 52, stands: ended('failed', { _tag: 'Died' }) })
+];
+
+const RESULTS: Readonly<Record<string, RunResult>> = {
+	file: {
+		_tag: 'File',
+		name: 'parts.csv',
+		type: 'text/csv',
+		size: 312_000,
+		address: 'data:text/csv,Name'
+	},
+	text: { _tag: 'Text', text: '12 invoices sent.' },
+	lines: {
+		_tag: 'Text',
+		text: Array.from({ length: 40 }, (_, index) => `Shelf ${index + 1}: ${index * 7} pieces`).join(
+			'\n'
+		)
+	},
+	erased: { _tag: 'Erased' }
+};
+
+const resultTo = (id: string) => {
+	if (id === 'shut')
+		return Effect.fail({ _tag: 'Rejected', rejection: { _tag: 'Closed', right: 'MayOpenRooms' } });
+	return id === 'unread' ? Effect.fail({ _tag: 'Unknown' }) : Effect.succeed(RESULTS[id] ?? null);
+};
+
 const NAMES = named('Hinge of the window squeaks', 'Lock of the shed sticks');
 const PARTLY = [
 	group('refused', { text: 'It has no offer yet.', records: NAMES }),
@@ -129,6 +183,7 @@ export const statesLayer = ({
 			pulse: () => Effect.sync(() => ({ runs, desk: null })),
 			runs: {
 				start: () => Effect.void,
+				result: resultTo,
 				answer: (id) => Effect.sync(() => answerTo(id, runs)),
 				cancel: (id) =>
 					Effect.sync(() => {

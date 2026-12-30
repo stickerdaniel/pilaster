@@ -34,7 +34,8 @@ import {
 	type RecordSchema,
 	type Right,
 	type RightPair,
-	type RightsOf
+	type RightsOf,
+	Stay
 } from '#repo/core/internal';
 import { FILE_PASTS } from './attaching.ts';
 import { KEPT, kindOf, partOf } from './flat.ts';
@@ -346,20 +347,31 @@ export const queriesOf = <
 			define(
 				{
 					middleware: forRecord,
-					input: { id: Schema.String },
+					input: { id: Schema.String, past: Schema.optionalKey(Schema.Int) },
 					success: Schema.NullOr(
 						Schema.Struct({
 							...row,
 							removed: Schema.Boolean,
 							archivedReferences: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 							deletion: Schema.optionalKey(Deletion),
-							history: Schema.Array(HistoryEntry)
+							history: Schema.Array(HistoryEntry),
+							past: Schema.optionalKey(
+								Schema.NullOr(
+									Schema.Struct({
+										values: row.record,
+										labels: row.labels,
+										stays: Schema.Array(Stay)
+									})
+								)
+							)
 						})
 					) as unknown as Schema.Codec<Found<R> | null, unknown>
 				},
 				waitingFor(references, views.Log)
 			),
-			{ description: `One ${one} with its history, or null if there is none with this id.` }
+			{
+				description: `One ${one} with its history, or null if there is none with this id. Send the revision of an entry that opens as past, and past of the answer has the values of that day that this person can bring back, and in stays what keeps its value of today.`
+			}
 		),
 		available: Domain.Query(
 			`${name}Actions` as `${N}Actions`,
