@@ -1,6 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { firstFocus, open, set, test } from './demo.ts';
-import { stall } from './stall.ts';
+import { firstFocus, holdTasks, open, set, test } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -138,7 +137,7 @@ for (const viewport of [PHONE, DESKTOP])
 		page,
 		start
 	}) => {
-		await stall(page, 200);
+		const tasks = await holdTasks(page, undefined, { framesRun: true });
 		await page.setViewportSize(viewport);
 		await open(page, await start(few), { path: `/bookings/${confirmed.id}` });
 		const [menu, edit] = [button(page, 'More actions'), button(page, 'Edit')];
@@ -148,8 +147,11 @@ for (const viewport of [PHONE, DESKTOP])
 		else await edit.click();
 		await firstFocus(page);
 		await page.getByLabel('Reason').fill('Another reason');
+		await tasks.fromNextPopup();
 		await button(page, 'Cancel').click();
+		await expect(page.getByRole('alertdialog').locator(':focus')).toHaveCount(1);
 		await button(page, 'Discard').click();
+		await tasks.release();
 		await expect(surface(page)).toHaveCount(0);
 		await expect(opener).toBeFocused();
 	});

@@ -161,8 +161,9 @@ export const standsStill = async (page: Page) => {
 	);
 };
 
-export const holdTasks = async (page: Page, from?: string) => {
-	await page.addInitScript((from) => {
+export const holdTasks = async (page: Page, from?: string, { framesRun = false } = {}) => {
+	const given = { from, framesRun };
+	await page.addInitScript(({ from, framesRun }) => {
 		const SLOW_STEP = 10;
 		const DIALOGS = ':is([role=dialog], [role=alertdialog])';
 		const POPUPS = `:is(${DIALOGS}, [role=menu], [role=listbox])`;
@@ -190,7 +191,8 @@ export const holdTasks = async (page: Page, from?: string) => {
 			orHold(() => send.call(this, message));
 		};
 		const frame = window.requestAnimationFrame.bind(window);
-		window.requestAnimationFrame = (run) => frame((time) => orHold(() => run(time)));
+		if (!framesRun)
+			window.requestAnimationFrame = (run) => frame((time) => orHold(() => run(time)));
 		addEventListener(
 			'beforetoggle',
 			(event) =>
@@ -211,7 +213,7 @@ export const holdTasks = async (page: Page, from?: string) => {
 			held = undefined;
 			for (const run of runs) run();
 		});
-	}, from);
+	}, given);
 	const tell = (name: 'hold' | 'hold now' | 'release') =>
 		page.evaluate((name) => void dispatchEvent(new Event(name)), name);
 	return {
