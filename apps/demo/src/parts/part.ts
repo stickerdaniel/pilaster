@@ -1,7 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { Attachment, Country, Money, Parts, Url } from '#repo/core';
+import { Attachment, Country, Money, Parts, Picture, Url } from '#repo/core';
 import { RecordArchived, RecordMissing, snapshotOf } from '#repo/source-domain';
 import { ActingPerson, MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { Records } from '../records.ts';
@@ -17,16 +17,26 @@ const Size = Schema.Struct({
 	pack: Schema.Int.check(Schema.isGreaterThan(0)).annotate({ title: 'Pieces per pack' })
 });
 
+const Photo = Schema.NullOr(Picture({ most: '5 MB' }));
+
+const View = Schema.Struct({
+	id: Schema.String,
+	photo: Photo,
+	description: Schema.String.check(Schema.isMaxLength(100))
+});
+
 const Part = Schema.Struct({
 	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),
 	name: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(60)),
 	price: Schema.NullOr(Money('EUR').check(isPrice)).pipe(Schema.withDecodingDefaultKey(NOTHING)),
 	madeIn: Schema.NullOr(Country()).pipe(Schema.withDecodingDefaultKey(NOTHING)),
 	shopPage: Schema.NullOr(Url()).pipe(Schema.withDecodingDefaultKey(NOTHING)),
+	photo: Photo.pipe(Schema.withDecodingDefaultKey(NOTHING)),
 	dataSheet: Schema.NullOr(Attachment({ accept: ['application/pdf'], most: '10 MB' })).pipe(
 		Schema.withDecodingDefaultKey(NOTHING)
 	),
 	sizes: Parts(Size, { title: 'name' }),
+	pictures: Parts(View, { title: 'description' }),
 	internal: Schema.Boolean.annotate({ admin: { help: 'Only the office sees an internal part.' } })
 });
 

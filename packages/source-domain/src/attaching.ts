@@ -6,6 +6,7 @@ import * as Schema from 'effect/Schema';
 import {
 	fileFieldsOf,
 	filesIn,
+	pictureFieldsOf,
 	withArticle,
 	wordsOf,
 	type RecordSchema,
@@ -27,6 +28,7 @@ export const HeldFile = Schema.Struct({
 	field: Schema.String,
 	type: Schema.String,
 	size: Schema.Int,
+	small: Schema.optionalKey(Schema.Int),
 	askedAt: Schema.NullOr(Schema.Int),
 	by: Schema.String,
 	unnamedSince: Schema.NullOr(Schema.Int)
@@ -72,6 +74,7 @@ export const filesOf = <const N extends string, Session extends Right, W extends
 		field: Schema.String,
 		type: Schema.String,
 		size: Schema.Int,
+		small: Schema.optionalKey(Schema.Int),
 		by: Actor
 	});
 	const FilesReleased = Domain.Event(`${name}FilesReleased` as `${N}FilesReleased`, {
@@ -79,6 +82,10 @@ export const filesOf = <const N extends string, Session extends Right, W extends
 		keys: Schema.Array(Schema.String)
 	});
 	const one = withArticle(wordsOf(name).toLowerCase());
+	const small =
+		pictureFieldsOf(fields).length > 0
+			? ' A picture needs small, the size of a JPEG copy of up to 200 kB.'
+			: '';
 	const RequestFile = Object.assign(
 		StrictCommand(
 			`Request${name}File` as `Request${N}File`,
@@ -88,14 +95,15 @@ export const filesOf = <const N extends string, Session extends Right, W extends
 					id: Schema.String,
 					field: Schema.Literals(fileFieldsOf(fields).map(([field]) => field)),
 					type: Schema.String,
-					size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+					size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+					small: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)))
 				},
 				events: [FileRequested],
 				rejects: [RecordIdRefused, RecordMissing, RecordArchived, FieldClosed, FileRefused],
 				reply: { key: Schema.String }
 			},
 			{
-				description: `Announce a file for ${one}, or for a new one with the id that it will get. Name the field, the type and the size in bytes. The answer has the key of the file. Ask ${name}Upload for the address within 2 minutes, send the file there, and save its key, name, type and size in the field within a day.`
+				description: `Announce a file for ${one}, or for a new one with the id that it will get. Name the field, the type and the size in bytes. The answer has the key of the file. Ask ${name}Upload for the address within 2 minutes, send the file there, and save its key, name, type and size in the field within a day.${small}`
 			}
 		),
 		{ servesPanel: true as const }
@@ -121,7 +129,7 @@ export type FilesOf<N extends string, Session extends Right, W extends Right> = 
 >;
 export type Attaching = FilesOf<string, Right, Right>;
 
-interface Requested extends Pick<HeldFile, 'key' | 'field' | 'type' | 'size'> {
+interface Requested extends Pick<HeldFile, 'key' | 'field' | 'type' | 'size' | 'small'> {
 	readonly by: Actor;
 }
 interface Envelope {
@@ -163,9 +171,18 @@ const filesAfter = (state: object | null, files: readonly HeldFile[]) =>
 export const evolveFiles = ({ FileRequested, FilesReleased }: Attaching) => ({
 	[FileRequested.tag]: (state: object | null, file: Requested, { at }: Envelope) => {
 		if (state && 'deletion' in state) return state;
-		const { key, field, type, size, by } = file;
+		const { key, field, type, size, small, by } = file;
 		const askedAt = DateTime.toEpochMillis(at);
-		const asked = { key, field, type, size, by: by.id, askedAt, unnamedSince: askedAt };
+		const asked = {
+			key,
+			field,
+			type,
+			size,
+			...(small !== undefined && { small }),
+			by: by.id,
+			askedAt,
+			unnamedSince: askedAt
+		};
 		return filesAfter(state, [...heldFilesIn(state), asked]);
 	},
 	[FilesReleased.tag]: (state: object | null, { keys }: { readonly keys: readonly string[] }) =>

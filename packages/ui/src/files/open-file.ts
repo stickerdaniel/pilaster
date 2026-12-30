@@ -1,14 +1,12 @@
 import * as Effect from 'effect/Effect';
 import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
-import type { StoredFile } from '#repo/core/internal';
-import type { Kit } from '../pages/kit.ts';
+import { PICTURE_TYPES, type StoredFile } from '#repo/core/internal';
 import { Sessions } from '../session/sessions.ts';
-import { failureText, filesOf } from './source-files.ts';
+import { failureText, filesOf, type Whole } from './source-files.ts';
 
 const GONE = 'This file is no longer there.';
 const UNOPENED = 'The file could not be opened. Try again.';
-const IN_A_TAB = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
 
 const download = (address: string) =>
 	Effect.gen(function* () {
@@ -52,10 +50,24 @@ const sessionEnds = Effect.flatMap(Sessions, ({ state }) =>
 	)
 );
 
-export const openFile = (kit: Kit, id: string, { key, type }: StoredFile) =>
+export const findFile = (kit: Whole, id: string, { key }: StoredFile) =>
+	filesOf(kit)(({ open }) => open({ id, key })).pipe(
+		Effect.map((found) =>
+			found ? { address: found.address, failure: '' } : { address: '', failure: GONE }
+		),
+		Effect.catch((failure) => Effect.succeed({ address: '', failure: failureText(failure) }))
+	);
+
+export const saveFile = (kit: Whole, id: string, { key }: StoredFile) =>
+	filesOf(kit)(({ open }) => open({ id, key, saves: true })).pipe(
+		Effect.flatMap((found) => (found ? download(found.address) : Effect.succeed(GONE))),
+		Effect.catch((failure) => Effect.succeed(failureText(failure)))
+	);
+
+export const openFile = (kit: Whole, id: string, { key, type }: StoredFile) =>
 	Effect.suspend(() => {
 		const find = filesOf(kit)(({ open }) => open({ id, key }));
-		if (!IN_A_TAB.includes(type))
+		if (!PICTURE_TYPES.includes(type))
 			return Effect.flatMap(find, (found) =>
 				found ? download(found.address) : Effect.succeed(GONE)
 			);

@@ -27,7 +27,7 @@ export type Kind =
 	| 'file'
 	| (string & {});
 
-export type Look = 'id' | 'badge' | 'person' | 'ago' | (string & {});
+export type Look = 'id' | 'badge' | 'person' | 'ago' | 'picture' | (string & {});
 
 export const UNITS = ['seconds', 'minutes', 'hours', 'days'] as const;
 export type Unit = (typeof UNITS)[number];
