@@ -202,7 +202,8 @@ test('the pictures come back after a short failure of the storage', async ({ pag
 	await areMarked(page);
 	await page.clock.runFor(4_000);
 	await areDrawn(page);
-	expect(asked).toHaveLength(2);
+	const again = asked.slice(1).join();
+	for (const { photo } of PICTURED) expect(again.split(`"${photo?.key}"`)).toHaveLength(2);
 });
 
 test('a lost picture gets one more try, and another when the person returns to the tab', async ({

@@ -100,6 +100,7 @@ export const pictureOf = (kit: Whole) => {
 			const { record, file, look } = h.props;
 			const { key, name } = file;
 			const isLost = state === 'Lost' || state === 'Gone';
+			const mark = h.span.key(state).children(Icon(h, ImageIcon, 'size-4'));
 			const tile = Button(h, {
 				variant: 'ghost',
 				size: 'icon',
@@ -117,12 +118,9 @@ export const pictureOf = (kit: Whole) => {
 								.attrs({ loading: 'lazy', decoding: 'async', alt: '', src: address })
 								.onMount(WatchPicture().pipe(Mount.map(Message.Drew)))
 						: isLost &&
-								h.span
-									.key(state)
-									.onMount(
-										state === 'Lost' && WatchReturn().pipe(Mount.map(() => Message.Returned()))
-									)
-									.children(Icon(h, ImageIcon, 'size-4')),
+								(state === 'Lost'
+									? mark.onMount(WatchReturn().pipe(Mount.map(() => Message.Returned())))
+									: mark),
 					h.span.class('absolute inset-0 rounded-[inherit] border')
 				);
 			return h.div.class('flex min-w-0 items-center gap-2').children(
