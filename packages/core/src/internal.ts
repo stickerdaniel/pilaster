@@ -269,6 +269,7 @@ export {
 	narrowingIn,
 	SAVED_VIEW,
 	ARCHIVED_AT,
+	marksArchived,
 	showsArchived,
 	startOrder,
 	type EachRefers,

@@ -442,6 +442,11 @@ export const mayImport = ({ imports }: AnyResource, holds: (right: Right) => boo
 
 export const ARCHIVED_AT = 'archivedAt';
 
+export const marksArchived = ({ schema }: Pick<AnyResource, 'schema'>) => {
+	const mark = schema.fields['archived'];
+	return mark !== undefined && outlineOf('archived', mark).as === 'archived';
+};
+
 export const showsArchived = ({ archived }: { readonly archived?: readonly unknown[] }) =>
 	archived?.length === 1 && archived[0] === true;
 

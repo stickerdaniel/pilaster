@@ -22,6 +22,7 @@ import {
 	linesOf,
 	linksOf,
 	linksOn,
+	marksArchived,
 	mayCount,
 	mayExport,
 	mayImport,
@@ -375,7 +376,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			...copyFor(person),
 			...onRecord.filter(standsLast)
 		].filter(({ right }) => holds(person)(right));
-	const archive = actions.find(({ archives }) => archives);
+	const archivedWhen = marksArchived(resource)
+		? { archived: true }
+		: actions.find(({ archives }) => archives)?.sets;
 	const records = queriesOf<AnyResource>(whole);
 	const queries = opens === undefined ? records : queriesOf<AnyResource>(resource);
 	const filterable = filterableIn(resource);
@@ -438,7 +441,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const manyFor = (person: string) =>
 		entry.mayOpen(person, 'list') ? onMany.filter(({ right }) => holds(person)(right)) : [];
 
-	const isKept = whole.actions.some(({ archives }) => archives);
+	const isKept = marksArchived(whole) || whole.actions.some(({ archives }) => archives);
 	const taskFor = (person: string) => (lens ? whereOf(lens, viewerOf(setup, person)) : {});
 	const namesArchived = (person: string) => fieldsOfWhere(taskFor(person)).includes('archived');
 	const archivedFor = (person: string): readonly unknown[] => {
@@ -534,8 +537,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			!isHidden(badge.id, person, valuesOf(record), withheld) &&
 			badge.display(h, { value: valuesOf(record)[badge.id] as never }),
 		isArchived: (values: Values) =>
-			archive !== undefined &&
-			Object.entries(archive.sets).every(([field, value]) => values[field] === value),
+			archivedWhen !== undefined &&
+			Object.entries(archivedWhen).every(([field, value]) => values[field] === value),
 		mainOffers: (available: object) =>
 			offers(
 				[

@@ -197,7 +197,7 @@ The table is `UNLOGGED`. Postgres writes no row of it to the write-ahead log, an
 
 ## Delete a record for good
 
-`deletes` on an aggregate takes the right to delete its records. A person who has it can delete an archived record. An active one is refused.
+`deletes` on an aggregate takes the right to delete its records. A person who has it can delete an archived record. An active one is refused. With [`archives: false`](actions.md#archive-with-a-rule-of-your-own), your own action has to archive the record first.
 
 ```ts guests.ts
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
