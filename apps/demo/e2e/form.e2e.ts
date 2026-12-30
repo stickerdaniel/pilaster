@@ -548,12 +548,12 @@ for (const [way, leave] of Object.entries(EXITS))
 
 test('every way out of a form leaves its address, also while the browser draws slowly', async ({
 	page,
-	full
+	start: serve
 }) => {
 	await page.addInitScript(() => {
 		window.requestAnimationFrame = (draw) => window.setTimeout(() => draw(performance.now()), 100);
 	});
-	await open(page, full);
+	await open(page, await serve(few));
 	const leave = async (how: string) => {
 		await expect(form(page)).toBeInViewport({ ratio: 1 });
 		await button(page, how).last().click();
