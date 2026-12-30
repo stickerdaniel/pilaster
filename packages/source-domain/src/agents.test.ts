@@ -4,6 +4,7 @@ import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
 import { MarketApi } from './testing/market.ts';
+import { ReportsApi } from './testing/reports.ts';
 import { openWorkshop, WorkshopApi } from './testing/workshop.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
@@ -41,6 +42,21 @@ test('an agent reads how to run an action on many records and what belongs to it
 		'Archive, for many products in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.',
 		'Ask the PilasterRunAnswer query. Where a run of your own stands: how many runs go first, how many records are done, or how it ended, with each record that was left out and the reason.',
 		'Ask the PilasterPulse query. Your own runs on many records, and your pins and saved views. Send null as desk to read them, or the revision that you read last to get them only when they changed. Leave here out, because only the page of a record sends it.'
+	]);
+});
+
+test('an agent reads how to start a work and how to get its text or its file', () => {
+	const { tools } = toToolkit(ReportsApi, {
+		expose: ['StockText', 'StockFile', 'PilasterResult']
+	}).toolkit;
+	expect(
+		Object.values(tools)
+			.map(({ description }) => description)
+			.toSorted()
+	).toEqual([
+		'Ask the PilasterResult query. What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work or ended with nothing, and Erased when a record it read was deleted for good.',
+		'Count the stock, in the background. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it until it has ended, then PilasterResult for its text.',
+		'Stock file, in the background. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it until it has ended, then PilasterResult for its file.'
 	]);
 });
 

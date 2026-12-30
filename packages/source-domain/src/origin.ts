@@ -26,7 +26,7 @@ import type { PartOf } from './flat.ts';
 import { late } from './late.ts';
 import type { Holds } from './named.ts';
 import type { TableShape } from './store.ts';
-import type { AnyRecord, AnySighted, Rules, Where } from './sight.ts';
+import type { AnyRecord, AnySighted, Checked, Rules, RulesOn, Where } from './sight.ts';
 
 export interface ByHand<
 	A extends Domain.Aggregate.Any,
@@ -68,7 +68,15 @@ const refuseChecked = (schema: RecordSchema) => {
 
 export const byHandWith =
 	<Person>() =>
-	<A extends Domain.Aggregate.Any, S extends RecordSchema>(origin: ByHand<A, S, Person>) => {
+	<
+		A extends Domain.Aggregate.Any,
+		S extends RecordSchema,
+		const Ac extends RulesOn<keyof S['fields'], Person, S['Type']> = Record<never, never>
+	>(
+		origin: ByHand<A, S, Person> & {
+			readonly access?: Checked<Ac, keyof S['fields'], Person, S['Type']>;
+		}
+	): Omit<ByHand<A, S, Person>, 'access'> & { readonly access?: Ac } => {
 		refuseUnknown('Records.ByHand', withoutRules(origin), OPTIONS);
 		refuseChecked(origin.schema);
 		const [file] = fileFieldsOf(origin.schema.fields);
@@ -76,7 +84,7 @@ export const byHandWith =
 			refuse(
 				`The field ${file[0]} holds a file, and an aggregate by hand keeps no list of its files, so they would stay in the storage for good. Declare it with Records.Aggregate`
 			);
-		return origin;
+		return origin as typeof origin & { readonly access?: Ac };
 	};
 
 export interface Ruled<S extends RecordSchema, Person> extends Pick<Rules<S, Person>, 'access'> {

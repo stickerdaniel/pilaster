@@ -13,7 +13,7 @@ What version 0.1 does not have, and what to do instead.
 | an input for a file in the small form of a [calendar](calendars.md)        | "More options", which opens the whole form                                                   |
 | "Select all" in a [lens](lenses.md#rows-of-your-own-queries) with own rows | ticks on up to 1,000 records, or a command of your own that finds them                       |
 | more than 10,000 rows [on one page](resources.md#all-rows-on-one-page)     | a search or a filter that makes the list shorter, or an [export](resources.md#export-a-list) |
-| an export of more than 100,000 rows                                        | a link to an address of your own server                                                      |
+| an export of more than 100,000 rows                                        | a [work](actions.md#work-that-takes-minutes) that writes a file                              |
 | words of the admin in another language than English                        | none, only the titles and texts of your fields                                               |
 
 ## In the code
@@ -41,9 +41,15 @@ What version 0.1 does not have, and what to do instead.
 - Two people who import files with the same new SKU at the same moment can make two records with it.
 - A file is known again by its bytes. A file that was sorted or saved again is another one, and rows without a SKU or an ID in it go in once more.
 
+## Work that takes minutes
+
+- One attempt of a [work](actions.md#work-that-takes-minutes) has an hour. Split a longer one into works over parts of the records.
+- One work runs at a time, so a work without an end holds back the others for that hour.
+
 ## After a deletion
 
 - A record that was [deleted for good](storage.md#delete-a-record-for-good) cannot come back, and its ID stays taken.
 - No page lists the deletions that have not ended. The log names each one whose removal failed.
 - After a [rollback](storage.md#after-a-rollback), the queue of a newer table may keep values of a record that the older release deletes, until the newer release or one with a higher `version` starts. The page already says that they are gone.
+- After a [rollback](storage.md#after-a-rollback) to a release without works, the text and the file of a work can keep a record that the older release deletes.
 - A script that imports values of a record during its deletion or after it brings them back.

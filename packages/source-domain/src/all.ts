@@ -32,12 +32,15 @@ import {
 	type RunAnswers,
 	type RunBegins,
 	type RunForget,
+	type RunResults,
 	type runsOf,
-	type RunStore
+	type RunStore,
+	type Working
 } from './run.ts';
 import type { Searched, SearchQuery, searchOf } from './search.ts';
 import { guardsWith, type Standings } from './standing.ts';
 import type { RecordStore } from './store.ts';
+import type { NeededBy } from './work.ts';
 
 type AnyLayer = Layer.Layer<never, unknown, unknown>;
 
@@ -48,6 +51,8 @@ export interface Registered {
 	readonly searched: Searched;
 	readonly reading: Reading;
 	readonly many: readonly ManyAction[];
+	readonly works: readonly Working[];
+	readonly actions: readonly unknown[];
 	readonly importing: readonly Importing[];
 	readonly starts: readonly unknown[];
 	readonly views: readonly Domain.View.Any[];
@@ -88,6 +93,7 @@ type OwnLayer<Rs extends readonly Registered[], Person> = Layer.Layer<
 	| PolicyKey<'PilasterRunBegins'>
 	| ImplementationKey<'PilasterRunWork'>
 	| QueryKey<'PilasterRunAnswer'>
+	| QueryKey<'PilasterResult'>
 	| QueryKey<'PilasterImportCheck'>
 	| QueryKey<'PilasterImportLeft'>
 	| PolicyKey<'PilasterTidyDesk'>
@@ -98,6 +104,7 @@ type OwnLayer<Rs extends readonly Registered[], Person> = Layer.Layer<
 	| RecordStore
 	| WorkflowEngine
 	| (Rs[number]['starts'][number] extends never ? never : PeopleOf<Person>)
+	| NeededBy<Rs[number]['actions']>
 >;
 
 export interface All<
@@ -122,6 +129,7 @@ export interface All<
 	readonly queries: readonly [
 		...Joined<{ [I in keyof Rs]: Rs[I]['queries'] }>,
 		RunAnswers<Session>,
+		RunResults<Session>,
 		ImportCheck<Session>,
 		ImportLeftOut<Session>,
 		PulseQuery<Session>,
@@ -159,12 +167,16 @@ export const allWith =
 	) =>
 	<const Rs extends readonly Registered[]>(...resources: Rs) => {
 		const many = resources.flatMap(({ many }) => many);
+		const works = resources.flatMap(({ works }) => works);
 		const importing = resources.flatMap(({ importing }) => importing);
+		const searched = resources.map(({ searched }) => searched);
 		const twice = repeatedIn(many.map(({ start }) => start.command.tag));
 		if (twice)
 			refuse(
 				`Two actions on many records would start with ${twice}. Let one of them run on one record, or give it a command of its own`
 			);
+		const worked = repeatedIn(works.map(({ action }) => action.actionName));
+		if (worked) refuse(`Two resources offer the work ${worked}. Keep it in one of them`);
 		const imported = repeatedIn(importing.map(({ start }) => start.command.tag));
 		if (imported)
 			refuse(`Two resources would import with ${imported}. Leave imports out of one of them`);
@@ -175,15 +187,11 @@ export const allWith =
 				Effect.promise(() => import('./server.ts')),
 				({ deskLive, importsLive, pulseLive, runsLive, searchLive }) =>
 					Layer.mergeAll(
-						runsLive(setup as never, runs as never, many, importing),
+						runsLive(setup as never, runs as never, { many, importing, works, searched }),
 						importsLive(setup as never, runs as never, imports as never, importing),
 						deskLive(desk as never),
 						pulseLive(setup as never, pulse as never, desk as never, rights, readings),
-						searchLive(
-							setup as never,
-							search as never,
-							resources.map(({ searched }) => searched)
-						)
+						searchLive(setup as never, search as never, searched)
 					)
 			)
 		);
@@ -205,6 +213,7 @@ export const allWith =
 			queries: [
 				...resources.flatMap(({ queries }) => queries),
 				runs.PilasterRunAnswer,
+				runs.PilasterResult,
 				imports.PilasterImportCheck,
 				imports.PilasterImportLeft,
 				pulse,

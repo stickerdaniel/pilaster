@@ -68,10 +68,17 @@ test('a person takes All with the keyboard, drags to the middle with one request
 	await settled();
 	asked.length = 0;
 	await box(page).evaluate(async (box) => {
+		const holdsBar = new AbortController();
+		document.addEventListener('scrollend', (event) => event.stopImmediatePropagation(), {
+			capture: true,
+			signal: holdsBar.signal
+		});
 		for (let step = 1; step <= 20; step += 1) {
 			box.scrollTop = (700 * 49 * step) / 20;
 			await new Promise(requestAnimationFrame);
 		}
+		holdsBar.abort();
+		box.dispatchEvent(new Event('scrollend'));
 	});
 	await expect(row(page, 700)).toContainText('BK-701');
 	await expect(row(page, 700)).toHaveAttribute('aria-rowindex', '702');

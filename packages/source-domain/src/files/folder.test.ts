@@ -8,6 +8,7 @@ import type * as FileSystem from 'effect/FileSystem';
 import * as PlatformError from 'effect/PlatformError';
 import * as Redacted from 'effect/Redacted';
 import * as Scope from 'effect/Scope';
+import * as Stream from 'effect/Stream';
 import { expect, onTestFinished, test } from 'vitest';
 import { openFolder, temporary } from '../testing/storages.ts';
 import { makeTime } from '../testing/time.ts';
@@ -269,3 +270,26 @@ test('a removal goes on when the disk takes no path of this length', async () =>
 	await run(store.remove(`${at}/front`));
 	await run(store.removeFolder(at));
 });
+
+test('a folder that takes no file is refused by its reason alone, and the path is left to the log', () =>
+	setUp()(
+		Effect.gen(function* () {
+			const folder = yield* temporary;
+			const { writer } = yield* openFolder(folder, () => ({
+				makeTempDirectoryScoped: ({ directory } = {}) =>
+					Effect.fail(
+						PlatformError.systemError({
+							_tag: 'PermissionDenied',
+							module: 'FileSystem',
+							method: 'makeTempDirectoryScoped',
+							...(directory !== undefined && { pathOrDescriptor: directory })
+						})
+					)
+			}));
+			const failure = yield* Effect.flip(
+				writer.write({ key: 'works/a', type: 'text/csv', content: Stream.empty })
+			);
+			expect(failure).toMatchObject({ _tag: 'StorageRefused', reason: 'PermissionDenied' });
+			expect(String(failure.cause)).toContain(folder);
+		})
+	));

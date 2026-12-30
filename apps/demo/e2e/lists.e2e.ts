@@ -89,6 +89,7 @@ for (const viewport of VIEWPORTS) {
 		await expect(page.getByRole('combobox', { name: 'Room' })).toHaveText(manifest.R4.name);
 		await page.getByRole('combobox', { name: 'Person' }).click();
 		await page.getByRole('option', { name: set.persons[0]?.name ?? '' }).click();
+		await expect(page.getByRole('option')).toHaveCount(0);
 		await page.getByRole('combobox', { name: 'Team' }).click();
 		await page.getByRole('option').first().click();
 		const free = (own?.end ?? 0) + HOUR;

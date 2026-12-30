@@ -19,8 +19,11 @@ const start = async (page: Page, demo: Demo, query = '', person?: string) => {
 	await expect(page.getByRole('button', { name: 'New booking' })).toBeVisible();
 };
 
-const pressAt = (column: Locator, hour: number) =>
-	column.click({ position: { x: 30, y: hour * HOUR } });
+const pressAt = async (column: Locator, hour: number) => {
+	const position = { x: 30, y: hour * HOUR };
+	await column.hover({ position });
+	await column.click({ position });
+};
 
 const roomNote = (page: Page) =>
 	form(page)

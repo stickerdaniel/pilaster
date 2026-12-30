@@ -20,6 +20,7 @@ export {
 } from './refusals.ts';
 export type { MappingOf } from './source.ts';
 export {
+	PilasterResultClosed,
 	PilasterRunCanceled,
 	PilasterRunIdTaken,
 	PilasterRunMissing,
@@ -35,3 +36,4 @@ export {
 } from './store.ts';
 export { trendOf } from './steps.ts';
 export { eachOf, tallyOf } from './tally.ts';
+export type { MadeFile, Running, SeenRow } from './work.ts';
