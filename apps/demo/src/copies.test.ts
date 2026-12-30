@@ -147,6 +147,32 @@ test('the sizes of a part come along with ids of their own, and its data sheet s
 		})
 	));
 
+test('"Create another" fills the form with the same copy, and its sizes get ids of their own', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, session } = yield* open(`/parts/new?copy-of=${screws.id}`);
+			yield* session.click(HtmlLocator.role('checkbox', { name: 'Create another' }));
+			for (const name of ['Brass screws', 'Steel screws']) {
+				yield* session.expect(input('Name')).toHaveValue(screws.name);
+				yield* session
+					.expect(Locator.inside(surface, Locator.text(`Copy of ${screws.name}`)))
+					.toExist();
+				yield* session.type(input('Name'), name);
+				yield* press(session, button('Create part'));
+			}
+			const { entries } = yield* client.PartPage({ ...all, search: 'screws' });
+			const made = entries
+				.map(({ record }) => record)
+				.filter(({ name }) => /Brass|Steel/.test(name));
+			expect(made.map(({ sizes }) => sizes?.length)).toEqual([
+				screws.sizes.length,
+				screws.sizes.length
+			]);
+			const ids = [...made, screws].flatMap(({ sizes }) => sizes ?? []).map(({ id }) => id);
+			expect(new Set(ids).size).toBe(screws.sizes.length * 3);
+		})
+	));
+
 test('a person from whom the prices are hidden copies a part without them', () =>
 	run(
 		Effect.gen(function* () {
