@@ -386,6 +386,16 @@ const rooms: readonly Room[] = [
 	status: 'open'
 }));
 
+const VIEWS: Readonly<Record<string, ReadonlyArray<readonly [name: string, description: string]>>> =
+	{
+		'Door closer': [
+			['front', 'The door closer from the front'],
+			['arm', 'The arm, folded out'],
+			['door', 'The door closer at the top of a door'],
+			['box', '']
+		]
+	};
+
 const parts: readonly Part[] = PARTS.map(([name, price, madeIn], index) => {
 	const archived = name === ARCHIVED_PART;
 	const isSized = name === SIZED_PART;
@@ -415,7 +425,16 @@ const parts: readonly Part[] = PARTS.map(([name, price, madeIn], index) => {
 					}
 				: null,
 		sizes: isSized ? [LONG, LARGE, { ...MEDIUM, price: 12 }] : [],
-		pictures: [],
+		pictures: (VIEWS[name] ?? []).map(([view, description]) => ({
+			id: view,
+			photo: {
+				key: `Part/${id}/${view}`,
+				name: `${name}, ${view}.jpg`,
+				type: 'image/jpeg',
+				size: pictureOf(`${name}, ${view}`)?.whole.length ?? 0
+			},
+			description
+		})),
 		internal: name === INTERNAL_PART,
 		revision: archived || isSized ? 2 : 1,
 		archived

@@ -189,7 +189,7 @@ describe.each([
 				yield* stock([{ id: at(1), locked: true }, { id: at(2) }]);
 				yield* ada.PutOnSaleOnMany(chosenBy('spring'));
 				yield* ended('spring');
-				yield* rows.erase('Products', at(1));
+				yield* rows.erase('Products', [at(1)]);
 				expect(yield* rows.leftOut('spring')).toEqual([
 					{ id: null, settled: { outcome: 'refused', reason: null } }
 				]);
@@ -201,7 +201,7 @@ describe.each([
 				yield* rows.enter('reads', started);
 				const { taken } = yield* rows.turn('reads');
 				yield* rows.reads('reads', 'Products');
-				yield* rows.erase('Products', at(1));
+				yield* rows.erase('Products', [at(1)]);
 				expect(yield* rows.erasing('Products')).toBe(1);
 				yield* rows.erased('Products');
 				expect(yield* rows.erasing('Products')).toBe(1);
@@ -461,7 +461,7 @@ describe.each([
 						rows.finish('report', turn, { text: `${turn}` })
 					]);
 				expect(yield* writes(lost)).toEqual([false, false, false]);
-				yield* rows.erase('Products', at(1));
+				yield* rows.erase('Products', [at(1)]);
 				expect(yield* writes(taken)).toEqual([false, false, false]);
 				yield* rows.leave('report', taken);
 				yield* rows.erased('Products');

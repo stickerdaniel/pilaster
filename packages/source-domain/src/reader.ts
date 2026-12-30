@@ -63,9 +63,10 @@ import {
 } from './origin.ts';
 import { oneOf } from './one-of.ts';
 import { listAsked } from './list-asked.ts';
+import { linkIdOf } from './link-ids.ts';
 import { earlierIn } from './past.ts';
 import { positionOf, print } from './paging.ts';
-import { offeredTo, seesDeletion } from './references.ts';
+import { offeredTo, seesDeletion, shownTo } from './references.ts';
 import { FieldUnseen } from './refusals.ts';
 import {
 	closedWhere,
@@ -171,10 +172,11 @@ export type Reader = Effect.Success<ReturnType<typeof readerOf<string>>>;
 
 export const writerOf = (listed: Listed) =>
 	Effect.map(openRows(listed), (table) => {
-		const { attaching, deletion, recordOf, removedBy } = listed.origin;
+		const { attaching, deletion, link, recordOf, removedBy } = listed.origin;
 		const { needsPast, stamped } = stampsOf(listed.origin);
 		const silent: readonly string[] = [
 			...(deletion ? [deletion.ErasureDue, deletion.Emptied, deletion.Erased] : []),
+			...(link ? [link.Emptied] : []),
 			...(attaching ? [attaching.FileRequested, attaching.FilesReleased] : [])
 		].map(({ tag }) => tag);
 		return Effect.fn(function* (
@@ -266,6 +268,41 @@ export const readerOf = <N extends string>(
 				field === reference.field ? [{ ...reference, table }] : []
 			)
 		);
+
+		const ends = references.filter(({ field }) => origin.link?.between.includes(field));
+		const within = (person: Person) =>
+			ends.length > 0 && {
+				within: Object.fromEntries(
+					ends.map(({ field, target }): readonly [string, Related] => [
+						field,
+						{ table: target.shape.name, where: shownTo(holds, person, target) as Related['where'] }
+					])
+				)
+			};
+
+		const shownAmong = Effect.fn(function* (person: Person, records: readonly AnyRecord[]) {
+			const seen = records.filter((record) => isInSight(sighted, person, record));
+			if (seen.length === 0) return seen;
+			const among = yield* Effect.forEach(ends, ({ field, target, table }) =>
+				Effect.map(
+					table.all({
+						where: {
+							AND: [
+								shownTo(holds, person, target),
+								{ id: { in: [...new Set(seen.map((record) => textOf(record, field)))] } }
+							]
+						}
+					}),
+					(found) => ({ field, ids: new Set(found.map(({ id }) => id)) })
+				)
+			);
+			return seen.filter((record) =>
+				among.every(({ field, ids }) => ids.has(textOf(record, field)))
+			);
+		});
+
+		const shows = (person: Person, record: AnyRecord) =>
+			Effect.map(shownAmong(person, [record]), (shown) => shown.length > 0);
 
 		const deletedAmong = Effect.fn(function* (
 			person: Person,
@@ -522,10 +559,11 @@ export const readerOf = <N extends string>(
 				]
 			};
 			const term = termIn(search);
-			if (term === '') return { where, contains };
+			const kin = { where, contains, ...within(person) };
+			if (term === '') return kin;
 			const searched = resource.search.filter((id) => !mayHide(resource, person)(id));
 			const refers = refersTo(person, term, searched);
-			return { where, contains, search: { term, fields: ownFields(searched), refers } };
+			return { ...kin, search: { term, fields: ownFields(searched), refers } };
 		});
 
 		const rowsOf = Effect.fn(function* (asker: Person, records: readonly AnyRecord[]) {
@@ -632,8 +670,9 @@ export const readerOf = <N extends string>(
 				},
 				{ concurrency: LOOKUPS_AT_ONCE }
 			);
-			return found.flatMap((record) =>
-				record && isInSight(sighted, asker, record) ? [record] : []
+			return yield* shownAmong(
+				asker,
+				found.filter((record) => record !== undefined)
 			);
 		});
 
@@ -649,7 +688,7 @@ export const readerOf = <N extends string>(
 			{ id, key }: { readonly id: string; readonly key: string }
 		) {
 			const record = yield* latestOf(id);
-			if (!record || !isInSight(sighted, asker, record)) return undefined;
+			if (!record || !(yield* shows(asker, record))) return undefined;
 			const seen = filesIn(sighted.schema.fields, seenPartOf(sighted, asker, record));
 			return seen.find(({ file }) => file.key === key)?.file;
 		});
@@ -674,8 +713,9 @@ export const readerOf = <N extends string>(
 			const found = new Set(listed.map(({ key }) => key));
 			const later = new Set(asked.flatMap(({ id, key }) => (found.has(key) ? [] : [id])));
 			const latest = yield* Effect.forEach(later, latestOf, { concurrency: LOOKUPS_AT_ONCE });
-			const inTime = latest.flatMap((record) =>
-				record && isInSight(sighted, asker, record) ? [record] : []
+			const inTime = yield* shownAmong(
+				asker,
+				latest.filter((record) => record !== undefined)
 			);
 			return [...listed, ...wanted(inTime).filter(({ key }) => !found.has(key))];
 		});
@@ -930,8 +970,9 @@ export const readerOf = <N extends string>(
 				const deleted = deletedFor(asker, id, gone);
 				return deleted && { ...deleted, ...(past !== undefined && { past: null }) };
 			}
+			const isErased = latest?.event._tag === origin.link?.Deleted.tag;
 			const record = newestIn(entries);
-			if (!latest || !record || !isInSight(sighted, asker, record)) return null;
+			if (!latest || isErased || !record || !(yield* shows(asker, record))) return null;
 			const names = yield* namesFor(
 				asker,
 				entries.map(({ event }) => recordOf(event))
@@ -965,6 +1006,9 @@ export const readerOf = <N extends string>(
 			const opens = (event: AnyEvent) =>
 				mayGoBack && event !== latest.event && recordOf(event)['archived'] === false && sees(event);
 			const asked = entries.find(({ event }) => revisionOf(event) === past && opens(event));
+			const linkedAt = origin.link
+				? entries.findIndex(({ event }) => event._tag === origin.link?.Added.tag)
+				: entries.length;
 			return {
 				...row,
 				removed: origin.removedBy.includes(latest.event._tag),
@@ -980,11 +1024,13 @@ export const readerOf = <N extends string>(
 						told,
 						titleOf: titleOfPart(names)
 					})
-				).map(({ event, ...entry }) => ({
-					...entry,
-					title: titleOf(event),
-					...(origin.archives && { revision: revisionOf(event), opens: opens(event) })
-				})),
+				)
+					.filter(({ event }, at) => at <= linkedAt || sees(event))
+					.map(({ event, ...entry }) => ({
+						...entry,
+						title: titleOf(event),
+						...(origin.archives && { revision: revisionOf(event), opens: opens(event) })
+					})),
 				...(past !== undefined && {
 					past: asked ? yield* pastOf(asker, asked.event, record, names) : null
 				})
@@ -1022,9 +1068,29 @@ export const readerOf = <N extends string>(
 			);
 		};
 
+		const takenAmong = Effect.fn(function* (
+			asker: Person,
+			field: string,
+			ids: readonly string[],
+			other: string | undefined
+		) {
+			const { between } = origin.link ?? {};
+			if (!between || other === undefined || !between.includes(field)) return new Set<string>();
+			const links = ids.map((id) => linkIdOf(field === between[0] ? [id, other] : [other, id]));
+			const found = yield* own.all({
+				where: { AND: [rowsFor(sighted, asker), { id: { in: links } }] },
+				...within(asker)
+			});
+			return new Set(found.map((record) => textOf(record, field)));
+		});
+
 		const choices = Effect.fn(function* (
 			asker: Person,
-			{ field, search }: { readonly field: string; readonly search: string }
+			{
+				field,
+				search,
+				other
+			}: { readonly field: string; readonly search: string; readonly other?: string }
 		) {
 			const reference = offers.find((each) => each.field === field);
 			const isTagged = !reference && tagged.includes(field);
@@ -1050,11 +1116,18 @@ export const readerOf = <N extends string>(
 					FIRST_CHOICES
 				)
 			);
+			const taken = yield* takenAmong(
+				asker,
+				field,
+				entries.map(({ id }) => id),
+				other
+			);
 			return {
 				entries: entries.map((record) => ({
 					id: record.id,
 					label: (named && titleIn(target, record)) || record.id,
-					...noteOn(record)
+					...noteOn(record),
+					...(taken.has(record.id) && { taken: true })
 				})),
 				complete: term === '' && next === null
 			};
@@ -1074,6 +1147,7 @@ export const readerOf = <N extends string>(
 					: Effect.fail(new RightMissing({ resource: resourceName })),
 			known: withRight('list', known),
 			rowsOf,
+			shows,
 			titles: withRight('list', titles),
 			find: withRight('list', find),
 			count: withRight('total', count),

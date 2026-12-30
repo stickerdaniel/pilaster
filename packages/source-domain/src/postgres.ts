@@ -244,6 +244,10 @@ const openTable = Effect.fnUntraced(function* (
 	const listed = (at: Fragment) =>
 		sql`jsonb_array_elements_text(CASE WHEN jsonb_typeof(${at}) = 'array' THEN ${at} ELSE '[]' END)`;
 
+	const standsIn = (related: Related, held: Fragment, from: Fragment = sql``) =>
+		sql`EXISTS (SELECT 1 FROM ${from}${named(related.table)} AS related
+			WHERE related.${id} = ${orderedIn(sql, held)} AND ${among(related)})`;
+
 	const sought = ({ term, fields, refers, begins }: Sought) => {
 		const matches = begins ? textBegins : textHolds;
 		return some([
@@ -259,17 +263,19 @@ const openTable = Effect.fnUntraced(function* (
 				const [from, held] = holdsList(field)
 					? [sql`${listed(at)} AS held(word), `, sql`held.word`]
 					: [sql``, sql`${at}::text`];
-				return sql`EXISTS (SELECT 1 FROM ${from}${named(related.table)} AS related
-					WHERE related.${id} = ${orderedIn(sql, held)} AND ${among(related)})`;
+				return standsIn(related, held, from);
 			})
 		]);
 	};
 
-	const chosen = ({ where, search, contains }: Selection<AnyRow>) =>
+	const chosen = ({ where, within = {}, search, contains }: Selection<AnyRow>) =>
 		sql.and([
 			sql`${row} IS NOT NULL`,
 			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
 			matching(where),
+			...Object.entries(within).map(([field, related]) =>
+				standsIn(related, sql`${table}.${named(`value.${field}`)}::text`)
+			),
 			...(search ? [sought(search)] : []),
 			...termsIn({ contains }).map(({ field, terms }) => {
 				const names = searchPartsOf(schema, field).map(({ name }) => name);
@@ -610,9 +616,12 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 						openings.set(shape.name, opened);
 						const use = <A, Failure>(
 							ask: (table: Opened) => Effect.Effect<A, Failure>,
-							...sought: ReadonlyArray<Sought | undefined>
+							{ within = {}, search }: Partial<Selection<AnyRow>> = {},
+							beginning?: Sought
 						) => {
-							const refers = sought.flatMap((each) => Object.values(each?.refers ?? {}));
+							const refers = [within, search?.refers, beginning?.refers].flatMap((each) =>
+								Object.values(each ?? {})
+							);
 							const related = Effect.forEach(refers, (each) =>
 								'table' in each ? openingOf(each.table) : Effect.void
 							);
@@ -624,22 +633,19 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 						};
 						const table: Table<AnyRow> = {
 							write: (writes) => use((table) => table.write(writes)),
-							page: (chosen, ...asked) =>
-								use((table) => table.page(chosen, ...asked), chosen.search),
+							page: (chosen, ...asked) => use((table) => table.page(chosen, ...asked), chosen),
 							lastCursor: (chosen, ...asked) =>
-								use((table) => table.lastCursor(chosen, ...asked), chosen.search),
-							count: (chosen) => use((table) => table.count(chosen), chosen.search),
+								use((table) => table.lastCursor(chosen, ...asked), chosen),
+							count: (chosen) => use((table) => table.count(chosen), chosen),
 							find: (chosen, by, take, beginning) =>
-								use((table) => table.find(chosen, by, take, beginning), chosen.search, beginning),
-							tally: (chosen, ...asked) =>
-								use((table) => table.tally(chosen, ...asked), chosen.search),
+								use((table) => table.find(chosen, by, take, beginning), chosen, beginning),
+							tally: (chosen, ...asked) => use((table) => table.tally(chosen, ...asked), chosen),
 							amounts: (chosen, ...asked) =>
-								use((table) => table.amounts(chosen, ...asked), chosen.search),
-							words: (chosen, ...asked) =>
-								use((table) => table.words(chosen, ...asked), chosen.search),
+								use((table) => table.amounts(chosen, ...asked), chosen),
+							words: (chosen, ...asked) => use((table) => table.words(chosen, ...asked), chosen),
 							amountsInRows: (chosen, ...asked) =>
-								use((table) => table.amountsInRows(chosen, ...asked), chosen.search),
-							all: (chosen) => use((table) => table.all(chosen), chosen.search)
+								use((table) => table.amountsInRows(chosen, ...asked), chosen),
+							all: (chosen) => use((table) => table.all(chosen), chosen)
 						};
 						return table as unknown as Table<S['Type']>;
 					})

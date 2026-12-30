@@ -71,7 +71,7 @@ const tooLarge = (size: number, limit: number) => {
 		: `It has ${has}, the limit is ${most}.`;
 };
 
-const sorted = (
+export const sortedFiles = (
 	chosen: readonly File[],
 	{ accept = [], maxSize, most = 1, count = 0 }: FileLimits
 ): ChosenFiles => {
@@ -142,13 +142,17 @@ const Files = Schema.Array(Schema.instanceOf(File));
 
 const AroundMessage = UiSchema.TaggedEnum({
 	ChangedDrag: { types: Schema.NullOr(Schema.Array(Schema.String)) },
-	ClickedPhoto: {},
-	TookPhoto: { files: Files }
+	Clicked: { photo: Schema.Boolean },
+	Took: { files: Files }
 });
 
 const Around = Html.component({
 	name: 'AroundFileDrop',
-	props: Schema.Struct({ accept: Schema.Array(Schema.String) }),
+	props: Schema.Struct({
+		accept: Schema.Array(Schema.String),
+		multiple: Schema.Boolean,
+		disabled: Schema.Boolean
+	}),
 	model: Schema.Struct({ types: Schema.NullOr(Schema.Array(Schema.String)) }),
 	message: AroundMessage,
 	events: UiSchema.TaggedEnum({ Took: { files: Files } }),
@@ -157,14 +161,19 @@ const Around = Html.component({
 	init: () => ({ types: null }),
 	update: {
 		ChangedDrag: ($, { types }) => $.evolve({ types: () => types }),
-		ClickedPhoto: ($) =>
-			$.run(
-				HtmlFiles.pick(({ files }) => AroundMessage.TookPhoto({ files }), {
-					accept: $.props.accept,
-					capture: 'environment'
-				})
-			),
-		TookPhoto: ($, { files }) => $.emit({ _tag: 'Took', files })
+		Clicked: ($, { photo }) => {
+			const { accept, multiple, disabled } = $.props;
+			return disabled
+				? $.model
+				: $.run(
+						HtmlFiles.pick(({ files }) => AroundMessage.Took({ files }), {
+							accept,
+							...(photo ? { capture: 'environment' } : { multiple })
+						})
+					);
+		},
+		Took: ($, { files }) =>
+			$.props.disabled || files.length === 0 ? $.model : $.emit({ _tag: 'Took', files })
 	},
 	subscriptions: () => [
 		Subscription.make(
@@ -172,10 +181,16 @@ const Around = Html.component({
 			Stream.map(filesOverPage, (types) => AroundMessage.ChangedDrag({ types }))
 		)
 	],
-	parts: (p, { types }) => ({
-		types,
-		photo: p.part('button', (button) => button.on('click', AroundMessage.ClickedPhoto()))
-	})
+	parts: (p, { types }) => {
+		const picking = (photo: boolean) =>
+			p.part('button', (button) =>
+				button
+					.attr('type', 'button')
+					.disabled(p.props.disabled)
+					.on('click', AroundMessage.Clicked({ photo }))
+			);
+		return { types, trigger: picking(false), photo: picking(true) };
+	}
 });
 
 const TILE =
@@ -230,7 +245,7 @@ export const FileDrop = <Msg, R = never>(
 	const isSeveral = most > 1;
 	const hasPictures = accept.some((token) => token.startsWith('image/'));
 	const choose = ({ files }: { readonly files: readonly File[] }) =>
-		onChoose(sorted(files, limits));
+		onChoose(sortedFiles(files, limits));
 	const kinds = accept.length === 0 ? 'Any file' : kindsIn(accept);
 	const limit =
 		maxSize === undefined
@@ -240,11 +255,11 @@ export const FileDrop = <Msg, R = never>(
 
 	return Around(h, {
 		key: id,
-		props: { accept },
+		props: { accept, multiple: isSeveral, disabled },
 		onEmit: { Took: choose },
-		view: ({ types, photo }) =>
+		view: ({ types, trigger, photo }) =>
 			FileDropPrimitive(h, {
-				props: { accept, multiple: isSeveral, disabled },
+				props: { multiple: isSeveral, disabled },
 				onEmit: { Picked: choose, Rejected: choose },
 				view: (drop) => {
 					const lit =
@@ -290,25 +305,24 @@ export const FileDrop = <Msg, R = never>(
 							.key('photo')
 							.class(cn(NO_PHONE, PHONE_BUTTON));
 					const buttons = [
-						drop
-							.trigger(
-								!rows
+						trigger(
+							!rows
+								? buttonOf(
+										Icon(h, hasPictures ? ImagePlusIcon : FileTextIcon, NO_PHONE),
+										`Choose ${noun}`
+									)
+								: hasPictures
 									? buttonOf(
-											Icon(h, hasPictures ? ImagePlusIcon : FileTextIcon, NO_PHONE),
-											`Choose ${noun}`
-										)
-									: hasPictures
-										? buttonOf(
-												Icon(h, ImagePlusIcon, NO_PHONE),
-												Icon(h, PlusIcon, NO_TEXT),
-												h.span.children(
-													h.span.class(NO_TEXT).children('Add'),
-													h.span.class(NO_PHONE).children('Choose'),
-													` ${noun}`
-												)
+											Icon(h, ImagePlusIcon, NO_PHONE),
+											Icon(h, PlusIcon, NO_TEXT),
+											h.span.children(
+												h.span.class(NO_TEXT).children('Add'),
+												h.span.class(NO_PHONE).children('Choose'),
+												` ${noun}`
 											)
-										: buttonOf(Icon(h, PlusIcon), `Add ${noun}`)
-							)
+										)
+									: buttonOf(Icon(h, PlusIcon), `Add ${noun}`)
+						)
 							.key('choose')
 							.attr('autofocus', autofocus ? '' : undefined),
 						hasPictures && photoButton()
@@ -326,7 +340,7 @@ export const FileDrop = <Msg, R = never>(
 						.on('paste', (pasted) => (!disabled && hasOwn(pasted) ? choose(pasted) : undefined), {
 							preventDefault: true
 						});
-					const parts = { trigger: drop.trigger, lit } satisfies FileDropParts<Msg>;
+					const parts = { trigger, lit } satisfies FileDropParts<Msg>;
 					if (look) return root.class('min-w-0 rounded-md outline-hidden').children(...look(parts));
 					const box = cn('min-w-0 rounded-md border outline-hidden', LIT[lit]);
 
@@ -376,10 +390,7 @@ export const FileDrop = <Msg, R = never>(
 						h.div
 							.class(cn('flex gap-2 border-t p-3', NO_PHONE))
 							.children(
-								drop
-									.trigger(buttonOf('Replace'))
-									.key('replace')
-									.attr('aria-label', `Replace ${noun}`),
+								trigger(buttonOf('Replace')).key('replace').attr('aria-label', `Replace ${noun}`),
 								hasPictures && photoButton(),
 								h.span.class('sr-only').children(hint)
 							);

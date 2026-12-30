@@ -108,6 +108,24 @@ Use generated ids where an `id` like `royal-palace` says too much.
 
 An empty filter lets a person see every record.
 
+## Which links a person sees
+
+A [link](resources.md#link-two-records) has a right of its own. A person with it links two records that they see, also without the right to change either of them.
+
+A person sees a link when they see both of its records and pass its own `sees`. For everybody else it is absent from the lists, the counts, the search, the export and its address. The choice of records shows a linked record with a mark. A record whose link is hidden from the person stands there without one.
+
+| They try                                      | The answer                                                      |
+| --------------------------------------------- | --------------------------------------------------------------- |
+| to link a pair that has a link they see       | `LinkExists`, with the name of the record                       |
+| to link a pair whose link is hidden from them | `ReferenceRefused`, as for a record that is archived or missing |
+| to change or remove a hidden link by its ID   | `RecordMissing`, as for a link that never was                   |
+
+The second answer still tells something. The person chose a record that the choice offers, and it is refused, so they can conclude that a hidden link stands between the two. For an agreement that nobody may guess, hide the record itself with a `sees` rule on the supplier. The supplier is then absent from the choice, and its links with it.
+
+The `revision` of a link counts its whole past. A link that a person makes anew after a hidden one was removed starts above 1, so they can conclude that the pair was linked before. The history leaves out who linked it then, and when: an entry from before the last "Added" stands there only for a person who may see that state of the link.
+
+`access` of a link takes its own fields, such as `cost`. The ID of a link names both records, so a rule on a field of `between` would hide nothing, and the declaration refuses it. Hide the whole link with `sees`.
+
 ## Who sees that a record was deleted
 
 `deletes` on an aggregate takes the right to [delete a record for good](storage.md#delete-a-record-for-good). It is a right of its own: a person who may change a record archives and restores it, and needs this one to delete it. The values are gone after that, so the server can no longer ask `sees` about them. It goes by the person:
@@ -211,7 +229,7 @@ Each entry in the history of a `Records.Aggregate` has its `revision`, and `open
 | `gone`   | held a record that the person can no longer choose, or a file that the server has deleted. `name` and `now` say which one and why, when the person may know it |
 | `action` | is missing in the update command of the project, and its value differs                                                                                         |
 
-`past` is `null` for a state that `sees` hides from the person, for a revision that nobody has, for the state of today, for an archived record and for a state in which it was archived. A record outside of `sees` is `null` as a whole. A list of references leaves out the records that are hidden from the person, as the page does.
+`past` is `null` for a state that `sees` hides from the person, for a revision that nobody has, for the state of today, for an archived record, for a state in which it was archived and for each [link](#which-links-a-person-sees). A record outside of `sees` is `null` as a whole. A list of references leaves out the records that are hidden from the person, as the page does.
 
 Going back is a change like each other one. The update command asks its own right and its checks, and writes one entry.
 

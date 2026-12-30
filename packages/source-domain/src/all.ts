@@ -80,6 +80,10 @@ type DecisionsOf<O> = O extends { readonly decisions: infer D extends readonly u
 	? D
 	: readonly [];
 
+type EndsOf<O> = O extends { readonly between: unknown; readonly End: infer End }
+	? readonly [End]
+	: readonly [];
+
 type Joined<Lists> = Lists extends readonly [infer First extends readonly unknown[], ...infer Rest]
 	? readonly [...First, ...Joined<Rest>]
 	: readonly [];
@@ -142,7 +146,8 @@ export interface All<
 		MarksStore<Session>,
 		typeof PilasterImports,
 		typeof PilasterImportPart,
-		typeof PilasterTeam
+		typeof PilasterTeam,
+		...Joined<{ [I in keyof Rs]: EndsOf<Rs[I]['from']> }>
 	];
 	readonly decisions: readonly [
 		...Joined<{ [I in keyof Rs]: DecisionsOf<Rs[I]['from']> }>,
@@ -251,6 +256,15 @@ export const allWith =
 					)
 			)
 		);
+		const linked = Layer.unwrap(
+			Effect.map(
+				Effect.promise(() => import('./server.ts')),
+				({ linksLive }) =>
+					linksLive(
+						resources.flatMap(({ from, reading }) => ('between' in from ? [reading.listed] : []))
+					)
+			)
+		);
 		return {
 			aggregates: [
 				...resources.map(({ from }) => ('aggregate' in from ? from.aggregate : from)),
@@ -259,7 +273,10 @@ export const allWith =
 				marks.Store,
 				PilasterImports,
 				PilasterImportPart,
-				PilasterTeam
+				PilasterTeam,
+				...resources.flatMap(({ from }) =>
+					'End' in from ? [from.End as Domain.Aggregate.Any] : []
+				)
 			],
 			decisions: [
 				...resources.flatMap(({ from }) => ('decisions' in from ? (from.decisions as []) : [])),
@@ -294,6 +311,8 @@ export const allWith =
 			],
 			compactions: [desk.Keep, marks.Keep, PilasterKeepTeam],
 			guards: Layer.mergeAll(guardsWith(setup.person), ServerOnlyLive, notices),
-			layer: resources.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)
+			layer: resources
+				.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)
+				.pipe(Layer.provide(linked))
 		} as unknown as All<Rs, Session, Person>;
 	};

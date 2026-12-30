@@ -6,7 +6,7 @@ import type { Holds } from './named.ts';
 import { ReferenceRefused } from './refusals.ts';
 import { nothing, rowsFor, seesAll, type Where } from './sight.ts';
 
-const shownTo = (holds: Holds, person: unknown, { origin, resource }: Listed): Where =>
+export const shownTo = (holds: Holds, person: unknown, { origin, resource }: Listed): Where =>
 	holds(person as never)(resource().right.record) ? rowsFor(origin.sighted, person) : nothing;
 
 export const offeredTo = (holds: Holds, person: unknown, target: Listed): Where => ({

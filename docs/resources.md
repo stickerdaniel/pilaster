@@ -122,7 +122,7 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 | How many does a record have?                         | at most 200     | any number           |
 | Where does a person read its history?                | with the record | on a page of its own |
 
-The sizes of a mug are parts. The orders of a mug are records.
+The sizes of a mug are parts. The orders of a mug are records. The price that a supplier asks for a mug belongs to both, so it is a [link](#link-two-records).
 
 A record can also have one of something. The contract of a supplier has a page of its own, so it is a record, and the page of the supplier shows a list with one row. The office of a supplier needs no page, so it is a list of parts with `most: 1`:
 
@@ -179,6 +179,139 @@ export class Suppliers extends Records.Resource('Suppliers', {
 ```
 
 The types of the command refuse a second office. A second contract is possible, and the list then has two rows.
+
+## Link two records
+
+A supplier delivers many products, a product has many suppliers, and each pair has a price of its own. `Records.Link` declares such a pair. This is `supplies.ts`, with `SupplierRecord` from `suppliers.ts`:
+
+```ts supplies.ts
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+import { ProductRecord } from './shop.ts';
+import { SupplierRecord } from './suppliers.ts';
+
+export class SupplyRecord extends Records.Link('Supply', {
+	schema: Schema.Struct({
+		productId: Schema.String.pipe(Admin.refersTo(() => ProductRecord.schema)),
+		supplierId: Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)),
+		cost: Schema.Int.check(Schema.isGreaterThan(0)),
+		orderNumber: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('')))
+	}),
+	between: ['productId', 'supplierId'],
+	right: SignedIn
+}) {}
+
+export class Supplies extends Records.Resource('Supplies', {
+	from: SupplyRecord,
+	right: SignedIn,
+	noun: { one: 'supplier price', other: 'supplier prices' },
+	sorts: ['cost']
+}) {}
+```
+
+`lists: [{ of: () => Supplies, through: 'productId' }]` puts the links on the page of a product, and `through: 'supplierId'` on the page of a supplier. Put `Supplies` into `Records.all` and into the panel, like every resource.
+
+| Option           | What it sets                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| `schema`         | the fields of the link, without an `id`                                              |
+| `between`        | the two fields that name the records. Each refers to one record, never null          |
+| `right`          | the right to link, change and remove. It is apart from the rights of the two records |
+| `sees`, `access` | the rules of a record, as in [Rights](rights.md)                                     |
+
+- A pair has one link. A second one is refused with `LinkExists`, which names the record that is linked already.
+- The ID is made from both, such as `mug:acme`. A `:` or a `%` in an ID is written as `%3A` or `%25`.
+- `AddSupply` takes a list of IDs for each side and at most 50 pairs. All of them are saved, or none. `UpdateSupply` changes the other fields, and `RemoveSupply` ends the link. Both records stay.
+- A link that was removed can be made again. It keeps its history.
+- `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.
+- A link holds no [file](files.md) and takes no [import from a file](import.md). `exports`, `lenses`, `calendar` and `actions` work as for every resource.
+- A field cannot refer to a link. Refer to one of its two records.
+
+"At most five suppliers for a product" is a rule over many links, and no stream of one link can check it. Write an aggregate by hand for such a rule.
+
+A link goes with its records: once one of them is [deleted for good](storage.md#delete-a-record-for-good), the values of its links are removed as well.
+
+### Bring links from another system
+
+`bring` writes links from a script. It runs on the server, beside the layer of the model:
+
+```ts bring-supplies.ts
+import * as Effect from 'effect/Effect';
+import { SupplyRecord } from './supplies.ts';
+
+export const bringSupplies = Effect.gen(function* () {
+	yield* SupplyRecord.bring([{ productId: 'mug', supplierId: 'acme', cost: 400 }], {
+		commandId: 'supplies of 2026'
+	});
+});
+```
+
+A second run with the same links changes nothing. A pair that is linked already keeps its values, and a pair with a deleted record is left out, also one that was deleted before the link existed. `bring` asks no person, no right and no check, so read the values with your schema first. Use it in place of a plain `import` of `SupplyAdded`, which leaves out the lists that a deletion reads.
+
+A project that has a record for each pair moves over in three steps:
+
+1. Declare the link beside the former resource, under a new name.
+2. Read the former records in a script and hand them to `bring`.
+3. Remove the former resource once every page uses the link.
+
+A record for each pair stays when one of its two records is deleted for good, and it keeps its values. A link goes with them.
+
+## Point at one of several kinds
+
+A field refers to records of one kind. A task about an order or a supplier gets a choice between the two, a field for each kind, and a section for each field. The check asks for exactly the field that was chosen:
+
+```ts tasks.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { OrderRecord } from './orders.ts';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+import { SupplierRecord } from './suppliers.ts';
+
+const ABOUT = { order: 'orderId', supplier: 'supplierId' } as const;
+
+const Task = Schema.Struct({
+	id: Schema.String,
+	text: Schema.String.check(Schema.isNonEmpty()),
+	about: Admin.Choice({ order: 'An order', supplier: 'A supplier' }),
+	orderId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => OrderRecord.schema))),
+	supplierId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)))
+}).check(
+	Schema.makeFilter((task) =>
+		(['order', 'supplier'] as const).flatMap((kind) => {
+			const field = ABOUT[kind];
+			if (kind === task.about)
+				return task[field] === null ? [{ path: [field], issue: `Choose one ${kind}.` }] : [];
+			return task[field] === null ? [] : [{ path: [field], issue: 'Leave this empty.' }];
+		})
+	)
+);
+
+export class TaskRecord extends Records.Aggregate('Task', { schema: Task, right: SignedIn }) {}
+
+export class Tasks extends Records.Resource('Tasks', {
+	from: TaskRecord,
+	right: SignedIn,
+	title: 'text',
+	filters: ['about', 'orderId', 'supplierId'],
+	sections: {
+		Order: {
+			fields: ['orderId'],
+			when: { about: ['order'] },
+			otherwise: 'The task is about a supplier.'
+		},
+		Supplier: {
+			fields: ['supplierId'],
+			when: { about: ['supplier'] },
+			otherwise: 'The task is about an order.'
+		}
+	}
+}) {}
+```
+
+A person who changes a task from an order to a supplier is asked to empty the order, and its input opens for that. Each kind keeps its own list of tasks with `lists`, its own filter and its own rights.
 
 ## Columns and page size
 
