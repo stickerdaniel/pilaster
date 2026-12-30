@@ -45,6 +45,8 @@ import {
 	actionsFor,
 	linkActionsFor,
 	withTexts,
+	type ActionsFor,
+	type LinkActionsFor,
 	type OnMany,
 	type Written,
 	type WrittenLink
@@ -69,7 +71,14 @@ import {
 	type From,
 	type Origin
 } from './origin.ts';
-import { askedOf, queriesOf, viewsOf, type OtherSide } from './reads.ts';
+import {
+	askedOf,
+	queriesOf,
+	viewsOf,
+	type Asked,
+	type OtherSide,
+	type QueriesFor
+} from './reads.ts';
 import { checkWhole } from './named.ts';
 import { RecordUnfit, unfitMistake } from './refusals.ts';
 import type { DeclaredImport, ImportOf, ImportParts } from './import.ts';
@@ -97,9 +106,9 @@ const listingOf = ({ sort, take, ...filtered }: Listing<AnyResource>) => ({
 
 export type { OnMany } from './actions.ts';
 type MadeOf<O, M extends OnMany = never> = O extends Written
-	? ReturnType<typeof actionsFor<O, M>>
+	? ActionsFor<O, M>
 	: O extends WrittenLink
-		? ReturnType<typeof linkActionsFor<O>>
+		? LinkActionsFor<O>
 		: undefined;
 export type Made<O, Part extends 'create' | 'update'> =
 	MadeOf<O> extends { readonly [P in Part]: infer A } ? Extract<A, AnyAction> : undefined;
@@ -128,6 +137,42 @@ type KeyField<S extends RecordSchema> = {
 			? F
 			: never;
 }[FieldOf<S>];
+
+export interface Shown<
+	Name extends string,
+	O extends From,
+	R,
+	F extends string,
+	B extends string,
+	C extends AnyAction | undefined,
+	U extends AnyAction | undefined,
+	A extends readonly AnyAction[],
+	M extends OnMany,
+	Asker,
+	L extends string,
+	D extends string,
+	K
+> extends Pick<
+	ResourceClass<
+		Name,
+		O['schema'],
+		R,
+		AnyResource['reads'],
+		FiltersIn<O, F>,
+		SortsIn<O, B>,
+		C,
+		U,
+		ActionsIn<O, A, M>,
+		Asker,
+		L,
+		D,
+		Record<never, never>,
+		CalendarIn<K>
+	>,
+	keyof AnyResource
+> {
+	readonly resourceName: Name;
+}
 
 type LensesOver<S extends RecordSchema> = ReadonlyArray<LensOver<S> | OwnLensOf<S>>;
 type Titled<O extends From> = O extends WrittenLink
@@ -329,25 +374,6 @@ export const resourceWith =
 			}
 	) => {
 		type S = O['schema'];
-		type Shown = Pick<
-			ResourceClass<
-				Name,
-				S,
-				R,
-				AnyResource['reads'],
-				FiltersIn<O, F>,
-				SortsIn<O, B>,
-				C,
-				U,
-				ActionsIn<O, A, M>,
-				Asker,
-				L,
-				D,
-				Record<never, never>,
-				CalendarIn<K>
-			>,
-			keyof AnyResource
-		>;
 		const { from, right, search = [], version = 0 } = options;
 		const lenses = narrowedOf({ lenses: options.lenses ?? [] });
 		const calendar: AnyCalendarOptions | undefined = options.calendar;
@@ -460,13 +486,7 @@ export const resourceWith =
 				noun,
 				waits: () => [...new Set([listed.rows, ...references()])]
 			});
-		const reads = queriesOf<
-			Shown,
-			NameIn<O>,
-			Session,
-			Extract<RightsOf<R>, RightPair>,
-			O extends { readonly link: unknown } ? OtherSide : Record<never, never>
-		>(name, setup.session, rights, {
+		const reads = queriesOf(name, setup.session, rights, {
 			noun,
 			listed,
 			views,
@@ -476,7 +496,15 @@ export const resourceWith =
 				...offersOf(listed).map(({ target }) => target.rows),
 				...(link || tagsIn(schema).length > 0 ? [listed.rows] : [])
 			]
-		});
+		}) as unknown as QueriesFor<
+			Asked<
+				Shown<Name, O, R, F, B, C, U, A, M, Asker, L, D, K>,
+				NameIn<O>,
+				Session,
+				Extract<RightsOf<R>, RightPair>,
+				O extends { readonly link: unknown } ? OtherSide : Record<never, never>
+			>
+		>;
 		const resource = Resource(resourceName, {
 			...options,
 			inMenu: options.inMenu ?? (!link || options.group !== undefined),
@@ -596,7 +624,7 @@ export const resourceWith =
 				...StartsOf<
 					Session,
 					Extract<RightsOf<R>, RightPair>,
-					Filtered<Shown>['filters'],
+					Filtered<Shown<Name, O, R, F, B, C, U, A, M, Asker, L, D, K>>['filters'],
 					readonly [...(U extends AnyAction ? readonly [U] : readonly []), ...ActionsIn<O, A, M>]
 				>,
 				...([I] extends [never]
