@@ -218,6 +218,7 @@ test('a lost picture gets one more try, and another when the person returns to t
 	await page.clock.runFor(12_000);
 	await expect.poll(() => storage.refused.length).toBe(2 * NAMES.length);
 	await page.clock.runFor(60_000);
+	await page.waitForTimeout(1000);
 	await areMarked(page);
 	expect(storage.refused).toHaveLength(2 * NAMES.length);
 	storage.isDown = false;
@@ -237,6 +238,7 @@ test('a lost picture out of sight waits until the person sees it', async ({ page
 	await expect(mark).not.toBeInViewport();
 	const { length } = storage.refused;
 	await page.clock.runFor(12_000);
+	await page.waitForTimeout(1000);
 	expect(storage.refused).toHaveLength(length);
 	storage.isDown = false;
 	await mark.scrollIntoViewIfNeeded();
