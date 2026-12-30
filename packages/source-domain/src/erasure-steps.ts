@@ -65,5 +65,5 @@ const removeFolder: ErasureStep = ({ origin: { aggregate, attaching } }) =>
 			)
 		: Effect.succeed(() => Effect.void);
 
-export const BEFORE_THE_VALUES_GO: readonly ErasureStep[] = [removeNotices, removeFolder];
-export const AFTER_THE_VALUES_ARE_GONE: readonly ErasureStep[] = [emptyLines];
+export const BEFORE_THE_VALUES_GO: readonly ErasureStep[] = [removeFolder];
+export const AFTER_THE_VALUES_ARE_GONE: readonly ErasureStep[] = [removeNotices, emptyLines];

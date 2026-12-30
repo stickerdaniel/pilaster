@@ -32,7 +32,7 @@ interface Asked {
 export interface NoticeRows {
 	readonly add: (notice: SentNotice) => Effect.Effect<void>;
 	readonly newest: (asked: Asked) => Effect.Effect<readonly HeldNotice[]>;
-	readonly dropFor: (aggregate: string, record: string) => Effect.Effect<void>;
+	readonly dropFor: (aggregate: string, records: readonly string[]) => Effect.Effect<void>;
 	readonly dropBefore: (at: number) => Effect.Effect<void>;
 	readonly forget: (person: string) => Effect.Effect<void>;
 }
@@ -65,8 +65,8 @@ export const memoryNotices = (): NoticeRows => {
 					...newestOf(but.right, (to) => 'right' in to && rights.includes(to.right))
 				].sort(newestFirst);
 			}),
-		dropFor: (aggregate, record) =>
-			dropWhere(({ about }) => about?.aggregate === aggregate && about.record === record),
+		dropFor: (aggregate, records) =>
+			dropWhere(({ about }) => about?.aggregate === aggregate && records.includes(about.record)),
 		dropBefore: (before) => dropWhere(({ at }) => at < before),
 		forget: (person) => dropWhere(({ to }) => 'person' in to && to.person === person)
 	};

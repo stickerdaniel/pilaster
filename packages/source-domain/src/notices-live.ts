@@ -9,6 +9,7 @@ import * as Schema from 'effect/Schema';
 import { Activity, DurableClock } from 'effect/workflow';
 import { actionsOf, refuse, type Right } from '#repo/core/internal';
 import { deletedIn } from './deletion.ts';
+import { isEndedLink } from './link.ts';
 import type { Reading } from './here-live.ts';
 import { lostMistake } from './lost.ts';
 import { DAY, SHOWN_DAYS } from './notice-keys.ts';
@@ -150,9 +151,10 @@ const sending = (session: Right, readings: Readings) =>
 			const { aggregateName: aggregate } = listed.origin.aggregate;
 			const record = opens.id;
 			yield* post({ ...sent, about: { aggregate, record } });
-			if (!listed.origin.deletion) return;
-			if (!deletedIn(yield* records.get(aggregate)!.get(record))) return;
-			yield* rows.dropFor(aggregate, record);
+			if (!listed.origin.empties) return;
+			const held = yield* records.get(aggregate)!.get(record);
+			if (!deletedIn(held) && !isEndedLink(held)) return;
+			yield* rows.dropFor(aggregate, [record]);
 			yield* Effect.logInfo(
 				`The notice ${id} opens a record that was deleted for good, so nobody reads it`
 			);

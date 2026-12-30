@@ -80,9 +80,9 @@ export const openNotices = Effect.fnUntraced(function* (sql: SqlClient) {
 				),
 				Effect.orDie
 			),
-		dropFor: (aggregate, record) =>
+		dropFor: (aggregate, records) =>
 			done(sql`DELETE FROM ${notices}
-				WHERE aggregate = ${aggregate} AND record = ${storable(record)}`),
+				WHERE aggregate = ${aggregate} AND record = ANY (${records.map(storable)}::text[])`),
 		dropBefore: (before) =>
 			done(Effect.andThen(sql`DELETE FROM ${notices} WHERE at < ${before}`, dropDeleted)),
 		forget: (person) => done(sql`DELETE FROM ${notices} WHERE person = ${storable(person)}`)

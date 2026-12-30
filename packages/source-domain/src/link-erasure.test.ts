@@ -3,6 +3,7 @@ import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { Notices } from './notices.ts';
 import { RecordStore } from './store.ts';
 import { eventually, held } from './testing/erasing.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -103,6 +104,44 @@ test.concurrent(
 				yield* staysEmpty(database);
 				for (const id of ['early', 'late'])
 					expect(yield* runs.open(id, 9)).toMatchObject([{ id: 'cap:acme', input: 'kept' }]);
+			})
+		),
+	LONG
+);
+
+test.concurrent(
+	'a notice about a link goes with a deleted product, before and after, and one about another link stays',
+	() =>
+		run((database) =>
+			Effect.gen(function* () {
+				const { ada, here } = yield* database.serve();
+				yield* fill(ada);
+				yield* add(ada, 'mug', 'acme');
+				yield* ada.AddSupply({ product: ['cap'], supplier: ['acme'], cost: 7 });
+				const tell = (id: string, link: string, text: string) =>
+					here(
+						Effect.flatMap(Notices, ({ send }) =>
+							send({
+								id,
+								to: { person: 'ada' },
+								text,
+								opens: { resourceName: 'Supplies', id: link }
+							})
+						)
+					);
+				yield* tell('early', 'mug:acme', NOTE);
+				yield* tell('other', 'cap:acme', 'The price rose');
+				yield* eventually(
+					ada.PilasterPulse({ desk: null }),
+					({ notices }) => notices?.unread === 2
+				);
+				yield* deletes(ada, 'mug');
+				yield* isGone(ada, 'mug');
+				yield* staysEmpty(database);
+				yield* tell('late', 'mug:acme', NOTE);
+				yield* staysEmpty(database);
+				const later = yield* ada.PilasterPulse({ desk: null, notices: true });
+				expect(later.notices?.list).toMatchObject([{ text: 'The price rose' }]);
 			})
 		),
 	LONG
