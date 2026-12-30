@@ -33,6 +33,7 @@ import { columnsIn, Keep, type Kept } from './person-store.ts';
 import { KeepFolded } from './record-lists.ts';
 import { loadTrends } from './row-trends.ts';
 import { routesOf, type AnyRoutes } from './routes.ts';
+import { shownWhenReady } from './shown-when-ready.ts';
 import type { PageViews, ResourceViews, ViewsOf } from './views.ts';
 
 interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person, RIn> {
@@ -162,12 +163,14 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		if (!own?.page) return refuse(`The page ${page.pageName} has no component in views of pagesOf`);
 		return ownPageOf(setup, page, own);
 	});
-	const App = appOf(
-		{ title, account: (id) => account(person(id)), footer, showsWhoIsHere: panel.showsWhoIsHere },
-		anyRoutes,
-		desks,
-		{ boards, Page: dashboardOf(setup, boards) },
-		ownPages
+	const App = shownWhenReady(
+		appOf(
+			{ title, account: (id) => account(person(id)), footer, showsWhoIsHere: panel.showsWhoIsHere },
+			anyRoutes,
+			desks,
+			{ boards, Page: dashboardOf(setup, boards) },
+			ownPages
+		)
 	).pipe(
 		Component.provide(({ person, kept }: typeof SignedInApp.props.Type) =>
 			servicesFor(person, kept)
