@@ -58,7 +58,7 @@ export const DemoHandlers = Layer.mergeAll(
 	QueriesLive,
 	NewPartsLive,
 	RequestsLive,
-	resources.layer
+	resources.layer.pipe(Layer.provide(RequestsLive))
 ).pipe(Layer.provide([PeopleLive, PartsReportLive]));
 
 const DAY = 24 * 3_600_000;
