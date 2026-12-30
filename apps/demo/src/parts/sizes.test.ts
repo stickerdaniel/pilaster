@@ -55,8 +55,8 @@ test('a record shows its parts as a table, its row their number, and its history
 			yield* session.follow('/parts');
 			yield* session.answered;
 			const rows = session.rows();
-			expect(rows.find((row) => row.startsWith('Wood screws'))).toContain('€6.20Austria3 sizes');
-			expect(rows.find((row) => row.startsWith('Hinge'))).toContain('€4.90Germany-');
+			expect(rows.find((row) => row.startsWith('Wood screws'))).toContain('€6.203 sizes');
+			expect(rows.find((row) => row.startsWith('Hinge'))).toContain('€4.90-');
 		})
 	));
 

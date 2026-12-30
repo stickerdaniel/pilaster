@@ -101,7 +101,8 @@ describe('a list of keys and values', () => {
 				yield* save;
 				const [, weight] = facts;
 				const size = { key: 'Size', value: '4 cm' };
-				yield* change({ facts: entriesChange([weight], [weight, size]) });
+				const { changed } = yield* change({ facts: entriesChange([weight], [weight, size]) });
+				expect(changed).toEqual(['facts']);
 				yield* press(undo);
 				yield* session.expect(toast).toHaveText('Facts: the former values are back');
 				expect(new Set((yield* record).facts)).toEqual(new Set([...facts, size]));

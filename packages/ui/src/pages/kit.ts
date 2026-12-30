@@ -264,6 +264,11 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const field = (id: string): AnyBoundField =>
 		(fields[id] ??= withPicture(bound.field(resource, id)));
 
+	const lastingIn = (ids: readonly string[]) =>
+		[...new Set(ids.flatMap((id) => (id in schema.fields ? (field(id).lasting ?? []) : [])))].join(
+			' '
+		);
+
 	const badge = resource.detail
 		.filter((id) => id !== resource.title)
 		.map(field)
@@ -483,6 +488,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		afterSaved: <Each extends AnyRow>(row: Each, saved: readonly SavedChange[]) =>
 			opens === undefined ? applySaved(resource, row, saved) : row,
 		field,
+		lastingIn,
 		draws: bound.draws(resource),
 		filter: (id: string) => bound.filters(resource)[id],
 		inputs,

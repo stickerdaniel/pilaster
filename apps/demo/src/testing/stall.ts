@@ -29,6 +29,7 @@ export type Role = keyof typeof PEOPLE;
 
 const Languages = Admin.Languages({ en: 'English', de: 'German' });
 export const LASTING = 'The buyers got a mail with the new day.';
+export const PAINTED = 'The old text is painted over.';
 
 class MakerRecord extends Records.Aggregate('Maker', {
 	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
@@ -134,7 +135,7 @@ class Goods extends Records.Resource('Goods', {
 
 const Sign = Schema.Struct({
 	id: Schema.String,
-	text: Schema.String.check(Schema.isNonEmpty())
+	text: Schema.String.check(Schema.isNonEmpty()).pipe(Admin.lasting(PAINTED))
 });
 class SignWritten extends Domain.Event('SignWritten', snapshotOf(Sign)) {}
 class WriteSign extends Domain.Command('WriteSign', {
@@ -239,6 +240,9 @@ export const openStall = Effect.fn(function* (
 	const clients = { office: yield* clientFor('office'), reception: yield* clientFor('reception') };
 	const client = clients.office;
 	const line = yield* Latch.make(true);
+	let last: Effect.Success<ReturnType<typeof client.GoodDetails>> | undefined;
+	let isBehind = false;
+	const fallBehind = Effect.sync(() => void (isBehind = true));
 	const sent: Array<string | undefined> = [];
 	let lost = 0;
 	const loseAnswers = (times: number) => Effect.sync(() => void (lost = times));
@@ -248,6 +252,12 @@ export const openStall = Effect.fn(function* (
 				StallApi.Client,
 				Effect.map(StallApi.Client, (all) => ({
 					...all,
+					GoodDetails: (...asked: Parameters<typeof all.GoodDetails>) =>
+						isBehind && last
+							? Effect.succeed(last)
+							: Effect.tap(all.GoodDetails(...asked), (good) =>
+									Effect.sync(() => void (last = good))
+								),
 					UpdateGood: (...[input, options]: Parameters<typeof all.UpdateGood>) =>
 						Effect.gen(function* () {
 							sent.push(options?.commandId);
@@ -273,7 +283,8 @@ export const openStall = Effect.fn(function* (
 	});
 	for (const [id, name] of [
 		['acme', 'ACME'],
-		['brio', 'Brio']
+		['brio', 'Brio'],
+		['zeta', 'Zeta']
 	] as const) {
 		const { commits } = yield* client.CreateMaker({ id, name });
 		yield* client.MakerDetails({ id }, { atLeast: commits });
@@ -298,5 +309,5 @@ export const openStall = Effect.fn(function* (
 			yield* found({ atLeast: commits });
 			return reply;
 		});
-	return { client, clients, views, rank, change, found, line, loseAnswers, sent, news };
+	return { client, clients, views, rank, change, found, line, fallBehind, loseAnswers, sent, news };
 });

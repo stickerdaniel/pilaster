@@ -258,7 +258,7 @@ export class Mugs extends Records.Resource('Mugs', {
 
 ## Take back a change
 
-After a save, a message says "Hinge saved" with the button "Undo". `Ctrl Z` or `Cmd Z` outside a field does the same. The message stays for 10 seconds, and longer while it has the pointer or the focus. It stands over a change of page, and the next save takes its place. This holds for the form, for a value in the list, for a move in the calendar and for "Go back to this".
+After a save, a message says "Hinge saved" with the button "Undo". `Ctrl Z` or `Cmd Z` outside a field does the same while no form is open. The message stays for 10 seconds, and longer while it has the pointer or the focus. It stands over a change of page, and the next save takes its place. This holds for the form, for a value in the list, for a move in the calendar and for "Go back to this".
 
 Undo runs the update action of the resource with the former values of the fields that this save changed. The rights, the checks and the history are those of the form. The history keeps both entries. All fields of the save go back together, or none does:
 
@@ -275,7 +275,7 @@ Undo runs the update action of the resource with the former values of the fields
 
 A message about a refusal stays until the person closes it, and "Open" leads to the record. A part or a file that the save took out comes back at its place, and so does a [link](resources.md#link-two-records) that a person removed, with its own fields. A save has no "Undo" when it creates a record, adds or edits a link, or runs an update command of your own. It has none either when somebody else had made a part of the same change to a list before, such as removing one of the two parts that the save took out.
 
-A command of your own has "Undo" when `undoneBy` names the command that takes it back. That one has the `id` of the record as its only input, and an action of the same resource sends it. The start names the action when none does. A person without the right of the second action reads the message without the button. These two put a lamp on sale and take it off:
+A command of your own has "Undo" when `undoneBy` names the command that takes it back. That one has the `id` of the record as its only input, and an action of the same resource sends it. The start names the action when none does, and when `undoneBy` stands beside `answer` or `removes`, or on an action without `on`. A person without the right of the second action reads the message without the button. These two put a lamp on sale and take it off:
 
 ```ts lamps.ts
 import * as Domain from '@alchemy.run/domain';

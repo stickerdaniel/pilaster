@@ -37,6 +37,32 @@ test('an opposite that no action of the resource sends stops the admin at the st
 	);
 });
 
+test.each([
+	[
+		'an action on no record',
+		Admin.Action('Light', { right: MayEnter, command: Light, title: 'Light', undoneBy: Dim }),
+		'Light names DimLamp in undoneBy, but it runs on no record. Leave undoneBy out or give it on'
+	],
+	[
+		'an action with an answer',
+		Admin.Action('Light', {
+			...own,
+			command: Light,
+			title: 'Light',
+			undoneBy: Dim,
+			answer: () => ({ values: { Code: '1' } })
+		}),
+		'Light names DimLamp in undoneBy, but its answer takes the place of the message with "Undo". Leave one of the two out'
+	],
+	[
+		'an action that removes the record',
+		Admin.Action('Light', { ...own, command: Light, title: 'Light', undoneBy: Dim, removes: true }),
+		'Light names DimLamp in undoneBy, but it removes the record from the page. Leave one of the two out'
+	]
+])('an opposite of %s stops the admin at the start', (_, action, mistake) => {
+	expect(lampsWith([action, dims])).toThrow(mistake);
+});
+
 test('the types refuse an opposite that asks for more than an id', () => {
 	const named = Admin.Action('Light', {
 		...own,

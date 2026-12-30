@@ -54,6 +54,29 @@ test('the title of an action on many names the number and the records', () => {
 	).toEqual(['Reserve items for a club', 'Repair items', 'Print label', 'Count items']);
 });
 
+test('the way out of an action on many names the records that it leaves alone', () => {
+	const outOf = (dismiss: string | undefined, count: number | null) =>
+		Admin.dismissOfMany(
+			Admin.Action('Reserve', {
+				...reserve,
+				on: Item,
+				title: 'Reserve',
+				many: true,
+				...(dismiss !== undefined && { dismiss })
+			}),
+			Items.noun,
+			count
+		);
+	expect([1, 38, 1204, null].map((count) => outOf('Keep item', count))).toEqual([
+		'Keep item',
+		'Keep 38 items',
+		'Keep 1,204 items',
+		'Keep items'
+	]);
+	expect(outOf('Keep open', 38)).toBe('Keep open');
+	expect(outOf(undefined, 38)).toBe('Cancel');
+});
+
 test('an action that needs a question of its own cannot leave the question out', () => {
 	const quiet = (options: object) =>
 		Admin.Action('Reserve', {
