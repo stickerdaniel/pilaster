@@ -136,7 +136,7 @@ const lines = [
 ];
 
 export const restock = Effect.gen(function* () {
-	const store = yield* StoreApi.client;
+	const store = yield* StoreApi.Client;
 	const id = 'import-3b0e6f7a-52c1-4d0e-9a64-8f1d2c7b5e90';
 	const checked = yield* store.PilasterImportCheck({
 		of: 'Products',
@@ -191,6 +191,38 @@ export const restock = Effect.gen(function* () {
 A row with a `reason` stays out and stands in the last answer with its cells. A row without the check goes in too, and the server looks at it by itself. A row that the server cannot read stays out alone, and the server's log has the cause.
 
 An agent gets the same calls as tools. [Expose](agents.md#serve-the-tools) the five of them.
+
+### Run a script
+
+A script signs in as a person and has the rights of this person. `Session` and `withToken` are in [`session.ts`](../examples/shop/src/session.ts) of the example:
+
+```ts run-restock.ts
+import * as Effect from 'effect/Effect';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as Layer from 'effect/Layer';
+import * as Schema from 'effect/Schema';
+import { StoreApi } from './goods.ts';
+import { restock } from './restock.ts';
+import { Session, withToken } from './session.ts';
+
+const API = 'http://127.0.0.1:3000/api';
+
+const answer = await fetch(`${API}/sign-in`, {
+	method: 'POST',
+	headers: { 'content-type': 'application/json' },
+	body: JSON.stringify({ email: 'ada@example.com', password: 'lovelace' })
+});
+const { token } = await Schema.decodeUnknownPromise(Session)(await answer.json());
+
+const StoreClient = StoreApi.layerClientHttp(API).pipe(
+	Layer.provide(withToken(Effect.succeed(token))),
+	Layer.provide(FetchHttpClient.layer)
+);
+
+console.log(await Effect.runPromise(restock.pipe(Effect.provide(StoreClient))));
+```
+
+`node run-restock.ts` starts it. Every script on these pages that asks for the `Client` of an Api runs this way.
 
 ## What the check says
 

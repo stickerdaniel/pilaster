@@ -473,7 +473,7 @@ import * as Effect from 'effect/Effect';
 import { DepotApi } from './parcels.ts';
 
 export const sendAllPacked = Effect.gen(function* () {
-	const depot = yield* DepotApi.client;
+	const depot = yield* DepotApi.Client;
 	const id = 'weekly-2027-01-04';
 	yield* depot.SendParcelOnMany({
 		id,
@@ -490,6 +490,7 @@ export const sendAllPacked = Effect.gen(function* () {
 });
 ```
 
+- [Run a script](import.md#run-a-script) shows how `sendAllPacked` connects and signs in.
 - `chosen` takes `{ search, filters }` for everything that matches when the run begins, or `{ ids }` for at most 1,000 records. `except` beside `search` and `filters` takes the ids of up to 1,000 records that will stay as they are, and the query for the number of records, such as `PartCount`, takes it too. `lens` takes the name of a [lens](lenses.md#a-run-on-a-lens) and limits the run to its records.
 - `id` is the name of the run, and each is good for one run. A script that runs each week puts the week into it, such as `weekly-2027-01-04`. A second start with the same `id` answers `PilasterRunIdTaken`, so a script that starts twice sends nothing twice. `PilasterRunNotYours` says that somebody else took the `id`, or that nobody knows after 7 days whose run it was. Nothing was sent then. Look at the records before you take another `id`: when the first run was yours, a second one does its work twice.
 - The other inputs are those that the action asks a person for. `given` fills the rest from each record.
@@ -585,7 +586,7 @@ import * as Effect from 'effect/Effect';
 import { StocktakingApi } from './stocktaking.ts';
 
 export const nightlyReport = Effect.gen(function* () {
-	const { StockReport, PilasterRunAnswer, PilasterResult } = yield* StocktakingApi.client;
+	const { StockReport, PilasterRunAnswer, PilasterResult } = yield* StocktakingApi.Client;
 	const id = 'stock-2027-01-04';
 	yield* StockReport({ id, below: 5 });
 	yield* PilasterRunAnswer({ id }).pipe(
