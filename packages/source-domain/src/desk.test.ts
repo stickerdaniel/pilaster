@@ -39,6 +39,7 @@ const pin = (entry: string, before: string | null = null): DeskChange => ({
 	before
 });
 const unpin = (entry: string): DeskChange => ({ _tag: 'Unpin', entry });
+const start = (...pins: readonly string[]): DeskChange => ({ _tag: 'StartPins', pins });
 const viewOf = (id: string, search = '', resource = 'Products') => ({
 	id,
 	name: `View ${id}`,
@@ -111,6 +112,26 @@ describe.each([
 				const [here, there] = [yield* deskOn(laptop), yield* deskOn(phone)];
 				expect([...(here?.pins ?? [])].sort()).toEqual(['Products', 'Stalls']);
 				expect(there).toEqual(here);
+			})
+		));
+
+	test('takes the first pins once, whichever of two changes of the first day arrives first', () =>
+		run(
+			Effect.gen(function* () {
+				const { as } = yield* open;
+				const [laptop, phone] = [yield* as('ada'), yield* as('ada')];
+				const first = start('Products', 'Stalls', 'overview');
+				yield* Effect.all(
+					[
+						arrangeAs(laptop, 'ada')(first, unpin('Stalls')),
+						arrangeAs(phone, 'ada')(first, pin('Orders'))
+					],
+					{ concurrency: 'unbounded' }
+				);
+				expect((yield* deskOn(laptop))?.pins).toEqual(['Products', 'overview', 'Orders']);
+				yield* arrangeAs(phone, 'ada')(unpin('Products'), unpin('overview'), unpin('Orders'));
+				yield* arrangeAs(phone, 'ada')(first);
+				expect((yield* deskOn(phone))?.pins).toEqual([]);
 			})
 		));
 
@@ -332,6 +353,7 @@ test.each([
 	['a word it does not know', { _tag: 'Paint', entry: 'Products' }],
 	['a field it does not know', { ...pin('Products'), color: 'red' }],
 	['a pin without a name', pin('')],
+	['31 first pins', start(...some(31, (at) => `page-${at}`))],
 	['a view longer than 10,000 characters', keep('long', 'a'.repeat(10_000))],
 	['a view with a field it does not know', { ...keep('drafts'), html: '<b>' }],
 	[

@@ -76,6 +76,7 @@ export const SavedView = Schema.Struct({
 export type SavedView = typeof SavedView.Type;
 
 export type DeskChange =
+	| { readonly _tag: 'StartPins'; readonly pins: readonly string[] }
 	| { readonly _tag: 'Pin'; readonly entry: string; readonly before: string | null }
 	| { readonly _tag: 'Unpin'; readonly entry: string }
 	| { readonly _tag: 'KeepView'; readonly view: SavedView }

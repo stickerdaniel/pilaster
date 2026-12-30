@@ -198,6 +198,7 @@ export { checkOffered, isOwn, type LensReads, type OwnLensIn, type OwnLensOf } f
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { countedForEach, mayCount, takesHere } from './metric.ts';
 export { askedBy, countedBy, countedHere, isFigure, type CountedHere } from './numbers.ts';
+export { MOST_PINS, pinsAfter } from './pins.ts';
 export {
 	Chosen,
 	Desk,
