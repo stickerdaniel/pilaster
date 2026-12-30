@@ -8,7 +8,7 @@ import { PanelSource, type OwnRun, type RunAnswer } from '#repo/core/internal';
 import { RecordStore } from '#repo/source-domain';
 import { DemoSources } from './pages.ts';
 import { generateFixtures } from './fixtures.ts';
-import { button, visit } from './testing/app.ts';
+import { bringIntoView, button, visit } from './testing/app.ts';
 import { STATES, statesLayer, WORKS } from './testing/run-states.ts';
 import { runsWith } from './testing/runs.ts';
 import { startDemo } from './testing/server.ts';
@@ -197,6 +197,12 @@ describe('an action on many records', () => {
 				expect(rowsOf(session)[0]).toContain('632 of 1,204, in turns with 2 other actions');
 				const bar = HtmlLocator.role('progressbar', { name: 'Plan 1,204 repairs' });
 				yield* session.expect(bar).toHaveAttribute('aria-valuetext', '632 of 1,204');
+				runs = [working(1204)];
+				yield* session.wait('2 seconds');
+				yield* session.answered;
+				expect(rowsOf(session)).toEqual([
+					'Plan 1,204 repairsStop 1,204 of 1,204It will go on when you leave this page.'
+				]);
 			})
 		));
 
@@ -336,13 +342,17 @@ describe('a work', () => {
 		run(
 			Effect.gen(function* () {
 				const session = yield* openStates(statesLayer({ states: WORKS }));
+				for (let texts = 0; texts < 3; texts += 1)
+					yield* Effect.andThen(bringIntoView(session), session.answered);
+				for (let tries = 0; tries < 2; tries += 1)
+					yield* Effect.andThen(session.wait('5 seconds'), session.answered);
 				const times = session.root
 					.all(Locator.inside(row, Locator.tag('time')))
 					.map(Locator.textOf);
 				const texts = rowsOf(session).map((text) => text.replace('Write parts report', ''));
 				expect(texts.slice(0, 3)).toEqual([
-					'Stop 612 of 1,204It goes on when you leave this page.',
-					'Stop At workIt goes on when you leave this page.',
+					'Stop 612 of 1,204It will go on when you leave this page.',
+					'Stop At workIt will go on when you leave this page.',
 					'Waiting. 2 actions go first.Cancel'
 				]);
 				expect(texts.slice(3).map((text, index) => text.slice(times[index]?.length ?? 0))).toEqual([

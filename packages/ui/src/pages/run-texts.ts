@@ -92,7 +92,7 @@ export const answerOfRun = (run: OwnRun, kit: RunKit | undefined) => {
 	if (stands._tag === 'Working') return progressOf(stands, gives);
 	switch (stands.how) {
 		case 'done':
-			if (gives) return gives === 'file' ? 'The file is ready.' : 'Done.';
+			if (gives) return run.result?._tag === 'File' ? 'The file is ready.' : 'Done.';
 			return `${doneIn(run)}.`;
 		case 'canceled':
 			if (gives) return 'You stopped it.';
@@ -137,7 +137,7 @@ export const timeLeft = (
 ) => {
 	const settled = done - (pace?.settled ?? done);
 	const took = at - (pace?.at ?? at);
-	if (settled <= 0 || took <= 0) return undefined;
+	if (settled <= 0 || took <= 0 || done >= total) return undefined;
 	const seconds = ((total - done) * took) / settled / 1000;
 	if (seconds < 8) return 'A few seconds left';
 	if (seconds < 55) return about(Math.ceil(seconds / 10) * 10, 'second');

@@ -112,6 +112,21 @@ test('a person writes the report from the list, watches it count and has its fil
 		})
 	));
 
+test('the file leaves the panel when the person loses the right to the report', () =>
+	run(
+		Effect.gen(function* () {
+			const demo = yield* startDemo(few);
+			yield* reportOf(demo, RECEPTION);
+			const session = yield* visit(demo.url, { url: '/', person: RECEPTION, measured: true });
+			yield* session.answered;
+			yield* press(session, button('Your actions, File ready'));
+			yield* session.expect(Locator.inside(row, button('Download parts.csv'))).toExist();
+			yield* demo.makeMember(RECEPTION);
+			yield* Effect.andThen(session.wait('30 seconds'), session.answered);
+			expect(rowsOf(session)).toEqual([expect.stringMatching(/You may no longer use "[^"]+"\.$/)]);
+		})
+	));
+
 test('a report that the server refuses has not started, and the dialog says why', () =>
 	run(
 		Effect.gen(function* () {

@@ -13,10 +13,12 @@ import {
 	Drawer,
 	DrawerContent,
 	DrawerHandle,
+	failedToast,
 	Icon,
 	ListChecksIcon,
 	Popover,
 	PopoverContent,
+	ToastProvider,
 	XIcon,
 	type IconData
 } from '#repo/components/internal';
@@ -38,6 +40,7 @@ import { StartedExport } from './exporting.ts';
 import { ShrinkInto } from './fly.ts';
 import { PAGE_ITSELF } from './content.ts';
 import { Choice, Kept } from './person-store.ts';
+import { NO_ANSWER } from './run-result.ts';
 import { givenBy, isImport, isOver, leftOutOf, progressOf, type RunKit } from './run-texts.ts';
 import { ring, RunEventFields, runNewsOf, runRowOf } from './runs.ts';
 import { EndedOnPage, GoingRun } from './selection.ts';
@@ -89,6 +92,7 @@ const ToolMessage = UiSchema.TaggedEnum({
 	Arrived: { opens: Schema.Boolean },
 	GaveRows: { id: Schema.String },
 	Saw: { ids: Schema.Array(Schema.String) },
+	Opened: { id: Schema.String, failure: Schema.NullOr(Schema.String) },
 	Followed: {
 		started: Schema.Array(GoingRun),
 		over: Schema.Array(OwnRun),
@@ -243,7 +247,7 @@ const labelOf = (
 	const kit = kitOf(done.resource);
 	const gives = givenBy(done, kit);
 	if (gives) {
-		const text = gives === 'file' ? 'File ready' : 'Done';
+		const text = done.result?._tag === 'File' ? 'File ready' : 'Done';
 		return { icon: CircleCheckIcon, color: 'text-success', long: text, short: text, waiting: 0 };
 	}
 	const noun = kit?.noun;
@@ -292,7 +296,15 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 			exporting: Schema.NullOr(Exporting),
 			top: Schema.Array(Schema.String),
 			told: Schema.Array(Schema.String),
-			given: Schema.Array(Schema.String)
+			given: Schema.Array(Schema.String),
+			opening: Schema.Array(
+				Schema.Struct({
+					id: Schema.String,
+					name: Schema.String,
+					turn: Schema.Int,
+					begun: Schema.Boolean
+				})
+			)
 		}),
 		message: ToolMessage,
 		events: ToolEvents,
@@ -307,7 +319,8 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				exporting: start($.props.exporting),
 				top: [],
 				told: [],
-				given: []
+				given: [],
+				opening: []
 			}).run(
 				...$.props.going.map(arrive),
 				...reread(overIn($.props).filter(({ began }) => began > $.props.at - JUST))
@@ -411,6 +424,28 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 						ToolEvents.Repeated({ run: { ...run, opener, page: began, count: run.ids.length } })
 					);
 				},
+				AskedForFile: ({ id, name }) => {
+					const before = model.opening.find((each) => each.id === id);
+					if (before && !before.begun) return model;
+					const next = { id, name, turn: (before?.turn ?? 0) + 1, begun: false };
+					return $.set({
+						...model,
+						opening: [...model.opening.filter((each) => each !== before), next]
+					});
+				},
+				Opened: ({ id, failure }) => {
+					const { opening } = model;
+					if (failure === null)
+						return $.set({
+							...model,
+							opening: opening.map((each) => (each.id === id ? { ...each, begun: true } : each))
+						});
+					const name = opening.find((each) => each.id === id)?.name;
+					const next = $.set({ ...model, opening: opening.filter((each) => each.id !== id) });
+					return failure === '' || name === undefined
+						? next
+						: next.send(ToastProvider, failedToast(id, `${name} could not be opened`, failure));
+				},
 				AskedForMany: (asked) =>
 					$.emit(ToolEvents.AskedForAction({ ...asked, row: null, opener: PAGE_ITSELF })),
 				Shown: ({ id, resource, records }) => {
@@ -427,7 +462,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				}
 			});
 		},
-		subscriptions: ({ model: { open, exporting, given }, props }) => {
+		subscriptions: ({ model: { open, exporting, given, opening }, props }) => {
 			const sending = sendingIn(props, given);
 			const seen = unreadIn(props).filter(
 				(run) =>
@@ -454,6 +489,19 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 						)
 					)
 				),
+				...opening.map(({ id, turn }) =>
+					Subscription.make('open', `${id} ${turn}`, () =>
+						Stream.unwrap(
+							Effect.map(
+								Effect.tryPromise(() => import('./open-result.ts')),
+								({ openResult }) => openResult(id)
+							)
+						).pipe(
+							Stream.catch(() => Stream.succeed(NO_ANSWER)),
+							Stream.map((failure) => ToolMessage.Opened({ id, failure }))
+						)
+					)
+				),
 				exporting &&
 					isWorking(exporting) &&
 					Subscription.make('export', 'export', () =>
@@ -471,7 +519,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 					Subscription.make('saw', ids.join(' '), () => Stream.succeed(ToolMessage.Saw({ ids })))
 			];
 		},
-		view: (h, { phone, open, byItself, leaves, exporting, top, told, given }) => {
+		view: (h, { phone, open, byItself, leaves, exporting, top, told, given, opening }) => {
 			const { at, person, page, ended } = h.props;
 			const runs = runsNow(h.props);
 			const unread = new Set(unreadIn(h.props).map(({ id }) => id));
@@ -528,6 +576,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 								at,
 								person,
 								opens: isNew(run) && leftOutOf(run) > 0,
+								opening: opening.some(({ id, begun }) => id === run.id && !begun),
 								staysSelected: ended.some(
 									(each) =>
 										each.id === run.id && each.page === page && each.again.length === leftOutOf(run)
@@ -537,7 +586,8 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 							onEmit: {
 								Repeated: (repeated) => ToolMessage.Repeated(repeated),
 								Shown: (shown) => ToolMessage.Shown(shown),
-								AskedForMany: (asked) => ToolMessage.AskedForMany(asked)
+								AskedForMany: (asked) => ToolMessage.AskedForMany(asked),
+								AskedForFile: (asked) => ToolMessage.AskedForFile(asked)
 							}
 						})
 					)

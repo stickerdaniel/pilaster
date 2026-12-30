@@ -1,9 +1,9 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { UiSchema, type View } from 'effect/ui';
-import type { Html } from 'effect/ui/html';
+import { Mount, UiSchema, type View } from 'effect/ui';
+import { HtmlMount, type Html } from 'effect/ui/html';
 import { Button, DownloadIcon, Icon, sizeText, Skeleton } from '#repo/components/internal';
-import { download } from '../files/frame.ts';
+import { untilAnswered } from '../action/run.ts';
 import { FileCalls } from '../resource/panel-queries.ts';
 
 export const Result = UiSchema.TaggedEnum({
@@ -18,37 +18,25 @@ export type Result = typeof Result.Type;
 
 const isClosed = Schema.is(Schema.Struct({ rejection: Schema.Struct({ right: Schema.String }) }));
 
-const ask = (id: string) =>
-	Effect.gen(function* () {
-		const { runs, whileSignedIn } = yield* FileCalls;
-		const made = runs ? yield* whileSignedIn(runs.result(id)) : null;
-		if (made?._tag !== 'File') return { result: made ?? Result.Nothing(), address: null };
-		const { name, size, address } = made;
-		return { result: Result.File({ name, size }), address };
-	}).pipe(
-		Effect.catch((failure) =>
-			Effect.succeed({
-				result: isClosed(failure) ? Result.Closed() : Result.Unread(),
-				address: null
-			})
-		)
+export const askForResult = (id: string) =>
+	Effect.flatMap(FileCalls, ({ runs, whileSignedIn }) =>
+		runs ? whileSignedIn(untilAnswered(runs.result(id))) : Effect.succeed(null)
 	);
 
-export const readResult = (id: string) => Effect.map(ask(id), ({ result }) => result);
-
-export const openResult = Effect.fnUntraced(function* (id: string) {
-	const { result, address } = yield* ask(id);
-	if (address === null) return { result, isOpen: result._tag !== 'Unread' };
-	return { result, isOpen: (yield* download(address)) === '' };
-});
+export const readResult = (id: string) =>
+	askForResult(id).pipe(
+		Effect.map((made) => (!made || made._tag === 'File' ? Result.Nothing() : made)),
+		Effect.catch((failure) => Effect.succeed(isClosed(failure) ? Result.Closed() : Result.Unread()))
+	);
 
 const SHORT = 200;
 const isLong = (text: string) => text.length > SHORT || text.includes('\n');
 
+export const NO_ANSWER = 'The server gives no answer.';
 const TEXTS = {
 	Nothing: 'Done.',
 	Erased: 'Removed, because a record was deleted for good.',
-	Unread: 'The server gives no answer.'
+	Unread: NO_ANSWER
 };
 
 export const resultOf = <Msg>(
@@ -56,11 +44,15 @@ export const resultOf = <Msg>(
 	result: Result | null,
 	{
 		title,
+		isOpening,
+		onSee,
 		onOpen,
 		onRead
 	}: {
 		readonly title: string;
-		readonly onOpen: NoInfer<Msg>;
+		readonly isOpening: boolean;
+		readonly onSee: (seen: boolean) => NoInfer<Msg>;
+		readonly onOpen: (name: string) => NoInfer<Msg>;
 		readonly onRead: NoInfer<Msg>;
 	}
 ) => {
@@ -71,14 +63,18 @@ export const resultOf = <Msg>(
 			.children(children);
 	const said = (text: string) =>
 		h.p.class('min-w-36 flex-1 text-pretty wrap-anywhere text-muted-foreground').children(text);
-	const button = (onPress: NoInfer<Msg>) =>
+	const button = (onPress: NoInfer<Msg>, disabled = false) =>
 		Button(h, {
 			variant: 'outline',
 			size: 'sm',
 			class: 'max-md:h-10',
+			props: { disabled, focusableWhenDisabled: true },
 			onPress
 		});
-	if (!result) return Skeleton(h, { class: 'mt-1 h-5 w-40' }).key('result');
+	if (!result)
+		return Skeleton(h, { class: 'mt-1 h-5 w-40' })
+			.key('unread')
+			.onMount(HtmlMount.OnScreen({}).pipe(Mount.map(onSee)));
 	return Result.match(result, {
 		Nothing: () => line(said(TEXTS.Nothing)),
 		Erased: () => line(said(TEXTS.Erased)),
@@ -103,9 +99,9 @@ export const resultOf = <Msg>(
 						' ',
 						h.span.class('ml-1 whitespace-nowrap text-muted-foreground').children(sizeText(size))
 					),
-				button(onOpen)
-					.attr('aria-label', `Download ${name}`)
-					.children(Icon(h, DownloadIcon), 'Download')
+				button(onOpen(name), isOpening)
+					.attr('aria-label', `${isOpening ? 'Opening' : 'Download'} ${name}`)
+					.children(Icon(h, DownloadIcon), isOpening ? 'Opening' : 'Download')
 			)
 	});
 };

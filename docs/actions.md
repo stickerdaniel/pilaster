@@ -537,7 +537,7 @@ export const nightlyReport = Effect.gen(function* () {
 
 `PilasterResult` answers with the text, or with the name, the type, the size and an address of the file for 15 minutes. It answers the person who started the work alone, and only while they have its right. It is `null` for a work without a result, and `Erased` once a record that the work read was [deleted for good](storage.md#delete-a-record-for-good).
 
-The person follows the work in "Your actions", which opens by itself at the start. The bar moves with `run.progress`, and a work that never calls it reads "At work". The person can stop it there. At the end, the same place has the text, or the file with its name, its size and the button "Download". Each press asks for a new address, so the button works for the whole 7 days.
+The person follows the work in "Your actions", which opens by itself at the start. The bar moves with `run.progress`, and a work that never calls it reads "At work". The person can stop it there. At the end, the same place has the text, or the file with its name, its size and the button "Download". Each press asks for a new address, so the button works for the whole 7 days. When the person loses the right of the work, or a record that it read is deleted for good, the text or the file leaves the open panel within 30 seconds.
 
 One work runs at a time on all servers together. The others wait, and actions on many records go beside them. A work without an end holds back the others for up to an hour. Only the person who started it can stop it before.
 
@@ -592,6 +592,6 @@ export class Print extends Admin.Action('Print', {
 
 - The file opens once for each run of the action. A second try after a lost answer, a reload and the back button open nothing again.
 - Domain keeps the reply [for 30 days](storage.md#copies-that-live-longer), and whoever has the address opens the file. So reply with an address that ends by itself, such as a signed one for 15 minutes.
-- An address on another host has to answer with `Content-Disposition: attachment; filename="…"`. The browser takes the name from there. For an address on the host of the page, it takes the `name` of the reply.
-- When an address on another host answers with a page or an error in place of a file, a message says that the file could not be opened. The command stays done.
+- Each address, also one on the host of the panel, has to answer with `Content-Disposition: attachment; filename="…"`. The browser takes the name of the file from there, and a message about the file uses the `name` of the reply.
+- When an address is empty, leads to the panel itself, or answers with a page or an error in place of a file, a message says that the file could not be opened. The command stays done.
 - An action with `many: true` cannot have `downloads`, and the panel does not start with both.

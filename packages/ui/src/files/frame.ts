@@ -3,11 +3,16 @@ import type { Download } from '#repo/core/internal';
 
 export const UNOPENED = 'The file could not be opened. Try again.';
 
-export const download = (address: string) =>
+export const download = (address: string, id?: string) =>
 	Effect.gen(function* () {
 		const frame = document.createElement('iframe');
 		frame.hidden = true;
+		frame.setAttribute('sandbox', 'allow-downloads');
 		frame.src = address;
+		if (id) {
+			document.getElementById(id)?.remove();
+			frame.id = id;
+		}
 		yield* Effect.forkDetach(
 			Effect.delay(
 				Effect.sync(() => frame.remove()),
@@ -20,20 +25,12 @@ export const download = (address: string) =>
 		});
 	}).pipe(Effect.timeoutOrElse({ duration: '1 minute', orElse: () => Effect.succeed('') }));
 
-const save = ({ href, name }: Download) =>
-	Effect.sync(() => {
-		const link = document.createElement('a');
-		link.href = href;
-		link.download = name;
-		link.click();
-		return true;
-	});
-
-export const openDownload = (file: Download) =>
-	Effect.suspend(() => {
-		const { origin, protocol } = new URL(file.href, location.href);
-		if (origin === location.origin) return save(file);
-		return protocol === 'https:' || protocol === 'http:'
-			? Effect.map(download(file.href), (failure) => failure === '')
-			: Effect.succeed(false);
-	}).pipe(Effect.catchCause((cause) => Effect.as(Effect.logError(cause), false)));
+export const openDownload = ({ href, name }: Download) => {
+	const unopened = name || 'The file';
+	return Effect.suspend(() => {
+		const address = new URL(href, location.href);
+		return /^https?:$/.test(address.protocol)
+			? Effect.map(download(address.href), (failure) => failure && unopened)
+			: Effect.succeed(unopened);
+	}).pipe(Effect.catchCause((cause) => Effect.as(Effect.logError(cause), unopened)));
+};

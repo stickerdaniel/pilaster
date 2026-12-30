@@ -7,14 +7,14 @@ import { Download } from '#repo/core/internal';
 const Open = Command.make('OpenDownload', { args: { file: Download } }, ({ file }) =>
 	Effect.tryPromise(() => import('./frame.ts')).pipe(
 		Effect.flatMap(({ openDownload }) => openDownload(file)),
-		Effect.catch(() => Effect.succeed(false)),
-		Effect.map((isOpen) => ({ name: file.name, isOpen }))
+		Effect.catch(() => Effect.succeed(file.name)),
+		Effect.map((unopened) => ({ unopened }))
 	)
 );
 
 export const DownloadsMessage = UiSchema.TaggedEnum({
 	Given: { file: Download },
-	Answered: { name: Schema.String, isOpen: Schema.Boolean }
+	Answered: { unopened: Schema.String }
 });
 
 export const Downloads = Component.define({
@@ -27,12 +27,16 @@ export const Downloads = Component.define({
 	init: () => null,
 	update: {
 		Given: ($, { file }) => $.run(Open.make({ file }).pipe(Command.map(DownloadsMessage.Answered))),
-		Answered: ($, { name, isOpen }) =>
-			isOpen
-				? $.model
-				: $.send(
+		Answered: ($, { unopened }) =>
+			unopened
+				? $.send(
 						ToastProvider,
-						failedToast(name, `${name} could not be opened`, 'The address gave no file to save.')
+						failedToast(
+							unopened,
+							`${unopened} could not be opened`,
+							'The address gave no file to save.'
+						)
 					)
+				: $.model
 	}
 });

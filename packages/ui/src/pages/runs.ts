@@ -26,7 +26,7 @@ import { FocusIfLost } from '../focus.ts';
 import { CancelRun, ReadAnswer, RepeatRun, StartAnswer } from '../resource/panel-queries.ts';
 import { Attempt } from '../resource/resource-queries.ts';
 import type { Kit } from './kit.ts';
-import { openResult, readResult, Result, resultOf } from './run-result.ts';
+import { readResult, Result, resultOf } from './run-result.ts';
 import {
 	againText,
 	answerOfRun,
@@ -59,7 +59,8 @@ export const RunEventFields = {
 		resource: Schema.String,
 		records: Schema.Array(Named)
 	},
-	AskedForMany: { resource: Schema.String, action: Schema.String, many: Many }
+	AskedForMany: { resource: Schema.String, action: Schema.String, many: Many },
+	AskedForFile: { id: Schema.String, name: Schema.String }
 };
 
 const RunEvents = UiSchema.TaggedEnum(RunEventFields);
@@ -76,9 +77,9 @@ const RowMessage = UiSchema.TaggedEnum({
 	AnsweredSave: { answer: Schema.Literals(['saved', 'unanswered', 'right']) },
 	PressedBack: { action: Schema.String, many: Many },
 	AskedAgain: {},
+	SawResult: { seen: Schema.Boolean },
 	ReadResult: { result: Result },
-	PressedOpen: {},
-	AnsweredOpen: { result: Result, isOpen: Schema.Boolean }
+	PressedOpen: { name: Schema.String }
 });
 
 const Pace = Schema.Struct({ at: Schema.Number, settled: Schema.Int });
@@ -88,7 +89,6 @@ const TROUBLES = {
 	unanswered: 'The server gives no answer. You can press the button again, it will count once.',
 	uncanceled: 'The server gives no answer. Press the button again.',
 	refused: 'The server does not start this again.',
-	unopened: 'The file could not be opened. Press the button again.',
 	denied: 'You do not have the right to do this.'
 };
 
@@ -166,6 +166,7 @@ export const runRowOf = (kitOf: KitOf) => {
 			at: Schema.Number,
 			person: Schema.String,
 			opens: Schema.Boolean,
+			opening: Schema.Boolean,
 			staysSelected: Schema.Boolean,
 			arrives: Arrives
 		}),
@@ -178,10 +179,8 @@ export const runRowOf = (kitOf: KitOf) => {
 			repeated: Schema.Boolean,
 			saving: Schema.Boolean,
 			result: Schema.NullOr(Result),
-			opens: Schema.Int,
-			trouble: Schema.NullOr(
-				Schema.Literals(['unanswered', 'uncanceled', 'unopened', 'refused', 'denied'])
-			)
+			sees: Schema.Boolean,
+			trouble: Schema.NullOr(Schema.Literals(['unanswered', 'uncanceled', 'refused', 'denied']))
 		}),
 		message: RowMessage,
 		events: RunEvents,
@@ -207,7 +206,7 @@ export const runRowOf = (kitOf: KitOf) => {
 			repeated: false,
 			saving: false,
 			result: null,
-			opens: 0,
+			sees: false,
 			trouble: null
 		}),
 		onPropsChange: ({ run }, previous) =>
@@ -229,7 +228,8 @@ export const runRowOf = (kitOf: KitOf) => {
 				const next = {
 					...$.model,
 					open: $.model.open || (ended && leftOutOf(run) > 0),
-					pace: $.model.pace ?? paceIn(run, at)
+					pace: $.model.pace ?? paceIn(run, at),
+					result: run.result?._tag === 'Text' ? $.model.result : null
 				};
 				if (!isOver(run) || !next.canceling) return next;
 				return $.set({ ...next, canceling: false, trouble: null }).run(
@@ -287,28 +287,20 @@ export const runRowOf = (kitOf: KitOf) => {
 			},
 			PressedBack: ($, { action, many }) =>
 				$.emit(RunEvents.AskedForMany({ resource: $.props.run.resource, action, many })),
-			AskedAgain: ($) => $.set({ ...$.model, result: null }),
-			ReadResult: ($, { result }) => $.set({ ...$.model, result }),
-			PressedOpen: ($) => $.set({ ...$.model, opens: $.model.opens + 1, trouble: null }),
-			AnsweredOpen: ($, { result, isOpen }) => {
-				const next = { ...$.model, opens: 0 };
-				if (result._tag === 'Unread') return $.set({ ...next, trouble: 'uncanceled' as const });
-				return $.set({ ...next, result, trouble: isOpen ? null : ('unopened' as const) });
-			}
+			AskedAgain: ($) =>
+				$.set({ ...$.model, result: null }).run(
+					FocusIfLost.make({ ref: Title.at($.props.run.id) }).pipe(Command.asNoop)
+				),
+			SawResult: ($, { seen }) => $.set({ ...$.model, sees: seen }),
+			ReadResult: ($, { result }) => $.set({ ...$.model, result, sees: false }),
+			PressedOpen: ($, { name }) => $.emit(RunEvents.AskedForFile({ id: $.props.run.id, name }))
 		},
-		subscriptions: ({ model: { saving, result, opens }, queries: { answer }, props: { run } }) => [
+		subscriptions: ({ model: { saving, result, sees }, queries: { answer }, props: { run } }) => [
 			result === null &&
-				hasResult(run) &&
-				givenBy(run, kitOf(run.resource)) !== undefined &&
+				sees &&
 				Subscription.make('result', run.id, () =>
 					Stream.map(Stream.fromEffect(readResult(run.id)), (result) =>
 						RowMessage.ReadResult({ result })
-					)
-				),
-			opens > 0 &&
-				Subscription.make('open', opens, () =>
-					Stream.map(Stream.fromEffect(openResult(run.id)), (opened) =>
-						RowMessage.AnsweredOpen(opened)
 					)
 				),
 			saving &&
@@ -329,7 +321,7 @@ export const runRowOf = (kitOf: KitOf) => {
 		],
 		view: (h, model) => {
 			const { open, canceling, pace, sending, repeated, saving, trouble } = model;
-			const { run, at, person, staysSelected, arrives } = h.props;
+			const { run, at, person, opening, staysSelected, arrives } = h.props;
 			const { stands } = run;
 			const kit = kitOf(run.resource);
 			const title = titleOfRun(run, kit);
@@ -587,11 +579,17 @@ export const runRowOf = (kitOf: KitOf) => {
 					),
 				gives &&
 					hasResult(run) &&
-					resultOf(h, model.result, {
-						title,
-						onOpen: RowMessage.PressedOpen(),
-						onRead: RowMessage.AskedAgain()
-					}),
+					resultOf(
+						h,
+						run.result?._tag === 'Text' ? model.result : (run.result ?? Result.Nothing()),
+						{
+							title,
+							isOpening: opening,
+							onSee: (seen) => RowMessage.SawResult({ seen }),
+							onOpen: (name) => RowMessage.PressedOpen({ name }),
+							onRead: RowMessage.AskedAgain()
+						}
+					),
 				!(gives && hasResult(run)) &&
 					h.div
 						.class('mt-0.5 flex flex-wrap items-start justify-end gap-x-3 gap-y-2')

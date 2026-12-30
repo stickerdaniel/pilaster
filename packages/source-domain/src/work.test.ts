@@ -212,16 +212,22 @@ describe.each([
 				yield* ada.StockText({ id: 'text', of: 'all' });
 				yield* ada.StockFile({ id: 'file', of: 'all' });
 				const bo = yield* as('bo');
+				for (const id of ['text', 'file']) expect(yield* ended(id)).toMatchObject({ how: 'done' });
 				for (const id of ['text', 'file']) {
-					yield* ended(id);
 					const found = yield* ada.PilasterResult({ id });
 					expect(found).not.toBeNull();
+					const told = Effect.map(
+						ada.PilasterPulse({ desk: null }),
+						({ runs }) => runs.find((own) => own.id === id)?.result
+					);
 					expect(yield* Effect.flip(bo.PilasterResult({ id }))).toEqual(new PilasterRunMissing());
 					change('ada', { lacks: ['MayReport'] });
 					expect(yield* Effect.flip(ada.PilasterResult({ id }))).toEqual(
 						new PilasterResultClosed({ right: 'MayReport' })
 					);
+					expect(yield* told).toEqual({ _tag: 'Closed' });
 					change('ada', { lacks: [] });
+					expect(yield* told).toMatchObject({ _tag: id === 'text' ? 'Text' : 'File' });
 					expect(yield* ada.PilasterResult({ id })).toEqual(found);
 				}
 				expect(yield* Effect.flip(ada.PilasterResult({ id: 'nothing' }))).toEqual(
@@ -537,8 +543,25 @@ describe.each([
 					expect(storage.texts().join('')).toContain('900001');
 					expect(yield* rows.answer('text', 'counted')).toContain('900001');
 					const other = yield* ada.PilasterResult({ id: 'other' });
+					const told = Effect.map(ada.PilasterPulse({ desk: null }), ({ runs }) =>
+						Object.fromEntries(runs.map(({ id, result }) => [id, result]))
+					);
+					expect(yield* told).toEqual({
+						text: { _tag: 'Text' },
+						file: {
+							_tag: 'File',
+							name: 'stock.csv',
+							size: storage.texts().join('').length
+						},
+						other: { _tag: 'Text' }
+					});
 					yield* remove('p-1001');
 					yield* isErased('p-1001');
+					expect(yield* told).toEqual({
+						text: { _tag: 'Erased' },
+						file: { _tag: 'Erased' },
+						other: { _tag: 'Text' }
+					});
 					expect(storage.files.size).toBe(0);
 					expect(yield* rows.answer('text', 'counted')).toBeNull();
 					expect(yield* ada.PilasterResult({ id: 'text' })).toEqual({ _tag: 'Erased' });

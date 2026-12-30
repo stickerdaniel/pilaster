@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { createServer, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
@@ -12,33 +12,40 @@ const bookings = { ...set, bookings: requested, repairs: [] };
 const [{ id = '' } = {}] = requested;
 const NAME = 'booking.ics';
 const FILE = 'BEGIN:VCALENDAR';
-const HERE = '/calendars/booking';
+const HERE = '/api/calendars/booking';
+
+const AWAY = '<script>top.location.href = "/away"</script>';
+
+type Answer = (outgoing: ServerResponse) => unknown;
+const file: Answer = (outgoing) =>
+	outgoing
+		.writeHead(200, {
+			'content-type': 'text/calendar',
+			'content-disposition': `attachment; filename="${NAME}"`
+		})
+		.end(FILE);
+const says =
+	(status: number, body: string): Answer =>
+	(outgoing) =>
+		outgoing.writeHead(status, { 'content-type': 'text/html' }).end(body);
 
 interface Storage {
 	readonly asked: string[];
 	readonly address: string;
-	status: number;
+	answer: Answer;
 }
 const test = withDemo.extend<{ storage: Storage }>({
 	storage: async ({ context, browserName }, use) => {
 		if (browserName === 'chromium') await context.grantPermissions(['local-network-access']);
 		const asked: string[] = [];
-		const server = createServer(({ url = '' }, response) => {
+		const server = createServer(({ url = '' }, outgoing) => {
 			asked.push(url);
-			if (storage.status !== 200)
-				return response
-					.writeHead(storage.status, { 'content-type': 'application/xml' })
-					.end('<Error><Code>AccessDenied</Code></Error>');
-			return response
-				.writeHead(200, {
-					'content-type': 'text/calendar',
-					'content-disposition': `attachment; filename="${NAME}"`
-				})
-				.end(FILE);
+			storage.answer(outgoing);
 		});
 		await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
 		const { port } = server.address() as AddressInfo;
-		const storage = { asked, address: `http://127.0.0.1:${port}/of/booking`, status: 200 };
+		const address = `http://127.0.0.1:${port}/of/booking`;
+		const storage: Storage = { asked, address, answer: file };
 		await use(storage);
 		server.closeAllConnections();
 		server.close();
@@ -71,19 +78,37 @@ const confirm = async (page: Page) => {
 	await button(page, 'Confirm booking').click();
 };
 
-for (const place of ['the server itself', 'a storage'] as const)
+const leadTo =
+	({ address }: Storage): Answer =>
+	(outgoing) =>
+		outgoing.writeHead(302, { location: address }).end();
+
+for (const place of [
+	'the server itself',
+	'a storage',
+	'a storage that the server leads to'
+] as const)
 	test(`an answer that got lost opens its file of ${place} once, and a reload opens none`, async ({
 		page,
 		start,
 		storage
 	}) => {
-		const isHere = place === 'the server itself';
 		const demo = await start(bookings);
-		const saved = await openWith(page, demo, isHere ? HERE : storage.address);
-		const held = isHere ? await readFile(join(DIST, 'index.html'), 'utf8') : FILE;
+		const session = {
+			name: 'session',
+			value: 'of-ada',
+			url: demo.url,
+			sameSite: 'Strict'
+		} as const;
+		await page.context().addCookies([session]);
+		demo.serve(HERE, ({ headers }, outgoing) => {
+			if (headers.cookie !== 'session=of-ada') return says(401, 'Sign in')(outgoing);
+			return place === 'the server itself' ? file(outgoing) : leadTo(storage)(outgoing);
+		});
+		const saved = await openWith(page, demo, place === 'a storage' ? storage.address : HERE);
 		await Effect.runPromise(demo.dropReplyTo('ConfirmBooking'));
 		await confirm(page);
-		await expect.poll(() => saved()).toEqual([[NAME, held]]);
+		await expect.poll(() => saved()).toEqual([[NAME, FILE]]);
 		const sent = demo.traffic
 			.map(({ asked }) => asked)
 			.filter((asked) => asked.includes('"tag":"ConfirmBooking"'));
@@ -94,24 +119,37 @@ for (const place of ['the server itself', 'a storage'] as const)
 		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 		await page.waitForTimeout(500);
 		expect(await saved()).toHaveLength(1);
-		expect(storage.asked).toHaveLength(isHere ? 0 : 1);
+		expect(storage.asked).toHaveLength(place === 'the server itself' ? 0 : 1);
 		await expect(messages(page).filter({ hasText: 'could not be opened' })).toHaveCount(0);
 	});
 
-test('an address that gives no file says so, and the action counts', async ({
-	page,
-	start,
-	storage
-}) => {
-	storage.status = 403;
-	const demo = await start(bookings);
-	const saved = await openWith(page, demo, storage.address);
-	await confirm(page);
-	await expect(messages(page).filter({ hasText: `${NAME} could not be opened` })).toContainText(
-		'The address gave no file to save.'
-	);
-	await expect(button(page, 'Confirm')).toHaveCount(0);
-	expect(await saved()).toEqual([]);
-	const found = await Effect.runPromise(demo.client.BookingRecord({ bookingId: id }));
-	expect(found?.status).toBe('confirmed');
-});
+const REFUSED = says(403, '<Error><Code>AccessDenied</Code></Error>');
+for (const [name, { href, here, there = file }] of Object.entries<{
+	readonly href?: string;
+	readonly here?: (storage: Storage) => Answer;
+	readonly there?: Answer;
+}>({
+	'of a storage that refuses': { there: REFUSED },
+	'of the server that leads to a storage that refuses': { here: leadTo, there: REFUSED },
+	'of the server that refuses': { here: () => REFUSED },
+	'of a page that leads the panel away': { there: says(200, AWAY) },
+	'that is empty': { href: '' },
+	'of the panel itself': { href: `/bookings/${id}#file` },
+	'that is no address': { href: 'no address' }
+}))
+	test(`an address ${name} says so, and the action counts`, async ({ page, start, storage }) => {
+		storage.answer = there;
+		const demo = await start(bookings);
+		if (here) demo.serve(HERE, (_, outgoing) => here(storage)(outgoing));
+		const saved = await openWith(page, demo, href ?? (here ? HERE : storage.address));
+		await confirm(page);
+		await expect(messages(page).filter({ hasText: `${NAME} could not be opened` })).toContainText(
+			'The address gave no file to save.'
+		);
+		await expect(button(page, 'Confirm')).toHaveCount(0);
+		await page.waitForTimeout(500);
+		expect(page.url()).toBe(`${demo.url}/bookings/${id}`);
+		expect(await saved()).toEqual([]);
+		const found = await Effect.runPromise(demo.client.BookingRecord({ bookingId: id }));
+		expect(found?.status).toBe('confirmed');
+	});

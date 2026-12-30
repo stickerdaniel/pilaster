@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
+import type { ServerResponse } from 'node:http';
 import { expect, type Page } from '@playwright/test';
-import { open, set, test } from './demo.ts';
+import { holdBack, open, set, test, type Demo } from './demo.ts';
 
 const [first] = set.parts as [(typeof set.parts)[number]];
 const COUNT = 16;
@@ -77,3 +78,66 @@ for (const width of [1440, 390])
 		}
 		await expect(panel(page).getByRole('alert')).toHaveCount(0);
 	});
+
+const writeReport = async (page: Page, demo: Pick<Demo, 'url'>) => {
+	await open(page, demo, { path: '/parts' });
+	await button(page, 'Actions').click();
+	await page.getByRole('menuitem', { name: TITLE }).click();
+	await button(page, 'Write report').press('Enter');
+};
+const namesOfSaved = (page: Page) => {
+	const names: string[] = [];
+	page.on('download', (download) => names.push(download.suggestedFilename()));
+	return names;
+};
+
+test('a download goes on when the person closes the panel before the address is there', async ({
+	page,
+	start
+}) => {
+	const names = namesOfSaved(page);
+	await writeReport(page, await start(shop));
+	const file = button(page, 'Download parts.csv');
+	await expect(file).toBeVisible({ timeout: 40_000 });
+	const { held, release } = await holdBack(page, 'PilasterResult');
+	await file.click();
+	await expect(button(page, 'Opening parts.csv')).toBeDisabled();
+	await expect.poll(() => held.length).toBe(1);
+	await panel(page).getByRole('button', { name: 'Close' }).click();
+	await expect(panel(page)).toHaveCount(0);
+	release();
+	await expect.poll(() => names).toEqual(['parts.csv']);
+});
+
+test('a second press on a file that a slow storage holds back saves it once', async ({
+	page,
+	start
+}) => {
+	const demo = await start(shop);
+	const waiting: ServerResponse[] = [];
+	demo.serve('/api/slow', (_, outgoing) => void waiting.push(outgoing));
+	const names = namesOfSaved(page);
+	await writeReport(page, demo);
+	const file = button(page, 'Download parts.csv');
+	await expect(file).toBeVisible({ timeout: 40_000 });
+	await page.route('**/api/', async (route) => {
+		if (!route.request().postData()?.includes('"tag":"PilasterResult"')) return route.fallback();
+		const response = await route.fetch();
+		const body = (await response.text()).replace(/"address":"[^"]+"/, '"address":"/api/slow"');
+		return route.fulfill({ response, body });
+	});
+	for (const presses of [1, 2]) {
+		await file.click();
+		await expect.poll(() => waiting.length).toBe(presses);
+	}
+	for (const outgoing of waiting)
+		outgoing
+			.writeHead(200, {
+				'content-type': 'text/csv',
+				'content-disposition': 'attachment; filename="parts.csv"'
+			})
+			.end('"Name"');
+	await expect.poll(() => names).toEqual(['parts.csv']);
+	await page.waitForTimeout(1000);
+	expect(names).toHaveLength(1);
+});
