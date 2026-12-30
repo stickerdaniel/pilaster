@@ -17,6 +17,7 @@ import {
 	CopyButton,
 	successToast,
 	ToastProvider,
+	lastingToast,
 	undoToast,
 	waitingToast
 } from '#repo/components/internal';
@@ -110,7 +111,15 @@ import { inLineGroups, LineGroup } from './line-group.ts';
 import type { LinkPanel } from './link-panel.ts';
 import { PlaceLinks } from './places.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
-import { applySaved, SavedChange, sentFrom, type Nested, type News } from './saved.ts';
+import {
+	applySaved,
+	knownIn,
+	readSince,
+	SavedChange,
+	sentFrom,
+	type Nested,
+	type News
+} from './saved.ts';
 import { Many } from './selection.ts';
 
 const Texts = Schema.Record(Schema.String, Schema.String);
@@ -171,6 +180,7 @@ const FormModel = Schema.Struct({
 	language: Schema.String,
 	row: Schema.NullOr(AnyRow),
 	newest: Schema.NullOr(AnyRow),
+	former: Schema.NullOr(AnyRow),
 	now: Schema.NullOr(Held),
 	drafts: Texts,
 	labels: Texts,
@@ -474,10 +484,10 @@ export const recordFormOf = (
 		const isEdited = before !== undefined && model.drafts[id] !== before;
 		if (model.row && actionIn(model) === kit.update && isEdited) {
 			const owner = ownerOf(entry);
-			const lasting = owner in resource.schema.fields ? kit.field(owner).lasting : undefined;
+			const lasting = kit.lastingIn([owner]);
 			return [
 				`Was ${textOf(before, model.base.labels[id]) || 'empty'}`,
-				...(lasting === undefined ? [] : [lasting])
+				...(lasting === '' ? [] : [lasting])
 			].join('. ');
 		}
 		if (help !== undefined) return help;
@@ -572,6 +582,7 @@ export const recordFormOf = (
 			language,
 			row,
 			newest: row,
+			former: row,
 			now: null,
 			drafts: { ...base.drafts, ...typed?.drafts },
 			labels: { ...base.labels, ...typed?.labels },
@@ -635,7 +646,8 @@ export const recordFormOf = (
 				? [id]
 				: []
 		);
-		const next = { ...model, newest };
+		const former = model.former && readSince(resource, model.former, newest);
+		const next = { ...model, newest, former };
 		const compared = Object.keys(stored).filter(
 			(id) => !inLines.includes(id) && (before[id] !== undefined || settled.includes(id))
 		);
@@ -924,7 +936,7 @@ export const recordFormOf = (
 				const labels = linked
 					? { ...Struct.omit(typedLabels, resource.between ?? []), ...linked }
 					: typedLabels;
-				const { typed } = viewOf(model);
+				const { typed, changed: edited } = viewOf(model);
 				const known = row ? valuesOf(row.record) : typed;
 				const saved = { ...known, ...mergedInto(resource.schema.fields, known, reported ?? {}) };
 				const named = reported
@@ -951,10 +963,11 @@ export const recordFormOf = (
 					}).emit(FormEvents.Saved({ change, stays: true }));
 				const { leftOut } = model;
 				const told = linking(model)?.toldOf(model) ?? `${title} ${says}`;
+				const names = action.changed?.(reply as never);
 				const before = action === kit.update &&
-					model.row && {
-						row: model.row,
-						changed: action.changed?.(reply as never) ?? [],
+					model.former && {
+						row: model.former,
+						changed: names ?? [],
 						says: told
 					};
 				const event = { change, ...(before && { before }) };
@@ -965,6 +978,7 @@ export const recordFormOf = (
 						withHelp(
 							{
 								...fresh,
+								former: knownIn(row, model.former),
 								drafts: { ...fresh.drafts, ...Struct.pick(model.drafts, leftOut) },
 								labels: { ...fresh.labels, ...Struct.pick(model.labels, leftOut) },
 								writable: [...fresh.writable, ...leftOut],
@@ -984,10 +998,16 @@ export const recordFormOf = (
 				const isLive = tries > 0 || action.restores || action.undoneBy !== undefined;
 				const live = before ? String(SAVED) : isLive ? String(turn) : `${resourceName} ${id}`;
 				const mayUndo = !undoes && (tries > 0 || action.undoneBy !== undefined);
+				const owners = entries.flatMap((entry) =>
+					edited.includes(entry.field.id) ? [ownerOf(entry)] : []
+				);
+				const lasting = before && !names ? kit.lastingIn(owners) : '';
 				const toast =
 					mayUndo && kit.undoOf(action, { row, many }, person)
 						? undoToast(String(turn), told)
-						: successToast(live, told, action.tells?.(reply as never));
+						: lasting !== ''
+							? lastingToast(live, told, lasting)
+							: successToast(live, told, action.tells?.(reply as never));
 				const next = $.set(
 					stays
 						? withHelp(
@@ -1037,6 +1057,7 @@ export const recordFormOf = (
 					...after,
 					labels: { ...Object.fromEntries(stillNamed), ...labels } as AnyRow['labels']
 				};
+				const former = readSince(resource, knownIn(merged, { record: current ?? {} }), newest);
 				const opened = draftsOf(entries, row);
 				const fresh = startWith({ ...idle.seen, row: merged }, idle.language, idle.round);
 				const mine = (values: Readonly<Record<string, string>>) =>
@@ -1044,6 +1065,7 @@ export const recordFormOf = (
 				const typed = model.row ? carriedOver(entries, model, model.row, merged) : model;
 				const next = {
 					...fresh,
+					former,
 					seen: idle.seen,
 					writable: idle.writable,
 					told: idle.told,

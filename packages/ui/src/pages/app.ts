@@ -1008,6 +1008,8 @@ export const appOf = (
 					Subscription.make('refused', form.turn, () => Stream.succeed(AppMessage.RefusedForm())),
 				wanted && !form.closing && Subscription.make('wanted', [], () => Stream.succeed(wanted)),
 				model.undos.length > 0 &&
+					!showsForm(model) &&
+					!model.asked.some(({ open }) => open) &&
 					HtmlSubscription.shortcuts([
 						{ key: 'z', mod: true, shift: false, message: AppMessage.PressedUndo() }
 					]),

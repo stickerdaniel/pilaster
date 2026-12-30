@@ -560,8 +560,14 @@ export const checkResource = (resource: AnyResource) => {
 		const [picked] = reads.choices ? [] : relations;
 		if (picked) refuse(needsChoices(`input ${picked.id}`, action.actionName, resourceName));
 	}
-	for (const { actionName, undoneBy } of actions) {
+	for (const { actionName, undoneBy, on, answer, removes } of actions) {
 		if (!undoneBy) continue;
+		const why = !on
+			? 'it runs on no record. Leave undoneBy out or give it on'
+			: answer
+				? 'its answer takes the place of the message with "Undo". Leave one of the two out'
+				: removes && 'it removes the record from the page. Leave one of the two out';
+		if (why) refuse(`${actionName} names ${undoneBy.tag} in undoneBy, but ${why}`);
 		const back = actions.find(({ command }) => command === undoneBy);
 		if (!back?.on)
 			refuse(

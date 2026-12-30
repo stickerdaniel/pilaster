@@ -48,7 +48,7 @@ import {
 } from './go-back-lines.ts';
 import { AnyRow, Before, labelsOf, plainRow, valuesOf, type Kit } from './kit.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
-import { revisionIn, SavedChange, sentFrom } from './saved.ts';
+import { knownIn, readSince, revisionIn, SavedChange, sentFrom } from './saved.ts';
 
 const Texts = Schema.Record(Schema.String, Schema.String);
 const Names = Schema.Array(Schema.String);
@@ -77,7 +77,13 @@ const Earlier = Schema.Struct({
 const GoBackModel = Schema.Struct({
 	open: Schema.Boolean,
 	opened: Schema.NullOr(
-		Schema.Struct({ first: AnyRow, row: AnyRow, newest: AnyRow, past: Earlier })
+		Schema.Struct({
+			first: AnyRow,
+			row: AnyRow,
+			newest: AnyRow,
+			former: AnyRow,
+			past: Earlier
+		})
 	),
 	isLost: Schema.Boolean,
 	out: Names,
@@ -177,7 +183,8 @@ export const goBackOf = (kit: Kit) => {
 		const { opened } = model;
 		if (!opened || revisionOf(row) < revisionOf(opened.newest)) return model;
 		const typed = typedAfter(planIn(person, opened, model), model, opened, row);
-		return { ...model, ...typed, opened: { ...opened, newest: row } };
+		const former = readSince(resource, opened.former, row);
+		return { ...model, ...typed, opened: { ...opened, newest: row, former } };
 	};
 
 	const touched = ($: Step, line: string): GoBackModel => {
@@ -231,7 +238,7 @@ export const goBackOf = (kit: Kit) => {
 
 	const saved = (
 		$: Step,
-		{ row, newest }: Held,
+		{ former, newest }: Held & { readonly former: AnyRow },
 		{ action, labels, stored }: Plan,
 		{ reply, at, sent }: Extract<typeof Answer.Type, { readonly _tag: 'Saved' }>
 	) => {
@@ -257,7 +264,7 @@ export const goBackOf = (kit: Kit) => {
 				GoBackEvents.Saved({
 					change: { resource: resourceName, id, at, record, labels },
 					before: {
-						row: { ...row, record: { ...row.record, ...stored } },
+						row: { ...former, record: { ...former.record, ...stored } },
 						changed: action.changed?.(reply as never) ?? [],
 						says: `${title} saved`
 					}
@@ -312,7 +319,8 @@ export const goBackOf = (kit: Kit) => {
 				};
 				if (!merged) return refused($, { ...model, attempt: null }, troubles);
 				const typed = typedAfter(plan, model, opened, merged);
-				const next = { ...opened, row: merged, newest: merged };
+				const former = readSince(resource, knownIn(merged, { record: current ?? {} }), newest);
+				const next = { ...opened, row: merged, newest: merged, former };
 				return refused($, { ...model, ...typed, opened: next, attempt: null }, troubles);
 			},
 			Invalid: ({ inputs }) => {
@@ -667,7 +675,7 @@ export const goBackOf = (kit: Kit) => {
 				const next = {
 					...model,
 					open: true,
-					opened: row && past ? { first: row, row, newest: row, past } : null,
+					opened: row && past ? { first: row, row, newest: row, former: row, past } : null,
 					isLost: answer !== undefined && past === null
 				};
 				return model.open ? $.set(next) : $.set(next).emit(GoBackEvents.Arrived());

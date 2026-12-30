@@ -15,6 +15,7 @@ import {
 	chosenIn,
 	inLanguage,
 	mergedInto,
+	namesIn,
 	ownerOf,
 	spread,
 	type AnyAction
@@ -93,7 +94,7 @@ export const undoFrom = (kit: Kit, { change, before }: Pick<Back, 'change' | 'be
 	const { row, says } = before;
 	const { resource, update } = kit;
 	const owners = ownersOf(kit, before);
-	const lasting = [...new Set(owners.flatMap((id) => kit.field(id).lasting ?? []))].join(' ');
+	const lasting = kit.lastingIn(owners);
 	if (lasting !== '') return { lasting };
 	const stored = valuesOf(row.record);
 	const sent = mergedInto(resource.schema.fields, stored, change.record ?? {});
@@ -175,10 +176,12 @@ const refusedText = (
 };
 
 const nameOf = (kit: Kit, field: string, id: string, rows: readonly AnyRow[]) => {
-	const named = rows.find(({ record }) => valuesOf(record)[field] === id);
-	return named
-		? kit.field(field).text({ value: id as never, label: labelsOf(named)[field] })
-		: undefined;
+	const named = rows.flatMap((row) => {
+		const [value, label] = [valuesOf(row.record)[field], labelsOf(row)[field]];
+		if (Array.isArray(value)) return namesIn(label).get(id) ?? [];
+		return value === id ? kit.field(field).text({ value: id as never, label }) : [];
+	});
+	return named[0];
 };
 
 export const undoesWith = (kitOf: (resource: string) => Kit | undefined) => {
