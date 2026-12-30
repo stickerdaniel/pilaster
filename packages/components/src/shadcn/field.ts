@@ -37,18 +37,20 @@ export const FieldNotes = <Msg>(
 	const said = clash?.text ?? error;
 	if (said === undefined && help === undefined && reserved.length === 0) return false;
 	const how = { id: noteOf(id), tells: !repeats };
-	const note =
-		error !== undefined
+	const note = clash
+		? error === undefined
 			? h.div
-					.class(`${NOTE} [&>p]:text-destructive`)
-					.children(ClashNote(h, clash ?? { by: '', text: error, choices: [] }, how))
-			: clash
-				? h.div
-						.class('col-start-1 row-start-1')
-						.attr('data-clash', '')
-						.children(MarkedClash(h, clash, how))
-				: help !== undefined &&
-					h.p.class(`${NOTE} text-muted-foreground`).id(noteOf(id)).children(help);
+					.class('col-start-1 row-start-1')
+					.attr('data-clash', '')
+					.children(MarkedClash(h, clash, how))
+			: h.div.class(`${NOTE} text-destructive`).children(ClashNote(h, clash, how))
+		: error !== undefined
+			? h.p
+					.class(`${NOTE} text-destructive`)
+					.attrs({ id: noteOf(id), role: repeats ? undefined : 'alert' })
+					.children(error)
+			: help !== undefined &&
+				h.p.class(`${NOTE} text-muted-foreground`).id(noteOf(id)).children(help);
 	return h.div.class('grid grid-cols-1').children(
 		note,
 		reserved
@@ -84,7 +86,7 @@ export const Field = <Msg, R = never>(
 		.class(
 			cn(
 				'relative flex min-w-0 flex-col gap-3',
-				notes.clash && notes.error === undefined && CLASHES
+				notes.error === undefined && notes.clash && CLASHES
 			)
 		)
 		.attr('data-slot', 'field')
