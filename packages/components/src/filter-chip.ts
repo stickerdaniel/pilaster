@@ -29,7 +29,10 @@ export const FilterButton = <Msg>(
 	options: Opener<Msg> & { readonly count: number; readonly shortcut?: string | undefined }
 ) => {
 	const { count, shortcut } = options;
-	return opener(h, options, { variant: 'outline', class: 'aria-expanded:bg-muted max-md:h-10' })
+	return opener(h, options, {
+		variant: 'outline',
+		class: 'aria-expanded:bg-muted max-md:order-first max-md:h-10'
+	})
 		.attrs({ 'aria-label': 'Filter', 'aria-keyshortcuts': shortcut })
 		.children(
 			Icon(h, ListFilterIcon),

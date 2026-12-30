@@ -148,6 +148,33 @@ test('a view opens the same search, filters, order and columns, from the menu, o
 		})
 	));
 
+test.each([
+	'cost=50..100',
+	'cost=..60',
+	'cost=',
+	'due=2027-01-01..2027-01-20',
+	'due=',
+	'description=THE+DOOR',
+	'internal=true&internal=false&cost=&cost=50..'
+])('a view keeps the filters of %s', (query) =>
+	run((demo) =>
+		Effect.gen(function* () {
+			const session = yield* opens(demo, `/repairs?${query}`);
+			yield* saveView(session, 'Kept');
+			const other = yield* opens(demo, '/rooms', { store: yield* freshStore });
+			yield* goTo(other, inMenu('Kept'));
+			expect(textsOf(other, viewName)).toEqual(['Kept']);
+			expect(textsOf(other, notice)).toEqual(textsOf(session, notice));
+			expect(other.rows()).toEqual(session.rows());
+			const [before, after] = [session, other].map((each) => {
+				const asked = addressOf(each);
+				return ['internal', 'cost', 'due', 'description'].map((field) => asked.getAll(field));
+			});
+			expect(after).toEqual(before);
+		})
+	)
+);
+
 test('a changed list offers to save it, to save it as new and to go back to the view', () =>
 	run((demo) =>
 		Effect.gen(function* () {
@@ -266,7 +293,7 @@ test('a view with a filter that is closed to the person opens without it, says s
 			const kept = view('one', {
 				name: 'Expensive',
 				resource: 'Rooms',
-				filters: { rate: [{ gte: 3 }], status: ['open'] }
+				filters: { rate: [{ from: 3 }], status: ['open'] }
 			});
 			yield* keeps(demo, RECEPTION, kept);
 			const session = yield* opens(demo, '/bookings', { person: RECEPTION });
@@ -281,7 +308,7 @@ test('a view with a filter that is closed to the person opens without it, says s
 			yield* session.answered;
 			yield* press(session, button('Save'));
 			expect(yield* viewsOf(demo, RECEPTION)).toMatchObject([
-				{ filters: { rate: [{ gte: 3 }], status: ['closed'] } }
+				{ filters: { rate: [{ from: 3 }], status: ['closed'] } }
 			]);
 		})
 	));
