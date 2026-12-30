@@ -166,17 +166,18 @@ test('letters and Enter ahead of the code pick the entry they name', async ({
 	await expect(entries(page)).toHaveCount(0);
 });
 
-test('the arrow keys ahead of the code move the mark in the menu', async ({
+test('the arrow keys ahead of the code move the mark, and Space picks the entry there', async ({
 	page,
 	start: serve
 }) => {
 	const { release } = await holdMenus(page);
 	await open(page, await serve(fixtures));
 	await rowMenu(page).press('Enter');
-	await page.keyboard.press('ArrowDown');
-	await page.keyboard.press('ArrowDown');
+	for (let times = 0; times < 3; times += 1) await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('Space');
 	release();
-	await expect(enabled(page).nth(2)).toBeFocused();
+	await expect(page.getByRole('dialog', { name: /^Edit/ })).toBeVisible();
+	await expect(entries(page)).toHaveCount(0);
 });
 
 test('Enter ahead of the code follows a link in the menu', async ({ page }) => {
