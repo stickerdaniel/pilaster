@@ -58,8 +58,10 @@ export interface CommandIn<R extends Parted, I> extends CommandClass<
 export interface PanelCommandIn<R extends Parted, I> extends CommandIn<R, I> {
 	readonly servesPanel: true;
 }
+type NamedCommand<R extends Parted, I> =
+	CommandAt<R, I> extends { readonly servesPanel: true } ? PanelCommandIn<R, I> : CommandIn<R, I>;
 export interface DecisionIn<R extends Parted, I> extends DecisionClass<
-	CommandAt<R, I> extends { readonly servesPanel: true } ? PanelCommandIn<R, I> : CommandIn<R, I>,
+	Extract<NamedCommand<R, I>, Domain.Command.Any>,
 	DecisionAt<R, I>['reads']
 > {
 	readonly kind: 'Decision';
