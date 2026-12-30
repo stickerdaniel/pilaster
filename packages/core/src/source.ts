@@ -38,9 +38,26 @@ export const HistoryEntry = Schema.Struct({
 			after: Past
 		})
 	),
-	at: Schema.Number
+	at: Schema.Number,
+	revision: Schema.optionalKey(Schema.Int),
+	opens: Schema.optionalKey(Schema.Boolean)
 });
 export type HistoryEntry = typeof HistoryEntry.Type;
+
+export const Stay = Schema.Struct({
+	field: Schema.String,
+	part: Schema.optionalKey(Past),
+	why: Schema.Literals(['closed', 'gone', 'action']),
+	name: Schema.optionalKey(Schema.String),
+	now: Schema.optionalKey(Schema.Literals(['archived', 'deleted']))
+});
+export type Stay = typeof Stay.Type;
+
+export interface EarlierState<R extends AnyResource> {
+	readonly values: Partial<RecordOf<R['schema']>>;
+	readonly labels: Row<R>['labels'];
+	readonly stays: readonly Stay[];
+}
 
 export const Deletion = Schema.Struct({
 	state: Schema.Literals(['running', 'finished']),
@@ -53,6 +70,7 @@ export interface Found<R extends AnyResource> extends Row<R> {
 	readonly archivedReferences?: { readonly [field in string]?: readonly string[] };
 	readonly deletion?: Deletion;
 	readonly history: readonly HistoryEntry[];
+	readonly past?: EarlierState<R> | null;
 }
 
 export interface RowsPage<R extends AnyResource> {
@@ -226,7 +244,10 @@ export interface Source<R extends AnyResource> {
 	readonly lastPage: (
 		listing: Listing<R>
 	) => Effect.Effect<string | null, ReadFailure<R, 'lastPage'>>;
-	readonly get: (id: string) => Effect.Effect<Option.Option<Found<R>>, ReadFailure<R, 'record'>>;
+	readonly get: (
+		id: string,
+		past?: number
+	) => Effect.Effect<Option.Option<Found<R>>, ReadFailure<R, 'record'>>;
 	readonly watch?: (
 		id: string,
 		known?: Found<R>

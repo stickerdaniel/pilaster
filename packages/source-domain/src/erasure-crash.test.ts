@@ -20,7 +20,7 @@ beforeAll(async () => {
 afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
 
 const crashedBefore = Effect.fnUntraced(function* (write: number, version: number) {
-	const { places, serve } = yield* openDatabase(postgres);
+	const { places, quiet, serve } = yield* openDatabase(postgres);
 	const ending = endingBefore(write);
 	const first = yield* serve({ ending });
 	yield* keepCustomer(first.ada, 'mug');
@@ -50,9 +50,16 @@ const crashedBefore = Effect.fnUntraced(function* (write: number, version: numbe
 	yield* Effect.sleep('1 second');
 	const { ada } = yield* serve({ version });
 	const found = yield* ada.CustomerDetails({ id: 'mug' });
-	const isLost = found?.removed !== true;
 	const early = found?.deletion?.state === 'finished' && (yield* places).length > 0;
-	if (isLost) yield* ada.DeleteCustomer({ id: 'mug' });
+	const isRemoved = Effect.map(
+		ada.CustomerDetails({ id: 'mug' }),
+		(found) => found?.removed === true
+	);
+	yield* Effect.raceFirst(
+		eventually(isRemoved, (isThere) => isThere, '120 seconds'),
+		quiet('120 seconds')
+	);
+	if (!(yield* isRemoved)) yield* ada.DeleteCustomer({ id: 'mug' });
 	yield* eventually(progressOf(ada, 'mug'), (state) => state === 'finished', '120 seconds');
 	return {
 		write,
