@@ -7,7 +7,7 @@ What version 0.1 does not have, and what to do instead.
 | a search, a filter or a sort by a field of a part                          | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part         |
 | a rule that forbids an archive of a `Records.Aggregate`                    | a [question](actions.md#what-still-names-a-record) that says what still names the record     |
 | a link that has fields of its own                                          | a record for each pair, with a relation to both sides                                        |
-| saved views of a list                                                      | a link: the address holds the search, the filters, the sort and the page                     |
+| a button that shares a saved view with the team                            | a script that [shares it](resources.md#views-that-a-team-shares)                             |
 | a filter of a [lens](lenses.md) by a list of relations                     | a field of the record that says the same, which a command of yours sets                      |
 | a [calendar](calendars.md) over days without a time                        | two times at midnight, which the calendar shows as a whole day                               |
 | a record that repeats in a [calendar](calendars.md)                        | one record for each time                                                                     |
