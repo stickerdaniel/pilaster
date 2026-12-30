@@ -6,6 +6,7 @@ import { DIST } from '../src/testing/dist.ts';
 import { open, standsStill, tabTo, test, three, type Demo } from './demo.ts';
 import { fingerOn } from './finger.ts';
 import { button, EDIT, line, lines, question, withQuestions } from './questions.ts';
+import { holdShortTimers } from './stall.ts';
 
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
@@ -34,13 +35,24 @@ const placeOf = async (page: Page, step: number) => {
 };
 const topOf = async (page: Page, step: number) => (await placeOf(page, step)).top;
 
-const saved = async (page: Page, { client }: Demo) => {
-	await button(page, 'Save').click();
-	await expect(button(page, 'Add question')).toHaveCount(0);
+const storedOrder = async ({ client }: Demo) => {
 	const found = await Effect.runPromise(client.ChecklistDetails({ id: '1' }));
 	return found?.record.questions?.map(({ id }) => Number(id.slice(1)));
 };
+const saved = async (page: Page, demo: Demo) => {
+	await button(page, 'Save').click();
+	await expect(button(page, 'Add question')).toHaveCount(0);
+	return storedOrder(demo);
+};
 
+const clicksFromNow = async (page: Page) => {
+	const clicks = await page.evaluateHandle(() => {
+		const seen: Event[] = [];
+		document.addEventListener('click', (click) => seen.push(click));
+		return seen;
+	});
+	return () => clicks.evaluate((seen) => seen.length);
+};
 const liftByMouse = async (page: Page, number: number) => {
 	const { x, y } = await middleOf(page, number);
 	await page.mouse.move(x, y);
@@ -73,8 +85,10 @@ for (const width of [1440, 390])
 				Math.abs((await topOf(page, step)) - top);
 			await expect.poll(() => awayFrom(2, first)).toBeLessThanOrEqual(1);
 			await expect.poll(() => awayFrom(1, first + to - y)).toBeLessThanOrEqual(1);
+			const clicked = await clicksFromNow(page);
 			await page.mouse.up();
 			await expectSteps(page, [2, 3, 1, 4]);
+			expect(await clicked()).toBe(0);
 			await said(page, 'Is step 1 done? is now number 3 of 4.');
 			await expect(page.getByText('Questions: order changed')).toBeVisible();
 			expect(await saved(page, demo)).toEqual([2, 3, 1, 4]);
@@ -275,6 +289,27 @@ test.describe('on a phone', () => {
 		expect(await title.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(1);
 		expect(await saved(page, demo)).toEqual(order);
 	});
+
+	for (const by of ['a tap', 'Enter'])
+		test(`"Save" right after a drag by a finger saves with ${by}, also when the page is slow`, async ({
+			page,
+			start,
+			browserName
+		}) => {
+			const demo = await start(withQuestions(4));
+			await open(page, demo, { path: EDIT });
+			const { x, y } = await middleOf(page, 1);
+			const to = (await placeOf(page, 3)).middle + 4;
+			const finger = await fingerOn(page, browserName, x, y);
+			await holdShortTimers(page);
+			const swing = [y + 20, (y + to) / 2, to].map((at) => finger.move(at));
+			await Promise.all([...swing, finger.end()]);
+			await expectSteps(page, [2, 3, 1, 4]);
+			if (by === 'a tap') await button(page, 'Save').tap();
+			else await button(page, 'Save').press('Enter');
+			await expect(button(page, 'Add question')).toHaveCount(0);
+			expect(await storedOrder(demo)).toEqual([2, 3, 1, 4]);
+		});
 
 	test('a lifted question has steps for a thumb, and two taps sort', async ({ page, start }) => {
 		await open(page, await start(withQuestions(4)), { path: EDIT });

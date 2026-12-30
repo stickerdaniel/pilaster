@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { Component, Mount } from 'effect/ui';
 import { dressIn } from './dress.ts';
+import { letNextPressThrough } from './let-next-press-through.ts';
 
 const LIST = '[data-sortable-list]';
 const ROW = '[data-sortable-item]';
@@ -217,8 +218,11 @@ const slideRows = (list: HTMLElement) => {
 		attributeFilter: ['style', 'data-moving', 'data-dragging', 'data-drop-position']
 	});
 	stayAtMoves(list);
+	const pressing = new AbortController();
+	letNextPressThrough(list, pressing.signal);
 	draw();
 	return () => {
+		pressing.abort();
 		Reflect.deleteProperty(list, 'moveBefore');
 		changed.disconnect();
 		resized.disconnect();
