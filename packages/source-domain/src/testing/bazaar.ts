@@ -138,17 +138,36 @@ class Noted extends Domain.Event('Noted', {
 	note: Note,
 	by: Schema.Struct({ id: Schema.String, name: Schema.String })
 }) {}
+class SetNote extends Domain.Command('SetNote', {
+	middleware: [SignedIn, MaySell],
+	input: { id: Schema.String, text: Schema.String },
+	events: [Noted]
+}) {}
 class NoteLog extends Domain.Aggregate('Note', {
 	id: Schema.String,
 	state: Schema.NullOr(Note),
 	initial: null,
-	events: [Noted],
+	commands: [SetNote],
+	keyOf: ({ id }) => id,
+	decide: {
+		SetNote: Effect.fn(function* (_, { id, text }) {
+			const { id: by, name } = yield* Asker;
+			return [new Noted({ note: { id, text }, by: { id: by, name } })];
+		})
+	},
 	evolve: { Noted: (_, { note }) => note }
 }) {}
 class Notes extends Records.Resource('Notes', {
 	from: Records.ByHand({ schema: Note, aggregate: NoteLog, record: ({ note }) => note }),
 	right: SignedIn,
-	title: 'text'
+	title: 'text',
+	update: Admin.Action('SetNote', {
+		command: SetNote,
+		right: MaySell,
+		on: Note,
+		title: 'Edit',
+		given: { id: 'id' }
+	})
 }) {}
 
 const resources = Records.all(Products, Suppliers, Secrets, Notes);

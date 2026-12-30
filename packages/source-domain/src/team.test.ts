@@ -459,7 +459,7 @@ describe('the database of the team', () => {
 			})
 		));
 
-	test('has neither the id nor the name of a person who was forgotten, a refused save included', () =>
+	test('has neither the id nor the name of a person who was forgotten outside the key of their empty desk, a refused save included', () =>
 		run(
 			Effect.gen(function* () {
 				const { ada, cem, forget, isNowhere, linesOf, team } = yield* openPostgres;

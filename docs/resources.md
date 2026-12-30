@@ -471,7 +471,7 @@ A person who may change the records of a list can share a view of it: a name wit
 
 `sharesViews` names another right. `sharesViews: false` closes the list for shared views. A resource whose aggregate you wrote by hand shares views only with a right in `sharesViews`.
 
-```ts orders.ts
+```ts office.ts
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';

@@ -162,5 +162,4 @@ export const forgetInTeam = Effect.fnUntraced(function* (person: string) {
 			Effect.orDie
 		);
 	yield* forgetAt(0);
-	yield* Effect.orDie(teams.compact(PANEL, PilasterKeepTeam));
 });
