@@ -13,13 +13,15 @@ interface Teller<Event> {
 
 export const changesWith =
 	<Event>(fields: Schema.Struct.Fields, { valuesOf, told, titleOf }: Teller<Event>) =>
-	(before: Event, after: Event): Changes => {
-		const [earlier, later] = [valuesOf(before), valuesOf(after)];
+	(before: Event | undefined, after: Event): Changes => {
+		const later = valuesOf(after);
+		const earlier =
+			before === undefined ? Struct.map(later, (): unknown => null) : valuesOf(before);
 		const compared = Object.keys(later).filter((field) => field in earlier);
 		return differencesIn(Struct.pick(fields, compared), earlier, later).map((difference) => {
 			const { path, field, part } = difference;
 			const values = {
-				before: told(before, field, difference.before),
+				before: before === undefined ? null : told(before, field, difference.before),
 				after: told(after, field, difference.after)
 			};
 			const named = part?.before ?? part?.after;

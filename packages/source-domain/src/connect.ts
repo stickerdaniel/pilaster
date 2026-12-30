@@ -238,18 +238,20 @@ const servedIn = ({ serves }: Domain.Api.Any, name: string) =>
 type Importing = NonNullable<PanelSources['imports']>;
 type Pulsing = NonNullable<PanelSources['pulse']>;
 type Searching = NonNullable<PanelSources['search']>;
+type Remembering = NonNullable<PanelSources['linkPast']>;
 type Exporting = NonNullable<PanelSources['exported']>;
 
 const panelSourceOf =
 	(api: Domain.Api.Any, resources: readonly AnyResource[]) =>
 	({ ask, send }: Connection): typeof PanelSource.Service => {
-		const [answer, result, pulse, search, check, left] = [
+		const [answer, result, pulse, search, check, left, past] = [
 			'PilasterRunAnswer',
 			'PilasterResult',
 			'PilasterPulse',
 			'PilasterSearch',
 			'PilasterImportCheck',
-			'PilasterImportLeft'
+			'PilasterImportLeft',
+			'PilasterLinkPast'
 		].map((name) => servedIn(api, name) as Domain.Query.Any | undefined);
 		const [cancel, arrange, give] = [
 			'PilasterCancelRun',
@@ -297,6 +299,7 @@ const panelSourceOf =
 				exported: ({ query }, asked) =>
 					ask(query as unknown as Domain.Query.Any, asked) as ReturnType<Exporting>
 			}),
+			...(past && { linkPast: (asked) => ask(past, asked) as ReturnType<Remembering> }),
 			...(pulse && { pulse: (held) => ask(pulse, held) as ReturnType<Pulsing> })
 		};
 	};
@@ -327,6 +330,7 @@ const MEMBERS = [
 	['policies', 'policyName', 'PilasterTidyTeam'],
 	['queries', 'queryName', 'PilasterPulse'],
 	['queries', 'queryName', 'PilasterSearch'],
+	['queries', 'queryName', 'PilasterLinkPast'],
 	['sagas', 'sagaName', 'PilasterOldNotices']
 ] as const;
 

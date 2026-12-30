@@ -46,13 +46,18 @@ export interface Related {
 	readonly search?: Text;
 }
 
+export interface Within {
+	readonly [field: string]: Related;
+}
+
 export interface Sought extends Text {
 	readonly refers: { readonly [field in string]: readonly string[] | Related };
 }
 
 export interface Selection<Row> {
 	readonly where: Domain.Filter<Row>;
-	readonly within?: { readonly [field in string]: Related };
+	readonly within?: Within;
+	readonly either?: ReadonlyArray<Pick<Selection<Row>, 'where' | 'within'>>;
 	readonly search?: Sought;
 	readonly contains?: { readonly [field in string]?: ReadonlyArray<Contains | null> };
 }

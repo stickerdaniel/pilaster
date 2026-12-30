@@ -214,6 +214,11 @@ export const originOf = (from: From): Origin => {
 	};
 };
 
+export interface Past {
+	readonly rows: Domain.Projection.Any;
+	readonly table: string;
+}
+
 export interface Listed {
 	readonly resourceName: string;
 	readonly origin: Origin;
@@ -222,6 +227,7 @@ export interface Listed {
 	readonly shape: TableShape;
 	readonly takesLens: boolean;
 	readonly rows: Domain.Projection.Any;
+	readonly past?: Past | undefined;
 	readonly waits: readonly Domain.Projection.Any[];
 }
 

@@ -10,6 +10,7 @@ import type { Setup } from './aggregate.ts';
 import type { Listed } from './origin.ts';
 import { deletionIn } from './deletion.ts';
 import { seesDeletion } from './references.ts';
+import { pastWriterOf } from './past-live.ts';
 import { readerOf, RightMissing, writerOf, type Log as LogOf, type Person } from './reader.ts';
 import { RecordHidden } from './refusals.ts';
 import type { RecordStore } from './store.ts';
@@ -95,6 +96,12 @@ export const liveOf = <N extends string>(
 			Rows,
 			Effect.map(writerOf(listed), (write) => (empties ? { write, rewrite: nothing } : write))
 		),
+		listed.past
+			? implement(
+					listed.past.rows,
+					Effect.map(pastWriterOf(listed), (write) => ({ write, rewrite: nothing }))
+				)
+			: Layer.empty,
 		...former.map((each) => implement(each, DRAINED)),
 		implement(reads.list, answer('page')),
 		implement(reads.total, answer('count')),

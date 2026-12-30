@@ -23,11 +23,13 @@ const Someone = Schema.Struct({
 });
 type Someone = typeof Someone.Type;
 
+const WHOLE = 1_000_000;
+
 const person = (name: string, rules: Partial<Someone> = {}): Someone => ({
 	id: name.toLowerCase(),
 	name,
 	seesSecrets: true,
-	seesBelow: 1_000_000,
+	seesBelow: WHOLE,
 	readsNotes: true,
 	lacks: [],
 	...rules
@@ -109,7 +111,7 @@ const supplyingAt = ({ version = 0, erases = true, linked = true }: Release = {}
 		}),
 		between: ['product', 'supplier'],
 		right: MayLink,
-		sees: ({ seesBelow }) => ({ cost: { lt: seesBelow } }),
+		sees: ({ seesBelow }) => (seesBelow === WHOLE ? {} : { cost: { lt: seesBelow } }),
 		access: {
 			note: { hidden: ({ person }) => !person.readsNotes }
 		}

@@ -446,6 +446,10 @@ export const resourceWith =
 				...(declared?.by !== undefined && { by: declared.by })
 			},
 			rows: views.Rows as unknown as Domain.Projection.Any,
+			past: views.Past && {
+				rows: views.Past as unknown as Domain.Projection.Any,
+				table: `${name}Past${version === 0 ? '' : `.${version}`}`
+			},
 			waits: [views.Rows, ...(erasure ? [erasure.Deletions] : [])] as never
 		});
 		const references = () => referencesOf(listed).flatMap(({ target }) => target.waits);
@@ -605,6 +609,7 @@ export const resourceWith =
 			projection: views.Rows,
 			projections: [
 				views.Rows,
+				...(views.Past ? [views.Past] : []),
 				...views.former,
 				...(erasure ? [erasure.Deletions] : [])
 			] as unknown as readonly [typeof views.Rows, ...Erasing<O, 'Deletions'>],
