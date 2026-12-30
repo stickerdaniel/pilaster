@@ -95,14 +95,22 @@ export const ViewBar = Html.component({
 		menu: Schema.Boolean,
 		sends: Schema.Boolean,
 		asked: Schema.NullOr(Asked),
-		kept: Schema.NullOr(Schema.Struct(Arranged))
+		kept: Schema.NullOr(Schema.Struct(Arranged)),
+		settled: Schema.Boolean
 	}),
 	message: ViewMessage,
 	events: ViewEvents,
 	restore: false
 })
 	.make({
-		init: () => ({ phone: false, menu: false, sends: false, asked: null, kept: null }),
+		init: () => ({
+			phone: false,
+			menu: false,
+			sends: false,
+			asked: null,
+			kept: null,
+			settled: false
+		}),
 		onPropsChange: ({ view }, previous) =>
 			view?.id === previous.view?.id ? undefined : ViewMessage.ChangedView(),
 		update: {
@@ -164,17 +172,25 @@ export const ViewBar = Html.component({
 			Kept: ($, { id, choice }) =>
 				$.evolve({
 					asked: (asked) => asked && { ...asked, open: false },
-					kept: () => ({ id, choice })
+					kept: () => ({ id, choice }),
+					settled: () => false
 				}),
 			Released: ($) => {
-				const { kept } = $.model;
-				return kept ? $.evolve({ kept: () => null }).emit(ViewEvents.Arranged(kept)) : $.model;
+				const { kept, settled } = $.model;
+				if (!kept) return $.model;
+				const next = $.evolve({
+					asked: (asked) => (settled && !asked?.open ? null : asked),
+					kept: () => null
+				}).emit(ViewEvents.Arranged(kept));
+				return settled ? next.run(FocusBar.make({ ref: Bar }).pipe(Command.asNoop)) : next;
 			},
 			Closed: ($) => $.evolve({ asked: (asked) => asked && { ...asked, open: false } }),
 			Settled: ($) =>
-				$.evolve({ asked: (asked) => (asked?.open ? asked : null) }).run(
-					FocusBar.make({ ref: Bar }).pipe(Command.asNoop)
-				)
+				$.model.kept
+					? $.evolve({ settled: () => true })
+					: $.evolve({ asked: (asked) => (asked?.open ? asked : null) }).run(
+							FocusBar.make({ ref: Bar }).pipe(Command.asNoop)
+						)
 		},
 		subscriptions: () => [
 			HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>

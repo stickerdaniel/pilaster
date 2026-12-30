@@ -187,6 +187,7 @@ test.describe('on a phone', () => {
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await keep(few, {});
 		await button(page, 'Open sidebar').tap();
+		await expect(inMenu(page, 'Public')).toBeVisible({ timeout: 10_000 });
 		await inMenu(page, 'Public').tap();
 		await expect(nameOf(page)).toHaveText('Public');
 	});
