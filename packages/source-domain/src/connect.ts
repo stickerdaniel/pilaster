@@ -303,6 +303,7 @@ const MEMBERS = [
 	['sagas', 'sagaName', 'PilasterRunWork'],
 	['rewrites', 'rewriteName', 'PilasterForgetRun'],
 	['queries', 'queryName', 'PilasterRunAnswer'],
+	['queries', 'queryName', 'PilasterResult'],
 	['aggregates', 'aggregateName', 'PilasterImports'],
 	['aggregates', 'aggregateName', 'PilasterImportPart'],
 	['decisions', 'decisionName', 'PilasterImportRows'],
