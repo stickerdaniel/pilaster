@@ -1,22 +1,18 @@
 import * as Schema from 'effect/Schema';
 import { refuse } from './declare.ts';
 import { outlineOf } from './field.ts';
-import type { Kind } from './kind.ts';
+import { PLAIN, type Kind } from './kind.ts';
 import { textsOf } from './languages.ts';
 import type { AnyResource } from './resource.ts';
 
 const IN_ONE_LINE: readonly Kind[] = [
-	'text',
-	'number',
-	'date',
+	...PLAIN,
 	'dateTime',
 	'time',
 	'duration',
-	'choice',
 	'email',
 	'slug',
-	'country',
-	'money'
+	'country'
 ];
 
 export const fitsInLine = (
@@ -31,13 +27,8 @@ export const fitsInLine = (
 
 export const checkSubtitle = (resource: AnyResource) => {
 	const { resourceName, title, subtitle } = resource;
-	if (subtitle === undefined) return;
-	if (
-		subtitle === title ||
-		!(subtitle in resource.schema.fields) ||
-		!fitsInLine(resource, subtitle)
-	)
+	if (subtitle !== undefined && (subtitle === title || !fitsInLine(resource, subtitle)))
 		refuse(
-			`The subtitle of ${resourceName} is ${subtitle}. Use a short text, a number, a time or a choice that is not the title`
+			`The subtitle of ${resourceName} is ${subtitle}. Use another short text, a number, a time or a choice`
 		);
 };

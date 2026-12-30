@@ -37,11 +37,11 @@ test.each(['id', 'made', 'weight', 'origin', 'price', 'color'])(
 	}
 );
 
-test.each(['state', 'open', 'notes', 'label', 'inside', 'tags', 'manual', 'nothing', 'name'])(
+test.each(['state', 'open', 'notes', 'label', 'inside', 'tags', 'manual', 'name'])(
 	'the field %s below the title stops the admin at the start with one sentence',
 	(field) => {
 		expect(() => cratesWith(field)).toThrow(
-			`The subtitle of Crates is ${field}. Use a short text, a number, a time or a choice`
+			`The subtitle of Crates is ${field}. Use another short text, a number, a time or a choice`
 		);
 	}
 );

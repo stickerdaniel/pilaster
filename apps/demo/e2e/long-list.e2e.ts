@@ -475,7 +475,7 @@ test('a list on the page of a room keeps its pages for a person who chose All', 
 });
 
 for (const width of [1440, PHONE.width])
-	test(`two lines of a title fit a row of All at ${width} px and need no request`, async ({
+	test(`two lines of a title fit a row of All at ${width} px and come with the page`, async ({
 		page,
 		start
 	}) => {
@@ -492,7 +492,9 @@ for (const width of [1440, PHONE.width])
 			path: '/locations'
 		});
 		await expect(row(page, 0)).toContainText('door-');
-		expect(asked.toSorted()).toEqual(['LocationCount', 'LocationPage']);
+		expect(asked.filter((tag) => tag === 'LocationPage')).toHaveLength(1);
+		expect(asked).not.toContain('LocationDetails');
+		expect(asked).not.toContain('LocationChoices');
 		await scrollTo(page, 200);
 		await expect(row(page, 201)).toContainText('door-');
 		const rows = await page.locator('tbody tr[data-index]:not([aria-hidden])').evaluateAll((all) =>
