@@ -21,17 +21,23 @@ const ReadMessage = UiSchema.TaggedEnum({
 	Read: { list: Schema.Array(SavedView), asked: Schema.Number }
 });
 
+const Told = Schema.UndefinedOr(
+	Schema.NullOr(Schema.Struct({ views: Schema.Array(SavedView), asked: Schema.Number }))
+);
+
 export const ViewsRead = Html.component({
 	name: 'ViewsRead',
-	props: Schema.Struct({ stored: Kept, asks: Schema.Boolean }),
+	props: Schema.Struct({ stored: Kept, asks: Schema.Boolean, told: Told }),
 	model: Schema.Struct({ phone: Schema.NullOr(Schema.Boolean), came: Schema.Boolean }),
 	message: ReadMessage,
 	events: UiSchema.TaggedEnum({ Chose }),
 	queries: {
 		pulse: {
 			query: ReadPulse,
-			args: ({ model: { phone, came }, props: { asks } }) =>
-				asks || phone === false || (phone && !came) ? { awaited: null, desk: true } : undefined
+			args: ({ model: { phone, came }, props: { asks, told } }) =>
+				told === undefined && (asks || phone === false || (phone && !came))
+					? { awaited: null, desk: true }
+					: undefined
 		}
 	},
 	restore: false
@@ -48,15 +54,16 @@ export const ViewsRead = Html.component({
 				: next.emit({ _tag: 'Chose', key: VIEWS, choice: { list, at: asked } });
 		}
 	},
-	subscriptions: ({ queries: { pulse } }) => {
-		const answer = Option.getOrUndefined(AsyncResult.value(pulse));
+	subscriptions: ({ props: { told }, queries: { pulse } }) => {
+		const { desk, asked } = Option.getOrUndefined(AsyncResult.value(pulse)) ?? {};
+		const answer = told ?? (desk && asked !== undefined ? { views: desk.views, asked } : null);
 		return [
 			HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>
 				ReadMessage.ChangedPhone({ phone })
 			),
-			answer?.desk &&
+			answer &&
 				Subscription.make('views', answer.asked, () =>
-					Stream.make(ReadMessage.Read({ list: answer.desk?.views ?? [], asked: answer.asked }))
+					Stream.make(ReadMessage.Read({ list: answer.views, asked: answer.asked }))
 				)
 		];
 	},
@@ -77,6 +84,7 @@ export const ViewsKept = Html.component({
 		person: Schema.String,
 		stored: Kept,
 		asks: Schema.Boolean,
+		told: Told,
 		restores: Schema.Int
 	}),
 	model: Schema.Struct({ removed: Schema.NullOr(SavedView) }),
@@ -147,10 +155,10 @@ export const ViewsKept = Html.component({
 			}
 		},
 		view: (h) => {
-			const { stored, asks } = h.props;
+			const { stored, asks, told } = h.props;
 			return ViewsRead(h, {
 				key: 'read',
-				props: { stored, asks },
+				props: { stored, asks, told },
 				onEmit: (chosen) => chosen
 			});
 		}

@@ -183,7 +183,7 @@ export const Menu = Html.component({
 			isSheet &&
 				lateViews()?.ViewsRead(h, {
 					key: 'views',
-					props: { stored, asks: true },
+					props: { stored, asks: true, told: undefined },
 					onEmit: (event) => event
 				}),
 			footer &&

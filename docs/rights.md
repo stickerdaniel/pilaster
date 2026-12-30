@@ -322,7 +322,7 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 
 ## When a person leaves
 
-The server keeps the pins and the saved views of a person. Only this person reads and changes them. The search or the filter of a view can hold a name, so delete them with the account.
+The server keeps the pins and the saved views of a person. Only this person reads and changes them. The search or the filter of a view can hold a name, so delete them with the account. The browser forgets the views when the person signs out.
 
 ```ts leaving.ts
 import * as Effect from 'effect/Effect';

@@ -556,6 +556,29 @@ export const appOf = (
 				];
 	};
 
+	const pulseFor = (
+		model: AppModel,
+		served: Option.Option<typeof ReadServed.success.Type>
+	): typeof ReadPulse.args.Type | undefined => {
+		const serves = Option.getOrUndefined(served);
+		if (!serves) return undefined;
+		const own = [...model.going, ...model.ended.filter(({ shown }) => shown === null)];
+		const awaited = serves.runs ? own.map(({ id }) => id).toSorted() : null;
+		const spot = heldBy(model);
+		const here = spot && { ...spot, edits: showsForm(model) };
+		return awaited || here ? { awaited, here } : undefined;
+	};
+	const deskFor = (
+		model: AppModel,
+		served: Option.Option<typeof ReadServed.success.Type>,
+		pulse: Option.Option<typeof ReadPulse.success.Type>
+	) =>
+		pulseFor(model, served) &&
+		Option.match(pulse, {
+			onNone: () => null,
+			onSome: ({ desk, asked }) => desk && { views: desk.views, asked }
+		});
+
 	return Html.component({
 		name: 'App',
 		props: SignedInApp.props,
@@ -565,15 +588,7 @@ export const appOf = (
 			served: { query: ReadServed, args: () => ({}) },
 			pulse: {
 				query: ReadPulse,
-				args: ({ model, queries: { served } }) => {
-					const serves = Option.getOrUndefined(AsyncResult.value(served));
-					if (!serves) return undefined;
-					const own = [...model.going, ...model.ended.filter(({ shown }) => shown === null)];
-					const awaited = serves.runs ? own.map(({ id }) => id).toSorted() : null;
-					const spot = heldBy(model);
-					const here = spot && { ...spot, edits: showsForm(model) };
-					return awaited || here ? { awaited, here } : undefined;
-				}
+				args: ({ model, queries: { served } }) => pulseFor(model, AsyncResult.value(served))
 			},
 			answers: {
 				queryMany: ReadAnswer,
@@ -1260,6 +1275,11 @@ export const appOf = (
 									person,
 									stored,
 									asks: page.search[SAVED_VIEW] !== undefined,
+									told: deskFor(
+										model,
+										AsyncResult.value(h.queries.served),
+										AsyncResult.value(h.queries.pulse)
+									),
 									restores: model.restores
 								},
 								onEmit: (event) =>

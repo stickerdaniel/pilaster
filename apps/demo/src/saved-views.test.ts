@@ -440,6 +440,26 @@ test('a view that another device removed is told on saving, and stands as a new 
 		})
 	));
 
+test('a sign-out leaves no view in the browser, and the next sign-in brings it back', () =>
+	run((demo) =>
+		Effect.gen(function* () {
+			yield* keeps(demo, OFFICE, view('one', { name: 'Public', search: 'quillfeather' }));
+			const store = yield* freshStore;
+			const kept = Effect.gen(function* () {
+				const values = yield* Effect.forEach(yield* store.keys, (key) => store.get(key));
+				return values.join(' ');
+			});
+			const session = yield* opens(demo, '/rooms', { store });
+			yield* session.expect(inMenu('Public')).toExist();
+			expect(yield* kept).toContain('quillfeather');
+			yield* session.follow('/sign-out');
+			yield* session.answered;
+			expect(yield* kept).not.toContain('quillfeather');
+			const again = yield* opens(demo, '/rooms', { store });
+			yield* again.expect(inMenu('Public')).toExist();
+		})
+	));
+
 test('the menu and a list without a saved view stand as before', () =>
 	run((demo) =>
 		Effect.gen(function* () {
