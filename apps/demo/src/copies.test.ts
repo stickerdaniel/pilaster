@@ -147,7 +147,7 @@ test('the sizes of a part come along with ids of their own, and its data sheet s
 		})
 	));
 
-test('a copy leaves out each picture with its small copy, and the old part keeps them', () =>
+test('a copy starts without the pictures, and the old part keeps them', () =>
 	run(
 		Effect.gen(function* () {
 			const { photo } = screws;
@@ -168,11 +168,7 @@ test('a copy leaves out each picture with its small copy, and the old part keeps
 			yield* press(session, button('Create part'));
 			const { entries } = yield* client.PartPage({ ...all, search: 'Brass screws' });
 			const [copy] = entries.map(({ record }) => record);
-			expect(copy).toMatchObject({
-				photo: null,
-				pictures: [{ photo: null, description: 'From the front' }]
-			});
-			expect(copy?.pictures?.[0]?.id).not.toBe(view.id);
+			expect(copy).toMatchObject({ photo: null, pictures: [] });
 			expect((yield* client.PartDetails({ id: screws.id }))?.record).toMatchObject({
 				photo,
 				pictures: [view]
