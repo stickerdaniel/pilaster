@@ -119,6 +119,16 @@ test('a field that refers to a link stops the start', () => {
 	expect(start).toThrow('refers to Members, which shows links');
 });
 
+test('a panel serves the commands of a link', () => {
+	class Club extends Domain.Model('Club', Records.all(Teams, People, Members)) {}
+	class ClubApi extends Domain.Api('ClubApi', { model: Club }) {}
+	class ClubPanel extends Admin.Panel('ClubPanel', {
+		serves: ClubApi,
+		resources: [Teams, People, Members]
+	}) {}
+	expect(ClubPanel.resources).toEqual([Teams, People, Members]);
+});
+
 test('a model without the lists or the rewrite of its links does not start', () => {
 	const resources = Records.all(Teams, People, Members);
 	const connectWith = (changed: Readonly<Record<string, readonly unknown[]>>) => () =>

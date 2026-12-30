@@ -149,6 +149,9 @@ export interface LinkHeld {
 }
 
 const LinkEnded = Schema.Struct({ ended: Schema.Literal(true) });
+interface EndDefinition extends AnyDefinition {
+	readonly commands: readonly [];
+}
 const HELD = { ids: Schema.Array(Schema.String), closed: Schema.Boolean };
 
 export interface LinkParts {
@@ -190,7 +193,7 @@ const partsOf = <const N extends string, F extends Fields>(
 				[Closed.tag]: (held: object) => ({ ...held, closed: true })
 			}
 		} as never
-	) as unknown as AggregateClass<`${N}End`, AnyDefinition>;
+	) as unknown as AggregateClass<`${N}End`, EndDefinition>;
 	return {
 		End,
 		Grew,
