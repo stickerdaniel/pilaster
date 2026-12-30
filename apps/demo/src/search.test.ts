@@ -436,6 +436,21 @@ describe('pages and actions', () => {
 			})
 		));
 
+	test('a person without the right to create finds no copy in the search', () =>
+		run(
+			Effect.gen(function* () {
+				const [room] = set.rooms;
+				for (const [role, found] of [
+					['office', [`Duplicate ${room?.name} Opens the form here`]],
+					['member', []]
+				] as const) {
+					const { session } = yield* openDemo(role, `/rooms/${room?.id}`);
+					yield* session.type(field, 'duplicate');
+					expect(options(session)).toEqual(found);
+				}
+			})
+		));
+
 	test('the actions of a list stand first, and those of another list lead to it', () =>
 		run(
 			Effect.gen(function* () {

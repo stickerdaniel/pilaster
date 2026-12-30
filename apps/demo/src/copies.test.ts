@@ -14,7 +14,8 @@ const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [kitchen] = set.locations as [(typeof set.locations)[number]];
 const [room] = set.rooms as [(typeof set.rooms)[number]];
 const screws = set.parts.find(({ name }) => name === 'Wood screws') as (typeof set.parts)[number];
-const hall = set.locations.find(({ floor }) => floor) as typeof kitchen;
+const hall = { ...kitchen, floor: 'Level 9, wing Z' };
+const sheet = set.parts.find(({ dataSheet }) => dataSheet)?.dataSheet ?? null;
 const OFFICE = '4';
 const RECEPTION = '10';
 const MEMBER = '3';
@@ -107,7 +108,8 @@ test('a copy leaves out what the person may not change, and what is hidden on th
 			});
 			const { client, session, traffic } = yield* open(
 				`/locations/new?copy-of=${hall.id}`,
-				RECEPTION
+				RECEPTION,
+				{ ...few, locations: [hall, ...few.locations.slice(1)] }
 			);
 			yield* session.expect(input('Name')).toHaveValue(hall.name);
 			yield* session.expect(input('Floor (optional)')).toHaveValue('');
@@ -124,7 +126,14 @@ test('a copy leaves out what the person may not change, and what is hidden on th
 test('the sizes of a part come along with ids of their own, and its data sheet stays', () =>
 	run(
 		Effect.gen(function* () {
-			const { client, session } = yield* open(`/parts/new?copy-of=${screws.id}`);
+			const parts = few.parts.map((part) =>
+				part.id === screws.id ? { ...part, dataSheet: sheet } : part
+			);
+			expect(sheet).not.toBeNull();
+			const { client, session } = yield* open(`/parts/new?copy-of=${screws.id}`, OFFICE, {
+				...few,
+				parts
+			});
 			yield* session.type(input('Name'), 'Brass screws');
 			yield* press(session, button('Create part'));
 			const { entries } = yield* client.PartPage({ ...all, search: 'Brass screws' });
