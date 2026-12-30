@@ -30,6 +30,12 @@ const WHOLE_KIT = {
 	message:
 		'Name what you need: import { Popover } from "effect/ui/kit". A whole import brings every part of the kit to the browser.'
 };
+const NAMES_ITS_NEEDS = {
+	selector:
+		':not(TSTypeParameter) > TSTypeReference:matches([typeName.name="Children"], [typeName.right.name="Children"])[typeArguments.params.length=1]',
+	message:
+		'Name the services as well: View.Children<Msg, never>. With one argument they are any, and the whole page loses the type of its services.'
+};
 const NEEDS_HTTPS = {
 	property: 'randomUUID',
 	message:
@@ -53,7 +59,8 @@ export default defineConfig(
 					'ImportDeclaration[source.value="effect/ui/kit"] > ImportNamespaceSpecifier',
 					'ImportExpression[source.value="effect/ui/kit"]',
 					'ExportAllDeclaration[source.value="effect/ui/kit"]'
-				].map((selector) => ({ ...WHOLE_KIT, selector }))
+				].map((selector) => ({ ...WHOLE_KIT, selector })),
+				NAMES_ITS_NEEDS
 			],
 			'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }],
 			'@typescript-eslint/no-namespace': ['error', { allowDeclarations: true }],

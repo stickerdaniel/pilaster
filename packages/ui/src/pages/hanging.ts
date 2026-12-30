@@ -210,7 +210,7 @@ export const hangingOf = (kit: Kit, action: AnyAction) => {
 		const { isAlone, isSilent, facts, lines, sentences, unseen } = planOf(seen);
 		const strong = (words: string) => h.b.class('font-medium').children(words);
 		const bar = () => h.span.class('inline-block size-4 rounded-sm bg-muted align-middle');
-		const goes = (words: View.Children<Msg>) =>
+		const goes = (words: View.Children<Msg, never>) =>
 			h.span.class('underline decoration-foreground/25 underline-offset-4').children(words);
 		const number = (count: number) => count.toLocaleString('en');
 
