@@ -111,12 +111,15 @@ test('a key that two people changed is told at its row, and one click takes the 
 			yield* session.expect(value(1)).toHaveValue('Quay');
 			yield* session.expect(value(4)).toHaveValue('12');
 			yield* session.expect(value(1)).toHaveAttribute('aria-invalid', false);
+			yield* press('Keep Up to 400 kg for Lift');
+			expect(alerts()).toEqual([
+				expect.stringMatching(/changed it to York/),
+				expect.stringMatching(/changed it to Harbour/)
+			]);
 			yield* session.click(button('Use Harbour for Wi-Fi'));
 			yield* session.expect(value(1)).toHaveValue('Harbour');
 			yield* session.click(button('Use York for delivery address, city'));
 			yield* session.expect(line('City')).toHaveValue('York');
-			expect(alerts()).toHaveLength(1);
-			yield* press('Keep Up to 400 kg for Lift');
 			expect(alerts()).toEqual([]);
 			yield* session.expect(value(2)).toHaveValue('Up to 400 kg');
 			yield* press('Save');
