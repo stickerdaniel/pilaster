@@ -13,6 +13,7 @@ import { Query, Router, type Component, type Route } from 'effect/ui';
 import { HtmlMount, type Html } from 'effect/ui/html';
 import { HtmlLocator, HtmlPlay, TestFiles, TestMediaQueries } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
+import { vi } from 'vitest';
 import {
 	SessionGate,
 	sessionNow,
@@ -63,6 +64,7 @@ const WITH_SHIFT: Html.PointerPayload = {
 };
 
 const PATIENCE = '50 seconds';
+const STUCK = { rounds: 200, millis: 5000 };
 
 const observedHttpClient = (observe: (cache: Query.Cache['Service']) => void) =>
 	Layer.effect(
@@ -227,6 +229,12 @@ export const visit = Effect.fn(function* (
 		Effect.promise(() => pause(1)),
 		settled
 	);
+	const clock = yield* inApp(TestClock.testClockWith(Effect.succeed));
+	const asleep = () => {
+		const { timestamp, sleeps } = clock.stateUnsafe();
+		const [next] = sleeps;
+		return next && `${sleeps.length} asleep, the next one for ${next[0] - timestamp} ms`;
+	};
 	const standing = () =>
 		[
 			`the address is ${history.entries()[history.index()]}`,
@@ -239,7 +247,8 @@ export const visit = Effect.fn(function* (
 					.pending()
 					.map((task) => ('name' in task ? task.name : task._tag))
 					.join(', ') || 'none'
-			}`
+			}`,
+			`clock of the test: ${asleep() ?? 'nobody sleeps'}`
 		].join('; ');
 	const patiently = <A, E>(waiting: Effect.Effect<A, E>) =>
 		Effect.timeoutOrElse(waiting, {
@@ -250,13 +259,28 @@ export const visit = Effect.fn(function* (
 	const until = (reached: Effect.Effect<void>) =>
 		patiently(Effect.raceFirst(reached, Effect.forever(turn)));
 	const pass = (duration: Duration.Input) => until(inApp(TestClock.adjust(duration)));
+	const lateCode = Effect.promise(() => vi.dynamicImportSettled());
 	const quiet = (isQuiet: () => boolean) =>
 		patiently(
 			Effect.gen(function* () {
 				let rounds = 0;
+				let still = { rounds: 0, since: performance.now(), sent: sent.length, at: standing() };
 				while (rounds < 3) {
+					yield* lateCode;
 					yield* turn;
 					rounds = isQuiet() ? rounds + 1 : 0;
+					const at = standing();
+					if (rounds > 0 || at !== still.at || sent.length !== still.sent)
+						still = { rounds: 0, since: performance.now(), sent: sent.length, at };
+					still.rounds += 1;
+					const isStuck =
+						still.rounds > STUCK.rounds && performance.now() - still.since > STUCK.millis;
+					if (isStuck && running.length === 0 && asleep())
+						yield* Effect.die(
+							new Error(
+								`The page waits for the clock of the test. Move it with session.wait: ${at}`
+							)
+						);
 				}
 			})
 		);

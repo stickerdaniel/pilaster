@@ -9,7 +9,7 @@ import { generateFixtures } from '../fixtures.ts';
 import { Repairs } from '../repairs/Repairs.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
-import { openStreet } from '../testing/street.ts';
+import { openStreet } from '../testing/open-street.ts';
 
 const HOUR = 3_600_000;
 const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));

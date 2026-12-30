@@ -1,9 +1,11 @@
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import type * as Scope from 'effect/Scope';
+import { HtmlLocator } from 'effect/ui/html/testing';
 import { expect, test } from 'vitest';
 import { generateFixtures } from '../fixtures.ts';
-import { visit } from './app.ts';
+import { button, visit } from './app.ts';
+import { deskIn, houseWith, SMALL } from './house.ts';
 import { startDemo } from './server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -12,6 +14,42 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 const reasonOf = <A, E>(step: Effect.Effect<A, E>) =>
 	Effect.map(Effect.flip(Effect.sandbox(step)), Cause.pretty);
+
+test('a press waits for the code that the page loads for it', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* visit(url, { url: '/repairs?internal=false', measured: true });
+			yield* session.answered;
+			yield* session.click(button('Save view'));
+			yield* session.answered;
+			yield* session.expect(HtmlLocator.role('dialog', { name: /view$/ })).toExist();
+		})
+	));
+
+test(
+	'a page whose source sleeps on the clock of the test says so before the test runs out',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { arrange, pulse } = deskIn('1', {
+					get: () => null,
+					set: () => undefined,
+					inputOf: () => undefined,
+					take: () => undefined
+				});
+				const slow: typeof pulse = (held) => Effect.delay(pulse(held), '50 millis');
+				const views = houseWith(SMALL, { arrange, pulse: slow }) as never;
+				const session = yield* visit('', { url: '/rooms', measured: true, views });
+				expect(yield* reasonOf(session.answered)).toContain(
+					'The page waits for the clock of the test. Move it with session.wait'
+				);
+				yield* session.wait('250 millis');
+				yield* session.answered;
+			})
+		),
+	20_000
+);
 
 test('a press on a name that is no key says so at once', () =>
 	run(
