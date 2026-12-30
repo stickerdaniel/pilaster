@@ -612,6 +612,7 @@ test('a person opens a form again while it closes after they saved it', async ({
 test('a form over the list keeps its filter and both scroll offsets', async ({ page, full }) => {
 	await page.setViewportSize({ width: 1280, height: 480 });
 	await open(page, full, { path: '/bookings?status=confirmed' });
+	await expect(page.getByRole('row').nth(1)).toContainText('BK-');
 	const row = page.getByRole('row').nth(12);
 	await row.scrollIntoViewIfNeeded();
 	await page.locator('[data-scroll=content]').evaluate((node) => node.scrollTo(0, 60));
