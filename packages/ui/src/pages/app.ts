@@ -979,6 +979,7 @@ export const appOf = (
 						Saved: (saved) => AppMessage.Saved({ ...saved, turn }),
 						Started: ({ id }) => AppMessage.Started({ turn, id }),
 						Unanswered: () => AppMessage.Unanswered({ turn }),
+						Told: ({ news: { saved } }) => saved && AppMessage.Saved({ ...saved, turn }),
 						Weighed: ({ stands }) => AppMessage.Weighed({ turn, stands }),
 						Closed: () => AppMessage.Closed({ turn }),
 						Released: () => (turn === EDITING ? AppMessage.ReleasedForm() : undefined),

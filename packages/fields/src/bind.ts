@@ -38,7 +38,7 @@ import type { Clash } from '#repo/components/internal';
 import type { ReadChoices } from './choices.ts';
 import { Columns } from './parts.ts';
 import { PartsTable } from './held-parts.ts';
-import type { FieldType, FileOf, Filtered, HrefOf, IsArchived, Note, Told } from './type.ts';
+import type { FieldType, FileOf, Filtered, HrefOf, IsArchived, Note, Told, Offer } from './type.ts';
 
 export interface FieldTypes {
 	readonly [name: string]: FieldType<unknown>;
@@ -76,6 +76,7 @@ interface Entry<Msg> extends Note {
 	readonly readOnly?: boolean;
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
+	readonly offer?: Offer | undefined;
 	readonly clash?: Clash<Msg> | undefined;
 	readonly told?: readonly Told[];
 	readonly list?: string;
