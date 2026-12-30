@@ -93,7 +93,7 @@ export const NoticesBell = Html.component({
 			h.span
 				.key('news')
 				.class('sr-only')
-				.attr('role', 'status')
+				.attr('aria-live', 'polite')
 				.children(unread > 0 ? `${TITLE}: ${unreadText(unread)}` : ''),
 			open !== null &&
 				NoticesPanel(h, {
