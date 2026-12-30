@@ -123,6 +123,8 @@ export {
 	fileNameIn,
 	filesIn,
 	isAccepted,
+	PICTURE_TYPES,
+	pictureFieldsOf,
 	StoredFile,
 	type FileSetup,
 	type HeldFile,

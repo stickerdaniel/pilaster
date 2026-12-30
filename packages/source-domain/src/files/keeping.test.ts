@@ -13,6 +13,7 @@ import {
 	NOTHING,
 	openTools,
 	PDF,
+	pictured,
 	requested,
 	type OpenTools
 } from '../testing/tools.ts';
@@ -160,6 +161,27 @@ test.concurrent.for(['replaced', 'removed', 'part', 'handed'] as const)(
 				expect(files.has(other.key)).toBe(true);
 			})
 		)
+);
+
+test.concurrent('a small copy goes with its picture, saved or not', () =>
+	run(({ files, gone, jump, open }) =>
+		Effect.gen(function* () {
+			const { ada } = yield* open();
+			const both = (key: string) => [key, `${key}.small`];
+			const photo = yield* pictured(ada, 'drill');
+			const never = yield* pictured(ada, 'drill');
+			for (const key of [photo.key, never.key].flatMap(both)) files.add(key);
+			yield* ada.CreateTool({ id: 'drill', ...EMPTY, photo });
+			yield* jump('26 hours');
+			for (const key of both(never.key)) yield* gone(key);
+			expect([...files]).toEqual(both(photo.key));
+			yield* ada.UpdateTool({ id: 'drill', revision: 1, changes: { photo: null } });
+			yield* jump('23 hours');
+			expect([...files]).toEqual(both(photo.key));
+			yield* jump('3 hours');
+			for (const key of both(photo.key)) yield* gone(key);
+		})
+	)
 );
 
 test.concurrent('each file has a day of its own, whatever else the record does', () =>

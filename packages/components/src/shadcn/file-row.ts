@@ -184,6 +184,7 @@ export const FileRow = <Msg, R = never>(
 		state,
 		about,
 		picture,
+		tile,
 		handle,
 		description,
 		actions = [],
@@ -198,6 +199,7 @@ export const FileRow = <Msg, R = never>(
 		readonly state: FileState<NoInfer<Msg>>;
 		readonly about?: string | undefined;
 		readonly picture?: FilePicture | undefined;
+		readonly tile?: View.Children<Msg, R>[number];
 		readonly handle?: View.Children<Msg, R>[number];
 		readonly description?: View.Children<Msg, R>[number];
 		readonly actions?: View.Children<Msg, R>;
@@ -264,23 +266,35 @@ export const FileRow = <Msg, R = never>(
 		.children(
 			h.div.class(cn('grid items-center py-2', at.grid, below && 'pb-3 @xl:pb-2')).children(
 				handle && h.span.key('handle').class('col-start-1 row-start-1').children(handle),
-				h.span
-					.key('picture')
-					.class(
-						cn(
-							'relative row-start-1 grid shrink-0 place-content-center overflow-hidden rounded-sm bg-muted text-muted-foreground after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-border',
-							at.tile,
-							_tag === 'Refused' && 'bg-destructive/10 text-destructive-text',
-							_tag !== 'There' && '[&_:is(canvas,img)]:opacity-55',
-							_tag === 'Removed' && '[&_:is(canvas,img)]:grayscale'
+				tile &&
+					h.span
+						.key('tile')
+						.class(
+							cn(
+								'row-start-1',
+								at.tile,
+								_tag === 'Removed' && '[&_:is(canvas,img)]:opacity-55 [&_:is(canvas,img)]:grayscale'
+							)
 						)
-					)
-					.attr('aria-hidden', 'true')
-					.children(
-						_tag === 'Refused'
-							? Icon(h, CircleAlertIcon, 'size-4')
-							: pictureOf(h, type, look === 'document' ? undefined : picture)
-					),
+						.children(tile),
+				!tile &&
+					h.span
+						.key('picture')
+						.class(
+							cn(
+								'relative row-start-1 grid shrink-0 place-content-center overflow-hidden rounded-sm bg-muted text-muted-foreground after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-border',
+								at.tile,
+								_tag === 'Refused' && 'bg-destructive/10 text-destructive-text',
+								_tag !== 'There' && '[&_:is(canvas,img)]:opacity-55',
+								_tag === 'Removed' && '[&_:is(canvas,img)]:grayscale'
+							)
+						)
+						.attr('aria-hidden', 'true')
+						.children(
+							_tag === 'Refused'
+								? Icon(h, CircleAlertIcon, 'size-4')
+								: pictureOf(h, type, look === 'document' ? undefined : picture)
+						),
 				h.div
 					.key('who')
 					.class(cn('row-start-1 flex min-w-0 flex-col', at.who))

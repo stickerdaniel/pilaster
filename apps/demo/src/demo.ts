@@ -30,6 +30,7 @@ import type { FixtureSet } from './fixtures.ts';
 import { ChecklistRecord, Checklists } from './checklists/Checklists.ts';
 import { LocationRecord, Locations } from './locations/Locations.ts';
 import { dataSheet } from './parts/data-sheet.ts';
+import { pictureOf } from './parts/pictures.ts';
 import { NewPartsLive } from './parts/new-parts.ts';
 import { PartRecord } from './parts/part.ts';
 import { Parts } from './parts/Parts.ts';
@@ -165,8 +166,14 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			together
 		);
 		const { put } = yield* FirstFiles;
-		yield* Effect.forEach(set.parts, ({ dataSheet: file }) =>
-			file ? put(file, dataSheet) : Effect.void
+		yield* Effect.forEach(set.parts, ({ name, dataSheet: file, photo }) =>
+			Effect.gen(function* () {
+				if (file) yield* put(file, dataSheet);
+				const picture = pictureOf(name);
+				if (!photo || !picture) return;
+				yield* put(photo, picture.whole);
+				yield* put({ key: `${photo.key}.small`, type: 'image/jpeg' }, picture.small);
+			})
 		);
 		const stored = yield* Effect.forEach(
 			set.parts,

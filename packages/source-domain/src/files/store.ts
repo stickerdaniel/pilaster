@@ -2,7 +2,7 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import type * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
-import { refuse } from '#repo/core/internal';
+import { PICTURE_TYPES, refuse } from '#repo/core/internal';
 
 export class FileStoreFailed extends Schema.TaggedError<FileStoreFailed>()('FileStoreFailed', {
 	during: Schema.Literals(['start', 'upload', 'open', 'head', 'remove']),
@@ -28,6 +28,7 @@ export interface NamedFile {
 	readonly key: string;
 	readonly type: string;
 	readonly name: string;
+	readonly saves?: boolean | undefined;
 }
 
 export interface FileHead {
@@ -64,10 +65,8 @@ export const escaped = (text: string) =>
 		(sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`
 	);
 
-const SHOWN = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
-
-export const dispositionOf = ({ type, name }: Omit<NamedFile, 'key'>) =>
-	`${SHOWN.includes(type) ? 'inline' : 'attachment'}; filename*=UTF-8''${escaped(name.toWellFormed())}`;
+export const dispositionOf = ({ type, name, saves }: Omit<NamedFile, 'key'>) =>
+	`${PICTURE_TYPES.includes(type) && !saves ? 'inline' : 'attachment'}; filename*=UTF-8''${escaped(name.toWellFormed())}`;
 
 const LONGEST_KEY = 700;
 const LONGEST_NAME = 255;
@@ -90,6 +89,8 @@ const hasNames = (path: string) =>
 	path.split('/').every((name) => SEGMENT.test(name) && bytesIn(name) <= LONGEST_NAME);
 
 export const isKey = (key: string) => hasNames(key) && bytesIn(key) <= LONGEST_KEY;
+export const SMALL_TYPE = 'image/jpeg';
+export const smallOf = (key: string) => `${key}.small`;
 export const isType = (type: string) => TYPE.test(type);
 
 const checkNames = (path: string) => {
@@ -135,7 +136,12 @@ export const checked = (store: FileStore['Service']): FileStore['Service'] => ({
 		checkType(type);
 	}, store.open),
 	head: after(checkKey, store.head),
-	remove: after(checkKey, store.remove),
+	remove: after(checkKey, (key) => {
+		const small = smallOf(key);
+		return isKey(small)
+			? Effect.andThen(store.remove(small), store.remove(key))
+			: store.remove(key);
+	}),
 	removeFolder: after(checkNames, (folder) =>
 		holdsKeys(folder) ? store.removeFolder(folder) : Effect.void
 	)
