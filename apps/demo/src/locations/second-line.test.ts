@@ -25,10 +25,11 @@ const locations = [first, ...others].slice(0, 3).map((location) => ({
 	slug: slugs[location.id] ?? null
 }));
 const [room] = set.rooms as [(typeof set.rooms)[number]];
+const [repair] = set.repairs as [(typeof set.repairs)[number]];
 const few = {
 	...set,
 	bookings: [],
-	repairs: [],
+	repairs: [{ ...repair, archived: false, roomId: room.id }],
 	locations,
 	rooms: [{ ...room, type: 'meeting' as const, locationId: '1' }]
 };
@@ -147,6 +148,17 @@ test('a box to choose a record tells records of one name apart', () =>
 			yield* session.click(HtmlLocator.role('combobox', { name: 'Location (optional)' }));
 			yield* session.answered;
 			expect(optionsIn(session)).toEqual([`${NAME}pantry-east`, `${NAME}pantry-west`, NAME]);
+		})
+	));
+
+test('a box has the second line in the words of its field', () =>
+	run(
+		Effect.gen(function* () {
+			setRooms({ subtitle: 'type' });
+			const session = yield* open(`/repairs/${repair.id}/edit`, { measured: true });
+			yield* session.click(HtmlLocator.role('combobox', { name: 'Room' }));
+			yield* session.answered;
+			expect(texts(session, HtmlLocator.role('option'))).toEqual([`${room.name}Meeting room`]);
 		})
 	));
 
