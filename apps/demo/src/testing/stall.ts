@@ -46,7 +46,7 @@ const Good = Schema.Struct({
 	name: Schema.String.check(Schema.isNonEmpty()),
 	price: Schema.Int,
 	amount: Schema.Int,
-	about: Languages.text(Schema.String.check(Schema.isNonEmpty())),
+	about: Languages.text(Schema.String),
 	makerId: Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema)),
 	besideIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema))).annotate({
 		title: 'Beside'
