@@ -5,6 +5,7 @@ import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { generateFixtures } from '../fixtures.ts';
 import { button, visit } from '../testing/app.ts';
+import { input, within } from '../testing/forms.ts';
 import { startDemo } from '../testing/server.ts';
 
 const DAY = 24 * 3_600_000;
@@ -107,6 +108,38 @@ test('a repair of their own leaves the number after a second', () =>
 			yield* session.wait('1 second');
 			yield* session.answered;
 			expect(lensIn(session)).toEqual(['Overdue 2 waiting']);
+		})
+	));
+
+test('a repair whose archiving they take back is in the number again', () =>
+	run(
+		Effect.gen(function* () {
+			const { session } = yield* opens(OFFICE, '/repairs');
+			yield* press(session, button('Actions for Lamp'));
+			yield* press(session, HtmlLocator.role('menuitem', { name: 'Archive' }));
+			yield* session.wait('1 second');
+			yield* session.answered;
+			expect(lensIn(session)).toEqual(['Overdue 2 waiting']);
+			yield* press(session, button('Undo'));
+			yield* session.wait('1 second');
+			yield* session.answered;
+			expect(lensIn(session)).toEqual(['Overdue 3 waiting']);
+		})
+	));
+
+test('a repair whose due date they take back is in the number again', () =>
+	run(
+		Effect.gen(function* () {
+			const { session } = yield* opens(OFFICE, '/repairs/lamp/edit');
+			yield* session.type(input('Due'), '2099-01-04');
+			yield* press(session, within(button('Save')));
+			yield* session.wait('1 second');
+			yield* session.answered;
+			expect(lensIn(session)).toEqual(['Overdue 2 waiting']);
+			yield* press(session, button('Undo'));
+			yield* session.wait('1 second');
+			yield* session.answered;
+			expect(lensIn(session)).toEqual(['Overdue 3 waiting']);
 		})
 	));
 
