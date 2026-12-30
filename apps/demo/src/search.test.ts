@@ -442,7 +442,7 @@ describe('pages and actions', () => {
 				const [room] = set.rooms;
 				for (const [role, found] of [
 					['office', [`Duplicate ${room?.name} Opens the form here`]],
-					['member', []]
+					['reception', []]
 				] as const) {
 					const { session } = yield* openDemo(role, `/rooms/${room?.id}`);
 					yield* session.type(field, 'duplicate');

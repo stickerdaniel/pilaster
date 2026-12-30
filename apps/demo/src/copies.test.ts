@@ -18,7 +18,6 @@ const hall = { ...kitchen, floor: 'Level 9, wing Z' };
 const sheet = set.parts.find(({ dataSheet }) => dataSheet)?.dataSheet ?? null;
 const OFFICE = '4';
 const RECEPTION = '10';
-const MEMBER = '3';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -114,6 +113,7 @@ test('a copy leaves out what the person may not change, and what is hidden on th
 			yield* session.expect(input('Name')).toHaveValue(hall.name);
 			yield* session.expect(input('Floor (optional)')).toHaveValue('');
 			expect(traffic.map(({ answered }) => answered).join()).not.toContain(hall.floor);
+			expect(texts(session, surface).join()).not.toMatch(/Door sign|Text of the old website/);
 			yield* session.type(input('Name'), 'Amber Attic');
 			yield* press(session, button('Create location'));
 			const { entries } = yield* client.LocationPage({ ...all, search: 'Amber Attic' });
@@ -239,7 +239,8 @@ test('a room with an archived location is copied by an action of its own without
 test('a person without the right to create finds no copy, also by its address', () =>
 	run(
 		Effect.gen(function* () {
-			const { session } = yield* open(`/rooms/${room.id}`, MEMBER);
+			const { session } = yield* open(`/rooms/${room.id}`, RECEPTION);
+			yield* session.expect(HtmlLocator.role('heading', { level: 1 })).toHaveText(room.name);
 			yield* session.expect(button('Duplicate')).toBeAbsent();
 			yield* session.follow(`/rooms/new?copy-of=${room.id}`);
 			yield* session.answered;
