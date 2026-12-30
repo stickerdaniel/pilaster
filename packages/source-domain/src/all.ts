@@ -41,6 +41,14 @@ import {
 	type Working
 } from './run.ts';
 import type { Searched, SearchQuery, searchOf } from './search.ts';
+import type {
+	AggregateIn,
+	AggregateOf,
+	DecisionsIn,
+	EndsIn,
+	QueriesIn,
+	ViewsIn
+} from './resource-parts.ts';
 import { guardsWith, type Standings } from './standing.ts';
 import type { RecordStore } from './store.ts';
 import {
@@ -74,16 +82,7 @@ export interface Registered {
 	readonly layer: AnyLayer;
 }
 
-type AggregateOf<O> = O extends { readonly aggregate: infer A } ? A : O;
 type HostOf<A> = A extends Context.Key<infer Host, unknown> ? Host : never;
-type DecisionsOf<O> = O extends { readonly decisions: infer D extends readonly unknown[] }
-	? D
-	: readonly [];
-
-type EndsOf<O> = O extends { readonly between: unknown; readonly End: infer End }
-	? readonly [End]
-	: readonly [];
-
 type Joined<Lists> = Lists extends readonly [infer First extends readonly unknown[], ...infer Rest]
 	? readonly [...First, ...Joined<Rest>]
 	: readonly [];
@@ -140,25 +139,24 @@ export interface All<
 	Person extends Actor = Actor
 > {
 	readonly aggregates: readonly [
-		...{ readonly [I in keyof Rs]: AggregateOf<Rs[I]['from']> },
+		...{ readonly [I in keyof Rs]: AggregateIn<Rs[I]> },
 		RunStore<Session>,
 		DeskStore<Session>,
 		MarksStore<Session>,
 		typeof PilasterImports,
 		typeof PilasterImportPart,
 		typeof PilasterTeam,
-		...Joined<{ [I in keyof Rs]: EndsOf<Rs[I]['from']> }>
+		...Joined<{ [I in keyof Rs]: EndsIn<Rs[I]> }>
 	];
 	readonly decisions: readonly [
-		...Joined<{ [I in keyof Rs]: DecisionsOf<Rs[I]['from']> }>,
-		...Joined<{ [I in keyof Rs]: Rs[I]['starts'] }>,
+		...Joined<{ [I in keyof Rs]: DecisionsIn<Rs[I]> }>,
 		ImportRows<Session>,
 		ShareViews<Session>
 	];
-	readonly views: Joined<{ [I in keyof Rs]: Rs[I]['views'] }>;
+	readonly views: Joined<{ [I in keyof Rs]: ViewsIn<Rs[I]> }>;
 	readonly projections: Joined<{ [I in keyof Rs]: Rs[I]['projections'] }>;
 	readonly queries: readonly [
-		...Joined<{ [I in keyof Rs]: Rs[I]['queries'] }>,
+		...Joined<{ [I in keyof Rs]: QueriesIn<Rs[I]> }>,
 		RunAnswers<Session>,
 		RunResults<Session>,
 		ImportCheck<Session>,
@@ -280,8 +278,10 @@ export const allWith =
 				)
 			],
 			decisions: [
-				...resources.flatMap(({ from }) => ('decisions' in from ? (from.decisions as []) : [])),
-				...resources.flatMap(({ starts }) => starts),
+				...resources.flatMap(({ from, starts }) => [
+					...('decisions' in from ? (from.decisions as []) : []),
+					...starts
+				]),
 				imports.givingFor(importing),
 				sharingFor(readings)
 			],
