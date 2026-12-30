@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { manifest, open, set, test, visit } from './demo.ts';
+import { manifest, open, set, standsStill, test, visit } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -360,6 +360,7 @@ test('the docked panel leaves the fields in place and usable', async ({ page, fu
 	const before = await fields.boundingBox();
 	await openDecline(page, 'The heating');
 	expect(await fields.boundingBox()).toEqual(before);
+	await standsStill(page);
 	await page.getByText(requested?.reason ?? '', { exact: true }).click({ clickCount: 3 });
 	const selected = await page.evaluate(() => String(getSelection()?.getRangeAt(0)));
 	expect(selected.trim()).toBe(requested?.reason);
