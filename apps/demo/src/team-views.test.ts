@@ -13,6 +13,7 @@ import { generateFixtures } from './fixtures.ts';
 import { persons } from './persons.ts';
 import { Repairs } from './repairs/Repairs.ts';
 import { button, visit } from './testing/app.ts';
+import { input, within } from './testing/forms.ts';
 import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -470,6 +471,33 @@ test('a removed view is gone for everybody, and Undo brings it back to everybody
 			expect(yield* teamOf(demo)).toMatchObject([kept]);
 			yield* halfAMinute(ben);
 			yield* ben.expect(inMenu('Cheap')).toExist();
+		})
+	));
+
+test('the keys bring a removed view back to everybody, and then the value of the save before it', () =>
+	run((demo) =>
+		Effect.gen(function* () {
+			const repair = set.repairs.find(({ archived, internal }) => !archived && !internal);
+			const id = String(repair?.id);
+			const titleNow = Effect.map(
+				demo.client.RepairDetails({ id }),
+				(found) => found?.record.title
+			);
+			const kept = view('one', { name: 'Cheap' });
+			yield* shares(demo, ADA, kept);
+			const cem = yield* opens(demo, CEM, `/repairs/${id}/edit`);
+			const undoKeys = Effect.andThen(cem.press('z', { code: 'KeyZ', ctrl: true }), cem.answered);
+			yield* cem.type(input('Title'), 'Another title');
+			yield* press(cem, within(button('Save')));
+			yield* follow(cem, OPEN);
+			yield* pickOf(cem, 'Cheap', 'Remove');
+			expect(yield* teamOf(demo)).toEqual([]);
+			yield* undoKeys;
+			expect(yield* teamOf(demo)).toMatchObject([kept]);
+			expect(yield* titleNow).toBe('Another title');
+			yield* undoKeys;
+			expect(yield* titleNow).toBe(repair?.title);
+			expect(yield* teamOf(demo)).toMatchObject([kept]);
 		})
 	));
 
