@@ -52,8 +52,7 @@ const Chosen = Schema.Array(Schema.instanceOf(File));
 
 const Message = UiSchema.TaggedEnum({
 	ChangedProps: { fresh: Schema.Boolean, anew: Schema.Boolean },
-	Chose: { files: Chosen, refused: Schema.Array(Refused) },
-	Made: { id: Schema.String, file: Schema.instanceOf(File) },
+	Chose: { id: Schema.String, files: Chosen, refused: Schema.Array(Refused) },
 	Left: {},
 	Undid: {},
 	Retried: {},
@@ -68,10 +67,6 @@ const Events = UiSchema.TaggedEnum({
 });
 
 const Input = Html.ref('FileInput', 'div');
-
-const NewUpload = Command.make('NewUpload', {}, () =>
-	Effect.sync(() => SecureRandom.uuidV4Unsafe())
-);
 
 const FocusFile = Command.make('FocusFile', { args: { ref: Renderer.Ref } }, ({ ref }) =>
 	Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
@@ -121,17 +116,13 @@ const fileInputOf = (kit: Kit) => {
 				});
 				return model.acts ? next.run(FocusFile.make({ ref: Input }).pipe(Command.asNoop)) : next;
 			},
-			Chose: ($, { files: [file], refused }) => {
-				const next = $.evolve({ refused: () => refused, failure: () => '' });
-				return file
-					? next.run(NewUpload.make().pipe(Command.map((id) => Message.Made({ id, file }))))
-					: next;
-			},
-			Made: ($, { id, file }) => {
+			Chose: ($, { id, files: [file], refused }) => {
+				const next = { ...$.model, refused, failure: '' };
+				if (!file) return next;
 				const { draft, before, upload, path } = $.props;
 				const isThere = upload === null || upload.state._tag === 'There';
 				const instead = draft === before ? undefined : draft;
-				return $.evolve({ acts: () => true, taken: () => '', opens: () => 0 }).emit(
+				return $.set({ ...next, acts: true, taken: '', opens: 0 }).emit(
 					Events.Changed({
 						draft: draftFor(id, file),
 						upload: { id, file, path, instead: isThere ? instead : upload.instead }
@@ -275,7 +266,7 @@ const fileInputOf = (kit: Kit) => {
 										)
 									]
 								: undefined,
-						onChoose: ({ files, refused }) => Message.Chose({ files, refused })
+						onChoose: (chosen) => Message.Chose({ id: SecureRandom.uuidV4Unsafe(), ...chosen })
 					}),
 					failure !== '' &&
 						h.p.class('text-sm text-destructive-text').attr('role', 'alert').children(failure),
