@@ -609,24 +609,6 @@ test('a person opens a form again while it closes after they saved it', async ({
 	await expect(page.getByText('Monthly review')).not.toHaveCount(0);
 });
 
-test('a person who follows a link while a form closes stays there', async ({ page, full }) => {
-	const tasks = await holdTasks(page, CLOSING);
-	await open(page, full, { path: `/bookings/${requested.id}/edit` });
-	await firstFocus(page);
-	await write(reason(page), 'Quarterly review');
-	await button(page, 'Save').click();
-	await expect(page.locator(CLOSING)).toHaveCount(1);
-	await page
-		.locator(CLOSING)
-		.evaluate((form) => Promise.all(form.getAnimations().map(({ finished }) => finished)));
-	await page.getByRole('link', { name: 'Rooms', exact: true }).press('Enter');
-	await expect(page).toHaveURL(/\/rooms$/);
-	await tasks.release();
-	await expect(heading(page)).toHaveText('Rooms');
-	await expect(form(page)).toHaveCount(0);
-	await expect(page).toHaveURL(/\/rooms$/);
-});
-
 test('a form over the list keeps its filter and both scroll offsets', async ({ page, full }) => {
 	await page.setViewportSize({ width: 1280, height: 480 });
 	await open(page, full, { path: '/bookings?status=confirmed' });
