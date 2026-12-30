@@ -1,11 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
-import * as Layer from 'effect/Layer';
-import { mountAdmin } from '#repo/ui';
-import { SessionEnded } from '../src/acting.ts';
-import { ChoosePerson } from '../src/ChoosePerson.ts';
 import { openYard } from '../src/testing/yard.ts';
-import '../src/app.css';
+import { launch, type Late } from './launch.ts';
 
 const BAYS = [
 	['a', 'North'],
@@ -40,14 +36,13 @@ const handleOn = ({ client, gates }: Yard) => {
 
 declare global {
 	interface Window {
-		yard: ReturnType<typeof handleOn>;
+		yard: Late<ReturnType<typeof handleOn>>;
 	}
 }
 
-const app = Layer.unwrap(
-	Effect.gen(function* () {
-		const yard = yield* openYard;
-		const { client, views } = yard;
+const filled = Effect.tap(
+	openYard,
+	Effect.fnUntraced(function* ({ client }) {
 		for (const [id, name] of BAYS) {
 			const { commits } = yield* client.CreateBay({ id, name, width: 4 });
 			yield* client.BayDetails({ id }, { atLeast: commits });
@@ -55,13 +50,7 @@ const app = Layer.unwrap(
 		const end = start + 2 * HOUR;
 		const { commits } = yield* client.CreateShift({ ...SHIFT, bayId: 'a', start, end });
 		yield* client.ShiftDetails({ id: 's' }, { atLeast: commits });
-		window.yard = handleOn(yard);
-		return mountAdmin(views, {
-			root: document.getElementById('app') ?? document.body,
-			signIn: ChoosePerson,
-			ended: SessionEnded
-		});
 	})
 );
 
-Effect.runFork(Layer.launch(app));
+window.yard = launch(filled, handleOn);

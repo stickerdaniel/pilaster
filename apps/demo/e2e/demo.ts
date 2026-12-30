@@ -73,6 +73,7 @@ export const openBoard = async (
 		route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, file) })
 	);
 	await page.goto(`${origin}${path}`);
+	await page.evaluate(() => window.started);
 };
 
 const isStream = (request: Request) => /"tag":"\w+\.watch"/.test(request.postData() ?? '');
