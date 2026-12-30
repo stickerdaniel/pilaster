@@ -239,6 +239,73 @@ test('a person hears that the menu did not arrive and tries again', async ({
 	await expect(message).toHaveCount(0);
 });
 
+const firstRepair = (page: Page) => page.locator('tbody td a[href^="/repairs/"]').first();
+const firstRepairMenu = (page: Page) =>
+	page
+		.locator('tbody tr')
+		.first()
+		.getByRole('button', { name: /^Actions for / });
+const messages = (page: Page) => page.locator('[data-slot=toast]:not([data-ending-style])');
+
+test('the keys take back an archive that a person picked ahead of the code', async ({
+	page,
+	start: serve
+}) => {
+	const { settled } = await open(page, await serve(fixtures), { path: '/repairs' });
+	await settled();
+	const name = (await firstRepair(page).textContent()) ?? '';
+	const { release } = await holdMenus(page);
+	await firstRepairMenu(page).press('Enter');
+	await page.keyboard.type('arch');
+	await page.keyboard.press('Enter');
+	release();
+	await expect(messages(page)).toContainText('archived');
+	await expect(firstRepair(page)).not.toHaveText(name);
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(messages(page)).toContainText(`${name} is restored`);
+	await expect(firstRepair(page)).toHaveText(name);
+	await firstRepairMenu(page).press('Enter');
+	await expect(enabled(page).first()).toBeFocused();
+});
+
+test('the keys take back a save from the menu of a row', async ({ page, start: serve }) => {
+	const { settled } = await open(page, await serve(fixtures), { path: '/repairs' });
+	await settled();
+	const name = (await firstRepair(page).textContent()) ?? '';
+	const { release } = await holdMenus(page);
+	await firstRepairMenu(page).press('Enter');
+	await page.keyboard.type('edit');
+	await page.keyboard.press('Enter');
+	release();
+	const form = page.getByRole('dialog');
+	await form.getByLabel('Title').fill('Wrong title');
+	await form.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(messages(page)).toContainText('Wrong title saved');
+	await expect(form).toHaveCount(0);
+	await expect(firstRepairMenu(page)).toBeFocused();
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(messages(page)).toContainText(`Title is ${name} again`);
+	await expect(firstRepair(page)).toHaveText(name);
+});
+
+test('the keys take a change back while the focus is at a menu that waits for its code', async ({
+	page,
+	start: serve
+}) => {
+	const [repair] = set.repairs.filter(({ archived }) => !archived);
+	const { settled } = await open(page, await serve(fixtures), { path: `/repairs/${repair?.id}` });
+	await settled();
+	await holdMenus(page);
+	await button(page, 'Archive').click();
+	await expect(button(page, 'Undo')).toBeVisible();
+	const account = page.locator('#sidebar').getByRole('button').last();
+	await account.focus();
+	await expect(account).toHaveAttribute('data-slot', 'menu-trigger');
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(messages(page)).toContainText(`${repair?.title} is restored`);
+	await expect(account).toBeFocused();
+});
+
 test('the sentence about a missing menu leaves the button of the account free on a phone', async ({
 	page,
 	start: serve
