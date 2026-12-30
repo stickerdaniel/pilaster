@@ -86,7 +86,11 @@ const openWeeks = Effect.gen(function* () {
 	});
 	const countIn = (table: string) =>
 		Effect.map(sql`SELECT 1 FROM ${sql(`${PRODUCT_NAME}_${table}`)}`, (found) => found.length);
-	return { serve, time, storage, placesOf, countIn };
+	const resting = Effect.map(
+		sql`SELECT 1 FROM cluster_messages WHERE payload::json ->> 'name' = 'kept'`,
+		(found) => found.length
+	);
+	return { serve, time, storage, placesOf, countIn, resting };
 });
 
 const withinADay = Effect.fnUntraced(function* (
@@ -112,13 +116,11 @@ const givesTyped: Partial<Does> = {
 		Effect.map(counted(run, of), (text) => csvOf(Stream.encodeText(Stream.make(text))))
 };
 
-const threeRuns = Effect.fnUntraced(function* ({
-	ada,
-	ended,
-	rows,
-	settled,
-	stock
-}: Effect.Success<ReturnType<Effect.Success<typeof openWeeks>['serve']>>) {
+type Weeks = Effect.Success<typeof openWeeks>;
+const fourRuns = Effect.fnUntraced(function* (
+	{ ada, ended, rows, settled, stock }: Effect.Success<ReturnType<Weeks['serve']>>,
+	{ resting }: Pick<Weeks, 'resting'>
+) {
 	yield* stock(SHELF);
 	yield* ada.StockFile({ id: 'file', of: TYPED });
 	expect(yield* ended('file')).toMatchObject({ how: 'done' });
@@ -133,6 +135,7 @@ const threeRuns = Effect.fnUntraced(function* ({
 		chosen: { search: '', filters: { name: [{ contains: 'p-2' }, { contains: TYPED }] } }
 	});
 	expect(yield* ended('many')).toMatchObject({ how: 'done' });
+	yield* settled(resting, (runs) => runs === 4);
 });
 
 test(
@@ -140,9 +143,10 @@ test(
 	() =>
 		run(
 			Effect.gen(function* () {
-				const { serve, time, storage, placesOf, countIn } = yield* openWeeks;
+				const weeks = yield* openWeeks;
+				const { serve, time, storage, placesOf, countIn } = weeks;
 				const first = yield* serve(givesTyped);
-				yield* threeRuns(first);
+				yield* fourRuns(first, weeks);
 				const [key] = storage.files.keys();
 				expect(yield* placesOf(TYPED)).not.toEqual([]);
 				expect(yield* countIn('run_steps')).toBe(3);
@@ -186,7 +190,7 @@ test(
 	() =>
 		run(
 			Effect.gen(function* () {
-				const { serve, time, storage, countIn } = yield* openWeeks;
+				const { serve, time, storage, countIn, resting } = yield* openWeeks;
 				const { ada, ended, settled, stock } = yield* serve({});
 				yield* stock(SHELF);
 				storage.state.uploading = () => Effect.never;
@@ -197,10 +201,7 @@ test(
 				);
 				yield* ada.PilasterCancelRun({ id: 'late' });
 				expect(yield* ended('late')).toEqual({ how: 'canceled', reason: null });
-				yield* settled(
-					Effect.sync(() => storage.state.removals.length),
-					Boolean
-				);
+				yield* settled(resting, (runs) => runs === 1);
 				const [key = ''] = storage.state.uploads;
 				storage.files.set(key, { type: 'text/csv', text: String(OLD_COST) });
 				yield* time.jump('7 days');
@@ -216,9 +217,10 @@ test(
 	() =>
 		run(
 			Effect.gen(function* () {
-				const { serve, time, storage, placesOf, countIn } = yield* openWeeks;
+				const weeks = yield* openWeeks;
+				const { serve, time, storage, placesOf, countIn } = weeks;
 				const first = yield* serve(givesTyped);
-				yield* threeRuns(first);
+				yield* fourRuns(first, weeks);
 				yield* first.stop;
 				yield* time.jump('70 seconds');
 				const second = yield* serve({}, false);
@@ -239,11 +241,11 @@ test(
 	() =>
 		run(
 			Effect.gen(function* () {
-				const { serve, time, storage } = yield* openWeeks;
+				const { serve, time, storage, resting } = yield* openWeeks;
 				const first = yield* serve({});
 				yield* first.stock(SHELF);
 				yield* first.ada.StockFile({ id: 'left', of: 'all' });
-				yield* first.ended('left');
+				yield* first.settled(resting, (runs) => runs === 1);
 				yield* first.stop;
 				yield* time.jump('70 seconds');
 				const nowhere = { layer: Layer.empty as unknown as typeof storage.layer };
