@@ -196,6 +196,52 @@ test('Back asks in the upper form first, and then in the lower one', async ({ pa
 	await expect(room(page)).toBeVisible();
 });
 
+const closing = (within: Locator) => within.and(within.page().locator('[data-ending-style]'));
+
+const closeSlowly = (page: Page) =>
+	page.addStyleTag({
+		content: '[data-ending-style] { transition-duration: 4s !important; }'
+	});
+
+test('the first form opens again while both forms close, and starts empty', async ({ page }) => {
+	await openAt(page, '/rooms');
+	await page.getByRole('button', { name: 'New room' }).click();
+	await room(page).getByLabel('Name').fill('Studio');
+	await room(page).getByLabel('Seats').fill('12');
+	await ask(page, field(room(page)), 'Harbour');
+	await closeSlowly(page);
+	await page.keyboard.press('Enter');
+	await expect(closing(location(page))).toHaveCount(1);
+	await expect(field(room(page))).toHaveText('Harbour');
+	await room(page).getByRole('button', { name: 'Create room' }).press('Enter');
+	await expect(closing(room(page))).toHaveCount(1);
+	await page.getByRole('button', { name: 'New room' }).press('Enter');
+	await expect(closing(room(page))).toHaveCount(0);
+	await expect(location(page)).toHaveCount(0);
+	await expect(room(page).getByLabel('Name')).toHaveValue('');
+	await expect(field(room(page))).toHaveText('Choose a location');
+	await expect(note(page, 'room')).toHaveCount(0);
+	await ask(page, field(room(page)), 'Quarry');
+	await page.keyboard.press('Enter');
+	await expect(field(room(page))).toHaveText('Quarry');
+	await expect(page.locator('tbody tr')).toHaveText([/^Studio.*Harbour/]);
+});
+
+test('a second form opens again while the one before it closes', async ({ page }) => {
+	await openAt(page, '/rooms/new');
+	await field(room(page)).click();
+	await row(page, 'New location').click();
+	await expect(location(page).getByLabel('Name')).toBeFocused();
+	await closeSlowly(page);
+	await page.keyboard.press('Escape');
+	await expect(closing(location(page))).toHaveCount(1);
+	await ask(page, field(room(page)), 'Harbour');
+	await expect(closing(location(page))).toHaveCount(0);
+	await page.keyboard.press('Enter');
+	await expect(field(room(page))).toHaveText('Harbour');
+	await expect(room(page)).toBeVisible();
+});
+
 test('a slow answer takes one command, whatever is pressed', async ({ page }) => {
 	await openAt(page, '/rooms/new');
 	await ask(page, field(room(page)), 'Harbour');
