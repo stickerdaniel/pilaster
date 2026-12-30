@@ -14,7 +14,13 @@ export type { AnyCard, CardBesideList, CardInRows, CardOnRecord } from './cards.
 export { Choice, Choices, Tags } from './choice.ts';
 export { cell } from './cell.ts';
 export { checksOf } from './check.ts';
-export { PageSize, type AskedFilters, type Filtered, type Listing } from './address.ts';
+export {
+	PageSize,
+	type AskedFilters,
+	type Counting,
+	type Filtered,
+	type Listing
+} from './address.ts';
 export { Available, availableAlone, availableOn, type Availability } from './availability.ts';
 export { Dashboard, type AnyDashboard, type DashboardClass } from './dashboard.ts';
 export { labelOfList, namesIn, type ChangeOfList, type ListChange } from './reference-list.ts';
@@ -66,6 +72,7 @@ export {
 	After,
 	ForEach,
 	HistoryEntry,
+	Stay,
 	Tally,
 	TallyWithEach,
 	TallyWithFigure,
@@ -73,6 +80,7 @@ export {
 	type Answer,
 	type Asking,
 	type Counted,
+	type EarlierState,
 	type Figure,
 	type FileFailure,
 	type FileSource,

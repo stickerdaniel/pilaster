@@ -1,7 +1,9 @@
 import type * as Domain from '@alchemy.run/domain';
 import type { Host, ViewKey } from '@alchemy.run/domain/View';
 import * as Clock from 'effect/Clock';
+import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
@@ -38,6 +40,7 @@ import {
 	wordsOf,
 	type After,
 	type AnyResource,
+	type Availability,
 	type Contains,
 	type Counted,
 	type ExportAsked,
@@ -46,6 +49,7 @@ import {
 	type Viewer
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
+import { heldFilesIn } from './attaching.ts';
 import { deletionIn } from './deletion.ts';
 import { changesWith } from './history-changes.ts';
 import { entriesOf, type Past } from './history.ts';
@@ -59,6 +63,7 @@ import {
 } from './origin.ts';
 import { oneOf } from './one-of.ts';
 import { listAsked } from './list-asked.ts';
+import { earlierIn } from './past.ts';
 import { positionOf, print } from './paging.ts';
 import { offeredTo, seesDeletion } from './references.ts';
 import { FieldUnseen } from './refusals.ts';
@@ -103,6 +108,14 @@ export interface Filtered {
 	readonly search: string;
 	readonly filters: { readonly [field in string]?: readonly unknown[] };
 	readonly lens?: string;
+}
+
+export interface Leaving {
+	readonly except?: readonly string[];
+}
+
+interface States {
+	readonly get: (id: string) => Effect.Effect<unknown>;
 }
 
 interface Named {
@@ -233,6 +246,15 @@ export const readerOf = <N extends string>(
 					id in sighted.schema.fields ? [id] : []
 				)
 			: [];
+		const editable = (origin.aggregate as { readonly editable?: readonly string[] }).editable ?? [];
+		const host = yield* Effect.serviceOption(
+			origin.aggregate as unknown as Context.Key<never, States>
+		);
+		const stateOf = (id: string) =>
+			Option.match(host, {
+				onNone: () => Effect.die(new Error(`Nobody can read ${aggregateName} here`)),
+				onSome: ({ get }) => get(id)
+			});
 		const own = yield* openRows(listed);
 		const history = yield* log;
 		const deletions = yield* openDeletions;
@@ -706,8 +728,12 @@ export const readerOf = <N extends string>(
 			return { count, hits: yield* hitsIn(asker, entries) };
 		});
 
-		const count = Effect.fn(function* (asker: Person, filtered: Filtered) {
-			return yield* own.count(yield* select(asker, filtered));
+		const count = Effect.fn(function* (
+			asker: Person,
+			{ except = [], ...filtered }: Filtered & Leaving
+		) {
+			const { where, ...rest } = yield* select(asker, filtered);
+			return yield* own.count({ ...rest, where: { AND: [where, { id: { notIn: except } }] } });
 		});
 
 		const tallyForEach = Effect.fn(function* (
@@ -777,6 +803,85 @@ export const readerOf = <N extends string>(
 			};
 		});
 
+		const titleOfPart =
+			(names: Names) => (list: string, part: Readonly<Record<string, unknown>>) => {
+				const parts = partsIn(sighted.schema.fields[list]);
+				const title = parts?.title ?? 'id';
+				const languages = textsOf(parts?.part.fields[title]);
+				if (languages.length > 0) return labelIn(languages, part[title]);
+				if (files.has(`${list}.${title}`)) return fileNameIn(part[title]);
+				const name = names.nameOf(`${list}.${title}`, part[title]);
+				return name ?? ((part[title] ?? null) as Past);
+			};
+
+		const offeredAmong = (
+			person: Person,
+			record: AnyRecord,
+			reference: (typeof references)[number]
+		) => {
+			const ids = heldIn(record, reference);
+			if (ids.length === 0) return Effect.succeed([]);
+			const where: Where = {
+				AND: [offeredTo(holds, person, reference.target), { id: { in: ids } }]
+			};
+			return Effect.map(reference.table.all({ where }), (found) => found.map(({ id }) => id));
+		};
+
+		const pastOf = Effect.fn(function* (
+			person: Person,
+			event: AnyEvent,
+			record: AnyRecord,
+			names: Names
+		) {
+			const then = recordOf(event);
+			const hidden = new Set([
+				...withheldFrom(sighted, person, record),
+				...withheldFrom(sighted, person, then)
+			]);
+			const locked = new Set(lockedFor(sighted, person, record));
+			const offered = new Map(
+				yield* Effect.forEach(
+					references.filter(({ input }) => !hidden.has(input) && !locked.has(input)),
+					(reference) =>
+						Effect.map(
+							offeredAmong(person, then, reference),
+							(ids) => [reference.field, ids] as const
+						)
+				)
+			);
+			const [archived, deleted] = [names.archivedIn(then, []), names.deletedAt(then, [])];
+			const held = files.size > 0 ? heldFilesIn(yield* stateOf(then.id)) : [];
+			const lossOf = (path: string, value: unknown) => {
+				if (files.has(path)) {
+					const { key } = value as { readonly key: string };
+					const isHeld = held.some((file) => file.field === path && file.key === key);
+					return isHeld ? undefined : { name: fileNameIn(value) ?? '' };
+				}
+				const ids = offered.get(path);
+				const id = String(value);
+				if (!ids || ids.includes(id)) return undefined;
+				const name = names.nameOf(path, id);
+				const isArchived = archived[path]?.includes(id);
+				const now = isArchived ? 'archived' : deleted[path]?.includes(id) ? 'deleted' : undefined;
+				return { ...(name !== undefined && { name }), ...(now && ({ now } as const)) };
+			};
+			const { values, stays } = earlierIn(
+				sighted.schema.fields,
+				names.seen(then),
+				names.seen(record),
+				{
+					editable,
+					taken: compared,
+					hidden,
+					locked,
+					lossOf,
+					titleOf: titleOfPart(names)
+				}
+			);
+			const { labels } = labelsFor({ ...values, id: then.id }, [], names);
+			return { values, labels, stays };
+		});
+
 		const edit = resource.update?.command as Domain.Command.Any | undefined;
 		const edits = edit?.events.map(({ tag }) => tag) ?? [];
 		const titleOf = ({ _tag }: AnyEvent) =>
@@ -805,11 +910,19 @@ export const readerOf = <N extends string>(
 			};
 		};
 
-		const record = Effect.fn(function* (asker: Person, { id }: { readonly id: string }) {
+		const revisionOf = (event: AnyEvent) => Number(recordOf(event)['revision']);
+
+		const record = Effect.fn(function* (
+			asker: Person,
+			{ id, past }: { readonly id: string; readonly past?: number }
+		) {
 			const { entries } = yield* history.list(id, { order: 'desc' });
 			const [latest] = entries;
 			const gone = origin.deletion && deletionIn(entries, origin.deletion);
-			if (gone) return deletedFor(asker, id, gone);
+			if (gone) {
+				const deleted = deletedFor(asker, id, gone);
+				return deleted && { ...deleted, ...(past !== undefined && { past: null }) };
+			}
 			const record = newestIn(entries);
 			if (!latest || !record || !isInSight(sighted, asker, record)) return null;
 			const names = yield* namesFor(
@@ -835,30 +948,39 @@ export const readerOf = <N extends string>(
 				if (files.has(field)) return fileNameIn(value);
 				return names.nameOf(field, value) ?? ((value ?? null) as Past);
 			};
+			const row = rowFor(asker, record, names, yield* Clock.currentTimeMillis);
+			const available: Readonly<Record<string, Availability>> = row.available;
+			const mayGoBack =
+				origin.archives &&
+				record['archived'] === false &&
+				available[resource.update?.actionName ?? '']?._tag === 'Open';
+			const sees = (event: AnyEvent) => isInSight(sighted, asker, recordOf(event));
+			const opens = (event: AnyEvent) =>
+				mayGoBack && event !== latest.event && recordOf(event)['archived'] === false && sees(event);
+			const asked = entries.find(({ event }) => revisionOf(event) === past && opens(event));
 			return {
-				...rowFor(asker, record, names, yield* Clock.currentTimeMillis),
+				...row,
 				removed: origin.removedBy.includes(latest.event._tag),
 				archivedReferences: names.archivedIn(record, withheldNow),
 				history: entriesOf(
 					entries,
 					{
-						sees: (event) => isInSight(sighted, asker, recordOf(event)),
+						sees,
 						messageOf: origin.messageOf
 					},
 					changesWith(sighted.schema.fields, {
 						valuesOf,
 						told,
-						titleOf: (list, part) => {
-							const parts = partsIn(sighted.schema.fields[list]);
-							const title = parts?.title ?? 'id';
-							const languages = textsOf(parts?.part.fields[title]);
-							if (languages.length > 0) return labelIn(languages, part[title]);
-							if (files.has(`${list}.${title}`)) return fileNameIn(part[title]);
-							const name = names.nameOf(`${list}.${title}`, part[title]);
-							return name ?? ((part[title] ?? null) as Past);
-						}
+						titleOf: titleOfPart(names)
 					})
-				).map(({ event, ...entry }) => ({ ...entry, title: titleOf(event) }))
+				).map(({ event, ...entry }) => ({
+					...entry,
+					title: titleOf(event),
+					...(origin.archives && { revision: revisionOf(event), opens: opens(event) })
+				})),
+				...(past !== undefined && {
+					past: asked ? yield* pastOf(asker, asked.event, record, names) : null
+				})
 			};
 		});
 

@@ -27,7 +27,7 @@ export const Follows = Schema.Record(Schema.String, Schema.Json);
 export class ReadChoices extends Query.Service<ReadChoices>()('fields/ReadChoices', {
 	args: {
 		resource: Schema.String,
-		form: Schema.String,
+		form: Schema.optional(Schema.String),
 		field: Schema.String,
 		search: Schema.String,
 		follows: Follows

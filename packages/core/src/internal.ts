@@ -17,6 +17,7 @@ export {
 } from './access.ts';
 export {
 	currentAfter,
+	Download,
 	foreseenIn,
 	givenFrom,
 	inputNamesOf,
@@ -66,6 +67,7 @@ export {
 	listingOf,
 	MOST_AT_A_TIME,
 	PAGE_SIZES,
+	sentAs,
 	SIZES,
 	USUAL_SIZE,
 	type Address as ListAddress,
@@ -84,6 +86,7 @@ export {
 } from './availability.ts';
 export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
 export { hitOf, lineOf, valueIn, type Hit } from './hit.ts';
+export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export { holdsEntries, mergedEntries, pairsOf } from './entries.ts';
 export { linesOf } from './lines.ts';
 export { declare, refuse, refuseUnknown, repeatedIn, type Mistake } from './declare.ts';
@@ -194,6 +197,7 @@ export {
 	type NarrowedLens,
 	type Viewer
 } from './lens.ts';
+export type { Open } from './open.ts';
 export {
 	checkOffered,
 	isOwn,
@@ -227,6 +231,7 @@ export {
 	type PanelSources,
 	type HereWord,
 	type RunSource,
+	GivenResult,
 	OwnRun,
 	WhoIsHere
 } from './panel-source.ts';

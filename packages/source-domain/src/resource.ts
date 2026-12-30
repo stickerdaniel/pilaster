@@ -20,6 +20,7 @@ import {
 	type CalendarOptions,
 	type Command,
 	type Counted,
+	type Counting,
 	type EachRefers,
 	type EditableIn,
 	type FieldOf,
@@ -31,6 +32,7 @@ import {
 	type Mistake,
 	type Note,
 	type Noun,
+	type Open,
 	type OwnLensOf,
 	type RecordSchema,
 	type ResourceClass,
@@ -165,6 +167,7 @@ export interface Options<
 		: never;
 	readonly exports?: E;
 	readonly lenses?: Ns;
+	readonly open?: Open<O['schema'], NoInfer<F>>;
 	readonly version?: number;
 }
 
@@ -447,7 +450,8 @@ export const resourceWith =
 			actions,
 			person: setup.person,
 			access: origin.sighted.access,
-			checks: origin.checks
+			checks: origin.checks,
+			narrows: origin.sighted.sees ?? (() => false)
 		} as never) as unknown as ResourceClass<
 			Name,
 			S,
@@ -475,13 +479,16 @@ export const resourceWith =
 		const mapping = {
 			list: pageOf,
 			listAt: pageOf,
-			total: filteredOf,
+			total: ({ except, ...filtered }: Counting<AnyResource>) => ({
+				...filteredOf(filtered),
+				...(except !== undefined && { except })
+			}),
 			tally: ({ search, filters, lens, ...measured }: Counted<AnyResource>) => ({
 				...filteredOf({ search, filters, ...(lens !== undefined && { lens }) }),
 				...measured
 			}),
 			lastPage: listingOf,
-			record: (id: string) => ({ id }),
+			record: (id: string, past?: number) => ({ id, ...(past !== undefined && { past }) }),
 			row: (entry: object) => entry,
 			found: (answer: object) => answer,
 			refusedCursor: 'CursorRefused',
@@ -521,6 +528,7 @@ export const resourceWith =
 			from,
 			reading: { listed, log: views.Log as never } as Reading,
 			tellsWhoIsHere: resource.update !== undefined,
+			erases: (made?.remove as AnyAction | undefined)?.command,
 			many,
 			works,
 			imports,

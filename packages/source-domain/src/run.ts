@@ -17,6 +17,7 @@ import {
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import type { beginRun, Read, Start } from './begin-run.ts';
+import { ChosenIds, except } from './chosen-ids.ts';
 import { Actor } from './flat.ts';
 import { late } from './late.ts';
 import { decisionOn, type Listed, type Origin } from './origin.ts';
@@ -27,29 +28,12 @@ import { notOfImport, onlyThese, StrictCommand, StrictQuery } from './strict.ts'
 import type { AnyWork, WorkStart } from './work.ts';
 
 export { IMPORT };
-const MOST_CHOSEN = 1000;
-
 const RunId = Schema.String.check(
 	Schema.makeFilter(
 		(id) => /^[^/\0]{1,200}$/u.test(id) || 'An id of a run has 1 to 200 characters and no slash'
 	)
 );
 const OwnRunId = RunId.check(notOfImport('An id of a run'));
-const ChosenId = Schema.String.check(
-	Schema.makeFilter((id) => /^[^\0]+$/u.test(id) || 'An id of a record is a text that is not empty')
-);
-const mostIds = (takes: string, instead: string) =>
-	Schema.Array(ChosenId).check(
-		Schema.makeFilter(
-			(ids) =>
-				ids.length <= MOST_CHOSEN ||
-				`An action ${takes} at most ${MOST_CHOSEN.toLocaleString('en')} chosen records, and these are ${ids.length.toLocaleString('en')}. ${instead}`
-		)
-	);
-const ChosenIds = mostIds('takes', 'Choose fewer, or send search and filters');
-const except = Schema.optionalKey(
-	mostIds('leaves out', 'Leave out fewer, or narrow the search and the filters')
-);
 
 export class PilasterRunStarted extends Domain.Event('PilasterRunStarted', {
 	id: Schema.String,
@@ -230,6 +214,20 @@ export interface ManyAction {
 export interface Working extends Pick<ManyAction, 'listed' | 'start'> {
 	readonly action: AnyWork;
 }
+
+export const workIn = (
+	works: readonly Working[],
+	{ resource, action: name }: { readonly resource: string; readonly action: string }
+) =>
+	works.find(
+		({ listed, action }) => listed.resourceName === resource && action.actionName === name
+	);
+
+export const closedIn = <Session extends Right, Person extends Actor>(
+	{ session, holds }: Pick<Setup<Session, Person>, 'session' | 'holds'>,
+	{ action }: Working,
+	person: Person
+) => [session, ...rightsIn(action.command.middleware)].find((right) => !holds(person)(right));
 
 const senderOf = (
 	{ aggregate }: Origin,

@@ -40,7 +40,14 @@ import {
 	type OwnRows
 } from './own-rows.ts';
 import { personNow } from './person-now.ts';
-import { readerOf, RightMissing, type Filtered, type Person, type Reader } from './reader.ts';
+import {
+	readerOf,
+	RightMissing,
+	type Filtered,
+	type Leaving,
+	type Person,
+	type Reader
+} from './reader.ts';
 import { FieldUnseen, LensMissing, RecordMissing } from './refusals.ts';
 import {
 	standsOf,
@@ -53,6 +60,7 @@ import {
 	type SettledLine
 } from './run-rows.ts';
 import {
+	closedIn,
 	IMPORT,
 	knownRun,
 	PilasterResultClosed,
@@ -63,6 +71,7 @@ import {
 	type KnownRun,
 	type ManyAction,
 	type Runs,
+	workIn,
 	type Working
 } from './run.ts';
 import type { Searched } from './search.ts';
@@ -138,10 +147,6 @@ interface Doing extends Pick<Offered, 'listed' | 'list'> {
 		person: Person
 	) => Effect.Effect<Settled>;
 	readonly reads: { readonly many: Offered } | { readonly file: Importer };
-}
-
-interface Leaving {
-	readonly except?: readonly string[];
 }
 
 interface Allowed<Work = Doing> {
@@ -959,26 +964,17 @@ const answerOf = (
 		});
 	});
 
-const resultOf = (
-	{ session, person: asking, holds }: Setup<never, never>,
-	{ PilasterRun }: Runs,
-	works: readonly Working[]
-) =>
+const resultOf = (setup: Setup<never, never>, { PilasterRun }: Runs, works: readonly Working[]) =>
 	Effect.gen(function* () {
 		const runs = yield* PilasterRun;
 		const rows = yield* openRunRows;
 		const opened = yield* openedFor(rows);
 		return Effect.fn(function* ({ id }: { readonly id: string }) {
-			const person = yield* asking as unknown as Effect.Effect<Person>;
+			const person = yield* setup.person as unknown as Effect.Effect<Person>;
 			const run = knownRun(yield* runs.get(id));
-			const work = works.find(
-				({ listed, action }) =>
-					run && listed.resourceName === run.resource && action.actionName === run.action
-			);
+			const work = run && workIn(works, run);
 			if (!work || run?.by.id !== person.id) return yield* new PilasterRunMissing();
-			const closed = [session, ...rightsIn(work.action.command.middleware)].find(
-				(right) => !holds(person as never)(right)
-			);
+			const closed = closedIn(setup, work, person as never);
 			if (closed) return yield* new PilasterResultClosed({ right: closed.key });
 			return yield* opened(id);
 		});
