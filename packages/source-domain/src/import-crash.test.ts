@@ -58,7 +58,10 @@ const crashedBefore = Effect.fnUntraced(function* (write: number) {
 		const files = yield* openFiles({
 			clock,
 			store: ending ? Layer.provide(ending.layerStore, plain) : plain,
-			host: durableProcessWith(ending?.seams ?? {}).pipe(Layer.provide(database), Layer.orDie)
+			host: durableProcessWith(ending?.seams ?? { isOff: () => false }).pipe(
+				Layer.provide(database),
+				Layer.orDie
+			)
 		}).pipe(Scope.provide(server));
 		return { ...files, stop: Scope.close(server, Exit.void) };
 	});

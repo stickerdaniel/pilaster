@@ -77,7 +77,10 @@ const crashedBefore = Effect.fnUntraced(function* (write: number) {
 			pace: { waits: [0.05, 0.05, 0.05] },
 			storage: storageFor(storage, ending?.isOff ?? (() => false)),
 			store: ending ? Layer.provide(ending.layerStore, plain) : plain,
-			host: durableProcessWith(ending?.seams ?? {}).pipe(Layer.provide(database), Layer.orDie),
+			host: durableProcessWith(ending?.seams ?? { isOff: () => false }).pipe(
+				Layer.provide(database),
+				Layer.orDie
+			),
 			does: {
 				file: Effect.fnUntraced(function* (_, run) {
 					const all = Stream.runCollect(Stream.map(run.rows(Products), lineOf));

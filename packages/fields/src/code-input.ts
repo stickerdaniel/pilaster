@@ -20,6 +20,7 @@ export const CodeInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
 					busy && 'opacity-50'
 				)
 			)
+			.attr('data-slot', 'text-frame')
 			.children(
 				h.pre
 					.class(cn(LINES, NUMBERS, 'min-h-full text-base/6 md:text-xs/5'))

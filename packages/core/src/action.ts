@@ -835,6 +835,7 @@ export const problemsOf = (action: AnyAction, rejection: Rejected, about: Partia
 		readonly Rejected[] | undefined;
 	return (each ?? [rejection]).map((one) => ({
 		at: refusedAt(action, one),
+		by: (one as { readonly changes?: ReadonlyArray<{ readonly by?: string }> }).changes?.[0]?.by,
 		text: () => refusalText(action, one, about).text
 	}));
 };

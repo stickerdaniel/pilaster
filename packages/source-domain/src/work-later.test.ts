@@ -78,7 +78,7 @@ const openWeeks = Effect.gen(function* () {
 			clock: time.clock,
 			storage: files,
 			store: layerPostgres(database),
-			host: durableProcessWith({}).pipe(Layer.provide(database), Layer.orDie),
+			host: durableProcessWith({ isOff: () => false }).pipe(Layer.provide(database), Layer.orDie),
 			does,
 			hasWorks
 		}).pipe(Scope.provide(server));

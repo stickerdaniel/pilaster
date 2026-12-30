@@ -126,9 +126,9 @@ test('a text that somebody else changed meanwhile is refused in its language, an
 		yield* change({ title: { de: 'Leuchte' } });
 		yield* session.submit('Save');
 		yield* session.click(within(button('Title in German')));
-		yield* session.expect(alert).toHaveText(/changed it to Leuchte\. Save again/);
+		yield* session.expect(alert).toHaveText(/changed it to Leuchte while you typed\.$/);
 		yield* session.expect(input('Title (German)')).toHaveValue('Laterne');
-		yield* session.click(button('Use their value for title in German'));
+		yield* session.click(button('Use Leuchte for title in German'));
 		yield* session.expect(input('Title (German)')).toHaveValue('Leuchte');
 		yield* session.submit('Save');
 		expect((yield* stored)?.title).toEqual({

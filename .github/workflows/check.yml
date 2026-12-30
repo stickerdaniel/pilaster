@@ -88,9 +88,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
+      - uses: stickerdaniel/pr-guardrails@2e1667f81c9b32c5dfd78e2f81bb8a973822143e # v2.0.0
         with:
           check: workflow-lint
+          workflow-exceptions: |
+            [
+              {
+                "path": ".github/workflows/release-pr.yml",
+                "job": "release-pr",
+                "event": "pull_request",
+                "permissions": { "contents": "write", "pull-requests": "write" }
+              }
+            ]
 
   done:
     name: Check
@@ -99,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: stickerdaniel/pr-guardrails@f89a28de67e4fd7c643f3913d2b0e4252336e02b # v1.4.0
+      - uses: stickerdaniel/pr-guardrails@2e1667f81c9b32c5dfd78e2f81bb8a973822143e # v2.0.0
         with:
           check: verdict
           expected-jobs: '["code", "test", "browser", "workflows"]'

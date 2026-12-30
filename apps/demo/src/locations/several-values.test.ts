@@ -104,18 +104,24 @@ test('a key that two people changed is told at its row, and one click takes the 
 			});
 			yield* press('Save');
 			expect(alerts()).toEqual([
-				expect.stringMatching(/changed it to York\. Save again to replace it with yours\.$/),
-				expect.stringMatching(/changed it to Harbour\. Save again to replace it with yours\.$/),
-				expect.stringMatching(/changed it to Out of order\. Save again to replace it with yours\.$/)
+				expect.stringMatching(/changed it to York while you typed\.$/),
+				expect.stringMatching(/changed it to Harbour while you typed\.$/),
+				expect.stringMatching(/changed it to Out of order while you typed\.$/)
 			]);
 			yield* session.expect(value(1)).toHaveValue('Quay');
 			yield* session.expect(value(4)).toHaveValue('12');
-			yield* session.expect(value(1)).toHaveAttribute('aria-invalid', 'true');
-			yield* session.click(button('Use their value for Wi-Fi'));
+			yield* session.expect(value(1)).toHaveAttribute('aria-invalid', false);
+			yield* press('Keep Up to 400 kg for Lift');
+			expect(alerts()).toEqual([
+				expect.stringMatching(/changed it to York/),
+				expect.stringMatching(/changed it to Harbour/)
+			]);
+			yield* session.click(button('Use Harbour for Wi-Fi'));
 			yield* session.expect(value(1)).toHaveValue('Harbour');
-			yield* session.click(button('Use their value for delivery address, city'));
+			yield* session.click(button('Use York for delivery address, city'));
 			yield* session.expect(line('City')).toHaveValue('York');
-			expect(alerts()).toHaveLength(1);
+			expect(alerts()).toEqual([]);
+			yield* session.expect(value(2)).toHaveValue('Up to 400 kg');
 			yield* press('Save');
 			expect(yield* stored).toMatchObject({
 				address: { city: 'York' },
@@ -140,8 +146,8 @@ test('a key that somebody removed comes back only when the person keeps it', () 
 				changes: { details: entriesChange(DETAILS, DETAILS.slice(1)) }
 			});
 			yield* press('Save');
-			expect(alerts()).toEqual([expect.stringMatching(/removed it\. Save again/)]);
-			yield* session.click(button('Use their value for Wi-Fi'));
+			expect(alerts()).toEqual([expect.stringMatching(/removed it while you typed\.$/)]);
+			yield* session.click(button('Remove it for Wi-Fi'));
 			yield* session.expect(key(1)).toHaveValue('Lift');
 			yield* session.click(button('Cancel'));
 			expect((yield* stored)?.details).toEqual(DETAILS.slice(1));

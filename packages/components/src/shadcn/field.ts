@@ -1,14 +1,8 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Badge } from './badge.ts';
-import { Button } from './button.ts';
+import { CLASHES, MarkedClash, type Clash } from './clash.ts';
 import { cn } from './utils.ts';
-
-export interface Remedy<Msg> {
-	readonly label: string;
-	readonly name: string;
-	readonly onPress: Msg;
-}
 
 interface Notes<Msg> {
 	readonly id: string;
@@ -16,7 +10,7 @@ interface Notes<Msg> {
 	readonly error?: string | undefined;
 	readonly repeats?: boolean | undefined;
 	readonly reserved?: readonly string[] | undefined;
-	readonly remedy?: Remedy<Msg> | undefined;
+	readonly clash?: Clash<Msg> | undefined;
 }
 
 interface FieldOptions<Msg> extends Notes<Msg> {
@@ -38,32 +32,29 @@ const NOTE = 'col-start-1 row-start-1 text-sm text-pretty wrap-anywhere';
 
 export const FieldNotes = <Msg>(
 	h: Html.H<Msg>,
-	{ id, help, error, repeats, reserved = [], remedy }: Notes<Msg>
-) =>
-	(error !== undefined || help !== undefined || reserved.length > 0) &&
-	h.div.class('grid grid-cols-1').children(
-		error !== undefined
+	{ id, help, error, repeats, reserved = [], clash }: Notes<Msg>
+) => {
+	const said = clash?.text ?? error;
+	if (said === undefined && help === undefined && reserved.length === 0) return false;
+	const note = clash
+		? h.div
+				.class('col-start-1 row-start-1')
+				.attr('data-clash', '')
+				.children(MarkedClash(h, clash, { id: noteOf(id), tells: !repeats }))
+		: error !== undefined
 			? h.p
 					.class(`${NOTE} text-destructive`)
 					.attrs({ id: noteOf(id), role: repeats ? undefined : 'alert' })
 					.children(error)
 			: help !== undefined &&
-					h.p.class(`${NOTE} text-muted-foreground`).id(noteOf(id)).children(help),
+				h.p.class(`${NOTE} text-muted-foreground`).id(noteOf(id)).children(help);
+	return h.div.class('grid grid-cols-1').children(
+		note,
 		reserved
-			.filter((note) => error !== undefined || note !== help)
-			.map((note) => h.p.class(`${NOTE} invisible`).children(note)),
-		error !== undefined &&
-			remedy &&
-			Button(h, {
-				variant: 'outline',
-				size: 'sm',
-				class: 'col-start-1 row-start-2 mt-2 w-fit',
-				props: { type: 'button' },
-				onPress: remedy.onPress
-			})
-				.attr('aria-label', remedy.name)
-				.children(remedy.label)
+			.filter((each) => said !== undefined || each !== help)
+			.map((each) => h.p.class(`${NOTE} invisible`).children(each))
 	);
+};
 
 export const MissingBadge = <Msg>(h: Html.H<Msg>) =>
 	Badge(h, { variant: 'warning' }).attr('data-slot', 'missing').children('Missing');
@@ -89,7 +80,7 @@ export const Field = <Msg, R = never>(
 			);
 	const about = [language, optional === true && 'optional'].filter(Boolean).join(', ');
 	return h.div
-		.class('relative flex min-w-0 flex-col gap-3')
+		.class(cn('relative flex min-w-0 flex-col gap-3', notes.clash && CLASHES))
 		.attr('data-slot', 'field')
 		.children(
 			h.div.class('flex items-baseline justify-between gap-3').children(

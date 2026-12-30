@@ -256,6 +256,8 @@ test('a finger opens the search on a phone, with the field under the results', a
 	await expect(dialog(page)).toHaveCount(0);
 
 	await opener(page).tap();
+	await expect(dialog(page)).toBeVisible();
+	await standsStill(page);
 	await dialog(page).getByRole('button', { name: 'Close' }).tap();
 	await expect(dialog(page)).toHaveCount(0);
 	await context.close();
