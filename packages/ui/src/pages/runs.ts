@@ -26,9 +26,11 @@ import { FocusIfLost } from '../focus.ts';
 import { CancelRun, ReadAnswer, RepeatRun, StartAnswer } from '../resource/panel-queries.ts';
 import { Attempt } from '../resource/resource-queries.ts';
 import type { Kit } from './kit.ts';
+import { readResult, Result, resultOf } from './run-result.ts';
 import {
 	againText,
 	answerOfRun,
+	givenBy,
 	isImport,
 	isOver,
 	leftOutOf,
@@ -57,7 +59,8 @@ export const RunEventFields = {
 		resource: Schema.String,
 		records: Schema.Array(Named)
 	},
-	AskedForMany: { resource: Schema.String, action: Schema.String, many: Many }
+	AskedForMany: { resource: Schema.String, action: Schema.String, many: Many },
+	AskedForFile: { id: Schema.String, name: Schema.String }
 };
 
 const RunEvents = UiSchema.TaggedEnum(RunEventFields);
@@ -72,7 +75,11 @@ const RowMessage = UiSchema.TaggedEnum({
 	PressedShow: {},
 	PressedSave: {},
 	AnsweredSave: { answer: Schema.Literals(['saved', 'unanswered', 'right']) },
-	PressedBack: { action: Schema.String, many: Many }
+	PressedBack: { action: Schema.String, many: Many },
+	AskedAgain: {},
+	SawResult: { seen: Schema.Boolean },
+	ReadResult: { result: Result },
+	PressedOpen: { name: Schema.String }
 });
 
 const Pace = Schema.Struct({ at: Schema.Number, settled: Schema.Int });
@@ -103,6 +110,8 @@ const triedAgain = ({ leftOut, again }: RunAnswer) => {
 		others: { ids: again.slice(left), of: countOf(['refused', 'notNow', 'failed']) }
 	};
 };
+
+const hasResult = ({ stands }: OwnRun) => stands._tag === 'Ended' && stands.how === 'done';
 
 export const ring = <Msg>(h: Html.H<Msg>, share: number, className: string) =>
 	h.svg
@@ -157,6 +166,7 @@ export const runRowOf = (kitOf: KitOf) => {
 			at: Schema.Number,
 			person: Schema.String,
 			opens: Schema.Boolean,
+			opening: Schema.Boolean,
 			staysSelected: Schema.Boolean,
 			arrives: Arrives
 		}),
@@ -168,6 +178,8 @@ export const runRowOf = (kitOf: KitOf) => {
 			attempt: Schema.NullOr(Attempt),
 			repeated: Schema.Boolean,
 			saving: Schema.Boolean,
+			result: Schema.NullOr(Result),
+			sees: Schema.Boolean,
 			trouble: Schema.NullOr(Schema.Literals(['unanswered', 'uncanceled', 'refused', 'denied']))
 		}),
 		message: RowMessage,
@@ -193,6 +205,8 @@ export const runRowOf = (kitOf: KitOf) => {
 			attempt: null,
 			repeated: false,
 			saving: false,
+			result: null,
+			sees: false,
 			trouble: null
 		}),
 		onPropsChange: ({ run }, previous) =>
@@ -214,7 +228,8 @@ export const runRowOf = (kitOf: KitOf) => {
 				const next = {
 					...$.model,
 					open: $.model.open || (ended && leftOutOf(run) > 0),
-					pace: $.model.pace ?? paceIn(run, at)
+					pace: $.model.pace ?? paceIn(run, at),
+					result: run.result?._tag === 'Text' ? $.model.result : null
 				};
 				if (!isOver(run) || !next.canceling) return next;
 				return $.set({ ...next, canceling: false, trouble: null }).run(
@@ -271,9 +286,23 @@ export const runRowOf = (kitOf: KitOf) => {
 				return $.set({ ...$.model, saving: false, trouble: trouble[answer] });
 			},
 			PressedBack: ($, { action, many }) =>
-				$.emit(RunEvents.AskedForMany({ resource: $.props.run.resource, action, many }))
+				$.emit(RunEvents.AskedForMany({ resource: $.props.run.resource, action, many })),
+			AskedAgain: ($) =>
+				$.set({ ...$.model, result: null }).run(
+					FocusIfLost.make({ ref: Title.at($.props.run.id) }).pipe(Command.asNoop)
+				),
+			SawResult: ($, { seen }) => $.set({ ...$.model, sees: seen }),
+			ReadResult: ($, { result }) => $.set({ ...$.model, result, sees: false }),
+			PressedOpen: ($, { name }) => $.emit(RunEvents.AskedForFile({ id: $.props.run.id, name }))
 		},
-		subscriptions: ({ model: { saving }, queries: { answer }, props: { run } }) => [
+		subscriptions: ({ model: { saving, result, sees }, queries: { answer }, props: { run } }) => [
+			result === null &&
+				sees &&
+				Subscription.make('result', run.id, () =>
+					Stream.map(Stream.fromEffect(readResult(run.id)), (result) =>
+						RowMessage.ReadResult({ result })
+					)
+				),
 			saving &&
 				Subscription.make('save', run.id, () =>
 					Stream.fromEffect(
@@ -290,11 +319,13 @@ export const runRowOf = (kitOf: KitOf) => {
 					)
 				)
 		],
-		view: (h, { open, canceling, pace, sending, repeated, saving, trouble }) => {
-			const { run, at, person, staysSelected, arrives } = h.props;
+		view: (h, model) => {
+			const { open, canceling, pace, sending, repeated, saving, trouble } = model;
+			const { run, at, person, opening, staysSelected, arrives } = h.props;
 			const { stands } = run;
 			const kit = kitOf(run.resource);
 			const title = titleOfRun(run, kit);
+			const gives = givenBy(run, kit);
 			const leftOut = leftOutOf(run);
 			const answer = Option.getOrUndefined(AsyncResult.value(h.queries.answer));
 			const file = fileIn(answer);
@@ -364,7 +395,7 @@ export const runRowOf = (kitOf: KitOf) => {
 				);
 
 			if (stands._tag === 'Working') {
-				const text = progressOf(stands);
+				const text = progressOf(stands, gives);
 				return row.children(
 					markOf(h, run),
 					h.div
@@ -546,16 +577,31 @@ export const runRowOf = (kitOf: KitOf) => {
 							.attr('datetime', new Date(run.began).toISOString())
 							.children(timeOrDay(run.began, at))
 					),
-				h.div
-					.class('mt-0.5 flex flex-wrap items-start justify-end gap-x-3 gap-y-2')
-					.children(
-						h.p
-							.class('min-w-36 flex-1 text-pretty text-muted-foreground')
-							.children(
-								`${answerOfRun(run, kit)}${stays}${isImport(run) && file ? ` From ${file}.` : ''}`
-							),
-						(act || toggle) && h.div.class('flex flex-wrap justify-end gap-2').children(act, toggle)
+				gives &&
+					hasResult(run) &&
+					resultOf(
+						h,
+						run.result?._tag === 'Text' ? model.result : (run.result ?? Result.Nothing()),
+						{
+							title,
+							isOpening: opening,
+							onSee: (seen) => RowMessage.SawResult({ seen }),
+							onOpen: (name) => RowMessage.PressedOpen({ name }),
+							onRead: RowMessage.AskedAgain()
+						}
 					),
+				!(gives && hasResult(run)) &&
+					h.div
+						.class('mt-0.5 flex flex-wrap items-start justify-end gap-x-3 gap-y-2')
+						.children(
+							h.p
+								.class('min-w-36 flex-1 text-pretty text-muted-foreground')
+								.children(
+									`${answerOfRun(run, kit)}${stays}${isImport(run) && file ? ` From ${file}.` : ''}`
+								),
+							(act || toggle) &&
+								h.div.class('flex flex-wrap justify-end gap-2').children(act, toggle)
+						),
 				open &&
 					leftOut > 0 &&
 					h.div

@@ -1,7 +1,13 @@
 import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
-import { keyHashOf, type HereWord, type Pulse, type Right } from '#repo/core/internal';
+import {
+	keyHashOf,
+	type GivenResult,
+	type HereWord,
+	type Pulse,
+	type Right
+} from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import type { StoreOfPerson } from './desk.ts';
 import type { Actor } from './flat.ts';
@@ -9,13 +15,13 @@ import { whoIsHere, type Reading } from './here-live.ts';
 import type { Person } from './reader.ts';
 import { orLeftOut, soonOrLeftOut } from './pulse-part.ts';
 import type { pulseOf } from './pulse.ts';
-import { IMPORT } from './run.ts';
-import { standsOf } from './run-rows.ts';
+import { closedIn, IMPORT, workIn, type Working } from './run.ts';
+import { standsOf, type OwnRow } from './run-rows.ts';
 import { openRunRows } from './store.ts';
 import { allToldTo } from './team-told.ts';
 import { PANEL, PilasterTeam } from './team.ts';
 
-export type ListRights = ReadonlyMap<string, Right>;
+type ListRights = ReadonlyMap<string, Right>;
 
 const changedSince = Effect.fnUntraced(function* <Kept extends object>(
 	held: string | null,
@@ -25,33 +31,55 @@ const changedSince = Effect.fnUntraced(function* <Kept extends object>(
 	return revision === held ? null : { revision, ...kept };
 });
 
+interface Serves {
+	readonly rights: ListRights;
+	readonly readings: ReadonlyMap<string, Reading>;
+	readonly works: readonly Working[];
+}
+
+const given = ({ made, erased }: OwnRow): GivenResult | undefined => {
+	if (made === 'text') return { _tag: 'Text' };
+	if (made && 'name' in made) return { _tag: 'File', name: made.name, size: made.size };
+	return erased ? { _tag: 'Erased' } : undefined;
+};
+
 export const pulseLive = (
-	{ person: asker, holds }: Setup<Right, Actor>,
+	setup: Setup<Right, Actor>,
 	PilasterPulse: ReturnType<typeof pulseOf<Right, Actor>>,
 	{ Store }: StoreOfPerson,
-	rights: ListRights,
-	readings: ReadonlyMap<string, Reading>
-) =>
-	PilasterPulse.toLayer(
+	{ rights, readings, works }: Serves
+) => {
+	const { person: asker, holds } = setup;
+	return PilasterPulse.toLayer(
 		Effect.gen(function* () {
 			const desks = yield* Store;
 			const teams = yield* PilasterTeam;
 			const rows = yield* openRunRows;
 			const hereFor = yield* whoIsHere({ holds: holds as never }, readings);
 
+			const resultOf = (row: OwnRow, person: Actor) => {
+				const work = workIn(works, row);
+				if (!work || row.end?.how !== 'done') return undefined;
+				return closedIn(setup, work, person) ? ({ _tag: 'Closed' } as const) : given(row);
+			};
 			const runsOf = (person: Actor) =>
 				Effect.map(rows.own(person.id), (own) =>
-					own.map(({ id, resource, action, began, count, left, leftOut, end, ...standing }) => ({
-						id,
-						resource,
-						action,
-						began,
-						count,
-						done: standing.done,
-						left,
-						...(action === IMPORT && { leftOut }),
-						stands: standsOf(end, standing)
-					}))
+					own.map((row) => {
+						const { id, resource, action, began, count, done, left, leftOut, end } = row;
+						const result = resultOf(row, person);
+						return {
+							id,
+							resource,
+							action,
+							began,
+							count,
+							done,
+							left,
+							...(action === IMPORT && { leftOut }),
+							stands: standsOf(end, row),
+							...(result && { result })
+						};
+					})
 				);
 			const deskOf = Effect.fnUntraced(function* (person: Actor) {
 				const { pins, views } = yield* desks.get(person.id);
@@ -98,3 +126,4 @@ export const pulseLive = (
 			});
 		}) as never
 	);
+};

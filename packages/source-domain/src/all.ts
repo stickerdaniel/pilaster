@@ -208,7 +208,11 @@ export const allWith =
 							Keep: PilasterKeepTeam,
 							Tidy: PilasterTidyTeam
 						}),
-						pulseLive(setup as never, pulse as never, desk as never, rights, readings),
+						pulseLive(setup as never, pulse as never, desk as never, {
+							rights,
+							readings,
+							works
+						}),
 						searchLive(setup as never, search as never, searched)
 					)
 			)

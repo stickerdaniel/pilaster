@@ -105,6 +105,14 @@ export const Desk = Schema.Struct({
 });
 export type Desk = typeof Desk.Type;
 
+export const GivenResult = Schema.TaggedUnion({
+	Text: {},
+	File: { name: Schema.String, size: Schema.Int },
+	Erased: {},
+	Closed: {}
+});
+export type GivenResult = typeof GivenResult.Type;
+
 export const OwnRun = Schema.Struct({
 	id: Schema.String,
 	resource: Schema.String,
@@ -114,7 +122,8 @@ export const OwnRun = Schema.Struct({
 	done: Schema.Int,
 	left: Schema.Int,
 	leftOut: Schema.optionalKey(Schema.Int),
-	stands: RunStands
+	stands: RunStands,
+	result: Schema.optionalKey(GivenResult)
 });
 export type OwnRun = typeof OwnRun.Type;
 
@@ -254,6 +263,7 @@ export interface RunSource {
 	) => Effect.Effect<void, Failure>;
 	readonly answer: (id: string) => Effect.Effect<RunAnswer, Failure>;
 	readonly cancel: (id: string) => Effect.Effect<void, Failure>;
+	readonly result: (id: string) => Effect.Effect<RunResult | null, Failure>;
 }
 
 export interface ImportSource {

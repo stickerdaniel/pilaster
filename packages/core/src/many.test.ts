@@ -78,7 +78,16 @@ test('an action that cannot run on many records is refused where it is declared'
 			given: { id: 'id', key: Admin.NewKey },
 			answer: () => ({ values: {} })
 		})
-	).toThrow('Reserve runs on many records, and nobody would see the new key of each');
+	).toThrow('Reserve runs on many records, and nobody would see the key or file of each');
+	expect(() =>
+		Admin.Action('Reserve', {
+			...reserve,
+			on: Item,
+			title: '',
+			many: true,
+			downloads: () => ({ href: '/label.pdf', name: 'label.pdf' })
+		})
+	).toThrow('Reserve runs on many records, and nobody would see the key or file of each');
 	expect(() =>
 		Admin.Action('Reserve', { ...reserve, on: Item, title: '', titleOfMany: () => '' })
 	).toThrow('Reserve has titleOfMany and runs on one record');

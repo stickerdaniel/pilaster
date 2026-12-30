@@ -242,8 +242,9 @@ type Exporting = NonNullable<PanelSources['exported']>;
 const panelSourceOf =
 	(api: Domain.Api.Any, resources: readonly AnyResource[]) =>
 	({ ask, send }: Connection): typeof PanelSource.Service => {
-		const [answer, pulse, search, check, left] = [
+		const [answer, result, pulse, search, check, left] = [
 			'PilasterRunAnswer',
+			'PilasterResult',
 			'PilasterPulse',
 			'PilasterSearch',
 			'PilasterImportCheck',
@@ -266,6 +267,7 @@ const panelSourceOf =
 				left: (id, after) => ask(left, { id, after }) as ReturnType<Importing['left']>
 			};
 		const runs: RunSource | undefined = answer &&
+			result &&
 			cancel && {
 				start: ({ command }, { id, chosen, input }) => {
 					const start = startTagOf(command);
@@ -275,7 +277,8 @@ const panelSourceOf =
 						: refuse(`${api.apiName} does not serve ${start}`);
 				},
 				answer: (id) => ask(answer, { id }) as ReturnType<RunSource['answer']>,
-				cancel: (id) => send(cancel, { id }, crypto.randomUUID())
+				cancel: (id) => send(cancel, { id }, crypto.randomUUID()),
+				result: (id) => ask(result, { id }) as ReturnType<RunSource['result']>
 			};
 		return {
 			...(runs && { runs }),
