@@ -13,7 +13,7 @@ import { generateFixtures } from './fixtures.ts';
 import { button, surface, visit } from './testing/app.ts';
 import { input, picker, within } from './testing/forms.ts';
 import { startDemo } from './testing/server.ts';
-import { HINGE, LASTING, openStall, PEOPLE, type Role } from './testing/stall.ts';
+import { HINGE, LASTING, openStall, PAINTED, PEOPLE, type Role } from './testing/stall.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -299,6 +299,131 @@ test('a value that a person set over the one of somebody else goes back to that 
 		})
 	));
 
+const pick = (session: Effect.Success<ReturnType<typeof open>>, names: readonly string[]) =>
+	Effect.andThen(
+		session.click(picker('Beside (optional)')),
+		Effect.forEach(names, (name) => session.press(HtmlLocator.role('option', { name })))
+	);
+
+describe.each([
+	{
+		who: 'added the same maker',
+		picked: ['Brio', 'Zeta'],
+		theirs: { added: ['zeta'], removed: [] },
+		saved: ['acme', 'zeta', 'brio'],
+		before: ['acme', 'zeta']
+	},
+	{
+		who: 'removed the same maker',
+		picked: ['ACME', 'Zeta'],
+		theirs: { added: [], removed: ['acme'] },
+		saved: ['zeta'],
+		before: []
+	}
+])('a list that somebody else $who in meanwhile', ({ picked, theirs, saved, before }) => {
+	test('goes back to their list', () =>
+		run(
+			Effect.gen(function* () {
+				const stall = yield* openStall();
+				const session = yield* open(stall);
+				yield* pick(session, picked);
+				yield* stall.change({ besideIds: theirs });
+				yield* session.save();
+				yield* session.expect(surface).toExist();
+				yield* session.save();
+				yield* session.expect(surface).toBeAbsent();
+				expect((yield* valuesOf(stall)).besideIds).toEqual(saved);
+				yield* session.press(undo);
+				yield* session.expect(toast).toHaveText('Beside: the former value is back');
+				expect((yield* valuesOf(stall)).besideIds).toEqual(before);
+			})
+		));
+
+	test('has no button while the page still reads the older one', () =>
+		run(
+			Effect.gen(function* () {
+				const stall = yield* openStall();
+				const session = yield* open(stall);
+				yield* pick(session, picked);
+				yield* stall.fallBehind;
+				yield* stall.change({ besideIds: theirs });
+				yield* session.save();
+				yield* session.expect(surface).toExist();
+				yield* session.save();
+				yield* session.expect(toast).toHaveText('Hinge saved');
+				yield* session.expect(undo).toBeAbsent();
+				expect((yield* valuesOf(stall)).besideIds).toEqual(saved);
+			})
+		));
+});
+
+test('going back to an earlier list and taking that back leaves the maker of somebody else', () =>
+	run(
+		Effect.gen(function* () {
+			const stall = yield* openStall();
+			yield* stall.change({ besideIds: { added: ['brio'], removed: [] } }, 'office');
+			const session = yield* open(stall, '/goods/hinge');
+			yield* session.press(HtmlLocator.role('button', { name: /^Go back to this/ }));
+			yield* stall.change({ besideIds: { added: ['zeta'], removed: [] } });
+			const bring = within(HtmlLocator.role('button', { name: /^Bring back/ }));
+			yield* session.press(bring);
+			yield* session.press(bring);
+			yield* session.expect(surface).toBeAbsent();
+			expect((yield* valuesOf(stall)).besideIds).toEqual(['acme', 'zeta']);
+			yield* session.press(undo);
+			expect((yield* valuesOf(stall)).besideIds).toEqual(['acme', 'zeta', 'brio']);
+		})
+	));
+
+test('a text that a person set over the one of somebody else goes back to that one', () =>
+	run(
+		Effect.gen(function* () {
+			const stall = yield* openStall();
+			const session = yield* open(stall);
+			yield* session.type(
+				within(HtmlLocator.role('textbox', { name: /^About \(English/ })),
+				'A wrong text'
+			);
+			yield* stall.change({ about: { en: 'A good hinge', de: 'Ein gutes Scharnier' } });
+			yield* session.save();
+			yield* session.expect(surface).toExist();
+			yield* session.save();
+			yield* session.press(undo);
+			expect(yield* valuesOf(stall)).toMatchObject({
+				about: { en: 'A good hinge', de: 'Ein gutes Scharnier' }
+			});
+		})
+	));
+
+test('a refused list names the maker that is archived since', () =>
+	run(
+		Effect.gen(function* () {
+			const stall = yield* openStall();
+			const session = yield* open(stall);
+			yield* pick(session, ['ACME']);
+			yield* session.save();
+			const { commits } = yield* stall.client.ArchiveMaker({ id: 'acme' });
+			yield* stall.client.MakerDetails({ id: 'acme' }, { atLeast: commits });
+			yield* session.press(undo);
+			yield* session.expect(toast).toHaveText(/ACME can no longer be chosen\./);
+			expect((yield* valuesOf(stall)).besideIds).toEqual([]);
+		})
+	));
+
+test('an open form keeps the keys, and the button still takes the save back', () =>
+	run(
+		Effect.gen(function* () {
+			const stall = yield* openStall();
+			const session = yield* saved(stall);
+			yield* session.press(button('Edit'));
+			yield* session.undoKeys;
+			yield* session.play.expectIgnored();
+			expect(yield* valuesOf(stall)).toMatchObject({ price: 12 });
+			yield* session.press(undo);
+			yield* session.expect(toast).toHaveText('Price is 14 again');
+		})
+	));
+
 test('all values of a save go back, or none', () =>
 	run(
 		Effect.gen(function* () {
@@ -413,14 +538,14 @@ test('a field that lasts shows its sentence before the save, and the message has
 		})
 	));
 
-test('an update command of the project says that it saved, without a button', () =>
+test('an update command of the project says its sentence, without a button', () =>
 	run(
 		Effect.gen(function* () {
 			const stall = yield* openStall();
 			const session = yield* open(stall, '/signs/sign/edit');
 			yield* session.type(input('Text'), 'Closed');
 			yield* session.press(within(button('Write')));
-			yield* session.expect(toast).toHaveText('Open saved');
+			yield* session.expect(toast).toHaveText(`Open saved${PAINTED}`);
 			yield* session.expect(undo).toBeAbsent();
 		})
 	));

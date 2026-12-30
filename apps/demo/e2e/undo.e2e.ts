@@ -76,6 +76,27 @@ test('the keys take a save back outside of a field, and a field keeps them', asy
 	expect(await stored(demo)).toEqual({ title: target.title, entries: before.entries + 2 });
 });
 
+for (const [role, name] of [
+	['button', 'Bold'],
+	['checkbox', 'Internal']
+] as const)
+	test(`an open form keeps the keys at "${name}", and the button takes the save back`, async ({
+		page,
+		start
+	}) => {
+		const demo = await start(few);
+		const { settled } = await open(page, demo, { path: PAGE });
+		await settled();
+		const before = await stored(demo);
+		await save(page, 'Wrong title');
+		await button(page, 'Edit').click();
+		await page.getByRole(role, { name, exact: true }).focus();
+		await page.keyboard.press('ControlOrMeta+z');
+		await undo(page).click();
+		await expect(message(page)).toContainText(`Title is ${target.title} again`);
+		expect(await stored(demo)).toEqual({ title: target.title, entries: before.entries + 2 });
+	});
+
 test('two quick clicks send one command, and the page has the former value', async ({
 	page,
 	start
