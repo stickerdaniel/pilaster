@@ -148,60 +148,58 @@ export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
 
 export const holdTasks = async (page: Page, from?: string, { framesRun = false } = {}) => {
-	await page.addInitScript(
-		([from, framesRun]) => {
-			const SLOW_STEP = 10;
-			const DIALOGS = ':is([role=dialog], [role=alertdialog])';
-			const POPUPS = `:is(${DIALOGS}, [role=menu], [role=listbox])`;
-			let armed = false;
-			let waits = from !== undefined;
-			let held: Array<() => void> | undefined;
-			const orHold = (run: () => void) => (held ? void held.push(run) : run());
-			const clock = performance.now.bind(performance);
-			let ahead = 0;
-			performance.now = () => clock() + (held ? (ahead += SLOW_STEP) : ahead);
-			const opens = (target: EventTarget | null, those: string) => {
-				if (!armed || !(target instanceof Element)) return;
-				if (!target.matches(those) && !target.querySelector(those)) return;
-				armed = false;
-				held = [];
-			};
-			if ('scheduler' in window) {
-				const post = Scheduler.prototype.postTask;
-				Scheduler.prototype.postTask = function (this: Scheduler, run: () => void, options) {
-					return post.call(this, () => orHold(run), options);
-				} as typeof post;
-			}
-			const send = MessagePort.prototype.postMessage;
-			MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) {
-				orHold(() => send.call(this, message));
-			};
-			const frame = window.requestAnimationFrame.bind(window);
-			if (!framesRun)
-				window.requestAnimationFrame = (run) => frame((time) => orHold(() => run(time)));
-			addEventListener(
-				'beforetoggle',
-				(event) =>
-					event instanceof ToggleEvent && event.newState === 'open' && opens(event.target, POPUPS),
-				true
-			);
-			new MutationObserver((changes) => {
-				for (const { addedNodes } of changes) addedNodes.forEach((node) => opens(node, DIALOGS));
-				if (!waits || from === undefined || !document.querySelector(from)) return;
-				waits = false;
-				held = [];
-			}).observe(document, { subtree: true, childList: true });
-			addEventListener('hold', () => (armed = true));
-			addEventListener('hold now', () => (held ??= []));
-			addEventListener('release', () => {
-				armed = false;
-				const runs = held ?? [];
-				held = undefined;
-				for (const run of runs) run();
-			});
-		},
-		[from, framesRun] as const
-	);
+	const given = { from, framesRun };
+	await page.addInitScript(({ from, framesRun }) => {
+		const SLOW_STEP = 10;
+		const DIALOGS = ':is([role=dialog], [role=alertdialog])';
+		const POPUPS = `:is(${DIALOGS}, [role=menu], [role=listbox])`;
+		let armed = false;
+		let waits = from !== undefined;
+		let held: Array<() => void> | undefined;
+		const orHold = (run: () => void) => (held ? void held.push(run) : run());
+		const clock = performance.now.bind(performance);
+		let ahead = 0;
+		performance.now = () => clock() + (held ? (ahead += SLOW_STEP) : ahead);
+		const opens = (target: EventTarget | null, those: string) => {
+			if (!armed || !(target instanceof Element)) return;
+			if (!target.matches(those) && !target.querySelector(those)) return;
+			armed = false;
+			held = [];
+		};
+		if ('scheduler' in window) {
+			const post = Scheduler.prototype.postTask;
+			Scheduler.prototype.postTask = function (this: Scheduler, run: () => void, options) {
+				return post.call(this, () => orHold(run), options);
+			} as typeof post;
+		}
+		const send = MessagePort.prototype.postMessage;
+		MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) {
+			orHold(() => send.call(this, message));
+		};
+		const frame = window.requestAnimationFrame.bind(window);
+		if (!framesRun)
+			window.requestAnimationFrame = (run) => frame((time) => orHold(() => run(time)));
+		addEventListener(
+			'beforetoggle',
+			(event) =>
+				event instanceof ToggleEvent && event.newState === 'open' && opens(event.target, POPUPS),
+			true
+		);
+		new MutationObserver((changes) => {
+			for (const { addedNodes } of changes) addedNodes.forEach((node) => opens(node, DIALOGS));
+			if (!waits || from === undefined || !document.querySelector(from)) return;
+			waits = false;
+			held = [];
+		}).observe(document, { subtree: true, childList: true });
+		addEventListener('hold', () => (armed = true));
+		addEventListener('hold now', () => (held ??= []));
+		addEventListener('release', () => {
+			armed = false;
+			const runs = held ?? [];
+			held = undefined;
+			for (const run of runs) run();
+		});
+	}, given);
 	const tell = (name: 'hold' | 'hold now' | 'release') =>
 		page.evaluate((name) => void dispatchEvent(new Event(name)), name);
 	return {
