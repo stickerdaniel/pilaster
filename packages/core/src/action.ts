@@ -311,6 +311,7 @@ export const Action = <
 	actionName: Name,
 	options: ActionOptions<C, R, S, G, B, M, U> & Asking<C, G>
 ): ActionClass<Name, C, R, S, G, B, M> => {
+	const putsAway = options.archives && options.on && 'archived' in options.on.fields;
 	const action = declare({
 		kind: 'Action' as const,
 		actionName,
@@ -329,10 +330,18 @@ export const Action = <
 		sections: options.sections ?? {},
 		shape: options.shape,
 		suggests: (options.suggests ?? {}) as AnyAction['suggests'],
-		when: { ...options.when, ...(options.restores && { archived: [true] }) },
+		when: {
+			...(putsAway && { archived: [false] }),
+			...options.when,
+			...(options.restores && { archived: [true] })
+		},
 		during: options.during,
 		blockedBy: options.blockedBy,
-		sets: { ...options.sets, ...(options.restores && { archived: false }) } as ChangeOf<S>,
+		sets: {
+			...(putsAway && { archived: true }),
+			...options.sets,
+			...(options.restores && { archived: false })
+		} as ChangeOf<S>,
 		removes: options.removes ?? false,
 		archives: options.archives ?? false,
 		restores: options.restores ?? false,

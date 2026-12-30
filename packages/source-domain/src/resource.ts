@@ -223,7 +223,7 @@ export interface Options<
 	readonly update?: U;
 	readonly actions?: A;
 	readonly onMany?: O extends Written
-		? ReadonlyArray<Exclude<M, Lacks<O, 'Restore'> | Lacks<O, 'Delete'>>>
+		? ReadonlyArray<Exclude<M, { [Part in OnMany]: Lacks<O, Part> }[OnMany]>>
 		: never;
 	readonly imports?: O extends Written
 		? I | { readonly right: I; readonly by?: KeyField<O['schema']> }
