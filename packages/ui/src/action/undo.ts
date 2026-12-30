@@ -150,9 +150,10 @@ const doneText = (kit: Kit, person: string, { before }: Job) => {
 	];
 	const [path = '', ...others] = paths;
 	if (others.length > 0) return `${paths.length} values of ${title} are back`;
-	const parts = partsHeldIn(valuesOf(row.record)[path]);
-	const [part, ...rest] = parts.filter(({ id }) => changed.includes(pathOfPart(path, id)));
-	const name = part && rest.length === 0 && valuesOf(part)[kit.field(path).parts?.title ?? ''];
+	const { parts } = kit.field(path);
+	const held = parts ? partsHeldIn(valuesOf(row.record)[path]) : [];
+	const part = held.find(({ id }) => changed.includes(pathOfPart(path, id)));
+	const name = valuesOf(part ?? {})[parts?.title ?? ''];
 	if (typeof name === 'string' && changed.length === 1) return `${name} is back`;
 	if (isListed(kit, path)) return `${titleAt(kit, path)}: the former values are back`;
 	const text = textAt(kit, path, valuesOf(row.record), row.labels);

@@ -35,7 +35,12 @@ const editing = Effect.gen(function* () {
 		yield* session.expect(surface).toBeAbsent();
 	});
 	const record = Effect.map(stall.found(), ({ record }) => record);
-	return { ...stall, session, press, save, record };
+	const removePacket = (number: number) =>
+		Effect.andThen(
+			session.click(within(button(`Actions for packet ${number}`))),
+			session.click(HtmlLocator.role('menuitem', { name: 'Remove' }))
+		);
+	return { ...stall, session, press, save, record, removePacket };
 });
 
 const { packets, facts } = HINGE;
@@ -45,8 +50,8 @@ describe('a list of parts', () => {
 	test('a removed part comes back at its place, and a change of another part stays', () =>
 		run(
 			Effect.gen(function* () {
-				const { session, press, save, record, change } = yield* editing;
-				yield* session.click(within(button('Remove packet 2')));
+				const { session, press, save, record, change, removePacket } = yield* editing;
+				yield* removePacket(2);
 				yield* save;
 				expect((yield* record).packets).toEqual([box, tin]);
 				yield* change({ packets: partsChange([box, tin], [box, { ...tin, price: 5 }]) });
@@ -59,8 +64,8 @@ describe('a list of parts', () => {
 	test('a part that somebody brought back with another price keeps that price', () =>
 		run(
 			Effect.gen(function* () {
-				const { session, press, save, record, change } = yield* editing;
-				yield* session.click(within(button('Remove packet 2')));
+				const { session, press, save, record, change, removePacket } = yield* editing;
+				yield* removePacket(2);
 				yield* save;
 				const after = [box, { ...bag, price: 9 }, tin];
 				yield* change({ packets: partsChange([box, tin], after) });
@@ -75,9 +80,9 @@ describe('a list of parts', () => {
 	test('a save has no button when somebody else had removed one of its parts before', () =>
 		run(
 			Effect.gen(function* () {
-				const { session, save, record, change } = yield* editing;
-				yield* session.click(within(button('Remove packet 2')));
-				yield* session.click(within(button('Remove packet 1')));
+				const { session, save, record, change, removePacket } = yield* editing;
+				yield* removePacket(2);
+				yield* removePacket(1);
 				yield* change({ packets: partsChange(packets, [box, tin]) });
 				yield* save;
 				expect((yield* record).packets).toEqual([tin]);
@@ -124,10 +129,10 @@ describe('a file', () => {
 
 	const openMachine = Effect.gen(function* () {
 		const { client, open } = yield* openHall;
-		const askFor = (field: 'manual' | 'pictures', file: typeof about) =>
+		const askFor = (field: 'manual' | 'pictures.file', file: typeof about) =>
 			Effect.map(client.RequestMachineFile({ id: 'm', field, ...file }), ({ reply }) => reply.key);
 		const manual = { key: yield* askFor('manual', about), name: 'first.pdf', ...about };
-		const file = { key: yield* askFor('pictures', photo), name: 'front.png', ...photo };
+		const file = { key: yield* askFor('pictures.file', photo), name: 'front.png', ...photo };
 		const pictures = [{ id: 'front', about: 'The front', year: 2026, file }];
 		const { commits } = yield* client.CreateMachine({ id: 'm', name: 'Drill', manual, pictures });
 		yield* client.MachineDetails({ id: 'm' }, { atLeast: commits });
@@ -153,7 +158,8 @@ describe('a file', () => {
 		run(
 			Effect.gen(function* () {
 				const { session, record, undone, pictures } = yield* openMachine;
-				yield* session.press('Remove front.png');
+				yield* session.press('Actions for picture 1');
+				yield* session.click(HtmlLocator.role('menuitem', { name: 'Remove' }));
 				yield* session.press('Save');
 				expect((yield* record)?.pictures).toEqual([]);
 				yield* undone;
