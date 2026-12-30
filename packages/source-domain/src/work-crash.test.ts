@@ -127,10 +127,10 @@ const crashedBefore = Effect.fnUntraced(function* (write: number) {
 	yield* send(second);
 	const told = yield* Effect.gen(function* () {
 		const end = yield* second.ended(id);
+		yield* second.settled(restsOrIsGone, Boolean);
 		const files = storage.texts();
 		return { end, files, result: yield* second.ada.PilasterResult({ id }) };
 	}).pipe(Effect.catchTag('PilasterRunMissing', () => Effect.succeed(null)));
-	yield* second.settled(restsOrIsGone, Boolean);
 	yield* second.jump('7 days');
 	yield* second.settled(left, (count) => count === 0);
 	return { names: ending.names, name: ending.names.at(-1) ?? 'no end', told, counted };
