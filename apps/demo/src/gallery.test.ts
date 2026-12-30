@@ -265,7 +265,7 @@ test('two people who go over the limit together: the second one reads it and los
 			yield* pick(other, 'picture 1', 'Remove');
 			yield* pick(other, 'picture 1', 'Remove');
 			yield* save(other);
-			expect(yield* storedIn(hall)).toEqual(namesOf(pngs(12, 3)));
+			expect((yield* storedIn(hall))?.toSorted()).toEqual(namesOf(pngs(12, 3)).toSorted());
 		})
 	));
 

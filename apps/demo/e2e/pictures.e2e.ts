@@ -7,7 +7,10 @@ const SMALL_MOST = 40_000;
 const partCalled = (wanted: string) => set.parts.find(({ name }) => name === wanted)?.id ?? '';
 const HINGE = partCalled('Hinge');
 const SEAL = partCalled('Rubber seal');
-const PICTURED = set.parts.filter(({ photo, archived }) => photo && !archived);
+const LISTED = set.parts
+	.filter(({ archived }) => !archived)
+	.flatMap(({ photo, pictures }) => [photo, pictures[0]?.photo])
+	.filter((photo) => !!photo);
 
 const recordOf = async ({ client }: Demo, id: string) =>
 	(await Effect.runPromise(client.PartDetails({ id })))?.record;
@@ -70,7 +73,7 @@ const isDrawn = (page: Page, name: string) =>
 		)
 		.toBeGreaterThan(0);
 const view = (page: Page) => page.getByRole('dialog');
-const NAMES = PICTURED.map(({ photo }) => photo?.name ?? '');
+const NAMES = LISTED.map(({ name }) => name);
 const areDrawn = (page: Page) => Promise.all(NAMES.map((name) => isDrawn(page, name)));
 const areMarked = (page: Page) =>
 	Promise.all(NAMES.map((name) => expect(tileOf(page, name).locator('svg')).toBeVisible()));
@@ -150,11 +153,11 @@ test('the pictures of a list cost one request, and no row moves while they load'
 		rows.evaluateAll((all) => all.map((row) => row.getBoundingClientRect().height));
 	const before = await heights();
 	release();
-	for (const { photo } of PICTURED) await isDrawn(page, photo?.name ?? '');
+	await areDrawn(page);
 	expect(await heights()).toEqual(before);
 	expect(new Set(before.slice(1)).size).toBe(1);
 	expect(held).toHaveLength(1);
-	for (const { photo } of PICTURED) expect(held[0]).toContain(photo?.key ?? 'none');
+	for (const { key } of LISTED) expect(held[0]).toContain(key);
 });
 
 test('a reload takes the small pictures from the browser', async ({ page, few }) => {
@@ -203,7 +206,7 @@ test('the pictures come back after a short failure of the storage', async ({ pag
 	await page.clock.runFor(4_000);
 	await areDrawn(page);
 	const again = asked.slice(1).join();
-	for (const { photo } of PICTURED) expect(again.split(`"${photo?.key}"`)).toHaveLength(2);
+	for (const { key } of LISTED) expect(again.split(`"${key}"`)).toHaveLength(2);
 });
 
 test('a lost picture gets one more try, and another when the person returns to the tab', async ({
