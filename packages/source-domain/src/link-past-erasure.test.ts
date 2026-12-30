@@ -1,3 +1,4 @@
+import { TABLE } from '@alchemy.run/effect-cluster/ObjectHost';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
@@ -114,6 +115,9 @@ test.concurrent(
 				yield* deletes(ada, 'mug');
 				yield* isGone(ada, 'mug', '60 seconds');
 				expect(yield* rowsIn('SupplyPast')).toEqual([]);
+				const ends = yield* database.sql<{ readonly object: string }>`SELECT DISTINCT object
+					FROM ${database.sql(TABLE)} WHERE object LIKE ${'%mug:acme:%'}`;
+				expect(ends).toEqual([]);
 				expect(yield* rowsIn('SupplyPast.1')).toEqual([
 					'cap:acme',
 					'cap:acme:000000001',
