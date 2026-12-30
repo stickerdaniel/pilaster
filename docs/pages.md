@@ -168,6 +168,33 @@ The picture is 20 pixels wide and high in the menu and 32 at the sign-in, so tak
 
 A person folds a group of the menu with a press on its name. The group stays folded for this person in this browser, and the page that is open stays in sight under it. The button at the top left narrows the menu to its icons, so give each resource and each page an `icon` in [`views`](resources.md#change-a-cell-or-a-page).
 
+## A menu of more than 12 lists
+
+Up to 12 entries stand in the menu under their groups. A person who may open more gets a list of their own. Lenses, calendars and your own pages count too.
+
+- "Pinned" holds what the person needs each day. They pin a list in "All resources".
+- "Recent" holds the last four that they opened from somewhere else. The browser remembers them for this person alone, and the search shows them before the person types.
+- "All resources" opens every list by group, with a field that finds a name, a group or another word for it.
+
+A person sorts the pins behind "Arrange", by dragging a handle or with two taps on two handles. On a pin itself, `Alt` and an arrow move it. The server keeps the pins, so they stand on each device of the person within 30 seconds. A person has at most 30 pins, and a pin is out of sight while the person has no right to open it.
+
+`pinned: true` names what a person finds pinned on the first day. Without any, the first list of each of the first five groups is pinned. `alsoCalled` holds the other words of your team:
+
+```ts products.ts
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+import { ProductRecord } from './shop.ts';
+
+export class Products extends Records.Resource('Products', {
+	from: ProductRecord,
+	right: SignedIn,
+	title: 'name',
+	group: 'Shop',
+	pinned: true,
+	alsoCalled: ['Items', 'Stock']
+}) {}
+```
+
 ## Links under the name, and a line at the foot
 
 `account` of `pagesOf` says what stands beside the initials of the signed-in person. The name opens a menu with "Keys", the list of all keys, and "Sign out". `links` puts your own links above them. `footer` is a line of text under the name, such as the version.
