@@ -38,7 +38,7 @@ import {
 	type Board,
 	type Kit
 } from './kit.ts';
-import { lateViews, loadViews, VIEWS } from './late-views.ts';
+import { lateViews, loadViews, OF_VIEWS } from './late-views.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, readIn, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
@@ -51,7 +51,8 @@ import {
 	keptWith,
 	LETTERS,
 	lettersIn,
-	OtherTabs
+	OtherTabs,
+	viewsOf
 } from './person-store.ts';
 import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
@@ -653,12 +654,12 @@ export const appOf = (
 		pulseFor(model, served) &&
 		Option.match(pulse, {
 			onNone: () => null,
-			onSome: ({ desk, asked }) => desk && { views: desk.views, asked }
+			onSome: ({ desk, team, asked }) => desk && { views: desk.views, team: team?.views, asked }
 		});
 
 	const mayUseViews = ({ place, stored }: AppModel, desk: ReturnType<typeof deskFor>) =>
 		desk === undefined ||
-		(desk !== null && desk.views.length > 0) ||
+		(desk !== null && desk.views.length + (desk.team?.length ?? 0) > 0) ||
 		routes.print(place.route).includes('?') ||
 		Object.keys(stored).some((key) => key.startsWith(columnsOf('')));
 
@@ -1005,7 +1006,7 @@ export const appOf = (
 						)
 					),
 				(page.search[SAVED_VIEW] ||
-					model.stored[VIEWS] ||
+					OF_VIEWS.some((key) => model.stored[key]) ||
 					(isAnswered && mayUseViews(model, desk))) &&
 					Option.exists(served, ({ pins }) => pins) &&
 					Subscription.make('views', [], () =>
@@ -1319,7 +1320,7 @@ export const appOf = (
 									person,
 									here: offersHere(),
 									letters: lettersIn(model.stored),
-									views: model.stored[VIEWS],
+									views: viewsOf(model.stored),
 									asks: model.asksForKeys
 								},
 								onEmit: {
@@ -1345,7 +1346,7 @@ export const appOf = (
 								landings,
 								folded: model.folded,
 								kept: model.kept,
-								views: views && (stored[VIEWS] ?? {}),
+								views: views && viewsOf(stored),
 								listed,
 								waiting: model.asked.filter(
 									({ open, tries, sends, weighs }) => open && (weighs || tries > 0) && sends

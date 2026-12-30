@@ -119,7 +119,7 @@ export class CancelRun extends Command.Service<CancelRun>()('ui/CancelRun', {
 export class LateCalls extends Context.Service<
 	LateCalls,
 	Pick<Caller['Service'], 'whileSignedIn'> &
-		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'runs'> & {
+		Pick<PanelSources, 'arrange' | 'exported' | 'imports' | 'linkPast' | 'runs' | 'share'> & {
 			readonly isDeclared: (entry: string) => boolean;
 			readonly notices?:
 				| {
@@ -146,8 +146,11 @@ export const panelQueries = (
 ) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
-			const { runs, pulse, arrange, exported, imports, mark }: Partial<PanelSources> =
-				Option.getOrElse(yield* Effect.serviceOption(PanelSource), () => ({}));
+			const sources: Partial<PanelSources> = Option.getOrElse(
+				yield* Effect.serviceOption(PanelSource),
+				() => ({})
+			);
+			const { runs, pulse, arrange, share, exported, imports, linkPast, mark } = sources;
 			const { whileSignedIn, isStored } = yield* Caller;
 			const cache = yield* Query.Cache;
 			const resourceOf = (name: string) =>
@@ -156,21 +159,23 @@ export const panelQueries = (
 				call
 					? Effect.mapError(whileSignedIn(call), () => new PanelUnread())
 					: Effect.fail(new PanelUnread());
-			let desk: Pulse['desk'] = null;
+			let [desk, team]: [Pulse['desk'], NonNullable<Pulse['team']> | null] = [null, null];
 			const ask = (here?: HereWord, notices?: true) =>
 				pulse
 					? Effect.map(
 							pulse({
 								desk: desk?.revision ?? null,
+								team: team?.revision ?? null,
 								...(here && { here }),
 								...(notices && { notices })
 							}),
 							(answer) => {
 								desk = answer.desk ?? desk;
-								return { ...answer, desk };
+								team = answer.team ?? team;
+								return { ...answer, desk, team };
 							}
 						)
-					: Effect.succeed({ runs: [], desk: null });
+					: Effect.succeed({ runs: [], desk: null, team: null });
 			const told = yield* presence(
 				ask,
 				Effect.when(Effect.provideService(ReadPulse.invalidate(), Query.Cache, cache), isStored)
@@ -218,8 +223,10 @@ export const panelQueries = (
 					exported,
 					imports,
 					isDeclared,
+					linkPast,
 					notices: mark && { read: whileSignedIn(ask(undefined, true)), mark, places },
 					runs,
+					share,
 					whileSignedIn
 				}),
 				ReadServed.toLayer(() =>

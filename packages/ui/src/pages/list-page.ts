@@ -32,6 +32,7 @@ import {
 	PageSize,
 	SIZES,
 	SAVED_VIEW,
+	SavedView,
 	startOrder,
 	USUAL_SIZE,
 	type ListAddress as Address,
@@ -95,19 +96,10 @@ import {
 } from './kit.ts';
 import { exportClosed } from './exporting.ts';
 import { popupFallback } from './fallbacks.ts';
-import { lateViews, VIEWS } from './late-views.ts';
+import { lateViews } from './late-views.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
 import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn, twoLines } from './parts.ts';
-import {
-	Choice,
-	Columns,
-	columnsIn,
-	columnsOf,
-	Kept,
-	numbersKeyOf,
-	pageSizeOf,
-	REMOVES
-} from './person-store.ts';
+import { Columns, columnsIn, columnsOf, Kept, numbersKeyOf, pageSizeOf } from './person-store.ts';
 import { rowTrendColumn, rowTrendQueries, trendResults, type Results } from './row-trends.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
 import { rowMenuOf } from './row-menu.ts';
@@ -138,7 +130,7 @@ export const ListProps = Schema.Struct({
 	landings: Schema.Int,
 	person: Schema.String,
 	kept: Kept,
-	views: Schema.optional(Choice),
+	views: Schema.optional(Kept),
 	letters: Schema.Boolean,
 	available: Schema.NullOr(Alone),
 	ended: Schema.Array(EndedRun),
@@ -162,6 +154,9 @@ export const ListHeading = Html.ref('ListHeading', 'button');
 
 const Limit = Schema.Struct({ field: Schema.String, values: Schema.Array(Schema.Unknown) });
 
+const Shows = Schema.Struct(
+	Struct.pick(SavedView.fields, ['search', 'filters', 'sort', 'columns'])
+);
 const ColumnsOnView = Schema.NullOr(Schema.Struct({ id: Schema.String, columns: Columns }));
 type ColumnsOnView = typeof ColumnsOnView.Type;
 
@@ -178,8 +173,11 @@ const ListMessage = UiSchema.TaggedEnum({
 	PickedPageSize: { size: Schema.Number },
 	OpenedColumns: { open: Schema.Boolean },
 	ChoseColumns: { choice: Schema.NullOr(Columns) },
-	ArrangedView: { id: Schema.NullOr(Schema.String), choice: Choice },
-	RemovesView: { view: Choice },
+	ArrangedView: {
+		id: Schema.NullOr(Schema.String),
+		choices: Kept,
+		shows: Schema.NullOr(Shows)
+	},
 	ResetView: {},
 	LeftView: {},
 	MovedLong: { view: Seen },
@@ -355,12 +353,18 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	const filtersIn = (props: RowsProps) => kit.seenBy(props.person).filters.filter(isOpenIn(props));
 
-	const namedIn = (props: RowsProps) =>
-		Object.entries(chosenIn(props)).flatMap(([field, values]) =>
+	const namedIn = (props: RowsProps) => {
+		const chosen = chosenIn(props);
+		const inView = Object.entries(viewing(props, null).viewed?.saves ?? {}).map(
+			([field, values]) =>
+				[field, values.filter((value) => !chosen[field]?.includes(value as never))] as const
+		);
+		return [...Object.entries(chosen), ...inView].flatMap(([field, values]) =>
 			kit.field(field).relation
 				? values.flatMap((value) => (value === null ? [] : [{ field, value }]))
 				: []
 		);
+	};
 
 	const namesIn = (props: RowsProps) => {
 		const [by = 'id'] = kit.seenBy(props.person).sorts;
@@ -841,15 +845,24 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						? $.evolve({ onView: () => viewed.changedTo(choice) })
 						: $.emit(PageEvents.Chose({ key: columnsKey, choice }));
 				},
-				RemovesView: ({ view }) => $.emit(PageEvents.Chose({ key: REMOVES, choice: { view } })),
-				ArrangedView: ({ id, choice }) => {
-					const next = $.emit(PageEvents.Chose({ key: VIEWS, choice }));
+				ArrangedView: ({ id, choices, shows }) => {
+					const next = $.emit(
+						...Object.entries(choices).map(([key, choice]) => PageEvents.Chose({ key, choice }))
+					);
 					const { page, cursor } = positionIn($.props);
 					return id === null
 						? next
-						: next
-								.evolve({ onView: () => null })
-								.run(patch({ page, cursor: cursor ?? undefined, [SAVED_VIEW]: id }, 'replace'));
+						: next.evolve({ onView: () => null }).run(
+								patch(
+									shows
+										? {
+												...lateViews()?.addressOf(kit.seenBy($.props.person), shows),
+												[SAVED_VIEW]: id
+											}
+										: { page, cursor: cursor ?? undefined, [SAVED_VIEW]: id },
+									'replace'
+								)
+							);
 				},
 				ResetView: () =>
 					$.evolve({ onView: () => null }).run(
@@ -1351,11 +1364,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									viewed &&
 										lateViews()?.ViewBar(h, {
 											key: 'views',
-											props: viewed.bar,
-											onEmit: {
-												Arranged: (arranged) => ListMessage.ArrangedView(arranged),
-												Removes: (removes) => ListMessage.RemovesView(removes)
-											}
+											props: viewed.bar(names),
+											onEmit: { Arranged: (arranged) => ListMessage.ArrangedView(arranged) }
 										})
 								),
 						searches,

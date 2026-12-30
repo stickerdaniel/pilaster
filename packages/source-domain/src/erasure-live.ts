@@ -8,13 +8,14 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Schedule from 'effect/Schedule';
-import { deletedIn, type Erasure } from './deletion.ts';
+import { deletedIn, deletionIn, type Erasure } from './deletion.ts';
 import { AFTER_THE_VALUES_ARE_GONE, BEFORE_THE_VALUES_GO } from './erasure-steps.ts';
 import { NO_UPLOAD_AFTER } from './files/times.ts';
 import type { Actor } from './flat.ts';
 import { importOnce, type Imports } from './importing.ts';
 import { unlinkingOf } from './link-erasure.ts';
 import { decisionOn, type Listed } from './origin.ts';
+import type { Log as LogOf } from './reader.ts';
 import type { Runs } from './run.ts';
 import { openDeletions, type RecordStore } from './store.ts';
 
@@ -60,7 +61,8 @@ const LOOK_AGAIN = Schedule.min([Schedule.exponential('1 second'), Schedule.spac
 export const erasureLive = (
 	listed: Listed,
 	{ Erase, Policy, Deletions }: Erasure,
-	PilasterRun: Runs['PilasterRun']
+	PilasterRun: Runs['PilasterRun'],
+	Log: LogOf<string>
 ) => {
 	const { resourceName, origin } = listed;
 	const { attaching, deletion, aggregate } = origin;
@@ -77,9 +79,15 @@ export const erasureLive = (
 	const erase = Effect.gen(function* () {
 		const records = yield* recordsOf;
 		const rows = yield* openDeletions;
+		const log = yield* Log;
 		const unlink = yield* unlinkingOf(listed);
 		const before = yield* stepsOf(BEFORE_THE_VALUES_GO);
 		const after = yield* stepsOf(AFTER_THE_VALUES_ARE_GONE);
+		const deleterOf = (id: string, by: string) =>
+			Effect.map(
+				log.list(id),
+				({ entries }) => deletionIn(entries, deletion)?.by ?? { id: by, name: '' }
+			);
 		return ({ event: { id, by }, envelope }: Heard) =>
 			Effect.gen(function* () {
 				const deleted = deletedIn(yield* records.get(id));
@@ -87,7 +95,7 @@ export const erasureLive = (
 				const at = DateTime.toEpochMillis(envelope.at);
 				yield* rows.begin(aggregateName, { id, by: deleted.by, at });
 				const emptiedAt = yield* Clock.currentTimeMillis;
-				const unlinked = unlink(id, by ?? { id: deleted.by, name: '' });
+				const unlinked = unlink(id, by ?? (yield* deleterOf(id, deleted.by)));
 				yield* unlinked;
 				yield* before(id);
 				yield* records.rewritten(yield* records.rewrite(id, new Erase(), ONCE), PATIENTLY);

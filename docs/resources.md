@@ -318,7 +318,7 @@ On the page of a product, the list has the title "Suppliers", and each name in i
 - A pair has one link. A second one is refused with `LinkExists`, which names the record that is linked already.
 - The ID is made from both, such as `mug:acme`. A `:` or a `%` in an ID is written as `%3A` or `%25`.
 - `AddSupply` takes a list of IDs for each side and at most 50 pairs. All of them are saved, or none. `UpdateSupply` changes the other fields, and `RemoveSupply` ends the link. Both records stay.
-- A link that was removed can be made again. It keeps its history.
+- A link that was removed can be made again. It keeps its [history](#links-in-the-history).
 - `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.
 - A link holds no [file](files.md) and takes no [import from a file](import.md). It has no [copy](#copy-a-record) either, because a pair has one link. `exports`, `lenses`, `calendar` and `actions` work as for every resource.
 - Both fields of `between` can refer to the same resource, such as a product and its spare part. The panel leaves the record of the page out of the choice, and the server takes a link of a record with itself from a script unless your project checks it.
@@ -327,6 +327,15 @@ On the page of a product, the list has the title "Suppliers", and each name in i
 "At most five suppliers for a product" is a rule over many links, and no stream of one link can check it. Write an aggregate by hand for such a rule.
 
 A link goes with its records: once one of them is [deleted for good](storage.md#delete-a-record-for-good), the values of its links are removed as well. The [question before it](actions.md#what-still-names-a-record) has the number of these links.
+
+### Links in the history
+
+The history of a product and of a supplier says who linked them, changed the link or removed it. These entries stand among those of the record, in the order of time: "Linked ACME", "Changed the link to ACME", "Removed ACME", with the values of the link below. The name leads to the page of the link. When two kinds of links lead to suppliers, each entry has the name of its kind behind it.
+
+- The page has the newest 25 entries about links. "Show earlier entries" will load the ones before them.
+- An entry about a link has no button "Go back to this".
+- Links from before the admin had these entries, and links that a script wrote, stand there too.
+- Once the supplier is [deleted for good](storage.md#delete-a-record-for-good), "A link to a deleted supplier ended" takes the place of all entries about it. [Rights](rights.md#which-links-a-person-sees) says who reads what.
 
 ### Bring links from another system
 
@@ -725,7 +734,16 @@ A view needs the server of `connect`, and your model needs all parts of `Records
 
 ## Views that a team shares
 
-A person who may change the records of a list can share a view of it: a name with the search, the filters, the sort and the columns. Everybody who may open the list then gets this view from the server. The pages of the admin have no button for it yet. A script or a component of your own sends `PilasterShareViews` and reads the views with `PilasterPulse`. When the views take longer than 2 seconds, the answer comes without `team`.
+A person who may change the records of a list can share a view of it. "Save view" then has a box "For everybody who can open Orders", and "View" has "For everybody" for a view that stands already. The view comes to everybody who may open the list, within 30 seconds, with an icon in the menu and the name of the person who saved it last.
+
+- Everybody with the right changes, renames and removes a shared view, also one that somebody else saved. "Only for me" takes it away from the team and keeps it for this person.
+- Everybody else opens the view, reads who can change it, and saves a changed list as a view of their own.
+- When two people changed different parts of a view, the second save keeps both. When both changed the same filter, the second person sees both values and picks. Nothing is replaced before that.
+- "Undo" brings a removed view back to everybody.
+- When [`access`](rights.md) hides a filter, the sort or a column of the view from a person, they get the view without it. A line above the list names a hidden filter. This person cannot change the view.
+- A shared view keeps the columns of fields. The columns of [trends](dashboards.md#draw-a-trend) stay the choice of each person.
+
+Your own code sends `PilasterShareViews` and reads the views with `PilasterPulse`. When the views take longer than 2 seconds, the answer comes without `team`.
 
 `sharesViews` names another right. `sharesViews: false` closes the list for shared views: the ones that stand reach nobody, and they come back when the word goes. A resource whose aggregate you wrote by hand shares views only with a right in `sharesViews`.
 

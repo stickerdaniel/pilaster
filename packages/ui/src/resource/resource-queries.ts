@@ -274,14 +274,14 @@ type Reread = Query.Target & {
 	readonly invalidate: () => Effect.Effect<void, never, Query.Cache>;
 };
 
-const late = new WeakMap<Admin.AnyResource, Reread>();
+const late = new WeakMap<Admin.AnyResource, readonly Reread[]>();
 export const rereadWith = (resource: Admin.AnyResource, query: Reread) => {
-	late.set(resource, query);
+	late.set(resource, [...new Set([...(late.get(resource) ?? []), query])]);
 };
 
 const rowsOf = (resource: Admin.AnyResource): readonly Reread[] => {
 	const { ReadPage, CountRecords, FindLastPage, TallyRecords } = queriesOf(resource);
-	return [ReadPage, CountRecords, FindLastPage, TallyRecords, ...[late.get(resource) ?? []].flat()];
+	return [ReadPage, CountRecords, FindLastPage, TallyRecords, ...(late.get(resource) ?? [])];
 };
 
 export const changedBy = (resource: Admin.AnyResource): readonly Reread[] => [

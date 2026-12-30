@@ -7,48 +7,93 @@ import {
 	SAVED_VIEW,
 	SavedView,
 	startOrder,
-	type AnyResource
+	TeamView,
+	type AnyResource,
+	type ViewPlace
 } from '#repo/core/internal';
-import { VIEWS } from './late-views.ts';
+import { OPENED_VIEWS, TEAM, VIEWS } from './late-views.ts';
 import type { Kit } from './kit.ts';
 import { REMOVES, type Kept } from './person-store.ts';
 import { routeTo, type AnyRoutes, type RouteValue } from './routes.ts';
 
-const viewFrom = Schema.decodeUnknownOption(SavedView);
-const removalFrom = Schema.decodeUnknownOption(Schema.Struct({ view: SavedView }));
+export const AnyView = Schema.Union([TeamView, SavedView]);
+export type AnyView = typeof AnyView.Type;
 
-const listFrom = memoize((held: object) => {
-	const { list } = held as { readonly list?: unknown };
-	return Array.isArray(list)
-		? list.flatMap((view): readonly SavedView[] => Option.toArray(viewFrom(view)))
-		: null;
-});
+const removalFrom = Schema.decodeUnknownOption(Schema.Struct({ view: AnyView }));
 
-type Holder = { readonly [VIEWS]?: Kept[string] | undefined };
+const listFrom = <A>(from: (view: unknown) => Option.Option<A>) =>
+	memoize((held: object) => {
+		const { list } = held as { readonly list?: unknown };
+		return Array.isArray(list)
+			? list.flatMap((view): readonly A[] => Option.toArray(from(view)))
+			: null;
+	});
+const teamViewFrom = Schema.decodeUnknownOption(TeamView);
+const ownFrom = listFrom(Schema.decodeUnknownOption(SavedView));
+const teamFrom = listFrom(teamViewFrom);
+const openedFrom = memoize((held: object): Readonly<Record<string, TeamView>> =>
+	Object.fromEntries(
+		Object.entries(held).flatMap(([key, view]) =>
+			Option.toArray(teamViewFrom(view)).map((view) => [key, view])
+		)
+	)
+);
 
-const heldIn = (kept: Holder): Readonly<Record<string, unknown>> => Object(kept[VIEWS] ?? {});
+const NOTHING = {};
+const heldIn = (kept: Kept, key: string): Readonly<Record<string, unknown>> => {
+	const held = kept[key];
+	return typeof held === 'object' ? held : NOTHING;
+};
 
-export const viewsIn = (kept: Holder) => listFrom(heldIn(kept));
-export const settledIn = (kept: Holder) => {
-	const { at } = heldIn(kept);
+export const viewsIn = (kept: Kept) => ownFrom(heldIn(kept, VIEWS));
+export const teamIn = (kept: Kept) => teamFrom(heldIn(kept, TEAM));
+export const openedIn = (kept: Kept) => openedFrom(heldIn(kept, OPENED_VIEWS));
+export const allIn = (kept: Kept): readonly AnyView[] => [
+	...(viewsIn(kept) ?? []),
+	...(teamIn(kept) ?? [])
+];
+export const settledIn = (kept: Kept, key: typeof VIEWS | typeof TEAM) => {
+	const { at } = heldIn(kept, key);
 	return Number.isFinite(at) ? Number(at) : 0;
 };
 export const removalIn = (kept: Kept) => Option.getOrUndefined(removalFrom(kept[REMOVES]))?.view;
 
 export type Content = Pick<SavedView, 'search' | 'filters' | 'sort' | 'columns'>;
+
+export const isTeam = (view: AnyView): view is TeamView => 'version' in view;
+export const keyOf = (view: AnyView) => (isTeam(view) ? `team.${view.id}` : view.id);
+export const viewAt = <V extends AnyView>(views: readonly V[], key: unknown): V | null => {
+	const other = typeof key === 'string' && key.replace(/^team\./, '');
+	return views.find((view) => keyOf(view) === key) ?? views.find(({ id }) => id === other) ?? null;
+};
+export const placeOf = ({ id, resource, lens }: ViewPlace): ViewPlace => ({
+	id,
+	resource,
+	...(lens !== undefined && { lens })
+});
+export const savedOf = (view: AnyView): SavedView => {
+	const { name, search, filters, sort, columns } = view;
+	return { ...placeOf(view), name, search, filters, sort, ...(columns && { columns }) };
+};
+
 type Readable = Pick<Kit, 'resource' | 'seenBy' | 'mayHide'>;
 
 export const listed = (names: readonly string[]) =>
 	names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
-export const partsOf = ({ resource, seenBy, mayHide }: Readable, person: string, view: Content) => {
+export const partsOf = (
+	{ resource, seenBy, mayHide }: Readable,
+	person: string,
+	view: Content & Partial<TeamView>
+) => {
 	const [seen, isHidden] = [seenBy(person), mayHide(person)];
 	const known = filterableIn(resource);
-	const closed = Object.keys(view.filters).filter(
+	const { closedFilters = [], hasGoneParts = false } = view;
+	const closed = [...new Set([...closedFilters, ...Object.keys(view.filters)])].filter(
 		(field) => known.includes(field) && isHidden(field)
 	);
 	const search = view.search.trim();
-	let hasGone = search !== '' && resource.search.length === 0;
+	let hasGone = hasGoneParts || (search !== '' && resource.search.length === 0);
 	const filters = Object.fromEntries(
 		Object.entries(view.filters).flatMap(([field, values]) => {
 			if (closed.includes(field)) return [];
@@ -101,16 +146,16 @@ export const addressOf = (seen: AnyResource, content: Content): RouteValue['sear
 const defined = (search: RouteValue['search']) =>
 	Object.fromEntries(Object.entries(search).filter(([, value]) => value !== undefined));
 
-export const hrefOf = (routes: AnyRoutes, list: Readable, person: string, view: SavedView) => {
-	const { id, resource, lens } = view;
+export const hrefOf = (routes: AnyRoutes, list: Readable, person: string, view: AnyView) => {
+	const { resource, lens } = view;
 	const search = {
 		...addressOf(list.seenBy(person), partsOf(list, person, view).content),
-		[SAVED_VIEW]: id
+		[SAVED_VIEW]: keyOf(view)
 	};
 	return routes.print(routes.make(routeTo(resource, 'list', { lens, search: defined(search) })));
 };
 
-export const isOn = (view: SavedView, { resourceName, lens }: AnyResource) =>
+export const isOn = (view: AnyView, { resourceName, lens }: AnyResource) =>
 	view.resource === resourceName && view.lens === lens?.lensId;
 
-export const byName = (a: SavedView, b: SavedView) => a.name.localeCompare(b.name, 'en');
+export const byName = (a: AnyView, b: AnyView) => a.name.localeCompare(b.name, 'en');

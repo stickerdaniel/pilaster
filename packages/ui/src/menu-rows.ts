@@ -8,7 +8,8 @@ const Way = Schema.Struct({
 	label: Schema.String,
 	entry: Schema.String,
 	href: Schema.String,
-	active: Schema.Boolean
+	active: Schema.Boolean,
+	mark: Schema.optionalKey(Schema.Struct({ icon: IconShapes, text: Schema.String }))
 });
 export type Way = typeof Way.Type;
 
@@ -69,10 +70,15 @@ export const rowsOf = <Msg>(
 ) => {
 	const isNarrow = shape === 'narrow';
 
-	const tipped = (key: string, name: string, drawn: (trigger: Trigger) => View.Content<Msg>) =>
+	const tipped = (
+		key: string,
+		name: string,
+		drawn: (trigger: Trigger) => View.Content<Msg>,
+		side: 'right' | 'bottom' = 'right'
+	) =>
 		Tooltip(h, {
 			key,
-			props: { open: named === key, side: 'right', sideOffset: 8, delay: 200 },
+			props: { open: named === key, side, sideOffset: 8, delay: 200 },
 			onEmit: {
 				RequestedOpen: () => to.Named({ name: key }),
 				RequestedClose: () => to.Unnamed({ name: key })
@@ -85,11 +91,12 @@ export const rowsOf = <Msg>(
 		});
 
 	const way = (link: Way & Partial<MenuLink>) => {
-		const { label, entry, href, active, icon } = link;
+		const { label, entry, href, active, icon, mark } = link;
 		return h.a
 			.class(cn(ROW, heightIn(shape)))
 			.attrs({
 				href,
+				'aria-description': mark?.text,
 				'aria-current': active
 					? 'page'
 					: isNarrow && waysIn(link).some((each) => each.active)
@@ -100,7 +107,8 @@ export const rowsOf = <Msg>(
 			.on('keydown', (pressed) => onKey?.(entry, pressed), { preventDefault: true })
 			.children(
 				icon && Icon(h, icon, 'size-4 shrink-0'),
-				h.span.class(isNarrow ? 'sr-only' : 'min-w-0 truncate').children(label)
+				h.span.class(isNarrow ? 'sr-only' : 'min-w-0 truncate').children(label),
+				mark && Icon(h, mark.icon, 'ml-auto size-3.5 shrink-0 text-muted-foreground')
 			);
 	};
 
@@ -117,7 +125,13 @@ export const rowsOf = <Msg>(
 						'aria-label',
 						`${views?.length ? (lenses?.length ? 'Lenses and views' : 'Views') : 'Lenses'} of ${label}`
 					)
-					.children(ways.map((each) => h.li.key(each.href).children(way(each))))
+					.children(
+						ways.map((each) =>
+							each.mark
+								? tipped(each.href, each.mark.text, (trigger) => trigger(way(each)), 'bottom')
+								: h.li.key(each.href).children(way(each))
+						)
+					)
 		);
 	};
 	return { row, tipped };

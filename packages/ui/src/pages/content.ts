@@ -43,7 +43,7 @@ interface Shown<Msg> {
 	readonly landings: Readonly<Record<string, number>>;
 	readonly folded: readonly string[];
 	readonly kept: Kept;
-	readonly views: Kept[string] | undefined;
+	readonly views: Kept | undefined;
 	readonly listed: readonly ListOnPage[];
 	readonly archived: boolean;
 	readonly covered: boolean;
