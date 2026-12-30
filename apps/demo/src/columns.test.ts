@@ -120,7 +120,7 @@ test('a person adds and hides columns, and the next visit opens with them', () =
 			yield* openColumns(again);
 			yield* press(again, inPopup(button('Reset')));
 			expect(columnsIn(again)).toEqual(START);
-			expect(yield* store.get('1/columns.Repairs')).toBe('{}');
+			expect(yield* store.get('1/columns.Repairs')).toBeUndefined();
 		})
 	));
 

@@ -96,18 +96,10 @@ import {
 } from './kit.ts';
 import { exportClosed } from './exporting.ts';
 import { popupFallback } from './fallbacks.ts';
-import { lateViews, VIEWS } from './late-views.ts';
+import { lateViews } from './late-views.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
 import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn, twoLines } from './parts.ts';
-import {
-	Choice,
-	Columns,
-	columnsIn,
-	columnsOf,
-	Kept,
-	numbersKeyOf,
-	pageSizeOf
-} from './person-store.ts';
+import { Columns, columnsIn, columnsOf, Kept, numbersKeyOf, pageSizeOf } from './person-store.ts';
 import { rowTrendColumn, rowTrendQueries, trendResults, type Results } from './row-trends.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
 import { rowMenuOf } from './row-menu.ts';
@@ -138,7 +130,7 @@ export const ListProps = Schema.Struct({
 	landings: Schema.Int,
 	person: Schema.String,
 	kept: Kept,
-	views: Schema.optional(Choice),
+	views: Schema.optional(Kept),
 	letters: Schema.Boolean,
 	available: Schema.NullOr(Alone),
 	ended: Schema.Array(EndedRun),
@@ -183,7 +175,7 @@ const ListMessage = UiSchema.TaggedEnum({
 	ChoseColumns: { choice: Schema.NullOr(Columns) },
 	ArrangedView: {
 		id: Schema.NullOr(Schema.String),
-		choice: Choice,
+		choices: Kept,
 		shows: Schema.NullOr(Shows)
 	},
 	ResetView: {},
@@ -853,8 +845,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						? $.evolve({ onView: () => viewed.changedTo(choice) })
 						: $.emit(PageEvents.Chose({ key: columnsKey, choice }));
 				},
-				ArrangedView: ({ id, choice, shows }) => {
-					const next = $.emit(PageEvents.Chose({ key: VIEWS, choice }));
+				ArrangedView: ({ id, choices, shows }) => {
+					const next = $.emit(
+						...Object.entries(choices).map(([key, choice]) => PageEvents.Chose({ key, choice }))
+					);
 					const { page, cursor } = positionIn($.props);
 					return id === null
 						? next

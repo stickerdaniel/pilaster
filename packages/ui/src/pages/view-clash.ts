@@ -8,6 +8,7 @@ import { TeamView } from '#repo/core/internal';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
 import { FocusInput } from '../focus.ts';
+import { TEAM } from './late-views.ts';
 import { pairsIn } from './pair-list.ts';
 import { Arranged, whyNotShared } from './view-bar.ts';
 import { Line, mergedWith, Whole } from './view-merge.ts';
@@ -118,13 +119,13 @@ export const ViewClash = Html.component({
 					return $.evolve({
 						run: () => Run.Lacking({ title: 'The view is not saved', reason: whyNotShared(sent) })
 					});
-				const choice = { team: sent.team, teamAt: sent.at };
+				const choices = { [TEAM]: { list: sent.team, at: sent.at } };
 				const next = $.evolve({ run: () => Run.Idle() });
 				return sent._tag === 'Done'
 					? next.emit(
-							ClashEvents.Kept({ id: props.view && keyOf(props.view), choice, shows: content })
+							ClashEvents.Kept({ id: props.view && keyOf(props.view), choices, shows: content })
 						)
-					: next.emit(ClashEvents.Told({ id: null, choice, shows: null }));
+					: next.emit(ClashEvents.Told({ id: null, choices, shows: null }));
 			},
 			AskedForNew: () => $.emit(ClashEvents.AskedForNew()),
 			Closed: () => $.emit(ClashEvents.Closed()),

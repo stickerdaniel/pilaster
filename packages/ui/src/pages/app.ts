@@ -36,7 +36,7 @@ import {
 	type Board,
 	type Kit
 } from './kit.ts';
-import { lateViews, loadViews, VIEWS } from './late-views.ts';
+import { lateViews, loadViews, OF_VIEWS } from './late-views.ts';
 import { menuOf } from './menu.ts';
 import { navigationOf, opensForm, readIn, recordIn, resourceIn } from './navigation.ts';
 import type { OwnPage } from './own-page.ts';
@@ -46,9 +46,11 @@ import {
 	Keep,
 	Kept,
 	keptAfter,
+	keptWith,
 	LETTERS,
 	lettersIn,
-	OtherTabs
+	OtherTabs,
+	viewsOf
 } from './person-store.ts';
 import { previewsOf } from './preview.ts';
 import { KeepFolded } from './record-lists.ts';
@@ -769,7 +771,7 @@ export const appOf = (
 					kept: (kept) => keptAfter(kept, key, choice),
 					stored: (stored) => keptAfter(stored, key, choice)
 				}).run(Keep.make({ person: $.props.person, key, choice }).pipe(Command.asNoop)),
-			ReadKept: ($, { kept }) => $.evolve({ stored: () => kept }),
+			ReadKept: ($, { kept }) => $.evolve({ stored: (stored) => keptWith(stored, kept) }),
 			AskedForKeys: ($) => $.evolve({ asksForKeys: (count) => count + 1 }),
 			RefusedForm: ($) => $.run(replaceWith($.model.page)),
 			Saved: ($, { turn, change, stays }) => {
@@ -926,7 +928,7 @@ export const appOf = (
 						)
 					),
 				(page.search[SAVED_VIEW] ||
-					model.stored[VIEWS] ||
+					OF_VIEWS.some((key) => model.stored[key]) ||
 					(isAnswered && mayUseViews(model, desk))) &&
 					Option.exists(served, ({ pins }) => pins) &&
 					Subscription.make('views', [], () =>
@@ -1228,7 +1230,7 @@ export const appOf = (
 									person,
 									here: offersHere(),
 									letters: lettersIn(model.stored),
-									views: model.stored[VIEWS],
+									views: viewsOf(model.stored),
 									asks: model.asksForKeys
 								},
 								onEmit: {
@@ -1254,7 +1256,7 @@ export const appOf = (
 								landings,
 								folded: model.folded,
 								kept: model.kept,
-								views: views && (stored[VIEWS] ?? {}),
+								views: views && viewsOf(stored),
 								listed,
 								waiting: model.asked.filter(
 									({ open, tries, sends, weighs }) => open && (weighs || tries > 0) && sends

@@ -8,6 +8,7 @@ import { LONGEST_NAME, TeamView } from '#repo/core/internal';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
 import { FocusInput } from '../focus.ts';
+import { TEAM, VIEWS } from './late-views.ts';
 import { Arranged, whyNot, whyNotShared } from './view-bar.ts';
 import { Content, isTwin, KeepView, Sent } from './view-sending.ts';
 import { Shared, ShareView } from './view-sharing.ts';
@@ -136,7 +137,7 @@ export const ViewDialog = Html.component({
 					return $.evolve({ run: () => Run.Idle() }).emit(
 						DialogEvents.Kept({
 							id: props.id,
-							choice: { list: sent.list, at: sent.at },
+							choices: { [VIEWS]: { list: sent.list, at: sent.at } },
 							shows: null
 						})
 					);
@@ -152,7 +153,7 @@ export const ViewDialog = Html.component({
 					return $.evolve({ run: () => Run.Idle() }).emit(
 						DialogEvents.Kept({
 							id: `team.${props.id}`,
-							choice: { team: sent.team, teamAt: sent.at },
+							choices: { [TEAM]: { list: sent.team, at: sent.at } },
 							shows: null
 						})
 					);

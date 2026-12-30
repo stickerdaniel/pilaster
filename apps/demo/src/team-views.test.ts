@@ -7,6 +7,7 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { afterEach, beforeAll, expect, test } from 'vitest';
 import type { SavedView } from '#repo/core/internal';
+import { OtherTabs } from '#repo/ui/internal';
 import { MayChangeRooms } from './acting.ts';
 import { generateFixtures } from './fixtures.ts';
 import { persons } from './persons.ts';
@@ -378,6 +379,29 @@ test('a tab that is loaded again still knows which value the other person change
 			expect(yield* teamOf(demo)).toMatchObject([
 				{ savedBy: nameOf(CEM), filters: { cost: [{ to: 500 }], internal: [false] } }
 			]);
+		})
+	));
+
+test('a second tab that opens the newer view hides no change from the first tab', () =>
+	run((demo) =>
+		Effect.gen(function* () {
+			const store = yield* freshStore;
+			yield* shares(demo, ADA, view('one', { name: 'Cheap' }));
+			const cem = yield* opens(demo, CEM, OPEN, store);
+			yield* follow(cem, at('cost=..500'));
+			yield* shares(demo, BEN, view('one', { name: 'Cheap', filters: { cost: [{ to: 300 }] } }));
+			yield* opens(demo, CEM, at('cost=..300'), store);
+			const written: Record<string, never> = {};
+			for (const key of yield* store.keys)
+				if (key.startsWith(`signed-in/${CEM}/`))
+					written[key.slice(`signed-in/${CEM}/`.length)] = JSON.parse(
+						(yield* store.get(key)) ?? '{}'
+					);
+			yield* cem.play.mounted(OtherTabs, written);
+			yield* cem.answered;
+			yield* press(cem, button('Save'));
+			expect(textsOf(cem, dialog).join()).toContain('You both changed Cost in coins.');
+			expect(yield* teamOf(demo)).toMatchObject([{ savedBy: nameOf(BEN) }]);
 		})
 	));
 

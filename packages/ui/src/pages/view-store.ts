@@ -11,54 +11,52 @@ import {
 	type AnyResource,
 	type ViewPlace
 } from '#repo/core/internal';
-import { VIEWS } from './late-views.ts';
+import { OPENED_VIEWS, TEAM, VIEWS } from './late-views.ts';
 import type { Kit } from './kit.ts';
-import type { Kept } from './person-store.ts';
+import { REMOVES, type Kept } from './person-store.ts';
 import { routeTo, type AnyRoutes, type RouteValue } from './routes.ts';
 
 export const AnyView = Schema.Union([TeamView, SavedView]);
 export type AnyView = typeof AnyView.Type;
 
-export const Opened = Schema.Record(Schema.String, TeamView);
-export type Opened = typeof Opened.Type;
+const removalFrom = Schema.decodeUnknownOption(Schema.Struct({ view: AnyView }));
 
-const Removal = Schema.Struct({ id: Schema.String, tab: Schema.String, view: AnyView });
-
-const removalFrom = Schema.decodeUnknownOption(Removal);
-
-const listFrom = <A>(name: 'list' | 'team', from: (view: unknown) => Option.Option<A>) =>
+const listFrom = <A>(from: (view: unknown) => Option.Option<A>) =>
 	memoize((held: object) => {
-		const { [name]: list } = held as { readonly [_ in typeof name]?: unknown };
+		const { list } = held as { readonly list?: unknown };
 		return Array.isArray(list)
 			? list.flatMap((view): readonly A[] => Option.toArray(from(view)))
 			: null;
 	});
-const ownFrom = listFrom('list', Schema.decodeUnknownOption(SavedView));
-const teamFrom = listFrom('team', Schema.decodeUnknownOption(TeamView));
-const openedFrom = memoize((held: object) =>
-	Option.getOrElse(
-		Schema.decodeUnknownOption(Opened)((held as { readonly opened?: unknown }).opened),
-		(): Opened => ({})
+const teamViewFrom = Schema.decodeUnknownOption(TeamView);
+const ownFrom = listFrom(Schema.decodeUnknownOption(SavedView));
+const teamFrom = listFrom(teamViewFrom);
+const openedFrom = memoize((held: object): Readonly<Record<string, TeamView>> =>
+	Object.fromEntries(
+		Object.entries(held).flatMap(([key, view]) =>
+			Option.toArray(teamViewFrom(view)).map((view) => [key, view])
+		)
 	)
 );
 
-type Holder = { readonly [VIEWS]?: Kept[string] | undefined };
+const NOTHING = {};
+const heldIn = (kept: Kept, key: string): Readonly<Record<string, unknown>> => {
+	const held = kept[key];
+	return typeof held === 'object' ? held : NOTHING;
+};
 
-const heldIn = (kept: Holder): Readonly<Record<string, unknown>> => Object(kept[VIEWS] ?? {});
-
-export const viewsIn = (kept: Holder) => ownFrom(heldIn(kept));
-export const teamIn = (kept: Holder) => teamFrom(heldIn(kept));
-export const openedIn = (kept: Holder) => openedFrom(heldIn(kept));
-export const allIn = (kept: Holder): readonly AnyView[] => [
+export const viewsIn = (kept: Kept) => ownFrom(heldIn(kept, VIEWS));
+export const teamIn = (kept: Kept) => teamFrom(heldIn(kept, TEAM));
+export const openedIn = (kept: Kept) => openedFrom(heldIn(kept, OPENED_VIEWS));
+export const allIn = (kept: Kept): readonly AnyView[] => [
 	...(viewsIn(kept) ?? []),
 	...(teamIn(kept) ?? [])
 ];
-export const settledIn = (kept: Holder, of: 'at' | 'teamAt' = 'at') => {
-	const { [of]: at } = heldIn(kept);
+export const settledIn = (kept: Kept, key: typeof VIEWS | typeof TEAM) => {
+	const { at } = heldIn(kept, key);
 	return Number.isFinite(at) ? Number(at) : 0;
 };
-export const removalIn = (kept: Holder) =>
-	Option.getOrUndefined(removalFrom(heldIn(kept)['removes']));
+export const removalIn = (kept: Kept) => Option.getOrUndefined(removalFrom(kept[REMOVES]))?.view;
 
 export type Content = Pick<SavedView, 'search' | 'filters' | 'sort' | 'columns'>;
 

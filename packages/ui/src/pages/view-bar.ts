@@ -24,14 +24,13 @@ import {
 import { SavedView, TeamView } from '#repo/core/internal';
 import { isLost, moveFocus, unlessLeft } from '../focus.ts';
 import { popupFallback } from './fallbacks.ts';
-import { Choice } from './person-store.ts';
+import { OPENED_VIEWS, TEAM, VIEWS } from './late-views.ts';
+import { Columns, Kept, REMOVES } from './person-store.ts';
 import { Line, mergedWith, Whole } from './view-merge.ts';
 import { Content, isTwin, KeepView, Sent, viewSends } from './view-sending.ts';
 import { MoveView, Shared, ShareView, viewShares, Moved } from './view-sharing.ts';
-import { AnyView, isTeam, keyOf, Opened, savedOf } from './view-store.ts';
+import { AnyView, isTeam, keyOf, savedOf } from './view-store.ts';
 import { momentOf, nameOf, savedText } from './view-words.ts';
-
-export const TAB = SecureRandom.uuidV4Unsafe();
 
 const ViewDialog = Component.lazy('ViewDialog', () =>
 	import('./view-dialog.ts').then(({ ViewDialog }) => ViewDialog)
@@ -62,14 +61,14 @@ type Item = typeof Item.Type;
 
 export const Arranged = {
 	id: Schema.NullOr(Schema.String),
-	choice: Choice,
+	choices: Kept,
 	shows: Schema.NullOr(Content)
 };
 
 const ViewMessage = UiSchema.TaggedEnum({
 	ChangedPhone: { phone: Schema.Boolean },
 	ChangedView: { isOther: Schema.Boolean },
-	Remembered: { opened: Opened },
+	Remembered: { opened: Columns },
 	ToggledMenu: { open: Schema.Boolean },
 	Picked: { item: Item },
 	PressedNew: {},
@@ -141,7 +140,7 @@ const BarProps = Schema.Struct({
 	gone: Schema.NullOr(Schema.String),
 	mayShare: Schema.Boolean,
 	team: Schema.Array(TeamView),
-	remembers: Schema.NullOr(Opened),
+	remembers: Schema.NullOr(Columns),
 	shared: Schema.NullOr(SavedView),
 	shares: Content,
 	merge: Schema.NullOr(Merge)
@@ -197,7 +196,7 @@ const saveForAll = ($: Step) => {
 	const taken = differences.flatMap(({ key, isMine }) => (isMine ? [key] : []));
 	const content = mergedWith(saved, mine, taken);
 	const key = keyOf(view);
-	if (!hasMine) return next.emit(ViewEvents.Arranged({ id: key, choice: {}, shows: content }));
+	if (!hasMine) return next.emit(ViewEvents.Arranged({ id: key, choices: {}, shows: content }));
 	return next.evolve({ sends: () => true }).run(
 		ShareView.make({
 			team,
@@ -243,16 +242,16 @@ const move = ($: Step, to: 'share' | 'own') => {
 const moved = ($: Step, view: SavedView, to: 'share' | 'own', { own, all }: Moved) => {
 	const { id, name } = view;
 	const told = all?._tag === 'Done' || all?._tag === 'Changed' ? all : null;
-	const choice = {
-		...(own?._tag === 'Done' && { list: own.list, at: own.at }),
-		...(told && { team: told.team, teamAt: told.at })
+	const choices = {
+		...(own?._tag === 'Done' && { [VIEWS]: { list: own.list, at: own.at } }),
+		...(told && { [TEAM]: { list: told.team, at: told.at } })
 	};
 	const [first, second] = to === 'share' ? [all, own] : [own, all];
 	const isThere = first?._tag === 'Done';
 	const next = $.evolve({ sends: () => false }).emit(
 		ViewEvents.Arranged({
 			id: isThere ? (to === 'share' ? `team.${id}` : id) : null,
-			choice,
+			choices,
 			shows: null
 		})
 	);
@@ -313,7 +312,7 @@ export const ViewBar = Html.component({
 					: $.evolve({ menu: () => false }).run(FocusTheBar);
 			},
 			Remembered: ($, { opened }) =>
-				$.emit(ViewEvents.Arranged({ id: null, choice: { opened }, shows: null })),
+				$.emit(ViewEvents.Arranged({ id: null, choices: { [OPENED_VIEWS]: opened }, shows: null })),
 			ToggledMenu: ($, { open }) => $.evolve({ menu: () => open }),
 			PressedNew: ($) => askNew($),
 			AskedForNew: ($) =>
@@ -324,11 +323,7 @@ export const ViewBar = Html.component({
 				if (item === 'rename') return asking($, { for: 'rename', id: view.id, name: view.name });
 				return item === 'remove'
 					? $.evolve({ menu: () => false }).emit(
-							ViewEvents.Arranged({
-								id: null,
-								choice: { removes: { id: view.id, tab: TAB, view } },
-								shows: null
-							})
+							ViewEvents.Arranged({ id: null, choices: { [REMOVES]: { view } }, shows: null })
 						)
 					: move($, item);
 			},
@@ -353,7 +348,9 @@ export const ViewBar = Html.component({
 				const next = $.evolve({ sends: () => false });
 				if (sent._tag === 'Done') {
 					const { list, at } = sent;
-					return next.emit(ViewEvents.Arranged({ id, choice: { list, at }, shows: null }));
+					return next.emit(
+						ViewEvents.Arranged({ id, choices: { [VIEWS]: { list, at } }, shows: null })
+					);
 				}
 				const told = next.send(
 					ToastProvider,
@@ -363,7 +360,7 @@ export const ViewBar = Html.component({
 					? told.emit(
 							ViewEvents.Arranged({
 								id: null,
-								choice: { list: sent.list, at: sent.at },
+								choices: { [VIEWS]: { list: sent.list, at: sent.at } },
 								shows: null
 							})
 						)
@@ -376,15 +373,15 @@ export const ViewBar = Html.component({
 						ToastProvider,
 						failedToast(`view ${key}`, `${$.props.view?.name} was not saved`, whyNotShared(sent))
 					);
-				const choice = { team: sent.team, teamAt: sent.at };
+				const choices = { [TEAM]: { list: sent.team, at: sent.at } };
 				if (sent._tag === 'Changed') {
 					const isKnown = versionOf(sent.view) === versionOf($.props.view);
-					const told = ViewEvents.Arranged({ id: null, choice, shows: null });
+					const told = ViewEvents.Arranged({ id: null, choices, shows: null });
 					return isKnown
 						? saveForAll($).emit(told)
 						: next.evolve({ retries: () => true }).emit(told);
 				}
-				const kept = next.emit(ViewEvents.Arranged({ id: key, choice, shows: content }));
+				const kept = next.emit(ViewEvents.Arranged({ id: key, choices, shows: content }));
 				return others === null
 					? kept
 					: kept.send(
@@ -393,11 +390,11 @@ export const ViewBar = Html.component({
 						);
 			},
 			MovedIt: ($, { view, to, moved: answer }) => moved($, view, to, answer),
-			Told: ($, { id, choice, shows }) => $.emit(ViewEvents.Arranged({ id, choice, shows })),
-			Kept: ($, { id, choice, shows }) =>
+			Told: ($, { id, choices, shows }) => $.emit(ViewEvents.Arranged({ id, choices, shows })),
+			Kept: ($, { id, choices, shows }) =>
 				$.evolve({
 					asked: (asked) => asked && { ...asked, open: false },
-					kept: () => ({ id, choice, shows }),
+					kept: () => ({ id, choices, shows }),
 					settled: () => false
 				}),
 			Released: ($) => {

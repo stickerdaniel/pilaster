@@ -58,7 +58,7 @@ export interface ColumnsOnView {
 interface At {
 	readonly person: string;
 	readonly route: RouteValue;
-	readonly views: Kept[string] | undefined;
+	readonly views: Kept;
 }
 
 const columnsFrom = (columns: readonly string[], start: readonly string[]): Shown =>
@@ -83,17 +83,16 @@ export const viewOn = (
 	const { resource, noun } = kit;
 	const seen = kit.seenBy(person);
 	const isHidden = kit.mayHide(person);
-	const store = { views };
 	const asksFor = route.search[SAVED_VIEW];
 	const view = viewAt(
-		allIn(store).filter(
+		allIn(views).filter(
 			(view) => isOn(view, resource) && (!isTeam(view) || kit.whole.sharesViews !== undefined)
 		),
 		asksFor
 	);
 	const key = view && keyOf(view);
-	const team = teamIn(store);
-	const opened = openedIn(store);
+	const team = teamIn(views);
+	const opened = openedIn(views);
 	const gone = !view && team && typeof asksFor === 'string' ? (opened[asksFor] ?? null) : null;
 	const mayShare = kit.mayShare(person);
 	const isOfAll = view !== null && isTeam(view);
@@ -182,10 +181,9 @@ export const viewOn = (
 		isNew && opened[keyOf(view)]?.version !== view.version
 			? {
 					...Object.fromEntries(
-						(team ?? []).flatMap((each) => {
-							const before = opened[keyOf(each)];
-							return before ? [[keyOf(each), before]] : [];
-						})
+						Object.keys(opened).flatMap((each) =>
+							team?.some((view) => keyOf(view) === each) ? [] : [[each, undefined]]
+						)
 					),
 					[keyOf(view)]: view
 				}
