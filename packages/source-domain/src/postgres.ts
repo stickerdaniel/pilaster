@@ -25,6 +25,7 @@ import { cellOf, cursorIn, parse, positionOf, print, type Cell, type Position } 
 import { CursorRefused } from './refusals.ts';
 import { DELETIONS_NAME, enterTable, openDeletions } from './postgres-deletions.ts';
 import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
+import { openNotices } from './postgres-notices.ts';
 import { openRuns } from './postgres-runs.ts';
 import {
 	filtersOn,
@@ -36,6 +37,7 @@ import {
 	storable,
 	typeOf
 } from './postgres-where.ts';
+import type { NoticeRows } from './notice-rows.ts';
 import type { RunRows } from './run-rows.ts';
 import {
 	bySize,
@@ -595,6 +597,9 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 					Effect.map(withDeletions, ({ deletions }) => deletions)
 				),
 				here,
+				notices: yield* rowsIn<NoticeRows>(
+					Effect.flatMap(withDeletions, ({ sql }) => openNotices(sql))
+				),
 				table: <S extends RecordSchema>(shape: TableShape<S>) =>
 					Effect.gen(function* () {
 						const opened = yield* onceDone(

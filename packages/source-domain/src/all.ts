@@ -23,6 +23,7 @@ import {
 	type importsOf
 } from './import.ts';
 import type { Reading } from './here-live.ts';
+import { PilasterOldNotices, type Notices } from './notices.ts';
 import type { From } from './origin.ts';
 import type { PeopleOf } from './people.ts';
 import type { PulseQuery, pulseOf } from './pulse.ts';
@@ -91,6 +92,8 @@ interface Own<Session extends Right, Person extends Actor> {
 
 type OwnLayer<Rs extends readonly Registered[], Person> = Layer.Layer<
 	| PolicyKey<'PilasterRunBegins'>
+	| Notices
+	| ImplementationKey<'PilasterOldNotices'>
 	| ImplementationKey<'PilasterRunWork'>
 	| QueryKey<'PilasterRunAnswer'>
 	| QueryKey<'PilasterResult'>
@@ -140,7 +143,7 @@ export interface All<
 		DeskTidy<Session>,
 		...Joined<{ [I in keyof Rs]: Rs[I]['policies'] }>
 	];
-	readonly sagas: readonly [typeof PilasterRunWork];
+	readonly sagas: readonly [typeof PilasterRunWork, typeof PilasterOldNotices];
 	readonly rewrites: readonly [
 		RunForget<Session>,
 		typeof PilasterEmptyPart,
@@ -154,9 +157,9 @@ export interface All<
 		Layer.Services<Rs[number]['layer'] | OwnLayer<Rs, Person>>
 	>;
 	readonly guards: Layer.Layer<
-		Standings | ServerOnly,
+		Standings | ServerOnly | Notices,
 		never,
-		HostOf<AggregateOf<Rs[number]['from']>>
+		HostOf<AggregateOf<Rs[number]['from']>> | RecordStore
 	>;
 }
 
@@ -182,14 +185,22 @@ export const allWith =
 			refuse(`Two resources would import with ${imported}. Leave imports out of one of them`);
 		const rights = new Map(resources.map(({ resourceName, right }) => [resourceName, right.list]));
 		const readings = new Map(resources.map(({ resourceName, reading }) => [resourceName, reading]));
+		const notices = Layer.unwrap(
+			Effect.map(
+				Effect.promise(() => import('./server.ts')),
+				({ noticesLive }) => noticesLive(setup.session, readings)
+			)
+		);
 		const layer = Layer.unwrap(
 			Effect.map(
 				Effect.promise(() => import('./server.ts')),
-				({ deskLive, importsLive, pulseLive, runsLive, searchLive }) =>
+				({ deskLive, importsLive, oldNoticesLive, pulseLive, runsLive, searchLive }) =>
 					Layer.mergeAll(
 						runsLive(setup as never, runs as never, { many, importing, works, searched }),
 						importsLive(setup as never, runs as never, imports as never, importing),
 						deskLive(desk as never),
+						notices,
+						oldNoticesLive,
 						pulseLive(setup as never, pulse as never, desk as never, rights, readings),
 						searchLive(setup as never, search as never, searched)
 					)
@@ -224,7 +235,7 @@ export const allWith =
 				desk.Tidy,
 				...resources.flatMap(({ policies }) => policies)
 			],
-			sagas: [PilasterRunWork],
+			sagas: [PilasterRunWork, PilasterOldNotices],
 			rewrites: [
 				runs.PilasterForgetRun,
 				PilasterEmptyPart,
@@ -232,7 +243,7 @@ export const allWith =
 				...resources.flatMap(({ rewrites }) => rewrites)
 			],
 			compactions: [desk.Keep],
-			guards: Layer.merge(guardsWith(setup.person), ServerOnlyLive),
+			guards: Layer.mergeAll(guardsWith(setup.person), ServerOnlyLive, notices),
 			layer: resources.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)
 		} as unknown as All<Rs, Session, Person>;
 	};

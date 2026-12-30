@@ -4,7 +4,9 @@ import { keyHashOf, type Desk, type HereWord, type Pulse, type Right } from '#re
 import type { Setup } from './aggregate.ts';
 import type { StoreOfPerson } from './desk.ts';
 import type { Actor } from './flat.ts';
-import { whoIsHere, type Reading } from './here-live.ts';
+import { whoIsHere } from './here-live.ts';
+import type { Readings } from './notices-live.ts';
+import { noticesFor } from './notices-read-live.ts';
 import type { Person } from './reader.ts';
 import type { pulseOf } from './pulse.ts';
 import { IMPORT } from './run.ts';
@@ -19,17 +21,18 @@ const changedSince = Effect.fnUntraced(function* (held: string | null, desk: Des
 });
 
 export const pulseLive = (
-	{ person: asker, holds }: Setup<Right, Actor>,
+	{ session, person: asker, holds }: Setup<Right, Actor>,
 	PilasterPulse: ReturnType<typeof pulseOf<Right, Actor>>,
 	{ Store }: StoreOfPerson,
 	rights: ListRights,
-	readings: ReadonlyMap<string, Reading>
+	readings: Readings
 ) =>
 	PilasterPulse.toLayer(
 		Effect.gen(function* () {
 			const desks = yield* Store;
 			const rows = yield* openRunRows;
 			const hereFor = yield* whoIsHere({ holds: holds as never }, readings);
+			const noticesOf = yield* noticesFor({ session, holds: holds as never }, readings);
 
 			const runsOf = (person: Actor) =>
 				Effect.map(rows.own(person.id), (own) =>
@@ -45,8 +48,7 @@ export const pulseLive = (
 						stands: standsOf(end, standing)
 					}))
 				);
-			const deskOf = Effect.fnUntraced(function* (person: Actor) {
-				const { pins, views } = yield* desks.get(person.id);
+			const deskOf = (person: Actor, { pins, views }: Desk) => {
 				const holdsRight = holds(person);
 				const mayList = (name: string) => {
 					const right = rights.get(name);
@@ -56,22 +58,30 @@ export const pulseLive = (
 					pins: pins && pins.filter(mayList),
 					views: views.filter(({ resource }) => mayList(resource))
 				};
-			});
+			};
+			const orNone = <A>(name: string, part: Effect.Effect<A>) =>
+				Effect.catchCause(part, (cause) =>
+					Effect.as(Effect.logError(`The pulse of a tab lacks ${name}`, cause), undefined)
+				);
 
 			return Effect.fn(function* (held: {
 				readonly desk: string | null;
 				readonly here?: HereWord;
+				readonly notices?: true;
 			}) {
 				const person = yield* asker as Context.Key<never, Actor>;
 				const here =
-					held.here &&
-					(yield* hereFor(person as Person, held.here).pipe(
-						Effect.catchCause((cause) => Effect.as(Effect.logError(cause), undefined))
-					));
+					held.here && (yield* orNone('who is here', hereFor(person as Person, held.here)));
+				const desk = yield* desks.get(person.id);
+				const notices = yield* orNone(
+					'the notices',
+					noticesOf(person as Person, desk.notices ?? [], held.notices === true)
+				);
 				return {
 					...(here && { here }),
+					...(notices && { notices }),
 					runs: yield* runsOf(person),
-					desk: yield* changedSince(held.desk, yield* deskOf(person))
+					desk: yield* changedSince(held.desk, deskOf(person, desk))
 				} satisfies Pulse;
 			});
 		}) as never

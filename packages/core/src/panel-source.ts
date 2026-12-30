@@ -79,7 +79,9 @@ export type DeskChange =
 	| { readonly _tag: 'Pin'; readonly entry: string; readonly before: string | null }
 	| { readonly _tag: 'Unpin'; readonly entry: string }
 	| { readonly _tag: 'KeepView'; readonly view: SavedView }
-	| { readonly _tag: 'DropView'; readonly id: string };
+	| { readonly _tag: 'DropView'; readonly id: string }
+	| { readonly _tag: 'ReadNotices'; readonly keys: readonly string[] }
+	| { readonly _tag: 'RemoveNotices'; readonly keys: readonly string[] };
 
 export const Desk = Schema.Struct({
 	pins: Schema.NullOr(Schema.Array(Schema.String)),
@@ -127,10 +129,35 @@ export type WhoIsHere = typeof WhoIsHere.Type;
 
 export const NOBODY: WhoIsHere = { others: [], count: 0, editsElsewhere: false };
 
+export const NoticeOpens = Schema.Union([
+	Schema.Struct({ resourceName: Schema.String, id: Schema.String }),
+	Schema.Struct({ resourceName: Schema.String, lens: Schema.String }),
+	Schema.Struct({ page: Schema.String }),
+	Schema.Struct({ run: Schema.String })
+]);
+export type NoticeOpens = typeof NoticeOpens.Type;
+
+export const Notices = Schema.Struct({
+	unread: Schema.Int,
+	list: Schema.optionalKey(
+		Schema.Array(
+			Schema.Struct({
+				key: Schema.String,
+				at: Schema.Number,
+				text: Schema.String,
+				opens: Schema.optionalKey(NoticeOpens),
+				isUnread: Schema.Boolean
+			})
+		)
+	)
+});
+export type Notices = typeof Notices.Type;
+
 export const Pulse = Schema.Struct({
 	runs: Schema.Array(OwnRun),
 	desk: Schema.NullOr(Schema.Struct({ revision: Schema.String, ...Desk.fields })),
-	here: Schema.optionalKey(WhoIsHere)
+	here: Schema.optionalKey(WhoIsHere),
+	notices: Schema.optionalKey(Notices)
 });
 export type Pulse = typeof Pulse.Type;
 
@@ -285,6 +312,7 @@ export interface PanelSources {
 	readonly pulse?: (held: {
 		readonly desk: string | null;
 		readonly here?: HereWord;
+		readonly notices?: true;
 	}) => Effect.Effect<Pulse, Failure>;
 }
 

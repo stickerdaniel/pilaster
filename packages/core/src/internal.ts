@@ -219,6 +219,8 @@ export {
 	type ImportStart,
 	type PanelSources,
 	type HereWord,
+	type NoticeOpens,
+	type Notices,
 	type RunSource,
 	OwnRun,
 	WhoIsHere

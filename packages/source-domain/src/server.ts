@@ -6,6 +6,8 @@ export { importsLive } from './import-live.ts';
 export { memoryTable } from './memory-table.ts';
 export { memoryHere } from './here-rows.ts';
 export { liveOf } from './live.ts';
+export { memoryNotices } from './notice-rows.ts';
+export { noticesLive, oldNoticesLive } from './notices-live.ts';
 export { pulseLive } from './pulse-live.ts';
 export { runsLive } from './run-live.ts';
 export { memoryRuns } from './run-rows.ts';

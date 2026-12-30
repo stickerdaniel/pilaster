@@ -615,6 +615,13 @@ export const readerOf = <N extends string>(
 			);
 		});
 
+		const rowsInSight = Effect.fn(function* (asker: Person, ids: readonly string[]) {
+			const found = yield* own.all({
+				where: { AND: [rowsFor(sighted, asker), { id: { in: ids } }] }
+			});
+			return found.map(({ id }) => id);
+		});
+
 		const file = Effect.fn(function* (
 			asker: Person,
 			{ id, key }: { readonly id: string; readonly key: string }
@@ -950,6 +957,7 @@ export const readerOf = <N extends string>(
 			count: withRight('total', count),
 			tally: withRight('tally', tally),
 			record: withRight('record', record),
+			inSight: withRight('record', rowsInSight),
 			file: withRight('record', file),
 			pictures: withRight('list', pictures),
 			choices: withRight('choices', choices)

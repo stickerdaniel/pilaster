@@ -2,6 +2,7 @@ export type { All } from './all.ts';
 export { connect } from './connect.ts';
 export { snapshotOf } from './flat.ts';
 export { historyOf } from './history.ts';
+export type { Notice } from './notices.ts';
 export { oneOf } from './one-of.ts';
 export { pagesIn } from './paging.ts';
 export { CursorRefused } from './refusals.ts';

@@ -15,7 +15,8 @@ import { resourceWith } from './resource.ts';
 import { runsOf } from './run.ts';
 import { searchOf } from './search.ts';
 import { isOfImport } from './strict.ts';
-import { openHereRows } from './store.ts';
+import { Notices } from './notices.ts';
+import { openHereRows, openNoticeRows } from './store.ts';
 import { workWith } from './work.ts';
 
 export const recordsOf = <Session extends Right, Person extends Actor, Id>(
@@ -32,11 +33,13 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 		Lens: lensWith<Person>(),
 		Work: workWith<Session, Person>(setup.session),
 		People: peopleOf<Person>(),
+		Notices,
 		isImport: ({ commandId }: { readonly commandId: string }) => isOfImport(commandId),
 		Desk: {
 			forget: (id: string) =>
 				Effect.gen(function* () {
 					yield* (yield* openHereRows).forget(id);
+					yield* (yield* openNoticeRows).forget(id);
 					const desks = yield* desk.Store;
 					const receipt = yield* Effect.orDie(desks.rewrite(id, new desk.Forget()));
 					yield* Effect.orDie(desks.rewritten(receipt));

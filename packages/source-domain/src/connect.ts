@@ -315,7 +315,8 @@ const MEMBERS = [
 	['policies', 'policyName', 'PilasterTidyDesk'],
 	['rewrites', 'rewriteName', 'PilasterForgetDesk'],
 	['queries', 'queryName', 'PilasterPulse'],
-	['queries', 'queryName', 'PilasterSearch']
+	['queries', 'queryName', 'PilasterSearch'],
+	['sagas', 'sagaName', 'PilasterOldNotices']
 ] as const;
 
 const checkOwnParts = ({ apiName, model }: Domain.Api.Any) => {

@@ -22,6 +22,7 @@ import {
 	RIGHTS,
 	rule,
 	Sell,
+	sendWithoutParts,
 	serveWithout,
 	task
 } from './testing/market.ts';
@@ -1303,7 +1304,8 @@ const PARTS = [
 	['policies', 'PilasterTidyDesk'],
 	['rewrites', 'PilasterForgetDesk'],
 	['queries', 'PilasterPulse'],
-	['queries', 'PilasterSearch']
+	['queries', 'PilasterSearch'],
+	['sagas', 'PilasterOldNotices']
 ] as const;
 const lacking = (part: string, name: string) =>
 	`lacks ${name}. Add what Records.all returned to the model: ${part}: [...resources.${part}]`;
@@ -1338,6 +1340,7 @@ test('a model connects with all parts of Records.all, and with none of them', ()
 test.each([
 	['aggregates', 'PilasterRun', ['PilasterRunBegins', 'PilasterForgetRun', 'PilasterImportRows']],
 	['sagas', 'PilasterRunWork', []],
+	['sagas', 'PilasterOldNotices', []],
 	['aggregates', 'PilasterImportPart', ['PilasterEmptyPart', 'PilasterImportRows']],
 	['aggregates', 'PilasterDesk', ['PilasterTidyDesk', 'PilasterKeepDesk', 'PilasterForgetDesk']]
 ] as const)(
@@ -1353,3 +1356,13 @@ test.each([
 			})
 		)
 );
+
+test('a server with no part of Records.all starts, and a notice says what to add', () =>
+	run(
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(sendWithoutParts);
+			expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
+				`The model of this server ${lacking('sagas', 'PilasterOldNotices')}`
+			);
+		})
+	));
