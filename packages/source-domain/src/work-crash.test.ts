@@ -63,7 +63,7 @@ const storageFor = (
 });
 
 const crashedBefore = Effect.fnUntraced(function* (write: number) {
-	const { database, sql } = yield* openPlaces(postgres);
+	const { database, sql, resting } = yield* openPlaces(postgres);
 	const storage = makeStorage();
 	const counted: string[] = [];
 	const serve = Effect.fnUntraced(function* (ending?: Ending) {
@@ -103,6 +103,7 @@ const crashedBefore = Effect.fnUntraced(function* (write: number) {
 		sql`SELECT 1 FROM ${sql(`${PRODUCT_NAME}_run_steps`)}`,
 		Effect.sync(() => storage.texts())
 	]).pipe(Effect.map((found) => found.flat().length));
+	const restsOrIsGone = Effect.zipWith(resting, left, (runs, count) => runs === 1 || count === 0);
 	const ending = endingBefore(write, WRITES);
 	const first = yield* serve(ending);
 	yield* first.stock(SHELF);
@@ -113,7 +114,7 @@ const crashedBefore = Effect.fnUntraced(function* (write: number) {
 		Effect.gen(function* () {
 			yield* send(first);
 			yield* first.ended(id);
-			yield* Effect.sleep('1 second');
+			yield* first.settled(resting, (runs) => runs === 1);
 			yield* first.jump('7 days');
 			yield* first.settled(left, (count) => count === 0);
 			yield* Effect.sleep('500 millis');
@@ -129,7 +130,7 @@ const crashedBefore = Effect.fnUntraced(function* (write: number) {
 		const files = storage.texts();
 		return { end, files, result: yield* second.ada.PilasterResult({ id }) };
 	}).pipe(Effect.catchTag('PilasterRunMissing', () => Effect.succeed(null)));
-	yield* Effect.sleep('1 second');
+	yield* second.settled(restsOrIsGone, Boolean);
 	yield* second.jump('7 days');
 	yield* second.settled(left, (count) => count === 0);
 	return { names: ending.names, name: ending.names.at(-1) ?? 'no end', told, counted };
