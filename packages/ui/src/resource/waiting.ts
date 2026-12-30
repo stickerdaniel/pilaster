@@ -5,7 +5,6 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { Command, Query } from 'effect/ui';
 import {
-	isOwn,
 	PanelSource,
 	Waiting,
 	type AnyResource,
@@ -15,6 +14,7 @@ import {
 	type Viewer
 } from '#repo/core/internal';
 import type { Caller } from '../session/sessions.ts';
+import { countOwn, ownIn } from './own-waiting.ts';
 
 const EACH_ROUND = 30_000;
 const SHORTEST_PAUSE = 2000;
@@ -67,11 +67,6 @@ export class ReadOwnWaiting extends Query.Service<ReadOwnWaiting>()('ui/ReadOwnW
 
 export class RefreshWaiting extends Command.Service<RefreshWaiting>()('ui/RefreshWaiting', {}) {}
 
-const isCountedHere = ({ resourceName, waits, lenses }: AnyResource, counted: readonly string[]) =>
-	counted.includes(resourceName)
-		? lenses.some((lens) => lens.waits && isOwn(lens))
-		: hasWaiting({ waits, lenses });
-
 export const ownWaiting = (resources: readonly AnyResource[], viewer: () => Viewer) =>
 	ReadOwnWaiting.toLayer(
 		Effect.gen(function* () {
@@ -80,13 +75,13 @@ export const ownWaiting = (resources: readonly AnyResource[], viewer: () => View
 				(): PanelSources => ({})
 			);
 			const context = yield* Effect.context<Caller | SourceOf<string>>();
-			const asked = resources.filter((resource) => isCountedHere(resource, counted));
-			if (asked.length === 0) return () => Effect.succeed({ asks: false, waiting: [] });
+			const own = resources.flatMap((resource) =>
+				ownIn(resource, counted.includes(resource.resourceName))
+			);
+			if (own.length === 0) return () => Effect.succeed({ asks: false, waiting: [] });
 			return () =>
-				Effect.tryPromise(() => import('./own-waiting.ts')).pipe(
-					Effect.flatMap(({ countOwn }) => countOwn(asked, counted, viewer())),
+				countOwn(own, viewer()).pipe(
 					Effect.provideContext(context),
-					Effect.orElseSucceed(() => []),
 					Effect.map((waiting) => ({ asks: true, waiting }))
 				);
 		})
