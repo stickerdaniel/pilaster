@@ -1,7 +1,6 @@
 import * as ByteSize from 'effect/ByteSize';
 import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
-import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
@@ -27,7 +26,7 @@ import { draftFor, heldIn, pathFor } from '../files/form-uploads.ts';
 import { openFile, saveFile } from '../files/open-file.ts';
 import { pictureOf } from '../files/picture.ts';
 import { MayStart, type AsksSource, type Starts, type Uploads } from '../files/uploads.ts';
-import { isInPage } from '../focus.ts';
+import { moveFocus, unlessLeft } from '../focus.ts';
 import { isLine, ownerOf, ownProblemsIn, type Entry } from './entries.ts';
 import { capital, type Kit } from './kit.ts';
 import type { PartDrafts, PartRow } from './part-drafts.ts';
@@ -62,19 +61,13 @@ const FrameEvents = UiSchema.TaggedEnum({ Added: { uploads: MayStart } });
 const Frame = Html.ref('FileFrame', 'div');
 
 const FocusFrame = Command.make('FocusFrame', { args: { ref: Renderer.Ref } }, ({ ref }) =>
-	Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
-		Effect.map(Option.filter(isInPage)),
-		Effect.map((found) => {
-			const buttons = Option.match(found, {
-				onNone: () => [],
-				onSome: (frame) => [
-					...frame.querySelectorAll<HTMLElement>('[data-state=refused] button'),
-					...[...frame.querySelectorAll<HTMLElement>('button')].slice(-2)
-				]
-			});
-			buttons.find((button) => button.offsetParent !== null)?.focus();
-		})
-	)
+	unlessLeft(ref, (frame) => {
+		const buttons = [
+			...frame.querySelectorAll<HTMLElement>('[data-state=refused] button'),
+			...[...frame.querySelectorAll<HTMLElement>('button')].slice(-2)
+		];
+		moveFocus(buttons.find((button) => button.offsetParent !== null));
+	})
 );
 
 const FileFrame = Html.component({

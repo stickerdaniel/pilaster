@@ -236,6 +236,37 @@ const STYLES = [
 	{ value: 'subheading', label: 'Subheading' }
 ];
 
+const STEPS: Readonly<Record<string, (at: number) => number>> = {
+	ArrowLeft: (at) => at - 1,
+	ArrowRight: (at) => at + 1,
+	Home: () => 0,
+	End: () => -1
+};
+
+const FocusNextTool = Mount.make('FocusNextTool', {}, (bar: HTMLElement) =>
+	Effect.acquireRelease(
+		Effect.sync(() => {
+			const listening = new AbortController();
+			window.addEventListener(
+				'keydown',
+				(event) => {
+					const tools = [...bar.querySelectorAll<HTMLElement>('button[tabindex]:not(:disabled)')];
+					const at = tools.findIndex((tool) => tool === event.target);
+					const step = STEPS[event.key];
+					const isPlain = !(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey);
+					if (at < 0 || !step || !isPlain || getComputedStyle(bar).direction === 'rtl') return;
+					event.preventDefault();
+					event.stopPropagation();
+					tools.at(step(at) % tools.length)?.focus();
+				},
+				{ capture: true, signal: listening.signal }
+			);
+			return listening;
+		}),
+		(listening) => Effect.sync(() => listening.abort())
+	).pipe(Effect.as(Component.noop))
+);
+
 const TOOL =
 	'inline-flex h-8 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md text-sm font-medium outline-hidden select-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-muted data-disabled:pointer-events-none data-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0';
 
@@ -381,6 +412,7 @@ export const FormattedEditor = Html.component({
 							const rule = () => h.span.class(RULE).attr('aria-hidden', 'true');
 							return toolbar
 								.root(h.div.class(cn(BAR, '@max-[350px]:gap-0')).attr('aria-label', 'Format'))
+								.onMount(FocusNextTool())
 								.children(
 									Select(h, {
 										key: 'style',

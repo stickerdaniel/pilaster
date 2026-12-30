@@ -25,23 +25,54 @@ const afterClosing = Effect.andThen(
 	Effect.repeat(nextFrame, { while: () => isLost() && isClosing() })
 );
 
-const doneOn = (name: string, run: (element: HTMLElement) => void, first = Effect.void) =>
-	Command.make(name, { args: { ref: Renderer.Ref } }, ({ ref }) =>
-		Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
-			Effect.map(Option.filter(isInPage)),
-			Effect.tap((element) => (Option.isSome(element) ? first : Effect.void)),
-			Effect.map((element) => {
-				if (Option.isSome(element)) run(element.value);
-			})
-		)
+export const listening = Effect.acquireRelease(
+	Effect.sync(() => new AbortController()),
+	(controller) => Effect.sync(() => controller.abort())
+);
+
+let isMoving = false;
+
+export const moveFocus = (element: HTMLElement | null | undefined, options?: FocusOptions) => {
+	isMoving = true;
+	element?.focus(options);
+	isMoving = false;
+};
+
+const watchForLeaving = Effect.map(listening, ({ signal }) => {
+	if (typeof document === 'undefined') return () => false;
+	let [hasActed, hasMoved] = [false, false];
+	const options = { capture: true, signal };
+	for (const name of ['keydown', 'pointerdown'])
+		addEventListener(name, () => (hasActed = true), options);
+	addEventListener('focusin', () => (hasMoved ||= !isMoving), options);
+	return () => hasActed && hasMoved && !isLost();
+});
+
+export const unlessLeft = (
+	ref: Renderer.Ref<unknown>,
+	run: (element: HTMLElement) => void,
+	first = Effect.void
+) =>
+	Effect.scoped(
+		Effect.gen(function* () {
+			const hasLeft = yield* watchForLeaving;
+			const found = yield* Renderer.Refs.use((refs) => refs.lookup(ref));
+			const element = Option.getOrUndefined(Option.filter(found, isInPage));
+			if (!element) return;
+			yield* first;
+			if (!hasLeft()) run(element);
+		})
 	);
+
+const doneOn = (name: string, run: (element: HTMLElement) => void, first?: Effect.Effect<void>) =>
+	Command.make(name, { args: { ref: Renderer.Ref } }, ({ ref }) => unlessLeft(ref, run, first));
 
 const focusOn = (
 	name: string,
 	choose: (element: HTMLElement) => HTMLElement | null | undefined | false,
 	options?: FocusOptions,
 	first?: Effect.Effect<void>
-) => doneOn(name, (element) => (choose(element) || undefined)?.focus(options), first);
+) => doneOn(name, (element) => moveFocus(choose(element) || undefined, options), first);
 
 export const FocusIfLost = focusOn('FocusIfLost', (element) => isLost() && element);
 
@@ -113,11 +144,6 @@ export const GoTo = Command.make(
 				goTo(element.value, hashOf(place));
 			})
 		)
-);
-
-export const listening = Effect.acquireRelease(
-	Effect.sync(() => new AbortController()),
-	(controller) => Effect.sync(() => controller.abort())
 );
 
 export const ArriveAtPlace = Mount.make(
@@ -194,12 +220,8 @@ export const FocusInput = Command.make(
 	'FocusInput',
 	{ args: { ref: Renderer.Ref, id: Schema.String } },
 	({ ref, id }) =>
-		Renderer.Refs.use((refs) => refs.lookup(ref)).pipe(
-			Effect.map(Option.filter(isInPage)),
-			Effect.map((element) => {
-				if (Option.isSome(element))
-					element.value.querySelector<HTMLElement>(`#${CSS.escape(id)}`)?.focus();
-			})
+		unlessLeft(ref, (element) =>
+			moveFocus(element.querySelector<HTMLElement>(`#${CSS.escape(id)}`))
 		)
 );
 
