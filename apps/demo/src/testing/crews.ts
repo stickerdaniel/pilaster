@@ -33,7 +33,10 @@ class Zones extends Records.Resource('Zones', {
 	from: ZoneRecord,
 	right,
 	title: 'name',
-	lists: [{ of: () => Borders, through: 'zone' }]
+	lists: [
+		{ of: () => Borders, through: 'zone' },
+		{ of: () => Tours, through: 'zone' }
+	]
 }) {}
 
 const toCrew = Schema.String.pipe(Admin.refersTo(() => CrewRecord.schema));

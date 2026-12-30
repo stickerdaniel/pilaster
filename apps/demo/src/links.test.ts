@@ -74,6 +74,8 @@ test('two kinds of links to one resource are told apart in the lists, buttons, p
 				'No tour links this crew with a zone (opens in a new tab)',
 				'1 shift links it with a zone (opens in a new tab)'
 			]);
+			const zone = yield* open('/zones/west');
+			yield* zone.expect(within('Tours', button('Add tours'))).toExist();
 		})
 	));
 
