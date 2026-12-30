@@ -11,14 +11,16 @@ import {
 	ZapIcon,
 	type IconData
 } from '#repo/components/internal';
-import { lineOf, valueIn, type Hit, type Target } from '#repo/core/internal';
+import { lineOf, valueIn, type Hit, type SavedView, type Target } from '#repo/core/internal';
 import { iconOf } from './action-icon.ts';
 import type { Desk } from './desk.ts';
 import { labelsOf, surfaceTitle, valuesOf, type AnyRow, type Kit } from './kit.ts';
 import type { Navigation } from './navigation.ts';
 import { routeTo, type AnyRoutes } from './routes.ts';
 import type { Here } from './search-here.ts';
+import { listsFor } from './saved-views.ts';
 import type { Searching } from './searching.ts';
+import { hrefOf, listed } from './view-store.ts';
 
 type Goal =
 	| {
@@ -76,9 +78,6 @@ const link = (href: string, opens: Target['opens'] = 'here'): Goal => ({
 const FORM = { meta: 'Will open the form', verb: 'Open the form' };
 const AT_ONCE = { meta: 'Will run at once', verb: 'Run' };
 
-const listed = (names: readonly string[]) =>
-	names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-
 const textIn = (kit: Kit, id: string, value: unknown, label: string | undefined) => {
 	if (value === undefined || value === null) return [];
 	const { kind, title, text } = kit.field(id);
@@ -92,6 +91,7 @@ export const searchRowsOf = (
 	routes: AnyRoutes,
 	navigation: Navigation
 ) => {
+	const entries = new Map([...desks].map(([name, { entry }]) => [name, entry]));
 	const kitOf = (resource: string) => desks.get(resource)?.pages().kit;
 	const newHref = (resource: string) => routes.print(routeTo(resource, 'new'));
 
@@ -231,6 +231,16 @@ export const searchRowsOf = (
 		}));
 	};
 
+	const viewsFor = (person: string, views: readonly SavedView[]): readonly Row[] =>
+		listsFor(entries, person, views).map(({ view, whole, list }) => ({
+			id: `view ${view.id}`,
+			title: view.name,
+			alias: list.title,
+			meta: `View of ${list.title}`,
+			icon: desks.get(whole.resource.resourceName)?.icon ?? Table2Icon,
+			goal: link(hrefOf(routes, list, person, view))
+		}));
+
 	const actionsFor = (person: string, here: Here | null): readonly Row[] =>
 		[...desks].flatMap(([resource, { entry }]) => {
 			if (!entry.mayOpen(person, 'list') || (here?.resource === resource && !here.row)) return [];
@@ -355,6 +365,7 @@ export const searchRowsOf = (
 		readonly typed: string;
 		readonly searching: Searching;
 		readonly recent: readonly string[];
+		readonly views: readonly SavedView[] | null;
 	}): Results => {
 		const { person, here, searching } = given;
 		const typed = given.typed.trim();
@@ -376,6 +387,11 @@ export const searchRowsOf = (
 							id: 'pages',
 							title: 'Pages and actions',
 							rows: [...pages, ...actionsFor(person, here)].filter(isFit)
+						},
+						{
+							id: 'views',
+							title: 'Saved views',
+							rows: viewsFor(person, given.views ?? []).filter(isFit)
 						}
 					])
 		].filter(({ rows }) => rows.length > 0);

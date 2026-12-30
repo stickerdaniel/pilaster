@@ -31,6 +31,7 @@ import {
 	PAGE_SIZES,
 	PageSize,
 	SIZES,
+	SAVED_VIEW,
 	startOrder,
 	titleOfMany,
 	USUAL_SIZE,
@@ -96,9 +97,18 @@ import {
 } from './kit.ts';
 import { exportClosed } from './exporting.ts';
 import { popupFallback } from './fallbacks.ts';
+import { lateViews, VIEWS } from './late-views.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
 import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn } from './parts.ts';
-import { Choice, columnsIn, columnsOf, Kept, numbersKeyOf, pageSizeOf } from './person-store.ts';
+import {
+	Choice,
+	Columns,
+	columnsIn,
+	columnsOf,
+	Kept,
+	numbersKeyOf,
+	pageSizeOf
+} from './person-store.ts';
 import { rowTrendColumn, rowTrendQueries, trendResults, type Results } from './row-trends.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
 import { rowMenuOf } from './row-menu.ts';
@@ -127,6 +137,7 @@ export const ListProps = Schema.Struct({
 	landings: Schema.Int,
 	person: Schema.String,
 	kept: Kept,
+	views: Schema.optional(Choice),
 	letters: Schema.Boolean,
 	available: Schema.NullOr(Alone),
 	ended: Schema.Array(EndedRun),
@@ -145,6 +156,9 @@ export const ListHeading = Html.ref('ListHeading', 'button');
 
 const Limit = Schema.Struct({ field: Schema.String, values: Schema.Array(Schema.Unknown) });
 
+const ColumnsOnView = Schema.NullOr(Schema.Struct({ id: Schema.String, columns: Columns }));
+type ColumnsOnView = typeof ColumnsOnView.Type;
+
 const ListMessage = UiSchema.TaggedEnum({
 	ReadFirst: {},
 	Typed: { text: Schema.String },
@@ -157,7 +171,10 @@ const ListMessage = UiSchema.TaggedEnum({
 	PickedSort: { sort: Schema.String },
 	PickedPageSize: { size: Schema.Number },
 	OpenedColumns: { open: Schema.Boolean },
-	ChoseColumns: { choice: Schema.NullOr(Choice) },
+	ChoseColumns: { choice: Schema.NullOr(Columns) },
+	ArrangedView: { id: Schema.NullOr(Schema.String), choice: Choice },
+	ResetView: {},
+	LeftView: {},
 	MovedLong: { view: Seen },
 	MovedPage: { page: Schema.Int, cursor: Schema.NullOr(Schema.String) },
 	RefusedCursor: {},
@@ -397,6 +414,25 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		return withTrends(fields, trendsIn(props));
 	};
 
+	const viewing = (props: RowsProps, onView: ColumnsOnView) => {
+		const { person, route, kept, views, within } = props;
+		const having = (columns: typeof Columns.Type) => ({
+			...props,
+			kept: { ...kept, [columnsKey]: columns }
+		});
+		const viewed =
+			views === undefined || within
+				? undefined
+				: lateViews()?.viewOn(
+						kit,
+						{ person, route, views },
+						onView,
+						columnsIn(kept, name),
+						(columns) => shownIn(having(columns))
+					);
+		return { viewed, props: viewed?.columns ? having(viewed.columns) : props };
+	};
+
 	const columnsFor = (
 		person: string,
 		shown: readonly string[],
@@ -595,13 +631,13 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	interface TrendsAt {
 		readonly props: RowsProps;
-		readonly model: { readonly long: Long | null };
+		readonly model: { readonly long: Long | null; readonly onView: ColumnsOnView };
 		readonly queries: Queried;
 	}
 
 	const trendQueries = rowTrendQueries(
 		kit.trends,
-		trendsIn,
+		({ props, model }) => trendsIn(viewing(props, model.onView).props),
 		({ props, model, queries }: TrendsAt) =>
 			(
 				longIn(props, model)?.shown?.parts ?? [
@@ -619,6 +655,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			acted: Schema.NullOr(Acted),
 			limit: Schema.NullOr(Limit),
 			columns: Schema.NullOr(Schema.Boolean),
+			onView: ColumnsOnView,
 			filter: FilterState,
 			selection: Selection,
 			edits: KeptEdits,
@@ -685,6 +722,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			acted: null,
 			limit: null,
 			columns: null,
+			onView: null,
 			filter: CLOSED,
 			selection: { ...NOTHING, under: underOf(props) },
 			edits: null,
@@ -693,8 +731,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			wide: null,
 			numbers: null
 		}),
-		onPropsChange: ({ landings }, previous) =>
-			landings === previous.landings ? undefined : ListMessage.Landed(),
+		onPropsChange: ({ landings, route }, previous) => {
+			if (landings !== previous.landings) return ListMessage.Landed();
+			return route.search[SAVED_VIEW] === previous.route.search[SAVED_VIEW]
+				? undefined
+				: ListMessage.LeftView();
+		},
 		update: ($, message) => {
 			const { route, within } = $.props;
 			const now = () => readNow($.props, $.model, $.queries);
@@ -751,7 +793,26 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								patch({ page_size: undefined })
 							),
 				OpenedColumns: ({ open }) => $.evolve({ columns: () => open }),
-				ChoseColumns: ({ choice }) => $.emit(PageEvents.Chose({ key: columnsKey, choice })),
+				ChoseColumns: ({ choice }) => {
+					const { viewed } = viewing($.props, $.model.onView);
+					return viewed?.columns
+						? $.evolve({ onView: () => viewed.changedTo(choice) })
+						: $.emit(PageEvents.Chose({ key: columnsKey, choice }));
+				},
+				ArrangedView: ({ id, choice }) => {
+					const next = $.emit(PageEvents.Chose({ key: VIEWS, choice }));
+					const { page, cursor } = positionIn($.props);
+					return id === null
+						? next
+						: next
+								.evolve({ onView: () => null })
+								.run(patch({ page, cursor: cursor ?? undefined, [SAVED_VIEW]: id }, 'replace'));
+				},
+				ResetView: () =>
+					$.evolve({ onView: () => null }).run(
+						patch(viewing($.props, $.model.onView).viewed?.back ?? {})
+					),
+				LeftView: () => $.evolve({ onView: () => null }),
 				MovedPage: ({ page, cursor }) => $.run(patch({ page, cursor: cursor ?? undefined })),
 				MovedLong: ({ view }) => $.set(lateLong()?.longMoved($.model, now(), view) ?? $.model),
 				RefusedCursor: () => $.run(patch({}, 'replace')),
@@ -799,9 +860,13 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						PageEvents.Exported({
 							asked: {
 								person: $.props.person,
-								columns: columnsFor($.props.person, shownIn($.props), {
-									side: sideIn($.props) ?? null
-								}).map(({ id }) => id),
+								columns: columnsFor(
+									$.props.person,
+									shownIn(viewing($.props, $.model.onView).props),
+									{
+										side: sideIn($.props) ?? null
+									}
+								).map(({ id }) => id),
 								listing: listingIn($.props),
 								total: totalIn($.queries.total) ?? null
 							}
@@ -834,7 +899,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				Edited: ({ act }) => {
 					const editors = editorsFor($.props.person);
 					if (!editors) return $.model;
-					const listed = listedIn($.props, now());
+					const listed = listedIn(viewing($.props, $.model.onView).props, now());
 					const { cells } = $.reads;
 					const next = editors.update($.model.edits, act, listed, { cells, routes, on: edited });
 					const { edits, page, form, sends, commands } = next;
@@ -918,7 +983,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				return message(h, Heading, kit.title, denial);
 
 			const seen = kit.seenBy(person);
-			const shown = shownIn(h.props);
+			const { viewed, props: drawn } = viewing(h.props, model.onView);
+			const shown = shownIn(drawn);
 			const listing = listingOf(seen, address);
 			const { search, sort } = listing;
 			const side = sideIn(h.props);
@@ -1015,7 +1081,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							.children('Clear')
 					]
 				};
-			const listed = listedIn(h.props, queries);
+			const listed = listedIn(drawn, queries);
 			const editors = editorsFor(person)?.view(h, edits, listed, h.reads.cells, edited);
 			const page = pageAfter(queries.page, saved);
 			const places = Option.getOrUndefined(AsyncResult.value(h.queries.page))?.places;
@@ -1127,8 +1193,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									props: {
 										open: columns,
 										person,
-										kept: columnsIn(h.props.kept, name),
-										shown
+										kept: columnsIn(drawn.kept, name),
+										shown,
+										inView: viewed?.columns !== undefined
 									},
 									onEmit: {
 										Chose: ({ choice }) => ListMessage.ChoseColumns({ choice }),
@@ -1161,7 +1228,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					},
 					fallback: ({ _tag }) => popupFallback(h, 'The numbers', _tag === 'Failure')
 				});
-			const intro = listIntro(h, Heading, kit, person);
+			const intro = listIntro(h, Heading, kit, person, viewed?.name(h));
+			const drawsFilters = filters.length > 0 || Object.keys(chosen).length > 0 || side === null;
 			return h.div
 				.class(
 					within
@@ -1226,33 +1294,55 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						total,
 						expectedTotal: countIn(h.queries.expectedTotal),
 						lastCursor: AsyncResult.value(h.queries.lastPage),
+						note: viewed?.notice(h),
 						filters:
-							(filters.length > 0 || Object.keys(chosen).length > 0 || side === null) &&
-							filterBar(h, {
-								kit,
-								list: listOf(h.props),
-								fields: filters,
-								chosen,
-								names,
-								state: model.filter,
-								shortcut: h.props.letters,
-								total: known,
-								others:
-									side === null &&
-									Button(h, {
-										variant: 'outline',
-										size: 'default',
-										class: 'font-normal max-md:h-10',
-										onPress: ListMessage.PickedLimit({ field: ARCHIVED, values: [] })
-									})
-										.key('sides')
-										.attr('aria-label', 'Remove the filter Active and archived')
-										.children('Active and archived', Icon(h, XIcon, 'text-muted-foreground')),
-								Popup: FilterPopup,
-								onState: (state) => ListMessage.MovedFilter({ state }),
-								onChange: (field, values) => ListMessage.ChangedFilter({ field, values }),
-								onRemove: (fields, to) => ListMessage.ClearedFilters({ fields, to })
-							}),
+							(drawsFilters || viewed) &&
+							h.div
+								.class(
+									needsButton(entriesOf(kit, filters))
+										? 'contents md:order-last md:flex md:w-full md:items-center md:gap-2'
+										: 'contents'
+								)
+								.children(
+									drawsFilters &&
+										filterBar(h, {
+											kit,
+											list: listOf(h.props),
+											fields: filters,
+											chosen,
+											names,
+											state: model.filter,
+											shortcut: h.props.letters,
+											total: known,
+											marks: viewed?.marks(names),
+											others: [
+												side === null &&
+													Button(h, {
+														variant: 'outline',
+														size: 'default',
+														class: 'font-normal max-md:h-10',
+														onPress: ListMessage.PickedLimit({ field: ARCHIVED, values: [] })
+													})
+														.key('sides')
+														.attr('aria-label', 'Remove the filter Active and archived')
+														.children(
+															'Active and archived',
+															Icon(h, XIcon, 'text-muted-foreground')
+														),
+												...(viewed?.besideChips(h, ListMessage.ResetView()) ?? [])
+											],
+											Popup: FilterPopup,
+											onState: (state) => ListMessage.MovedFilter({ state }),
+											onChange: (field, values) => ListMessage.ChangedFilter({ field, values }),
+											onRemove: (fields, to) => ListMessage.ClearedFilters({ fields, to })
+										}),
+									viewed &&
+										lateViews()?.ViewBar(h, {
+											key: 'views',
+											props: viewed.bar,
+											onEmit: { Arranged: (arranged) => ListMessage.ArrangedView(arranged) }
+										})
+								),
 						searches,
 						empty: emptyLens(h, kit, unfound) ?? `No ${unfound}.`,
 						narrowed: search !== '' || Object.keys(chosen).length > 0,
@@ -1314,11 +1404,11 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 											edits,
 											editors,
 											from: [
-												h.props,
+												drawn,
 												kept,
 												selecting !== false,
 												h.reads.cells,
-												...trendsIn(h.props).flatMap((trend) =>
+												...trendsIn(drawn).flatMap((trend) =>
 													trendResults(trend, h.queries as object as Results)
 												)
 											],

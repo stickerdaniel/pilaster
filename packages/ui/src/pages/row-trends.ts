@@ -44,14 +44,14 @@ interface At {
 
 export const rowTrendQueries = <Where extends At>(
 	trends: readonly RowTrend[],
-	shownTo: (props: Where['props']) => readonly RowTrend[],
+	shownTo: (at: Where) => readonly RowTrend[],
 	idsIn: (at: Where) => ReadonlyArray<readonly string[]>
 ) =>
 	Object.fromEntries(
 		trends.flatMap((trend) => {
 			const query = queriesOf(trend.metric.of).TallyRecords;
 			const asked = (at: Where) =>
-				(shownTo(at.props).includes(trend) ? idsIn(at) : []).flatMap((ids) =>
+				(shownTo(at).includes(trend) ? idsIn(at) : []).flatMap((ids) =>
 					ids.length > 0 ? [{ counted: countedForEach(trend.metric, trend.through, ids) }] : []
 				);
 			return [

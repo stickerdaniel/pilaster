@@ -6,6 +6,7 @@ import { Button, Icon, SearchIcon } from '#repo/components/internal';
 import type { Desk } from './desk.ts';
 import { searchFallback } from './fallbacks.ts';
 import type { Navigation } from './navigation.ts';
+import { Choice } from './person-store.ts';
 import type { AnyRoutes } from './routes.ts';
 import { Here } from './search-here.ts';
 import { isInSearch } from './search-keys.ts';
@@ -60,6 +61,7 @@ export const searchBoxOf = (
 			person: Schema.String,
 			here: Schema.NullOr(Here),
 			letters: Schema.Boolean,
+			views: Schema.optional(Choice),
 			asks: Schema.Int
 		}),
 		model: Schema.Struct({
@@ -131,7 +133,7 @@ export const searchBoxOf = (
 			])
 		],
 		view: (h, { shows, open, byButton, text }) => {
-			const { person, here, letters } = h.props;
+			const { person, here, letters, views } = h.props;
 			const close = { Closed: () => BoxMessage.Closed(), Settled: () => BoxMessage.Settled() };
 			return h.div.class('contents').children(
 				Button(h, {
@@ -154,7 +156,7 @@ export const searchBoxOf = (
 				shows === 'search' &&
 					Search(h, {
 						key: 'search',
-						props: { open, text, person, here, triggerId: byButton ? BUTTON : null },
+						props: { open, text, person, here, views, triggerId: byButton ? BUTTON : null },
 						onEmit: {
 							...close,
 							Asked: (asked) => BoxMessage.Asked(asked)

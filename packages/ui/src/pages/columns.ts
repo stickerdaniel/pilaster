@@ -14,9 +14,12 @@ import {
 } from '#repo/components/internal';
 import { alwaysIn, isOther, withTrends, type Kit } from './kit.ts';
 import { COLUMNS_POPUP } from './parts.ts';
-import { Choice, Columns } from './person-store.ts';
+import { Columns } from './person-store.ts';
 
-const ColumnsEvents = UiSchema.TaggedEnum({ Chose: { choice: Schema.NullOr(Choice) }, Closed: {} });
+const ColumnsEvents = UiSchema.TaggedEnum({
+	Chose: { choice: Schema.NullOr(Columns) },
+	Closed: {}
+});
 const ColumnsMessage = UiSchema.TaggedEnum({
 	Closed: {},
 	Reset: {},
@@ -37,7 +40,8 @@ export const columnsPopupOf = (kit: Kit) => {
 			open: Schema.Boolean,
 			person: Schema.String,
 			kept: Columns,
-			shown: Schema.Array(Schema.String)
+			shown: Schema.Array(Schema.String),
+			inView: Schema.Boolean
 		}),
 		model: Schema.Struct({ phone: Schema.NullOr(Schema.Boolean) }),
 		message: ColumnsMessage,
@@ -68,7 +72,7 @@ export const columnsPopupOf = (kit: Kit) => {
 		],
 		view: (h, { phone }) => {
 			if (phone === null) return h.el('template');
-			const { open, person, shown } = h.props;
+			const { open, person, shown, inView } = h.props;
 			const start = startFor(person);
 			const always = alwaysIn(kit, start);
 			const props = { open, id: COLUMNS_POPUP };
@@ -99,7 +103,9 @@ export const columnsPopupOf = (kit: Kit) => {
 				h.div
 					.class('flex shrink-0 items-center justify-between border-t py-1 pr-1 pl-3 max-md:p-4')
 					.children(
-						h.span.class(NOTE).children('Kept in this browser'),
+						h.span
+							.class(NOTE)
+							.children(inView ? '"Save" will keep them in the view' : 'Kept in this browser'),
 						Button(h, {
 							variant: phone ? 'outline' : 'ghost',
 							size: phone ? 'default' : 'sm',

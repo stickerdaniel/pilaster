@@ -380,7 +380,7 @@ export const LongMenu = Html.component({
 			names.flatMap((name) => {
 				const link = entries.get(name);
 				if (!link) return [];
-				return [row(isOpen(link) ? link : { ...link, lenses: [] })];
+				return [row(isOpen(link) ? link : { ...link, lenses: [], views: [] })];
 			});
 		const list = (name: string | undefined, rows: ReturnType<typeof drawn>) =>
 			h.ul

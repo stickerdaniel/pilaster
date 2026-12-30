@@ -28,7 +28,6 @@ import {
 	TableRow,
 	TickBox
 } from '#repo/components/internal';
-import type { ReadChoices } from '#repo/fields/internal';
 import { readAt } from '../action/changes.ts';
 import { sizeItems, type Offered } from './late-long.ts';
 import type { Drawing } from './long-table.ts';
@@ -140,7 +139,8 @@ export const PagedTable = <
 	Field extends string,
 	R = never,
 	Needs = never,
-	Beside = never
+	Beside = never,
+	Filtering = never
 >(
 	h: Html.H<Msg>,
 	options: {
@@ -158,10 +158,11 @@ export const PagedTable = <
 		readonly total: Option.Option<number>;
 		readonly expectedTotal: Option.Option<number>;
 		readonly lastCursor: Option.Option<string | null>;
-		readonly filters: View.Children<Msg, ReadChoices>[number];
+		readonly filters: View.Children<Msg, Filtering>[number];
 		readonly narrowed: boolean;
 		readonly searches: string;
 		readonly notice: string;
+		readonly note?: View.Children<Msg, never>[number];
 		readonly failure?: View.Children<Msg, never>[number];
 		readonly empty: View.Children<Msg, never>[number];
 		readonly href: (row: Row) => string | undefined;
@@ -590,6 +591,7 @@ export const PagedTable = <
 		.class(`flex min-h-0 min-w-0 flex-col ${within ? '@container col-span-full gap-3' : 'gap-6'}`)
 		.children(
 			toolbar,
+			options.note,
 			...(options.beside
 				? [
 						h.div

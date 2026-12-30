@@ -1,7 +1,15 @@
 import * as Schema from 'effect/Schema';
 import { Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Button, cn, FilterButton, FilterChip, Icon, XIcon } from '#repo/components/internal';
+import {
+	Button,
+	ChangedDot,
+	cn,
+	FilterButton,
+	FilterChip,
+	Icon,
+	XIcon
+} from '#repo/components/internal';
 import type { ReadChoices } from '#repo/fields/internal';
 import { popupFallback } from '../pages/fallbacks.ts';
 import type { Kit } from '../pages/kit.ts';
@@ -87,14 +95,15 @@ export const filterBar = <Msg>(
 		readonly state: FilterState;
 		readonly shortcut: boolean;
 		readonly total: number | undefined;
-		readonly others: View.Content<Msg> | false;
+		readonly marks: Readonly<Record<string, string>> | undefined;
+		readonly others: View.Children<Msg, never>;
 		readonly Popup: ReturnType<typeof latePopup>;
 		readonly onState: (state: FilterState) => Msg;
 		readonly onChange: (field: string, values: readonly unknown[]) => Msg;
 		readonly onRemove: (fields: readonly string[], to: string) => Msg;
 	}
 ): View.Content<Msg, ReadChoices> => {
-	const { kit, list, fields, chosen, names, state, Popup, onState } = options;
+	const { kit, list, fields, chosen, names, state, marks, Popup, onState } = options;
 	const { open, field: opened, from, unfolded } = state;
 	const entries = entriesOf(kit, fields);
 	const set = entriesOf(kit, Object.keys(chosen));
@@ -136,12 +145,17 @@ export const filterBar = <Msg>(
 				onPick: (values) => options.onChange(field, values)
 			});
 		return select
-			? h.div.key(field).class('w-32.5').children(select)
+			? h.div
+					.key(field)
+					.class('flex w-32.5 items-center gap-1')
+					.attr('title', marks?.[field])
+					.children(select, ChangedDot(h, marks?.[field]))
 			: FilterChip(h, {
 					...openerOf(field),
 					title: titleOf(kit, field),
 					text: entryWords(kit, field, chosen, names),
 					any: anyOf(kit, field),
+					mark: marks?.[field],
 					class: folded.includes(field) ? 'md:hidden' : '',
 					onRemove: removes(field)
 				}).key(field);
@@ -176,7 +190,8 @@ export const filterBar = <Msg>(
 					.attr('aria-expanded', `${unfolded}`)
 					.children(unfolded ? 'Fewer' : `${shown.length - BEFORE_FOLD} more`),
 			options.others,
-			set.length > 0 &&
+			!marks &&
+				set.length > 0 &&
 				Button(h, {
 					variant: 'ghost',
 					size: 'default',

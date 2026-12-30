@@ -4,7 +4,13 @@ import { Html, HtmlCommand } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 import { Anchor, anchorLabel, Destination } from '../anchor.ts';
 import { Button } from './button.ts';
-import { ChevronDownIcon, EllipsisVerticalIcon, ExternalLinkIcon, Icon } from './icon.ts';
+import {
+	ChevronDownIcon,
+	EllipsisVerticalIcon,
+	ExternalLinkIcon,
+	Icon,
+	IconShapes
+} from './icon.ts';
 import { cn } from './utils.ts';
 
 const MenuMessage = UiSchema.TaggedEnum({
@@ -34,6 +40,7 @@ const MenuItem = Schema.Struct({
 	label: Schema.String,
 	danger: Schema.Boolean,
 	apart: Schema.optionalKey(Schema.Boolean),
+	icon: Schema.optionalKey(IconShapes),
 	closed: Schema.optionalKey(Schema.Boolean),
 	atFoot: Schema.optionalKey(Schema.Boolean),
 	note: Schema.optionalKey(Schema.String),
@@ -113,7 +120,18 @@ export const DropdownMenu = Html.component({
 							.attr('data-slot', 'dropdown-menu-content')
 							.children(
 								h.props.items.flatMap(
-									({ value, label, danger, apart, closed, atFoot, note, link, keepsIcon }) => [
+									({
+										value,
+										label,
+										danger,
+										apart,
+										icon,
+										closed,
+										atFoot,
+										note,
+										link,
+										keepsIcon
+									}) => [
 										...(apart ? [menu.separator(h.div.class(MENU_SEPARATOR))] : []),
 										link
 											? menu
@@ -141,6 +159,7 @@ export const DropdownMenu = Html.component({
 													})
 													.attr('data-variant', danger ? 'destructive' : 'default')
 													.children(
+														icon && Icon(h, icon, cn('size-4', !danger && 'text-muted-foreground')),
 														note === undefined
 															? closed && !atFoot
 																? h.span.class('opacity-50').children(label)

@@ -9,6 +9,7 @@ import {
 	filterableIn,
 	filterValueOf,
 	narrowingIn,
+	SAVED_VIEW,
 	startOrder,
 	type AnyResource
 } from './resource.ts';
@@ -76,6 +77,7 @@ export type AddressFields<R extends AnyResource> = {
 	readonly page: Schema.withDecodingDefaultKey<Schema.Int>;
 	readonly page_size: Defaulted<PageSize> | Schema.optional<Schema.Literals<readonly SizeAsked[]>>;
 	readonly cursor: Schema.optional<Schema.String>;
+	readonly saved_view?: Schema.optional<Schema.String>;
 } & {
 	readonly [Filter in FilterableOf<R>]: Schema.optional<
 		Schema.$Array<Schema.Codec<FilterValue<R, Filter, Span<string>>, string>>
@@ -88,6 +90,7 @@ export type Address<R extends AnyResource> = {
 	readonly page: number;
 	readonly page_size?: SizeAsked | undefined;
 	readonly cursor?: string | undefined;
+	readonly saved_view?: string | undefined;
 } & AskedFilters<R>;
 
 export interface Filtered<R extends AnyResource> {
@@ -138,7 +141,8 @@ export const addressFields = <R extends AnyResource>(
 		page_size: sizes
 			? defaulted(Schema.Literals(sizes), sizes[0] ?? USUAL_SIZE)
 			: Schema.optional(Schema.Literals(SIZES)),
-		cursor: Schema.optional(Schema.String)
+		cursor: Schema.optional(Schema.String),
+		...(!sizes && { [SAVED_VIEW]: Schema.optional(Schema.String) })
 	} as unknown as AddressFields<R>;
 };
 

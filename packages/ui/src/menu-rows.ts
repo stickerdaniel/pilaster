@@ -1,25 +1,23 @@
 import * as Schema from 'effect/Schema';
 import type { Component, View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { cn, Icon, Tooltip, TooltipContent } from '#repo/components/internal';
+import { cn, Icon, IconShapes, Tooltip, TooltipContent } from '#repo/components/internal';
 import { Choice } from './pages/person-store.ts';
 
-const IconShapes = Schema.Array(
-	Schema.Tuple([Schema.String, Schema.Record(Schema.String, Schema.String)])
-);
 const Way = Schema.Struct({
 	label: Schema.String,
 	entry: Schema.String,
 	href: Schema.String,
 	active: Schema.Boolean
 });
-type Way = typeof Way.Type;
+export type Way = typeof Way.Type;
 
 export const MenuLink = Schema.Struct({
 	...Way.fields,
 	icon: IconShapes,
 	group: Schema.String,
 	lenses: Schema.optionalKey(Schema.Array(Way)),
+	views: Schema.optionalKey(Schema.Array(Way)),
 	pinned: Schema.optionalKey(Schema.Boolean),
 	alsoCalled: Schema.optionalKey(Schema.Array(Schema.String))
 });
@@ -48,8 +46,8 @@ export const ROW = `flex items-center gap-2 p-2 text-sm hover:bg-sidebar-accent/
 export const heightIn = (shape: MenuShape) => (shape === 'sheet' ? 'h-10' : 'h-8');
 export const gapIn = (shape: MenuShape) => (shape === 'sheet' ? '' : 'gap-1');
 
-export const isOpen = ({ active, lenses = [] }: MenuLink) =>
-	active || lenses.some((lens) => lens.active);
+export const waysIn = ({ lenses = [], views = [] }: Partial<MenuLink>) => [...lenses, ...views];
+export const isOpen = (link: MenuLink) => link.active || waysIn(link).some(({ active }) => active);
 
 export const rowsOf = <Msg>(
 	h: Html.H<Msg>,
@@ -86,14 +84,15 @@ export const rowsOf = <Msg>(
 				)
 		});
 
-	const way = ({ label, entry, href, active, icon, lenses = [] }: Way & Partial<MenuLink>) =>
-		h.a
+	const way = (link: Way & Partial<MenuLink>) => {
+		const { label, entry, href, active, icon } = link;
+		return h.a
 			.class(cn(ROW, heightIn(shape)))
 			.attrs({
 				href,
 				'aria-current': active
 					? 'page'
-					: isNarrow && lenses.some((lens) => lens.active)
+					: isNarrow && waysIn(link).some((each) => each.active)
 						? 'true'
 						: undefined
 			})
@@ -103,17 +102,22 @@ export const rowsOf = <Msg>(
 				icon && Icon(h, icon, 'size-4 shrink-0'),
 				h.span.class(isNarrow ? 'sr-only' : 'min-w-0 truncate').children(label)
 			);
+	};
 
 	const row = (link: MenuLink) => {
-		const { label, href, lenses = [] } = link;
+		const { label, href, lenses, views } = link;
+		const ways = waysIn(link);
 		if (isNarrow) return tipped(href, label, (trigger) => trigger(way(link)));
 		return h.li.key(href).children(
 			way(link),
-			lenses.length > 0 &&
+			ways.length > 0 &&
 				h.ul
 					.class(cn('mt-1 mr-3.5 ml-3.75 flex flex-col border-l px-2.5 py-0.5', gapIn(shape)))
-					.attr('aria-label', `Lenses of ${label}`)
-					.children(lenses.map((lens) => h.li.key(lens.href).children(way(lens))))
+					.attr(
+						'aria-label',
+						`${views?.length ? (lenses?.length ? 'Lenses and views' : 'Views') : 'Lenses'} of ${label}`
+					)
+					.children(ways.map((each) => h.li.key(each.href).children(way(each))))
 		);
 	};
 	return { row, tipped };

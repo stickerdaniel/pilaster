@@ -40,7 +40,7 @@ export { ArchivedBadge } from './archived-badge.ts';
 export { ClippedText, RevealClippedText } from './clipped-text.ts';
 export { CopyButton } from './copy-button.ts';
 export { dressIn } from './dress.ts';
-export { FilterButton, FilterChip } from './filter-chip.ts';
+export { ChangedDot, FilterButton, FilterChip } from './filter-chip.ts';
 export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';
 export { Avatar } from './shadcn/avatar.ts';
 export { Badge, BAR_COLORS, type BadgeVariant } from './shadcn/badge.ts';
@@ -132,6 +132,7 @@ export {
 	XIcon,
 	ZapIcon,
 	Trash2Icon,
+	IconShapes,
 	type IconData
 } from './shadcn/icon.ts';
 export { DownloadIcon } from './shadcn/download-icon.ts';

@@ -94,6 +94,7 @@ export type CellsProps = typeof CellsProps.Type;
 
 export const MOVED = -1;
 export const MOVING = -2;
+export const REMOVED = -3;
 
 export const NO_CELLS: Cells = {
 	all: [],

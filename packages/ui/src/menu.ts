@@ -23,6 +23,7 @@ import {
 	rowsOf
 } from './menu-rows.ts';
 import { popupFallback } from './pages/fallbacks.ts';
+import { lateViews } from './pages/late-views.ts';
 import { FOLDED_GROUPS, Kept } from './pages/person-store.ts';
 
 const Account = Schema.Struct({
@@ -179,6 +180,12 @@ export const Menu = Html.component({
 				},
 				onEmit: (event) => event
 			}),
+			isSheet &&
+				lateViews()?.ViewsRead(h, {
+					key: 'views',
+					props: { stored, asks: true },
+					onEmit: (event) => event
+				}),
 			footer &&
 				!isNarrow &&
 				h.p.class('px-2 pt-1.5 pb-1 text-xs text-pretty text-muted-foreground').children(footer)

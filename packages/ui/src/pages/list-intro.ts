@@ -28,10 +28,13 @@ export const listIntro = <Msg>(
 	h: Html.H<Msg>,
 	heading: Renderer.Ref<HTMLHeadingElement>,
 	kit: Kit,
-	person: string
+	person: string,
+	beside?: View.Children<Msg, never>[number]
 ): View.Content<Msg> => {
 	const { lens, inMenu } = kit.resource;
-	const title = h.h1.ref(heading).class(HEADING).attr('tabindex', '-1').children(kit.title);
+	const title = h.div
+		.class('flex flex-wrap items-center gap-x-4 gap-y-1')
+		.children(h.h1.ref(heading).class(HEADING).attr('tabindex', '-1').children(kit.title), beside);
 	if (lens)
 		return h.div
 			.class('flex flex-col gap-1')

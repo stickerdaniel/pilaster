@@ -30,11 +30,12 @@ import { menuOf } from './menu.ts';
 import type { Navigation } from './navigation.ts';
 import { NOT_FOUND, type AnyRoutes } from './routes.ts';
 import { recentIn } from './own-store.ts';
-import { keptBy } from './person-store.ts';
+import { Choice, keptBy } from './person-store.ts';
 import { Here } from './search-here.ts';
 import { modKey, SEARCH_FIELD } from './search-keys.ts';
 import { searchRowsOf, type Group, type Row } from './search-rows.ts';
 import { searchingOf } from './searching.ts';
+import { viewsIn } from './view-store.ts';
 
 const SearchMessage = UiSchema.TaggedEnum({
 	ChangedPhone: { phone: Schema.Boolean },
@@ -211,6 +212,7 @@ export const searchOf = (
 		text: Schema.String,
 		person: Schema.String,
 		here: Schema.NullOr(Here),
+		views: Schema.optional(Choice),
 		triggerId: Schema.NullOr(Schema.String)
 	});
 
@@ -238,14 +240,15 @@ export const searchOf = (
 				ReadRecent: ($, { recent }) => $.evolve({ recent: () => recent }),
 				Typed: ($, { text }) => $.evolve({ term: () => text }),
 				Picked: ($, { id }) => {
-					const { person, here } = $.props;
+					const { person, here, views } = $.props;
 					const searching = shown($.model.term, $.queries);
 					const { groups } = resultsOf({
 						person,
 						here,
 						typed: $.model.term,
 						searching,
-						recent: $.model.recent
+						recent: $.model.recent,
+						views: viewsIn({ views })
 					});
 					const goal = groups.flatMap(({ rows }) => rows).find((row) => row.id === id)?.goal;
 					if (goal?._tag === 'Link')
@@ -295,13 +298,14 @@ export const searchOf = (
 			],
 			view: (h, { term, phone, recent }) => {
 				if (phone === null) return h.el('template');
-				const { open, person, here, triggerId } = h.props;
+				const { open, person, here, views, triggerId } = h.props;
 				const { groups, status, hint } = resultsOf({
 					person,
 					here,
 					typed: term,
 					searching: shown(term, h.queries),
-					recent
+					recent,
+					views: viewsIn({ views })
 				});
 				const rows = groups.flatMap(({ rows }) => rows);
 				const items = groups.flatMap((group) =>

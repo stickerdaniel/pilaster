@@ -77,6 +77,9 @@ export const SavedView = Schema.Struct({
 });
 export type SavedView = typeof SavedView.Type;
 
+export const LONGEST_NAME = 200;
+export const LONGEST_VIEW = 10_000;
+
 export const TeamView = Schema.Struct({
 	...SavedView.fields,
 	version: Schema.Int,

@@ -35,6 +35,7 @@ interface Shown<Msg> {
 	readonly landings: Readonly<Record<string, number>>;
 	readonly folded: readonly string[];
 	readonly kept: Kept;
+	readonly views: Kept[string] | undefined;
 	readonly listed: readonly ListOnPage[];
 	readonly covered: boolean;
 	readonly busy: boolean;
@@ -179,6 +180,7 @@ export const contentOf =
 					...props,
 					route: page,
 					kept,
+					views: shown.views,
 					letters: shown.letters,
 					available: availableFor(spot.resource),
 					ended: endedFor(spot.resource, PAGE_ITSELF),
