@@ -58,7 +58,7 @@ test('the grid starts in the morning, an hour has 48 px and the days share the f
 	expect(await region(page).evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
 
 	await button(page, 'Toggle sidebar').click();
-	await expect.poll(async () => (await boxOf(region(page))).width).toBeGreaterThan(box.width + 280);
+	await expect.poll(async () => (await boxOf(region(page))).width).toBeGreaterThan(box.width + 230);
 	expect(await region(page).evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
 });
 

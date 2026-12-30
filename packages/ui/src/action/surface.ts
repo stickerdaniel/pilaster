@@ -24,7 +24,13 @@ import {
 	type DialogParts
 } from '#repo/components/internal';
 import { WhoIsHere } from '#repo/core/internal';
-import { Focus, FocusInPlace, KeepFocusInSight, WatchBarHeight } from '../focus.ts';
+import {
+	Focus,
+	FocusFirstClash,
+	FocusInPlace,
+	KeepFocusInSight,
+	WatchBarHeight
+} from '../focus.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
 import { whoEdits } from '../pages/who-edits.ts';
 import { blockLeaving } from './block-leaving.ts';
@@ -237,7 +243,10 @@ export const surfaceOf = (
 				if (run === 'Sending' || run === 'Refused' || $.props.answered) return $.model;
 				return $.emit(SurfaceEvents.Submitted({ keeps }));
 			},
-			ReceivedAnswer: ($) => $.run(FormFocusInvalid.make({ ref: SurfaceForm })),
+			ReceivedAnswer: ($) =>
+				$.run(FormFocusInvalid.make({ ref: SurfaceForm })).run(
+					FocusFirstClash.make({ ref: SurfaceForm }).pipe(Command.asNoop)
+				),
 			ShowedAnswer: ($) => $.run(Focus.make({ ref: titleOf($.props) }).pipe(Command.asNoop)),
 			StartedToClose: ($) => $.set({ ...$.model, closing: true }),
 			Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),

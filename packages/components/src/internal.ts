@@ -57,15 +57,15 @@ export {
 } from './shadcn/dialog.ts';
 export { Drawer, DrawerContent, DrawerHandle } from './shadcn/drawer.ts';
 export { DropdownMenu } from './shadcn/dropdown-menu.ts';
+export { Field, FieldNotes, labelOf, leftOf, MissingBadge, noteOf } from './shadcn/field.ts';
 export {
-	Field,
-	FieldNotes,
-	labelOf,
-	leftOf,
-	MissingBadge,
-	noteOf,
-	type Remedy
-} from './shadcn/field.ts';
+	CLASHES,
+	clashChoices,
+	ClashNote,
+	MarkedClash,
+	type Clash,
+	type Sides
+} from './shadcn/clash.ts';
 export {
 	FileDrop,
 	sortedFiles,

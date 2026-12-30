@@ -4,37 +4,16 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
-	AccountMenu,
-	Avatar,
 	Button,
 	ChevronRightIcon,
 	cn,
-	Destination,
 	Icon,
 	PanelLeftIcon,
-	ServerCogIcon,
 	Sheet,
 	SheetContent
 } from '#repo/components/internal';
+import { Menu, MenuProps } from './menu.ts';
 
-const IconShapes = Schema.Array(
-	Schema.Tuple([Schema.String, Schema.Record(Schema.String, Schema.String)])
-);
-const Way = { label: Schema.String, href: Schema.String, active: Schema.Boolean };
-const Link = Schema.Struct({
-	...Way,
-	icon: IconShapes,
-	group: Schema.String,
-	lenses: Schema.optionalKey(Schema.Array(Schema.Struct(Way)))
-});
-type Link = typeof Link.Type;
-const Account = Schema.Struct({
-	name: Schema.String,
-	detail: Schema.String,
-	initials: Schema.String,
-	signOut: Schema.String,
-	links: Schema.Array(Schema.Struct({ title: Schema.String, ...Destination.fields }))
-});
 const Crumb = Schema.Struct({
 	label: Schema.String,
 	href: Schema.NullOr(Schema.String),
@@ -46,10 +25,14 @@ const ShellMessage = UiSchema.TaggedEnum({
 	ToggledSidebar: {},
 	RequestedOpenSheet: {},
 	RequestedCloseSheet: {},
-	AskedForKeys: {}
+	AskedForKeys: {},
+	ToggledGroup: { group: Schema.String, folded: Schema.Boolean }
 });
 
-const ShellEvents = UiSchema.TaggedEnum({ AskedForKeys: {} });
+const ShellEvents = UiSchema.TaggedEnum({
+	AskedForKeys: {},
+	ToggledGroup: { group: Schema.String, folded: Schema.Boolean }
+});
 
 const WIDE_TAP = 'relative pointer-coarse:after:absolute pointer-coarse:after:-inset-1.75';
 const SIDEBAR = 'sidebar';
@@ -76,18 +59,14 @@ export class KeepSidebar extends Command.Service<KeepSidebar>()('ui/KeepSidebar'
 export const Shell = Html.component({
 	name: 'Shell',
 	props: Schema.Struct({
-		title: Schema.String,
-		home: Schema.String,
+		menu: MenuProps,
 		root: Schema.String,
 		parents: Schema.Array(Crumb),
 		page: Schema.String,
 		lang: Schema.UndefinedOr(Schema.String),
 		slow: Schema.Boolean,
 		covered: Schema.Boolean,
-		sidebar: Schema.Boolean,
-		links: Schema.Array(Link),
-		account: Account,
-		footer: Schema.UndefinedOr(Schema.String)
+		sidebar: Schema.Boolean
 	}),
 	model: Schema.Struct({ sidebar: Schema.Boolean, sheet: Schema.Boolean }),
 	message: ShellMessage,
@@ -102,79 +81,20 @@ export const Shell = Html.component({
 		},
 		RequestedOpenSheet: ($) => $.evolve({ sheet: true }),
 		RequestedCloseSheet: ($) => $.evolve({ sheet: false }),
-		AskedForKeys: ($) => $.emit(ShellEvents.AskedForKeys())
+		AskedForKeys: ($) => $.emit(ShellEvents.AskedForKeys()),
+		ToggledGroup: ($, { group, folded }) => $.emit(ShellEvents.ToggledGroup({ group, folded }))
 	},
 	view: (h, { sidebar, sheet }) => {
-		const way = ({ label, href, active }: Omit<Link, 'icon' | 'group'>, icon?: Link['icon']) =>
-			h.a
-				.class(
-					'flex h-8 items-center gap-2 rounded-md p-2 text-sm outline-hidden hover:bg-sidebar-accent/65 focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground'
-				)
-				.attrs({ href, 'aria-current': active ? 'page' : undefined })
-				.on('click', ShellMessage.RequestedCloseSheet())
-				.children(
-					icon && Icon(h, icon, 'size-4 shrink-0'),
-					h.span.class('min-w-0 truncate').children(label)
-				);
-		const entry = ({ icon, lenses = [], ...link }: Link) =>
-			h.li.key(link.href).children(
-				way(link, icon),
-				lenses.length > 0 &&
-					h.ul
-						.class('mt-1 mr-3.5 ml-3.75 flex flex-col gap-1 border-l px-2.5 py-0.5')
-						.attr('aria-label', `Lenses of ${link.label}`)
-						.children(lenses.map((lens) => h.li.key(lens.href).children(way(lens))))
-			);
-		const groups = Map.groupBy(h.props.links, ({ group }) => group);
-		const { name, detail, initials, signOut, links } = h.props.account;
-		const menu = (side: 'right' | 'top') => () => [
-			h.a
-				.class(
-					'm-2 flex h-9 items-center gap-2 rounded-md px-1.75 text-base font-semibold outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring'
-				)
-				.attr('href', h.props.home)
-				.children(Icon(h, ServerCogIcon, 'size-5'), h.props.title),
-			h.nav
-				.class('flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2')
-				.attr('aria-label', 'Menu')
-				.children(
-					[...groups].map(([group, links]) =>
-						h.div.key(group).children(
-							group !== '' &&
-								h.p
-									.class('px-2 pt-2 pb-1.5 text-xs font-medium text-sidebar-foreground/70')
-									.children(group),
-							h.ul
-								.class('flex flex-col gap-1')
-								.attr('aria-label', group === '' ? undefined : group)
-								.children(links.map(entry))
-						)
-					)
-				),
-			AccountMenu(h, {
-				key: side,
-				props: { side, links, signOut },
-				slots: {
-					person: [
-						Avatar(h, { fallback: initials }),
-						h.span
-							.class('grid min-w-0 flex-1 text-sm leading-tight')
-							.children(
-								h.span.class('truncate font-medium').attr('title', name).children(name),
-								h.span.class('truncate text-xs text-muted-foreground').children(detail)
-							)
-					]
-				},
+		const menu = (shape: 'wide' | 'narrow' | 'sheet') =>
+			Menu(h, {
+				key: shape === 'sheet' ? 'sheet' : 'sidebar',
+				props: { ...h.props.menu, shape },
 				onEmit: {
 					Left: () => ShellMessage.RequestedCloseSheet(),
-					AskedForKeys: () => ShellMessage.AskedForKeys()
+					AskedForKeys: () => ShellMessage.AskedForKeys(),
+					ToggledGroup: ({ group, folded }) => ShellMessage.ToggledGroup({ group, folded })
 				}
-			}),
-			h.props.footer &&
-				h.p
-					.class('px-2 pt-1.5 pb-1 text-xs text-pretty text-muted-foreground')
-					.children(h.props.footer)
-		];
+			});
 		return Sheet(h, {
 			props: { open: sheet },
 			onEmit: {
@@ -189,22 +109,19 @@ export const Shell = Html.component({
 						h.aside
 							.class(
 								cn(
-									'hidden w-72 shrink-0 flex-col p-2 motion-safe:transition-[margin] motion-safe:duration-200 md:flex',
-									!sidebar && '-ml-72'
+									'hidden shrink-0 flex-col overflow-hidden p-2 motion-safe:transition-[width] motion-safe:duration-200 md:flex',
+									sidebar ? 'w-72' : 'w-12'
 								)
 							)
-							.attrs({ id: 'sidebar', inert: sidebar ? undefined : '' })
-							.children(menu('right')()),
+							.id('sidebar')
+							.children(menu(sidebar ? 'wide' : 'narrow')),
 						SheetContent(h, parts, {
 							class: 'w-72 bg-sidebar p-2 text-sidebar-foreground md:hidden',
-							children: menu('top')
+							children: () => [menu('sheet')]
 						}).attr('aria-label', 'Sidebar'),
 						h.main
 							.class(
-								cn(
-									'relative flex min-w-0 flex-1 flex-col bg-background text-foreground md:overflow-hidden',
-									sidebar && 'md:m-2 md:ml-0 md:rounded-xl md:shadow-sm'
-								)
+								'relative flex min-w-0 flex-1 flex-col bg-background text-foreground md:m-2 md:ml-0 md:overflow-hidden md:rounded-xl md:shadow-sm'
 							)
 							.children(
 								h.header

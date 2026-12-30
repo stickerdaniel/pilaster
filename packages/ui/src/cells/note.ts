@@ -1,7 +1,7 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Popover } from 'effect/ui/kit';
-import { Button } from '#repo/components/internal';
+import { Button, clashChoices, ClashNote } from '#repo/components/internal';
 import type { Told } from './cells.ts';
 
 export interface Note<Msg> {
@@ -31,17 +31,11 @@ export const noteText = <Msg>(
 	}: Omit<Note<Msg>, 'id' | 'anchor'>
 ): View.Children<Msg, never> => {
 	if (theirs)
-		return [
-			h.p
-				.class('text-pretty')
-				.children(
-					h.strong.class('font-medium').children(theirs.by),
-					` changed it to ${theirs.text} while you typed.`
-				),
-			h.div
-				.class('mt-2.5 flex flex-wrap gap-2')
-				.children(button(h, `Use ${theirs.text}`, on.theirs), button(h, `Save ${mine}`, on.mine))
-		];
+		return ClashNote(h, {
+			by: theirs.by,
+			text: reason,
+			choices: clashChoices({ theirs: theirs.text, mine }, 'Save', on)
+		});
 	return [
 		h.p
 			.class('text-pretty text-destructive-text')

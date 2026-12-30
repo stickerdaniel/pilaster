@@ -4,6 +4,7 @@ import {
 	Button,
 	ArrowDownIcon,
 	ArrowUpIcon,
+	clashChoices,
 	Icon,
 	LockIcon,
 	UserPenIcon,
@@ -86,12 +87,12 @@ export const drawerContent = <Msg>(
 							)
 					),
 				theirs &&
-					h.div
-						.class('flex flex-wrap gap-2 pl-6')
-						.children(
-							small(`Use ${theirs.text}`, on.theirs(cell)),
-							small(`Save ${mine}`, on.mine(cell))
-						)
+					h.div.class('flex flex-wrap gap-2 pl-6').children(
+						clashChoices({ theirs: theirs.text, mine }, 'Save', {
+							theirs: on.theirs(cell),
+							mine: on.mine(cell)
+						}).map(({ label, onPress }) => small(label, onPress))
+					)
 			);
 	};
 	return [

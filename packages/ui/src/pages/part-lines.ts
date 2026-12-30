@@ -11,6 +11,8 @@ import {
 	Badge,
 	Button,
 	ChevronUpIcon,
+	CLASHES,
+	clashChoices,
 	cn,
 	CopyIcon,
 	DropdownMenu,
@@ -27,7 +29,8 @@ import {
 	SortableListStatus,
 	SortableListSteps,
 	Trash2Icon,
-	type IconData
+	type IconData,
+	type Sides
 } from '#repo/components/internal';
 import { inLanguage } from '#repo/core/internal';
 import { followersOf, type AnyBoundField, type ReadChoices } from '#repo/fields/internal';
@@ -62,7 +65,7 @@ const Row = Schema.Struct({
 const Told = Schema.Struct({
 	key: Schema.String,
 	text: Schema.String,
-	theirs: Schema.Boolean
+	by: Schema.UndefinedOr(Schema.String)
 });
 type Told = typeof Told.Type;
 
@@ -130,6 +133,7 @@ const LinesMessage = UiSchema.TaggedEnum({
 	Removed: { part: Schema.String },
 	Restored: { part: Schema.String },
 	TookTheirs: { key: Schema.String },
+	KeptMine: { keys: Schema.Array(Schema.String) },
 	TookMine: {}
 });
 type LinesMessage = typeof LinesMessage.Type;
@@ -140,7 +144,8 @@ const LinesEvents = UiSchema.TaggedEnum({
 		label: Schema.String,
 		upload: MayStart
 	},
-	MovedUpload: { id: Schema.String, state: UploadState }
+	MovedUpload: { id: Schema.String, state: UploadState },
+	Kept: { keys: Schema.Array(Schema.String) }
 });
 
 const LineMessage = UiSchema.TaggedEnum({
@@ -603,6 +608,14 @@ const partLinesOf = (
 		return change($, rows.with(at, taken)).run(focusAt($.props, key));
 	};
 
+	const keptMine = ($: Update, keys: readonly string[]) => {
+		const [key = ''] = keys;
+		const isRemoved = $.model.rows.some(({ id, removed }) => id === partIn(key) && removed);
+		return $.set($.model)
+			.emit(LinesEvents.Kept({ keys }))
+			.run(isRemoved ? focusLine(partIn(key), 'restore') : focusAt($.props, key));
+	};
+
 	const did = (part: string, what: string) => {
 		if (what === 'first' || what === 'up' || what === 'down')
 			return LinesMessage.Moved({ part, step: what });
@@ -736,6 +749,7 @@ const partLinesOf = (
 				return change($, next, { said }).run(focusLine(part, 'line'));
 			},
 			TookTheirs: ($, { key }) => tookTheirs($, key),
+			KeptMine: ($, { keys }) => keptMine($, keys),
 			TookMine: tookMine
 		},
 		view: (h, { rows, label, open, said, mine }) => {
@@ -753,15 +767,38 @@ const partLinesOf = (
 			);
 			const textsOf = (notes: readonly Told[]) =>
 				notes.length === 0 ? undefined : notes.map(({ text }) => text).join(' ');
-			const remedyFor = (notes: readonly Told[], what: string) => {
-				const note = notes.find(({ theirs }) => theirs);
-				return note && !busy
-					? {
-							label: 'Use their value',
-							name: `Use their value for ${what}`,
-							onPress: LinesMessage.TookTheirs({ key: note.key })
-						}
-					: undefined;
+			const choicesFor = (keys: readonly string[], what: string, sides: Sides) => {
+				const [key = ''] = keys;
+				const on = {
+					theirs: LinesMessage.TookTheirs({ key }),
+					mine: LinesMessage.KeptMine({ keys })
+				};
+				if (key === '')
+					return [
+						{ label: 'Use their order', onPress: on.theirs },
+						{ label: 'Keep your order', onPress: on.mine }
+					];
+				const choices = clashChoices(sides, 'Keep', on, what);
+				return sides.mine === null ? choices.slice(1) : choices;
+			};
+			const notesFor = (notes: readonly Told[], what: string, sides: Sides) => {
+				const [first] = notes;
+				const text = textsOf(notes);
+				if (first?.by === undefined || text === undefined) return { error: text };
+				const keys = notes.map(({ key }) => key);
+				const choices = busy ? [] : choicesFor(keys, what, sides);
+				return { clash: { by: first.by, text, choices } };
+			};
+
+			const sidesOf = (row: PartRow, field: AnyBoundField) => {
+				const shownAs = (draft: string | undefined) =>
+					draft === undefined
+						? undefined
+						: field.textOf(draft, nameIn(label, field.id, draft)) || 'empty';
+				return {
+					theirs: shownAs(held.get(row.id)?.drafts[field.id]),
+					mine: shownAs(row.drafts[field.id])
+				};
 			};
 
 			const inputOf = (
@@ -776,19 +813,15 @@ const partLinesOf = (
 				const draft = row.drafts[field.id];
 				const former = held.get(row.id)?.drafts[field.id];
 				const was = former === undefined || former === draft ? undefined : former;
-				const error = textsOf(notes);
+				const sides = sidesOf(row, field);
 				const isTaken = field.kind === 'file' && draft === '';
 				const about = {
 					id: inputId(id, row.id, field.id),
 					form,
 					optional,
 					busy,
-					help:
-						was === undefined || isTaken
-							? field.help
-							: `Was ${field.textOf(was, nameIn(label, field.id, was)) || 'empty'}`,
-					error,
-					remedy: remedyFor(notes, inLanguage(wholeTitleOf(field).toLowerCase(), own))
+					help: was === undefined || isTaken ? field.help : `Was ${sides.theirs}`,
+					...notesFor(notes, inLanguage(wholeTitleOf(field).toLowerCase(), own), sides)
 				};
 				const typed = (draft: string, name = '', upload?: Starts) =>
 					LinesMessage.Typed({ part: row.id, input: field.id, draft, name, upload });
@@ -800,12 +833,13 @@ const partLinesOf = (
 						drafts: row.drafts,
 						label: nameIn(label, field.id, draft ?? ''),
 						missing: lacking.includes(entry),
-						invalid: error !== undefined,
+						invalid: about.error !== undefined,
 						onChange: typed
 					});
 				if (isInRow)
 					return h.div
-						.class('contents')
+						.class(cn('contents', about.clash && CLASHES))
+						.attr('data-slot', 'field')
 						.children(
 							draw({ bare: true, placeholder: field.title }),
 							FieldNotes(h, { ...about, help: undefined })
@@ -867,14 +901,13 @@ const partLinesOf = (
 			};
 
 			const partNotes = (row: PartRow) => {
+				const file = several && inner.find(({ field }) => field.id === several.input)?.field;
+				const fileKey = keyOfPart(row.id, file?.id);
 				const notes = row.removed
 					? told.filter(({ key }) => partIn(key) === row.id)
-					: [
-							...noteAt(keyOfPart(row.id)),
-							...(several ? noteAt(keyOfPart(row.id, several.input)) : [])
-						];
+					: [...noteAt(keyOfPart(row.id)), ...(file ? noteAt(fileKey) : [])];
 				const number = numberOf(rows, row.id);
-				const what = `${noun.one} ${number}`;
+				const what = row.removed ? nameOf(row, label, number) : `${noun.one} ${number}`;
 				return (
 					notes.length > 0 &&
 					h.div
@@ -884,8 +917,16 @@ const partLinesOf = (
 						.children(
 							FieldNotes(h, {
 								id: inputId(id, row.id, 'part'),
-								error: textsOf(notes),
-								remedy: row.removed ? undefined : remedyFor(notes, what)
+								...notesFor(
+									notes,
+									what,
+									file && !row.removed && notes[0]?.key === fileKey
+										? sidesOf(row, file)
+										: {
+												theirs: held.has(row.id) ? undefined : null,
+												mine: row.removed ? null : undefined
+											}
+								)
 							})
 						)
 				);
@@ -990,7 +1031,11 @@ const partLinesOf = (
 				]);
 			};
 
-			const error = textsOf(elsewhere);
+			const about = notesFor(elsewhere, title.toLowerCase(), {
+				theirs: undefined,
+				mine: undefined
+			});
+			const isNoted = elsewhere.length > 0 || help !== undefined;
 			const reason = `${id}-full`;
 			const lines =
 				rows.length > 0 &&
@@ -1014,7 +1059,7 @@ const partLinesOf = (
 					role: several ? undefined : 'group',
 					'aria-label': named || several ? undefined : title,
 					'aria-labelledby': named && !several ? labelOf(id) : undefined,
-					'aria-describedby': (error ?? help) && !several ? noteOf(id) : undefined
+					'aria-describedby': isNoted && !several ? noteOf(id) : undefined
 				})
 				.children(
 					named &&
@@ -1045,13 +1090,12 @@ const partLinesOf = (
 								lines
 							)
 						: lines,
-					(error ?? help) !== undefined &&
+					isNoted &&
 						h.div.attrs({ 'data-part': '', 'data-at': 'note' }).children(
 							FieldNotes(h, {
 								id,
 								help,
-								error,
-								remedy: remedyFor(elsewhere, title.toLowerCase())
+								...about
 							})
 						),
 					mine?.before === before &&
@@ -1100,14 +1144,16 @@ const partLinesOf = (
 			h: Html.H<Msg>,
 			{ problems, ...props }: Omit<LinesProps, 'told'> & { readonly problems: readonly Problem[] },
 			onChange: (draft: string, label?: string, upload?: Starts) => Msg,
-			onMoved: (id: string, state: UploadState) => Msg
+			onMoved: (id: string, state: UploadState) => Msg,
+			onKept: (keys: readonly string[]) => Msg
 		): View.Content<Msg, ReadChoices | AsksSource> =>
 			linesView(h, {
 				key: own.id,
 				props: { ...props, told: drafts.toldIn(problems) },
 				onEmit: {
 					Changed: ({ draft, label, upload }) => onChange(draft, label, upload),
-					MovedUpload: ({ id, state }) => onMoved(id, state)
+					MovedUpload: ({ id, state }) => onMoved(id, state),
+					Kept: ({ keys }) => onKept(keys)
 				}
 			}),
 		show: <Msg>(

@@ -48,10 +48,11 @@ export const refusalOn = (
 		);
 	const shown = (field: string, value: unknown) =>
 		kit.field(field).text({ value: value as never, label: label(field, String(value)) });
-	const told = problemsOf(action, veil.over(refused), { label, shown }).map(({ at, text }) => {
+	const told = problemsOf(action, veil.over(refused), { label, shown }).map(({ at, by, text }) => {
 		const place = placeOf(open, at);
 		return {
 			...place,
+			by,
 			isLocked: at.length > 0 && place.inputs.length === 0,
 			message: veil.told(
 				text,

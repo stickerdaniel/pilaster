@@ -5,11 +5,13 @@ import { Command, Renderer, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Button,
+	clashChoices,
 	cn,
 	Field,
 	Icon,
 	Input,
 	labelOf,
+	MarkedClash,
 	PlusIcon,
 	XIcon
 } from '#repo/components/internal';
@@ -29,10 +31,14 @@ const RowsMessage = UiSchema.TaggedEnum({
 	Typed: { id: Schema.Int, part: Part, text: Schema.String },
 	Added: {},
 	Removed: { id: Schema.Int },
-	TookTheirs: { key: Schema.String, value: Schema.NullOr(Schema.String) }
+	TookTheirs: { key: Schema.String, value: Schema.NullOr(Schema.String) },
+	KeptMine: { key: Schema.String }
 });
 
-const RowsEvents = UiSchema.TaggedEnum({ Changed: { draft: Schema.String } });
+const RowsEvents = UiSchema.TaggedEnum({
+	Changed: { draft: Schema.String },
+	Kept: { key: Schema.String }
+});
 
 const RowsModel = Schema.Struct({
 	rows: Schema.Array(Row),
@@ -98,7 +104,9 @@ const EntryRows = Html.component({
 			Schema.Struct({
 				key: Schema.String,
 				text: Schema.String,
-				theirs: Schema.UndefinedOr(Schema.Struct({ value: Schema.NullOr(Schema.String) }))
+				clash: Schema.UndefinedOr(
+					Schema.Struct({ by: Schema.String, value: Schema.NullOr(Schema.String) })
+				)
 			})
 		)
 	}),
@@ -140,6 +148,13 @@ const EntryRows = Html.component({
 			return $.set({ rows: taken, next: next + 1, sent: draft })
 				.emit(RowsEvents.Changed({ draft }))
 				.run(focus(value === null ? inputIn(others[at] ?? others[at - 1]) : inputIn(row, 'value')));
+		},
+		KeptMine: ($, { key }) => {
+			const { rows } = $.model;
+			const row = rows.find(isOf(key));
+			return $.set($.model)
+				.emit(RowsEvents.Kept({ key }))
+				.run(focus(row ? inputIn(row, 'value') : inputIn(rows[0])));
 		}
 	},
 	view: (h, { rows }) => {
@@ -149,47 +164,65 @@ const EntryRows = Html.component({
 			: [];
 		const notesOf = (row: Row, index: number) => {
 			const { key, value } = mistakes[index] ?? {};
-			const theirs = told.find((each) => isOf(each.key)(row));
-			return {
-				theirs,
-				key,
-				value: value ?? theirs?.text,
-				text: [key, value, theirs?.text].filter(Boolean).join(' ')
-			};
+			const note = told.find((each) => isOf(each.key)(row));
+			const clash = value === undefined && note?.clash ? note : undefined;
+			const wrong = value ?? (clash ? undefined : note?.text);
+			return { clash, key, value: wrong, text: [key, wrong].filter(Boolean).join(' ') };
 		};
-		const wrong = rows.findIndex((row, index) => notesOf(row, index).text !== '');
+		const wrong = rows.findIndex((row, index) => {
+			const { clash, text } = notesOf(row, index);
+			return clash !== undefined || text !== '';
+		});
 		const first = rows[Math.max(wrong, 0)];
 		const start = first && wrong >= 0 && !notesOf(first, wrong).key ? 'value' : 'key';
 		const isFull = most !== undefined && rows.length >= most;
-		const remedyFor = ({ key, theirs }: (typeof told)[number]) =>
-			theirs &&
-			!busy &&
-			Button(h, {
-				variant: 'outline',
-				size: 'sm',
-				class: 'w-fit',
-				props: { type: 'button' },
-				onPress: RowsMessage.TookTheirs({ key, value: theirs.value })
-			})
-				.attr('aria-label', `Use their value for ${key}`)
-				.children('Use their value');
+		const clashNote = (
+			{ key, text, clash }: (typeof told)[number],
+			mine: string | null,
+			id?: string
+		) =>
+			clash &&
+			MarkedClash(
+				h,
+				{
+					by: clash.by,
+					text,
+					choices: busy
+						? []
+						: clashChoices(
+								{ theirs: clash.value, mine },
+								'Keep',
+								{
+									theirs: RowsMessage.TookTheirs({ key, value: clash.value }),
+									mine: RowsMessage.KeptMine({ key })
+								},
+								key
+							)
+				},
+				{ id, tells: true }
+			);
 		const elsewhere = told.filter(({ key }) => !rows.some(isOf(key)));
-		const attrsOf = (row: Row, part: Part, note: string | undefined) => ({
+		const attrsOf = (row: Row, part: Part, note: string | undefined, isClash: boolean) => ({
 			...(row === first &&
 				part === start && { id, autofocus: autofocus ? ('' as const) : undefined }),
 			'data-part': part,
 			'aria-label': part === 'key' ? 'Key' : 'Value',
 			'aria-invalid': note === undefined ? undefined : ('true' as const),
-			'aria-describedby': note === undefined ? undefined : `${id}-line-${row.id}`,
+			'data-clash': isClash ? ('' as const) : undefined,
+			'aria-describedby': note === undefined && !isClash ? undefined : `${id}-line-${row.id}`,
 			readonly: locked || busy ? ('' as const) : undefined,
 			autocomplete: 'off' as const
 		});
-		const inputOf = (row: Row, part: Part, note: string | undefined) =>
+		const inputOf = (row: Row, part: Part, note: string | undefined, isClash = false) =>
 			Input(h, {
-				class: cn(locked && LOCKED, locked && !busy && 'read-only:opacity-100'),
+				class: cn(
+					isClash && 'border-warning',
+					locked && LOCKED,
+					locked && !busy && 'read-only:opacity-100'
+				),
 				props: { value: row[part] },
 				onUpdate: ({ value }) => RowsMessage.Typed({ id: row.id, part, text: value })
-			}).attrs(attrsOf(row, part, note));
+			}).attrs(attrsOf(row, part, note, isClash));
 		return h.div
 			.ref(Rows)
 			.class('flex min-w-0 flex-col gap-2')
@@ -201,7 +234,7 @@ const EntryRows = Html.component({
 						.attr('aria-hidden', 'true')
 						.children(h.span.children('Key'), h.span.children('Value')),
 				rows.map((row, index) => {
-					const { key, value, text, theirs } = notesOf(row, index);
+					const { key, value, text, clash } = notesOf(row, index);
 					const name = row.key.trim();
 					return h.div
 						.key(String(row.id))
@@ -209,7 +242,7 @@ const EntryRows = Html.component({
 						.attrs({ role: 'group', 'aria-label': `Line ${index + 1}`, 'data-row': String(row.id) })
 						.children(
 							inputOf(row, 'key', key),
-							inputOf(row, 'value', value),
+							inputOf(row, 'value', value, clash !== undefined),
 							!locked &&
 								Button(h, {
 									variant: 'ghost',
@@ -220,29 +253,34 @@ const EntryRows = Html.component({
 								})
 									.attr('aria-label', name === '' ? `Remove line ${index + 1}` : `Remove ${name}`)
 									.children(Icon(h, XIcon)),
-							text !== '' &&
+							(text !== '' || clash) &&
 								h.div
-									.class('col-span-full flex flex-col gap-2 pb-1')
+									.class('col-span-full pb-1')
 									.children(
-										h.p
-											.id(`${id}-line-${row.id}`)
-											.class('text-sm text-pretty wrap-anywhere text-destructive')
-											.attr('role', 'alert')
-											.children(text),
-										theirs && remedyFor(theirs)
+										clash
+											? clashNote(clash, row.value, `${id}-line-${row.id}`)
+											: h.p
+													.id(`${id}-line-${row.id}`)
+													.class('text-sm text-pretty wrap-anywhere text-destructive')
+													.attr('role', 'alert')
+													.children(text)
 									)
 						);
 				}),
 				elsewhere.map((each) =>
 					h.div
 						.key(`gone ${each.key}`)
-						.class('flex flex-col gap-2 pb-1')
+						.class('pb-1')
 						.children(
-							h.p
-								.class('text-sm text-pretty wrap-anywhere text-destructive')
-								.attr('role', 'alert')
-								.children(`${each.key}: ${each.text}`),
-							remedyFor(each)
+							each.clash
+								? [
+										h.p.class('text-sm font-medium wrap-anywhere').children(each.key),
+										clashNote(each, null)
+									]
+								: h.p
+										.class('text-sm text-pretty wrap-anywhere text-destructive')
+										.attr('role', 'alert')
+										.children(`${each.key}: ${each.text}`)
 						)
 				),
 				!locked &&
@@ -270,7 +308,7 @@ const EntryRows = Html.component({
 });
 
 export const EntriesInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
-	const { field, id, draft, readOnly, busy, autofocus, told = [], onChange } = entered;
+	const { field, id, draft, readOnly, busy, autofocus, told = [], onChange, onKept } = entered;
 	if (readOnly && draft === '') return LockedInput(h, entered);
 	const mistakes = mistakesIn(typedIn(draft)).some(({ key, value }) => key ?? value);
 	const { error, ...rest } = entered;
@@ -292,7 +330,10 @@ export const EntriesInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
 				describedBy,
 				told
 			},
-			onEmit: { Changed: ({ draft }) => onChange(draft) }
+			onEmit: {
+				Changed: ({ draft }) => onChange(draft),
+				Kept: ({ key }) => onKept?.([key])
+			}
 		})
 	);
 };

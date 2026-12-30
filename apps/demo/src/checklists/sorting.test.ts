@@ -131,7 +131,7 @@ test('the second of two people who sorted sees the order of the other, and can t
 			});
 			yield* press('Save');
 			expect(order()).toEqual(['Two', 'One', 'Three', 'Four']);
-			yield* press('Use their value for questions');
+			yield* press('Use their order');
 			expect(order()).toEqual(['Four', 'Three', 'Two', 'One']);
 			yield* press('Use your order');
 			expect(order()).toEqual(['Two', 'One', 'Three', 'Four']);

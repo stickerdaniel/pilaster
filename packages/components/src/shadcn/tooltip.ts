@@ -25,7 +25,7 @@ export const TooltipContent = <Msg>(h: Html.H<Msg>, tooltip: TooltipParts) =>
 					popup.children(
 						tooltip.arrow(
 							h.div.class(
-								'size-2.5 rotate-45 rounded-[2px] bg-foreground data-[side=bottom]:-top-1 data-[side=top]:-bottom-1'
+								'size-2.5 rotate-45 rounded-[2px] bg-foreground data-[side=bottom]:-top-1 data-[side=right]:-left-1 data-[side=top]:-bottom-1'
 							)
 						)
 					)

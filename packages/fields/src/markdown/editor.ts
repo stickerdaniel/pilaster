@@ -390,6 +390,7 @@ export const FormattedEditor = Html.component({
 						busy && 'opacity-50'
 					)
 				)
+				.attr('data-slot', 'text-frame')
 				.style({ minHeight: still ? `${still.height}px` : undefined })
 				.children(
 					Toolbar(h, {

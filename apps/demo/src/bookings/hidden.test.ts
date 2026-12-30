@@ -37,7 +37,6 @@ interface Viewed {
 
 const hidden = { hidden: () => true };
 const CHANGED = 'This booking has changed, and some of its details are hidden from you.';
-const AGAIN = `${CHANGED} Save again to replace it with yours.`;
 
 test.each([
 	[
@@ -86,7 +85,7 @@ test.each([
 		access: { personId: asViewer },
 		changes: { personId: next.id, teamId },
 		mine: chooses('Team', nameIn(set.teams, otherTeam)),
-		sentence: `${author} changed the person to a person, ${nameIn(set.teams, teamId)}. Save again to replace it with yours.`
+		sentence: `${author} changed the person to a person, ${nameIn(set.teams, teamId)} while you typed.`
 	},
 	{
 		hides: 'the team of the new person',
@@ -95,14 +94,14 @@ test.each([
 		},
 		changes: { personId: next.id, teamId },
 		mine: chooses('Person', nameIn(set.persons, '7')),
-		sentence: `${author} changed the person to ${next.name}, a team. Save again to replace it with yours.`
+		sentence: `${author} changed the person to ${next.name}, a team while you typed.`
 	},
 	{
 		hides: 'the start',
 		access: { start: asViewer },
 		changes: { end: shared.end + 60_000 },
 		mine: typesEnd,
-		sentence: AGAIN
+		sentence: CHANGED
 	}
 ])('a change by somebody else tells nothing where a rule hides $hides', (scenario) =>
 	Effect.gen(function* () {
@@ -122,8 +121,8 @@ test.each([
 );
 
 test.each([
-	['the whole booking again', ({ booking }: { booking: Booking }) => ({ ...booking }), AGAIN],
-	['a part of it', ({ booking }: { booking: Booking }) => ({ end: booking.end }), AGAIN],
+	['the whole booking again', ({ booking }: { booking: Booking }) => ({ ...booking }), CHANGED],
+	['a part of it', ({ booking }: { booking: Booking }) => ({ end: booking.end }), CHANGED],
 	['nothing', () => undefined, CHANGED]
 ])(
 	'a refusal tells no hidden start when its rule gives %s as the current state',

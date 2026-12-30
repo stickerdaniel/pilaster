@@ -38,6 +38,20 @@ const samples = (count: number) =>
 		picture: COLORS[at % COLORS.length] ?? ''
 	}));
 
+const replaceFirst = async (page: Page, name: string, mimeType = 'image/png') => {
+	const pixel = await page.evaluate(() => {
+		const canvas = document.createElement('canvas');
+		return canvas.toDataURL('image/png').split(',')[1] ?? '';
+	});
+	await menuOf(page, 1).click();
+	const [chooser] = await Promise.all([
+		page.waitForEvent('filechooser'),
+		item(page, 'Replace').click()
+	]);
+	expect(chooser.isMultiple()).toBe(false);
+	await chooser.setFiles({ name, mimeType, buffer: Buffer.from(pixel, 'base64') });
+};
+
 const isUpload = (request: Request) => request.method() === 'PUT';
 
 test.beforeEach(({ page, browserName }) => catchPickers(page, browserName));
@@ -161,32 +175,50 @@ test('a person replaces a picture, and "Cancel" brings the old one back', async 
 		if (route.request().method() === 'PUT') await gate.promise;
 		await route.continue();
 	});
-	const replace = async (name: string, mimeType: string, buffer: Buffer) => {
-		await menuOf(page, 1).click();
-		const [chooser] = await Promise.all([
-			page.waitForEvent('filechooser'),
-			item(page, 'Replace').click()
-		]);
-		expect(chooser.isMultiple()).toBe(false);
-		await chooser.setFiles({ name, mimeType, buffer });
-	};
-	await replace('plan.pdf', 'application/pdf', Buffer.alloc(10));
+	await replaceFirst(page, 'plan.pdf', 'application/pdf');
 	await expect(row(page, 1).getByRole('alert')).toContainText('plan.pdf: It is no');
-	const pixel = await page.evaluate(() => {
-		const canvas = document.createElement('canvas');
-		return canvas.toDataURL('image/png').split(',')[1] ?? '';
-	});
-	await replace('new.png', 'image/png', Buffer.from(pixel, 'base64'));
+	await replaceFirst(page, 'new.png');
 	await expect(row(page, 1)).toContainText('new.png');
 	await expect(row(page, 1).getByRole('alert')).toHaveCount(0);
 	await button(page, 'Cancel new.png').click();
 	await expect(row(page, 1)).toContainText('Door closer, front.jpg');
 	await expect(page.getByText('No unsaved changes')).toBeVisible();
 	gate.resolve();
-	await replace('new.png', 'image/png', Buffer.from(pixel, 'base64'));
+	await replaceFirst(page, 'new.png');
 	await expect(gallery(page).getByRole('progressbar')).toHaveCount(0);
 	await save(page);
 	expect(await viewsOf(few, CLOSER)).toContainEqual(['new.png', 'The door closer from the front']);
+});
+
+test('two people who change the same picture choose by the names of both', async ({
+	page,
+	few,
+	browserName
+}) => {
+	const other = await page.context().newPage();
+	await catchPickers(other, browserName);
+	const change = async (each: Page, name: string, description: string) => {
+		const { settled } = await open(each, few, EDIT);
+		await settled();
+		await replaceFirst(each, name);
+		await expect(row(each, 1)).toContainText(name);
+		await row(each, 2).getByRole('textbox').fill(description);
+		await expect(gallery(each).getByRole('progressbar')).toHaveCount(0);
+	};
+	await change(page, 'mine.png', 'My arm');
+	await change(other, 'theirs.png', 'Their arm');
+	await save(other);
+	await button(page, 'Save').click();
+	await expect(button(page, 'Use theirs.png for picture 1')).toBeVisible();
+	await button(page, 'Keep mine.png for picture 1').click();
+	await expect(button(page, 'Keep My arm for description')).toBeVisible();
+	await button(page, 'Use Their arm for description').click();
+	await expect(row(page, 2).getByRole('textbox')).toBeFocused();
+	await save(page);
+	expect((await viewsOf(few, CLOSER))?.slice(0, 2)).toEqual([
+		['mine.png', 'The door closer from the front'],
+		['Door closer, arm.jpg', 'Their arm']
+	]);
 });
 
 test('the menu says that the full size did not arrive, and opens it the next time', async ({
