@@ -32,8 +32,9 @@ export const LASTING = 'The buyers got a mail with the new day.';
 export const PAINTED = 'The old text is painted over.';
 
 class MakerRecord extends Records.Aggregate('Maker', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
-	right: MayListBookings
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String, secret: Schema.Boolean }),
+	right: MayListBookings,
+	sees: ({ role }) => (role === 'office' ? {} : { secret: false })
 }) {}
 
 class Makers extends Records.Resource('Makers', {
@@ -286,7 +287,7 @@ export const openStall = Effect.fn(function* (
 		['brio', 'Brio'],
 		['zeta', 'Zeta']
 	] as const) {
-		const { commits } = yield* client.CreateMaker({ id, name });
+		const { commits } = yield* client.CreateMaker({ id, name, secret: false });
 		yield* client.MakerDetails({ id }, { atLeast: commits });
 	}
 	const found = (commits?: Parameters<typeof client.GoodDetails>[1]) =>

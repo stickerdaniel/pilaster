@@ -115,9 +115,14 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Attic created')).toExist();
-			expect(rowOf(session, 'Attic')).toBe(
-				`Attic${NOTHING_HELD}2No-Meeting room1 dOpenCalendar linkClose roomEditDuplicate${WEBSITE}`
-			);
+			expect(rowOf(session, 'Attic')).toContain(`Attic${NOTHING_HELD}2No-Meeting room1 dOpen`);
+			expect((yield* menuOf(session, 'Attic')).map(Locator.textOf)).toEqual([
+				'Calendar link',
+				'Close room',
+				'Edit',
+				'Duplicate',
+				WEBSITE
+			]);
 
 			const id = session.root
 				.all(link('Attic'))
@@ -144,9 +149,13 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.expect(Locator.inside(actionsOnPage, button('Close room'))).toBeAbsent();
 			yield* session.follow('/rooms');
 			yield* session.answered;
-			expect(rowOf(session, 'Attic')).toBe(
-				`Attic${NOTHING_HELD}2No7Meeting room1 dClosedCalendar linkEditDuplicate${WEBSITE}`
-			);
+			expect(rowOf(session, 'Attic')).toContain(`Attic${NOTHING_HELD}2No7Meeting room1 dClosed`);
+			expect((yield* menuOf(session, 'Attic')).map(Locator.textOf)).toEqual([
+				'Calendar link',
+				'Edit',
+				'Duplicate',
+				WEBSITE
+			]);
 		})
 	));
 
