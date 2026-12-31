@@ -605,9 +605,9 @@ test('no query answers a text that an earlier release left in the table', () =>
 	));
 
 test('a text that nobody sealed reaches nobody', () => {
-	const fields = { password: Schema.NullOr(Admin.Secret(Schema.String)), name: Schema.String };
+	const fields = { password: Schema.NullOr(Admin.Secret(Schema.String)) };
 	const marked = markedBy(fields);
 	for (const odd of [FIRST, { box: FIRST }, { subject: 'Account/post' }, [FIRST], 7])
-		expect(marked({ password: odd, name: 'Mail' })).toEqual({ password: '', name: 'Mail' });
-	expect(marked({ password: null, name: 'Mail' })).toEqual({ password: null, name: 'Mail' });
+		expect(marked({ id: 'post', password: odd })).toEqual({ id: 'post', password: '' });
+	expect(marked({ id: 'post', password: null })).toEqual({ id: 'post', password: null });
 });

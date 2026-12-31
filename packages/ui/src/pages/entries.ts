@@ -65,7 +65,7 @@ export const isLine = ({ within, language }: AnyBoundField) =>
 export const wholeTitleOf = ({ title, within, language }: AnyBoundField) =>
 	within && !language ? `${within.title}, ${title.toLowerCase()}` : title;
 
-const STAY_OUT: readonly string[] = ['slug', 'file', 'secret'];
+const STAY_OUT: readonly string[] = ['slug', 'file'];
 export const staysOut = ({ id, kind, madeOnSave, schema }: AnyBoundField) =>
 	id === 'id' || STAY_OUT.includes(kind) || madeOnSave || isMadeAtEachCall(schema);
 
