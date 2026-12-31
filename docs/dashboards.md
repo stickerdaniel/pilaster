@@ -135,20 +135,21 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 
 `of` is required.
 
-| Option    | What it sets                                                                                                                        | Without it                       |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `of`      | the resource with the records                                                                                                       |                                  |
-| `title`   | the heading of the card                                                                                                             | made from the name of the metric |
-| `help`    | a sentence behind the button next to the heading                                                                                    | no button                        |
-| `filters` | a list of [values](resources.md#filter-a-list) for each filter that the metric needs                                                | all records                      |
-| `period`  | the time that falls into the period, one of the `filters`                                                                           | the count of now                 |
-| `better`  | `'more'` or `'less'`, the direction with the green number                                                                           | a change without a color         |
-| `by`      | a choice, yes or no, or a relation that splits the number in parts                                                                  | one number                       |
-| `sum`     | a number of the record that the card adds up                                                                                        | the count of the records         |
-| `average` | a number of the record whose average the card shows                                                                                 | the count of the records         |
-| `last`    | a number of the record whose newest value the card shows, by the time in `period`                                                   | the count of the records         |
-| `trend`   | `true` draws the `period` as a chart with one bar per step. The name of a time draws [each reading](#draw-each-reading-of-a-record) | the number alone                 |
-| `goal`    | a number above 0, for the bar that shows how far the number is                                                                      | no bar                           |
+| Option     | What it sets                                                                                                                        | Without it                       |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `of`       | the resource with the records                                                                                                       |                                  |
+| `title`    | the heading of the card                                                                                                             | made from the name of the metric |
+| `help`     | a sentence behind the button next to the heading                                                                                    | no button                        |
+| `helpLink` | a `title` and an `href` below that sentence, such as a page that explains the number                                                | no link                          |
+| `filters`  | a list of [values](resources.md#filter-a-list) for each filter that the metric needs                                                | all records                      |
+| `period`   | the time that falls into the period, one of the `filters`                                                                           | the count of now                 |
+| `better`   | `'more'` or `'less'`, the direction with the green number                                                                           | a change without a color         |
+| `by`       | a choice, yes or no, or a relation that splits the number in parts                                                                  | one number                       |
+| `sum`      | a number of the record that the card adds up                                                                                        | the count of the records         |
+| `average`  | a number of the record whose average the card shows                                                                                 | the count of the records         |
+| `last`     | a number of the record whose newest value the card shows, by the time in `period`                                                   | the count of the records         |
+| `trend`    | `true` draws the `period` as a chart with one bar per step. The name of a time draws [each reading](#draw-each-reading-of-a-record) | the number alone                 |
+| `goal`     | a number above 0, for the bar that shows how far the number is                                                                      | no bar                           |
 
 A metric has one of `sum`, `average` and `last`, and one of `by`, `trend` and `goal`. The TypeScript types refuse the rest.
 

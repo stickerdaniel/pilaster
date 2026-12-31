@@ -119,6 +119,7 @@ export {
 	outlineOf,
 	referencesIn,
 	relationOf,
+	seenIn,
 	storedIn,
 	typeFor,
 	unsetOf,

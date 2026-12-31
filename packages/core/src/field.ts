@@ -300,6 +300,25 @@ export const storedIn = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
 		Object.entries(fields).map(([id, schema]) => [id, storedOf(schema)])
 	) as unknown as Fields;
 
+const looseOf = (ast: SchemaAST.AST): SchemaAST.AST => {
+	const [link, ...links] = (ast.encoding ?? []).map(
+		({ to, transformation }) => new SchemaAST.Link(looseOf(to), transformation)
+	);
+	const changes = { checks: undefined, encoding: link && ([link, ...links] as const) };
+	if (SchemaAST.isUnion(ast)) return copyOf(ast, { ...changes, types: ast.types.map(looseOf) });
+	return SchemaAST.isArrays(ast)
+		? copyOf(ast, { ...changes, elements: [], rest: itemsOf(ast).slice(0, 1) })
+		: ast;
+};
+
+export const seenIn = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
+	Object.fromEntries(
+		Object.entries(fields).map(([id, schema]) => [
+			id,
+			holdsReferences(schema) ? Schema.make(looseOf(schema.ast)) : schema
+		])
+	) as unknown as Fields;
+
 const partOf = (schema: Schema.Constraint) => {
 	const texts = textsOf(schema);
 	if (texts.length === 0) return mayLack(schema);

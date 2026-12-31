@@ -24,6 +24,7 @@ import {
 	partsIn,
 	partsOf,
 	refuse,
+	seenIn,
 	storedIn,
 	textsOf,
 	unsetOf,
@@ -299,7 +300,7 @@ export type Changed<Values, Fields> = {
 };
 
 export const partOf = <S extends RecordSchema>({ fields }: S) =>
-	Schema.Struct(partsOf(storedIn(fields))) as unknown as Schema.Codec<PartOf<S>>;
+	Schema.Struct(partsOf(seenIn(storedIn(fields)))) as unknown as Schema.Codec<PartOf<S>>;
 
 const mapFields = <A>({ fields }: RecordSchema, change: (schema: Schema.Constraint) => A) =>
 	Object.fromEntries(

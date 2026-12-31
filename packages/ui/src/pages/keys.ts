@@ -12,7 +12,7 @@ import {
 	XIcon
 } from '#repo/components/internal';
 import { FILTER_KEY } from '../filters/filter-bar.ts';
-import { modKey } from './search-keys.ts';
+import { modKey, NEW_KEY } from './search-keys.ts';
 
 const KeysMessage = UiSchema.TaggedEnum({
 	Toggled: { checked: Schema.Boolean },
@@ -40,7 +40,7 @@ const IN_CALENDAR: Group = [
 		['Show the month', ['M', '3']],
 		['Go to the small month', ['G']],
 		['Go to the next entry', ['↑', '↓', '←', '→']],
-		['Add an entry', ['C']],
+		['Add an entry', [NEW_KEY]],
 		['Edit the entry', ['E']],
 		['Move the entry', ['Space']],
 		['Delete the entry', ['Del']]
@@ -70,6 +70,7 @@ const groupsFor = (mod: string, calendar: boolean): readonly Group[] => [
 		'In a list',
 		[
 			['Open the filters', [FILTER_KEY]],
+			['Add a record', [NEW_KEY]],
 			['Change the value in a cell', ['F2']]
 		]
 	],
@@ -159,7 +160,7 @@ export const Keys = Html.component({
 								.id(`${LETTERS}-note`)
 								.class('text-muted-foreground')
 								.children(
-									calendar ? 'Such as /, F and the letters of a calendar.' : 'Such as /, ? and F.'
+									calendar ? 'Such as /, F and the letters of a calendar.' : 'Such as /, F and C.'
 								)
 						),
 						Switch(h, {

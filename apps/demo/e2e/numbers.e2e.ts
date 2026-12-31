@@ -234,8 +234,8 @@ for (const [path, name] of [
 		const pages = page.getByText(/^Page 1 of \d+$/);
 		await expect(pages).toBeVisible();
 		await expect(total).toBeVisible();
-		const [left, right] = [await placeOf(total), await placeOf(pages)];
-		expect(Math.abs(left.y - right.y)).toBeLessThan(2);
+		const above = await placeOf(total);
+		expect(above.y + above.height).toBeLessThanOrEqual((await placeOf(pages)).y);
 		const next = await placeOf(page.getByRole('button', { name: 'Go to next page' }));
 		expect(next.x + next.width).toBeLessThanOrEqual(PHONE.width);
 	});
