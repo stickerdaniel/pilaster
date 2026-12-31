@@ -11,6 +11,7 @@ import {
 	pictureFieldsOf,
 	refuse,
 	Resource,
+	TIMES,
 	type After,
 	type AnyAction,
 	type AnyCalendarOptions,
@@ -56,7 +57,7 @@ import { erasureOf, type ErasureOf } from './deletion.ts';
 import { exportQueryOf, type ExportQuery } from './export.ts';
 import { filePartsOf, type FilePartsOf, type Pictured } from './file-parts.ts';
 import type { FileStore } from './files/store.ts';
-import type { Actor } from './flat.ts';
+import { isStamp, type Actor } from './flat.ts';
 import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';
 import { emptierOf, type EmptierOf } from './link.ts';
@@ -130,9 +131,12 @@ export type FiltersIn<O extends From, F extends string> = O extends Written
 type SortedBy<O extends From, B extends string> = [B] extends [never]
 	? 'id' & FieldOf<O['schema']>
 	: B;
+type Timed = 'createdAt' | 'changedAt';
 export type SortsIn<O extends From, B extends string> = O extends Written
-	? SortedBy<O, B> | ('archivedAt' & FieldOf<O['schema']>)
-	: SortedBy<O, B>;
+	? SortedBy<O, B> | (('archivedAt' | Timed) & FieldOf<O['schema']>)
+	: O extends WrittenLink
+		? SortedBy<O, B> | (Timed & FieldOf<O['schema']>)
+		: SortedBy<O, B>;
 type KeyField<S extends RecordSchema> = {
 	[F in FieldOf<S>]: [Exclude<S['Type'][F & keyof S['Type']], string | null>] extends [never]
 		? F
@@ -206,6 +210,7 @@ export interface Options<
 	readonly filters?: readonly F[];
 	readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
 	readonly sorts?: readonly B[];
+	readonly sort?: { readonly by: FieldOf<O['schema']>; readonly descending?: boolean };
 	readonly list?: readonly L[];
 	readonly detail?: readonly D[];
 	readonly editInList?: ReadonlyArray<EditableIn<O['schema']>>;
@@ -244,9 +249,7 @@ const importIn = (imports: Right | DeclaredImport | undefined): DeclaredImport |
 	imports === undefined || 'right' in imports ? imports : { right: imports };
 
 const shownFields = ({ fields }: RecordSchema) => {
-	const own = Object.keys(fields).filter(
-		(field) => !['id', 'revision', 'archived', 'archivedAt', 'archivedBy'].includes(field)
-	);
+	const own = Object.keys(fields).filter((field) => !isStamp(field) && field !== 'id');
 	return { list: own, detail: [...own, 'id'] };
 };
 
@@ -412,8 +415,10 @@ export const resourceWith =
 		];
 		const sorts = [
 			...new Set([
+				...(options.sort ? [options.sort.by] : []),
 				...(options.sorts?.length ? options.sorts : ['id']),
-				...(written ? ['archivedAt'] : [])
+				...(written ? ['archivedAt'] : []),
+				...(made ? Object.keys(TIMES) : [])
 			])
 		];
 		const name = origin.aggregate.aggregateName as NameIn<O>;

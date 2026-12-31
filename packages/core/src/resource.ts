@@ -184,6 +184,7 @@ export interface AnyResource {
 	readonly filterAs: { readonly [field in string]?: Schema.Constraint };
 	readonly filterGroups: { readonly [title in string]?: readonly string[] };
 	readonly sorts: readonly string[];
+	readonly sort?: { readonly by: string; readonly descending?: boolean } | undefined;
 	readonly list: readonly string[];
 	readonly widths: { readonly [field in string]?: number };
 	readonly detail: readonly string[];
@@ -294,6 +295,7 @@ export const Resource = <
 		readonly filterAs?: V & EachFilters<V, F>;
 		readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
 		readonly sorts?: readonly O[];
+		readonly sort?: { readonly by: NoInfer<O>; readonly descending?: boolean };
 		readonly list?: readonly L[];
 		readonly widths?: { readonly [Field in FieldOf<S>]?: number };
 		readonly detail?: readonly D[];
@@ -336,7 +338,13 @@ export const Resource = <
 		filters: options.filters ?? [],
 		filterAs: (options.filterAs ?? {}) as V,
 		filterGroups: options.filterGroups ?? {},
-		sorts: (options.sorts?.length ? options.sorts : ['id']) as ReadonlyArray<SortedBy<S, O>>,
+		sorts: [
+			...new Set([
+				...(options.sort ? [options.sort.by] : []),
+				...(options.sorts?.length ? options.sorts : ['id'])
+			])
+		] as readonly string[] as ReadonlyArray<SortedBy<S, O>>,
+		sort: options.sort,
 		list: options.list ?? (fields as readonly L[]),
 		widths: options.widths ?? {},
 		detail: options.detail ?? (fields as readonly D[]),
@@ -470,13 +478,14 @@ export const showsArchived = ({ archived }: { readonly archived?: readonly unkno
 	archived?.length === 1 && archived[0] === true;
 
 export const startOrder = (
-	{ sorts, lens }: Pick<AnyResource, 'sorts' | 'lens'>,
+	{ sorts, sort, lens }: Pick<AnyResource, 'sorts' | 'sort' | 'lens'>,
 	filters: { readonly archived?: readonly unknown[] } = {}
 ) => {
 	if (showsArchived(filters) && sorts.includes(ARCHIVED_AT))
 		return { by: ARCHIVED_AT, descending: true };
 	const [by = 'id'] = sorts;
-	return { by, descending: lens?.sort?.by === by && lens.sort.descending === true };
+	const start = lens?.sort ?? sort;
+	return { by, descending: start?.by === by && start.descending === true };
 };
 
 export const checkAsked = (name: string, resource: AnyResource) => {
