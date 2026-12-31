@@ -56,7 +56,7 @@ export const RelationInput = <Msg>(
 				languages: entered.languages,
 				value: draft,
 				label: nameOf({ value: draft, label }),
-				disabled: waitsFor !== undefined,
+				disabled: waitsFor !== undefined && draft === '',
 				readonly: busy,
 				invalid,
 				describedBy,

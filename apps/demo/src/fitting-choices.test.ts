@@ -131,6 +131,30 @@ test('a hall that a person picks after another one fell stays', () =>
 		})
 	));
 
+test('a person empties a side hall whose hall they took away', () =>
+	run(
+		Effect.gen(function* () {
+			const { side, pick, save, kept } = yield* talkWith(HALLS, true);
+			yield* pick('Hall (optional)', 'None');
+			yield* side.toHaveText('Small');
+			yield* pick('Side (optional)', 'None');
+			yield* save;
+			expect(yield* kept).toMatchObject({ people: 10, hallId: null, sideId: null });
+		})
+	));
+
+test('a person empties a side hall whose hall fell', () =>
+	run(
+		Effect.gen(function* () {
+			const { hall, type, pick, save, kept } = yield* talkWith(HALLS, true);
+			yield* type('1000');
+			yield* hall.toHaveText('Choose a hall');
+			yield* pick('Side (optional)', 'None');
+			yield* save;
+			expect(yield* kept).toMatchObject({ people: 1000, hallId: null, sideId: null });
+		})
+	));
+
 test('a room that a person emptied stays empty', () =>
 	run(
 		Effect.gen(function* () {
