@@ -25,7 +25,7 @@ import { kindOf } from './flat.ts';
 import { cellOf, cursorIn, parse, positionOf, print, type Cell, type Position } from './paging.ts';
 import { deletedWith } from './past-rows.ts';
 import { CursorRefused } from './refusals.ts';
-import { asksInBranch } from './held.ts';
+import { asksOthers } from './held.ts';
 import { DELETIONS_NAME, enterTable, openDeletions } from './postgres-deletions.ts';
 import { orLeftOut } from './pulse-part.ts';
 import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
@@ -162,6 +162,9 @@ const columnsOf = (record: RecordSchema): readonly Column[] => {
 };
 
 const UNCOMPRESSED_BYTES = 8160;
+
+const PLANNED_EACH_TIME =
+	"SELECT set_config('jit', 'off', true), set_config('plan_cache_mode', 'force_custom_plan', true)";
 
 type Alias = 'related' | 'far';
 
@@ -699,13 +702,13 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 					(each) => ('table' in each ? openingOf(each.table) : Effect.void),
 					{ discard: true }
 				);
-			const unhurried = <A, E, R>(
+			const plannedWell = <A, E, R>(
 				ask: Effect.Effect<A, E, R>,
 				...selections: ReadonlyArray<Partial<Selection<AnyRow>>>
 			) =>
-				selections.some(asksInBranch)
+				selections.some(asksOthers)
 					? Effect.flatMap(withDeletions, ({ sql }) =>
-							sql.withTransaction(Effect.andThen(sql`SET LOCAL jit = off`, ask))
+							sql.withTransaction(Effect.andThen(sql.unsafe(PLANNED_EACH_TIME), ask))
 						)
 					: ask;
 			const here = yield* rowsIn<PostgresHere>(
@@ -738,7 +741,7 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 					);
 					const open = parts.filter((part) => part !== undefined);
 					if (open.length === 0) return [];
-					const found = yield* unhurried(
+					const found = yield* plannedWell(
 						sql<{ readonly at: number; readonly count: number }>`
 							${sql.join(' UNION ALL ', false)(open)}`,
 						...asked.map(({ selection }) => selection)
@@ -762,7 +765,7 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							Effect.catch(
 								Effect.andThen(
 									openFor(selection, beginning),
-									unhurried(Effect.flatMap(opened, ask), selection)
+									plannedWell(Effect.flatMap(opened, ask), selection)
 								),
 								(failure) =>
 									failure instanceof CursorRefused ? Effect.fail(failure) : Effect.die(failure)

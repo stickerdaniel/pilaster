@@ -126,6 +126,8 @@ Use generated ids where an `id` like `royal-palace` says too much.
 
 A list of relations counts the records that the person sees. When all of its tags are hidden from a person, the record stands for them under "No tags", and "Has a value" leaves it out.
 
+A [filter over other records](resources.md#ask-the-records-that-name-this-one) counts those that the person sees. A room whose only repair is hidden from them stands under "None".
+
 An empty filter lets a person see every record.
 
 ## Which links a person sees

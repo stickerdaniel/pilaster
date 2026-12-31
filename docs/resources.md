@@ -804,6 +804,66 @@ The name of the filter and the name of the choice stand in the address, such as 
 
 The start stops when a filter has no choice or the name of a field, of a group or of a part of the address, such as `page`.
 
+### Ask the records that name this one
+
+With `has`, a condition asks for other records, such as the rooms with a repair still to do. This is `rooms.ts`:
+
+```ts rooms.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+export class RoomRecord extends Records.Aggregate('Room', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: SignedIn
+}) {}
+
+export class RepairRecord extends Records.Aggregate('Repair', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		title: Schema.String,
+		roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)),
+		urgent: Schema.Boolean
+	}),
+	right: SignedIn
+}) {}
+
+class RoomRepairs extends Records.Filter('Repairs', {
+	from: RoomRecord,
+	has: {
+		repair: { of: () => RepairRecord, through: 'roomId' },
+		urgent: { of: () => RepairRecord, through: 'roomId', where: () => ({ urgent: true }) }
+	},
+	choices: {
+		urgent: { title: 'Urgent', where: () => ({ urgent: true }) },
+		open: { title: 'Still to do', where: () => ({ repair: true }) },
+		none: { title: 'None', where: () => ({ repair: false }) }
+	}
+}) {}
+
+export class Rooms extends Records.Resource('Rooms', {
+	from: RoomRecord,
+	right: SignedIn,
+	title: 'name',
+	filters: [RoomRepairs]
+}) {}
+
+export class Repairs extends Records.Resource('Repairs', {
+	from: RepairRecord,
+	right: SignedIn,
+	title: 'title'
+}) {}
+```
+
+`of` is the aggregate of the other records, or a [link](#link-two-records). `through` is its field with the reference to this record. Its own `where` narrows the other records, with the person and the time, and may be left out. In the `where` of a choice the name of the condition is `true` when at least one such record is there. A [lens](lenses.md#options) takes `has` in the same way.
+
+- The other records count as [this person sees them](rights.md#which-records-a-person-sees). A link counts when the person sees both of its records.
+- A person has the filter when they may list and open the other records and may see `through` and each field of the inner `where`. For a link they may also open the records at its other end.
+- Archived records are left out, unless the inner `where` names `archived`.
+- The list, its number and an export wait until the other tables have the last save. A save of a repair in this tab brings the open list of rooms up to date.
+- A field with a list of references cannot be `through`. [Limits](limits.md#filters-over-other-records) names how long large tables take.
+
 ## How many records wait
 
 `waits` names the records that ask for work. The menu then says how many there are, such as "Lost items 7". This is `lost-items.ts`:

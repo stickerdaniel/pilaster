@@ -73,3 +73,19 @@ test('a loan that an edit takes out of the filter stays, and the list says that 
 	await expect(page.getByText('1 loan no longer fits.')).toBeVisible();
 	await expect(rows(page)).toHaveCount(1);
 });
+
+test('a list by "Without a booking" loses the room for which the person saves a booking', async ({
+	page
+}) => {
+	await openBoard(page, '/rooms?Booked=none', 'e2e/hostel.html');
+	await expect(rows(page)).toHaveText([/Cellar/]);
+	await page.getByRole('link', { name: 'Cellar' }).click();
+	await page.getByRole('button', { name: 'New booking' }).click();
+	const form = page.getByRole('dialog', { name: 'New booking' });
+	await form.getByRole('textbox', { name: 'Guest' }).fill('Dana Dean');
+	await form.getByRole('button', { name: /^Create/ }).click();
+	await expect(form).toBeHidden();
+	await page.goBack();
+	await expect(page).toHaveURL(/\/rooms\?Booked=none$/);
+	await expect(rows(page)).toHaveText(['No results.']);
+});

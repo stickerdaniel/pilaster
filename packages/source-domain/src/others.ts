@@ -19,12 +19,10 @@ import { endsBeside, listedFor, originOf, type From, type NameIn } from './origi
 type SchemaIn<O> = O extends From ? O['schema'] : never;
 type Plain<S extends RecordSchema> = Omit<S['Type'], ListOf<S>>;
 
-type FieldsOf<Row> = {
-	readonly [Field in keyof Row]?: FieldFilter<Row[Field]>;
-};
-
-export type WhereWith<S extends RecordSchema, Of> = FieldsOf<Plain<S>> & {
-	readonly [Name in Extract<keyof Of, string>]?: FieldFilter<boolean>;
+export type WhereWith<S extends RecordSchema, Of> = {
+	readonly [Name in keyof Plain<S> | Extract<keyof Of, string>]?: FieldFilter<
+		Name extends keyof Plain<S> ? Plain<S>[Name] : boolean
+	>;
 } & {
 	readonly AND?: ReadonlyArray<WhereWith<S, Of>>;
 	readonly OR?: ReadonlyArray<WhereWith<S, Of>>;

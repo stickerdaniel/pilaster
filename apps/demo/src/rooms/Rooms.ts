@@ -3,6 +3,7 @@ import { MayChangeRooms, MayListBookings, MayOpenRooms } from '../acting.ts';
 import { Bookings } from '../bookings/Bookings.ts';
 import { LinkEveryRoom, LinkRoom, websiteOf } from '../calendar-link.ts';
 import { Records } from '../records.ts';
+import { RepairRecord } from '../repairs/repair.ts';
 import { Repairs } from '../repairs/Repairs.ts';
 import {
 	AddRoom,
@@ -110,18 +111,29 @@ class Requests extends Admin.Lens('Requests', {
 	actions: [Close]
 }) {}
 
+const from = Records.ByHand({
+	...RoomRules,
+	aggregate: RoomRecord,
+	record: ({ room }) => room,
+	choosable: { status: 'open' }
+});
+
+class OnRepair extends Records.Filter('Repairs', {
+	from,
+	has: { repair: { of: () => RepairRecord, through: 'roomId' } },
+	choices: {
+		open: { title: 'Still to do', where: () => ({ repair: true }) },
+		none: { title: 'None', where: () => ({ repair: false }) }
+	}
+}) {}
+
 export class Rooms extends Records.Resource('Rooms', {
-	from: Records.ByHand({
-		...RoomRules,
-		aggregate: RoomRecord,
-		record: ({ room }) => room,
-		choosable: { status: 'open' }
-	}),
+	from,
 	right: MayOpenRooms,
 	title: 'name',
 	copies: true,
 	search: ['name', 'title', 'description'],
-	filters: ['type', 'icom', 'status', 'rate'],
+	filters: ['type', 'icom', 'status', 'rate', OnRepair],
 	open: { status: ['open'] },
 	sorts: ['name', 'capacity', 'rate'],
 	list: ['name', 'capacity', 'icom', 'rate', 'type', 'longestBooking', 'status'],
