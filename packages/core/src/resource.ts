@@ -2,6 +2,7 @@ import type * as Context from 'effect/Context';
 import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
+import { CHECKED } from './checked.ts';
 import type { Rule } from './access.ts';
 import { NO_CHECKS, type RecordChecks } from './check.ts';
 import { checkAction, filesAskedIn, inputOutlinesOf, NewId, type AnyAction } from './action.ts';
@@ -378,7 +379,8 @@ export const Resource = <
 		open: options.open,
 		narrows: options.narrows
 	});
-	checkResource(resource);
+	checkReads(resource);
+	if (CHECKED) checkResource(resource);
 	return resource;
 };
 
@@ -580,8 +582,15 @@ const checkCopies = ({ resourceName, schema, create, copies }: AnyResource) => {
 		refuse(`${resourceName} has copies, so its create action needs an input named like a field`);
 };
 
+const checkReads = ({ reads, right }: AnyResource) => {
+	for (const read of Struct.keys(NEEDS)) {
+		const query = reads[read];
+		if (query) for (const needed of NEEDS[read]) checkCarries(query, right[needed]);
+	}
+};
+
 export const checkResource = (resource: AnyResource) => {
-	const { resourceName, schema, reads, right, filters, filterAs } = resource;
+	const { resourceName, schema, reads, filters, filterAs } = resource;
 	const chosen = referencesIn(schema).find((field) => filters.includes(field));
 	if (chosen && !reads.choices)
 		refuse(needsChoices(`filter ${chosen}`, resourceName, resourceName));
@@ -598,10 +607,6 @@ export const checkResource = (resource: AnyResource) => {
 	checkLinks(resourceName, resource);
 	const unknown = Object.keys(reads).find((read) => !(read in NEEDS));
 	if (unknown) refuse(`A resource has no read named ${unknown}`);
-	for (const read of Struct.keys(NEEDS)) {
-		const query = reads[read];
-		if (query) for (const needed of NEEDS[read]) checkCarries(query, right[needed]);
-	}
 	const actions = actionsOf(resource);
 	for (const action of actions) {
 		if (action.kind !== 'Action')

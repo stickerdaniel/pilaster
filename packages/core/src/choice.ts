@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
+import { CHECKED } from './checked.ts';
 import { refuse, repeatedIn } from './declare.ts';
 import { wordsOf } from './words.ts';
 
@@ -13,14 +14,19 @@ declare module 'effect/Schema' {
 	}
 }
 
-export const Choice = <const L extends Labels>(labels: L) => {
-	const values = Struct.keys(labels);
+const checkLabels = (labels: Labels) => {
+	const values = Object.keys(labels);
 	if (values.length === 0) refuse('A choice needs at least one value with its label');
 	const bare = values.find((value) => labels[value]?.trim() === '');
 	if (bare !== undefined) refuse(`The value ${bare} of a choice has an empty label`);
 	const twice = repeatedIn(Object.values(labels));
 	if (twice)
 		refuse(`Two values of a choice have the label ${twice}, so nobody can tell them apart`);
+};
+
+export const Choice = <const L extends Labels>(labels: L) => {
+	const values = Struct.keys(labels);
+	if (CHECKED) checkLabels(labels);
 	return Schema.Literals(values).annotate({ labels });
 };
 
@@ -33,7 +39,7 @@ const Tag = Schema.String.check(
 );
 
 export const Tags = ({ most }: { readonly most: number }) => {
-	if (!Number.isInteger(most) || most < 1)
+	if (CHECKED && (!Number.isInteger(most) || most < 1))
 		refuse(`A field takes 1 tag or more, and most: ${most} is no such number`);
 	return Schema.Array(Tag)
 		.annotate({ admin: { kind: 'tags' } })

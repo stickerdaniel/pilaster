@@ -1,3 +1,4 @@
+import { CHECKED } from './checked.ts';
 import { inputOutlinesOf, type AnyAction } from './action.ts';
 import { checkCards, type AnyCard, type EachFits } from './cards.ts';
 import { checkDashboards, type AnyDashboard } from './dashboard.ts';
@@ -81,7 +82,7 @@ const checkPanel = (
 			refuse(
 				`A resource of ${panelName} is no resource. A spread copies nothing from a class, so declare it with Admin.Resource.`
 			);
-		checkResource(resource);
+		if (CHECKED) checkResource(resource);
 		checkLists(resource, resources);
 		checkWaits(resource);
 		for (const lens of resource.lenses.filter(isOwn)) checkOwnLens(resource, lens);

@@ -6,6 +6,7 @@ import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	CHECKED,
 	checkCarries,
 	checksOf,
 	differencesIn,
@@ -459,7 +460,7 @@ const buildAggregate = <
 	options: Options<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders> &
 		WithAccess<S, Person, Ac>
 ) => {
-	refuseUnknown(name, options, OPTIONS);
+	if (CHECKED) refuseUnknown(name, options, OPTIONS);
 	const {
 		right,
 		sees,
@@ -476,7 +477,7 @@ const buildAggregate = <
 	const schema: S = options.schema;
 	const record = recordOf<S>(options.schema);
 	const shown = keepOffers(stampedOf<S>(record), offers);
-	checkOffers(name, shown, access);
+	if (CHECKED) checkOffers(name, shown, access);
 	const snapshot = snapshotOf<S>(options.schema);
 	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
 	const checks = checksOf(schema);
@@ -488,10 +489,12 @@ const buildAggregate = <
 	};
 	const changed = Schema.optionalKey(Schema.Array(Schema.String));
 	const guarded = { schema: record, sees, access: access ?? {} } as never;
-	for (const command of commands as readonly unknown[])
-		checkOwn(command as OwnCommand & Command, name, options, session);
-	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
-	if (ruled !== undefined) refuse(ruleMistake(ruled));
+	if (CHECKED) {
+		for (const command of commands as readonly unknown[])
+			checkOwn(command as OwnCommand & Command, name, options, session);
+		const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
+		if (ruled !== undefined) refuse(ruleMistake(ruled));
+	}
 
 	const ChangedMeanwhile: ChangedMeanwhile<S> = changedMeanwhileOf(record);
 	const Created = Domain.Event(`${name}Created` as `${N}Created`, snapshot);

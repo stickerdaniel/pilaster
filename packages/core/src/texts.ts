@@ -1,4 +1,5 @@
 import * as Schema from 'effect/Schema';
+import { CHECKED } from './checked.ts';
 import { refuse } from './declare.ts';
 import { withDecimals } from './field.ts';
 
@@ -87,7 +88,7 @@ export const Country = () =>
 	) as unknown as CountryField;
 
 export const Money = (currency: string) => {
-	if (!/^[A-Z]{3}$/.test(currency))
+	if (CHECKED && !/^[A-Z]{3}$/.test(currency))
 		refuse(`${currency} is no currency. Use a code with three capital letters, such as EUR`);
 	const { maximumFractionDigits: decimals = 2 } = new Intl.NumberFormat('en', {
 		style: 'currency',

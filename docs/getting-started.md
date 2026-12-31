@@ -188,6 +188,8 @@ bunx vite
 
 Open the address that Vite prints, and sign in as `ada@example.com` with the password `lovelace`.
 
+A mistake in a declaration stops the server and the page of `bunx vite` at the start, and a sentence names it. The page that `bunx vite build` makes leaves out the checks that the server makes. So open the page with `bunx vite` once after a change to an `Admin.Resource` or an `Admin.Action` that the server does not import.
+
 ## Go on
 
 - [Resources](resources.md): lists, pages, forms and relations

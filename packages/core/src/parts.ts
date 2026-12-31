@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import { acceptsNull, hasDefault } from './ast.ts';
 import { holdsEntries } from './entries.ts';
+import { CHECKED } from './checked.ts';
 import { refuse } from './declare.ts';
 import { defaultMistake, holdsReferences, languagesMistake, outlineOf } from './field.ts';
 import { textsOf } from './languages.ts';
@@ -50,14 +51,7 @@ const orEmpty = (field: string, schema: Schema.Constraint): Schema.Constraint =>
 	});
 };
 
-export const Parts = <P extends RecordSchema>(
-	part: P,
-	{
-		title,
-		most = 50,
-		noun
-	}: { readonly title: FieldOf<P>; readonly most?: number; readonly noun?: Noun }
-): ListOfParts<P> => {
+const checkPart = (part: RecordSchema, title: string, most: number) => {
 	const { id, ...fields } = part.fields;
 	if (!id) return refuse('A part needs the field id as a text, so that a change can name the part');
 	if (hasDefault(id) || acceptsNull(id) || SchemaAST.isOptional(id.ast))
@@ -74,6 +68,18 @@ export const Parts = <P extends RecordSchema>(
 		const mistake = mistakeIn(field, schema);
 		if (mistake) refuse(`The field ${field} of a part ${mistake}`);
 	}
+};
+
+export const Parts = <P extends RecordSchema>(
+	part: P,
+	{
+		title,
+		most = 50,
+		noun
+	}: { readonly title: FieldOf<P>; readonly most?: number; readonly noun?: Noun }
+): ListOfParts<P> => {
+	const { id, ...fields } = part.fields;
+	if (CHECKED) checkPart(part, title, most);
 	const held = Schema.Struct({
 		id: id as Schema.Codec<string>,
 		...Object.fromEntries(

@@ -5,6 +5,7 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
+import { CHECKED } from './checked.ts';
 import { acceptsNull, isEmpty, isList } from './ast.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import {
@@ -359,7 +360,8 @@ export const Action = <
 		undoneBy: options.undoneBy as Command | undefined,
 		refusals: (options.refusals ?? {}) as AnyAction['refusals']
 	});
-	checkAction(action);
+	checkCarries(action.command, action.right);
+	if (CHECKED) checkAction(action);
 	return action;
 };
 
@@ -618,9 +620,11 @@ const checkRestores = ({ actionName, on, restores, archives, removes }: AnyActio
 		refuse(`${actionName} restores a record, so leave ${archives ? 'archives' : 'removes'} out`);
 };
 
-export const checkAction = memoize((action: AnyAction) => {
-	const { command, right, on, given, answer, tells, opens } = action;
-	checkCarries(command, right);
+const checked = new WeakSet<AnyAction>();
+
+export const checkAction = (action: AnyAction) => {
+	if (checked.has(action)) return;
+	const { command, on, given, answer, tells, opens } = action;
 	checkMany(action);
 	checkRestores(action);
 	const reason = action.ask ? undefined : needsQuestion(action);
@@ -669,8 +673,8 @@ export const checkAction = memoize((action: AnyAction) => {
 		refuse(
 			`${command.tag} takes ${whole} ${every} at once, so a change ${one} would overwrite the others. Make its inputs with Admin.changesOf`
 		);
-	return action;
-});
+	checked.add(action);
+};
 
 export interface Input extends Field {
 	readonly mayBeLeftOut: boolean;

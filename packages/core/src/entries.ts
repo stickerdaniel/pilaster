@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { present } from './ast.ts';
+import { CHECKED } from './checked.ts';
 import { refuse } from './declare.ts';
 import { joined } from './part-list.ts';
 
@@ -50,7 +51,7 @@ const eachKeyOnce = Schema.makeFilter<Pairs>(
 );
 
 export const Entries = ({ most }: { readonly most: number }): ListOfEntries => {
-	if (!Number.isInteger(most) || most < 1 || most > MOST_ENTRIES)
+	if (CHECKED && (!Number.isInteger(most) || most < 1 || most > MOST_ENTRIES))
 		refuse(`A field holds 1 to ${MOST_ENTRIES} entries, and most: ${most} is none of them`);
 	return Schema.Array(Entry)
 		.annotate({ admin: { kind: 'entries' }, holdsEntries: true })
