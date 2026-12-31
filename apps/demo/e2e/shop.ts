@@ -1,11 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
-import * as Layer from 'effect/Layer';
-import { mountAdmin } from '#repo/ui';
-import { SessionEnded } from '../src/acting.ts';
-import { ChoosePerson } from '../src/ChoosePerson.ts';
 import { openShop } from '../src/testing/shop.ts';
-import '../src/app.css';
+import { launch, type Late } from './launch.ts';
 
 type Shop = Effect.Success<typeof openShop>;
 type Client = Shop['client'];
@@ -72,25 +68,16 @@ const handleOn = ({ client, rank, line, gates }: Shop) => {
 
 declare global {
 	interface Window {
-		shop: ReturnType<typeof handleOn>;
+		shop: Late<ReturnType<typeof handleOn>>;
 	}
 }
 
-const app = Layer.unwrap(
-	Effect.gen(function* () {
-		const shop = yield* openShop;
-		const { client, views } = shop;
-		for (const [id, name, email] of SUPPLIERS) {
-			const { commits } = yield* client.CreateSupplier({ id, name, email });
-			yield* client.SupplierDetails({ id }, { atLeast: commits });
-		}
-		window.shop = handleOn(shop);
-		return mountAdmin(views, {
-			root: document.getElementById('app') ?? document.body,
-			signIn: ChoosePerson,
-			ended: SessionEnded
-		});
-	})
+const filled = Effect.tap(openShop, ({ client }) =>
+	Effect.forEach(SUPPLIERS, ([id, name, email]) =>
+		Effect.andThen(client.CreateSupplier({ id, name, email }), ({ commits }) =>
+			client.SupplierDetails({ id }, { atLeast: commits })
+		)
+	)
 );
 
-Effect.runFork(Layer.launch(app));
+window.shop = launch(filled, handleOn);

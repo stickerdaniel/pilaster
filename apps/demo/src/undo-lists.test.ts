@@ -147,8 +147,8 @@ describe('a file', () => {
 		run(
 			Effect.gen(function* () {
 				const { session, record, undone, manual } = yield* openMachine;
-				yield* session.press('Remove first.pdf');
-				yield* session.press('Save');
+				yield* session.pressButton('Remove first.pdf');
+				yield* session.pressButton('Save');
 				expect((yield* record)?.manual).toBeNull();
 				yield* undone;
 				expect((yield* record)?.manual).toEqual(manual);
@@ -159,9 +159,9 @@ describe('a file', () => {
 		run(
 			Effect.gen(function* () {
 				const { session, record, undone, pictures } = yield* openMachine;
-				yield* session.press('Actions for picture 1');
+				yield* session.pressButton('Actions for picture 1');
 				yield* session.click(HtmlLocator.role('menuitem', { name: 'Remove' }));
-				yield* session.press('Save');
+				yield* session.pressButton('Save');
 				expect((yield* record)?.pictures).toEqual([]);
 				yield* undone;
 				expect((yield* record)?.pictures).toEqual(pictures);

@@ -65,6 +65,7 @@ export const openBoard = async (
 		route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, file) })
 	);
 	await page.goto(`${origin}${path}`);
+	await page.evaluate(() => window.started);
 };
 
 const isStream = (request: Request) => /"tag":"\w+\.watch"/.test(request.postData() ?? '');
@@ -138,8 +139,10 @@ export const open = async (
 	return { answer: () => gate.resolve(), settled };
 };
 
+export const account = (page: Page) => page.locator('#sidebar button[aria-haspopup="menu"]');
+
 export const signOut = async (page: Page) => {
-	await page.locator('#sidebar').getByRole('button').last().click();
+	await account(page).click();
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 };
 
@@ -204,6 +207,12 @@ export const holdTasks = async (page: Page, from?: string, { framesRun = false }
 		let armed = false;
 		let waits = from !== undefined;
 		let held: Array<() => void> | undefined;
+		let isFree = false;
+		const letGo = () => {
+			const runs = held ?? [];
+			held = undefined;
+			for (const run of runs) run();
+		};
 		const orHold = (run: () => void) => (held ? void held.push(run) : run());
 		const clock = performance.now.bind(performance);
 		let ahead = 0;
@@ -239,13 +248,32 @@ export const holdTasks = async (page: Page, from?: string, { framesRun = false }
 			waits = false;
 			held = [];
 		}).observe(document, { subtree: true, childList: true, attributes: waits });
+		const freeUntilPress = () => {
+			isFree ||= held !== undefined;
+			letGo();
+		};
+		for (const name of ['showPicker', 'click'] as const) {
+			const opened = HTMLInputElement.prototype[name];
+			HTMLInputElement.prototype[name] = function () {
+				if (this.type === 'file')
+					this.addEventListener('change', freeUntilPress, { capture: true, once: true });
+				opened.call(this);
+			};
+		}
+		for (const press of ['pointerdown', 'keydown'])
+			addEventListener(
+				press,
+				() => {
+					if (isFree) held = [];
+					isFree = false;
+				},
+				true
+			);
 		addEventListener('hold', () => (armed = true));
 		addEventListener('hold now', () => (held ??= []));
 		addEventListener('release', () => {
-			armed = false;
-			const runs = held ?? [];
-			held = undefined;
-			for (const run of runs) run();
+			armed = isFree = false;
+			letGo();
 		});
 	}, given);
 	const tell = (name: 'hold' | 'hold now' | 'release') =>

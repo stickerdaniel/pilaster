@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import * as Effect from 'effect/Effect';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
-import { drawn, open, sendAtOnce, set, test, type Demo } from './demo.ts';
+import { account, drawn, open, sendAtOnce, set, test, type Demo } from './demo.ts';
 import { openHouse } from './house-menu.ts';
 
 const requested = set.bookings.find(({ status }) => status === 'requested')!;
@@ -82,7 +82,7 @@ const PLACES: readonly Place[] = [
 		what: 'the menu of the account',
 		widths: [1440],
 		start: (page, demo) => open(page, demo),
-		from: (page) => page.locator('#sidebar').getByRole('button').last()
+		from: account
 	},
 	{
 		what: 'the menu of a row',
@@ -370,12 +370,12 @@ test('the keys take a change back while the focus is at a menu that waits for it
 	await holdMenus(page);
 	await sendAtOnce(page, 'ArchiveRepair', () => button(page, 'Archive').click());
 	await expect(button(page, 'Undo')).toBeVisible();
-	const account = page.locator('#sidebar').getByRole('button').last();
-	await account.focus();
-	await expect(account).toHaveAttribute('data-slot', 'menu-trigger');
+	const name = account(page);
+	await name.focus();
+	await expect(name).toHaveAttribute('data-slot', 'menu-trigger');
 	await page.keyboard.press('ControlOrMeta+z');
 	await expect(messages(page)).toContainText(`${repair?.title} is restored`);
-	await expect(account).toBeFocused();
+	await expect(name).toBeFocused();
 });
 
 test('the sentence about a missing menu leaves the button of the account free on a phone', async ({
