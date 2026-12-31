@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, type Locator, type Page } from '@playwright/test';
+import { devices, expect, type Locator, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
 import { openBoard, tabTo, test } from './demo.ts';
 import { catchPickers } from './picker.ts';
@@ -147,6 +147,28 @@ test('an offer that a person takes in the middle of a word is saved', async ({
 	await expect(form(page)).toHaveCount(0);
 	await expect(page.getByRole('row').filter({ hasText: 'Ivo' })).toContainText('Bern');
 	expect(await asked(page)).not.toContain('Bern');
+});
+
+test('an offer that a person takes after the keyboard opened the word again is saved', async ({
+	page
+}) => {
+	await openForm(page);
+	const city = field(form(page), 'City');
+	await page.keyboard.type('ber');
+	await expect(offers(page)).toHaveCount(4);
+	const tell = (name: 'compositionstart' | 'compositionend') =>
+		city.evaluate(
+			(input, name) => input.dispatchEvent(new CompositionEvent(name, { bubbles: true })),
+			name
+		);
+	await tell('compositionstart');
+	await offers(page).nth(1).click();
+	await expect(offers(page)).toHaveCount(0);
+	await tell('compositionend');
+	await expect(city).toHaveValue('Bern');
+	await page.keyboard.press('Enter');
+	await expect(form(page)).toHaveCount(0);
+	await expect(page.getByRole('row').filter({ hasText: 'Ivo' })).toContainText('Bern');
 });
 
 test('a browser that fills in several fields opens no offers', async ({ page }) => {
@@ -349,7 +371,7 @@ test('an import offers nothing', async ({ page, browserName }) => {
 });
 
 test.describe('on a phone', () => {
-	test.use({ viewport: PHONE, hasTouch: true });
+	test.use({ viewport: PHONE, hasTouch: true, userAgent: devices['Pixel 7'].userAgent });
 
 	test('the offers fit the screen and a tap takes one', async ({ page }) => {
 		await openForm(page);
