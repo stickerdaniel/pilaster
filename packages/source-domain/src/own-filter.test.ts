@@ -81,7 +81,7 @@ class Price extends Records.Filter('Price', {
 class Place extends Records.Filter('Place', {
 	from,
 	choices: {
-		away: { title: 'Put away', where: () => ({ archived: true }) },
+		away: { title: 'Put away', where: () => ({ archived: true, holder: 'Cy' }) },
 		out: { title: 'Out', where: () => ({ state: 'out' }) }
 	}
 }) {}
@@ -146,11 +146,12 @@ const stocked = Effect.fn(function* (kind: keyof typeof STORES) {
 		{ ...loan, id: 'dye', state: 'back', holder: 'Ada' },
 		{ ...loan, id: 'egg', secret: true },
 		{ ...loan, id: 'fan' },
-		{ ...loan, id: 'gem', due: now + 90 * HOUR }
+		{ ...loan, id: 'gem', due: now + 90 * HOUR },
+		{ ...loan, id: 'hat', holder: 'Bo' }
 	] as const;
 	const sent = yield* Effect.forEach(lent, (one) => ada.CreateLoan({ ...one, item: one.id }));
-	const { commits } = yield* ada.ArchiveLoan({ id: 'fan' });
-	const atLeast = [...sent.flatMap((receipt) => receipt.commits), ...commits];
+	const archived = yield* Effect.forEach(['fan', 'hat'], (id) => ada.ArchiveLoan({ id }));
+	const atLeast = [...sent, ...archived].flatMap(({ commits }) => commits);
 	yield* ada.LoanCount(asking({}), { atLeast });
 	return library;
 });
@@ -221,7 +222,7 @@ describe.each(KINDS)('a filter by a condition over rows in %s', (kind) => {
 				expect(yield* itemsIn(ada, both)).toEqual(['awl', 'bow', 'cap', 'egg', 'fan', 'gem']);
 				expect(yield* ada.LoanCount(both)).toBe(6);
 				const archived = [true] as const;
-				expect(yield* itemsIn(ada, asking({ Place: ['out'], archived }))).toEqual(['fan']);
+				expect(yield* itemsIn(ada, asking({ Place: ['out'], archived }))).toEqual(['fan', 'hat']);
 			})
 		));
 
@@ -269,6 +270,14 @@ test('a person from whom a field of one choice may be hidden gets no choice of t
 				expect(yield* refusalsOf(gil, asking({ Price: [choice] }))).toEqual(unseen('Price'));
 		})
 	));
+
+test('a question that leaves the viewer out finds the filter closed, for each person', () => {
+	for (const person of [{ role: 'staff' }, { role: 'guest' }]) {
+		expect(Admin.seenBy(Loans, person).filters).toEqual(['state', 'archived']);
+		expect(Admin.hiddenIn(Loans, person, { filters: { state: ['out'] } })).toBeUndefined();
+		expect(Admin.hiddenIn(Loans, person, { filters: { Late: ['overdue'] } })).toBe('Late');
+	}
+});
 
 test('a person with the right to the list alone is refused the filter by the count and the tally', () =>
 	run(
