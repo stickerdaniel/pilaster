@@ -2,7 +2,7 @@ import * as Equal from 'effect/Equal';
 import * as Result from 'effect/Result';
 import {
 	inputOf,
-	isEmptyAt,
+	isUnusedValue,
 	lossTextOf,
 	refusedInputs,
 	unusedIn,
@@ -103,7 +103,7 @@ export const filledWith = (kit: Kit, person: string, cell: Draft) => {
 export const unusedText = (kit: Kit, { record }: AnyRow, field: string) => {
 	const { schema } = kit.resource;
 	const values = valuesOf(record);
-	return unusedIn(schema, values).has(field) && isEmptyAt(schema, field, values[field])
+	return unusedIn(schema, values).has(field) && isUnusedValue(schema, field, values[field])
 		? onlyWhile(schema, field)
 		: null;
 };

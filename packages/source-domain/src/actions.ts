@@ -376,11 +376,11 @@ const savesOn = (schema: Admin.RecordSchema) => {
 		reply: Parameters<typeof saves>[0] & Partial<ChangedFields>,
 		sent: Parameters<typeof saves>[1]
 	) => {
-		const emptied = (reply.changed ?? [])
+		const followed = (reply.changed ?? [])
 			.map((path) => Admin.ownerOf(fields, path))
 			.filter((field) => field in when && !(field in sent))
-			.map((field) => [field, Admin.emptyValueOf(fields[field] ?? Schema.Never)]);
-		return saves(reply, { ...sent, ...Object.fromEntries(emptied) });
+			.map((field) => [field, Admin.unusedValueOf(schema, field)]);
+		return saves(reply, { ...sent, ...Object.fromEntries(followed) });
 	};
 };
 

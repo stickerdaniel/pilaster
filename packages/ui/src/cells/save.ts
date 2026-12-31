@@ -10,7 +10,7 @@ import {
 	undoToast
 } from '#repo/components/internal';
 import { ownerOf, useIn } from '#repo/core/internal';
-import { areEmpty, namedIn } from '../pages/in-use.ts';
+import { followedText, namedIn } from '../pages/in-use.ts';
 import { labelsOf, valuesOf, type AnyRow, type Kit } from '../pages/kit.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from '../pages/refusals.ts';
 import { applySaved, goesOn, revisionIn, sentFrom, type SavedChange } from '../pages/saved.ts';
@@ -275,9 +275,7 @@ const answered = (
 		const emptied = emptiedBy(kit, cell, changed ?? []);
 		const after = savedOver(kit, cell, change, emptied);
 		const tells = (says: string) =>
-			emptied.length === 0
-				? says
-				: `${says}. ${areEmpty(emptied.map((id) => kit.field(id).title))}`;
+			emptied.length === 0 ? says : `${says}. ${followedText(kit, emptied)}`;
 		const says = tells(`${titleOf(kit, cell)} saved`);
 		const said = move ? '' : emptied.length === 0 ? `${says}.` : says;
 		const isLast = move !== undefined && turn > (model.back?.turn ?? 0);

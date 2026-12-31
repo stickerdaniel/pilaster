@@ -9,7 +9,7 @@ import { languagesOf } from './languages.ts';
 import { missingIn } from './missing.ts';
 import { pathsOf } from './paths.ts';
 import type { RecordSchema } from './record.ts';
-import { unusedValueOf, useIn } from './use.ts';
+import { isNeededInUse, unusedValueOf, useIn, type Condition } from './use.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 
@@ -76,17 +76,28 @@ export const withUnfilled = (
 	return { ...values, ...Object.fromEntries(unfilled.map((field) => [field, null])) };
 };
 
-export const neededIn = (record: RecordSchema, values: Values): readonly string[] => {
-	const { when } = useIn(record);
+const decidedIn = (
+	record: RecordSchema,
+	values: Values,
+	asks: (field: string, condition: Condition) => boolean
+): readonly string[] => {
 	const unused = unusedIn(record, values);
 	const isDecided = (field: string): boolean =>
 		followsIn(record, field).every(
 			(deciding) => values[deciding] !== undefined && isDecided(deciding)
 		);
-	return Object.keys(when).filter(
-		(field) => when[field]?.needed && !unused.has(field) && isDecided(field)
+	return Object.entries(useIn(record).when).flatMap(([field, condition]) =>
+		asks(field, condition) && !unused.has(field) && isDecided(field) ? [field] : []
 	);
 };
+
+export const neededIn = (record: RecordSchema, values: Values) =>
+	decidedIn(record, values, (_, { needed }) => needed === true);
+
+export const requiredIn = (record: RecordSchema, values: Values) =>
+	decidedIn(record, values, (field, condition) =>
+		isNeededInUse(record.fields[field] ?? Schema.Never, condition)
+	);
 
 export const statesInUse = (
 	record: RecordSchema,

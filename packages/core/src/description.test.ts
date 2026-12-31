@@ -117,9 +117,15 @@ const Event = Admin.keepUse(
 	Schema.Struct({
 		id: Schema.String,
 		tickets: Schema.NullOr(Schema.Literals(['free', 'sold'])),
-		price: Schema.NullOr(Schema.Int)
+		price: Schema.NullOr(Schema.Int),
+		place: Schema.Literals(['house', 'lake'])
 	}),
-	{ when: { price: { while: { tickets: ['sold'] }, needed: true } } }
+	{
+		when: {
+			price: { while: { tickets: ['sold'] }, needed: true },
+			place: { while: { tickets: ['sold'] }, else: 'house' }
+		}
+	}
 );
 const Events = Admin.Resource('Events', {
 	schema: Event,
@@ -127,7 +133,11 @@ const Events = Admin.Resource('Events', {
 	reads,
 	title: 'id',
 	create: Admin.Action('Plan', {
-		command: command('PlanEvent', { eventId: Schema.String, ...Struct.omit(Event.fields, ['id']) }),
+		command: command('PlanEvent', {
+			eventId: Schema.String,
+			...Struct.omit(Event.fields, ['id']),
+			place: Schema.optionalKey(Event.fields.place)
+		}),
 		right: MayEnter,
 		title: 'Plan event',
 		given: { eventId: Admin.NewId }
@@ -156,3 +166,19 @@ test.each([
 	const price = screen._tag === 'Screen' && screen.fields.find(({ id }) => id === 'price');
 	expect(price && price.optional).toBe(optional);
 });
+
+test.each([
+	['a form for a free event', 'free', undefined],
+	['a form for sold tickets', 'sold', false]
+] as const)(
+	'%s asks for a place with a fixed value only while it is in use',
+	(_, tickets, optional) => {
+		const screen = Admin.screenOf(Planning, Events, {
+			on: Events.create,
+			person: staff,
+			values: { tickets }
+		});
+		const place = screen._tag === 'Screen' && screen.fields.find(({ id }) => id === 'place');
+		expect(place && place.optional).toBe(optional);
+	}
+);

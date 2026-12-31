@@ -9,6 +9,8 @@ import {
 	partAt,
 	partsById,
 	partsHeldIn,
+	unusedValueOf,
+	useIn,
 	type AnyAction,
 	type EarlierState,
 	type AnyResource,
@@ -34,7 +36,7 @@ import {
 	type Drafts,
 	type Entry
 } from './entries.ts';
-import { causeOf, joined, onlyWhile } from './in-use.ts';
+import { causeOf, joined, onlyWhile, willBecome } from './in-use.ts';
 import { capital, labelsOf, valuesOf, type AnyRow, type Kit, type Labels } from './kit.ts';
 
 export type Past = EarlierState<AnyResource>;
@@ -255,24 +257,28 @@ export const planOf = (
 		partsOf(kit, line, held).flatMap((each) =>
 			isPicked(each, chosen.picks[line.id]) ? [each.part] : []
 		);
-	const isEmpty = (line: Line) =>
-		line.entry ? draftOf(line.id) === line.field.empty : pickedParts(line).length === 0;
+	const { schema } = kit.resource;
+	const rest = Object.keys(useIn(schema).when).map((id) => [id, unusedValueOf(schema, id)]);
+	const atRest = draftsOf(entries, { record: { ...newest.record, ...Object.fromEntries(rest) } });
+	const isAtRest = (line: Line) =>
+		line.entry ? draftOf(line.id) === atRest[line.id] : pickedParts(line).length === 0;
 	const foundWith = (ticked: readonly Line[]) => {
 		const mine = Object.fromEntries(
 			ticked.flatMap(({ id, entry }) => (entry ? [[id, draftOf(id)]] : []))
 		);
 		const drafts = { ...before, ...mine };
-		const shown = ticked.filter(isEmpty).map(({ owner }) => owner);
+		const shown = ticked.filter(isAtRest).map(({ owner }) => owner);
 		return { drafts, found: accessIn(kit, entries, drafts, person, row, newest, shown) };
 	};
 	const isTicked = ({ id }: Line) => !chosen.out.includes(id);
 	const { emptied = [] } = foundWith(lines.filter(isTicked)).found;
-	const isForced = (line: Line) => !isTicked(line) && emptied.includes(line.owner) && isEmpty(line);
+	const isForced = (line: Line) =>
+		!isTicked(line) && emptied.includes(line.owner) && isAtRest(line);
 	const ticked = lines.filter((line) => isTicked(line) || isForced(line));
 	const { drafts, found } = foundWith(ticked);
 	const { emptied: emptiedNow = [] } = found;
 	const open = openIn(entries, found.now);
-	const isUnused = (line: Line) => found.unused?.has(line.owner) && !isEmpty(line);
+	const isUnused = (line: Line) => found.unused?.has(line.owner) && !isAtRest(line);
 	const isOpen = (line: Line) =>
 		!isUnused(line) && (!line.entry || open.some(({ field }) => field.id === line.id));
 	const isNews = (line: Line) => {
@@ -308,7 +314,6 @@ export const planOf = (
 		};
 	};
 
-	const { schema } = kit.resource;
 	const causeIn = (field: string) => causeOf(schema, field, found.typedOver) ?? null;
 
 	const troubles = (): readonly Trouble[] => {
@@ -373,6 +378,7 @@ export const planOf = (
 		causeIn,
 		emptied: emptiedNow.filter((owner) => !back.some((line) => line.owner === owner)),
 		titleOf: (owner: string) => kit.field(owner).title,
+		ends: (owners: readonly string[]) => willBecome(kit, owners),
 		record: valuesOf(newest.record),
 		stored: Object.fromEntries(
 			back.flatMap((line) =>
@@ -427,7 +433,7 @@ const partsTold = ({ field, parts, picked }: ShownLine) => {
 	return [`${only.name} will ${only.isToday ? 'be removed' : 'not come back'}.`];
 };
 
-export const wordsOn = ({ lines, emptied, titleOf }: Plan, refused: readonly string[]) => {
+export const wordsOn = ({ lines, emptied, ends }: Plan, refused: readonly string[]) => {
 	if (lines.every(({ isSame }) => isSame)) return '';
 	const out = lines.filter(({ isTicked, owner }) => !isTicked && !emptied.includes(owner));
 	const isRefused = ({ id }: ShownLine) => refused.includes(id);
@@ -458,7 +464,7 @@ export const wordsOn = ({ lines, emptied, titleOf }: Plan, refused: readonly str
 				]
 			: []),
 		...picked.flatMap(partsTold),
-		...(emptied.length > 0 ? [`${joined(emptied.map(titleOf))} will become empty.`] : [])
+		...ends(emptied)
 	].join(' ');
 };
 

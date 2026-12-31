@@ -437,7 +437,7 @@ export const recordFormOf = (
 		const all = many ? shown.filter(({ asked }) => asked) : shown;
 		const { drafts, seen, row, newest } = model;
 		const found = accessIn(kit, all, drafts, seen.person, row, newest, model.shown, action?.sets);
-		const used = rule?.usedAmong(all, found, record);
+		const used = rule?.usedAmong(kit, all, found, record);
 		const entries = used?.entries ?? all;
 		const access = found.now;
 		const open = openIn(entries, access);

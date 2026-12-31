@@ -13,7 +13,7 @@ import type { Availability } from './availability.ts';
 import { labelOf } from './choice.ts';
 import type { AnyDashboard } from './dashboard.ts';
 import { fieldOf, type Field } from './field.ts';
-import { isEmptyAt, neededIn, unusedIn, withUnfilled } from './in-use.ts';
+import { requiredIn, isEmptyAt, neededIn, unusedIn, withUnfilled } from './in-use.ts';
 import { linksOf, linksOn, type Target } from './link.ts';
 import { closedTo } from './own-filter.ts';
 import type { AnyPanel } from './panel.ts';
@@ -165,10 +165,11 @@ export const screenOf = <R extends AnyResource>(
 
 	const { schema } = resource;
 	const form = on === 'list' || on === 'detail' ? undefined : on;
-	const asked = form ? inputsOf(form, schema).map(({ id }) => id) : [];
-	const chosen = { ...withUnfilled(schema, values, asked), ...form?.sets };
+	const inputs = form ? inputsOf(form, schema).map(({ id }) => id) : [];
+	const chosen = { ...withUnfilled(schema, values, inputs), ...form?.sets };
 	const unused = unusedIn(schema, chosen);
 	const needed = neededIn(schema, chosen);
+	const asked = on === resource.create ? requiredIn(schema, chosen) : [];
 	const isAbsent = (id: string) =>
 		unused.has(id) && on !== 'list' && (form !== undefined || isEmptyAt(schema, id, chosen[id]));
 
@@ -199,7 +200,8 @@ export const screenOf = <R extends AnyResource>(
 						}),
 						placement,
 						access: open ? access : ('readOnly' as const),
-						optional: open && field.optional && !needed.includes(id),
+						optional:
+							open && (asked.includes(id) ? read(id) : field).optional && !needed.includes(id),
 						sortable: on === 'list' && seen.sorts.includes(id),
 						relation:
 							panel.resources.find(({ schema }) => schema === relation)?.resourceName ?? null,

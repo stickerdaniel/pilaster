@@ -274,7 +274,8 @@ test('"Free" in a cell stays unsaved after another cell of the row was saved ove
 	await page.evaluate(() => window.events.change('lanterns', { seats: 90 }, 'reception'));
 	await cell(page, 'lanterns', 'name').focus();
 	await page.keyboard.press('Enter');
-	await page.getByRole('textbox', { name: 'Name' }).fill('Lantern night');
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.keyboard.type('Lantern night');
 	await page.keyboard.press('Enter');
 	await expect.poll(() => stored(page, 'lanterns')).toMatchObject({ name: 'Lantern night' });
 	await freeInCell(page, 'lanterns');

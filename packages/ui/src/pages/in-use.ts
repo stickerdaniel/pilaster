@@ -1,16 +1,18 @@
 import * as Equal from 'effect/Equal';
-import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import type { Html } from 'effect/ui/html';
 import {
+	requiredIn,
 	conditionTextOf,
-	emptyValueOf,
 	followedIn,
 	isEmptyAt,
+	isUnusedValue,
 	leadingTo,
 	lossTextOf,
 	neededIn,
 	unusedIn,
+	unusedValueOf,
+	unusedWordsOf,
 	useIn,
 	useProblemsIn,
 	withUnfilled,
@@ -54,6 +56,7 @@ export interface Used {
 	readonly emptied: readonly string[];
 	readonly barred: readonly string[];
 	readonly needed: readonly string[];
+	readonly asked: readonly string[];
 	readonly statesOf: (field: string, next: Values) => readonly Known[] | undefined;
 	readonly misusedBy: (
 		typedOver: readonly string[],
@@ -89,10 +92,11 @@ export const usedIn = (
 	const unused = unusedIn(schema, chosen);
 	const before = held && unusedIn(schema, held);
 	const out = ruled.filter((field) => unused.has(field) && !shown.includes(field));
-	const emptyOf = (field: string) => emptyValueOf(schema.fields[field] ?? Schema.Never);
 	const asked: Values = {
 		...chosen,
-		...Object.fromEntries(out.map((field) => [field, held ? held[field] : emptyOf(field)]))
+		...Object.fromEntries(
+			out.map((field) => [field, held ? held[field] : unusedValueOf(schema, field)])
+		)
 	};
 	const followed = followedIn(schema, asked, held ?? null);
 	const read = ruled.filter((field) => asked[field] !== undefined);
@@ -114,6 +118,7 @@ export const usedIn = (
 		emptied,
 		barred: emptied.filter(isClosed),
 		needed: neededIn(schema, chosen).filter((field) => !lacks(field)),
+		asked: held ? [] : requiredIn(schema, chosen),
 		misusedBy: (typedOver, isKnown) =>
 			useProblemsIn(
 				schema,
@@ -124,7 +129,7 @@ export const usedIn = (
 		statesOf: (field, next) => {
 			if (!state || !before || !ruled.includes(field)) return undefined;
 			if (unused.has(field))
-				return !before.has(field) && isEmptyAt(schema, field, asked[field]) ? known : undefined;
+				return !before.has(field) && isUnusedValue(schema, field, asked[field]) ? known : undefined;
 			if (!before.has(field)) return undefined;
 			const { record, withheld } = state;
 			const [was, is] = [record, next].map((each) =>
@@ -136,25 +141,34 @@ export const usedIn = (
 };
 
 export const usedAmong = (
+	kit: Kit,
 	all: readonly Entry[],
-	{ out = [], needed = [] }: Found,
+	{ out = [], needed = [], asked = [] }: Found,
 	record: object | null
 ) => {
+	const { schema } = kit.resource;
+	const restOf = (entry: Entry) => {
+		const owner = ownerOf(entry);
+		return storedIn(entry, undefined, { [owner]: unusedValueOf(schema, owner) });
+	};
 	const isAbsent = (entry: Entry) =>
-		out.includes(ownerOf(entry)) &&
-		(entry.mayBeLeftOut || storedIn(entry, undefined, null) !== undefined);
+		out.includes(ownerOf(entry)) && (entry.mayBeLeftOut || restOf(entry) !== undefined);
 	const absent = all.filter(isAbsent);
 	const isNeeded = ({ field: { id }, lines }: Entry) => !lines && needed.includes(id);
+	const inUse = (entry: Entry): Entry => {
+		const { id } = entry.field;
+		const isAsked = entry.asked && asked.includes(ownerOf(entry));
+		const own = isAsked
+			? { ...entry, optional: kit.field(id).optional, mayBeLeftOut: false, group: undefined }
+			: entry;
+		return isNeeded(entry) ? { ...own, optional: false } : own;
+	};
 	return {
 		absent,
-		entries: all
-			.filter((entry) => !absent.includes(entry))
-			.map((entry) => (isNeeded(entry) ? { ...entry, optional: false } : entry)),
+		entries: all.filter((entry) => !absent.includes(entry)).map(inUse),
 		blanks: Object.fromEntries(
 			sentIn(absent, [], record).flatMap((entry) =>
-				entry.asked && !entry.mayBeLeftOut
-					? [[entry.field.id, storedIn(entry, undefined, null)]]
-					: []
+				entry.asked && !entry.mayBeLeftOut ? [[entry.field.id, restOf(entry)]] : []
 			)
 		) as Values
 	};
@@ -169,14 +183,47 @@ export const isLedBy = (schema: RecordSchema, field: string, deciding: string) =
 export const onlyWhile = (schema: RecordSchema, field: string) =>
 	`Only used while ${conditionTextOf(schema, field)}.`;
 
-export const areEmpty = (titles: readonly string[]) =>
-	titles.length === 0 ? '' : `${joined(titles)} ${titles.length === 1 ? 'is' : 'are'} empty now.`;
-
-export const willEmpty = (what: string, titles: readonly string[]) =>
-	titles.length === 0 ? '' : `${what} will empty ${joined(titles)}.`;
-
 const titlesOf = (kit: Kit, fields: readonly string[]) =>
 	fields.map((field) => kit.field(field).title);
+
+const endsOf = (kit: Kit, fields: readonly string[]) => {
+	const words = fields.map((field) => unusedWordsOf(kit.resource.schema, field));
+	const titles = titlesOf(kit, fields);
+	return {
+		emptied: titles.filter((_, at) => words[at] === undefined),
+		set: titles.flatMap((title, at) => {
+			const to = words[at];
+			return to === undefined ? [] : [{ title, to }];
+		})
+	};
+};
+
+export const followedText = (kit: Kit, fields: readonly string[]) => {
+	const { emptied, set } = endsOf(kit, fields);
+	return [
+		...(emptied.length > 0
+			? [`${joined(emptied)} ${emptied.length === 1 ? 'is' : 'are'} empty now.`]
+			: []),
+		...set.map(({ title, to }) => `${title} is set to ${to} now.`)
+	].join(' ');
+};
+
+export const willFollow = (kit: Kit, what: string, fields: readonly string[]) => {
+	const { emptied, set } = endsOf(kit, fields);
+	const changes = [
+		...(emptied.length > 0 ? [`empty ${joined(emptied)}`] : []),
+		...set.map(({ title, to }) => `set ${title} to ${to}`)
+	];
+	return changes.length === 0 ? '' : `${what} will ${joined(changes)}.`;
+};
+
+export const willBecome = (kit: Kit, fields: readonly string[]): readonly string[] => {
+	const { emptied, set } = endsOf(kit, fields);
+	return [
+		...(emptied.length > 0 ? [`${joined(emptied)} will become empty.`] : []),
+		...set.map(({ title, to }) => `${title} will become ${to}.`)
+	];
+};
 
 export const Appeared = <Msg>(h: Html.H<Msg>, kit: Kit, fields: readonly string[]) =>
 	h.p
@@ -215,20 +262,17 @@ interface Viewed {
 	readonly found: Losing;
 }
 
-export const emptiesAt = (
+const emptiesAt = (
 	kit: Kit,
 	{ emptied = [], barred = [], typedOver }: Losing,
 	input: string,
 	what: string
 ) =>
-	willEmpty(
+	willFollow(
+		kit,
 		what,
-		titlesOf(
-			kit,
-			emptied.filter(
-				(field) =>
-					!barred.includes(field) && causeOf(kit.resource.schema, field, typedOver) === input
-			)
+		emptied.filter(
+			(field) => !barred.includes(field) && causeOf(kit.resource.schema, field, typedOver) === input
 		)
 	);
 

@@ -24,12 +24,9 @@ import { withRows } from './rows.ts';
 import { PEOPLE } from './stall.ts';
 
 const right = MayOpenRooms;
-const Outing = Schema.Struct({
-	id: Schema.String,
-	name: Schema.String,
-	kind: Admin.Choice({ trip: 'A trip', lesson: 'A lesson' }),
-	place: Admin.Choice({ house: 'In the house', lake: 'At the lake' })
-});
+const Kind = Admin.Choice({ trip: 'A trip', lesson: 'A lesson' });
+const Place = Admin.Choice({ house: 'In the house', lake: 'At the lake' });
+const Outing = Schema.Struct({ id: Schema.String, name: Schema.String, kind: Kind, place: Place });
 
 const own = {
 	middleware: [ActingPerson, right],
@@ -40,15 +37,22 @@ class OutingTaught extends Domain.Event('OutingTaught', snapshotOf(Outing)) {}
 class TeachOuting extends Domain.Command('TeachOuting', { ...own, events: [OutingTaught] }) {}
 class OutingStarted extends Domain.Event('OutingStarted', snapshotOf(Outing)) {}
 class StartOuting extends Domain.Command('StartOuting', { ...own, events: [OutingStarted] }) {}
+class OutingPlanned extends Domain.Event('OutingPlanned', snapshotOf(Outing)) {}
+class PlanOuting extends Domain.Command('PlanOuting', {
+	...own,
+	input: { id: Schema.String, kind: Kind, place: Place },
+	events: [OutingPlanned]
+}) {}
 
 class OutingRecord extends Records.Aggregate('Outing', {
 	schema: Outing,
 	right,
 	when: { place: { while: { kind: ['trip'] }, needed: true, else: 'house' } },
-	commands: [TeachOuting, StartOuting],
+	commands: [TeachOuting, StartOuting, PlanOuting],
 	decide: {
 		TeachOuting: () => ({ kind: 'lesson' as const }),
-		StartOuting: () => ({ kind: 'trip' as const })
+		StartOuting: () => ({ kind: 'trip' as const }),
+		PlanOuting: (_, { kind, place }) => ({ kind, place })
 	}
 }) {}
 
@@ -74,14 +78,23 @@ const Start = Admin.Action('StartOuting', {
 	given: { id: 'id' },
 	undoneBy: TeachOuting
 });
+const Plan = Admin.Action('PlanOuting', {
+	command: PlanOuting,
+	right,
+	on: OutingRecord.schema,
+	title: 'Plan again',
+	submit: 'Plan outing',
+	done: 'planned',
+	given: { id: 'id' }
+});
 
 class Outings extends Records.Resource('Outings', {
 	from: OutingRecord,
 	right,
 	title: 'name',
-	list: ['name', 'kind'],
-	editInList: ['kind'],
-	actions: [Teach, Start]
+	list: ['name', 'kind', 'place'],
+	editInList: ['kind', 'place'],
+	actions: [Teach, Start, Plan]
 }) {}
 
 const resources = Records.all(Outings);
@@ -139,5 +152,7 @@ export const openSchool = Effect.gen(function* () {
 		const { commits } = yield* client.CreateOuting(outing);
 		yield* client.OutingDetails({ id: outing.id }, { atLeast: commits });
 	}
-	return { client, views };
+	const stored = (id: string) =>
+		Effect.map(client.OutingDetails({ id }), (details) => details?.record);
+	return { client, views, stored };
 });
