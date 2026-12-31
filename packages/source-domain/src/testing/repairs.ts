@@ -172,7 +172,7 @@ class HireRecord extends Records.Aggregate('Hire', {
 		hours: Schema.NullOr(Schema.Int)
 	}),
 	right: MayPlan,
-	access: { drive: { hidden } }
+	access: { drive: seldom('drive'), machineId: seldom('machine') }
 }) {}
 export class Hires extends Records.Resource('Hires', {
 	from: HireRecord,

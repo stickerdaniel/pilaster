@@ -173,6 +173,27 @@ test('the start refuses a path over an end of a link, and a suggestion for an en
 	expect(suggesting({ load: 'spareId.weight' })).not.toThrow();
 });
 
+test('a function on a link finds no value for its two ends', () => {
+	class TripRecord extends Records.Link('Trip', {
+		schema: Schema.Struct({
+			modelId,
+			makerId,
+			note: Schema.String,
+			load: Schema.NullOr(Schema.Int)
+		}),
+		between: ['modelId', 'makerId'],
+		right: MayPlan
+	}) {}
+	const { create, update } = Records.Resource('Trips', {
+		from: TripRecord,
+		right: opens,
+		suggests: { note: (typed) => Object.keys(typed).join() }
+	});
+	const typed = { modelId: 'bike', makerId: 'ada', load: 3 };
+	for (const action of [create, update])
+		expect(Admin.suggestedFor(action, 'note', typed, {} as never)).toBe('load');
+});
+
 const uncopied = 'and a reference, a file or a list of parts cannot be copied. Take a value';
 
 test.each([

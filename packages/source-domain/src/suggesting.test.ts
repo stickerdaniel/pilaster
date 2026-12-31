@@ -49,13 +49,25 @@ test('the choices bring the values that a path names, for the chosen record alon
 		})
 	));
 
-test('a machine that this person may not see brings nothing, and no value comes for a hidden field', () =>
+test('a machine brings nothing to a person who may not rent or may not choose one', () =>
+	plan(({ as }) =>
+		Effect.gen(function* () {
+			for (const lacks of ['MayPlan', 'write machine']) {
+				const reader = yield* as(lacks, lacks);
+				expect(yield* broughtBy(reader, 'city')).toEqual({ city: undefined });
+			}
+		})
+	));
+
+test('a machine that this person may not see brings nothing, and no value comes for a closed field', () =>
 	plan(({ as }) =>
 		Effect.gen(function* () {
 			const nora = yield* as('nora', 'secrets');
 			const dora = yield* as('dora', 'see drive');
 			expect(yield* broughtBy(nora, 'hush')).toEqual({});
 			expect(yield* broughtBy(dora, 'city')).toEqual({ city: { longest: 240 } });
+			const cleo = yield* as('cleo', 'write drive');
+			expect(yield* broughtBy(cleo, 'city')).toEqual({ city: { longest: 240 } });
 		})
 	));
 

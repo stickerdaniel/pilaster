@@ -41,6 +41,10 @@ test('another kind replaces the time that the first one brought, and leaves a ty
 	await pick(page, 'Bike');
 	await expect(input(page, 'Longest')).toHaveValue('240');
 	await input(page, 'Price').fill('7');
+	await kind(page).click();
+	await page.getByRole('option', { name: 'None', exact: true }).click();
+	await expect(kind(page)).toHaveText('Choose a kind');
+	await expect(input(page, 'Longest')).toHaveValue('240');
 	await pick(page, 'Boat');
 	await expect(input(page, 'Longest')).toHaveValue('90');
 	await expect(input(page, 'Price')).toHaveValue('7');

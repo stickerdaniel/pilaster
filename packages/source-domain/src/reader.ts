@@ -304,11 +304,10 @@ export const readerOf = <N extends string>(
 	const bringsFor = (reference: string, person: Person) => {
 		const { schema } = sighted;
 		const mayHideFrom = mayHide(resource, person);
+		const isKept = (field: string) => mayHideFrom(field) || staysClosed(resource, person, field);
 		const copies = Object.entries({ ...useIn(schema).derives, ...suggested }).flatMap(
 			([copy, path]) =>
-				referenceIn(path) === reference && !mayHideFrom(copy)
-					? [[copy, otherIn(path)] as const]
-					: []
+				referenceIn(path) === reference && !isKept(copy) ? [[copy, otherIn(path)] as const] : []
 		);
 		if (copies.length === 0) return () => ({});
 		return (record: AnyRecord) => ({
