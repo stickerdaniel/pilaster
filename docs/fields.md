@@ -347,7 +347,7 @@ export class Mugs extends Records.Resource('Mugs', {
 - `noun` gives the words for one part and for many, such as `{ one: 'size', other: 'sizes' }`. Without it, they come from the name of the field.
 - The page of a record shows the parts as a table. A cell in a list says "3 sizes".
 - Parts whose `title` is a file take [several files](files.md#several-files) at once.
-- A part holds each kind of field that a record holds, except lists of references, parts, and keys and values. The server names a field of another kind when it starts.
+- A part holds each kind of field that a record holds, except lists of references, parts, keys and values, and secrets. The server names a field of another kind when it starts.
 - A record from before the list existed has no parts.
 - The server checks each part like a record. A [check over several fields](resources.md#check-several-fields-together) of the part gets the values of one part. A check of the record can name a part with the path `['sizes', 1, 'price']`.
 - `access` holds for the whole list. A person who may not read `sizes` finds no part on the page, in the list and in the history.

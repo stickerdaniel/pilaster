@@ -8,6 +8,7 @@ import { everyValueOf, holdsReferences, targetOf } from './field.ts';
 import { narrowingOf } from './filter.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
 import type { AnyResource } from './resource.ts';
+import { secretIn } from './secret.ts';
 
 const ADDRESS_PARTS = ['view', 'day', 'without'] as const;
 type AddressPart = (typeof ADDRESS_PARTS)[number];
@@ -136,6 +137,11 @@ export const checkCalendar = ({
 	);
 	if (unknown !== undefined)
 		refuse(`${whose} names the field ${unknown}, which the schema does not have`);
+	const secret = name.find((field) => secretIn(fields[field]));
+	if (secret !== undefined)
+		refuse(
+			`${whose} names its records by ${secret}, and this field holds a secret. Take it out of name`
+		);
 	for (const [option, values] of Object.entries({ outlined, where }))
 		for (const [field, among = []] of Object.entries(values)) {
 			const held = fields[field] ?? Schema.Never;

@@ -37,6 +37,7 @@ export {
 	dismissOfMany,
 	fileTakenIn,
 	heldTakenIn,
+	secretTakenIn,
 	relationsIn,
 	relationsOf,
 	referredIn,
@@ -142,6 +143,14 @@ export {
 	type HoldsFile,
 	type IsAttachment
 } from './file.ts';
+export {
+	inPlaceOf,
+	plainSecret,
+	secretIn,
+	secretsIn,
+	type SecretBox,
+	type SecretOf
+} from './secret.ts';
 export {
 	labelIn,
 	languageOf,

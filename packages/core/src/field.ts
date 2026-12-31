@@ -31,6 +31,7 @@ import {
 	type PartHeldIn
 } from './part-list.ts';
 import type { RecordSchema, RefersTo, TargetOf } from './record.ts';
+import { secretIn } from './secret.ts';
 import { changeOfList, MOST_REFERENCES, type ChangeOfList } from './reference-list.ts';
 import { pluralOf, wordsOf, type Noun } from './words.ts';
 
@@ -532,7 +533,9 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 	const holdsMany = isList(schema);
 	const parts = partsIn(schema);
 	const about = { title: title ?? wordsOf(relation ? nameOf(id) : id), help };
-	const limit = limitOf(...schemas) ?? (relation && holdsMany ? MOST_REFERENCES : undefined);
+	const limit =
+		limitOf(...schemas.map((each) => secretIn(each)?.value ?? each)) ??
+		(relation && holdsMany ? MOST_REFERENCES : undefined);
 	const texts = textsOf(schema).map(({ code, name }): Field => {
 		const own = schemas.flatMap(textsOf).filter((text) => text.code === code);
 		const line = linesOf(schema)?.find((line) => line.code === code);

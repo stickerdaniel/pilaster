@@ -1,6 +1,6 @@
 import type * as Cause from 'effect/Cause';
 import { memoize } from 'effect/Function';
-import type * as Result from 'effect/Result';
+import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import * as Struct from 'effect/Struct';
@@ -37,6 +37,14 @@ import { withHeld, withHeldInParts, withOffers } from './offers.ts';
 import type { OpenedAfter } from './opens.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
+import {
+	inPlaceOf,
+	plainSecret,
+	secretIn,
+	secretsIn,
+	type SecretBox,
+	type SecretField
+} from './secret.ts';
 import { changeBetween, idsIn, listChangedBy, type ListChange } from './reference-list.ts';
 import type { Shape } from './shape.ts';
 import { slugOf } from './texts.ts';
@@ -74,15 +82,17 @@ type GivenFor<C extends Command, S> = {
 
 type AskedName<C extends Command, G> = Exclude<InputName<C>, keyof G>;
 type GroupIn<T> = [TextsOf<T>] extends [never]
-	? T extends { readonly fields: Schema.Struct.Fields }
-		? T
-		: T extends { readonly schema: infer Inner }
-			? GroupIn<Inner>
-			: T extends { readonly members: readonly [infer Only, ...infer Others] }
-				? Others[number] extends Schema.Null | Schema.Undefined
-					? GroupIn<Only>
+	? T extends SecretField
+		? never
+		: T extends { readonly fields: Schema.Struct.Fields }
+			? T
+			: T extends { readonly schema: infer Inner }
+				? GroupIn<Inner>
+				: T extends { readonly members: readonly [infer Only, ...infer Others] }
+					? Others[number] extends Schema.Null | Schema.Undefined
+						? GroupIn<Only>
+						: never
 					: never
-				: never
 	: never;
 type GroupName<C extends Command, G> = {
 	[K in AskedName<C, G>]: [GroupIn<C['fields'][K]>] extends [never] ? never : K;
@@ -98,7 +108,9 @@ type Whole<Values> = {
 	[K in keyof Values]: [Extract<Values[K], AnyPartsChange>] extends [never]
 		? [Extract<Values[K], EntriesChange>] extends [never]
 			? [Extract<Values[K], ListChange>] extends [never]
-				? Values[K]
+				? [Extract<Values[K], SecretBox>] extends [never]
+					? Values[K]
+					: Exclude<Values[K], SecretBox> | string
 				: Exclude<Values[K], ListChange> | readonly string[]
 			: Exclude<Values[K], EntriesChange> | EntriesChange['set']
 		: Exclude<Values[K], AnyPartsChange> | Extract<Values[K], AnyPartsChange>['added'];
@@ -398,7 +410,8 @@ interface Holding extends Schema.Constraint {
 }
 
 const groupIn = (holding: Holding): Schema.Struct.Fields | undefined => {
-	if (textsOf(holding).length > 0 || listChangedBy(holding) || fileIn(holding)) return undefined;
+	if (textsOf(holding).length > 0 || listChangedBy(holding)) return undefined;
+	if (fileIn(holding) || secretIn(holding)) return undefined;
 	const { fields, schema, members = [] } = holding;
 	const [only, ...others] = schema ? [schema] : members.filter(({ ast }) => !isEmpty(ast));
 	return fields ?? (only && others.length === 0 ? groupIn(only) : undefined);
@@ -451,7 +464,7 @@ const holdsSeveral = (schema: Schema.Constraint) =>
 	linesOf(schema) !== undefined;
 
 const holdsOwnNames = (schema: Schema.Constraint) =>
-	holdsSeveral(schema) || fileIn(schema) !== undefined;
+	holdsSeveral(schema) || fileIn(schema) !== undefined || secretIn(schema) !== undefined;
 
 const inputsIn = ({ fields }: Command) =>
 	Object.entries(fields).flatMap(([id, schema]) =>
@@ -561,6 +574,18 @@ export const fileTakenIn = (command: Command) =>
 			holdsWithin(Schema.toType(schema).ast, ({ annotations }) => annotations?.file !== undefined)
 	)?.[0];
 
+export const secretTakenIn = (command: Command) =>
+	inputsIn(command)
+		.map(([field, schema]) => ({
+			field,
+			isWhole: secretIn(schema) !== undefined,
+			isWithin: holdsWithin(
+				Schema.toType(schema).ast,
+				({ annotations }) => annotations?.secret !== undefined
+			)
+		}))
+		.find(({ isWhole, isWithin }) => isWhole || isWithin);
+
 export const filesAskedIn = (action: AnyAction) =>
 	askedFields(action).flatMap(([id, schema]) =>
 		fileFieldsOf({ [id]: listChangedBy(schema) ?? schema })
@@ -620,6 +645,20 @@ const checkRestores = ({ actionName, on, restores, archives, removes }: AnyActio
 		refuse(`${actionName} restores a record, so leave ${archives ? 'archives' : 'removes'} out`);
 };
 
+const checkSecret = (action: AnyAction) => {
+	const { actionName, command, given } = action;
+	const filled = Object.keys(given).find((input) => secretIn(command.fields[input]));
+	if (filled !== undefined)
+		refuse(
+			`${actionName} fills ${filled} with given, and it takes a secret, which the page does not have. Let the person type it`
+		);
+	const secret = action.many ? secretTakenIn(command) : undefined;
+	if (secret)
+		refuse(
+			`The input ${secret.field} of ${actionName} takes a secret, and a run keeps what a person typed for 7 days. Leave many out`
+		);
+};
+
 const checked = new WeakSet<AnyAction>();
 
 export const checkAction = (action: AnyAction) => {
@@ -627,6 +666,7 @@ export const checkAction = (action: AnyAction) => {
 	const { command, on, given, answer, tells, opens } = action;
 	checkMany(action);
 	checkRestores(action);
+	checkSecret(action);
 	const reason = action.ask ? undefined : needsQuestion(action);
 	if (reason) refuse(`${action.actionName} has ask: false, and ${reason} needs a question`);
 	if (!answer && Object.values(given).includes(NewKey))
@@ -787,6 +827,50 @@ const checkedBy = (
 ): Result.Result<object, Schema.SchemaError> =>
 	Schema.decodeUnknownResult(Schema.toType(Schema.Struct(fields)))(input, { errors: 'all' });
 
+const holdsSecret = (fields: Schema.Struct.Fields) =>
+	Object.values(fields).some((schema) => {
+		const group = groupIn(schema);
+		return secretIn(schema) ?? (group && secretsIn(group).length > 0);
+	});
+
+const typedSecrets = (fields: Schema.Struct.Fields): Schema.Struct.Fields =>
+	Object.fromEntries(
+		Object.entries(fields).map(([id, schema]) => {
+			const secret = secretIn(schema);
+			const group = groupIn(schema);
+			if (secret) return [id, inPlaceOf(schema, secret.value)];
+			return [id, group ? inPlaceOf(schema, Schema.Struct(typedSecrets(group))) : schema];
+		})
+	);
+
+const withBoxes = (
+	fields: Schema.Struct.Fields,
+	input: object,
+	box: (schema: Schema.Constraint, value: string) => object
+): object =>
+	Object.fromEntries(
+		Object.entries(input).map(([id, value]) => {
+			const schema = fields[id] ?? Schema.Never;
+			const group = groupIn(schema);
+			if (secretIn(schema) && typeof value === 'string') return [id, box(schema, value)];
+			return [id, group && value ? withBoxes(group, value as object, box) : value];
+		})
+	);
+
+const sealedBy = (
+	fields: Schema.Struct.Fields,
+	input: Readonly<Record<string, unknown>>,
+	on: RecordSchema | undefined
+) => {
+	const [held] = on ? secretsIn(on.fields) : [];
+	const { of } = secretIn(held === undefined ? undefined : on?.fields[held]) ?? {};
+	return Result.map(checkedBy(typedSecrets(fields), input), (typed) =>
+		withBoxes(fields, typed, (schema, value) =>
+			plainSecret(of ?? secretIn(schema)?.of ?? '', String(input['id']), value)
+		)
+	);
+};
+
 export const inputOf = <A extends AnyAction>(
 	action: A,
 	from: {
@@ -811,9 +895,10 @@ export const inputOf = <A extends AnyAction>(
 		}),
 		...givenFrom(action, from)
 	];
-	return checkedBy(
-		Struct.omit(action.command.fields, ['_tag']),
-		Object.fromEntries(entries)
+	const fields = Struct.omit(action.command.fields, ['_tag']);
+	const input = Object.fromEntries(entries);
+	return (
+		holdsSecret(fields) ? sealedBy(fields, input, on) : checkedBy(fields, input)
 	) as Result.Result<InputOf<A['command']>, Schema.SchemaError>;
 };
 
