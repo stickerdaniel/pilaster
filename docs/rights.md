@@ -262,6 +262,8 @@ A command of your own that takes such a field needs `FieldClosed` in its `reject
 
 A field that is [in use only for some values](resources.md#fill-in-a-field-only-while-it-is-in-use) of another field is hidden wherever the other one is hidden, and the start asks for the rule `hidden` on both. A person who may not change the price cannot empty it through the tickets either: the form is refused with "This would empty Price, and you may not change it.", or with "This would set Place to In the house, and you may not change it." for a fixed value. A command of your own may empty it, as it may write any closed field. This also happens when `decide` names only the tickets. Take a right for the command that covers the price.
 
+A field that is [copied from another record](fields.md#copy-a-field-of-a-chosen-record) is hidden wherever its reference is hidden. The start asks for the rule `hidden` on both, and it refuses a copy of a field that has this rule in the other record. A machine that `sees` hides from the person is refused like one that does not exist, and no answer tells its drive.
+
 ## What an earlier state tells
 
 Each entry in the history of a `Records.Aggregate` has its `revision`, and `opens` says whether the person can go back to that state. The query of the page answers its values, such as `VoucherDetails({ id, past: 4 })`. A state opens for a person who may change the record now, while the record is active. The rules of today decide over the old values too:
@@ -274,6 +276,7 @@ Each entry in the history of a `Records.Aggregate` has its `revision`, and `open
 | `closed` | is hidden from the person in one of the two states, named whether its value differs or not. Or it is read-only now, and its value differs                      |
 | `gone`   | held a record that the person can no longer choose, or a file that the server has deleted. `name` and `now` say which one and why, when the person may know it |
 | `action` | is missing in the update command of the project, and its value differs                                                                                         |
+| `copied` | is copied from a record that comes back, and gets the value that this record has today                                                                         |
 
 `past` is `null` for a state that `sees` hides from the person, for a revision that nobody has, for the state of today, for an archived record, for a state in which it was archived and for each [link](#which-links-a-person-sees). A record outside of `sees` is `null` as a whole. A list of references leaves out the records that are hidden from the person, as the page does.
 
@@ -411,6 +414,7 @@ The browser keeps the token of a session in its local storage until the person s
 
 ## What to watch
 
+- A [copy](fields.md#copy-a-field-of-a-chosen-record) belongs to the record that took it. Whoever may read a repair reads its drive, also when the machine is hidden from them. Give the drive of the repair the rule `hidden` when this tells too much.
 - Write no check that compares a hidden field with one that the person may edit. The refusal tells whether their value is above or below the hidden one, so a few tries find it. The same holds for [`offers`](fields.md#offer-only-the-records-that-fit): a person who may change a booking and not open it finds its building by sending a few rooms.
 - A person from whom only the price is hidden learns that it has a value when they set the tickets to "Free", because the server refuses to empty what they cannot see. The refusal names no field and no value.
 - A field with the rule `hidden` and an [`else`](resources.md#fill-in-a-field-only-while-it-is-in-use) tells a person who may change the deciding field whether it has the fixed value, because the server accepts the change only then.
