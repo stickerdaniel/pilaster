@@ -167,7 +167,31 @@ export const startMove = Effect.gen(function* () {
 });
 ```
 
-Call it in the setup of `service.ts`. Build the layer of `host.ts` once there, and give it to `startMove` and to the routes.
+The move writes the files too, so it needs the storage of the files beside the records. With the [`host.ts` for files](storage.md#files-beside-postgres), take `FilesLive` out of `Layer.provide` and hand it on with `Layer.provideMerge`:
+
+```ts src/host.ts
+export default resources.guards.pipe(
+	Layer.provideMerge(Club.layer(resources.layer)),
+	Layer.provide([EventsLive, StoreLive]),
+	Layer.provideMerge(FilesLive),
+	Layer.provideMerge(SignedInLive)
+);
+```
+
+Without this line TypeScript names `FileWriter` at `service.ts`, which starts the move. It builds the layer once, and gives it to `startMove` and to the routes:
+
+```ts src/service.ts
+const setup = Effect.gen(function* () {
+	const scope = yield* Scope.make();
+	const club = yield* Layer.build(ClubLive).pipe(Scope.provide(scope));
+	yield* Effect.provide(startMove, club);
+	const web = Api.pipe(Layer.provide(Layer.succeedContext(club)));
+	const fetch = yield* HttpRouter.toHttpEffect(web).pipe(Scope.provide(scope));
+	return { fetch };
+});
+```
+
+[`host.ts`](../examples/moving/src/host.ts) and [`service.ts`](../examples/moving/src/service.ts) of the example are whole, and their [`sign-in.ts`](../examples/moving/src/sign-in.ts) lets nobody in. Take the one of your project.
 
 - The log has one line for each row that stayed out, with its fields and its reason, one for each row with other values, and the numbers at the end.
 - Alchemy runs the setup of a service at the deploy too, in your terminal. `host.run` starts the move in the deployed server alone.
