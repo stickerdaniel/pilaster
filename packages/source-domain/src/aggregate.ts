@@ -32,6 +32,7 @@ import {
 	relationsIn,
 	remembered,
 	repeatedIn,
+	secretTakenIn,
 	strayReferenceIn,
 	strayTextIn,
 	takesUnread,
@@ -69,6 +70,7 @@ import {
 	type Changes,
 	isSnapshotOf,
 	type PartOf,
+	type Readable,
 	recordOf,
 	snapshotOf,
 	stampedOf,
@@ -103,7 +105,7 @@ import {
 
 import type { Checked, RulesOn } from './sight.ts';
 import { gapFor, goneFor, needsStanding, standingFor, Standings } from './standing.ts';
-import { onlyThese, StrictCommand } from './strict.ts';
+import { checkSecretsOf, onlyThese, StrictCommand } from './strict.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
 	readonly session: Session;
@@ -174,6 +176,10 @@ const textMistake = (tag: string, field: string) =>
 	`${tag} takes ${field} without its languages, so nobody can say which text a person changes. Make the input with Admin.changesOf, or give it another name`;
 const longMistake = (tag: string, field: string, held: string) =>
 	`${tag} takes ${field}, a list of ${held}, so it needs the rejection RecordUnfit for a list that is too long`;
+const secretMistake = (tag: string, field: string) =>
+	`${tag} takes a secret in ${field}, so it needs the rejection RecordUnfit for one that was sealed for another record`;
+const innerMistake = (tag: string, field: string) =>
+	`${tag} takes a secret inside ${field}, where nobody checks it. Take it as an input of its own or in a plain Schema.Struct`;
 const heldMistake = (tag: string, field: string) =>
 	`${tag} takes ${field}, which holds several values, so it needs the rejection RecordUnfit for a list that is too long or a value that is missing`;
 const repeatedMistake = (tag: string, field: string) =>
@@ -258,8 +264,8 @@ export interface Options<
 	readonly restores?: Restores;
 	readonly deletes?: Deletes;
 	readonly ordered?: Orders;
-	readonly sees?: (person: Person) => Domain.Filter<S['Type'] & Schema.Struct.Type<Kept>>;
-	readonly access?: RulesOn<Ruled<S>, Person, Recorded<S>['Type']>;
+	readonly sees?: (person: Person) => Domain.Filter<Readable<S> & Schema.Struct.Type<Kept>>;
+	readonly access?: RulesOn<Ruled<S>, Person, Readable<Recorded<S>>>;
 	readonly offers?: OffersIn;
 	readonly commands?: Cs & EachFits<N, S, Session, W, Cs, Archives, Restores, Deletes, Orders>;
 	readonly decide?: Decide<S, Cs>;
@@ -267,7 +273,7 @@ export interface Options<
 
 type Ruled<S extends RecordSchema> = Exclude<keyof S['fields'], 'id'>;
 type WithAccess<S extends RecordSchema, Person, Ac> = {
-	readonly access?: Checked<Ac, Ruled<S>, Person, Recorded<S>['Type']>;
+	readonly access?: Checked<Ac, Ruled<S>, Person, Readable<Recorded<S>>>;
 };
 
 type WithDecide<S extends RecordSchema, Cs extends readonly OwnCommand[]> = Cs extends readonly []
@@ -406,6 +412,9 @@ const checkOwn = (
 		refuse(followedMistake(tag, followed.field, followed.path));
 	const file = fileTakenIn(command);
 	if (file !== undefined && !rejects.includes(FileRefused)) refuse(fileMistake(tag, file));
+	const secret = secretTakenIn(command);
+	if (secret && !secret.isWhole) refuse(innerMistake(tag, secret.field));
+	if (secret && !rejects.includes(RecordUnfit)) refuse(secretMistake(tag, secret.field));
 	const list = relations.find(({ isList }) => isList)?.field;
 	const held = heldTakenIn(command);
 	if (!rejects.includes(RecordUnfit)) {
@@ -481,13 +490,13 @@ const buildAggregate = <
 	const asking = asker as Context.Key<never, Person>;
 	const schema: S = options.schema;
 	const record = recordOf<S>(options.schema);
-	const shown = keepOffers(stampedOf<S>(record), offers);
+	const shown = keepOffers(stampedOf<S>(name, record), offers);
 	if (CHECKED) checkOffers(name, shown);
 	checkTold(name, shown, access);
 	const snapshot = snapshotOf<S>(options.schema);
 	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
 	const checks = checksOf(schema);
-	const changes = changesOf(schema);
+	const changes = changesOf(name, schema);
 	const editable = Object.keys(changes);
 	const edits = Struct.pick(schema.fields, editable);
 	const reply = {
@@ -498,6 +507,7 @@ const buildAggregate = <
 	for (const command of commands as ReadonlyArray<OwnCommand & Command>) {
 		if (CHECKED) checkOwn(command, name, options);
 		checkGuards(command, options, session);
+		checkSecretsOf(name, command);
 	}
 	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
 	if (ruled !== undefined) refuse(ruleMistake(ruled));
@@ -525,7 +535,7 @@ const buildAggregate = <
 		`Create${name}` as `Create${N}`,
 		{
 			middleware,
-			input: { id: Schema.String, ...inputsOf(schema) },
+			input: { id: Schema.String, ...inputsOf(name, schema) },
 			events: [Created],
 			rejects: [
 				RecordIdRefused,
@@ -865,7 +875,7 @@ export const aggregateWith =
 		const Restores extends boolean = true,
 		Deletes extends Right = never,
 		const Orders extends Ordered<Exclude<keyof S['fields'], 'id'> & string> = never,
-		const Ac extends RulesOn<Ruled<S>, Person, Recorded<S>['Type']> = Record<never, never>,
+		const Ac extends RulesOn<Ruled<S>, Person, Readable<Recorded<S>>> = Record<never, never>,
 		const Of = unknown
 	>(
 		name: N,

@@ -24,6 +24,7 @@ import {
 	relationOf,
 	relationsIn,
 	remembered,
+	secretsIn,
 	withArticle,
 	wordsOf,
 	type Command,
@@ -98,6 +99,9 @@ const endMistake = (name: string, field: string) =>
 	`${name} is between ${field}, which does not always refer to one record. Declare it with Schema.String.pipe(Admin.refersTo(...))`;
 const fileMistake = (name: string, field: string) =>
 	`The field ${field} of ${name} holds a file, and a link keeps no list of its files. Put the file in a record, and let ${name} refer to it`;
+
+const secretMistake = (name: string, field: string) =>
+	`The field ${field} of ${name} holds a secret, and a link would show it as it is stored. Put the secret in a record, and let ${name} refer to it`;
 
 const ruledEndMistake = (name: string, field: string) =>
 	`The id of a link names both records, so an access rule on ${field} of ${name} would hide nothing. Hide the whole link with sees`;
@@ -235,6 +239,8 @@ const checkOwn = (name: string, own: Fields) => {
 	if (SIDE in own) refuse(reservedMistake(SIDE));
 	const [file] = fileFieldsOf(own);
 	if (file) refuse(fileMistake(name, file[0]));
+	const [secret] = secretsIn(own);
+	if (secret) refuse(secretMistake(name, secret));
 };
 
 const checkEnds = (name: string, { fields }: RecordSchema, between: Between) => {
@@ -338,7 +344,7 @@ const buildLink = <
 				input: {
 					...ends,
 					[SIDE]: Schema.optionalKey(Schema.Literals(between as unknown as readonly [B[0], B[1]])),
-					...inputsOf(editing)
+					...inputsOf(name, editing)
 				},
 				events: [Added, Grew],
 				rejects: [FieldClosed, RecordOutOfSight, ReferenceRefused, RecordUnfit, LinkExists],
@@ -361,7 +367,7 @@ const buildLink = <
 			input: {
 				id: Schema.String,
 				revision: Schema.Int,
-				changes: onlyThese(changesOf(editing) as Changes<RestWithId<F, B>>)
+				changes: onlyThese(changesOf(name, editing) as Changes<RestWithId<F, B>>)
 			},
 			events: [Updated],
 			rejects: [

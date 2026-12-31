@@ -3,6 +3,8 @@ import type * as Rpc from 'effect/rpc/Rpc';
 import * as Schema from 'effect/Schema';
 import * as SchemaIssue from 'effect/SchemaIssue';
 import * as SchemaTransformation from 'effect/SchemaTransformation';
+import type { Command } from '#repo/core/internal';
+import { secretsCheck } from './secrets.ts';
 
 type Fields = Schema.Struct.Fields;
 type Payload = Schema.Struct<{ readonly input: Schema.Struct<Fields> }>;
@@ -40,15 +42,17 @@ const explaining = (payload: Payload) =>
 		}
 	};
 
-const strict = (call: unknown) => {
+const strict = (call: unknown, takes?: Command) => {
 	const Declared = call as Call;
 	let served: Served | undefined;
 	const refusing = () => {
 		const { input, ...rest } = Declared.rpc.payloadSchema.fields;
+		const fitting = takes && secretsCheck(takes);
+		const only = onlyThese(input.fields);
 		const payload = Schema.Struct({
 			...rest,
 			...('commandId' in rest && { commandId: CallerId }),
-			input: onlyThese(input.fields)
+			input: fitting ? only.check(fitting as never) : only
 		});
 		return Declared.rpc.setPayload(explaining(payload as unknown as Payload)) as unknown as Served;
 	};
@@ -62,8 +66,21 @@ const strict = (call: unknown) => {
 export const StrictQuery = ((...given: Parameters<typeof Domain.Query>) =>
 	strict(Domain.Query(...given))) as unknown as typeof Domain.Query;
 
-export const StrictCommand = ((...given: Parameters<typeof Domain.Command>) =>
-	strict(Domain.Command(...given))) as unknown as typeof Domain.Command;
+export const StrictCommand = ((...given: Parameters<typeof Domain.Command>) => {
+	const command = Domain.Command(...given);
+	return strict(command, command as unknown as Command);
+}) as unknown as typeof Domain.Command;
+
+export const checkSecretsOf = (name: string, command: unknown) => {
+	const Declared = command as Call;
+	const fitting = secretsCheck(Declared as unknown as Command, name);
+	if (!fitting) return;
+	const { rpc } = Declared;
+	const { input, ...rest } = rpc.payloadSchema.fields;
+	const payload = Schema.Struct({ ...rest, input: input.check(fitting as never) });
+	const served = rpc.setPayload(explaining(payload as unknown as Payload));
+	Object.defineProperty(Declared, 'rpc', { configurable: true, get: () => served });
+};
 
 const Commits = Schema.Array(
 	Schema.Struct({

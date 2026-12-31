@@ -29,9 +29,9 @@ export interface SecretField extends Schema.Struct<(typeof SecretBox)['fields']>
 }
 
 export type SecretOf<S> = S extends { readonly fields: infer F }
-	? {
-			[Field in keyof F]: true extends IsAttachment<F[Field], SecretField> ? Field : never;
-		}[keyof F]
+	? keyof {
+			[Field in keyof F as true extends IsAttachment<F[Field], SecretField> ? Field : never]: true;
+		}
 	: never;
 
 export const Secret = (value: Schema.Codec<string>): SecretField => {

@@ -7,10 +7,12 @@ import {
 	pathOf,
 	refuse,
 	relationsOf,
+	secretIn,
 	type ListOf,
 	type OffersIn,
 	type PartHeldIn,
 	type RecordSchema,
+	type SecretOf,
 	type TargetOf
 } from '#repo/core/internal';
 import { kindOf } from './flat.ts';
@@ -30,7 +32,7 @@ type TargetAt<S extends RecordSchema, Path> =
 		: never;
 type FollowedIn<S extends RecordSchema> = Exclude<
 	keyof S['fields'] & keyof S['Type'] & string,
-	'id' | ListOf<S>
+	'id' | ListOf<S> | SecretOf<S>
 >;
 
 export type OffersOn<S extends RecordSchema, Followed, Ends = never> = {
@@ -57,7 +59,7 @@ const relatedAt = (schema: RecordSchema, path: string) => {
 };
 
 const isFollowable = (field: Schema.Constraint | undefined) =>
-	field !== undefined && kindOf(field) !== undefined;
+	field !== undefined && kindOf(field) !== undefined && !secretIn(field);
 
 const inCircle = (offers: OffersIn, start: string) => {
 	const within = (path: string, field: string) =>

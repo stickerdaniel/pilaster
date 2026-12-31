@@ -574,6 +574,12 @@ export const fileTakenIn = (command: Command) =>
 			holdsWithin(Schema.toType(schema).ast, ({ annotations }) => annotations?.file !== undefined)
 	)?.[0];
 
+export const secretInputsOf = (command: Command) =>
+	inputsIn(command).flatMap(([field, schema]) => {
+		const secret = secretIn(schema);
+		return secret ? [[field, secret] as const] : [];
+	});
+
 export const secretTakenIn = (command: Command) =>
 	inputsIn(command)
 		.map(([field, schema]) => ({

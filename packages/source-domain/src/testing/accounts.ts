@@ -1,0 +1,226 @@
+import * as Domain from '@alchemy.run/domain';
+import * as InMemory from '@alchemy.run/domain/InMemory';
+import * as Clock from 'effect/Clock';
+import * as Effect from 'effect/Effect';
+import * as Headers from 'effect/http/Headers';
+import * as Layer from 'effect/Layer';
+import * as Logger from 'effect/Logger';
+import * as References from 'effect/References';
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as Schema from 'effect/Schema';
+import * as Tracer from 'effect/Tracer';
+import { WorkflowEngine } from 'effect/workflow';
+import * as Admin from '#repo/core/internal';
+import {
+	connect,
+	RecordArchived,
+	RecordMissing,
+	recordsOf,
+	RecordStore,
+	RecordUnfit,
+	snapshotOf
+} from '../index.ts';
+import { writingTo } from './log.ts';
+
+const Someone = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	lacks: Schema.Array(Schema.String)
+});
+type Someone = typeof Someone.Type;
+
+const person = (id: string, ...lacks: readonly string[]): Someone => ({
+	id,
+	name: `${id[0]?.toUpperCase()}${id.slice(1)}`,
+	lacks
+});
+const PEOPLE = {
+	ada: person('ada'),
+	bo: person('bo', 'Vault/MayReveal'),
+	gil: person('gil', 'Vault/MayRead'),
+	kim: person('kim', 'board'),
+	max: person('max', 'recovery')
+};
+export type PersonId = keyof typeof PEOPLE;
+
+class Asker extends Domain.RequestContext<Asker>()('Vault/Asker', Someone) {}
+class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {}) {}
+const needs = { error: NotAllowed };
+class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Asker }>()('Vault/SignedIn', {
+	...needs,
+	requiredForClient: true
+}) {}
+class MayRead extends RpcMiddleware.Service<MayRead, { requires: Asker }>()(
+	'Vault/MayRead',
+	needs
+) {}
+class MayEdit extends RpcMiddleware.Service<MayEdit, { requires: Asker }>()(
+	'Vault/MayEdit',
+	needs
+) {}
+class MayDelete extends RpcMiddleware.Service<MayDelete, { requires: Asker }>()(
+	'Vault/MayDelete',
+	needs
+) {}
+
+const holds =
+	({ lacks }: Someone) =>
+	({ key }: Admin.Right) =>
+		!lacks.includes(key);
+
+const Records = recordsOf({ session: SignedIn, person: Asker, holds });
+
+const Account = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	board: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	password: Schema.NullOr(Admin.Secret(Schema.String.check(Schema.isMinLength(8)))),
+	recovery: Schema.NullOr(Admin.Secret(Schema.String.annotate({ title: 'Recovery code' }))).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null))
+	)
+});
+class PasswordSet extends Domain.Event('PasswordSet', snapshotOf(Account)) {}
+class SetPassword extends Domain.Command('SetPassword', {
+	middleware: [SignedIn, MayEdit],
+	input: { id: Schema.String, password: Account.fields.password },
+	events: [PasswordSet],
+	rejects: [RecordMissing, RecordArchived, RecordUnfit]
+}) {}
+
+const accountsAt = () => {
+	class AccountRecord extends Records.Aggregate('Account', {
+		schema: Account,
+		right: MayEdit,
+		deletes: MayDelete,
+		sees: ({ lacks }) => (lacks.includes('board') ? { board: false } : {}),
+		access: { recovery: { hidden: ({ person }) => person.lacks.includes('recovery') } },
+		commands: [SetPassword],
+		decide: { SetPassword: (_, { password }) => ({ password }) }
+	}) {}
+	const Set = Admin.Action('SetPassword', {
+		command: SetPassword,
+		right: MayEdit,
+		on: AccountRecord.schema,
+		title: 'Set password',
+		given: { id: 'id' }
+	});
+	class Accounts extends Records.Resource('Accounts', {
+		from: AccountRecord,
+		right: MayRead,
+		title: 'name',
+		search: ['name'],
+		filters: ['name'],
+		sorts: ['id', 'name'],
+		actions: [Set],
+		exports: MayRead
+	}) {}
+	const resources = Records.all(Accounts);
+	class Safe extends Domain.Model('Safe', { ...resources }) {}
+	class SafeApi extends Domain.Api('SafeApi', { model: Safe }) {}
+	return {
+		SafeApi,
+		AccountRecord,
+		Accounts,
+		live: resources.guards.pipe(Layer.provideMerge(Safe.layer(resources.layer)))
+	};
+};
+
+const allow = (right: Admin.Right) =>
+	Effect.fn(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
+		return yield* holds(yield* Asker)(right) ? effect : new NotAllowed();
+	});
+const guardsLive = Layer.mergeAll(
+	Layer.succeed(SignedIn, (effect, { headers }) =>
+		Effect.provideService(effect, Asker, PEOPLE[headers['person'] as PersonId])
+	),
+	Layer.succeed(MayRead, allow(MayRead)),
+	Layer.succeed(MayEdit, allow(MayEdit)),
+	Layer.succeed(MayDelete, allow(MayDelete)),
+	Layer.succeed(Records.People, {
+		now: (id) => Effect.succeed(PEOPLE[id as PersonId] ?? null)
+	})
+);
+
+const watching = () => {
+	const spans: Tracer.NativeSpan[] = [];
+	const tracer = Tracer.make({
+		span: (options) => {
+			const span = new Tracer.NativeSpan(options);
+			spans.push(span);
+			return span;
+		}
+	});
+	return {
+		layer: Layer.succeed(Tracer.Tracer, tracer),
+		told: () =>
+			spans.map(({ name, attributes, events, status }) =>
+				JSON.stringify([
+					name,
+					[...attributes],
+					events,
+					status._tag === 'Ended' ? String(status.exit) : ''
+				])
+			)
+	};
+};
+
+const plainVault = Domain.VaultLive.pipe(
+	Layer.provide(Domain.NoKeyWrap),
+	Layer.provide(Domain.MemoryKeyStore)
+);
+
+export const openAccounts = Effect.fn(function* ({
+	store = RecordStore.layerMemory,
+	host,
+	vault = plainVault,
+	clock
+}: {
+	readonly store?: Layer.Layer<RecordStore, unknown>;
+	readonly host?: ReturnType<typeof InMemory.make>['layer'];
+	readonly vault?: Layer.Layer<Domain.Vault, unknown>;
+	readonly clock?: Clock.Clock;
+} = {}) {
+	const heard: string[] = [];
+	const spans = watching();
+	const made = accountsAt();
+	const { SafeApi, Accounts } = made;
+	const context = yield* Layer.build(
+		made.live.pipe(
+			Layer.provide(host ? Layer.empty : WorkflowEngine.layerMemory),
+			Layer.provide(host ?? InMemory.make().layer),
+			Layer.provideMerge(store),
+			Layer.provideMerge(vault),
+			Layer.provideMerge(guardsLive),
+			Layer.provideMerge(spans.layer),
+			Layer.provide(Logger.layer([writingTo(heard)])),
+			Layer.provide(clock ? Layer.succeed(Clock.Clock, clock) : Layer.empty)
+		)
+	).pipe(Effect.provideService(References.MinimumLogLevel, 'Trace'));
+	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
+	const carry = (id: PersonId) =>
+		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>
+			next({ ...request, headers: Headers.set(request.headers, 'person', id) })
+		);
+	const as = (id: PersonId) => here(Effect.provide(SafeApi.clientInProcess, carry(id)));
+	const sourceOf = (id: PersonId) =>
+		here(
+			Effect.flatMap(
+				Layer.build(
+					connect(SafeApi).layer.pipe(
+						Layer.provide(SafeApi.layerClientInProcess),
+						Layer.provide(carry(id))
+					)
+				),
+				(sources) => Effect.provide(connect(SafeApi).source(Accounts), sources)
+			)
+		);
+	const asOf = <A, E, R>(id: PersonId, effect: Effect.Effect<A, E, R>) =>
+		Effect.provideService(effect, Asker, PEOPLE[id]);
+	return { ...made, here, asOf, as, sourceOf, heard, spans: spans.told, ada: yield* as('ada') };
+});
+export type OpenAccounts = Effect.Success<ReturnType<typeof openAccounts>>;
+
+export const plain = (id: string, value: unknown) => ({
+	subject: `Account/${id}`,
+	box: `plain.${JSON.stringify(value)}`
+});

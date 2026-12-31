@@ -16,6 +16,7 @@ import {
 	pictureFieldsOf,
 	refuse,
 	Resource,
+	type SecretOf,
 	TIMES,
 	type After,
 	type AnyAction,
@@ -326,6 +327,12 @@ type PictureKeys<O extends From> = O extends { readonly FileRequested: unknown }
 	: never;
 type FilesNeeded<O extends From> = O extends { readonly FileRequested: unknown }
 	? FileStore
+	: never;
+
+type VaultNeeded<O extends From> = O extends Written
+	? [SecretOf<O['schema']>] extends [never]
+		? never
+		: Domain.Vault
 	: never;
 
 type Exporting<
@@ -723,7 +730,7 @@ export const resourceWith =
 							| PictureKeys<O>
 							| ExportKeys<O, E>,
 							Layer.Error<typeof live>,
-							Layer.Services<typeof live> | FilesNeeded<O>
+							Layer.Services<typeof live> | FilesNeeded<O> | VaultNeeded<O>
 						>;
 					}
 				)
