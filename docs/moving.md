@@ -136,6 +136,22 @@ OLD_DATABASE_URL=postgres://… node src/try.ts
 The real move runs in your server, because the server has the [host](storage.md#in-postgres) that keeps the events. This is [`start.ts`](../examples/moving/src/start.ts):
 
 ```ts src/start.ts
+const tell = Effect.fn(function* (moved?: Moved) {
+	const left = moved?.left ?? [];
+	const differs = moved?.differs ?? [];
+	for (const { of, id, problems } of left) {
+		const reasons = problems.map(({ fields, text }) => [...fields, text].join(': '));
+		yield* Effect.logWarning(`${of} ${id} stayed out. ${reasons.join(' ')}`);
+	}
+	for (const { of, id, fields } of differs)
+		yield* Effect.logWarning(
+			`${of} ${id} has other values in the old database: ${fields.join(', ')}`
+		);
+	yield* Effect.logInfo(
+		`The move has ended: ${moved?.brought ?? 0} brought, ${left.length} stayed out, ${differs.length} with other values`
+	);
+});
+
 export const startMove = Effect.gen(function* () {
 	const host = yield* ServerHost;
 	const club = yield* Effect.context<Club>();
@@ -144,7 +160,7 @@ export const startMove = Effect.gen(function* () {
 		move.pipe(
 			Effect.provide(PgClient.layer({ url })),
 			Effect.provideContext(club),
-			Effect.flatMap((moved) => Effect.logInfo('The move has ended', moved)),
+			Effect.flatMap(tell),
 			Effect.catchCause((cause) => Effect.logError('The move broke off', cause))
 		)
 	);
@@ -153,6 +169,7 @@ export const startMove = Effect.gen(function* () {
 
 Call it in the setup of `service.ts`. Build the layer of `host.ts` once there, and give it to `startMove` and to the routes.
 
+- The log has one line for each row that stayed out, with its fields and its reason, one for each row with other values, and the numbers at the end.
 - Alchemy runs the setup of a service at the deploy too, in your terminal. `host.run` starts the move in the deployed server alone.
 - The setup reads `OLD_DATABASE_URL`, so Alchemy hands the value of your terminal on to the server.
 - When the server ends in the middle, the next start of the server starts the move again. Restart the server after "The move broke off".
