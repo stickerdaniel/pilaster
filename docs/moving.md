@@ -52,7 +52,7 @@ const MOVE = {
 };
 ```
 
-`bring` works with the rights of your server. It asks for no session and no right, and it leaves out [`offers`](fields.md) and [`access`](rights.md), because both depend on the person. The API has no command for it, so no browser and no agent reaches it.
+`bring` works with the rights of your server. It asks for no session and no right, and it leaves out [`offers`](fields.md) and [`access`](rights.md), because both depend on the person. Two rows that name one room both go in, also when `offers` gives a room to one booking alone. The API has no command for it, so no browser and no agent reaches it.
 
 ## Read page by page
 

@@ -317,3 +317,26 @@ test('a room in a part follows the building of its part', () =>
 			yield* page.expect(surface).toHaveText(/Studio does not fit the building\./);
 		})
 	));
+
+test('a part offers the room that its own record has, and leaves out the room of another one', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses');
+			const { client } = page;
+			const poetry = { id: 'poetry', name: 'Poetry', buildingId: 'north', roomId: 'aula' };
+			const { commits } = yield* client.CreateCourse({ ...poetry, exams: [] });
+			yield* client.CourseDetails({ id: 'poetry' }, { atLeast: commits });
+			const form = yield* page.open('/courses/logic/edit');
+			const press = (at: Locator.Locator) => Effect.andThen(form.click(at), form.answered);
+			yield* press(within(HtmlLocator.role('button', { name: /^Add/ })));
+			const line = Locator.inside(surface, HtmlLocator.role('group', { name: /^Exam/ }));
+			const at = (name: string) => Locator.inside(line, HtmlLocator.role('combobox', { name }));
+			yield* press(at('Building'));
+			yield* press(option('North'));
+			yield* press(at('Room (optional)'));
+			expect(form.root.all(HtmlLocator.role('option')).map(Locator.textOf)).toEqual([
+				'Lab',
+				'New room'
+			]);
+		})
+	));
