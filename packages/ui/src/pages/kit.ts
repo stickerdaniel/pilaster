@@ -26,6 +26,7 @@ import {
 	mayCount,
 	mayExport,
 	mayShareViews,
+	measuredBy,
 	mayImport,
 	listsFor,
 	refusalText,
@@ -33,6 +34,7 @@ import {
 	mayRead,
 	mayShow,
 	mayUse,
+	Opens,
 	otherEndOf,
 	partsIn,
 	referencesIn,
@@ -119,7 +121,11 @@ export const PageEvents = UiSchema.TaggedEnum({
 	},
 	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 	Exported: { asked: AskedExport },
-	Saved: { change: SavedChange, before: Schema.optional(Before) }
+	Saved: {
+		change: Schema.NullOr(SavedChange),
+		before: Schema.optional(Before),
+		opens: Schema.optional(Opens)
+	}
 });
 export type PageEvents = typeof PageEvents.Type;
 
@@ -417,9 +423,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));
 	});
 
-	const measuredIn = ({ of, sum, average }: AnyMetric) => {
-		const measured = sum ?? average;
-		return measured === undefined ? undefined : bound.field(of, measured);
+	const measuredIn = (metric: AnyMetric) => {
+		const measured = measuredBy(metric);
+		return measured === undefined ? undefined : bound.field(metric.of, measured);
 	};
 
 	const cardsOn = (place: 'inRowsOf' | 'besideListOf' | 'onRecordsOf') =>

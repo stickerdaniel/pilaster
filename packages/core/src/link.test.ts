@@ -108,3 +108,17 @@ test('a line for the message is refused beside an answer that takes its place', 
 		})
 	).toThrow('LendItem has answer and tells, and only answer would be shown. Keep one of the two');
 });
+
+test('a page to open is refused beside an answer that stays on the screen', () => {
+	expect(() =>
+		Admin.Action('Lend', {
+			command: command('LendItem', {}),
+			right: MayEnter,
+			title: 'Lend item',
+			answer: () => ({ values: { Shelf: 'A3' } }),
+			opens: () => ({ resourceName: 'Items', id: '1' })
+		})
+	).toThrow(
+		'LendItem has answer and opens, and the page would change before anybody has read the answer. Keep one of the two'
+	);
+});

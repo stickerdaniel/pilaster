@@ -17,6 +17,7 @@ import {
 	referencesIn,
 	TallyWithEach,
 	TimeZone,
+	type Last,
 	type Trend,
 	withArticle,
 	type AnyAction,
@@ -183,8 +184,12 @@ const figuresOf = (
 ) => {
 	const measured = Schema.optionalKey(Schema.Literals(numbers));
 	const by = Schema.Literals(times);
+	const isMeasured = numbers.length > 0 && times.length > 0;
 	return {
 		...(numbers.length > 0 && { sum: measured, average: measured }),
+		...(isMeasured && {
+			last: Schema.optionalKey(Schema.Struct({ of: Schema.Literals(numbers), by }))
+		}),
 		...(times.length > 0 && {
 			trend: Schema.optionalKey(Schema.Struct({ by, zone: TimeZone }))
 		}),
@@ -197,6 +202,7 @@ const figuresOf = (
 	} as unknown as {
 		readonly sum: Schema.optionalKey<Schema.String>;
 		readonly average: Schema.optionalKey<Schema.String>;
+		readonly last: Schema.optionalKey<typeof Last>;
 		readonly trend: Schema.optionalKey<typeof Trend>;
 		readonly each: Schema.optionalKey<typeof ForEach>;
 	};
@@ -258,6 +264,9 @@ export const queriesOf = <
 	);
 	const figured = [
 		numbers.length > 0 ? ' sum and average take a field with a number.' : '',
+		numbers.length > 0 && times.length > 0
+			? ' last gives the newest value of a number by a time, and with a trend the newest of each step. With a trend and no days in the filter, it gives each of the last 200 values.'
+			: '',
 		times.length > 0 ? ' trend gives the number of each day, week or month.' : '',
 		times.length > 0 && throughs.length > 0
 			? ' each gives, for every id in ids, the last seven days of the records whose field through points at it.'

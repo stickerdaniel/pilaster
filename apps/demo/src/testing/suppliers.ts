@@ -21,6 +21,7 @@ import { GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { besideThePage } from './beside-the-page.ts';
 import { visit } from './app.ts';
 import { withRows } from './rows.ts';
 
@@ -351,9 +352,7 @@ export const openTrade = Effect.gen(function* () {
 	yield* persons.write(
 		Object.values(PEOPLE).map((row) => ({ id: row.id, row, stream: 'script', seq: 1 }))
 	);
-	const inProcess = TradeApi.layerClientInProcess.pipe(
-		Layer.provide(Layer.succeedContext(services))
-	);
+	const inProcess = besideThePage(TradeApi, services);
 	const client = withRows(
 		yield* Effect.provide(
 			TradeApi.clientInProcess,

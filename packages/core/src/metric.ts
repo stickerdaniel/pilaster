@@ -2,6 +2,8 @@ import { mayHide } from './access.ts';
 import { sentAs, type AskedFilters, type PartOf, type PeriodIn } from './address.ts';
 import { declare, refuse, type Mistake } from './declare.ts';
 import { fieldOf } from './field.ts';
+import { checkLinks, linksOf, type Link, type Target } from './link.ts';
+import { isNamed, type Period } from './period.ts';
 import type { RecordOf } from './record.ts';
 import { filterableIn, mayRead, narrowingIn, takes, type AnyResource } from './resource.ts';
 import type { Query, Right } from './right.ts';
@@ -13,6 +15,7 @@ export interface AnyMetric {
 	readonly metricName: string;
 	readonly title: string;
 	readonly help: string | undefined;
+	readonly helpLink: Target | undefined;
 	readonly of: AnyResource;
 	readonly filters: { readonly [field in string]?: readonly unknown[] };
 	readonly period: string | undefined;
@@ -20,7 +23,9 @@ export interface AnyMetric {
 	readonly by: string | undefined;
 	readonly sum: string | undefined;
 	readonly average: string | undefined;
+	readonly last: string | undefined;
 	readonly trend: boolean;
+	readonly readings: string | undefined;
 	readonly goal: number | undefined;
 }
 
@@ -59,8 +64,14 @@ type NumbersIn<Values> = {
 type Measured<R extends AnyResource> = WithFigures<R, NumbersIn<RecordOf<R['schema']>>>;
 
 type Measure<R extends AnyResource> =
-	| { readonly sum?: Measured<R>; readonly average?: never }
-	| { readonly average: Measured<R>; readonly sum?: never };
+	| { readonly sum?: Measured<R>; readonly average?: never; readonly last?: never }
+	| { readonly average: Measured<R>; readonly sum?: never; readonly last?: never }
+	| {
+			readonly last: Measured<R>;
+			readonly sum?: never;
+			readonly average?: never;
+			readonly by?: never;
+	  };
 
 type Drawn<R extends AnyResource> =
 	| {
@@ -80,6 +91,13 @@ type Drawn<R extends AnyResource> =
 			readonly period: Periods<R>;
 			readonly by?: never;
 			readonly goal?: never;
+	  }
+	| {
+			readonly trend: Periods<R>;
+			readonly last: Measured<R>;
+			readonly period?: never;
+			readonly by?: never;
+			readonly goal?: never;
 	  };
 
 const DAYS_OF_A_SPAN = [{ from: '2026-01-01', to: '2026-01-02' }];
@@ -90,6 +108,7 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 		readonly of: R & Tallies<R>;
 		readonly title?: string;
 		readonly help?: string;
+		readonly helpLink?: Pick<Link<never>, 'title'> & { readonly href: string };
 		readonly filters?: AskedFilters<R>;
 		readonly better?: 'more' | 'less';
 	} & Drawn<R> &
@@ -112,23 +131,39 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 		refuse(
 			`${metricName} has filters: { ${unfit[0]}: ${JSON.stringify(unfit[1])} }, and this filter of ${options.of.resourceName} takes other values.`
 		);
-	const { trend = false, goal } = options;
+	const { help, helpLink } = options;
+	const links = helpLink ? [helpLink] : [];
+	if (helpLink && help === undefined)
+		refuse(`${metricName} has a helpLink and no help. Say in help what the number counts.`);
+	checkLinks(metricName, { links });
+	const { goal, last } = options as { readonly goal?: number; readonly last?: string };
+	const readings = typeof options.trend === 'string' ? options.trend : undefined;
+	const trend = readings !== undefined || options.trend === true;
+	if (last !== undefined && period === undefined && readings === undefined)
+		refuse(
+			`${metricName} has the last ${last}, and no time says which one is the last. Give it a period, or name the time in trend to draw each reading.`
+		);
+	if (readings !== undefined && !filterableIn(options.of).includes(readings))
+		refuse(
+			`${metricName} draws each reading by ${readings}, which is no filter of ${options.of.resourceName}. Add it to its filters.`
+		);
 	if (trend && period !== undefined && !takes(options.of, period, DAYS_OF_A_SPAN))
 		refuse(
 			`${metricName} has a trend over ${period}, and filterAs gives this filter values of its own. A trend asks for a span of days, so leave ${period} out of filterAs.`
 		);
 	const [sum, average] = [options.sum, options.average] as ReadonlyArray<string | undefined>;
-	const measured = sum ?? average;
+	const measured = sum ?? average ?? last;
 	const held = measured === undefined ? undefined : options.of.schema.fields[measured];
 	if (measured !== undefined && held && fieldOf(measured, held).kind === 'dateTime')
-		refuse(`${metricName} adds up ${measured}, which is a time. Use a field with an amount.`);
+		refuse(`${metricName} measures ${measured}, which is a time. Use a field with an amount.`);
 	if (goal !== undefined && !(goal > 0 && Number.isFinite(goal)))
 		refuse(`${metricName} has the goal ${goal}, and a goal is a number above 0.`);
 	return declare({
 		kind: 'Metric' as const,
 		metricName,
 		title: options.title ?? wordsOf(metricName),
-		help: options.help,
+		help,
+		helpLink: linksOf({ links })[0],
 		of: options.of,
 		filters: filters as AskedFilters<R>,
 		period,
@@ -136,10 +171,14 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 		by: options.by,
 		sum,
 		average,
+		last,
 		trend,
+		readings,
 		goal
 	});
 };
+
+export const measuredBy = ({ sum, average, last }: AnyMetric) => sum ?? average ?? last;
 
 export const countedForEach = <M extends AnyMetric>(
 	{ of, filters, period, sum }: M,
@@ -158,12 +197,12 @@ export const countedForEach = <M extends AnyMetric>(
 	}) as unknown as Counted<M['of']>;
 
 export const mayCount = (
-	{ of, filters, period, by, sum, average }: AnyMetric,
+	{ of, filters, period, by, sum, average, last, readings }: AnyMetric,
 	person: unknown,
 	holds: (right: Right) => boolean
 ) => {
 	const isHidden = mayHide(of, person);
-	const read = [...Object.keys(filters), period, by, sum, average].filter(
+	const read = [...Object.keys(filters), period, by, sum, average, last, readings].filter(
 		(field) => field !== undefined
 	);
 	return mayRead(of, 'tally', holds) && !read.some(isHidden);
@@ -174,6 +213,26 @@ export const takesHere = ({ filters, period }: AnyMetric, resource: AnyResource)
 	return [...Object.keys(filters), ...(period === undefined ? [] : [period])].every((field) =>
 		filterable.includes(field)
 	);
+};
+
+export const checkPeriods = (
+	place: string,
+	{ metricName, of, period }: AnyMetric,
+	periods: readonly Period[]
+) => {
+	const unknown =
+		period !== undefined && periods.find((word) => isNamed(word) && !takes(of, period, [word]));
+	if (unknown)
+		refuse(
+			`${metricName} counts ${place} during "${unknown}", and filterAs gives its period ${period} values of its own. Leave ${period} out of filterAs, or choose another period.`
+		);
+};
+
+export const checkReadings = (place: string, { metricName, readings }: AnyMetric) => {
+	if (readings !== undefined)
+		refuse(
+			`${metricName} draws each reading by ${readings}, and only a card on a record shows that. Give it a period ${place}, or put it into cards with onRecordsOf.`
+		);
 };
 
 export const checkMetrics = (

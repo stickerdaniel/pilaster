@@ -11,6 +11,7 @@ import { fieldOf } from '#repo/core/internal';
 import { bindField } from './bind.ts';
 import { fieldTypes } from './registry.ts';
 import { AUTHORS, bookChoices, BookFilter, BookForm, fields } from './testing/books.ts';
+import { zoneHere } from './time.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -20,7 +21,7 @@ const fill = Effect.fn(function* (
 	options: {
 		readonly drafts?: Readonly<Record<string, string>>;
 		readonly label?: string;
-		readonly look?: 'open' | 'readOnly' | 'busy' | 'help' | 'error';
+		readonly look?: 'open' | 'readOnly' | 'busy' | 'help' | 'error' | 'bare';
 		readonly fails?: () => boolean;
 		readonly slow?: boolean;
 		readonly refused?: boolean;
@@ -66,11 +67,11 @@ test('a picker whose first answer holds every record filters in the browser', ()
 			yield* form.wait('1 second');
 			yield* form.click(HtmlLocator.role('option', { name: 'Reading room' }));
 			yield* form.expect(trigger('Shelf')).toHaveText('Reading room');
-			expect(form.asked).toEqual(['shelfId']);
+			expect(form.asked).toEqual(['shelfId', 'shelfId']);
 		})
 	));
 
-test('a picker with more records asks the source once for each term', () =>
+test('a picker with more records asks the source when it opens, and once for each term', () =>
 	run(
 		Effect.gen(function* () {
 			const form = yield* fill('authorId');
@@ -82,14 +83,14 @@ test('a picker with more records asks the source once for each term', () =>
 			yield* form.wait('299 millis');
 			yield* form.type(search('author'), 'hugo f');
 			yield* form.wait('299 millis');
-			expect(form.asked).toEqual(['authorId']);
+			expect(form.asked).toEqual(['authorId', 'authorId']);
 			yield* form.wait('1 millis');
-			expect(form.asked).toEqual(['authorId', 'authorId hugo f']);
+			expect(form.asked).toEqual(['authorId', 'authorId', 'authorId hugo f']);
 			expect(form.offered()).toEqual([`HF${last}`]);
 
 			yield* form.type(search('author'), 'zzz');
 			yield* form.wait('300 millis');
-			expect(form.asked).toEqual(['authorId', 'authorId hugo f', 'authorId zzz']);
+			expect(form.asked).toEqual(['authorId', 'authorId', 'authorId hugo f', 'authorId zzz']);
 			yield* form.expect(shown('No matches.')).toExist();
 
 			yield* form.type(search('author'), 'hugo f');
@@ -129,14 +130,14 @@ test('a source that fails is asked again, and the picker says so meanwhile', () 
 		})
 	));
 
-test('a source that refuses for good is asked once, and the picker names the right', () =>
+test('a source that refuses for good is asked no more until a person opens the picker, and the picker names the right', () =>
 	run(
 		Effect.gen(function* () {
 			const form = yield* fill('shelfId', { refused: true });
 			yield* form.click(trigger('Shelf'));
 			yield* form.expect(shown('You do not have the right to see these.')).toExist();
 			yield* Effect.repeat(form.wait('2 seconds'), { times: 3 });
-			expect(form.asked).toEqual(['shelfId']);
+			expect(form.asked).toEqual(['shelfId', 'shelfId']);
 		})
 	));
 
@@ -383,7 +384,7 @@ test('several records are taken with Enter, filtered in the browser, and stand b
 			yield* form.press('Backspace');
 			expect(chips(form)).toEqual(['First page']);
 			expect(form.draft()).toBe('["3"]');
-			expect(form.asked).toEqual(['awardIds']);
+			expect(form.asked).toEqual(['awardIds', 'awardIds', 'awardIds']);
 		})
 	));
 
@@ -404,7 +405,13 @@ test('a record from the search of the source keeps its name beside the first one
 			yield* form.press('Enter');
 			expect(chips(form)).toEqual(['Ada Ashdown', label]);
 			expect(form.draft()).toBe(JSON.stringify(['1', id]));
-			expect(form.asked).toEqual(['editorIds', `editorIds ${label}`, 'editorIds Ada Ashdown']);
+			expect(form.asked).toEqual([
+				'editorIds',
+				'editorIds',
+				`editorIds ${label}`,
+				'editorIds',
+				'editorIds Ada Ashdown'
+			]);
 		})
 	));
 
@@ -502,6 +509,22 @@ test('a help text stands below its input, and a screen reader reads it with the 
 					order.indexOf(form.root.get(input).attrs?.['id'])
 				);
 			}
+		})
+	));
+
+test('a date with a time names its zone at the input, and a locked one names none', () =>
+	run(
+		Effect.gen(function* () {
+			const zone = String(zoneHere());
+			const input = Locator.tag('input');
+			const open = yield* fill('dueAt');
+			const read = open.root.get(Locator.and(Locator.tag('span'), shown(zone)));
+			yield* open.expect(input).toHaveAttribute('aria-describedby', String(read.attrs?.['id']));
+			const bare = yield* fill('dueAt', { look: 'bare' });
+			yield* bare.expect(input).toHaveAttribute('title', zone);
+			yield* bare.expect(input).toHaveAttribute('aria-describedby', false);
+			const locked = yield* fill('dueAt', { look: 'readOnly' });
+			yield* locked.expect(shown(zone)).toBeAbsent();
 		})
 	));
 

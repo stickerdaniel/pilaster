@@ -499,7 +499,7 @@ export const runRowOf = (kitOf: KitOf) => {
 				const back = kit?.manyFor(person).find(({ archives }) => archives);
 				const mayBack = back !== undefined && made > 0;
 				const mayImport = kit?.mayImport(person) === true;
-				const saves = savesOf(run);
+				const saves = answer?.input === null ? undefined : savesOf(run);
 				if (!mayBack && (!mayImport || (saves === undefined && !isMissing))) return false;
 				return h.div
 					.key('ways')

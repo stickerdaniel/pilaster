@@ -195,6 +195,28 @@ test('the help of a number opens on hover and on focus', async ({ page, start })
 	await expect(page).toHaveURL(/\/overview$/);
 });
 
+test('the keyboard reaches the link in the help of a number, and Escape leads back', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(set), { path: '/overview' });
+	const about = page.getByRole('button', { name: 'About Coins for repairs' });
+	const help = page.getByRole('dialog', { name: 'About Coins for repairs' });
+	await tabTo(about);
+	await page.keyboard.press('Enter');
+	await expect(help).toContainText('The cost of all repairs, open and done.');
+	await expect(help.getByRole('link', { name: 'House rules' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(help).toHaveCount(0);
+	await expect(about).toBeFocused();
+	await expect(page).toHaveURL(/\/overview$/);
+	await page.keyboard.press('Enter');
+	await expect(help.getByRole('link', { name: 'House rules' })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/house-rules$/);
+	await expect(help).toHaveCount(0);
+});
+
 test.describe('with a finger', () => {
 	test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 

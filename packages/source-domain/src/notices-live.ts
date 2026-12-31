@@ -7,7 +7,7 @@ import * as Option from 'effect/Option';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import { Activity, DurableClock } from 'effect/workflow';
-import { actionsOf, refuse, type Right } from '#repo/core/internal';
+import { actionsOf, checkOne, refuse, type Right } from '#repo/core/internal';
 import { deletedIn } from './deletion.ts';
 import { isEndedLink } from './link.ts';
 import type { Reading } from './here-live.ts';
@@ -76,15 +76,8 @@ const cut = (text: string) => {
 				.trimEnd()}…`;
 };
 
-const opensOf = ({ id, opens }: Notice): Opens | null => {
-	if (!opens) return null;
-	const named = ['id', 'lens', 'page'].filter((name) => name in opens);
-	return named.length === 1
-		? opens
-		: refuse(
-				`The notice ${id} opens ${named.join(' and ') || 'nothing'}. Give opens exactly one of id, lens and page`
-			);
-};
+const opensOf = ({ id, opens }: Notice): Opens | null =>
+	opens ? checkOne(`The notice ${id}`, opens, ['id', 'lens', 'page']) : null;
 
 const checkOpened = (id: string, opens: Opens | null, readings: Readings): Listed | undefined => {
 	if (!opens || 'page' in opens || 'run' in opens) return undefined;

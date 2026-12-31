@@ -88,6 +88,17 @@ export interface Steps {
 	readonly starts: readonly number[];
 }
 
+export interface Reading {
+	readonly at: number;
+	readonly amount: number;
+}
+
+export interface ReadingsAsked {
+	readonly of: string;
+	readonly by: string;
+	readonly among: { readonly most: number } | { readonly starts: readonly number[] };
+}
+
 export interface Tallied extends Amount {
 	readonly parts: readonly Group[];
 }
@@ -137,6 +148,10 @@ export interface Table<Row> {
 		steps: Steps,
 		field?: string
 	) => Effect.Effect<readonly InRow[]>;
+	readonly readings: (
+		selection: Selection<Row>,
+		asked: ReadingsAsked
+	) => Effect.Effect<readonly Reading[]>;
 	readonly words: (
 		selection: Selection<Row>,
 		field: keyof Row & string

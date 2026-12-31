@@ -8,16 +8,21 @@ import { BAR_COLORS, Select } from '#repo/components/internal';
 import {
 	askedBy,
 	countedBy,
+	daysDuring,
 	isFigure,
+	isNamed,
 	isPeriod,
 	lengthOf,
+	measuredBy,
 	narrowingIn,
+	samePointBefore,
 	type AnyMetric,
 	type Period
 } from '#repo/core/internal';
 import { amountsOf, daysIn } from '#repo/fields/internal';
 import { readAt } from '../action/changes.ts';
 import { RefreshRows } from '../resource/panel-queries.ts';
+import { todayOf } from '../filters/filter-days.ts';
 import { queriesOf, refusalIn } from '../resource/resource-queries.ts';
 import { numberCard, partsCard, trendCard } from './dashboard-cards.ts';
 import type { Board, Setup } from './kit.ts';
@@ -45,12 +50,25 @@ const DAY = 86_400_000;
 
 const wordsFor = (period: Period) => period.charAt(0).toUpperCase() + period.slice(1);
 
-const spansOf = (period: Period, at: number, isInDays: boolean) => {
+const noonOf = (day: string) => Date.parse(`${day}T12:00`);
+
+const endsOf = (period: Period, at: number, isInDays: boolean) => {
+	if (isNamed(period)) {
+		const today = todayOf(at);
+		const own = daysDuring(period, today);
+		const before = daysDuring(period, samePointBefore(period, today).day);
+		return [before.from, before.to, own.from, own.to].map(noonOf);
+	}
 	const length = lengthOf(period);
 	const own = isInDays ? DAY : 0;
 	const start = at - length + own;
-	const [before, last, first, end] = daysIn([start - length, start - own, start, at]);
-	return `${first} to ${end} compared with ${before} to ${last}`;
+	return [start - length, start - own, start, at];
+};
+
+const spansOf = (period: Period, at: number, isInDays: boolean) => {
+	const [before = '', last = '', first = '', end = ''] = daysIn(endsOf(period, at, isInDays));
+	const between = (from: string, to: string) => (from === to ? from : `${from} to ${to}`);
+	return `${between(first, end)} compared with ${between(before, last)}`;
 };
 
 const isWaiting = (metric: AnyMetric) =>
@@ -194,7 +212,7 @@ export const dashboardPageOf = (setup: Setup, boards: readonly Board[]) => {
 			const cardOf = (metric: AnyMetric) => {
 				const counted = countedBy(metric, period);
 				const result = resultOf(board, metric);
-				const measured = metric.sum ?? metric.average;
+				const measured = measuredBy(metric);
 				return {
 					metric,
 					result,

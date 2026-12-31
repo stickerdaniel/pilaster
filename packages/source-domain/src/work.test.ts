@@ -339,10 +339,11 @@ describe.each([
 			({ ada, ended, settled }) =>
 				Effect.gen(function* () {
 					yield* ada.StockText({ id: 'endless', of: 'all' });
-					const { stands } = yield* settled(
+					const { stands, input } = yield* settled(
 						ada.PilasterRunAnswer({ id: 'endless' }),
 						({ stands }) => stands._tag === 'Working' && stands.done > 0
 					);
+					expect(input).toEqual({ of: 'all' });
 					expect(stands).toEqual({ _tag: 'Working', done: 13, total: 40, beside: 0 });
 					const [own] = (yield* ada.PilasterPulse({ desk: null })).runs;
 					expect(own).toMatchObject({ action: 'StockText', count: null, done: 0, left: 0, stands });

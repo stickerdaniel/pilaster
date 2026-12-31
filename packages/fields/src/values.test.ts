@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { afterEach, expect, test, vi } from 'vitest';
 import { BookTable, fields } from './testing/books.ts';
+import { zoneNamed } from './time.ts';
 
 const NOW = Date.UTC(2027, 0, 4, 12);
 const HOUR = 3_600_000;
@@ -170,6 +171,16 @@ test('a length reads with its units, a time without a date, and a decimal with a
 			expect(ids.map(book.display)).toEqual(texts);
 		})
 	));
+
+test.each([
+	['Asia/Taipei', 'Taipei time'],
+	['America/Argentina/Buenos_Aires', 'Buenos Aires time'],
+	['America/Port-au-Prince', 'Port-au-Prince time'],
+	['UTC', 'UTC'],
+	['Etc/GMT+5', 'GMT-5']
+])('the time zone %s reads as %s', (zone, name) => {
+	expect(zoneNamed(zone)).toBe(name);
+});
 
 const copy = HtmlLocator.role('button', { name: 'Copy ID' });
 

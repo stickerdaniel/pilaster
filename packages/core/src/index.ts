@@ -44,6 +44,7 @@ export {
 export type { Kind, Size, Unit, Variant } from './kind.ts';
 export { Languages, type InLanguages, type Language, type TextsOf } from './languages.ts';
 export type { Link } from './link.ts';
+export type { OpenedAfter } from './opens.ts';
 export {
 	partsChange,
 	type ChangeOfParts,
@@ -56,7 +57,7 @@ export { Lens, LensPage, type LensSource, type OwnLens, type OwnLensClass } from
 export { Metric, type AnyMetric, type MetricClass } from './metric.ts';
 export { Page, type AnyPage, type PageClass } from './page.ts';
 export { Panel, type AnyPanel, type PanelClass } from './panel.ts';
-export { isPeriod, lengthOf, Period, rangeOf, TimeZone, When } from './period.ts';
+export { During, isPeriod, Period, TimeZone, When } from './period.ts';
 export type { FieldOf, RecordOf, RecordSchema, ReferenceOf, RefersTo } from './record.ts';
 export {
 	Resource,
@@ -72,6 +73,7 @@ export {
 	Deletion,
 	After,
 	ForEach,
+	Last,
 	HistoryEntry,
 	Stay,
 	Tally,

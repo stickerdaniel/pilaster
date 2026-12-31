@@ -59,7 +59,13 @@ test('Restore on the page of an archived repair runs without a question and give
 			yield* session.expect(button('Archive')).toExist();
 			yield* session.expect(shown('Restored')).toExist();
 			const found = yield* client.RepairDetails({ id: target.id });
-			expect(found?.record).toEqual({ ...target, revision: target.revision + 1, archived: false });
+			expect(found?.record).toEqual({
+				...target,
+				revision: target.revision + 1,
+				archived: false,
+				createdAt: expect.any(Number),
+				changedAt: found?.history[0]?.at
+			});
 		})
 	));
 

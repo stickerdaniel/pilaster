@@ -82,6 +82,7 @@ interface Entry<Msg> extends Note {
 	readonly list?: string;
 	readonly other?: string | undefined;
 	readonly onChange: (draft: string, label?: string) => Msg;
+	readonly onOpen?: () => Msg;
 	readonly onKept?: (keys: readonly string[]) => Msg;
 }
 

@@ -535,7 +535,7 @@ export const PagedTable = <
 	const counted = h.div
 		.class(
 			cn(
-				'flex-1 text-sm text-muted-foreground tabular-nums',
+				'flex-1 text-sm text-muted-foreground tabular-nums max-sm:min-h-5 max-sm:basis-full',
 				within && 'hidden lg:block',
 				isSelecting && 'hidden',
 				editors?.foot && 'lg:flex-none'
@@ -567,7 +567,7 @@ export const PagedTable = <
 	const footer = h.div
 		.class(
 			cn(
-				'flex shrink-0 items-center justify-between px-2',
+				'flex shrink-0 items-center justify-between px-2 max-sm:flex-wrap max-sm:gap-y-3',
 				(isSelecting || editors?.foot) && 'flex-wrap gap-y-3'
 			)
 		)
@@ -577,11 +577,14 @@ export const PagedTable = <
 			selected,
 			h.div
 				.class(
-					cn('flex items-center gap-8', (within || isSelecting) && 'w-full lg:ml-auto lg:w-fit')
+					cn(
+						'flex items-center gap-3 max-sm:w-full sm:gap-8',
+						(within || isSelecting) && 'w-full lg:ml-auto lg:w-fit'
+					)
 				)
 				.children(
-					h.div.class('hidden items-center gap-2 lg:flex').children(
-						h.span.class('text-sm font-medium').children('Rows per page'),
+					h.div.class('flex items-center gap-2').children(
+						h.span.class('hidden text-sm font-medium lg:inline').children('Rows per page'),
 						h.div.class('w-20').children(
 							Select(h, {
 								key: 'page-size',
