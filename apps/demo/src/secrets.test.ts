@@ -3,9 +3,15 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
+import { fieldTypes } from '#repo/fields';
+import { bindFields } from '#repo/fields/internal';
+import { entryOf, kitOf } from '#repo/ui/internal';
+import { takesOf } from '../../../packages/ui/src/import/takes.ts';
+import { holds } from './acting.ts';
+import { personWith } from './ChoosePerson.ts';
 import { surface } from './testing/app.ts';
 import { alert, input, within } from './testing/forms.ts';
-import { CODE, FIRST, openPost } from './testing/mailboxes.ts';
+import { CODE, FIRST, Mailboxes, openPost, PostAdmin } from './testing/mailboxes.ts';
 import { linesSaved, savedFiles } from './testing/saved.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
@@ -159,3 +165,23 @@ test('a file of the list has no column for a secret', () =>
 			expect(head).not.toContain('Recovery code');
 		})
 	));
+
+test('an import fills in no secret, and says so when a new record needs one', async () => {
+	const bound = bindFields(PostAdmin, fieldTypes);
+	await bound.load(Mailboxes);
+	const setup = {
+		panel: PostAdmin,
+		fieldTypes,
+		bound,
+		routes: {},
+		personOf: personWith,
+		holds: (id: string) => holds(personWith(id)),
+		cellsOf: () => ({})
+	} as unknown as Parameters<typeof kitOf>[0];
+	const { targets, closed, required } = takesOf(kitOf(setup, entryOf(setup, Mailboxes)), '1');
+	expect(targets.map(({ field }) => field.id)).toEqual(['id', 'name']);
+	expect(
+		closed.flatMap(({ title, why }) => (why.startsWith('It holds a secret') ? [title] : []))
+	).toEqual(['Password', 'Recovery code']);
+	expect(required).toEqual([{ id: 'password', title: 'Password', isClosed: true }]);
+});
