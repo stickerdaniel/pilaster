@@ -95,6 +95,7 @@ import {
 	stillTold,
 	suggestedIn,
 	typedIn,
+	valueIn,
 	wholeTitleOf,
 	withoutRefused,
 	type Drafts,
@@ -512,8 +513,9 @@ export const recordFormOf = (
 		if (model.row && actionIn(model) === kit.update && isEdited) {
 			const owner = ownerOf(entry);
 			const lasting = kit.lastingIn([owner]);
+			const isSet = field.kind === 'secret' && valueIn(model.row.record, field) != null;
 			return [
-				`Was ${textOf(before, model.base.labels[id]) || 'empty'}`,
+				`Was ${isSet ? 'set' : textOf(before, model.base.labels[id]) || 'empty'}`,
 				...(lasting === '' ? [] : [lasting])
 			].join('. ');
 		}

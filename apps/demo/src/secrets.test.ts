@@ -48,6 +48,8 @@ test('a person sees whether a secret is set, types a new one, and removes one th
 			yield* session.pressButton('Edit');
 			yield* session.type(password, NEW);
 			yield* session.press(remove);
+			const asked = textsOf(session, surface).join();
+			expect(asked.match(/Was (set|empty)/g)).toEqual(['Was set', 'Was set']);
 			yield* session.submit('Save');
 			yield* session.expect(surface).toBeAbsent();
 			expect(yield* read('password')).toBe(NEW);
@@ -59,6 +61,9 @@ test('a person sees whether a secret is set, types a new one, and removes one th
 			expect(told).toContain('Recovery code: Removed');
 			expect(told).toContain('Password shown');
 			expect(told).not.toContain('Quagmire');
+			yield* page.pressButton('Edit');
+			yield* page.type(input('Recovery code (optional)'), NEW);
+			expect(textsOf(page, surface).join()).toContain('Was empty');
 		})
 	));
 
