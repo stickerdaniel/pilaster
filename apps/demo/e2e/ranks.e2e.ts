@@ -115,6 +115,30 @@ test('the keys alone move a row, tell each step and keep the focus on it', async
 	await expect(handle(page, 'Song 2')).toBeFocused();
 });
 
+test('the focus stays on a row whose neighbour leaves before the answer comes', async ({
+	page
+}) => {
+	await page.clock.install();
+	await openAt(page, '/played?songs=8');
+	await stands(page, ['Song 2', 'Song 4', 'Song 6', 'Song 8']);
+	await page.clock.runFor(10_000);
+	await page.evaluate(() => window.ranks.hold());
+	await handle(page, 'Song 6').focus();
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Home');
+	await page.keyboard.press('Enter');
+	await stands(page, ['Song 6', 'Song 2', 'Song 4', 'Song 8']);
+	await page.evaluate(() => window.ranks.archive('s2'));
+	await page.clock.runFor(6_000);
+	const left = ['Song 4', 'Song 6', 'Song 8'];
+	await stands(page, left);
+	await expect(handle(page, 'Song 6')).toBeFocused();
+	await page.evaluate(() => window.ranks.release());
+	await expect(notice(page, 'The list has changed.')).toBeVisible();
+	await stands(page, left);
+	await expect(handle(page, 'Song 6')).toBeFocused();
+});
+
 test('the next move waits for the answer to the last one', async ({ page }) => {
 	await openFive(page);
 	await page.evaluate(() => window.ranks.hold());
@@ -204,9 +228,13 @@ test('"Move to …" takes a number on another page', async ({ page }) => {
 	await number.fill('31');
 	await page.keyboard.press('Enter');
 	await expect(dialog.getByText('Enter a number from 1 to 30.')).toBeVisible();
+	await page.evaluate(() => window.ranks.hold());
 	await number.fill('28');
 	await page.keyboard.press('Enter');
 	await expect(dialog).toHaveCount(0);
+	await expect(handle(page, 'Song 2')).toBeVisible();
+	await expect(handle(page, 'Song 3')).toHaveCount(0);
+	await page.evaluate(() => window.ranks.release());
 	await expect(page.getByText('Song 3 is now number 28')).toBeVisible();
 	await expect(handle(page, 'Song 26')).toBeVisible();
 	await page.getByRole('button', { name: 'Go to next page' }).click();

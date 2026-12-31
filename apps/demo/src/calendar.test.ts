@@ -386,7 +386,7 @@ describe('the ticks of the rooms', () => {
 	test('a new room has its tick after a person took another away, and the next person has them all', () =>
 		run(
 			Effect.gen(function* () {
-				const { open, build } = yield* yardWith(three);
+				const { open, build } = yield* yardWith(three.slice(0, 2));
 				const store = yield* Effect.provide(KeyValueStore.KeyValueStore, KeyValueStore.layerMemory);
 				const first = yield* open(WEEK, 'office', { store });
 				yield* first.click(HtmlLocator.role('checkbox', { name: 'South' }));

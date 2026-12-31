@@ -83,6 +83,14 @@ describe('a link that cannot work is refused where it is declared', () => {
 		).toThrow('The name chosen already has a meaning');
 	});
 
+	test('with a field that holds more than a table can keep', () => {
+		const schema = Schema.Struct({ team, person, desk: Schema.Struct({ floor: Schema.Number }) });
+		expect(() =>
+			// @ts-expect-error The types refuse it too
+			Records.Link('Member', { schema, between: ['team', 'person'], right })
+		).toThrow('The field desk holds more than Records.Aggregate can keep');
+	});
+
 	test('with a file', () => {
 		const schema = Schema.Struct({
 			team,
