@@ -487,7 +487,7 @@ export const PagedTable = <
 	const counted = h.div
 		.class(
 			cn(
-				'flex-1 text-sm text-muted-foreground tabular-nums max-sm:basis-full',
+				'flex-1 text-sm text-muted-foreground tabular-nums max-sm:min-h-5 max-sm:basis-full',
 				within && 'hidden lg:block',
 				isSelecting && 'hidden',
 				editors?.foot && 'lg:flex-none'
