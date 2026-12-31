@@ -20,6 +20,7 @@ export {
 	ReferenceRefused
 } from './refusals.ts';
 export type { MappingOf } from './source.ts';
+export type { Moved } from './bringing.ts';
 export {
 	PilasterResultClosed,
 	PilasterRunCanceled,

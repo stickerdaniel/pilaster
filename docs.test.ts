@@ -15,9 +15,10 @@ const blocks = pages.flatMap(({ page, blocks }) => blocks.map((block) => ({ page
 const shown = blocks.filter(({ file }) => file.startsWith('src/'));
 const own = blocks.filter(({ file }) => !file.startsWith('src/'));
 
-test('each line of code from the example is in the example', () => {
+test('each line of code from an example is in the example', () => {
 	expect(shown.length).toBeGreaterThan(0);
-	for (const { file, code } of shown) expect(read('examples/shop', file)).toContain(code);
+	for (const { page, file, code } of shown)
+		expect(read('examples', page === 'docs/moving.md' ? 'moving' : 'shop', file)).toContain(code);
 });
 
 test('every other block names its file', () => {

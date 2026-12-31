@@ -217,7 +217,9 @@ A [work](actions.md#work-that-takes-minutes) with `gives: 'file'` writes its fil
 
 ## An import
 
-A script that imports events puts each file in the folder of its record first, `${folderOf('Tool', id)}/${crypto.randomUUID()}`, and then names the key in the record. `folderOf` comes from `pilaster/domain/files`, and its first word is the name of the aggregate. A file in another folder never opens, and nobody removes it. The small copy of a picture goes under the same key with the ending `.small`.
+[`bring`](moving.md#bring-the-files) takes a row with its files and looks for each one in the storage.
+
+A script that imports events by itself puts each file in the folder of its record first, `${folderOf('Tool', id)}/${crypto.randomUUID()}`, and then names the key in the record. `folderOf` comes from `pilaster/domain/files`, and its first word is the name of the aggregate. A file in another folder never opens, and nobody removes it. The small copy of a picture goes under the same key with the ending `.small`.
 
 ## A bucket
 
