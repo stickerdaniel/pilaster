@@ -5,7 +5,6 @@ import {
 	acceptsNull,
 	changeBetween,
 	changedList,
-	copiedFrom,
 	chosenIn,
 	entriesChange,
 	foreseenIn,
@@ -67,11 +66,12 @@ export const storedBeside = (
 	drafts: Drafts
 ): Values => {
 	const values = valuesOf(record);
-	const isOutdated = (copy: string) => {
-		const [reference = ''] = copiedFrom(schema, copy) ?? [];
-		return reference in drafts && drafts[reference] !== String(values[reference] ?? '');
-	};
-	return Struct.omit(values, Object.keys(useIn(schema).derives).filter(isOutdated));
+	const outdated = Object.entries(useIn(schema).derives).flatMap(([copy, path]) => {
+		const [reference = ''] = path.split('.');
+		const stored = String(values[reference] ?? '');
+		return (drafts[reference] ?? stored) === stored ? [] : [copy];
+	});
+	return Struct.omit(values, outdated);
 };
 
 export const ownerOf = ({ field: { id, within } }: Entry) => within?.of ?? id;
