@@ -9,12 +9,14 @@ export interface Condition {
 	readonly else?: unknown;
 }
 export type Conditions = Readonly<Record<string, Condition>>;
+export type Copies = Readonly<Record<string, string>>;
 
 export interface Use {
 	readonly when: Conditions;
+	readonly derives: Copies;
 }
 
-const NOTHING: Use = { when: {} };
+const NOTHING: Use = { when: {}, derives: {} };
 const kept = new WeakMap<RecordSchema, Use>();
 
 export const keepUse = <S extends RecordSchema>(record: S, use: Use): S => {

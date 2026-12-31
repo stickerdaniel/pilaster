@@ -124,7 +124,8 @@ const Event = Admin.keepUse(
 		when: {
 			price: { while: { tickets: ['sold'] }, needed: true },
 			place: { while: { tickets: ['sold'] }, else: 'house' }
-		}
+		},
+		derives: {}
 	}
 );
 const Events = Admin.Resource('Events', {

@@ -23,7 +23,6 @@ import {
 	MOST_REFERENCES,
 	heldTakenIn,
 	ownerOf,
-	type Conditions,
 	type HoldsFile,
 	type OffersIn,
 	type Command,
@@ -111,7 +110,15 @@ import type { Checked, RulesOn } from './sight.ts';
 import { gapFor, goneFor, needsStanding, standingFor, Standings } from './standing.ts';
 import { onlyThese, StrictCommand } from './strict.ts';
 import { toldBy } from './told.ts';
-import { checkHiddenUse, checkWhen, linesOfUse, withHiddenUse, type WhenOn } from './use.ts';
+import {
+	checkHiddenUse,
+	checkUse,
+	linesOfUse,
+	useOf,
+	withHiddenUse,
+	type DerivesOn,
+	type WhenOn
+} from './use.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
 	readonly session: Session;
@@ -258,7 +265,8 @@ export interface Options<
 	Archives extends boolean,
 	Restores extends boolean,
 	Deletes extends Right,
-	Orders extends Ordered
+	Orders extends Ordered,
+	De = unknown
 > {
 	readonly schema: S & Flat<S>;
 	readonly right: W;
@@ -270,6 +278,7 @@ export interface Options<
 	readonly access?: RulesOn<Ruled<S>, Person, Recorded<S>['Type']>;
 	readonly offers?: OffersIn;
 	readonly when?: WhenOn<S>;
+	readonly derives?: DerivesOn<S, De>;
 	readonly commands?: Cs & EachFits<N, S, Session, W, Cs, Archives, Restores, Deletes, Orders>;
 	readonly decide?: Decide<S, Cs>;
 }
@@ -347,6 +356,7 @@ const checkOwn = (
 		access = {},
 		offers = {},
 		when = {},
+		derives = {},
 		decide = {},
 		archives = true,
 		restores = true,
@@ -357,6 +367,7 @@ const checkOwn = (
 		readonly access?: object;
 		readonly offers?: OffersIn;
 		readonly when?: object;
+		readonly derives?: object;
 		readonly decide?: object;
 		readonly archives?: boolean;
 		readonly restores?: boolean;
@@ -393,7 +404,8 @@ const checkOwn = (
 	if (past.some((each) => event.tag === `${name}${each}`)) refuse(takenMistake(event.tag));
 	if (!isSnapshotOf(schema, event.fields)) refuse(eventMistake(tag));
 	if (!rejects.includes(RecordMissing)) refuse(missingMistake(tag));
-	const mayRefuse = checksOf(schema).filters.length > 0 || Object.keys(when).length > 0;
+	const isRuled = Object.keys({ ...when, ...derives }).length > 0;
+	const mayRefuse = isRuled || checksOf(schema).filters.length > 0;
 	if (mayRefuse && !rejects.includes(RecordUnfit)) refuse(unfitMistake(tag));
 	const guarded = inputNamesOf(command).filter((field) => field in access);
 	const twice = repeatedIn(guarded);
@@ -454,6 +466,7 @@ const OPTIONS: Record<
 	sees: true,
 	access: true,
 	offers: true,
+	derives: true,
 	when: true,
 	commands: true,
 	decide: true
@@ -470,11 +483,12 @@ const buildAggregate = <
 	const Restores extends boolean,
 	Deletes extends Right,
 	const Orders extends Ordered,
-	const Ac
+	const Ac,
+	const De
 >(
 	{ session, person: asker, holds }: Setup<Session, Person>,
 	name: N,
-	options: Options<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders> &
+	options: Options<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders, De> &
 		WithAccess<S, Person, Ac>
 ) => {
 	if (CHECKED) refuseUnknown(name, options, OPTIONS);
@@ -489,24 +503,24 @@ const buildAggregate = <
 		ordered,
 		offers = {}
 	} = options;
-	const when = (options.when ?? {}) as Conditions;
+	const use = useOf(options);
 	const asking = asker as Context.Key<never, Person>;
 	const schema: S = options.schema;
 	const record = recordOf<S>(options.schema);
-	const shown = keepUse(keepOffers(stampedOf<S>(record), offers), { when });
+	const shown = keepUse(keepOffers(stampedOf<S>(record), offers), use);
 	if (CHECKED) {
 		checkOffers(name, shown);
-		checkWhen(name, schema, when);
+		checkUse(name, schema, use, options.access as never);
 	}
-	checkHiddenUse(name, when, options.access as never);
-	const access = withHiddenUse(options.access ?? {}, when) as typeof options.access;
+	checkHiddenUse(name, use, options.access as never);
+	const access = withHiddenUse(options.access ?? {}, use) as typeof options.access;
 	checkTold(name, shown, access);
 	const snapshot = snapshotOf<S>(options.schema);
 	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
 	const checks = checksOf(schema);
-	const changes = changesOf(schema);
+	const changes = changesOf<S, keyof De>(schema, use.derives);
 	const editable = Object.keys(changes);
-	const edits = Struct.pick(schema.fields, editable);
+	const edits = Struct.omit(schema.fields, ['id'] as never) as Schema.Struct.Fields;
 	const reply = {
 		record: Schema.NullOr(Schema.Struct({ id: Schema.String, revision: Schema.Int }))
 	};
@@ -516,7 +530,7 @@ const buildAggregate = <
 		if (CHECKED) checkOwn(command, name, options);
 		checkGuards(command, options, session);
 	}
-	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
+	const ruled = Object.keys(access ?? {}).find((field) => !(field in edits));
 	if (ruled !== undefined) refuse(ruleMistake(ruled));
 
 	const ChangedMeanwhile: ChangedMeanwhile<S> = changedMeanwhileOf(record);
@@ -542,7 +556,7 @@ const buildAggregate = <
 		`Create${name}` as `Create${N}`,
 		{
 			middleware,
-			input: { id: Schema.String, ...inputsOf(schema, when) },
+			input: { id: Schema.String, ...inputsOf<S, keyof De>(schema, use) },
 			events: [Created],
 			rejects: [
 				RecordIdRefused,
@@ -557,7 +571,7 @@ const buildAggregate = <
 		},
 		{
 			description: FOR_TOOLS
-				? `Create ${one}. Give it an id that is not in use, such as a new UUID.${linesOfUse(schema, when)}`
+				? `Create ${one}. Give it an id that is not in use, such as a new UUID.${linesOfUse(schema, use)}`
 				: ''
 		}
 	);
@@ -588,7 +602,7 @@ const buildAggregate = <
 		},
 		{
 			description: FOR_TOOLS
-				? `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.${linesOfUse(schema, when)}`
+				? `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.${linesOfUse(schema, use)}`
 				: ''
 		}
 	);
@@ -922,14 +936,15 @@ export const aggregateWith =
 		Deletes extends Right = never,
 		const Orders extends Ordered<Exclude<keyof S['fields'], 'id'> & string> = never,
 		const Ac extends RulesOn<Ruled<S>, Person, Recorded<S>['Type']> = Record<never, never>,
-		const Of = unknown
+		const Of = unknown,
+		const De = unknown
 	>(
 		name: N,
-		options: Options<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders> &
+		options: Options<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders, De> &
 			WithDecide<S, Cs> &
 			WithAccess<S, Person, Ac> & { readonly offers?: OffersOn<S, Of> }
 	) =>
-		buildAggregate<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders, Ac>(
+		buildAggregate<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders, Ac, De>(
 			setup,
 			name,
 			options

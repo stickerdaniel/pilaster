@@ -93,6 +93,7 @@ import {
 	problemsIn,
 	sentIn,
 	stillTold,
+	storedBeside,
 	suggestedIn,
 	typedIn,
 	wholeTitleOf,
@@ -478,7 +479,8 @@ export const recordFormOf = (
 		...lost
 	];
 
-	const recordOf = ({ row }: FormModel) => (row ? valuesOf(row.record) : undefined);
+	const recordOf = ({ row, drafts }: FormModel) =>
+		row ? storedBeside(kit, row.record, drafts) : undefined;
 
 	const choicesAsked = (model: FormModel, open: readonly Entry[]) =>
 		open.flatMap(({ field: { id, relation, followed } }) => {

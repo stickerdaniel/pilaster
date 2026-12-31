@@ -541,6 +541,67 @@ export class BookingRecord extends Records.Aggregate('Booking', {
 
 A command of your own that takes or changes one of these fields needs `ReferenceRefused` in `rejects`.
 
+## Copy a field of a chosen record
+
+`derives` copies a value from the record that a reference names. A repair then has the drive of its machine, and it asks for the battery when this drive is electric:
+
+```ts battery-repairs.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Drive = Admin.Choice({ electric: 'Electric', fuel: 'Fuel' });
+
+export class MachineRecord extends Records.Aggregate('Machine', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String, drive: Drive }),
+	right: SignedIn
+}) {}
+
+export class RepairRecord extends Records.Aggregate('Repair', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String,
+		machineId: Schema.String.pipe(Admin.refersTo(() => MachineRecord.schema)),
+		drive: Schema.NullOr(Drive),
+		battery: Schema.NullOr(Admin.Choice({ full: 'Full', half: 'Half full', flat: 'Flat' }))
+	}),
+	right: SignedIn,
+	derives: { drive: 'machineId.drive' },
+	when: { battery: { while: { drive: ['electric'] }, needed: true } }
+}) {}
+```
+
+- The path names a reference to one record, and a field of the record chosen there. Both fields are of the same kind, with the same unit or currency. References, files and lists of parts stay out.
+- The server copies the value when a record is made and when its reference changes. A machine that gets another drive later changes no repair.
+- The copy is no input. `CreateRepair` and `UpdateRepair` lack it, so a form, an [import](import.md), an [agent](agents.md) and a script cannot send it. The page shows it, and the list filters and sorts by it.
+- An empty reference has an empty copy. The start asks for `Schema.NullOr(...)` when the reference can be empty.
+- The form learns the drive at the save. An electric machine without a battery is refused then, and the battery says "Choose a battery."
+- The new repair is refused at the machine when the schema of the repair does not take the value: "Longest does not take the value of this Machine. Choose another one."
+- A change of the machine has no "Undo", because the former machine can have another drive by now. ["Go back to this"](resources.md#go-back-to-an-earlier-state) brings the former machine back with its drive of today, and says so.
+- A command of your own that changes the machine takes `machineId` as an input, and its `decide` leaves the drive as it is. It needs `RecordUnfit` in `rejects`. The server stops any other one with an error for you. A command that empties the reference needs no input for it.
+- A [link](resources.md#link-two-records) takes `derives` too, over each of its two ends.
+
+[Rights](rights.md#which-fields-a-person-sees) says who reads a copy.
+
+### Records from before the copy
+
+Give the new field `null` as its first value, and [raise `version`](storage.md#change-a-schema) of the resource:
+
+```ts first-drive.ts
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+
+const Drive = Admin.Choice({ electric: 'Electric', fuel: 'Fuel' });
+
+export const drive = Schema.NullOr(Drive).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null)));
+```
+
+A script then sends each repair its own machine once: `UpdateRepair` with `changes: { machineId }`. The server reads the drive, because the copy is `null`. When this drive needs a battery, the same command brings the battery, or the repair is refused there.
+
+This also holds later. A machine without a drive leaves the copy empty, and the next change that names the machine reads it again. A machine that the form sends along with another field, because [`offers`](#offer-only-the-records-that-fit) follows this field, reads nothing.
+
 ## Create a missing record
 
 The list of a reference ends with a row such as "New factory" when the person may create one. After a search for "Harbour" the row reads "New factory “Harbour”". It opens the form of the factory over the form that the person is filling in, with "Harbour" as its title. The new factory is saved at once and chosen in the field, and the first form keeps what was typed. When the person cancels the first form, the factory stays.
