@@ -2,7 +2,8 @@ import { toToolkit } from '@alchemy.run/domain/Ai';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import { describe, expect, test } from 'vitest';
-import { PlanningApi } from './testing/events.ts';
+import type * as Admin from '#repo/core/internal';
+import { Events, PlanningApi } from './testing/events.ts';
 import { eventOf, importRow, planned, refusal, sold, unfit, walk } from './testing/planning.ts';
 import { NOTHING } from './testing/tools.ts';
 
@@ -84,6 +85,23 @@ test('a change to free empties the price and the seats in one event, and names a
 				['tickets', 'price', 'seats'],
 				[]
 			]);
+		})
+	));
+
+test('a saved change to free tells the page that the price and the seats are empty', () =>
+	plan(({ ada }) =>
+		Effect.gen(function* () {
+			yield* ada.CreateEvent(sold);
+			const { saves } = Events.update as unknown as Admin.AnyAction;
+			const sent = { tickets: 'free' } as const;
+			const { reply } = yield* ada.UpdateEvent({ id: 'fair', revision: 1, changes: sent });
+			expect(saves?.(reply as never, sent as never)).toEqual({
+				id: 'fair',
+				revision: 2,
+				tickets: 'free',
+				price: null,
+				seats: null
+			});
 		})
 	));
 

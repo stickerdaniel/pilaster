@@ -9,7 +9,7 @@ import { languagesOf } from './languages.ts';
 import { missingIn } from './missing.ts';
 import { pathsOf } from './paths.ts';
 import type { RecordSchema } from './record.ts';
-import { unusedValueOf, useIn } from './use.ts';
+import { isNeededInUse, unusedValueOf, useIn, type Condition } from './use.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 
@@ -34,7 +34,7 @@ const emptyAt = ({ fields }: RecordSchema, field: string) =>
 
 const isBlank = (value: unknown) => typeof value === 'string' && value.trim() === '';
 
-const isEmptyAt = (record: RecordSchema, field: string, value: unknown) => {
+export const isEmptyAt = (record: RecordSchema, field: string, value: unknown) => {
 	const empty = emptyAt(record, field);
 	if (Equal.equals(value, empty) || isBlank(value)) return true;
 	const isByLanguage = languagesOf(record.fields[field] ?? Schema.Never) !== undefined;
@@ -63,6 +63,41 @@ export const unusedIn = (record: RecordSchema, values: Values): ReadonlySet<stri
 	}
 	return unused;
 };
+
+export const withUnfilled = (
+	record: RecordSchema,
+	values: Values,
+	inputs: readonly string[]
+): Values => {
+	const deciding = Object.values(useIn(record).when).flatMap((each) => Object.keys(each.while));
+	const unfilled = deciding.filter(
+		(field) => inputs.includes(field) && values[field] === undefined
+	);
+	return { ...values, ...Object.fromEntries(unfilled.map((field) => [field, null])) };
+};
+
+const decidedIn = (
+	record: RecordSchema,
+	values: Values,
+	asks: (field: string, condition: Condition) => boolean
+): readonly string[] => {
+	const unused = unusedIn(record, values);
+	const isDecided = (field: string): boolean =>
+		followsIn(record, field).every(
+			(deciding) => values[deciding] !== undefined && isDecided(deciding)
+		);
+	return Object.entries(useIn(record).when).flatMap(([field, condition]) =>
+		asks(field, condition) && !unused.has(field) && isDecided(field) ? [field] : []
+	);
+};
+
+export const neededIn = (record: RecordSchema, values: Values) =>
+	decidedIn(record, values, (_, { needed }) => needed === true);
+
+export const requiredIn = (record: RecordSchema, values: Values) =>
+	decidedIn(record, values, (field, condition) =>
+		isNeededInUse(record.fields[field] ?? Schema.Never, condition)
+	);
 
 export const statesInUse = (
 	record: RecordSchema,
@@ -153,13 +188,20 @@ export const unusedWordsOf = (record: RecordSchema, field: string): string | und
 	return isPlain ? String(value) : 'its fixed value';
 };
 
-const conditionTextOf = (record: RecordSchema, field: string) =>
+export const conditionTextOf = (record: RecordSchema, field: string) =>
 	Object.entries(useIn(record).when[field]?.while ?? {})
 		.map(([deciding, among]) => {
 			const { title, labels } = fieldAt(record, deciding);
 			return `${title} is ${among.map((value) => wordFor(value, labels)).join(' or ')}`;
 		})
 		.join(' and ');
+
+export const lossTextOf = (record: RecordSchema, field: string) => {
+	const { title } = fieldAt(record, field);
+	const words = unusedWordsOf(record, field);
+	const change = words === undefined ? `empty ${title}` : `set ${title} to ${words}`;
+	return `This would ${change}, and you may not change it.`;
+};
 
 export const useProblemsIn = (
 	record: RecordSchema,

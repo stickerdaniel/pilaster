@@ -468,7 +468,7 @@ A record for each pair stays when one of its two records is deleted for good, an
 
 ## Point at one of several kinds
 
-A field refers to records of one kind. A task about an order or a supplier gets a choice between the two, a field for each kind, and a section for each field. The check asks for exactly the field that was chosen:
+A field refers to records of one kind. A task about an order or a supplier gets a choice between the two, a field for each kind, and a section for each field. [`when`](#fill-in-a-field-only-while-it-is-in-use) asks for exactly the field that was chosen:
 
 ```ts tasks.ts
 import * as Schema from 'effect/Schema';
@@ -478,26 +478,22 @@ import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 import { SupplierRecord } from './suppliers.ts';
 
-const ABOUT = { order: 'orderId', supplier: 'supplierId' } as const;
-
 const Task = Schema.Struct({
 	id: Schema.String,
 	text: Schema.String.check(Schema.isNonEmpty()),
 	about: Admin.Choice({ order: 'An order', supplier: 'A supplier' }),
 	orderId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => OrderRecord.schema))),
 	supplierId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)))
-}).check(
-	Schema.makeFilter((task) =>
-		(['order', 'supplier'] as const).flatMap((kind) => {
-			const field = ABOUT[kind];
-			if (kind === task.about)
-				return task[field] === null ? [{ path: [field], issue: `Choose one ${kind}.` }] : [];
-			return task[field] === null ? [] : [{ path: [field], issue: 'Leave this empty.' }];
-		})
-	)
-);
+});
 
-export class TaskRecord extends Records.Aggregate('Task', { schema: Task, right: SignedIn }) {}
+export class TaskRecord extends Records.Aggregate('Task', {
+	schema: Task,
+	right: SignedIn,
+	when: {
+		orderId: { while: { about: ['order'] }, needed: true },
+		supplierId: { while: { about: ['supplier'] }, needed: true }
+	}
+}) {}
 
 export class Tasks extends Records.Resource('Tasks', {
 	from: TaskRecord,
@@ -507,19 +503,17 @@ export class Tasks extends Records.Resource('Tasks', {
 	sections: {
 		Order: {
 			fields: ['orderId'],
-			when: { about: ['order'] },
 			otherwise: 'The task is about a supplier.'
 		},
 		Supplier: {
 			fields: ['supplierId'],
-			when: { about: ['supplier'] },
 			otherwise: 'The task is about an order.'
 		}
 	}
 }) {}
 ```
 
-A person who changes a task from an order to a supplier is asked to empty the order, and its input opens for that. Each kind keeps its own list of tasks with `lists`, its own filter and its own rights.
+A person who changes a task from an order to a supplier chooses the supplier, and the save empties the order. Each kind keeps its own list of tasks with `lists`, its own filter and its own rights.
 
 ## Columns and page size
 
@@ -1086,7 +1080,7 @@ A panel holds at most 200 shared views, without those of a list or a lens that i
 
 ## Group the fields
 
-A section has a title and its fields. With `when`, its fields are in use only while the record has one of the values. For any other value, the form closes these inputs and shows the text in `otherwise`, and the page folds the values away. A form with such a section, or with two sections, fills a page. With `shape` set to `panel` or `dialog`, the form shows the sections that have a `when`, and the condition works there too. The condition of a section holds in the form and on the page alone. For a rule that the server holds as well, use [`when` on the aggregate](#fill-in-a-field-only-while-it-is-in-use).
+A section has a title and its fields. The text in `otherwise` stands in place of the fields while none of them is in use. [`when` on the aggregate](#fill-in-a-field-only-while-it-is-in-use) says when a field is used. A form with such a text, or with two sections, fills a page. With `shape` set to `panel` or `dialog`, the form shows the sections with such a text alone.
 
 ```ts events.ts
 import * as Schema from 'effect/Schema';
@@ -1105,7 +1099,11 @@ const Event = Schema.Struct({
 
 export class EventRecord extends Records.Aggregate('Event', {
 	schema: Event,
-	right: SignedIn
+	right: SignedIn,
+	when: {
+		price: { while: { tickets: ['sold'] }, needed: true },
+		seats: { while: { tickets: ['sold'] } }
+	}
 }) {}
 
 export class Events extends Records.Resource('Events', {
@@ -1117,7 +1115,6 @@ export class Events extends Records.Resource('Events', {
 	sections: {
 		Sale: {
 			fields: ['price', 'seats'],
-			when: { tickets: ['sold'] },
 			otherwise: 'The event is free.'
 		}
 	},
@@ -1129,6 +1126,8 @@ export class Events extends Records.Resource('Events', {
 ```
 
 A link with a function stands on each record, and one with a fixed address above the list. An address starts with `https:`, `http:`, `mailto:` or a slash.
+
+A resource by hand has no `when` on an aggregate, so its section takes one: `when: { bookable: [true] }` closes the inputs of the section for any other value, and the page folds the values away. This holds in the form and on the page alone, and the values stay.
 
 ## Fill in a field only while it is in use
 
@@ -1166,6 +1165,14 @@ export class FairRecord extends Records.Aggregate('Fair', {
 - A field that decides can wait for another field itself. The server follows the whole chain, and the fixed value of a field decides like any other.
 - A record from before the word keeps its values until somebody changes a field that decides about them. Archive and restore ask nothing. After such a change, the way back to these values is refused at the field out of use, with "Undo", with "Go back to this" and for a link that a person adds again.
 - A text of nothing but spaces counts as empty.
+
+In the admin panel, a field out of use is absent:
+
+- A form shows the price as soon as a person chooses "For sale", with what they typed before. When they choose "Free", the form says "Was For sale. Saving will empty Price and Seats."
+- With `else`, the form names the value: "Was A trip. Saving will set Place to In the house." When a lesson becomes a trip again, the form shows the place, with "In the house" chosen.
+- The page of a record leaves out a field that is out of use and empty. It still shows a fixed value from `else` and a value from before the word.
+- In a list, the cell of such a field says "Only used while Tickets is For sale."
+- A person who may change the tickets but not the price reads before the save that they cannot choose "Free" while the event has a price.
 
 A form, an [import](import.md), an [agent](agents.md), a script and a run on many records meet the same rule. A command of your own on this aggregate needs `RecordUnfit` in its `rejects`. The answer of a change names the fields that followed in `changed`, for a person who may open the record.
 

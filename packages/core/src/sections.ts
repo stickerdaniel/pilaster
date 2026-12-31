@@ -17,15 +17,23 @@ export type Sections<S extends RecordSchema> = Readonly<
 	>
 >;
 
+export type SectionsInUse<S extends RecordSchema> = Readonly<
+	Record<
+		string,
+		| ReadonlyArray<FieldOf<S>>
+		| { readonly fields: ReadonlyArray<FieldOf<S>>; readonly otherwise: string }
+	>
+>;
+
 interface Whenever {
 	readonly fields: readonly string[];
-	readonly when: { readonly [field in string]?: readonly unknown[] };
+	readonly when?: { readonly [field in string]?: readonly unknown[] };
 	readonly otherwise: string;
 }
 
 export type AnySections = Readonly<Record<string, readonly string[] | Whenever>>;
 
-export interface Section extends Whenever {
+export interface Section extends Required<Whenever> {
 	readonly title: string;
 }
 
@@ -37,7 +45,8 @@ const isPlain = (section: AnySections[string]): section is readonly string[] =>
 const sectionsOf = (sections: AnySections): readonly Section[] =>
 	Object.entries(sections).map(([title, section]) => ({
 		title,
-		...(isPlain(section) ? { fields: section, when: {}, otherwise: '' } : section)
+		when: {},
+		...(isPlain(section) ? { fields: section, otherwise: '' } : section)
 	}));
 
 export const sectionsOn = (
@@ -50,7 +59,8 @@ export const sectionsOn = (
 	return isShared ? sectionsOf(sections) : [];
 };
 
-export const hasCondition = ({ when }: Pick<Section, 'when'>) => Object.keys(when).length > 0;
+export const hasCondition = ({ when, otherwise }: Pick<Section, 'when' | 'otherwise'>) =>
+	otherwise !== '' || Object.keys(when).length > 0;
 
 export const isInUse = (
 	{ when }: Pick<Section, 'when'>,
@@ -69,7 +79,8 @@ const idOf = (title: string) =>
 export const grouped = <Item>(
 	sections: readonly Section[],
 	items: readonly Item[],
-	fieldOf: (item: Item) => string
+	fieldOf: (item: Item) => string,
+	staysEmpty: (section: Section) => boolean = () => false
 ) => {
 	const named = sections.flatMap(({ fields }) => fields);
 	const main = {
@@ -85,7 +96,7 @@ export const grouped = <Item>(
 		}))
 	];
 	return groups
-		.filter(({ items }) => items.length > 0)
+		.filter(({ items, section }) => items.length > 0 || (section && staysEmpty(section)))
 		.map((group) => ({ ...group, id: idOf(group.title) }));
 };
 

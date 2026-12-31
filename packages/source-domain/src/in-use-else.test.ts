@@ -1,7 +1,8 @@
 import { toToolkit } from '@alchemy.run/domain/Ai';
 import * as Effect from 'effect/Effect';
 import { describe, expect, test } from 'vitest';
-import { PlanningApi } from './testing/events.ts';
+import type * as Admin from '#repo/core/internal';
+import { Outings, PlanningApi } from './testing/events.ts';
 import { planned, refusal, unfit, type Client } from './testing/planning.ts';
 
 const plan = <A, E>(scenario: Parameters<typeof planned<A, E>>[0]) =>
@@ -35,6 +36,21 @@ test('a trip that becomes a lesson gets each fixed value in the same change, and
 			const changed = yield* change(ada, { kind: 'lesson' });
 			expect(changed.reply.changed).toEqual(['kind', 'place', 'covered', 'fee', 'size']);
 			expect(yield* outingOf(ada, changed)).toMatchObject({ ...taught, revision: 2 });
+		})
+	));
+
+test('a saved change to a lesson tells the page each fixed value', () =>
+	plan(({ ada }) =>
+		Effect.gen(function* () {
+			yield* create(ada, trip);
+			const { saves } = Outings.update as unknown as Admin.AnyAction;
+			const sent = { kind: 'lesson' };
+			const { reply } = yield* change(ada, sent);
+			expect(saves?.(reply as never, sent as never)).toEqual({
+				id: 'walk',
+				revision: 2,
+				...taught
+			});
 		})
 	));
 

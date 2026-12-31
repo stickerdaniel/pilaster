@@ -1,7 +1,7 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Popover } from 'effect/ui/kit';
-import { Button, clashChoices, ClashNote } from '#repo/components/internal';
+import { Button, clashChoices, ClashNote, cn } from '#repo/components/internal';
 import type { Told } from './cells.ts';
 
 export interface Note<Msg> {
@@ -49,13 +49,30 @@ export const noteText = <Msg>(
 	];
 };
 
-export const NoteBox = <Msg>(h: Html.H<Msg>, note: Note<Msg>) =>
+const BOX =
+	'max-w-[calc(100vw-2rem)] rounded-md bg-popover p-3 text-sm font-normal whitespace-normal text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden';
+
+const boxed = <Msg>(
+	h: Html.H<Msg>,
+	{
+		anchor,
+		side,
+		label,
+		size
+	}: {
+		readonly anchor: string;
+		readonly side: 'top' | 'bottom';
+		readonly label: string;
+		readonly size: string;
+	},
+	...content: View.Children<Msg, never>
+) =>
 	Popover(h, {
 		key: 'note',
 		props: {
 			open: true,
-			anchor: note.anchor,
-			side: note.side ?? (note.told.theirs ? 'top' : 'bottom'),
+			anchor,
+			side,
 			align: 'start',
 			sideOffset: 6,
 			initialFocus: false,
@@ -70,13 +87,36 @@ export const NoteBox = <Msg>(h: Html.H<Msg>, note: Note<Msg>) =>
 			popover.portal(h.div)?.children(
 				popover.positioner(h.div).children(
 					popover
-						.popup(
-							h.div.class(
-								'w-78 max-w-[calc(100vw-2rem)] rounded-md bg-popover p-3 text-sm font-normal whitespace-normal text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden'
-							)
-						)
-						.attrs({ role: 'group', 'aria-label': 'Not saved', 'aria-modal': undefined })
-						.children(h.div.id(note.id).children(noteText(h, note)))
+						.popup(h.div.class(cn(BOX, size)))
+						.attrs({ role: 'group', 'aria-label': label, 'aria-modal': undefined })
+						.children(...content)
 				)
 			) ?? h.el('template')
 	});
+
+export const NoteBox = <Msg>(h: Html.H<Msg>, note: Note<Msg>) =>
+	boxed(
+		h,
+		{
+			anchor: note.anchor,
+			side: note.side ?? (note.told.theirs ? 'top' : 'bottom'),
+			label: 'Not saved',
+			size: 'w-78'
+		},
+		h.div.id(note.id).children(noteText(h, note))
+	);
+
+export const PlainNote = <Msg>(
+	h: Html.H<Msg>,
+	{ anchor, text }: { readonly anchor: string; readonly text: string }
+) =>
+	boxed(
+		h,
+		{
+			anchor,
+			side: 'bottom',
+			label: 'Not in use',
+			size: 'w-max max-w-[min(19.5rem,calc(100vw-2rem))]'
+		},
+		h.p.children(text)
+	);
