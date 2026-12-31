@@ -83,7 +83,7 @@ test('a question about one room tells whether the field can keep it', () =>
 			expect(yield* keeps('n3')).toEqual([true]);
 			expect(yield* keeps('s1')).toEqual([true]);
 			const { commits } = yield* ada.client.ArchiveRoom({ id: 'n1' });
-			yield* ada.client.RoomDetails({ id: 'n1' }, { atLeast: commits });
+			yield* ada.client.BookingChoices({ field: 'roomId', search: '' }, { atLeast: commits });
 			expect(yield* keeps('n1')).toEqual([true]);
 			expect(yield* keeps('n1', { id: 'fair' })).toEqual([true, 'n1']);
 		})
