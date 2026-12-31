@@ -189,6 +189,10 @@ const checkDerives = (
 	for (const [field, path] of Object.entries(derives)) {
 		const at = `derives of ${name} has ${field}`;
 		const schema = ownFieldAt(at, record, field, between);
+		if (secretIn(schema))
+			refuse(
+				`${at}, a secret. A copied value would lie in ${field} without encryption. Take another field`
+			);
 		checkReference(at, record, path);
 		const reference = referenceIn(path);
 		const isEmptied = acceptsNull(record.fields[reference] ?? Schema.Never) || reference in when;

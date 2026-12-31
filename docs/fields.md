@@ -630,7 +630,7 @@ export class RepairRecord extends Records.Aggregate('Repair', {
 }) {}
 ```
 
-- The path names a reference to one record, and a field of the record chosen there. Both fields are of the same kind, with the same unit or currency. References, files and lists of parts stay out.
+- The path names a reference to one record, and a field of the record chosen there. Both fields are of the same kind, with the same unit or currency. References, files and lists of parts stay out, and the start refuses a [secret](#a-secret) on either side.
 - The server copies the value when a record is made and when its reference changes. A machine that gets another drive later changes no repair.
 - The copy is no input. `CreateRepair` and `UpdateRepair` lack it, so a form, an [import](import.md), an [agent](agents.md) and a script cannot send it. The page shows it, and the list filters and sorts by it.
 - An empty reference has an empty copy. The start asks for `Schema.NullOr(...)` when the reference can be empty.
