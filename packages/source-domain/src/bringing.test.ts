@@ -241,6 +241,29 @@ test('a record that a person made while its row waited stays as the person made 
 		})
 	));
 
+test('the first of two rows with one ID goes in, also when it waited for another table', () =>
+	run(({ here, settled, customers }) =>
+		Effect.gen(function* () {
+			const first = yield* here(
+				CustomerRecord.bring([customer('c1', { name: 'First', contactId: 'p1' })], MOVE)
+			);
+			const second = yield* here(
+				CustomerRecord.bring([customer('c1', { name: 'Second' })], { ...MOVE, before: first })
+			);
+			expect(second).toMatchObject({
+				brought: 0,
+				left: [{ id: 'c1', problems: [{ fields: ['contactId'] }] }],
+				differs: [{ of: 'Customer', id: 'c1', fields: ['name', 'contactId'] }]
+			});
+			const last = yield* here(
+				ContactRecord.bring([contact('p1', 'c1')], { ...MOVE, before: second })
+			);
+			expect(last).toMatchObject({ brought: 2, left: [], differs: second.differs });
+			const listed = yield* settled(customers, (found) => found.length === 1);
+			expect(listed).toMatchObject([{ id: 'c1', name: 'First', contactId: 'p1' }]);
+		})
+	));
+
 test('a record that was deleted for good stays deleted, and a new row that names it is left', () =>
 	run(({ ada, here, settled, customers }) =>
 		Effect.gen(function* () {

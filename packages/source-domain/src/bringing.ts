@@ -56,6 +56,8 @@ interface Wanted {
 interface Waiting {
 	readonly of: string;
 	readonly id: string;
+	readonly row: Row;
+	readonly record: Recorded;
 	readonly wanted: readonly Wanted[];
 	readonly write: Effect.Effect<'written' | 'there' | Problem>;
 }
@@ -401,6 +403,8 @@ export const bringWith = ({
 				];
 				if (fields.length > 0) differs.push({ of: name, id, fields });
 			};
+			const { refused: refusedBefore, waiting } = Moved.partsOf(before);
+			const former = new Map(waiting.map((each) => [keyOf(each.of, each.id), each]));
 			for (const { id, row, record, problems = [], held, isDeleted } of judged) {
 				if (isDeleted) {
 					known.set(keyOf(name, id), 'gone');
@@ -412,18 +416,14 @@ export const bringWith = ({
 					else differs.push({ of: name, id, fields: problems.flatMap(({ fields }) => fields) });
 					continue;
 				}
-				const first = fresh.get(id);
+				const first = former.get(keyOf(name, id)) ?? fresh.get(id);
 				if (problems.length > 0 || !record) leave(id, problems);
 				else if (first) compare(id, first.record, isGiven(first.row.archivedAt), row, record);
 				else fresh.set(id, { row, record });
 			}
 
 			const wanted = new Map([...fresh].map(([id, { record }]) => [id, wantedBy(record)]));
-			const { refused: refusedBefore, waiting } = Moved.partsOf(before);
-			const coming = new Set([
-				...[...fresh.keys()].map((id) => keyOf(name, id)),
-				...waiting.map(({ of, id }) => keyOf(of, id))
-			]);
+			const coming = new Set([...[...fresh.keys()].map((id) => keyOf(name, id)), ...former.keys()]);
 			const asked = new Map(
 				[...wanted.values()]
 					.flat()
@@ -456,6 +456,8 @@ export const bringWith = ({
 					...[...fresh].map(([id, { row, record }]): Waiting => ({
 						of: name,
 						id,
+						row,
+						record,
 						wanted: (wanted.get(id) ?? []).map((each) => ({
 							key: each.key,
 							problem: problemOf(each)
