@@ -6,6 +6,7 @@ import { SlideRows } from '../slide-rows.ts';
 import { buttonClass } from './button.ts';
 import { ChevronDownIcon, Icon } from './icon.ts';
 import { ChevronUpIcon, GripVerticalIcon } from './order-icons.ts';
+import type { TableBody, TableRow } from './table.ts';
 import { cn } from './utils.ts';
 
 export { SortableList };
@@ -37,6 +38,17 @@ export const SortableListItem = <Msg>(
 			id
 		})
 		.attr('data-slot', 'sortable-list-item');
+
+export const SortableRows = <Msg>(
+	list: SortableListParts,
+	tbody: ReturnType<typeof TableBody<Msg>>
+) => list.list(tbody).attr('data-slot', 'sortable-list').onMount(SlideRows());
+
+export const SortableRow = <Msg>(
+	list: SortableListParts,
+	id: string,
+	tr: ReturnType<typeof TableRow<Msg>>
+) => list.item({ element: tr, id }).attr('data-slot', 'sortable-list-item');
 
 const Grip = <Msg>(h: Html.H<Msg>, id: string) => Icon(h, GripVerticalIcon).key(id);
 

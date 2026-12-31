@@ -172,6 +172,7 @@ export interface Exports {
 
 export interface OwnOrder {
 	readonly within: string | null;
+	readonly move: AnyAction;
 }
 
 export interface AnyResource {
@@ -423,8 +424,13 @@ export const askableIn = (
 	...new Set([...filterableIn(resource), ...(resource.calendar?.asks ?? [])])
 ];
 
-export const actionsOf = ({ create, update, actions }: AnyResource): readonly AnyAction[] =>
-	[create, update, ...actions].filter((action) => action !== undefined);
+export const actionsOf = ({
+	create,
+	update,
+	actions,
+	ordered
+}: AnyResource): readonly AnyAction[] =>
+	[create, update, ...actions, ordered?.move].filter((action) => action !== undefined);
 
 export interface ListOnRecord {
 	readonly name: string;

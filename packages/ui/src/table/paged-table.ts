@@ -30,6 +30,7 @@ import {
 } from '#repo/components/internal';
 import { readAt } from '../action/changes.ts';
 import { sizeItems, type Offered } from './late-long.ts';
+import type { OrderDrawing } from './ordered-rows.ts';
 import type { Drawing } from './long-table.ts';
 import { ROW_ACTIONS, ROW_LINK } from './row-links.ts';
 
@@ -93,16 +94,21 @@ const ROW_PX = 49;
 const HEAD_PX = 41;
 const ACTIONS_PX = 52;
 const TICKS_PX = 40;
+const ORDER_PX = 40;
 const EDGES_PX = 17;
 const SIDEWAYS = 'clamp(0px, (var(--needs) - 100cqw) * 9999, var(--scrollbar-w))';
 
 export const widthOf = (
 	columns: ReadonlyArray<{ readonly width: number }>,
-	{ actions, ticks }: { readonly actions: boolean; readonly ticks: boolean }
+	{
+		actions,
+		ticks,
+		order = false
+	}: { readonly actions: boolean; readonly ticks: boolean; readonly order?: boolean }
 ) =>
 	columns.reduce(
 		(sum, { width }) => sum + width,
-		EDGES_PX + (actions ? ACTIONS_PX : 0) + (ticks ? TICKS_PX : 0)
+		EDGES_PX + (actions ? ACTIONS_PX : 0) + (ticks ? TICKS_PX : 0) + (order ? ORDER_PX : 0)
 	);
 
 export interface Selecting<Msg, Row> {
@@ -127,6 +133,12 @@ export interface LongList<Msg, Row> {
 				| undefined);
 }
 
+export interface OwnOrder<Msg, Row, Field extends string> {
+	readonly sort: Field;
+	readonly draw:
+		undefined | ((drawing: OrderDrawing<Msg, unknown, Row>) => View.Content<Msg, unknown>);
+}
+
 export const PagedTable = <
 	Msg,
 	Row extends { readonly id: string; readonly readAt?: number },
@@ -146,6 +158,7 @@ export const PagedTable = <
 		readonly pageSize: number;
 		readonly pageSizes: readonly number[];
 		readonly long?: LongList<Msg, Row> | undefined;
+		readonly order?: OwnOrder<Msg, Row, Field> | undefined;
 		readonly search: string | undefined;
 		readonly sort: Sort<Field>;
 		readonly defaultSort: Sort<Field>;
@@ -179,7 +192,7 @@ export const PagedTable = <
 			  };
 	}
 ) => {
-	const { columns, start, position, pageSize, total, actions, within, selecting, editors } =
+	const { columns, start, position, pageSize, total, actions, within, selecting, editors, order } =
 		options;
 	const { one, other } = options.noun;
 	const loaded = Option.getOrUndefined(AsyncResult.value(options.page));
@@ -201,17 +214,26 @@ export const PagedTable = <
 		return isAll && !pressed.shift && !pressed.alt && listed > 0 ? selecting?.onAll : undefined;
 	};
 
-	const width = columns.length + (actions ? 1 : 0) + (selecting ? 1 : 0);
-	const needed = widthOf(start, { actions: !!actions, ticks: !!selecting }) - EDGES_PX;
+	const width = columns.length + [actions, selecting, order].filter(Boolean).length;
+	const needed =
+		widthOf(start, { actions: !!actions, ticks: !!selecting, order: !!order }) - EDGES_PX;
 	const spread = (px: number) => `max(${px}px, ${((px / needed) * 100).toFixed(3)}cqw)`;
 	const widths = columns.map(({ id, width }) =>
 		start.some((column) => column.id === id) ? spread(width) : `${width}px`
 	);
 	const least = [
+		order ? spread(ORDER_PX) : '0px',
 		selecting ? spread(TICKS_PX) : '0px',
 		...widths,
 		`${actions ? ACTIONS_PX : 0}px`
 	].join(' + ');
+
+	const directionOf = (sort: Field) =>
+		options.sort === `${sort}.asc`
+			? 'ascending'
+			: options.sort === `${sort}.desc`
+				? 'descending'
+				: 'none';
 
 	const header = (column: Column<Row, Field>, index: number): View.Content<Msg> => {
 		const head = TableHead(h)
@@ -244,12 +266,7 @@ export const PagedTable = <
 			pencil ? h.div.class('flex items-center').children(...content, pencil) : content;
 		const named = pencil && pencils.areShown ? head.attr('aria-label', column.title) : head;
 		if (!sort) return named.children(beside(column.title));
-		const direction =
-			options.sort === `${sort}.asc`
-				? 'ascending'
-				: options.sort === `${sort}.desc`
-					? 'descending'
-					: 'none';
+		const direction = directionOf(sort);
 		const next = {
 			none: `${sort}.asc`,
 			ascending: `${sort}.desc`,
@@ -288,6 +305,7 @@ export const PagedTable = <
 			.key(`skeleton-${row}`)
 			.attr('aria-hidden', 'true')
 			.children(
+				order && TableCell(h),
 				selecting && TableCell(h, { class: 'pl-3' }).children(Skeleton(h, { class: 'size-4' })),
 				columns.map((column, index) =>
 					TableCell(h)
@@ -301,7 +319,8 @@ export const PagedTable = <
 		row: Row,
 		position: number,
 		place = asItIs,
-		menu?: View.Content<Msg>
+		menu?: View.Content<Msg>,
+		handle?: View.Content<Msg>
 	): View.Content<Msg, R | Needs> => {
 		const isTicked = selecting?.isTicked(row);
 		const href = options.href(row);
@@ -312,13 +331,19 @@ export const PagedTable = <
 					'has-data-popup-open:bg-muted/50',
 					href !== undefined && 'cursor-pointer',
 					isTicked && 'bg-muted/50',
-					editors?.rowClass(row.id)
+					editors?.rowClass(row.id),
+					handle && 'data-raised:bg-background! data-dragging:z-20'
 				)
 			})
 		)
 			.key(row.id)
 			.attr('aria-selected', isTicked === undefined ? undefined : isTicked ? 'true' : 'false')
 			.children(
+				order &&
+					TableCell(h, { class: 'py-0 pr-0 pl-1' })
+						.key('order')
+						.attr(ROW_ACTIONS, '')
+						.children(handle),
 				selecting &&
 					TableCell(h, { class: 'pl-3' })
 						.attr(ROW_ACTIONS, '')
@@ -427,6 +452,19 @@ export const PagedTable = <
 				!actions && "after:table-cell after:content-['']"
 			)
 		}).children(
+			order &&
+				TableHead(h, { class: 'pr-0 pl-1' })
+					.style({ width: spread(ORDER_PX), minWidth: `${ORDER_PX}px` })
+					.attr('aria-sort', directionOf(order.sort))
+					.children(
+						Button(h, {
+							variant: 'ghost',
+							size: 'icon-sm',
+							onPress: options.onSort(`${order.sort}.asc`)
+						})
+							.attrs({ 'aria-label': 'Own order', title: 'Own order' })
+							.children(Icon(h, SORT_ICONS[directionOf(order.sort)]))
+					),
 			selecting &&
 				TableHead(h, { class: 'pl-3' })
 					.style({ width: spread(TICKS_PX), minWidth: `${TICKS_PX}px` })
@@ -452,7 +490,10 @@ export const PagedTable = <
 		class: 'min-w-(--least) table-fixed',
 		container: `@container ${within ? 'h-(--box)' : 'max-h-128 max-md:max-h-[min(32rem,60dvh)]'} min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-x-auto overflow-y-scroll table-header-gutter`
 	}).attr('role', editors && 'grid');
-	const tbody = TableBody(h, { class: endsEarly ? '*:last:border-b!' : '' });
+	const drawsOrder = order?.draw !== undefined && count > 0;
+	const tbody = TableBody(h, {
+		class: cn(endsEarly && '*:last:border-b!', drawsOrder && 'relative isolate')
+	});
 
 	const long = options.long?.draw?.(loaded?.entries ?? [], {
 		row: drawnRow,
@@ -463,6 +504,13 @@ export const PagedTable = <
 	});
 	const content: View.Content<Msg, R | Needs> =
 		(long?.content as View.Content<Msg, R | Needs> | undefined) ??
+		(drawsOrder && order?.draw
+			? (order.draw({
+					body: tbody,
+					around: (rows) => table.children(head, rows as View.Content<Msg>),
+					row: (row, position, place, handle) => drawnRow(row, position, place, undefined, handle)
+				}) as View.Content<Msg, R | Needs>)
+			: undefined) ??
 		table.children(head, tbody.children(body()));
 
 	const frame = h.div.class('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border');

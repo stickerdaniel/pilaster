@@ -48,6 +48,7 @@ import {
 import {
 	actionsFor,
 	linkActionsFor,
+	moveFor,
 	withTexts,
 	type ActionsFor,
 	type LinkActionsFor,
@@ -407,7 +408,8 @@ export const resourceWith =
 			...own,
 			...(made ? [made.archive ?? [], made.restore ?? [], made.remove ?? []].flat() : [])
 		];
-		const all = [create, update, ...actions].filter((action) => action !== undefined);
+		const move = written && moveFor(from as unknown as Written, noun);
+		const all = [create, update, ...actions, move].filter((action) => action !== undefined);
 		if (!made) checkUnfit(origin, all);
 		const [following] = [schema, ...all.map(({ command }) => command)].flatMap(({ fields }) =>
 			followingIn(fields as Schema.Struct.Fields)
@@ -537,7 +539,7 @@ export const resourceWith =
 			reads,
 			filters,
 			sorts,
-			...(ordering && { ordered: { within: ordering.within } }),
+			...(ordering && move && { ordered: { within: ordering.within, move } }),
 			list: options.list ?? shown?.list,
 			detail: options.detail ?? shown?.detail,
 			create,

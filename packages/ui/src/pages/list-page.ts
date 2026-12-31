@@ -18,6 +18,8 @@ import {
 	DropdownMenu,
 	Icon,
 	PlusIcon,
+	successToast,
+	ToastProvider,
 	UploadIcon,
 	XIcon
 } from '#repo/components/internal';
@@ -27,9 +29,11 @@ import {
 	askedIn,
 	filterableIn,
 	idsIn,
+	LIST_PLACE,
 	listingOf,
 	PAGE_SIZES,
 	PageSize,
+	refusalText,
 	SIZES,
 	SAVED_VIEW,
 	SavedView,
@@ -37,6 +41,7 @@ import {
 	USUAL_SIZE,
 	Waiting,
 	type ListAddress as Address,
+	type AnyAction,
 	type AnyResource,
 	type AvailableAlone,
 	type Filtered
@@ -63,6 +68,7 @@ import { ReadServed, RefreshRows } from '../resource/panel-queries.ts';
 import { AT_WORK } from '../resource/still.ts';
 import { RefreshWaiting } from '../resource/waiting.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
+import { lateOrder, loadOrder, Move } from '../table/late-order.ts';
 import { KeptLong, lateLong, loadLong, Seen, type Long } from '../table/late-long.ts';
 import {
 	FIRST_PAGE,
@@ -106,6 +112,7 @@ import { Columns, columnsIn, columnsOf, Kept, numbersKeyOf, pageSizeOf } from '.
 import { rowTrendColumn, rowTrendQueries, trendResults, type Results } from './row-trends.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
 import { rowMenuOf } from './row-menu.ts';
+import { NO_RIGHT, NOT_ACCEPTED } from './refusals.ts';
 import { SavedChange } from './saved.ts';
 import {
 	allOf,
@@ -202,12 +209,28 @@ const ListMessage = UiSchema.TaggedEnum({
 	Edited: { act: AnyAct },
 	ChangedPhone: { phone: Schema.Boolean },
 	ChangedWide: { wide: Schema.Boolean },
-	ToggledNumbers: { open: Schema.NullOr(Schema.Boolean) }
+	ToggledNumbers: { open: Schema.NullOr(Schema.Boolean) },
+	OrderCame: {},
+	Moved: Move.fields,
+	AnsweredMove: { savedAt: Schema.NullOr(Schema.Number), refusal: Schema.String },
+	SettledMove: {},
+	AskedMoveTo: { row: AnyRow, number: Schema.Int },
+	ClosedMoveTo: {},
+	SettledMoveTo: {}
+});
+
+const MoveTo = Schema.Struct({
+	open: Schema.Boolean,
+	id: Schema.String,
+	name: Schema.String,
+	number: Schema.Int
 });
 
 const Acted = Schema.Struct({ id: Schema.String, row: Schema.Int, landed: Schema.Boolean });
 
 const ONLY = 'only ';
+const MOVE_TO = 'move to';
+const UNANSWERED_MOVE = 'No answer from the server. The list shows what it has.';
 const BESIDE = '(min-width: 1100px)';
 
 const isAsked = ({ field, values }: typeof Limit.Type, address: object) =>
@@ -242,6 +265,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	);
 	const hasNumbers = ({ person, within }: RowsProps) =>
 		!within && kit.numbersFor(person, 'list').length > 0;
+
+	const MoveToDialog = Component.lazy('MoveTo', () =>
+		import('./move-to.ts').then(({ moveToOf }) => moveToOf(kit))
+	);
 
 	const FilterPopup = latePopup(kit);
 
@@ -540,6 +567,42 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		return `${by}.${descending ? 'desc' : 'asc'}`;
 	};
 
+	const orderFor = (props: RowsProps) => {
+		const { within = null } = kit.whole.ordered ?? {};
+		const { filters } = listingIn(props);
+		const [side, parents] = [sideIn(props), within && valuesOf(filters)[within]];
+		const isOffered =
+			side !== 'archived' &&
+			side !== null &&
+			kit.seenBy(props.person).sorts.includes(LIST_PLACE) &&
+			(within === null || (Array.isArray(parents) && parents.length === 1));
+		return isOffered ? kit.moveFor(props.person) : undefined;
+	};
+
+	const isInOwnOrder = (props: RowsProps) => {
+		const { by, descending } = listingIn(props).sort;
+		return by === LIST_PLACE && !descending;
+	};
+
+	const sendMove = (move: AnyAction, { id, after, before }: Move) =>
+		kit.queries.RunAction.make({
+			action: move.actionName,
+			record: { id } as never,
+			typed: { after, before },
+			attempt: null,
+			form: 'move'
+		}).pipe(
+			Command.map((answer) => {
+				const refused = (refusal: string) => ListMessage.AnsweredMove({ savedAt: null, refusal });
+				if (answer._tag === 'Saved')
+					return ListMessage.AnsweredMove({ savedAt: answer.at, refusal: '' });
+				if (answer._tag === 'Denied') return refused(NO_RIGHT);
+				if (answer._tag === 'Invalid') return refused(NOT_ACCEPTED);
+				if (answer._tag === 'Unanswered') return refused(UNANSWERED_MOVE);
+				return refused(refusalText(move, answer.rejection as never).text);
+			})
+		);
+
 	const underOf = (props: RowsProps) => {
 		const { search, filters } = listingIn(props);
 		return JSON.stringify([search, filters]);
@@ -704,10 +767,21 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			long: KeptLong,
 			phone: Schema.Boolean,
 			wide: Schema.NullOr(Schema.Boolean),
-			numbers: Schema.NullOr(Schema.Boolean)
+			numbers: Schema.NullOr(Schema.Boolean),
+			moves: Schema.Array(Move),
+			moveTo: Schema.NullOr(MoveTo),
+			refusedMove: Schema.String
 		}),
 		reads: { cells: { provider: TypedCells, optional: true } },
-		restore: (model) => ({ ...model, edits: null, long: null, numbers: null }),
+		restore: (model) => ({
+			...model,
+			edits: null,
+			long: null,
+			numbers: null,
+			moves: [],
+			moveTo: null,
+			refusedMove: ''
+		}),
 		message: ListMessage,
 		events: PageEvents,
 		queries: {
@@ -787,7 +861,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			long: null,
 			phone: false,
 			wide: null,
-			numbers: null
+			numbers: null,
+			moves: [],
+			moveTo: null,
+			refusedMove: ''
 		}),
 		onPropsChange: ({ landings, route }, previous) => {
 			if (landings !== previous.landings) return ListMessage.Landed();
@@ -958,6 +1035,50 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				},
 				ToggledNumbers: ({ open }) =>
 					$.model.wide ? $.emit(choseNumbers(open)) : $.evolve({ numbers: () => open }),
+				OrderCame: () => $.evolve({ refusedMove: (text) => text }),
+				Moved: (moved) => {
+					const move = orderFor($.props);
+					if (!move) return $.model;
+					const next = $.evolve({
+						moves: (moves) => [...moves, moved],
+						moveTo: (moveTo) => moveTo && { ...moveTo, open: false },
+						refusedMove: () => ''
+					});
+					return $.model.moves.length === 0 ? next.run(sendMove(move, moved)) : next;
+				},
+				AnsweredMove: ({ savedAt, refusal }) => {
+					const [sent, ...others] = $.model.moves;
+					if (savedAt === null)
+						return $.evolve({ moves: () => [], refusedMove: () => refusal }).run(
+							RefreshRows.make({ resource: resourceName }).pipe(Command.asNoop)
+						);
+					if (!sent) return $.model;
+					const next = $.evolve({ moves: () => [{ ...sent, savedAt }, ...others] });
+					return sent.says === ''
+						? next
+						: next.send(ToastProvider, successToast(`moved ${sent.id}`, sent.says));
+				},
+				SettledMove: () => {
+					const [, ...others] = $.model.moves;
+					const [following] = others;
+					const move = orderFor($.props);
+					const next = $.evolve({ moves: () => (move ? others : []) });
+					return move && following ? next.run(sendMove(move, following)) : next;
+				},
+				AskedMoveTo: ({ row, number }) =>
+					$.evolve({
+						moveTo: () => ({
+							open: true,
+							id: row.record.id,
+							name: kit.titleOf(row, $.props.person),
+							number
+						})
+					}),
+				ClosedMoveTo: () => $.evolve({ moveTo: (moveTo) => moveTo && { ...moveTo, open: false } }),
+				SettledMoveTo: () =>
+					$.evolve({ moveTo: () => null }).run(
+						FocusIfLost.make({ ref: heading }).pipe(Command.asNoop)
+					),
 				Edited: ({ act }) => {
 					const editors = editorsFor($.props.person);
 					if (!editors) return $.model;
@@ -975,7 +1096,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			});
 		},
 		subscriptions: ({ model, props, queries: asked }) => {
-			const { isRead, typing, acted, limit, filter, selection } = model;
+			const { isRead, typing, acted, limit, filter, selection, moves } = model;
 			const { saved } = props;
 			const queries = readNow(props, model, asked);
 			const position = positionIn(props);
@@ -991,6 +1112,18 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 								state: openedBy(filter, null, openerId('', null), chosenIn(props))
 							})
 						}))
+					),
+				orderFor(props) &&
+					!lateOrder() &&
+					Subscription.make('order', null, () =>
+						Stream.fromEffect(Effect.as(Effect.promise(loadOrder), ListMessage.OrderCame()))
+					),
+				moves[0]?.savedAt != null &&
+					AsyncResult.isSuccess(asked.page) &&
+					!asked.page.waiting &&
+					changesAfter([{ id: '', at: moves[0].savedAt }], asked.page).length === 0 &&
+					Subscription.make('moved', moves[0].savedAt, () =>
+						Stream.succeed(ListMessage.SettledMove())
 					),
 				longUnder(props) !== '' &&
 					Subscription.make('long', queries.follows ?? '', () =>
@@ -1035,6 +1168,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				: [Head.title(sideIn(props) === 'archived' ? archivedTitle(kit) : kit.title)],
 		view: (h, model) => {
 			const { typing, columns, selection: kept, edits, phone, wide, numbers } = model;
+			const { moves, moveTo, refusedMove } = model;
 			const queries = readNow(h.props, model, h.queries);
 			const { long } = queries;
 			const { person, saved, available, within, waiting } = h.props;
@@ -1125,6 +1259,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const listed = listedIn(drawn, queries);
 			const editors = editorsFor(person)?.view(h, edits, listed, h.reads.cells, edited);
 			const page = pageAfter(queries.page, saved);
+			const order = orderFor(h.props);
+			const isMovable = order !== undefined && isInOwnOrder(h.props);
+			const first = (positionIn(h.props).page - 1) * listing.take + 1;
+			const lateRows = lateOrder();
+			const placed = (rows: readonly TableRow[]) =>
+				lateRows && isMovable ? lateRows.inOrder(rows, moves) : rows;
 			const places = Option.getOrUndefined(AsyncResult.value(h.queries.page))?.places;
 			const offered =
 				(places ?? longUnder(h.props) !== '') && ((known ?? 0) > ALL_ROWS ? 'over' : 'offered');
@@ -1326,7 +1466,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							? failed
 							: AsyncResult.map(page, (page) => ({
 									...page,
-									entries: editors?.rows ?? page.entries
+									entries: placed(editors?.rows ?? page.entries)
 								})),
 						editors,
 						pencils: side !== 'archived' && {
@@ -1395,7 +1535,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						searches,
 						empty: emptyLens(h, kit, unfound) ?? `No ${unfound}.`,
 						narrowed: search !== '' || Object.keys(chosen).length > 0,
-						notice: noticeOn('The list', h.queries.page, saved),
+						notice: refusedMove || noticeOn('The list', h.queries.page, saved),
 						failure:
 							refusal &&
 							(refusal === 'Denied'
@@ -1422,7 +1562,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						toolbar: within ? [] : buttons,
 						selecting: selecting || undefined,
 						actions:
-							offersMenu(person, within?.through) &&
+							(offersMenu(person, within?.through) || isMovable) &&
 							((row, index) => {
 								const narrowings = narrowingsOn(row, h.props);
 								return RowMenu(h, {
@@ -1430,12 +1570,19 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									row,
 									person,
 									saved,
-									others: narrowings.map(({ label }, index) => ({
-										value: `${ONLY}${index}`,
-										label,
-										danger: false
-									})),
+									others: [
+										...(isMovable && (known ?? 0) > 1
+											? [{ value: MOVE_TO, label: order.title, danger: false }]
+											: []),
+										...narrowings.map(({ label }, index) => ({
+											value: `${ONLY}${index}`,
+											label,
+											danger: false
+										}))
+									],
 									onPicked: (value) => {
+										if (value === MOVE_TO)
+											return ListMessage.AskedMoveTo({ row, number: first + index });
 										const picked = narrowings.find((_, index) => value === `${ONLY}${index}`);
 										return ListMessage.PickedLimit({
 											field: picked?.field ?? '',
@@ -1445,6 +1592,32 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									onAction: (action, row) => ListMessage.PickedAction({ action, row, index })
 								});
 							}),
+						order:
+							order && !long
+								? {
+										sort: LIST_PLACE,
+										draw:
+											isMovable && lateRows
+												? (drawing) =>
+														lateRows.orderedRows(
+															h,
+															{
+																rows: placed(
+																	editors?.rows ??
+																		Option.getOrUndefined(AsyncResult.value(page))?.entries ??
+																		[]
+																),
+																first,
+																total: known ?? 0,
+																nameOf: (row) => kit.titleOf(row, person),
+																onMoved: (move) =>
+																	ListMessage.Moved({ ...move, savedAt: null, says: '' })
+															},
+															drawing
+														)
+												: undefined
+									}
+								: undefined,
 						long: {
 							offered: !within && offered,
 							size: offered === 'offered' ? address.page_size : listing.take,
@@ -1478,7 +1651,26 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						onSort: (sort) => ListMessage.PickedSort({ sort }),
 						onPageSize: (size) => ListMessage.PickedPageSize({ size }),
 						onMove: (position) => ListMessage.MovedPage(position)
-					})
+					}),
+					moveTo &&
+						MoveToDialog(h, {
+							key: 'move to',
+							props: { ...moveTo, total: known ?? 0, listing },
+							onEmit: {
+								Chosen: ({ number, after, before }) =>
+									ListMessage.Moved({
+										id: moveTo.id,
+										name: moveTo.name,
+										after,
+										before,
+										savedAt: null,
+										says: `${moveTo.name} is now number ${number.toLocaleString('en')}`
+									}),
+								Closed: () => ListMessage.ClosedMoveTo(),
+								Settled: () => ListMessage.SettledMoveTo()
+							},
+							fallback: ({ _tag }) => popupFallback(h, 'The form', _tag === 'Failure')
+						})
 				);
 		}
 	});
