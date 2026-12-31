@@ -432,8 +432,10 @@ export type Fate = 'open' | 'wrong' | 'new' | 'change' | 'same' | 'there';
 const changedIn = ({ values, record }: Checked) =>
 	Object.keys(values).filter((field) => !record || !Equal.equals(record[field], values[field]));
 
-const changesIn = ({ unticked }: Book, { values }: Checked) =>
-	unticked.size === 0 ? values : Struct.omit(values, [...unticked]);
+const changesIn = ({ unticked }: Book, checked: Checked) =>
+	changedIn(checked).every((field) => unticked.has(field))
+		? {}
+		: Struct.omit(checked.values, [...unticked]);
 
 const isEmpty = (values: object) => {
 	for (const _ in values) return false;

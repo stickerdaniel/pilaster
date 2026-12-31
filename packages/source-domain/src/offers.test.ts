@@ -389,6 +389,41 @@ test('an import takes a stored talk with more people in the room that its row na
 		})
 	));
 
+test('an import stores more people of a talk, also by a person who may only read its room', () =>
+	run(({ ada, gil }) =>
+		Effect.gen(function* () {
+			const { commits } = yield* ada.client.CreateTalk(talk);
+			yield* ada.client.TalkDetails({ id: 'talk' }, { atLeast: commits });
+			for (const [{ client }, people] of [
+				[ada, 12],
+				[gil, 14]
+			] as const) {
+				const file = [{ line: 1, id: 'talk', own: 'row-1', names: {}, unread: [] }];
+				const [checked] = yield* client.PilasterImportCheck({
+					of: 'Talks',
+					rows: file.map((row) => ({ ...row, values: { title: 'Talk', people, roomId: 'n1' } }))
+				});
+				if (!checked) throw new Error('The server left the row out');
+				const id = `import-${people}`;
+				yield* client.TalkImport({
+					id,
+					file: 'talks.csv',
+					columns: ['Title', 'People', 'Room'],
+					rows: 1,
+					parts: 1,
+					existing: 'change'
+				});
+				const { line, revision, met, values, reason } = checked;
+				const cells = ['Talk', `${people}`, 'N1'];
+				const row = { line, id: checked.id, revision, met, values, cells, reason };
+				yield* client.PilasterImportRows({ id, part: 0, rows: [row] });
+				expect(yield* ended(client, id)).toMatchObject({ done: 1, leftOut: [] });
+				const found = yield* ada.client.TalkDetails({ id: 'talk' });
+				expect(found?.record).toMatchObject({ people, roomId: 'n1' });
+			}
+		})
+	));
+
 test('an agent reads how to ask for the fitting rooms and is refused like its person', () =>
 	run(({ context }) =>
 		Effect.gen(function* () {

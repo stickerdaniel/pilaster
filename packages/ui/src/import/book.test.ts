@@ -206,6 +206,10 @@ test('a value that a row sends along unchanged is no change that a person can un
 	treat(book, 'change');
 	expect(summaryOf(book).already.changes.map(({ field }) => field)).toEqual(['price']);
 	expect(sentIn(book).flat()).toMatchObject([{ values: { name: 'Mug', price: 2 } }]);
+	tick(book, 'price', false);
+	answers(book, () => ({ id: 'r1', revision: 4, how: 'key', values, record }));
+	expect(summaryOf(book).counts).toMatchObject({ change: 0, same: 1 });
+	expect(sentIn(book).flat()).toEqual([]);
 });
 
 test('a row that its SKU finds stays with its record when another cell cannot be read', async () => {
