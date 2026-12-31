@@ -10,7 +10,16 @@ import {
 	ReferenceRefused,
 	snapshotOf
 } from '../index.ts';
-import { guards, MayPlan, Named, opens, Records, seldom, type Someone } from './asking.ts';
+import {
+	guards,
+	MayOpenRepairs,
+	MayPlan,
+	Named,
+	opens,
+	Records,
+	seldom,
+	type Someone
+} from './asking.ts';
 
 const Text = Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('')));
 const Drive = Admin.Choice({ electric: 'Electric', fuel: 'Fuel' });
@@ -137,7 +146,7 @@ const Swap = Admin.Action('SwapMachine', {
 });
 export class Repairs extends Records.Resource('Repairs', {
 	from: RepairRecord,
-	right: opens,
+	right: { ...opens, record: MayOpenRepairs },
 	title: 'name',
 	actions: [Swap],
 	imports: { right: MayPlan, by: 'name' }

@@ -26,6 +26,10 @@ export class MayOpen extends RpcMiddleware.Service<MayOpen, { requires: Asker }>
 	'MayOpen',
 	needs
 ) {}
+export class MayOpenRepairs extends RpcMiddleware.Service<MayOpenRepairs, { requires: Asker }>()(
+	'MayOpenRepairs',
+	needs
+) {}
 export class MayPlan extends RpcMiddleware.Service<MayPlan, { requires: Asker }>()(
 	'MayPlan',
 	needs
@@ -63,6 +67,7 @@ export const rightsOf = (people: ReadonlyMap<string, Someone>) =>
 				: Effect.fail(new NotAllowed({ right: SignedIn.key }));
 		}),
 		Layer.succeed(MayOpen, allow(MayOpen)),
+		Layer.succeed(MayOpenRepairs, allow(MayOpenRepairs)),
 		Layer.succeed(MayPlan, allow(MayPlan)),
 		Layer.succeed(Records.People, { now: (id) => Effect.succeed(people.get(id) ?? null) })
 	);

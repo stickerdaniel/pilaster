@@ -22,7 +22,6 @@ import {
 } from '../index.ts';
 import {
 	guards,
-	MayOpen,
 	MayPlan,
 	Named,
 	opens,
@@ -347,7 +346,7 @@ export const openEvents = Effect.fn(function* ({
 			Layer.provide(Layer.succeed(FileStore, makeBucket().store)),
 			Layer.provideMerge(store),
 			Layer.provideMerge(rights),
-			Layer.provide(Logger.layer([writingTo(heard)]))
+			Layer.provideMerge(Logger.layer([writingTo(heard)]))
 		)
 	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
