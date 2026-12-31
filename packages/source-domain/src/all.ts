@@ -64,6 +64,7 @@ import type { NeededBy } from './work.ts';
 type AnyLayer = Layer.Layer<never, unknown, unknown>;
 
 export interface Registered {
+	new (_: never): object;
 	readonly from: From;
 	readonly resourceName: string;
 	readonly right: RightPair;
