@@ -462,7 +462,46 @@ const DERIVES = [
 		'is not assignable to type'
 	]
 ] as const;
-const deriving = (derives: string, kind = 'Aggregate', ends = '') => `${HEAD}
+const SUGGESTS = [
+	[
+		'a choice, a value that can be empty and a function over the others',
+		`{ drive: 'machineId.drive', weight: 'machineId.weight', hours: ({ weight, name }) => name === undefined ? undefined : weight ?? 2 }`,
+		undefined
+	],
+	['a text for a number', `{ hours: 'machineId.name' }`, 'is not assignable to type'],
+	[
+		'a field that the other record lacks',
+		`{ drive: 'machineId.motor' }`,
+		'is not assignable to type'
+	],
+	[
+		'a value that can be empty for a field that cannot',
+		`{ hours: 'machineId.weight' }`,
+		'is not assignable to type'
+	],
+	[
+		'a field that the record lacks',
+		`{ motor: 'machineId.drive' }`,
+		`'motor' does not exist in type`
+	],
+	['the id', `{ id: () => 'one' }`, `'id' does not exist in type`],
+	[
+		'a path over a field that is no reference',
+		`{ drive: 'name.drive' }`,
+		'is not assignable to type'
+	],
+	[
+		'a function that answers a text for a number',
+		`{ hours: () => 'three' }`,
+		`Type 'string' is not assignable to type 'number'`
+	],
+	[
+		'a function that reads a value without asking whether it is there',
+		`{ hours: ({ weight, name }) => name.length + (weight ?? 0) }`,
+		`'name' is possibly 'undefined'`
+	]
+] as const;
+const repairing = (derives: string, kind = 'Aggregate', ends = '') => `${HEAD}
 import * as Admin from '#repo/core';
 const Drive = Admin.Choice({ electric: 'Electric', fuel: 'Fuel' });
 class MachineRecord extends Records.Aggregate('Machine', {
@@ -495,10 +534,28 @@ export class RepairRecord extends Records.${kind}('Repair', {
 	right: MayOpenRooms,
 	derives: ${derives}
 }) {}
+`;
+const deriving = (derives: string, kind?: string, ends?: string) => `${repairing(
+	derives,
+	kind,
+	ends
+)}
 type Sent = (typeof RepairRecord)['${kind === 'Link' ? 'Add' : 'Create'}']['Type'];
 export const lacks: 'drive' extends keyof Sent ? false : true = true;
 export const takes: 'hours' extends keyof Sent ? true : false = true;
 export const changes: 'drive' extends keyof (typeof RepairRecord)['Update']['Type']['changes'] ? false : true = true;
+`;
+const suggesting = (suggests: string, kind?: string, ends?: string) => `${repairing(
+	'{}',
+	kind,
+	ends
+)}
+export class Repairs extends Records.Resource('Repairs', {
+	from: RepairRecord,
+	right: MayOpenRooms,
+	title: 'name',
+	suggests: ${suggests}
+}) {}
 `;
 
 let mistakes: ReturnType<typeof compile>;
@@ -528,6 +585,14 @@ beforeAll(() => {
 		),
 		...Object.fromEntries(WHEN.map(([name, when]) => [`when-${name}`, using(when)])),
 		...Object.fromEntries(DERIVES.map(([name, derives]) => [`derives-${name}`, deriving(derives)])),
+		...Object.fromEntries(
+			SUGGESTS.map(([name, suggests]) => [`suggests-${name}`, suggesting(suggests)])
+		),
+		'suggests-link': suggesting(
+			`{ first: 'beforeId.name', hours: ({ weight }) => weight ?? undefined }`,
+			'Link',
+			`between: ['machineId', 'roomId'],`
+		),
 		'derives-link': deriving(
 			`{ drive: 'machineId.drive', weight: 'machineId.weight' }`,
 			'Link',
@@ -656,6 +721,16 @@ test.each(DERIVES)('derives with %s', (name, _, message) => {
 	const said = told(`derives-${name}`);
 	if (message === undefined) expect(said).toBe('');
 	else expect(said).toContain(message);
+});
+
+test.each(SUGGESTS)('suggests with %s', (name, _, message) => {
+	const said = told(`suggests-${name}`);
+	if (message === undefined) expect(said).toBe('');
+	else expect(said).toContain(message);
+});
+
+test('suggests on a link takes a path and a function', () => {
+	expect(told('suggests-link')).toBe('');
 });
 
 test('derives on a link takes its ends, and no command of it takes the copy', () => {

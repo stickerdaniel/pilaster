@@ -26,12 +26,13 @@ import {
 import { FILE_PASTS, type Attaching } from './attaching.ts';
 import { DELETION_PASTS, type Deletion } from './deletion.ts';
 import type { PartOf } from './flat.ts';
-import { checkOpen, checkPath, referenceIn } from './path.ts';
+import { checkOpen, checkPath, referenceIn, type PathWord } from './path.ts';
 import { late } from './late.ts';
 import type { LinkParts } from './link.ts';
 import type { Holds } from './named.ts';
 import type { Ordering } from './ordering.ts';
 import type { TableShape } from './store.ts';
+import type { Paths } from './suggests.ts';
 import type { AnyRecord, AnySighted, Checked, Rules, RulesOn, Where } from './sight.ts';
 
 export interface ByHand<
@@ -239,6 +240,7 @@ export interface Listed {
 	readonly title: string;
 	readonly shape: TableShape;
 	readonly takesLens: boolean;
+	readonly suggested: Paths;
 	readonly ownFilters: AnyResource['ownFilters'];
 	readonly rows: Domain.Projection.Any;
 	readonly past?: { readonly rows: Domain.Projection.Any; readonly table: string } | undefined;
@@ -302,7 +304,7 @@ export const chosenFrom = (relation: RecordSchema, field: string) => {
 const known = new WeakMap<Listed, readonly Reference[]>();
 
 export const referencesOf = (resource: Listed): readonly Reference[] => {
-	const { origin, resourceName, shape } = resource;
+	const { origin, resourceName, shape, suggested } = resource;
 	const found = known.get(resource);
 	if (found) return found;
 	const { schema } = origin.sighted;
@@ -321,18 +323,21 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 			);
 		return { ...reference, target };
 	});
-	const name = origin.aggregate.aggregateName;
-	for (const [copy, path] of Object.entries(useIn(schema).derives)) {
-		const chosen = references.find(({ field }) => field === referenceIn(path))?.target.origin;
-		if (!chosen) continue;
-		const { sighted, aggregate } = chosen;
-		checkOpen(name, copy, path, sighted.access);
-		if (CHECKED)
-			checkPath({ name, schema }, copy, path, {
-				name: aggregate.aggregateName,
-				schema: sighted.schema
-			});
-	}
+	const checkPaths = (word: PathWord, owner: string, paths: Paths) => {
+		for (const [field, path] of Object.entries(paths)) {
+			const chosen = references.find((each) => each.field === referenceIn(path))?.target.origin;
+			if (!chosen) continue;
+			const { sighted, aggregate } = chosen;
+			checkOpen(word, owner, field, path, sighted.access);
+			if (CHECKED)
+				checkPath(word, { name: owner, schema }, field, path, {
+					name: aggregate.aggregateName,
+					schema: sighted.schema
+				});
+		}
+	};
+	checkPaths('derives', origin.aggregate.aggregateName, useIn(schema).derives);
+	checkPaths('suggests', resourceName, suggested);
 	known.set(resource, references);
 	return references;
 };

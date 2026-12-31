@@ -484,7 +484,8 @@ export const queriesOf = <
 								note: Schema.optionalKey(Schema.String),
 								detail: Schema.optionalKey(Schema.Json),
 								...(origin.link && { taken: Schema.optionalKey(Schema.Literal(true)) }),
-								...(Object.keys(useIn(origin.sighted.schema).derives).length > 0 && {
+								...(Object.keys({ ...useIn(origin.sighted.schema).derives, ...listed.suggested })
+									.length > 0 && {
 									brings: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json))
 								})
 							})

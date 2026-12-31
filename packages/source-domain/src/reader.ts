@@ -83,6 +83,7 @@ import { earlierIn } from './past.ts';
 import { pastReaderOf } from './past-reader.ts';
 import { pastShapeOf } from './past-rows.ts';
 import { cursorIn, positionOf, print, type Cell } from './paging.ts';
+import { otherIn, referenceIn } from './path.ts';
 import { orLeftOut } from './pulse-part.ts';
 import { fittingFor, followedFrom } from './fitting.ts';
 import { offeredTo, seesDeletion, shownTo } from './references.ts';
@@ -264,7 +265,7 @@ export const readerOf = <N extends string>(
 	listed: Listed,
 	log: Log<N>
 ) => {
-	const { origin, resourceName } = listed;
+	const { origin, resourceName, suggested } = listed;
 	const { recordOf } = origin;
 	const { isFirst, needsPast, newestIn } = stampsOf(origin);
 	const { aggregateName } = origin.aggregate;
@@ -302,10 +303,12 @@ export const readerOf = <N extends string>(
 	const bringsFor = (reference: string, person: Person) => {
 		const { schema } = sighted;
 		const mayHideFrom = mayHide(resource, person);
-		const copies = Object.keys(useIn(schema).derives).flatMap((copy) => {
-			const [from, other = ''] = copiedFrom(schema, copy) ?? [];
-			return from === reference && !mayHideFrom(copy) ? [[copy, other] as const] : [];
-		});
+		const copies = Object.entries({ ...useIn(schema).derives, ...suggested }).flatMap(
+			([copy, path]) =>
+				referenceIn(path) === reference && !mayHideFrom(copy)
+					? [[copy, otherIn(path)] as const]
+					: []
+		);
 		if (copies.length === 0) return () => ({});
 		return (record: AnyRecord) => ({
 			brings: Object.fromEntries(

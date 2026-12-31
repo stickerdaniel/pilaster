@@ -112,6 +112,8 @@ import type { DeclaredImport, ImportOf, ImportParts } from './import.ts';
 import type { Runs, StartsOf } from './run.ts';
 import type { Searched } from './search.ts';
 import type { MappingOf } from './source.ts';
+import type { Suggestable } from './path.ts';
+import { checkSuggests, pathsIn, type Suggests } from './suggests.ts';
 import { isWork } from './work.ts';
 
 const filteredOf = ({ search, filters, lens }: Filtered<AnyResource>) => ({
@@ -408,6 +410,7 @@ export const resourceWith =
 				readonly filters?: FiltersFit<F, O['schema'], Name>;
 				readonly open?: OpenByFields<F, Name>;
 				readonly update?: RunsAlone<U, Id>;
+				readonly suggests?: O extends Written | WrittenLink ? Suggestable<O['schema']> : never;
 				readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
 				readonly lenses?: {
 					readonly [I in keyof Ns]: ReadAlone<Ns[I], U | A[number] | MadeOnMany<M>, Id> &
@@ -417,6 +420,7 @@ export const resourceWith =
 	) => {
 		type S = O['schema'];
 		const { from, right, search = [], version = 0 } = options;
+		const suggests = (options.suggests ?? {}) as Suggests;
 		const lenses = narrowedOf({ lenses: options.lenses ?? [] });
 		const calendar: AnyCalendarOptions | undefined = options.calendar;
 		const { schema } = from;
@@ -427,12 +431,23 @@ export const resourceWith =
 		const title =
 			(options as unknown as { readonly title?: FieldOf<S> }).title ?? link?.between[1] ?? 'id';
 		const written = origin.archives
-			? actionsFor(from as unknown as Written, noun, onMany)
+			? actionsFor(from as unknown as Written, noun, onMany, suggests)
 			: undefined;
-		const made = link ? linkActionsFor(from as unknown as WrittenLink, noun) : written;
+		const made = link ? linkActionsFor(from as unknown as WrittenLink, noun, suggests) : written;
 		const create = withTexts(options.create, noun) ?? made?.create;
 		const update = withTexts(options.update, noun) ?? made?.update;
 		const own = (options.actions ?? []).map((action) => withTexts(action, noun));
+		if (CHECKED && options.suggests)
+			checkSuggests({
+				resourceName,
+				schema,
+				suggests,
+				between: link?.between ?? [],
+				forms: [
+					options.create ? undefined : made?.create,
+					options.update ? undefined : made?.update
+				].filter((action) => action !== undefined)
+			});
 		if (CHECKED) checkOwnFilters(resourceName, { ...options, lenses });
 		if (CHECKED && made?.restore) checkOneWayBack(resourceName, origin, own);
 		const actions = [
@@ -511,6 +526,7 @@ export const resourceWith =
 			resource: () => resource as unknown as AnyResource,
 			title,
 			takesLens: lenses.length > 0,
+			suggested: pathsIn(suggests),
 			ownFilters,
 			shape: {
 				name: version === 0 ? resourceName : `${resourceName}.${version}`,

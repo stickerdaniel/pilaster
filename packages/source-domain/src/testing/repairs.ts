@@ -163,6 +163,29 @@ export class Rentals extends Records.Resource('Rentals', {
 	title: 'name'
 }) {}
 
+class HireRecord extends Records.Aggregate('Hire', {
+	schema: Schema.Struct({
+		...Named,
+		machineId,
+		drive: Schema.NullOr(Drive),
+		longest: Schema.NullOr(Schema.Int.check(Schema.isLessThanOrEqualTo(240))),
+		hours: Schema.NullOr(Schema.Int)
+	}),
+	right: MayPlan,
+	access: { drive: { hidden } }
+}) {}
+export class Hires extends Records.Resource('Hires', {
+	from: HireRecord,
+	right: opens,
+	title: 'name',
+	suggests: {
+		drive: 'machineId.drive',
+		longest: 'machineId.longest',
+		hours: ({ longest }) => longest ?? 1
+	},
+	imports: { right: MayPlan, by: 'name' }
+}) {}
+
 const Offer = Schema.Struct({
 	...Named,
 	machineId: Schema.NullOr(machineId),
