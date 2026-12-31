@@ -9,6 +9,7 @@ import {
 	namesIn,
 	offersIn,
 	pathOf,
+	RECORD_OF_PART,
 	withArticle,
 	type AnyAction
 } from '#repo/core/internal';
@@ -250,7 +251,7 @@ export const addingOf = (
 							pathOf(input, column.id),
 							nameIn(label, column.id, held) ?? '',
 							drafts,
-							{ id: part },
+							{ id: part, [RECORD_OF_PART]: record?.['id'] },
 							(id) => nameIn(label, id, drafts[id] ?? '') ?? ''
 						),
 						key: `${input} ${part} ${column.id}`,

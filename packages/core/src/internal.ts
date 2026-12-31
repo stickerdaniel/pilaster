@@ -222,6 +222,7 @@ export {
 	equalsIn,
 	keepOffers,
 	offersIn,
+	RECORD_OF_PART,
 	type Offer,
 	type OfferedOther,
 	type OffersIn

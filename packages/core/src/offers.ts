@@ -30,6 +30,8 @@ export const keepOffers = <S extends RecordSchema>(record: S, offers: OffersIn):
 
 export const offersIn = (record: RecordSchema): OffersIn => kept.get(record) ?? {};
 
+export const RECORD_OF_PART = 'record.id';
+
 export const conditionOf = (
 	{ follows = [], where }: Pick<Offer, 'follows' | 'where'>,
 	values: Values

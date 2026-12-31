@@ -40,6 +40,7 @@ import {
 	partsIn,
 	pictureFieldsOf,
 	readSeen,
+	RECORD_OF_PART,
 	referredIn,
 	tellsWaiting,
 	textsOf,
@@ -1324,7 +1325,10 @@ export const readerOf = <N extends string>(
 			const offer = follows && offersIn(sighted.schema)[field];
 			const values = follows && followedFrom(sighted.schema, field, follows);
 			const fitting = offer && values && fittingFor(viewer, { own: listed, target }, offer, values);
-			const own = { schema: sighted.schema, id: String(follows?.['id'] ?? '') };
+			const own = {
+				schema: sighted.schema,
+				id: String(follows?.[field.includes('.') ? RECORD_OF_PART : 'id'] ?? '')
+			};
 			const isStored = chosen !== undefined && typeof follows?.['id'] === 'string';
 			const among = [
 				(isStored ? shownTo : offeredTo)(holds, asker, target),
