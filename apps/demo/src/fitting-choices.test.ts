@@ -131,25 +131,30 @@ test('a hall that a person picks after another one fell stays', () =>
 		})
 	));
 
-test('a person empties a side hall whose hall they took away', () =>
+test('a side hall leaves with the hall that a person takes away, and comes back with it', () =>
 	run(
 		Effect.gen(function* () {
 			const { side, pick, save, kept } = yield* talkWith(HALLS, true);
 			yield* pick('Hall (optional)', 'None');
+			yield* side.toHaveText('Choose a hall first');
+			yield* pick('Hall (optional)', 'Small');
 			yield* side.toHaveText('Small');
-			yield* pick('Side (optional)', 'None');
+			yield* pick('Hall (optional)', 'Large');
+			yield* side.toHaveText('Large');
+			yield* pick('Hall (optional)', 'None');
+			yield* side.toHaveText('Choose a hall first');
 			yield* save;
 			expect(yield* kept).toMatchObject({ people: 10, hallId: null, sideId: null });
 		})
 	));
 
-test('a person empties a side hall whose hall fell', () =>
+test('a side hall leaves with a hall that is too small', () =>
 	run(
 		Effect.gen(function* () {
-			const { hall, type, pick, save, kept } = yield* talkWith(HALLS, true);
+			const { hall, side, type, save, kept } = yield* talkWith(HALLS, true);
 			yield* type('1000');
 			yield* hall.toHaveText('Choose a hall');
-			yield* pick('Side (optional)', 'None');
+			yield* side.toHaveText('Choose a hall first');
 			yield* save;
 			expect(yield* kept).toMatchObject({ people: 1000, hallId: null, sideId: null });
 		})
@@ -315,5 +320,28 @@ test('a room in a part follows the building of its part', () =>
 			yield* page.type(Locator.inside(line, HtmlLocator.label('Name (optional)')), 'Oral');
 			yield* page.press(within(button('Save')));
 			yield* page.expect(surface).toHaveText(/Studio does not fit the building\./);
+		})
+	));
+
+test('a part offers the room that its own record has, and leaves out the room of another one', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses');
+			const { client } = page;
+			const poetry = { id: 'poetry', name: 'Poetry', buildingId: 'north', roomId: 'aula' };
+			const { commits } = yield* client.CreateCourse({ ...poetry, exams: [] });
+			yield* client.CourseDetails({ id: 'poetry' }, { atLeast: commits });
+			const form = yield* page.open('/courses/logic/edit');
+			const press = (at: Locator.Locator) => Effect.andThen(form.click(at), form.answered);
+			yield* press(within(HtmlLocator.role('button', { name: /^Add/ })));
+			const line = Locator.inside(surface, HtmlLocator.role('group', { name: /^Exam/ }));
+			const at = (name: string) => Locator.inside(line, HtmlLocator.role('combobox', { name }));
+			yield* press(at('Building'));
+			yield* press(option('North'));
+			yield* press(at('Room (optional)'));
+			expect(form.root.all(HtmlLocator.role('option')).map(Locator.textOf)).toEqual([
+				'Lab',
+				'New room'
+			]);
 		})
 	));

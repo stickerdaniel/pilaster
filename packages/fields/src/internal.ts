@@ -3,7 +3,15 @@ export { amountsOf, type Amounts } from './amounts.ts';
 export { besideArchived } from './beside-archived.ts';
 export { bindFields, type DrawsAll } from './bind.ts';
 export { nameOf as countryNamed } from './country.ts';
-export { ChoicesUnread, emptiedBy, fitted, followersOf, isRefused, UNTOLD } from './choices.ts';
+export {
+	ChoicesUnread,
+	emptiedBy,
+	fitted,
+	followersOf,
+	isRefused,
+	NONE,
+	UNTOLD
+} from './choices.ts';
 export { postalOrder } from './postal-order.ts';
 export { Picker } from './picker.ts';
 export { valueAt } from './entry-draft.ts';

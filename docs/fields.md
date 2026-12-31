@@ -530,7 +530,7 @@ export class BookingRecord extends Records.Aggregate('Booking', {
 - `where` answers with a filter on the other record, as a [lens](lenses.md) has it. `record` has the `id` and the fields of `follows`, and the `id` of a new record is `''`.
 - Without `follows`, the condition is the same for each record. The key `'visits.roomId'` stands for the field of a [part](#parts-of-a-record), and `record` is the part then. A [link](resources.md#link-two-records) takes `offers` too.
 - The condition narrows. A person is offered the records that they may see and that fit.
-- A person fills in the followed field first, also when it may be empty. Until then, an empty room reads "Choose a building first". A room that was chosen before stays there without a building, and the person can empty it.
+- A person fills in the followed field first, also when it may be empty. Until then, an empty room reads "Choose a building first". A room leaves the field with the building that a person takes away, and it comes back with it. A record that has a room and no building keeps the room until a person empties it.
 - The form asks the server about the chosen room when the building changes, and the room leaves the field when it does not fit. The only room that fits is filled in. The room that the person chose comes back as soon as it fits again, also in place of the filled-in one. In a part, the room stays in the field, and the server checks it at the save.
 - The server asks the same condition at each save. A form, an [import](import.md), an [agent](agents.md) and a run on many records are refused with `ReferenceRefused`, and the field says "Aula does not fit the building. Choose a room of this building."
 - A room that a booking has already stays, also after it closed. A new choice has to fit.
@@ -540,6 +540,50 @@ export class BookingRecord extends Records.Aggregate('Booking', {
 - A person from whom `access` may hide a field that `where` reads is offered nothing. The start refuses `follows` on a field with the rule `hidden`, because the offered rooms would tell its value.
 
 A command of your own that takes or changes one of these fields needs `ReferenceRefused` in `rejects`.
+
+### Offer the records that are still free
+
+`has` asks whether another record names the offered one. This form offers the lockers that no rental has yet:
+
+```ts rentals.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+export class LockerRecord extends Records.Aggregate('Locker', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: SignedIn
+}) {}
+
+export class RentalRecord extends Records.Aggregate('Rental', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		tenant: Schema.String,
+		lockerId: Schema.String.pipe(Admin.refersTo(() => LockerRecord.schema))
+	}),
+	right: SignedIn,
+	offers: {
+		lockerId: {
+			has: { taken: { through: 'lockerId' } },
+			where: () => ({ taken: false })
+		}
+	}
+}) {}
+```
+
+`through` is the field that names the locker, here the one of a rental. `of: () => RepairRecord` asks another kind of record. An inner `where` narrows the records that count, and it has the same `record` as the outer one. The answers follow the rules of a [filter over other records](resources.md#ask-the-records-that-name-this-one).
+
+- It helps the person who chooses. It is no lock: two people who save at the same moment can both get the locker.
+- A rental never stands in its own way. When another rental has the locker too, it keeps the locker until a field changes that the offer follows.
+- A person is offered a locker whose only rental is hidden from them, and the save takes it. A refusal would tell them about the rental.
+- A person who may not list and open the rentals is offered nothing.
+- "Restore" does not ask the condition, because a refusal would leave an archived rental that nobody can change or bring back.
+- An [import](import.md#what-the-check-says) gives a locker to the first of its rows, and one "Add" of a [link](resources.md#link-two-records) gives a record to one pair alone.
+- An offer can follow a field from [`derives`](#copy-a-field-of-a-chosen-record). The form reads the value as soon as the record is chosen, and offers the lockers that are free for it. A form that cannot read the value offers every locker, and the save refuses a taken one.
+- A command of your own cannot take a field with `has` or a field that it follows, and its `decide` cannot change such a field. Leave both to the form.
+- The server needs `resources.guards` beside the layer of the model. Without it, the start stops and says so.
+- While servers of the release before `has` still run, a save with such a field is refused, and nothing is lost.
 
 ## Copy a field of a chosen record
 

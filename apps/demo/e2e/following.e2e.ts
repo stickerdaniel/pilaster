@@ -123,7 +123,11 @@ test('a list that follows the drive offers what fits the chosen machine', async 
 	await page.keyboard.press('Escape');
 	await pick(page, /^Machine/, 'Mower');
 	await pick(page, /^Pack/, 'Can');
+	await page.evaluate(() => window.workshop.hold());
 	await pick(page, /^Machine/, 'Drill');
+	await expect(inForm(page, /^Machine/)).toHaveText('Drill');
+	await expect(packs).toHaveText('Can');
+	await page.evaluate(() => window.workshop.answer());
 	await expect(packs).toHaveText('Choose a pack');
 	await pick(page, /^Pack/, 'Cell');
 	await pick(page, /^Battery/, 'Full');
@@ -131,6 +135,89 @@ test('a list that follows the drive offers what fits the chosen machine', async 
 	await expect(toast(page)).toContainText('New belt saved');
 	await expect(main(page)).toContainText('Cell');
 	await expect(main(page)).toContainText('Electric');
+});
+
+test('a list without a machine is closed and empty', async ({ page }) => {
+	await edit(page);
+	const packs = inForm(page, /^Pack/);
+	const isClosed = async () => {
+		await expect(packs).toBeDisabled();
+		await expect(packs).toHaveText('Choose a machine first');
+	};
+	await pick(page, /^Pack/, 'Can');
+	await pick(page, /^Machine/, 'None');
+	await isClosed();
+	await pick(page, /^Machine/, 'Mower');
+	await expect(packs).toHaveText('Can');
+	await pick(page, /^Machine/, 'Drill');
+	await expect(packs).toHaveText('Choose a pack');
+	await pick(page, /^Machine/, 'None');
+	await isClosed();
+	await button(page, 'Save').click();
+	await expect(toast(page)).toContainText('New belt saved');
+	expect(await lastSent(page)).toMatchObject({ changes: { machineId: null } });
+	expect(await page.evaluate(() => window.workshop.stored())).toMatchObject({
+		machineId: null,
+		packId: null
+	});
+});
+
+const editWithRename = async (page: Page) => {
+	await openWorkshop(page, '/jobs/belt');
+	await page.evaluate(() => window.workshop.change({ packId: 'can' }));
+	await button(page, 'Edit').click();
+	await expect(inForm(page, /^Pack/)).toHaveText('Can');
+	await form(page).getByLabel('Name').fill('Mine');
+	await page.evaluate(() => window.workshop.change({ name: 'Theirs' }));
+	await expect(form(page).getByText('Was Theirs')).toBeVisible();
+	await pick(page, /^Machine/, 'Drill');
+	await driveIs(page, 'Electric');
+};
+
+test('a list follows the chosen machine after somebody else renamed the job', async ({ page }) => {
+	await editWithRename(page);
+	const packs = inForm(page, /^Pack/);
+	await expect(packs).toHaveText('Choose a pack');
+	await packs.click();
+	await expect(option(page, 'Cell')).toBeVisible();
+	await expect(option(page, 'Can')).toHaveCount(0);
+});
+
+test('a new pack takes the drive of the chosen machine after somebody else renamed the job', async ({
+	page
+}) => {
+	await editWithRename(page);
+	await pick(page, /^Pack/, 'New pack');
+	await expect(
+		page
+			.getByRole('dialog')
+			.last()
+			.getByRole('combobox', { name: /^Drive/ })
+	).toHaveText('Electric');
+});
+
+test('a list of free shops follows the drive of the chosen machine', async ({ page }) => {
+	await openWorkshop(page, '/displays/new');
+	const shops = inForm(page, /^Shop/);
+	const offered = page.getByRole('option', { name: /^(North|South|West) shop$/ });
+	await expect(shops).toBeDisabled();
+	await expect(shops).toHaveText('Choose a machine first');
+	await pick(page, /^Machine/, 'Mower');
+	await shops.click();
+	await expect(offered).toHaveText(['North shop', 'South shop', 'West shop']);
+	await option(page, 'North shop').click();
+	await pick(page, /^Machine/, 'Drill');
+	await expect(shops).toHaveText('Choose a shop');
+	await shops.click();
+	await expect(offered).toHaveText(['South shop', 'West shop']);
+	await option(page, 'West shop').click();
+	await form(page).getByLabel('Name').fill('Entrance');
+	await button(page, 'Create display').click();
+	await expect(toast(page)).toContainText('Entrance created');
+	await expect(main(page)).toContainText('West shop');
+	await openWorkshop(page, '/displays/window/edit');
+	await inForm(page, /^Shop/).click();
+	await expect(offered).toHaveText(['North shop', 'South shop', 'West shop']);
 });
 
 test('a new pack takes the drive of the chosen machine', async ({ page }) => {

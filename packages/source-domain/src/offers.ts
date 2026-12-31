@@ -11,9 +11,11 @@ import {
 	type OffersIn,
 	type PartHeldIn,
 	type RecordSchema,
+	type ReferenceOf,
 	type TargetOf
 } from '#repo/core/internal';
 import { kindOf } from './flat.ts';
+import type { WhereWith } from './others.ts';
 
 type Stamp = 'createdAt' | 'changedAt' | 'archivedAt' | 'archivedBy';
 type Fitting<S extends RecordSchema> = Domain.Filter<Omit<S['Type'], ListOf<S> | Stamp>>;
@@ -33,16 +35,40 @@ type FollowedIn<S extends RecordSchema> = Exclude<
 	'id' | ListOf<S>
 >;
 
-export type OffersOn<S extends RecordSchema, Followed, Ends = never> = {
+type RecordAt<S extends RecordSchema, Path, Fields> = Pick<
+	HolderOf<S, Path>['Type'],
+	'id' | (Fields & FollowedIn<HolderOf<S, Path>>)
+>;
+type NamesAt<Held, Path> = Path extends keyof Held ? keyof Held[Path] & string : never;
+type FittingWith<S extends RecordSchema, Names extends string> = [Names] extends [never]
+	? Fitting<S>
+	: WhereWith<S, { readonly [Name in Names]: unknown }, Stamp>;
+type AskedBy<S extends RecordSchema, Of> = Of extends { readonly schema: infer A }
+	? Extract<A, RecordSchema>
+	: S;
+
+export type OffersOn<S extends RecordSchema, Followed, Held = unknown, Ends = never> = {
 	readonly [Path in keyof Followed]: {
 		readonly follows?: ReadonlyArray<Followed[Path]> &
 			ReadonlyArray<Exclude<FollowedIn<HolderOf<S, Path>>, Ends>>;
+		readonly has?: object;
 		readonly where: (asked: {
-			readonly record: Pick<
-				HolderOf<S, Path>['Type'],
-				'id' | (Followed[Path] & FollowedIn<HolderOf<S, Path>>)
-			>;
-		}) => Fitting<TargetAt<S, Path>>;
+			readonly record: RecordAt<S, Path, Followed[Path]>;
+		}) => FittingWith<TargetAt<S, Path>, NamesAt<Held, Path>>;
+	};
+};
+
+export type HeldOn<S extends RecordSchema, Followed, Held> = {
+	readonly [Path in keyof Held]: {
+		readonly has?: {
+			readonly [Name in keyof Held[Path]]: {
+				readonly of?: () => Held[Path][Name];
+				readonly through: ReferenceOf<AskedBy<S, Held[Path][Name]>, TargetAt<S, Path>>;
+				readonly where?: (asked: {
+					readonly record: RecordAt<S, Path, Path extends keyof Followed ? Followed[Path] : never>;
+				}) => Fitting<AskedBy<S, Held[Path][Name]>>;
+			};
+		};
 	};
 };
 
@@ -96,8 +122,8 @@ export const checkOffers = (
 		if (!related) return refuse(`${at}, which refers to no other record. Leave it out`);
 		if (typeof where !== 'function')
 			refuse(`${at} without where. Give a function that answers which records fit`);
-		const [unknown] = Object.keys(others);
-		if (unknown !== undefined) refuse(`${at} with ${unknown}. It takes follows and where`);
+		const unknown = Object.keys(others).find((key) => key !== 'has');
+		if (unknown !== undefined) refuse(`${at} with ${unknown}. It takes follows, has and where`);
 		if (related.relation.isList && follows.length > 0)
 			refuse(
 				`${at}, a list of references, and it follows ${follows[0]}. A change of a list names the new records alone, so leave follows out`

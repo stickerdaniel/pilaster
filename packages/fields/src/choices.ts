@@ -53,6 +53,7 @@ export const ReadAgain = Command.make(
 );
 
 export const UNTOLD: Choices = { entries: [], complete: false };
+export const NONE: Choices = { entries: [], complete: true };
 
 type Named = Pick<typeof Choice.Type, 'id' | 'label'>;
 const NOTHING: Named = { id: '', label: '' };
