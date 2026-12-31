@@ -107,6 +107,7 @@ interface BoundField<Value> extends Field {
 	) => {
 		readonly follows: Readonly<Record<string, Schema.Json>> | undefined;
 		readonly waitsFor: string | undefined;
+		readonly loads: boolean;
 	};
 	readonly changeOf: (before: unknown, after: unknown) => readonly [before: string, after: string];
 	readonly tells: (before: unknown, after: unknown) => string | undefined;
@@ -292,8 +293,9 @@ export const bindField = <Value>(
 		const { offered = false } = field;
 		const isAsked = (id: string) => !offered || id in drafts;
 		if (field.follows.some((id) => !isAsked(id) && record[id] === undefined))
-			return { follows: undefined, waitsFor: undefined };
+			return { follows: undefined, waitsFor: undefined, loads: false };
 		const missing = field.follows.find((id) => isAsked(id) && !drafts[id]);
+		const lead = missing && leadOf(missing);
 		const valueOf = (id: string) => {
 			const draft = drafts[id] ?? '';
 			return isAsked(id) ? (others[id]?.parse(draft) ?? draft) : record[id];
@@ -303,7 +305,8 @@ export const bindField = <Value>(
 				...field.follows.map((id) => [id, valueOf(id) as Schema.Json] as const),
 				...(offered && typeof record.id === 'string' ? [['id', record.id] as const] : [])
 			]),
-			waitsFor: missing === undefined ? undefined : (others[leadOf(missing)]?.title ?? missing)
+			waitsFor: lead && (others[lead]?.title ?? lead),
+			loads: !!lead && !!drafts[lead]
 		};
 	};
 	const changed = (value: unknown) =>
