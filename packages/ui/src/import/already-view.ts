@@ -54,7 +54,7 @@ export const alreadySection = <Msg>(
 	}
 ): View.Content<Msg> => {
 	const { counts, already } = summary;
-	const { met, before, asNew, mayBeNew, changes } = already;
+	const { met, before, asNew, mayBeNew, changes, emptied } = already;
 	const { one, other } = noun;
 	const [count, fresh] = [met + asNew, counts.new - asNew];
 	const isOne = count === 1;
@@ -111,26 +111,33 @@ export const alreadySection = <Msg>(
 								.class('rounded-md border')
 								.attr('aria-label', 'Fields that will change')
 								.children(
-									changes.map((change) => {
+									[...changes, ...emptied].map((change) => {
 										const { field, rows } = change;
+										const isEmptied = emptied.includes(change);
 										const [today, next] = changeIn(book, change);
 										const title = book.takes.titleOf(field);
 										return h.li
-											.key(field)
+											.key(isEmptied ? `emptied ${field}` : field)
 											.class(
 												'flex flex-wrap items-center gap-x-4 border-t px-3 py-0.5 first:border-t-0'
 											)
 											.children(
-												Checkbox(h, {
-													label: title,
-													class: 'min-w-0 max-md:min-h-11 max-md:flex-1 md:w-48',
-													checked: !book.unticked.has(field),
-													readonly: false,
-													onToggle: ({ checked }) => onTick({ field, isTicked: checked })
-												}),
+												isEmptied
+													? h.span
+															.class('min-w-0 py-1.5 pl-6 max-md:flex-1 md:w-48')
+															.children(title)
+													: Checkbox(h, {
+															label: title,
+															class: 'min-w-0 max-md:min-h-11 max-md:flex-1 md:w-48',
+															checked: !book.unticked.has(field),
+															readonly: false,
+															onToggle: ({ checked }) => onTick({ field, isTicked: checked })
+														}),
 												h.span
 													.class('text-muted-foreground tabular-nums')
-													.children(`will change in ${counted(rows, 'row')}`),
+													.children(
+														`will ${isEmptied ? 'be emptied' : 'change'} in ${counted(rows, 'row')}`
+													),
 												h.span
 													.class(
 														'min-w-0 flex-1 truncate pl-6 tabular-nums max-md:basis-full max-md:pb-1 md:text-right'

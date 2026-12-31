@@ -50,7 +50,7 @@ const imported = Effect.fn(function* (
 	const ask = (asked: readonly Admin.ImportAsked[]) =>
 		ada.PilasterImportCheck({ of: 'Events', rows: asked });
 	yield* Stream.runDrain(checked(book, ask as never));
-	const { counts, groups } = summaryOf(book);
+	const { counts, groups, already } = summaryOf(book);
 	const { id, existing, parts } = startOf(book);
 	yield* ada.EventImport({
 		id,
@@ -65,6 +65,7 @@ const imported = Effect.fn(function* (
 	yield* ended(id);
 	return {
 		counts,
+		emptied: already.emptied.map(({ field, rows }) => [field, rows]),
 		groups: groups.map(({ field, text, rows }) => [field, text, rows.length]),
 		record: (yield* ada.EventDetails({ id: 'fair' }))?.record
 	};
@@ -96,6 +97,44 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 				expect(counts).toMatchObject({ wrong: 1, change: 0 });
 				expect(groups).toEqual([['price', EMPTY, 1]]);
 				expect(record).toMatchObject({ tickets: 'sold', price: 12, seats: 80, revision: 1 });
+			})
+		));
+
+	test('names the price and the seats that a free event loses', () =>
+		run((planning) =>
+			Effect.gen(function* () {
+				yield* stocked(planning);
+				const { counts, emptied, record } = yield* imported(planning, ['Fair', 'Free', '', '']);
+				expect(counts).toMatchObject({ wrong: 0, change: 1 });
+				expect(emptied).toEqual([
+					['price', 1],
+					['seats', 1]
+				]);
+				expect(record).toMatchObject({ tickets: 'free', price: null, seats: null });
+			})
+		));
+
+	test('names no field that the person may not see', () =>
+		run((planning) =>
+			Effect.gen(function* () {
+				const { ada, as } = planning;
+				const bo = yield* as('bo', 'see seats');
+				const made = yield* ada.CreateEvent({ ...sold, seats: null, pay: 'cash' });
+				yield* ada.EventCount({ search: '', filters: {} }, { atLeast: made.commits });
+				const [row] = yield* bo.PilasterImportCheck({
+					of: 'Events',
+					rows: [
+						{
+							id: null,
+							line: 2,
+							own: 'file-2',
+							values: { name: 'Fair', tickets: 'free' },
+							names: {},
+							unread: []
+						}
+					]
+				});
+				expect(row).toMatchObject({ emptied: ['price', 'pay'], reason: null });
 			})
 		));
 

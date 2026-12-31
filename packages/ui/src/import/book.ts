@@ -33,7 +33,7 @@ export interface Fault {
 	readonly among?: string;
 }
 
-interface Checked extends Pick<ImportChecked, 'id' | 'revision' | 'met' | 'how'> {
+interface Checked extends Pick<ImportChecked, 'id' | 'revision' | 'met' | 'how' | 'emptied'> {
 	readonly values: Values;
 	readonly record: ImportChecked['record'];
 	readonly labels: ImportChecked['labels'];
@@ -382,7 +382,7 @@ const untouchedIn = (
 	});
 
 export const settle = (book: Book, row: Row, answer: ImportChecked): 'settled' | 'again' => {
-	const { id, revision, met, how, record, labels, refusals } = answer;
+	const { id, revision, met, how, record, labels, emptied, refusals } = answer;
 	const read = readRow(book, row, row.without);
 	const wide = tooWide(book, row);
 	if (revision === null && row.without) {
@@ -417,6 +417,7 @@ export const settle = (book: Book, row: Row, answer: ImportChecked): 'settled' |
 	const touched = [
 		...Object.keys(values),
 		...(row.dropped ?? []),
+		...emptied,
 		...faults.flatMap(({ field }) => field ?? [])
 	];
 	row.checked = {
@@ -427,6 +428,7 @@ export const settle = (book: Book, row: Row, answer: ImportChecked): 'settled' |
 		values,
 		record: isNew ? null : record && Struct.pick(record, touched),
 		labels: isNew ? {} : Struct.pick(labels, touched),
+		emptied,
 		key: isNew || by in answer.values ? (read.values[by] ?? undefined) : undefined,
 		faults
 	};
@@ -480,6 +482,7 @@ interface Already {
 	readonly asNew: number;
 	readonly mayBeNew: number;
 	readonly changes: readonly Change[];
+	readonly emptied: readonly Change[];
 }
 
 export interface Summary {
@@ -502,13 +505,21 @@ const touchedIn = ({ dropped = NOTHING }: Row, checked: Checked) => {
 	]);
 };
 
+const emptiedIn = ({ takes, unticked }: Book, { emptied, faults, ...checked }: Checked) => {
+	const moved = changedIn(checked).filter((field) => !unticked.has(field));
+	return faults.length > 0
+		? []
+		: emptied.filter((field) => leadingTo(takes.schema, field, moved).length > 0);
+};
+
 const summed = (book: Book): Summary => {
 	const counts = { open: 0, wrong: 0, new: 0, change: 0, same: 0, there: 0 };
 	const { by, titleOf } = book.takes;
 	const good: Row[] = [];
 	const repeated = new Map<Row, Fault>();
 	const groups = new Map<string, { fault: Fault; rows: Row[] }>();
-	const changes = new Map<string, { rows: number } & Pick<Change, 'cells' | 'checked'>>();
+	type Counted = Map<string, { rows: number } & Pick<Change, 'cells' | 'checked'>>;
+	const [changes, emptied]: readonly [Counted, Counted] = [new Map(), new Map()];
 	const [keys, ids] = [new Map<unknown, number>(), new Map<string, number>()];
 	let [met, before, asNew, mayBeNew] = [0, 0, 0, 0];
 
@@ -544,11 +555,15 @@ const summed = (book: Book): Summary => {
 			if (row.asNew || (isMet && checked.id === ownOf(book, row))) before += 1;
 			if (row.asNew || (isMet && checked.how === 'file')) mayBeNew += 1;
 			if (isMet)
-				for (const field of touchedIn(row, checked)) {
-					const known = changes.get(field);
-					if (known) known.rows += 1;
-					else changes.set(field, { rows: 1, cells: row.cells, checked });
-				}
+				for (const [among, fields] of [
+					[changes, touchedIn(row, checked)],
+					[emptied, emptiedIn(book, checked)]
+				] as const)
+					for (const field of fields) {
+						const known = among.get(field);
+						if (known) known.rows += 1;
+						else among.set(field, { rows: 1, cells: row.cells, checked });
+					}
 			if (fate === 'new' || fate === 'change') {
 				const fault = repeatIn(row, checked);
 				if (fault) {
@@ -562,14 +577,15 @@ const summed = (book: Book): Summary => {
 		}
 		counts[fate] += 1;
 	}
+	const byRows = (counted: Counted) =>
+		[...counted].map(([field, change]) => ({ field, ...change })).sort((a, b) => b.rows - a.rows);
 	const already = {
 		met,
 		before,
 		asNew,
 		mayBeNew,
-		changes: [...changes]
-			.map(([field, change]) => ({ field, ...change }))
-			.sort((a, b) => b.rows - a.rows)
+		changes: byRows(changes),
+		emptied: byRows(emptied)
 	};
 	if (book.open.size === 0 || !book.already) book.already = already;
 	return {

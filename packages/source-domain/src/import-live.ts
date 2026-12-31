@@ -12,6 +12,7 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
 	emptyValueOf,
+	followedIn,
 	leadingTo,
 	offersIn,
 	refuse,
@@ -240,6 +241,7 @@ export const importerOf = (
 				values: {},
 				record: null,
 				labels: {},
+				emptied: [],
 				archived: false
 			}) as const;
 
@@ -444,6 +446,13 @@ export const importerOf = (
 							closed
 						)
 					: [];
+				const followed = followedIn(sighted, { ...record, ...changes }, record);
+				const emptied = Object.keys(useIn(sighted).when).filter(
+					(field) =>
+						!withheld.includes(field) &&
+						!(field in changes) &&
+						!Equal.equals(followed[field], record[field])
+				);
 				return {
 					line,
 					id,
@@ -451,8 +460,9 @@ export const importerOf = (
 					met,
 					how,
 					values: { ...alongside, ...changes },
-					record: Struct.pick(record as ImportRow['values'], shown),
-					labels: Struct.pick(labels as Record<string, string>, shown),
+					record: Struct.pick(record as ImportRow['values'], [...shown, ...emptied]),
+					labels: Struct.pick(labels as Record<string, string>, [...shown, ...emptied]),
+					emptied,
 					archived: record['archived'] === true,
 					...told(refusals)
 				} satisfies ImportChecked;
