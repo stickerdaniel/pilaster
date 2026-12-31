@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 import { configDefaults, defineConfig, type Plugin } from 'vitest/config';
-import { exports, name } from './release/package.json' with { type: 'json' };
+import manifest from './release/package.json' with { type: 'json' };
 
+const { exports, name } = manifest;
 const inside = (...path: readonly string[]) => join(import.meta.dirname, ...path);
 const sources = new Map(
 	Object.entries(exports).flatMap(([path, file]) =>

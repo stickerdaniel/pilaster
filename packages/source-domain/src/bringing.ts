@@ -1,4 +1,5 @@
 import type { ImportOutOfOrder, UnexpectedVersion } from '@alchemy.run/domain/Aggregate';
+import * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -144,6 +145,8 @@ const MOST_PLACES = DIGITS.length ** TIME;
 const TIMES = ['createdAt', 'changedAt', 'archivedAt'] as const;
 const LATE = 'This time lies ahead of the clock of the server.';
 
+const thrownIn = (defect: unknown) =>
+	defect instanceof Error && Cause.isCause(defect.cause) ? Cause.squash(defect.cause) : defect;
 const isGiven = (value: unknown) => value !== undefined && value !== null;
 const at = (field: string, text: string): Problem => ({ fields: [field], text });
 
@@ -253,7 +256,9 @@ export const bringWith = ({
 				Effect.succeed(problems.map(({ fields, text }): Problem => ({ fields, text: text ?? '' })))
 			),
 			Effect.catchDefect((defect) =>
-				Effect.succeed([{ fields: [], text: `A check of the schema broke: ${String(defect)}` }])
+				Effect.succeed([
+					{ fields: [], text: `A check of the schema broke: ${String(thrownIn(defect))}` }
+				])
 			)
 		);
 

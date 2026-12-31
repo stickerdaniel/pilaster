@@ -5,6 +5,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
+import * as References from 'effect/References';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
@@ -27,6 +28,7 @@ const MIDDLE = 5000;
 
 interface Listed {
 	readonly id: string;
+	readonly revision?: number;
 	readonly badge?: { readonly key: string } | null;
 }
 interface Asked {
@@ -55,6 +57,11 @@ interface Example {
 	readonly SignedIn: Parameters<typeof RpcMiddleware.layerClient>[0];
 	readonly CurrentPerson: typeof Scope.Scope;
 }
+
+const stand = (rows: readonly Listed[]) =>
+	rows.map(({ id, revision }) => `${id}/${revision}`).join();
+const untilThere = (listed: Effect.Effect<readonly Listed[]>, wanted: readonly Listed[]) =>
+	eventually(listed, (found) => stand(found) === stand(wanted), '120 seconds');
 
 const loadExample = async (): Promise<Example> => {
 	const files = ['move.ts', 'club.ts', 'session.ts'].map((file) => join(EXAMPLE, file));
@@ -108,7 +115,7 @@ const oldMembers = Array.from({ length: MEMBERS }, (_, index) => {
 		archived,
 		...(archived && { archivedAt: createdAt + 2 * DAY })
 	};
-});
+}).toSorted((a, b) => (a.id < b.id ? -1 : 1));
 const LEFT = [
 	{ of: 'Member', id: '9001', problems: [{ fields: ['name'], text: 'Enter a name.' }] },
 	{ of: 'Member', id: '9002', problems: [{ fields: ['teamId'], text: 'No team has the ID 777.' }] }
@@ -147,7 +154,7 @@ const openClub = Effect.gen(function* () {
 				Layer.provideMerge(files),
 				Layer.provideMerge(asAda)
 			)
-		).pipe(Scope.provide(scope));
+		).pipe(Scope.provide(scope), Effect.provideService(References.MinimumLogLevel, 'None'));
 		const ada = yield* ClubApi.clientInProcess.pipe(Effect.provide(context), Scope.provide(scope));
 		const all = Effect.fn(function* (pages: Pages, by: string, filters: object = {}) {
 			const sort = { by, descending: false };
@@ -195,8 +202,8 @@ test(
 
 					const first = yield* start();
 					expect(Exit.isFailure(yield* withoutMembers(Effect.exit(first.move)))).toBe(true);
-					const alone = yield* eventually(first.teams, (found) => found.length >= TEAMS / 4);
-					expect(alone).toMatchObject(oldTeams.filter(({ leadId }) => leadId === null));
+					const alone = oldTeams.filter(({ leadId }) => leadId === null);
+					expect(yield* untilThere(first.teams, alone)).toMatchObject(alone);
 					yield* first.stop;
 
 					const ending = endingBefore(MIDDLE);
@@ -211,15 +218,8 @@ test(
 					expect(brought).toBeGreaterThan(0);
 					expect(brought).toBeLessThan(TEAMS + MEMBERS - TEAMS / 4);
 					expect({ left, differs }).toEqual({ left: LEFT, differs: [] });
-					const patience = '120 seconds';
-					const members = yield* eventually(
-						third.members,
-						(found) => found.length >= MEMBERS,
-						patience
-					);
-					expect(members.toSorted((a, b) => Number(a.id) - Number(b.id))).toMatchObject(oldMembers);
-					const teams = yield* eventually(third.teams, (found) => found.length >= TEAMS, patience);
-					expect(teams).toMatchObject(oldTeams);
+					expect(yield* untilThere(third.members, oldMembers)).toMatchObject(oldMembers);
+					expect(yield* untilThere(third.teams, oldTeams)).toMatchObject(oldTeams);
 					const badge = { id: '10', key: 'Member/10/badge' };
 					expect(yield* third.ada.MemberFile(badge)).toMatchObject({ name: 'badge.svg' });
 

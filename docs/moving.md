@@ -73,7 +73,7 @@ export const move = Effect.gen(function* () {
 });
 ```
 
-Hand the last answer of one table to the first call of the next one too. The answer after the last call says how the whole move went:
+Hand the last answer of one table to the first call of the next one too. The last answer says how the whole move went:
 
 | Part      | What it has                                                                          |
 | --------- | ------------------------------------------------------------------------------------ |
@@ -91,7 +91,7 @@ A row that names a record that is still to come waits. It is in `left` until a l
 
 With the tables in the other order the move ends the same, and every row of the first table waits in the memory of the script until its team comes.
 
-After the last call, `left` has only the rows that name a record which is nowhere, or one that was [deleted for good](storage.md#delete-a-record-for-good). A row may name an archived record.
+After the last call, the rows that still wait name a record that is nowhere, that stayed out itself, or that was [deleted for good](storage.md#delete-a-record-for-good). A row may name an archived record.
 
 ## Keep the ID
 
