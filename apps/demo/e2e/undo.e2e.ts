@@ -62,12 +62,12 @@ test('the keys take a save back outside of a field, and a field keeps them', asy
 	expect(undoCode()).toHaveLength(1);
 
 	await page.getByRole('link', { name: 'Repairs' }).last().click();
-	const search = page.getByRole('searchbox');
+	const search = page.getByRole('searchbox', { name: 'Search active repairs' });
 	await search.fill('lamp');
 	await search.press('ControlOrMeta+z');
 	await expect(search).not.toHaveValue('lamp');
 	await expect(undo(page)).toBeVisible();
-	expect((await stored(demo)).title).toBe('Wrong title');
+	expect(await stored(demo)).toEqual({ title: 'Wrong title', entries: before.entries + 1 });
 
 	await page.getByRole('heading', { level: 1 }).click();
 	await page.keyboard.press('ControlOrMeta+z');

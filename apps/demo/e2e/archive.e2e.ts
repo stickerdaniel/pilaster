@@ -61,7 +61,7 @@ test('the keys for undo bring a repair back from its page, and a field keeps the
 	await archive(page);
 	await expect(undo(page)).toBeVisible();
 	await page.getByRole('link', { name: 'Repairs' }).last().click();
-	const search = page.getByRole('searchbox');
+	const search = page.getByRole('searchbox', { name: 'Search active repairs' });
 	await search.fill('lamp');
 	await search.press('ControlOrMeta+z');
 	await expect(search).not.toHaveValue('lamp');
