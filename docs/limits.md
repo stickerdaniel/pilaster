@@ -63,12 +63,17 @@ What version 0.1 does not have, and what to do instead.
 
 These are times of a filter or a lens with [`has`](resources.md#ask-the-records-that-name-this-one), with 37,000 rooms and 100,000 bookings of 20,000 rooms in Postgres on a server with 4 processors. The page and the number of the list load at the same time.
 
-| Condition                                                    | A page of 25 rooms | The number of the list |
-| ------------------------------------------------------------ | ------------------ | ---------------------- |
-| one over bookings, such as the rooms without one             | 3 ms               | 18 to 60 ms            |
-| one over a [link](resources.md#link-two-records)             | 3 to 45 ms         | 7 to 63 ms             |
-| one inside an `OR`, such as a closed room or one without any | 32 to 42 ms        | 56 to 72 ms            |
-| one over either, when 100 rooms have all of them             | 2 to 99 ms         | 6 to 62 ms             |
+| Condition                                                                 | A page of 25 rooms | The number of the list |
+| ------------------------------------------------------------------------- | ------------------ | ---------------------- |
+| the rooms without a booking                                               | 3 ms               | 52 ms                  |
+| the rooms with a booking                                                  | 3 ms               | 54 ms                  |
+| the rooms with a booking still to come                                    | 3 ms               | 18 ms                  |
+| the rooms without a booking that this person sees                         | 3 ms               | 60 ms                  |
+| the rooms of one person, over a [link](resources.md#link-two-records)     | 45 ms              | 7 ms                   |
+| the rooms with a link whose other side this person sees                   | 4 ms               | 63 ms                  |
+| two conditions in an `OR`, such as a closed room or one without a booking | 32 to 42 ms        | 56 to 72 ms            |
+
+When 100 rooms have all of the bookings and links, a single condition takes up to 99 ms for a page and up to 62 ms for the number.
 
 ## After a deletion
 
