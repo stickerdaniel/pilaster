@@ -13,6 +13,7 @@ import {
 	type Planning
 } from '../../../packages/source-domain/src/testing/planning.ts';
 import { startPostgres } from '../../../packages/source-domain/src/testing/postgres.ts';
+import { changeIn } from '../../../packages/ui/src/import/already-view.ts';
 import { bookOf, startOf, summaryOf, tick, treat } from '../../../packages/ui/src/import/book.ts';
 import { checked } from '../../../packages/ui/src/import/checking.ts';
 import { targetsOf } from '../../../packages/ui/src/import/columns.ts';
@@ -52,7 +53,18 @@ const checkedIn = Effect.fn(function* (
 		ada.PilasterImportCheck({ of: 'Events', rows: asked });
 	const check = Stream.runDrain(checked(book, ask as never));
 	yield* check;
-	return { book, check };
+	const listed = () => {
+		const { changes, emptied } = summaryOf(book).already;
+		return [...changes, ...emptied].map((change) => [
+			`${change.field} ${change.isEmptied ? 'emptied' : 'changed'} in ${change.rows}`,
+			...changeIn(book, change)
+		]);
+	};
+	const ticked = (field: string, isTicked: boolean) => {
+		tick(book, field, isTicked);
+		return check;
+	};
+	return { book, listed, ticked };
 });
 
 const imported = Effect.fn(function* (
@@ -60,11 +72,11 @@ const imported = Effect.fn(function* (
 	...rows: ReadonlyArray<readonly string[]>
 ) {
 	const { ada, ended } = planning;
-	const { book } = yield* checkedIn(planning, ...rows);
+	const { book, ticked } = yield* checkedIn(planning, ...rows);
 	const emptiedIn = () => summaryOf(book).already.emptied.map(({ field, rows }) => [field, rows]);
-	tick(book, 'tickets', false);
+	yield* ticked('tickets', false);
 	const emptiedWithoutTickets = emptiedIn();
-	tick(book, 'tickets', true);
+	yield* ticked('tickets', true);
 	const { counts, groups } = summaryOf(book);
 	const emptied = emptiedIn();
 	const { id, existing, parts } = startOf(book);
@@ -114,6 +126,9 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 				expect(counts).toMatchObject({ wrong: 1, change: 0 });
 				expect(groups).toEqual([['price', EMPTY, 1]]);
 				expect(record).toMatchObject({ tickets: 'sold', price: 12, seats: 80, revision: 1 });
+				const { book, listed } = yield* checkedIn(planning, ['Fair', 'Free', '12', '80']);
+				expect(listed()).toEqual([]);
+				expect(summaryOf(book).already.stuck).toBe(1);
 			})
 		));
 
@@ -150,6 +165,65 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 				expect(said()).toEqual(['Will change Tickets, and empty Price and Seats', 'New']);
 				tick(book, 'tickets', false);
 				expect(said()).toEqual(['Will stay as it is', 'New']);
+			})
+		));
+
+	test('says that a price without its tick is emptied, whatever the file says', () =>
+		run((planning) =>
+			Effect.gen(function* () {
+				yield* stocked(planning);
+				const { book, listed, ticked } = yield* checkedIn(planning, ['Fair', 'Free', '15', '']);
+				expect(listed()).toEqual([['price changed in 1', '12', '15']]);
+				yield* ticked('price', false);
+				expect(summaryOf(book).counts).toMatchObject({ change: 1, wrong: 0 });
+				expect(listed()).toEqual([
+					['tickets changed in 1', 'For sale', 'Free'],
+					['price changed in 1', '12', '15'],
+					['price emptied in 1', '12', 'empty'],
+					['seats emptied in 1', '80', 'empty']
+				]);
+			})
+		));
+
+	test('lists no field whose cell is as it was, and says when that field is emptied', () =>
+		run((planning) =>
+			Effect.gen(function* () {
+				yield* stocked(planning);
+				const { ada } = planning;
+				const made = yield* ada.CreateEvent({ ...sold, id: 'gala', name: 'Gala' });
+				yield* ada.EventCount({ search: '', filters: {} }, { atLeast: made.commits });
+				const { book, listed, ticked } = yield* checkedIn(
+					planning,
+					['Fair', 'Free', '12', ''],
+					['Gala', 'For sale', '15', '80']
+				);
+				expect(listed()).toEqual([['price changed in 1', '12', '15']]);
+				expect(summaryOf(book).counts).toMatchObject({ change: 1, wrong: 1 });
+				yield* ticked('price', false);
+				expect(summaryOf(book).counts).toMatchObject({ change: 1, same: 1, wrong: 0 });
+				expect(listed()).toEqual([
+					['tickets changed in 1', 'For sale', 'Free'],
+					['price changed in 1', '12', '15'],
+					['price emptied in 1', '12', 'empty'],
+					['seats emptied in 1', '80', 'empty']
+				]);
+			})
+		));
+
+	test('takes the price of a row whose event keeps its tickets for sale', () =>
+		run((planning) =>
+			Effect.gen(function* () {
+				yield* stocked(planning);
+				const { book, listed, ticked } = yield* checkedIn(planning, ['Fair', 'Free', '15', '']);
+				expect(summaryOf(book).counts).toMatchObject({ change: 0, wrong: 1 });
+				yield* ticked('tickets', false);
+				expect(summaryOf(book).counts).toMatchObject({ change: 1, wrong: 0 });
+				expect(listed()).toEqual([
+					['price changed in 1', '12', '15'],
+					['tickets changed in 1', 'For sale', 'Free']
+				]);
+				yield* ticked('tickets', true);
+				expect(summaryOf(book).counts).toMatchObject({ change: 0, wrong: 1 });
 			})
 		));
 
