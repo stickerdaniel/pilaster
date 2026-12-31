@@ -1,4 +1,4 @@
-import { ownerOf, REASON_TITLE, type Field } from '#repo/core/internal';
+import { ownerOf, REASON_TITLE, type Field, type RecordSchema } from '#repo/core/internal';
 import type { AnyBoundField, FieldTypes } from '#repo/fields/internal';
 import type { Kit } from '../pages/kit.ts';
 import { matched, targetsOf, type Target, type Way } from './columns.ts';
@@ -11,6 +11,7 @@ interface Needed extends Pick<Field, 'id' | 'title'> {
 }
 
 export interface Takes {
+	readonly schema: RecordSchema;
 	readonly types: FieldTypes;
 	readonly by: string | undefined;
 	readonly targets: readonly Target[];
@@ -41,6 +42,7 @@ export const takesOf = (kit: Kit, person: string): Takes => {
 	);
 	const idField = kit.field(ID);
 	return {
+		schema: kit.resource.schema,
 		types: kit.types,
 		by: kit.whole.imports?.by,
 		targets: [

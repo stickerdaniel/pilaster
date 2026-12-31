@@ -343,22 +343,23 @@ test('a member finds no way to book, and the reception books but edits nothing',
 	await expect(form(page)).toHaveCount(0);
 });
 
-test.describe('on a phone', () => {
-	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+for (const height of [844, 664])
+	test.describe(`on a phone ${height} px high`, () => {
+		test.use({ viewport: { width: 390, height }, hasTouch: true });
 
-	test('a tap on free time opens the form as a sheet, and it books', async ({
-		page,
-		start: serve
-	}) => {
-		await start(page, await serve(drawnWeek), '?view=day&day=2026-12-30');
-		await room(page, 'Harbor Room').tap({ position: { x: 30, y: 14.2 * HOUR } });
-		await expect(form(page).getByRole('combobox', { name: 'Room' })).toHaveText('Harbor Room');
-		await expect.poll(() => roomNote(page)).toBe('"12 seats"');
-		await standsStill(page);
-		const topOf = async (part: Locator) => (await part.boundingBox())?.y ?? 0;
-		expect((await topOf(form(page))) - (await topOf(added(page)))).toBeGreaterThan(20);
-		await fill(page);
-		await form(page).getByRole('button', { name: 'Create booking' }).tap();
-		await expect(block(page, /^Pricing talk, Harbor Room, .* 2 – 3pm/)).toBeVisible();
+		test('a tap on free time opens the form as a sheet, and it books', async ({
+			page,
+			start: serve
+		}) => {
+			await start(page, await serve(drawnWeek), '?view=day&day=2026-12-30');
+			await room(page, 'Harbor Room').tap({ position: { x: 30, y: 14.2 * HOUR } });
+			await expect(form(page).getByRole('combobox', { name: 'Room' })).toHaveText('Harbor Room');
+			await expect.poll(() => roomNote(page)).toBe('"12 seats"');
+			await standsStill(page);
+			const topOf = async (part: Locator) => (await part.boundingBox())?.y ?? 0;
+			expect((await topOf(form(page))) - (await topOf(added(page)))).toBeGreaterThan(20);
+			await fill(page);
+			await form(page).getByRole('button', { name: 'Create booking' }).tap();
+			await expect(block(page, /^Pricing talk, Harbor Room, .* 2 – 3pm/)).toBeVisible();
+		});
 	});
-});
