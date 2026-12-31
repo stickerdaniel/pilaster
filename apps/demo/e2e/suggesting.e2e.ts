@@ -213,6 +213,19 @@ test('a price that somebody else saves meanwhile takes the place of a suggestion
 	});
 });
 
+test('a suggestion like the stored price stays one after somebody else saves', async ({ page }) => {
+	await open(page, '/rentals/tour/edit');
+	await page.evaluate(() => window.workshop.changeRental({ price: 20 }));
+	await expect(input(page, 'Price')).toHaveValue('20');
+	await input(page, 'Price').fill('');
+	await pick(page, 'Boat');
+	await expect(input(page, 'Price')).toHaveValue('20');
+	await page.evaluate(() => window.workshop.changeRental({ name: 'Night tour' }));
+	await expect(input(page, 'Name')).toHaveValue('Night tour');
+	await pick(page, 'Bike');
+	await expect(input(page, 'Price')).toHaveValue('5');
+});
+
 test('a kind that somebody else saves meanwhile gives the suggestion', async ({ page }) => {
 	await open(page, '/rentals/tour/edit');
 	await form(page).getByRole('checkbox', { name: 'Is limited' }).click();

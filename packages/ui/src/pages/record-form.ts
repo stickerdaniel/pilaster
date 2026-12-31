@@ -817,8 +817,9 @@ export const recordFormOf = (
 		const settled = entries.flatMap(({ field: { id }, lines }) =>
 			!lines &&
 			!model.waiting.includes(id) &&
-			([before[id], stored[id]].includes(model.drafts[id]) ||
-				(before[id] !== stored[id] && model.suggested.includes(id)))
+			(model.suggested.includes(id)
+				? before[id] !== stored[id]
+				: [before[id], stored[id]].includes(model.drafts[id]))
 				? [id]
 				: []
 		);
