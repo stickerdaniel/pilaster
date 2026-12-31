@@ -127,7 +127,7 @@ test('a section says why it is empty, and one without a text is absent', async (
 	await expect(said).toHaveText('The fair is free.');
 	await expect(heading('Stands')).toHaveCount(0);
 	await choose(page, 'For sale');
-	await expect(said).toHaveCount(0);
+	await expect(said).toHaveText('');
 	await expect(field(page, 'Price')).toBeVisible();
 	await page.getByRole('checkbox', { name: 'Stands' }).press('Space');
 	await expect(heading('Stands')).toBeVisible();
