@@ -271,6 +271,8 @@ export const openEvents = Effect.fn(function* ({
 		const receipt = yield* records.import(event.id, [created], { commandId: `old ${event.id}` });
 		yield* here(Events.projection.caughtUp(receipt));
 	});
+	const bring = (rows: Parameters<typeof EventRecord.bring>[0]) =>
+		here(EventRecord.bring(rows, { commandId: 'move' }));
 	const ended = (id: string, client: typeof ada = ada) =>
 		client.PilasterRunAnswer({ id }).pipe(
 			Effect.repeat({
@@ -279,5 +281,5 @@ export const openEvents = Effect.fn(function* ({
 			}),
 			Effect.timeout('60 seconds')
 		);
-	return { ada, as, heldBefore, ended };
+	return { ada, as, heldBefore, bring, ended };
 });

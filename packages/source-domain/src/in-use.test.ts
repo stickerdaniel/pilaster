@@ -1,5 +1,6 @@
 import { toToolkit } from '@alchemy.run/domain/Ai';
 import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 import { describe, expect, test } from 'vitest';
 import { PlanningApi } from './testing/events.ts';
 import { eventOf, importRow, planned, refusal, sold, unfit } from './testing/planning.ts';
@@ -243,6 +244,32 @@ test('an import refuses a free event that keeps its price, also when the price i
 				left: [`Price: ${EMPTY}`]
 			});
 			expect((yield* eventOf(ada, made))?.price).toBe(12);
+		})
+	));
+
+test('a row with a value out of use is left with its reason', () =>
+	plan(({ ada, bring }) =>
+		Effect.gen(function* () {
+			const row = { createdAt: Date.UTC(2015, 2, 1), name: 'Fair' };
+			const rows = [
+				{ ...row, id: 'sold', tickets: 'sold', price: 12 },
+				{ ...row, id: 'free', tickets: 'free' },
+				{ ...row, id: 'leftover', tickets: 'free', price: 12 },
+				{ ...row, id: 'unpriced', tickets: 'sold' }
+			] as const;
+			const left = [
+				{ of: 'Event', id: 'leftover', problems: [{ fields: ['price'], text: EMPTY }] },
+				{ of: 'Event', id: 'unpriced', problems: [{ fields: ['price'], text: 'Enter a price.' }] }
+			];
+			expect(yield* bring(rows)).toMatchObject({ brought: 2, left, differs: [] });
+			expect(yield* bring(rows)).toMatchObject({ brought: 0, left, differs: [] });
+			const free = yield* ada.EventDetails({ id: 'free' }).pipe(
+				Effect.repeat({
+					until: (found) => found !== null,
+					schedule: Schedule.spaced('20 millis')
+				})
+			);
+			expect(free?.record).toMatchObject({ ...nothing, tickets: 'free' });
 		})
 	));
 

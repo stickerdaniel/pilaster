@@ -782,6 +782,7 @@ const buildAggregate = <
 				aggregate: aggregate as never,
 				schema,
 				stored: record,
+				shown,
 				checks,
 				checkLength: (values) => Effect.flatMap(deciding, ({ checkLength }) => checkLength(values)),
 				archives,
