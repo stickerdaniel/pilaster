@@ -3,7 +3,7 @@
 A resource is one kind of record in the admin, such as the products of the shop. You describe it once with `Records.Resource`, and a person gets:
 
 - a list with columns, a search, filters, sorts and pages of 25, 50, 100 or [all rows](#all-rows-on-one-page), where they [choose the columns](#columns-and-page-size)
-- a form to create a record and to edit it
+- a form to create a record and to edit it, which the key `C` opens from the list for a new record
 - a page for each record, with its fields and its history
 - an action to archive a record, and a list of the [archived ones](actions.md#restore-an-archived-record)
 
