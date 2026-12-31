@@ -1,7 +1,7 @@
 import * as ByteSize from 'effect/ByteSize';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
-import { fileFieldsOf, filesIn, isAccepted } from '#repo/core/internal';
+import { fileFieldsOf, filesIn, isAccepted, type FileSetup } from '#repo/core/internal';
 import type { Attaching, HeldFile } from '../attaching.ts';
 import type { Actor } from '../flat.ts';
 import { FileRefused } from '../refusals.ts';
@@ -31,6 +31,24 @@ const isSame = (one: Known, other: Known) =>
 	one.type === other.type &&
 	one.size === other.size;
 
+export const unfitFile = (
+	setup: FileSetup,
+	{ type, size }: Pick<Known, 'type' | 'size'>
+): string | undefined => {
+	if (!isType(type) || !isAccepted(setup, type))
+		return setup.accept.length > 0
+			? `This field takes ${setup.accept.join(', ')}.`
+			: 'This file has no type that a storage knows, such as application/pdf.';
+	return size > setup.most
+		? `This field takes a file of up to ${sizeText(setup.most)}.`
+		: undefined;
+};
+
+export const unfitSmall = (size: number | undefined) =>
+	size === undefined || size > LARGEST_SMALL
+		? `This field takes a picture with a small copy of up to ${sizeText(LARGEST_SMALL)}.`
+		: undefined;
+
 export const filingOf = ({
 	name,
 	guarded: {
@@ -47,14 +65,11 @@ export const filingOf = ({
 	const refusalOf = ({ id, field, type, size, small }: Announced, key: string) => {
 		const setup = setups.get(field);
 		if (!setup) return 'This field takes no file.';
-		if (!isType(type) || !isAccepted(setup, type))
-			return setup.accept.length > 0
-				? `This field takes ${setup.accept.join(', ')}.`
-				: 'This file has no type that a storage knows, such as application/pdf.';
-		if (size > setup.most) return `This field takes a file of up to ${sizeText(setup.most)}.`;
+		const text = unfitFile(setup, { type, size });
+		if (text !== undefined) return text;
 		if (!setup.small && small !== undefined) return 'This field takes no small copy.';
-		if (setup.small && (small === undefined || small > LARGEST_SMALL))
-			return `This field takes a picture with a small copy of up to ${sizeText(LARGEST_SMALL)}.`;
+		const tooLarge = setup.small ? unfitSmall(small) : undefined;
+		if (tooLarge !== undefined) return tooLarge;
 		return isKey(setup.small ? smallOf(key) : key)
 			? undefined
 			: `The id ${id.slice(0, 40)}... is too long for a file.`;
