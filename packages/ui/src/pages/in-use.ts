@@ -47,10 +47,19 @@ export interface Used {
 	readonly statesOf: ((field: string, next: Values) => readonly Known[] | undefined) | undefined;
 }
 
-export const unusedAt = (schema: RecordSchema, values: Values) => {
+export const drawnIn = <Row extends { readonly id: string }>(
+	schema: RecordSchema,
+	values: Values,
+	visible: readonly Row[]
+) => {
 	const unused = unusedIn(schema, values);
-	const empty = [...unused].filter((field) => isEmptyAt(schema, field, values[field]));
-	return { unused, empty: new Set(empty) };
+	return {
+		items: visible.filter(({ id }) => !unused.has(id) || !isEmptyAt(schema, id, values[id])),
+		says: ({ fields, otherwise }: Section) =>
+			otherwise !== '' &&
+			visible.some(({ id }) => fields.includes(id)) &&
+			visible.every(({ id }) => !fields.includes(id) || unused.has(id))
+	};
 };
 
 export const usedIn = (
@@ -205,6 +214,18 @@ export const emptiesAt = (
 			)
 		)
 	);
+
+export const helpWith = (
+	kit: Kit,
+	found: Losing,
+	input: string,
+	help: string | undefined,
+	isEdit: boolean
+) => {
+	const empties = emptiesAt(kit, found, input, isEdit ? 'Saving' : 'This');
+	if (empties === '') return help;
+	return isEdit && help ? `${help.replace(/\.$/, '')}. ${empties}` : empties;
+};
 
 export const lossesIn = (kit: Kit, { barred, typedOver }: Losing): readonly Problem[] =>
 	barred.map((field) => ({

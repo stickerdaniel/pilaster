@@ -517,8 +517,7 @@ export const recordFormOf = (
 		model: FormModel,
 		entry: Entry,
 		before: string | undefined,
-		results: ReadSoFar,
-		emptied: (what: string) => string
+		results: ReadSoFar
 	) => {
 		const { field, lines } = entry;
 		const { id, title, help, follows, textOf } = field;
@@ -528,13 +527,11 @@ export const recordFormOf = (
 		if (model.row && actionIn(model) === kit.update && isEdited) {
 			const owner = ownerOf(entry);
 			const lasting = kit.lastingIn([owner]);
-			const rest = [emptied('Saving'), lasting].filter((text) => text !== '');
-			return [`Was ${textOf(before, model.base.labels[id]) || 'empty'}`, rest.join(' ')]
-				.filter((text) => text !== '')
-				.join('. ');
+			return [
+				`Was ${textOf(before, model.base.labels[id]) || 'empty'}`,
+				...(lasting === '' ? [] : [lasting])
+			].join('. ');
 		}
-		const empties = emptied('This');
-		if (empties !== '') return empties;
 		if (help !== undefined) return help;
 		const linked = linking(model)?.helpAt(id, model.seen);
 		if (linked !== undefined) return linked;
@@ -547,14 +544,15 @@ export const recordFormOf = (
 		(files?.unfinishedIn(viewOf(model).open, model).running.length ?? 0) > 0;
 
 	const withHelp = (typed: FormModel, results: ReadSoFar): FormModel => {
-		const { all, entries, before, found } = viewOf(typed);
+		const { action, all, entries, before, changed, found } = viewOf(typed);
 		const drafts = files?.withArrived(all, typed) ?? typed.drafts;
 		const model = { ...typed, drafts };
 		const help = Object.fromEntries(
 			entries.flatMap((entry) => {
 				const { id } = entry.field;
-				const emptied = (what: string) => rule?.emptiesAt(kit, found, id, what) ?? '';
-				const text = helpFor(model, entry, before[id], results, emptied);
+				const own = helpFor(model, entry, before[id], results);
+				const isEdit = action === kit.update && changed.includes(id);
+				const text = rule ? rule.helpWith(kit, found, id, own, isEdit) : own;
 				return text === undefined ? [] : [[id, text]];
 			})
 		);

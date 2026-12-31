@@ -1,12 +1,4 @@
-import {
-	fieldOf,
-	grouped,
-	isInUse,
-	keepsTimes,
-	sectionsOn,
-	TIMES,
-	type Section
-} from '#repo/core/internal';
+import { fieldOf, grouped, isInUse, keepsTimes, sectionsOn, TIMES } from '#repo/core/internal';
 import { bindField, fieldTypes, type AnyBoundField } from '#repo/fields/internal';
 import { ruleOf } from './late-use.ts';
 import { valuesOf, type AnyFound, type Kit, type Values } from './kit.ts';
@@ -45,16 +37,12 @@ export const recordFieldsOf = (kit: Kit) => {
 	const sections = sectionsOn(resource);
 	return (person: string, record: object, withheld?: readonly string[]) => {
 		const values = valuesOf(record);
-		const { unused, empty } = ruleOf(schema)?.unusedAt(schema, values) ?? {};
 		const visible = visibleTo(person, values, withheld);
-		const items = visible.filter(({ id }) => !empty?.has(id));
-		const says = ({ fields, otherwise }: Section) =>
-			otherwise !== '' &&
-			visible.some(({ id }) => fields.includes(id)) &&
-			visible.every(({ id }) => !fields.includes(id) || unused?.has(id));
-		return grouped(sections, items, ({ id }) => id, says).map((group) => {
+		const drawn = ruleOf(schema)?.drawnIn(schema, values, visible);
+		return grouped(sections, drawn?.items ?? visible, ({ id }) => id, drawn?.says).map((group) => {
 			const { section } = group;
-			const folds = section !== undefined && (!isInUse(section, values) || says(section));
+			const folds =
+				section !== undefined && (!isInUse(section, values) || drawn?.says(section) === true);
 			const used = folds ? group.items.filter(({ id }) => id in section.when) : group.items;
 			return { ...group, folds, used };
 		});
