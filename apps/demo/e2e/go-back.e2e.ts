@@ -118,14 +118,18 @@ test('the keyboard stays at the line after a person has chosen a value', async (
 	await openStudio(page);
 	await back(page).click();
 	await expect(button(page, 'Bring back 3 values')).toBeFocused();
-	const box = dialog(page).getByRole('checkbox', { name: 'Capacity' });
-	for (const [capacity, choice] of [
-		[7, 'Keep 12 for capacity'],
-		[8, 'Use 8 for capacity']
+	const line = dialog(page).getByRole('group', { name: 'Capacity' });
+	const box = line.getByRole('checkbox', { name: 'Capacity' });
+	for (const [capacity, choice, tabs] of [
+		[7, 'Keep 12 for capacity', 4],
+		[8, 'Use 8 for capacity', 3]
 	] as const) {
 		await page.evaluate((capacity) => window.house.change({ capacity }), capacity);
 		await button(page, /^Bring back/).press('Enter');
-		await button(page, choice).press('Enter');
+		await expect(line).toBeFocused();
+		for (let tab = 0; tab < tabs; tab++) await page.keyboard.press('Tab');
+		await expect(button(page, choice)).toBeFocused();
+		await page.keyboard.press('Enter');
 		await expect(box).toBeFocused();
 	}
 	await expect(box).not.toBeChecked();

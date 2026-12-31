@@ -190,7 +190,7 @@ export const filterPopupOf = (kit: Kit) => {
 							Finished: () => PopupMessage.Closed()
 						}
 					});
-				const drawn = kit.field(field);
+				const drawn = kit.filterField(field);
 				const asks = drawn.relation !== undefined || drawn.kind === 'tags';
 				const items = asks ? [] : itemsOf(field);
 				const edges = none === null ? [] : edgesOf(none);

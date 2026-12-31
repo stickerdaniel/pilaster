@@ -11,6 +11,7 @@ import { linkedPastOf } from './linked-past.ts';
 import { byHandWith, rulesWith } from './origin.ts';
 import { importsOf } from './import.ts';
 import type { Holds } from './named.ts';
+import { filterWith } from './own-filter.ts';
 import { peopleOf } from './people.ts';
 import { pulseOf } from './pulse.ts';
 import { resourceWith } from './resource.ts';
@@ -37,6 +38,7 @@ export const recordsOf = <Session extends Right, Person extends Actor, Id>(
 		ByHand: byHandWith<Person>(),
 		Resource: resourceWith<Session, Person, Id>(setup, { ...runs, ...imports }),
 		Lens: lensWith<Person>(),
+		Filter: filterWith<Person>(),
 		Work: workWith<Session, Person>(setup.session),
 		People: peopleOf<Person>(),
 		Notices,

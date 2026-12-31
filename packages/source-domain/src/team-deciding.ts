@@ -3,7 +3,7 @@ import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
-import type { AnyResource, SavedView, TeamChange } from '#repo/core/internal';
+import type { AnyResource, SavedView, TeamChange, Viewer } from '#repo/core/internal';
 import { MOST_VIEWS } from './desk.ts';
 import type { Actor } from './flat.ts';
 import type { Reading } from './here-live.ts';
@@ -27,8 +27,8 @@ interface Read {
 	readonly record: (event: object) => object;
 }
 
-const unseenIn = (list: AnyResource, person: Actor, view: SavedView) => {
-	const { view: seen } = seenIn(list, person, view);
+const unseenIn = (list: AnyResource, viewer: Viewer, view: SavedView) => {
+	const { view: seen } = seenIn(list, viewer, view);
 	if (view.search.trim() !== '' && seen.search === '') return 'search';
 	return (
 		Object.keys(view.filters).find((field) => !Object.hasOwn(seen.filters, field)) ??
@@ -46,22 +46,19 @@ export const sharingWith =
 		Effect.gen(function* () {
 			const person = yield* asking;
 			const now = yield* Clock.currentTimeMillis;
-			const open = yield* orLeftOut(
-				Effect.sync(() =>
-					openList(readings, { person, holds: holds(person as never), now }, change.view)
-				)
-			);
+			const viewer = { person, holds: holds(person as never), now };
+			const open = yield* orLeftOut(Effect.sync(() => openList(readings, viewer, change.view)));
 			if (!open?.mayShare) return yield* new PilasterMayNotShare();
 			const { views } = team.state;
 			const held = views.find(isAt(change.view));
-			if (held && !seenIn(open.list, person, held).isWhole) return yield* new PilasterViewClosed();
+			if (held && !seenIn(open.list, viewer, held).isWhole) return yield* new PilasterViewClosed();
 
 			const written = (next: object) => [
 				team.record(new PilasterTeamArranged({ id: PANEL, changes: [next as never] }))
 			];
 			const isReplaced = held?.version === (change.replaces ?? undefined);
 			const changed = new PilasterViewChanged({
-				view: held ? toldTo(open, person, held) : null
+				view: held ? toldTo(open, viewer, held) : null
 			});
 			if (change._tag === 'DropView') {
 				if (!held) return [];
@@ -73,7 +70,7 @@ export const sharingWith =
 				});
 			}
 			const { view } = change;
-			const unseen = unseenIn(open.list, person, view);
+			const unseen = unseenIn(open.list, viewer, view);
 			if (unseen !== undefined) return yield* new FieldUnseen({ field: unseen });
 			if (held && Equal.equals(Struct.omit(held, ['by', 'version', 'at']), view)) return [];
 			if (!isReplaced) return yield* changed;
