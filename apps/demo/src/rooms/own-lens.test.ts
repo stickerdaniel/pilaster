@@ -256,7 +256,11 @@ const moveOf = (id: string, boxId: string, nextId?: string) => ({
 
 const openMoves = Effect.fn(function* (
 	moves: () => ReadonlyArray<ReturnType<typeof moveOf>>,
-	{ url = '/moves', elm = Effect.void }: { url?: string; elm?: Effect.Effect<void> } = {}
+	{
+		url = '/moves',
+		elm = Effect.void,
+		mark = Effect.void
+	}: { url?: string; elm?: Effect.Effect<void>; mark?: Effect.Effect<void> } = {}
 ) {
 	const marked: unknown[] = [];
 	const source = sourceOf('Boxes', boxes, [], {
@@ -274,10 +278,13 @@ const openMoves = Effect.fn(function* (
 					...source,
 					get: (id: string) => Effect.andThen(id === 'elm' ? elm : Effect.void, source.get(id)),
 					run: (_: unknown, input: unknown) =>
-						Effect.sync(() => {
-							marked.push(input);
-							return { reply: undefined, response: { kind: 'nothing', refers: [] } };
-						})
+						Effect.andThen(
+							mark,
+							Effect.sync(() => {
+								marked.push(input);
+								return { reply: undefined, response: { kind: 'nothing', refers: [] } };
+							})
+						)
 				} as never),
 				Layer.succeed(Moves.Source, {
 					list: () => Effect.sync(() => ({ entries: moves(), previous: null, next: null })),
@@ -320,22 +327,52 @@ test('an action without a question waits for the record that a row names now', (
 		})
 	));
 
-test('an open menu closes when its row names another record, and its action runs on neither', () =>
+test('an open menu keeps its row, and its action runs on the record that the row names there', () =>
 	run(
 		Effect.gen(function* () {
 			let boxId = 'oak';
 			const { session, marked } = yield* openMoves(() => [moveOf('m-1', boxId)]);
 			yield* session.click(button('Actions for Box oak'));
 			yield* session.answered;
-			yield* session.expect(button('Actions for Box oak')).toHaveAttribute('aria-expanded', 'true');
 			boxId = 'elm';
 			yield* session.setVisible(false);
 			yield* session.setVisible(true);
 			yield* session.answered;
+			yield* session.expect(button('Actions for Box oak')).toHaveAttribute('aria-expanded', 'true');
+			yield* session.click(HtmlLocator.role('menuitem', { name: 'Mark' }));
+			yield* session.answered;
+			expect(marked).toEqual([{ id: 'oak' }]);
+			yield* session.wait('1 second');
+			yield* session.answered;
 			yield* session
 				.expect(button('Actions for Box elm'))
 				.toHaveAttribute('aria-expanded', 'false');
-			expect(marked).toEqual([]);
+		})
+	));
+
+test('an open menu closes when a change of the person themselves gives its row another record', () =>
+	run(
+		Effect.gen(function* () {
+			const saved = yield* Deferred.make<void>();
+			let moves = [moveOf('m-1', 'oak'), moveOf('m-2', 'elm')];
+			const { session, marked } = yield* openMoves(() => moves, { mark: Deferred.await(saved) });
+			yield* session.click(button('Actions for Box elm'));
+			yield* session.answered;
+			yield* session.click(HtmlLocator.role('menuitem', { name: 'Mark' }));
+			yield* session.progressed;
+			yield* session.click(button('Actions for Box oak'));
+			yield* session.progressed;
+			yield* session.expect(button('Actions for Box oak')).toHaveAttribute('aria-expanded', 'true');
+			moves = [moveOf('m-1', 'elm')];
+			yield* Deferred.succeed(saved, undefined);
+			yield* session.answered;
+			yield* session.wait('1 second');
+			yield* session.answered;
+			yield* session.expect(button('Actions for Box oak')).toBeAbsent();
+			yield* session
+				.expect(button('Actions for Box elm'))
+				.toHaveAttribute('aria-expanded', 'false');
+			expect(marked).toEqual([{ id: 'elm' }]);
 		})
 	));
 

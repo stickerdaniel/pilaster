@@ -28,6 +28,7 @@ import type { AnyRoutes } from '../pages/routes.ts';
 import { Caller } from '../session/sessions.ts';
 import { HereArgs, Presence, presence } from './here.ts';
 import { Attempt, changedBy, newAttempt } from './resource-queries.ts';
+import { changedHere } from './still.ts';
 import {
 	hasWaiting,
 	ReadOwnWaiting,
@@ -276,11 +277,14 @@ export const panelQueries = (
 				ReadAnswer.toLayer(({ id }) => read(runs?.answer(id))),
 				RefreshRows.toLayer(({ resource: name }) => {
 					const resource = resourceOf(name);
-					return Effect.forEach(
+					const refresh = Effect.forEach(
 						resource ? changedBy(resource) : [],
 						(query) => query.invalidate(),
 						{ discard: true }
-					).pipe(Effect.provideService(Query.Cache, cache));
+					);
+					return Effect.andThen(changedHere(cache), refresh).pipe(
+						Effect.provideService(Query.Cache, cache)
+					);
 				}),
 				RefreshWaiting.toLayer(() =>
 					Effect.gen(function* () {
