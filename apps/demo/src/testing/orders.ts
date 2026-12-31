@@ -14,11 +14,11 @@ import { personWith } from '../ChoosePerson.ts';
 import { button, surface, visit } from './app.ts';
 import { readsWith, sourceOf } from './street.ts';
 
-export const OFFICE = '1';
+const OFFICE = '1';
 export const RECEPTION = '10';
 
 const time = Schema.Int.annotate({ admin: { kind: 'dateTime' } });
-export const at = (hour: number) => new Date(2027, 0, 6, hour).getTime();
+const at = (hour: number) => new Date(2027, 0, 6, hour).getTime();
 
 const Order = Schema.Struct({
 	id: Schema.String,
