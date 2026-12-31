@@ -110,7 +110,7 @@ export class RepairRecord extends Records.Aggregate('Repair', {
 	sees: inSight,
 	access: {
 		battery: { hidden, readOnly: seldom('battery').readOnly },
-		machineId: { hidden: seldom('machine').hidden },
+		machineId: seldom('machine'),
 		drive: { hidden },
 		insured: { hidden },
 		longest: { hidden },

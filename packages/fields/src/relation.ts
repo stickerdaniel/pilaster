@@ -27,6 +27,7 @@ export const RelationInput = <Msg>(
 		draft,
 		label,
 		waitsFor,
+		loads,
 		resource,
 		form,
 		follows,
@@ -49,8 +50,11 @@ export const RelationInput = <Msg>(
 				field: field.id,
 				follows,
 				title: field.title,
-				placeholder:
-					waitsFor === undefined ? chooseOne(field.title) : `${chooseOne(waitsFor)} first`,
+				placeholder: loads
+					? 'Loading...'
+					: waitsFor === undefined
+						? chooseOne(field.title)
+						: `${chooseOne(waitsFor)} first`,
 				optional: field.optional,
 				avatars: options.avatars,
 				languages: entered.languages,

@@ -111,7 +111,7 @@ test('a list that follows the drive offers what fits the chosen machine', async 
 	await page.evaluate(() => window.workshop.hold());
 	await pick(page, /^Machine/, 'Drill');
 	await expect(packs).toBeDisabled();
-	await expect(packs).toHaveText('Choose a machine first');
+	await expect(packs).toHaveText('Loading...');
 	await page.evaluate(() => window.workshop.answer());
 	await expect(packs).toBeEnabled();
 	await expect(packs).toHaveText('Choose a pack');
@@ -123,6 +123,10 @@ test('a list that follows the drive offers what fits the chosen machine', async 
 	await pick(page, /^Pack/, 'Can');
 	await pick(page, /^Machine/, 'Drill');
 	await expect(packs).toHaveText('Choose a pack');
+	await pick(page, /^Machine/, 'None');
+	await expect(packs).toBeDisabled();
+	await expect(packs).toHaveText('Choose a machine first');
+	await pick(page, /^Machine/, 'Drill');
 	await pick(page, /^Pack/, 'Cell');
 	await pick(page, /^Battery/, 'Full');
 	await button(page, 'Save').click();
