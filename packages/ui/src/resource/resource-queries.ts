@@ -278,14 +278,19 @@ type Reread = Query.Target & {
 	readonly invalidate: () => Effect.Effect<void, never, Query.Cache>;
 };
 
-const late = new WeakMap<Admin.AnyResource, readonly Reread[]>();
-export const rereadWith = (resource: Admin.AnyResource, query: Reread) => {
-	late.set(resource, [...new Set([...(late.get(resource) ?? []), query])]);
+const late = new WeakMap<Admin.RecordSchema, readonly Reread[]>();
+export const rereadWith = ({ schema }: Admin.AnyResource, query: Reread) => {
+	late.set(schema, [...new Set([...(late.get(schema) ?? []), query])]);
+};
+
+export const rereadByConditions = (resource: Admin.AnyResource, queries: readonly Reread[]) => {
+	for (const { of } of Admin.othersOf(resource))
+		for (const query of queries) rereadWith(of(), query);
 };
 
 const rowsOf = (resource: Admin.AnyResource): readonly Reread[] => {
 	const { ReadPage, CountRecords, FindLastPage, TallyRecords } = queriesOf(resource);
-	return [ReadPage, CountRecords, FindLastPage, TallyRecords, ...(late.get(resource) ?? [])];
+	return [ReadPage, CountRecords, FindLastPage, TallyRecords, ...(late.get(resource.schema) ?? [])];
 };
 
 export const changedBy = (resource: Admin.AnyResource): readonly Reread[] => [
@@ -342,6 +347,8 @@ const buildQueries = <R extends Admin.AnyResource>(
 		error: failureSchema(resource, 'tally'),
 		...live
 	});
+
+	rereadByConditions(resource, [ReadPage, CountRecords, FindLastPage, TallyRecords]);
 
 	const ReadRecord = Query.Service<Asks<R, 'ReadRecord'>>()(`${name}/ReadRecord`, {
 		args: { id: Schema.String },

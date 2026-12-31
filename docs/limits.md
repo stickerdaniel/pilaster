@@ -60,6 +60,22 @@ What version 0.1 does not have, and what to do instead.
 - `AddSupply` and its like take at most 50 pairs.
 - A link takes no file and no import from a CSV file. A script brings links with `bring`.
 
+## Filters over other records
+
+These are times of a filter or a lens with [`has`](resources.md#ask-the-records-that-name-this-one), with 37,000 rooms and 100,000 bookings of 20,000 rooms in Postgres on a server with 4 processors. The page and the number of the list load at the same time.
+
+| Condition                                                                 | A page of 25 rooms | The number of the list |
+| ------------------------------------------------------------------------- | ------------------ | ---------------------- |
+| the rooms without a booking                                               | 3 ms               | 52 ms                  |
+| the rooms with a booking                                                  | 3 ms               | 54 ms                  |
+| the rooms with a booking still to come                                    | 3 ms               | 18 ms                  |
+| the rooms without a booking that this person sees                         | 3 ms               | 60 ms                  |
+| the rooms of one person, over a [link](resources.md#link-two-records)     | 45 ms              | 7 ms                   |
+| the rooms with a link whose other side this person sees                   | 4 ms               | 63 ms                  |
+| two conditions in an `OR`, such as a closed room or one without a booking | 32 to 42 ms        | 56 to 72 ms            |
+
+When 100 rooms have all of the bookings and links, a single condition takes up to 99 ms for a page and up to 62 ms for the number.
+
 ## After a deletion
 
 - A record that was [deleted for good](storage.md#delete-a-record-for-good) cannot come back, and its ID stays taken.

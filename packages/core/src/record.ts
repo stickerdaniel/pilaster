@@ -32,7 +32,7 @@ export type ReferenceOf<S, Target = RecordSchema> = S extends RecordSchema
 	? {
 			[Field in FieldOf<S>]: [TargetOf<S['fields'][Field]>] extends [never]
 				? never
-				: RecordSchema extends Target
+				: RecordSchema extends Target | TargetOf<S['fields'][Field]>
 					? Field
 					: Same<TargetOf<S['fields'][Field]>, Target> extends true
 						? Field
