@@ -90,13 +90,16 @@ export const openRanks = Effect.fn(function* (count: number) {
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);
 	const moves = Latch.makeUnsafe(true);
+	let sent = 0;
 	const { Source } = queriesOf(Songs);
 	const gated = Layer.effect(
 		Source,
 		Effect.map(Source, (source) => ({
 			...source,
-			run: ((...asked) =>
-				Effect.andThen(Latch.await(moves), source.run(...asked))) as typeof source.run
+			run: ((...asked) => {
+				sent += 1;
+				return Effect.andThen(Latch.await(moves), source.run(...asked));
+			}) as typeof source.run
 		}))
 	);
 	const sources = ranks.sources(Songs).pipe(Layer.provide(ranks.layer), Layer.provide(asCaller));
@@ -110,5 +113,11 @@ export const openRanks = Effect.fn(function* (count: number) {
 	});
 	const move = (id: string, after: string | null, before: string | null) =>
 		client.ReorderSong({ id, after, before });
-	return { views, moves, move, archive: (id: string) => client.ArchiveSong({ id }) };
+	return {
+		views,
+		moves,
+		move,
+		sent: () => sent,
+		archive: (id: string) => client.ArchiveSong({ id })
+	};
 });

@@ -123,10 +123,12 @@ test('the next move waits for the answer to the last one', async ({ page }) => {
 	await dragTo(page, 'Song 4', 'Song 5', -4);
 	const both = ['Song 4', 'Song 5', 'Song 1', 'Song 2', 'Song 3'];
 	await stands(page, both);
+	expect(await page.evaluate(() => window.ranks.sent())).toBe(1);
 	await page.evaluate(() => window.ranks.release());
-	await page.getByRole('button', { name: 'Name' }).click();
-	await stands(page, FIVE);
-	await ownOrder(page).click();
+	await expect.poll(() => page.evaluate(() => window.ranks.sent())).toBe(2);
+	await page.getByRole('link', { name: 'Played songs' }).click();
+	await stands(page, ['Song 4', 'Song 2']);
+	await page.getByRole('link', { name: 'Songs', exact: true }).first().click();
 	await stands(page, both);
 });
 
