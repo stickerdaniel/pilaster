@@ -352,6 +352,35 @@ test('an import leaves out the row whose room does not fit its building', () =>
 		})
 	));
 
+test('an import takes a stored talk with more people in the room that its row names', () =>
+	run(({ ada: { client } }) =>
+		Effect.gen(function* () {
+			const { commits } = yield* client.CreateTalk(talk);
+			yield* client.TalkDetails({ id: 'talk' }, { atLeast: commits });
+			const checked = (how: object) =>
+				Effect.map(
+					client.PilasterImportCheck({
+						of: 'Talks',
+						rows: [{ line: 1, id: 'talk', own: 'row-1', names: {}, unread: [], ...how } as never]
+					}),
+					([row]) => ({ values: row?.values, reason: row?.reason })
+				);
+			const named = (people: number) => ({ values: { title: 'Talk', people, roomId: 'n1' } });
+			expect(yield* checked(named(12))).toMatchObject({
+				values: { people: 12, roomId: 'n1' },
+				reason: null
+			});
+			expect((yield* checked(named(10))).values).toEqual({});
+			expect((yield* checked(named(60))).reason).toMatch(/does not fit the people/);
+			const called = { values: { people: 12 }, names: { roomId: 'N1' } };
+			expect(yield* checked(called)).toMatchObject({
+				values: { people: 12, roomId: 'n1' },
+				reason: null
+			});
+			expect((yield* checked({ values: { people: 12 } })).reason).toMatch(/Choose the room again/);
+		})
+	));
+
 test('an agent reads how to ask for the fitting rooms and is refused like its person', () =>
 	run(({ context }) =>
 		Effect.gen(function* () {

@@ -429,6 +429,9 @@ export const settle = (book: Book, row: Row, answer: ImportChecked): 'settled' |
 
 export type Fate = 'open' | 'wrong' | 'new' | 'change' | 'same' | 'there';
 
+const changedIn = ({ values, record }: Checked) =>
+	Object.keys(values).filter((field) => !record || !Equal.equals(record[field], values[field]));
+
 const changesIn = ({ unticked }: Book, { values }: Checked) =>
 	unticked.size === 0 ? values : Struct.omit(values, [...unticked]);
 
@@ -480,12 +483,14 @@ export interface Summary {
 
 export const summaryOf = (book: Book): Summary => (book.summary ??= summed(book));
 
-const touchedIn = ({ dropped = NOTHING }: Row, { values, faults }: Checked) =>
-	new Set([
-		...(faults.length === 0 ? Object.keys(values) : []),
+const touchedIn = ({ dropped = NOTHING }: Row, checked: Checked) => {
+	const { faults } = checked;
+	return new Set([
+		...(faults.length === 0 ? changedIn(checked) : []),
 		...dropped,
 		...faults.flatMap(({ field }) => (field === undefined || field === ID ? [] : field))
 	]);
+};
 
 const summed = (book: Book): Summary => {
 	const counts = { open: 0, wrong: 0, new: 0, change: 0, same: 0, there: 0 };

@@ -199,6 +199,15 @@ test('a row that exists stays as it is until a person chooses to change it, fiel
 	expect(sentIn(book).flat()[0]?.values).not.toHaveProperty('price');
 });
 
+test('a value that a row sends along unchanged is no change that a person can untick', async () => {
+	const book = await bookWith([mug(1)]);
+	const [record, values] = [{ price: 9 }, { price: 2 }].map((each) => ({ name: 'Mug', ...each }));
+	answers(book, () => ({ id: 'r1', revision: 4, how: 'key', values, record }));
+	treat(book, 'change');
+	expect(summaryOf(book).already.changes.map(({ field }) => field)).toEqual(['price']);
+	expect(sentIn(book).flat()).toMatchObject([{ values: { name: 'Mug', price: 2 } }]);
+});
+
 test('a row that its SKU finds stays with its record when another cell cannot be read', async () => {
 	const book = await bookWith([['Mug 1', 'M-1', 'x', '']]);
 	const met = ({ values }: Asked): Partial<Answer> =>

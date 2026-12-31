@@ -11,6 +11,7 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	offersIn,
 	refuse,
 	spread,
 	textsOf,
@@ -402,13 +403,26 @@ export const importerOf = (
 							shown.includes(field) && !isUntouched(field) && !isEqual(field, value)
 					)
 				);
+				const alongside = Object.fromEntries(
+					Object.entries(offersIn(listed.origin.sighted.schema)).flatMap(
+						([field, { follows = [] }]) => {
+							const value = ((isUntouched(field) ? record : values) as ImportRow['values'])[field];
+							const isNamed = value && matched.includes(field) && !withheld.includes(field);
+							return isNamed && follows.some((each) => each in changes) ? [[field, value]] : [];
+						}
+					)
+				);
 				const stillLost = lost.filter(({ fields: [field = ''] }) => !isUntouched(field));
 				const closed = matched.filter((field) => withheld.includes(field));
 				const isWanted =
 					closed.length > 0 || (mayChange && Object.keys(changes).length + stillLost.length > 0);
 				const refusals = isWanted
 					? yield* refused(
-							{ id, revision, values: { ...changes, ...Struct.pick(values, closed) } },
+							{
+								id,
+								revision,
+								values: { ...alongside, ...changes, ...Struct.pick(values, closed) }
+							},
 							stillLost,
 							closed
 						)
@@ -419,7 +433,7 @@ export const importerOf = (
 					revision,
 					met,
 					how,
-					values: changes,
+					values: { ...alongside, ...changes },
 					record: Struct.pick(record as ImportRow['values'], shown),
 					labels: Struct.pick(labels as Record<string, string>, shown),
 					archived: record['archived'] === true,
