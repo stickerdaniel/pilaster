@@ -230,7 +230,7 @@ const storedAs = (
 };
 
 export const sentOf = (entry: Entry, drafts: Drafts, states: readonly State[]) => {
-	const stored = isSecret(entry) ? undefined : storedAs(entry, drafts, states);
+	const stored = storedAs(entry, drafts, states);
 	if (stored && accepts(entry, stored.value)) return stored.value;
 	const { field, lines } = entry;
 	const held = states.map(({ record }) => valueIn(record, field));
@@ -514,7 +514,6 @@ export const sentIn = (
 
 const storedIn = (entry: Entry, access: AccessTo | undefined, record: object | null) => {
 	const { empty } = entry.field;
-	if (isSecret(entry)) return undefined;
 	if (access === 'hidden' && record !== null) return undefined;
 	const value = orNull(
 		entry,

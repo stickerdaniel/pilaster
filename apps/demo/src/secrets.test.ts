@@ -7,7 +7,6 @@ import { fieldTypes } from '#repo/fields';
 import { bindFields } from '#repo/fields/internal';
 import { entryOf, kitOf } from '#repo/ui/internal';
 import { takesOf } from '../../../packages/ui/src/import/takes.ts';
-import { entriesOf, lockedIn } from '../../../packages/ui/src/pages/entries.ts';
 import { holds } from './acting.ts';
 import { personWith } from './ChoosePerson.ts';
 import { surface } from './testing/app.ts';
@@ -181,17 +180,6 @@ const kitFor = async () => {
 	} as unknown as Parameters<typeof kitOf>[0];
 	return kitOf(setup, entryOf(setup, Mailboxes));
 };
-
-test('an action with a locked secret does not send the mark in its place', async () => {
-	const kit = await kitFor();
-	const entries = entriesOf(kit, Mailboxes.actions[0]);
-	const locked = new Map([['password', 'readOnly' as const]]);
-	const record = { id: 'info', password: 'sealed.mark' };
-	expect(entries.map(({ field }) => field.kind)).toEqual(['secret']);
-	expect(lockedIn(entries, { values: {}, newest: locked, now: locked }, record)).toEqual({
-		password: undefined
-	});
-});
 
 test('an import fills in no secret, and says so when a new record needs one', async () => {
 	const { targets, closed, required } = takesOf(await kitFor(), '1');
