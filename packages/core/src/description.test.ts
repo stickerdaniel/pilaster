@@ -1,6 +1,8 @@
+import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import { expect, test } from 'vitest';
 import * as Admin from './internal.ts';
-import { Items, Lending, Loans } from './testing/loans.ts';
+import { command, Items, Lending, Loans, MayEnter, reads } from './testing/loans.ts';
 
 const staff = { staff: true };
 const guest = { staff: false };
@@ -109,4 +111,48 @@ test('the page of a record names its lists with the columns that the person sees
 test('an action the source says nothing about is absent', () => {
 	const screen = Admin.screenOf(Lending, Loans, { on: 'list', person: staff, values: {} });
 	expect(screen).toMatchObject({ actions: [{ name: 'Lend', availability: 'absent' }] });
+});
+
+const Event = Admin.keepUse(
+	Schema.Struct({
+		id: Schema.String,
+		tickets: Schema.NullOr(Schema.Literals(['free', 'sold'])),
+		price: Schema.NullOr(Schema.Int)
+	}),
+	{ when: { price: { while: { tickets: ['sold'] }, needed: true } } }
+);
+const Events = Admin.Resource('Events', {
+	schema: Event,
+	right: MayEnter,
+	reads,
+	title: 'id',
+	create: Admin.Action('Plan', {
+		command: command('PlanEvent', { eventId: Schema.String, ...Struct.omit(Event.fields, ['id']) }),
+		right: MayEnter,
+		title: 'Plan event',
+		given: { eventId: Admin.NewId }
+	})
+});
+const Planning = Admin.Panel('Planning', {
+	serves: { commands: [Events.create.command] },
+	resources: [Events]
+});
+
+test.each([
+	['a form without a choice yet', 'form', {}, undefined],
+	['a form for a free event', 'form', { tickets: 'free' }, undefined],
+	['a form for a free event with a leftover', 'form', { tickets: 'free', price: 5 }, undefined],
+	['a form for sold tickets', 'form', { tickets: 'sold' }, false],
+	['the page of a free event', 'detail', { tickets: 'free', price: null }, undefined],
+	['the page of a free event with a leftover', 'detail', { tickets: 'free', price: 5 }, false],
+	['the page of an event for sale', 'detail', { tickets: 'sold', price: null }, false],
+	['a list', 'list', {}, false]
+] as const)('%s has a price only while it is in use', (_, on, values, optional) => {
+	const screen = Admin.screenOf(Planning, Events, {
+		on: on === 'form' ? Events.create : on,
+		person: staff,
+		values
+	});
+	const price = screen._tag === 'Screen' && screen.fields.find(({ id }) => id === 'price');
+	expect(price && price.optional).toBe(optional);
 });

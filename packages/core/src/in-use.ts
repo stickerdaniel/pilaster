@@ -56,6 +56,30 @@ export const unusedIn = (record: RecordSchema, values: Values): ReadonlySet<stri
 	return unused;
 };
 
+export const withUnfilled = (
+	record: RecordSchema,
+	values: Values,
+	inputs: readonly string[]
+): Values => {
+	const deciding = Object.values(useIn(record).when).flatMap((each) => Object.keys(each.while));
+	const unfilled = deciding.filter(
+		(field) => inputs.includes(field) && values[field] === undefined
+	);
+	return { ...values, ...Object.fromEntries(unfilled.map((field) => [field, null])) };
+};
+
+export const neededIn = (record: RecordSchema, values: Values): readonly string[] => {
+	const { when } = useIn(record);
+	const unused = unusedIn(record, values);
+	const isDecided = (field: string): boolean =>
+		followsIn(record, field).every(
+			(deciding) => values[deciding] !== undefined && isDecided(deciding)
+		);
+	return Object.keys(when).filter(
+		(field) => when[field]?.needed && !unused.has(field) && isDecided(field)
+	);
+};
+
 export const statesInUse = (
 	record: RecordSchema,
 	field: string,
@@ -115,7 +139,7 @@ const wordFor = (value: unknown, labels: Readonly<Record<string, string>>) => {
 	return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : labelOf({ labels }, String(value));
 };
 
-const conditionTextOf = (record: RecordSchema, field: string) =>
+export const conditionTextOf = (record: RecordSchema, field: string) =>
 	Object.entries(useIn(record).when[field]?.while ?? {})
 		.map(([deciding, among]) => {
 			const { title, labels } = fieldAt(record, deciding);

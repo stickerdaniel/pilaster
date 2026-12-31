@@ -13,6 +13,7 @@ import type { Availability } from './availability.ts';
 import { labelOf } from './choice.ts';
 import type { AnyDashboard } from './dashboard.ts';
 import { fieldOf, type Field } from './field.ts';
+import { isEmptyAt, neededIn, unusedIn, withUnfilled } from './in-use.ts';
 import { linksOf, linksOn, type Target } from './link.ts';
 import type { AnyPanel } from './panel.ts';
 import type { RecordOf } from './record.ts';
@@ -160,6 +161,15 @@ export const screenOf = <R extends AnyResource>(
 	const seen = seenBy(resource, person);
 	const read = (id: string) => fieldOf(id, resource.schema.fields[id] ?? Schema.Never);
 
+	const { schema } = resource;
+	const form = on === 'list' || on === 'detail' ? undefined : on;
+	const asked = form ? inputsOf(form, schema).map(({ id }) => id) : [];
+	const chosen = { ...withUnfilled(schema, values, asked), ...form?.sets };
+	const unused = unusedIn(schema, chosen);
+	const needed = neededIn(schema, chosen);
+	const isAbsent = (id: string) =>
+		unused.has(id) && on !== 'list' && (form !== undefined || isEmptyAt(schema, id, chosen[id]));
+
 	const show = (field: Field, placement: string, open: boolean) => {
 		const { id, title, kind, relation, texts } = field;
 		const access = accessAfter(
@@ -168,9 +178,9 @@ export const screenOf = <R extends AnyResource>(
 			{ person, values },
 			{ record: values, withheld, locked }
 		);
-		const asked = open ? choices[id] : undefined;
+		const offers = open ? choices[id] : undefined;
 		const isLeftOut = open && on === resource.create && staysClosed(resource, person, id);
-		return access === 'hidden' || isLeftOut
+		return access === 'hidden' || isLeftOut || isAbsent(id)
 			? []
 			: [
 					{
@@ -187,12 +197,12 @@ export const screenOf = <R extends AnyResource>(
 						}),
 						placement,
 						access: open ? access : ('readOnly' as const),
-						optional: open && field.optional,
+						optional: open && field.optional && !needed.includes(id),
 						sortable: on === 'list' && seen.sorts.includes(id),
 						relation:
 							panel.resources.find(({ schema }) => schema === relation)?.resourceName ?? null,
-						choices: open ? (asked?.entries.map(({ id }) => id) ?? field.choices) : [],
-						allChoices: asked?.complete ?? true
+						choices: open ? (offers?.entries.map(({ id }) => id) ?? field.choices) : [],
+						allChoices: offers?.complete ?? true
 					}
 				];
 	};
@@ -238,7 +248,7 @@ export const screenOf = <R extends AnyResource>(
 			filters: seen.filters,
 			records: records ?? null
 		});
-	const sections = sectionsOn(resource, on === 'detail' ? undefined : on);
+	const sections = sectionsOn(resource, form);
 	if (on === 'detail') {
 		const fields = resource.detail.flatMap((id) => show(read(id), placedIn(sections, id), false));
 		return Description.cases.Screen.make({

@@ -98,12 +98,15 @@ export { decodedIn, encodedIn, hitOf, lineOf, valueIn, type Hit } from './hit.ts
 export { leavesOut } from './count-input.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export {
+	conditionTextOf,
 	followedIn,
 	isEmptyAt,
 	leadingTo,
+	neededIn,
 	statesInUse,
 	unusedIn,
-	useProblemsIn
+	useProblemsIn,
+	withUnfilled
 } from './in-use.ts';
 export { otherEndOf, type LinkEnd } from './link-end.ts';
 export { LinkEntry, LinkPage } from './link-past.ts';

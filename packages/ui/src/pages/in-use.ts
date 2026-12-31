@@ -2,12 +2,15 @@ import * as Equal from 'effect/Equal';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	conditionTextOf,
 	emptyValueOf,
 	followedIn,
 	isEmptyAt,
 	leadingTo,
+	neededIn,
 	unusedIn,
 	useIn,
+	withUnfilled,
 	type RecordSchema
 } from '#repo/core/internal';
 import type { Values } from './kit.ts';
@@ -24,9 +27,6 @@ export interface Asked {
 }
 
 const NONE: ReadonlySet<string> = new Set();
-
-const decidingIn = (schema: RecordSchema) =>
-	Object.values(useIn(schema).when).flatMap((each) => Object.keys(each.while));
 
 export const usedIn = (
 	schema: RecordSchema,
@@ -46,14 +46,7 @@ export const usedIn = (
 			emptied: ruled,
 			needed: ruled
 		};
-	const unfilled = decidingIn(schema).filter(
-		(field) => inputs.includes(field) && typed[field] === undefined
-	);
-	const chosen: Values = {
-		...typed,
-		...Object.fromEntries(unfilled.map((field) => [field, null])),
-		...sets
-	};
+	const chosen: Values = { ...withUnfilled(schema, typed, inputs), ...sets };
 	const unused = unusedIn(schema, chosen);
 	const before = held ? unusedIn(schema, held) : NONE;
 	const out = ruled.filter((field) => unused.has(field) && !shown.includes(field));
@@ -64,10 +57,6 @@ export const usedIn = (
 	};
 	const followed = followedIn(schema, asked, held);
 	const known = ruled.filter((field) => asked[field] !== undefined);
-	const isDecided = (field: string): boolean =>
-		Object.keys(when[field]?.while ?? {}).every(
-			(deciding) => chosen[deciding] !== undefined && isDecided(deciding)
-		);
 	const lacks = (field: string) =>
 		held !== null && !before.has(field) && isEmptyAt(schema, field, held[field]);
 	return {
@@ -88,9 +77,7 @@ export const usedIn = (
 						Equal.equals(asked[field], held[field]) && !Equal.equals(followed[field], held[field])
 				)
 			: [],
-		needed: ruled.filter(
-			(field) => when[field]?.needed && !unused.has(field) && isDecided(field) && !lacks(field)
-		)
+		needed: neededIn(schema, chosen).filter((field) => !lacks(field))
 	};
 };
 
@@ -99,6 +86,12 @@ export const causeOf = (schema: RecordSchema, field: string, changed: readonly s
 
 export const isLedBy = (schema: RecordSchema, field: string, deciding: string) =>
 	causeOf(schema, field, [deciding]) !== undefined;
+
+export const onlyWhile = (schema: RecordSchema, field: string) =>
+	`Only used while ${conditionTextOf(schema, field)}.`;
+
+export const areEmpty = (titles: readonly string[]) =>
+	titles.length === 0 ? '' : `${joined(titles)} ${titles.length === 1 ? 'is' : 'are'} empty now.`;
 
 export const lossText = (title: string) => `This would empty ${title}, and you may not change it.`;
 
