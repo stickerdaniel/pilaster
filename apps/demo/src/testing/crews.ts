@@ -12,6 +12,7 @@ import { GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { besideThePage } from './beside-the-page.ts';
 import { visit } from './app.ts';
 import { withRows } from './rows.ts';
 
@@ -92,9 +93,7 @@ export const openCrews = Effect.gen(function* () {
 	const { persons } = yield* Effect.provide(Tables, services);
 	const row = personWith('1');
 	yield* persons.write([{ id: row.id, row, stream: 'script', seq: 1 }]);
-	const inProcess = RoundApi.layerClientInProcess.pipe(
-		Layer.provide(Layer.succeedContext(services))
-	);
+	const inProcess = besideThePage(RoundApi, services);
 	const client = withRows(
 		yield* Effect.provide(
 			RoundApi.clientInProcess,

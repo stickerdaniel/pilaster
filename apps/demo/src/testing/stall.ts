@@ -20,6 +20,7 @@ import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { besideThePage } from './beside-the-page.ts';
 
 export const PEOPLE = {
 	office: { id: '1', name: 'Arlo Ashdown', role: 'office', teamIds: [] },
@@ -226,9 +227,7 @@ export const openStall = Effect.fn(function* (
 		yield* persons.write([{ id: row.id, row, stream: 'script', seq: (seq += 1) }]);
 	});
 	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
-	const inProcess = StallApi.layerClientInProcess.pipe(
-		Layer.provide(Layer.succeedContext(services))
-	);
+	const inProcess = besideThePage(StallApi, services);
 	const clientFor = (role: Role) =>
 		Effect.provide(
 			StallApi.clientInProcess,
