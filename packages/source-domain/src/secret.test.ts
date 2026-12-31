@@ -392,25 +392,32 @@ test('a text that looks like a mark becomes no password on any way in', () =>
 				id,
 				file: 'a.csv',
 				columns: ['Name'],
-				rows: 3,
+				rows: 4,
 				parts: 1,
 				existing: 'leaveOut'
 			};
 			yield* ada.AccountImport(input as never);
-			const rows = [row('one', 1, MARKED), row('two', 2, 'short'), row('three', 3, SECOND)];
+			const rows = [
+				row('one', 1, MARKED),
+				row('two', 2, 'short'),
+				row('broken', 3, `${MARKER}-unreadable`),
+				row('three', 4, SECOND)
+			];
 			yield* ada.PilasterImportRows({ id, part: 0, rows } as never);
 			const left = yield* eventually(
 				ada.PilasterImportLeft({ id, after: null } as never),
-				(found) => found.rows.length > 1
+				(found) => found.rows.length > 2
 			);
 			expect(left.rows).toMatchObject([
 				{ line: 1, reason: 'Password: Enter a valid password.' },
-				{ line: 2, reason: 'Password: Enter a valid password.' }
+				{ line: 2, reason: 'Password: Enter a valid password.' },
+				{ line: 3, reason: 'Password: Enter a valid password.' }
 			]);
 			const read = (id: string) =>
 				Effect.map(ada.AccountSecret({ id, field: 'password' }), (text) => Redacted.value(text!));
 			expect(yield* read('post')).toBe(FIRST);
 			expect(yield* read('three')).toBe(SECOND);
+			expect(accounts.heard.join('\n')).not.toMatch(new RegExp(`${MARKER}|sealed`));
 		})
 	));
 

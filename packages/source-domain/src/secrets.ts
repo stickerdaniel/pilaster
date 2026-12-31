@@ -59,9 +59,9 @@ export const secretMistake = (schema: Schema.Constraint) =>
 		? 'holds a secret and has a default, which would be the same for every record and stand in the code. Use Schema.NullOr with null as the default'
 		: undefined;
 
-const fits = (inner: Schema.Codec<string>, json: string) => {
+export const fitsSecret = (inner: Schema.Codec<string>, read: () => unknown) => {
 	try {
-		return Schema.is(inner)(JSON.parse(json));
+		return Schema.is(inner)(read());
 	} catch {
 		return false;
 	}
@@ -77,7 +77,7 @@ const mistakeOf = (
 		return `${field} takes a new value, as { subject, box } with ${PLAIN_BOX} and the text as JSON in box`;
 	if (subject !== undefined && value.subject !== subject)
 		return `${field} belongs to the record beside it, so its subject is ${subject}`;
-	return fits(inner, value.box.slice(PLAIN_BOX.length))
+	return fitsSecret(inner, () => JSON.parse(value.box.slice(PLAIN_BOX.length)))
 		? undefined
 		: `${field} holds a value that its schema refuses`;
 };

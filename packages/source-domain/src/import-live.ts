@@ -57,6 +57,7 @@ import { decisionOn } from './origin.ts';
 import { readerOf, type Person } from './reader.ts';
 import type { OpenLine, Settled } from './run-rows.ts';
 import { IMPORT, knownRun, PilasterRunMissing, type KnownRun, type Runs } from './run.ts';
+import { fitsSecret } from './secrets.ts';
 import { withStanding } from './standing.ts';
 import { openRunRows } from './store.ts';
 
@@ -108,7 +109,7 @@ export const importerOf = (
 					const secret = secretIn(fields[field]);
 					if (!box || !secret || Option.isNone(vault)) return [];
 					const text = yield* vault.value.open(TEXT, box as never);
-					return Option.exists(text, Schema.is(secret.value))
+					return Option.exists(text, (read) => fitsSecret(secret.value, () => read))
 						? []
 						: [{ fields: [field], text: texts.unfitText(field, false) }];
 				})
@@ -183,14 +184,14 @@ export const importerOf = (
 				);
 				const judged = made ?? Result.fail({ ...UNREAD, met });
 				if (Result.isFailure(judged)) return judged;
+				const unread = Effect.as(
+					Effect.logError(`The server could not open the secret in the row of ${line.id}`),
+					UNREAD
+				);
 				const wrong: Settled | undefined = yield* secretsUnfit(line.values).pipe(
 					Effect.map((refusals) => (refusals.length > 0 ? refusedBy(refusals) : undefined)),
-					Effect.catch((failure) =>
-						Effect.as(
-							Effect.logError(`The server could not read the row of ${line.id}`, failure),
-							UNREAD
-						)
-					)
+					Effect.catch(() => unread),
+					Effect.catchDefect(() => unread)
 				);
 				return wrong ? Result.fail({ ...wrong, met }) : judged;
 			});
