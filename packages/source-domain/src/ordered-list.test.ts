@@ -57,6 +57,9 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 				const last = yield* ada.TaskLastPage(Struct.omit(whole, ['after']));
 				const end = yield* ada.TaskPage({ ...whole, after: last });
 				expect([names(end), end.previous, end.next]).toEqual([['l'], '5', null]);
+				const { commits } = yield* ada.ArchiveTask({ id: 'l' });
+				const full = ada.TaskLastPage(Struct.omit(whole, ['after']), { atLeast: commits });
+				expect(yield* full).toBe('5');
 				for (const after of [':d', '-1', '1.5', ''])
 					expect(yield* Effect.flip(ada.TaskPage({ ...whole, after }))).toMatchObject({
 						_tag: 'CursorRefused'
