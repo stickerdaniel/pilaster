@@ -283,6 +283,11 @@ export const rereadWith = (resource: Admin.AnyResource, query: Reread) => {
 	late.set(resource, [...new Set([...(late.get(resource) ?? []), query])]);
 };
 
+export const rereadByConditions = (resource: Admin.AnyResource, queries: readonly Reread[]) => {
+	for (const { of } of Admin.othersOf(resource))
+		for (const query of queries) rereadWith(of(), query);
+};
+
 const rowsOf = (resource: Admin.AnyResource): readonly Reread[] => {
 	const { ReadPage, CountRecords, FindLastPage, TallyRecords } = queriesOf(resource);
 	return [ReadPage, CountRecords, FindLastPage, TallyRecords, ...(late.get(resource) ?? [])];
@@ -342,6 +347,8 @@ const buildQueries = <R extends Admin.AnyResource>(
 		error: failureSchema(resource, 'tally'),
 		...live
 	});
+
+	rereadByConditions(resource, [ReadPage, CountRecords, FindLastPage, TallyRecords]);
 
 	const ReadRecord = Query.Service<Asks<R, 'ReadRecord'>>()(`${name}/ReadRecord`, {
 		args: { id: Schema.String },

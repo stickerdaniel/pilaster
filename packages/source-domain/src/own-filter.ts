@@ -1,16 +1,15 @@
-import type * as Domain from '@alchemy.run/domain';
 import type * as Schema from 'effect/Schema';
 import {
 	declare,
 	wordsOf,
 	type FieldOf,
 	type LensAsked,
-	type ListOf,
 	type OwnChoice,
 	type OwnFilter,
 	type RecordSchema
 } from '#repo/core/internal';
 import type { From } from './origin.ts';
+import { othersFrom, type Has, type HasFits, type Throughs, type WhereWith } from './others.ts';
 
 export interface FilterOver<S extends RecordSchema> extends OwnFilter {
 	readonly from: From & { readonly schema: S };
@@ -38,17 +37,22 @@ export type ChoicesIn<F> = {
 
 export const filterWith =
 	<Person>() =>
-	<const Name extends string, const O extends From, const Choices extends string>(
+	<
+		const Name extends string,
+		const O extends From,
+		const Choices extends string,
+		Of = Record<never, never>,
+		const Through extends { readonly [name in string]: string } = Record<never, never>
+	>(
 		filterName: Name,
 		options: {
 			readonly from: O;
 			readonly title?: string;
+			readonly has?: Has<Of, Person> & Throughs<Through> & NoInfer<HasFits<Of, Through, O, Name>>;
 			readonly choices: {
 				readonly [Choice in Choices]: {
 					readonly title: string;
-					readonly where: (
-						asked: LensAsked<Person>
-					) => Domain.Filter<Omit<O['schema']['Type'], ListOf<O['schema']>>>;
+					readonly where: (asked: LensAsked<Person>) => WhereWith<O['schema'], NoInfer<Of>>;
 				};
 			};
 		}
@@ -56,6 +60,7 @@ export const filterWith =
 		declare({
 			title: wordsOf(filterName),
 			...options,
+			has: othersFrom(filterName, options.from, options.has),
 			kind: 'Filter' as const,
 			filterName
 		}) as unknown as DeclaredFilter<Name, O['schema'], Choices>;

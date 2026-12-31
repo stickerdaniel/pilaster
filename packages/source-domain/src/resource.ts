@@ -74,11 +74,13 @@ import type { Reading } from './here-live.ts';
 import type { KeyOf, ReadAlone } from './own-rows.ts';
 import {
 	list,
+	listedByConditions,
 	offersOf,
 	originOf,
 	referencesOf,
 	tagsIn,
 	type From,
+	type NameIn,
 	type Origin
 } from './origin.ts';
 import {
@@ -109,12 +111,6 @@ import type { Runs, StartsOf } from './run.ts';
 import type { Searched } from './search.ts';
 import type { MappingOf } from './source.ts';
 import { isWork } from './work.ts';
-
-export type NameIn<O extends From> = O extends { readonly aggregateName: infer N extends string }
-	? N
-	: O extends { readonly aggregate: { readonly aggregateName: infer N extends string } }
-		? N
-		: never;
 
 const filteredOf = ({ search, filters, lens }: Filtered<AnyResource>) => ({
 	search,
@@ -539,12 +535,16 @@ export const resourceWith =
 			waits: [views.Rows, ...(erasure ? [erasure.Deletions] : [])] as never
 		});
 		const references = () => referencesOf(listed).flatMap(({ target }) => target.waits);
+		const listReads = () => [
+			...references(),
+			...listedByConditions(listed).flatMap(({ waits }) => waits)
+		];
 		const exported =
 			options.exports &&
 			exportQueryOf(name, setup.session, rights, options.exports, {
 				listed,
 				noun,
-				waits: () => [...new Set([listed.rows, ...references()])]
+				waits: () => [...new Set([listed.rows, ...listReads()])]
 			});
 		const reads = queriesOf(name, setup.session, rights, {
 			noun,
@@ -552,6 +552,7 @@ export const resourceWith =
 			views,
 			actions: all,
 			references,
+			listReads,
 			offers: () => [
 				...offersOf(listed).map(({ target }) => target.rows),
 				...(link || tagsIn(schema).length > 0 || offersUsedIn(schema.fields).length > 0

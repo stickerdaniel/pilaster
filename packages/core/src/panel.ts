@@ -4,7 +4,7 @@ import { checkCards, type AnyCard, type EachFits } from './cards.ts';
 import { checkDashboards, type AnyDashboard } from './dashboard.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { languagesOf, type Language } from './languages.ts';
-import { ownListsOf } from './lens.ts';
+import { checkOthers, ownListsOf } from './lens.ts';
 import { checkOwnLens, isOwn } from './own-lens.ts';
 import { checkPages, type AnyPage } from './page.ts';
 import { actionsOf, checkLists, checkResource, checkRights, type AnyResource } from './resource.ts';
@@ -85,6 +85,7 @@ const checkPanel = (
 		if (CHECKED) checkResource(resource);
 		checkRights(resource);
 		checkLists(resource, resources);
+		if (CHECKED) checkOthers(resource, resources);
 		checkWaits(resource);
 		for (const lens of resource.lenses.filter(isOwn)) checkOwnLens(resource, lens);
 	}

@@ -1,11 +1,19 @@
 import {
 	fieldsOfWhere,
+	isOwn,
 	ownFilterIn,
+	whereOf,
+	whereOfOther,
 	wheresOf,
 	type AnyResource,
+	type Other,
+	type Others,
 	type Viewer
 } from '#repo/core/internal';
-import { closedWhere, type Where } from './sight.ts';
+import { endsBeside, listedBy, type Listed } from './origin.ts';
+import { shownTo } from './references.ts';
+import { closedWhere, type AnyRecord, type Where } from './sight.ts';
+import type { Asked, Held, Related } from './store.ts';
 
 type Chosen = readonly [name: string, values: readonly unknown[]];
 
@@ -13,23 +21,57 @@ const IN_USE = { archived: false } as Where;
 
 const namesArchived = (where: object) => fieldsOfWhere(where).includes('archived');
 
+const heldFor = (viewer: Viewer, other: Other): Held => {
+	const { person, holds } = viewer;
+	const listed = listedBy(other);
+	const inner = whereOfOther(other, viewer);
+	const inUse = listed.origin.archives && !namesArchived(inner) ? [IN_USE] : [];
+	const relatedTo = (target: Listed): Related => ({
+		table: target.shape.name,
+		where: shownTo(() => holds, person, target) as Related['where']
+	});
+	const { table, where } = relatedTo(listed);
+	return {
+		table,
+		through: other.through,
+		where: { AND: [where, ...inUse, closedWhere(inner)] } as Held['where'],
+		within: Object.fromEntries(
+			endsBeside(listed, other.through).map(({ field, target }) => [field, relatedTo(target)])
+		)
+	};
+};
+
+const askedWith = (viewer: Viewer, where: Where, has: Others): Asked<AnyRecord> => ({
+	where: where as Asked<AnyRecord>['where'],
+	has: Object.fromEntries(
+		Object.entries(has).map(([name, other]) => [name, heldFor(viewer, other)])
+	)
+});
+
 export const askedFor = (
 	resource: AnyResource,
 	viewer: Viewer,
 	chosen: readonly Chosen[],
 	keepsArchived: boolean
 ) => {
-	const asked = chosen.flatMap(([name, values]) => {
-		const own = ownFilterIn(resource, name);
-		return own ? [wheresOf(own, viewer, values)] : [];
+	const { lens } = resource;
+	const narrowed =
+		lens && !isOwn(lens) ? [askedWith(viewer, closedWhere(whereOf(lens, viewer)), lens.has)] : [];
+	const own = chosen.flatMap(([name, values]) => {
+		const filter = ownFilterIn(resource, name);
+		return filter ? [{ wheres: wheresOf(filter, viewer, values), has: filter.has }] : [];
 	});
-	const opensArchive = keepsArchived && !resource.lens && asked.flat().some(namesArchived);
+	const opensArchive =
+		keepsArchived && !lens && own.some(({ wheres }) => wheres.some(namesArchived));
 	const each = (where: object): Where =>
 		opensArchive && !namesArchived(where)
 			? { AND: [closedWhere(where), IN_USE] }
 			: closedWhere(where);
 	return {
-		wheres: asked.map((wheres): Where => ({ OR: wheres.map(each) })),
+		asked: [
+			...narrowed,
+			...own.map(({ wheres, has }) => askedWith(viewer, { OR: wheres.map(each) }, has))
+		],
 		keepsArchived: keepsArchived && !opensArchive
 	};
 };

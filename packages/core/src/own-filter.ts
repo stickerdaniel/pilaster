@@ -3,18 +3,28 @@ import { mayHide } from './access.ts';
 import { Choice } from './choice.ts';
 import { holdsReferences } from './field.ts';
 import type { LensAsked, Viewer } from './lens.ts';
-import { ownFilterIn, type AnyResource } from './resource.ts';
+import { mayRead, ownFilterIn, type AnyResource } from './resource.ts';
 
 export interface OwnChoice {
 	readonly title: string;
 	readonly where: (asked: LensAsked<never>) => object;
 }
 
+export interface Other {
+	readonly of: () => AnyResource;
+	readonly ends: () => readonly AnyResource[];
+	readonly through: string;
+	readonly where?: ((asked: LensAsked<never>) => object) | undefined;
+}
+
+export type Others = { readonly [name in string]: Other };
+
 export interface OwnFilter {
 	readonly kind: 'Filter';
 	readonly filterName: string;
 	readonly title: string;
 	readonly choices: { readonly [choice in string]: OwnChoice };
+	readonly has: Others;
 }
 
 export type OwnFilters = { readonly [name in string]?: OwnFilter };
@@ -38,8 +48,31 @@ export const mayNarrow = (resource: AnyResource, person: unknown, fields: readon
 	return !fields.some(tellsMore) && !fields.some(mayHide(resource, person));
 };
 
-export const readsHidden = (resource: AnyResource, { person }: Viewer, where: object) =>
-	!mayNarrow(resource, person, fieldsOfWhere(where));
+export const whereOfOther = ({ where }: Other, { person, now }: Pick<Viewer, 'person' | 'now'>) =>
+	where?.({ person: person as never, now }) ?? {};
+
+const isClosed = (other: Other, viewer: Viewer) => {
+	const { person, holds } = viewer;
+	const asked = other.of();
+	return (
+		!mayRead(asked, 'list', holds) ||
+		mayHide(asked, person)(other.through) ||
+		!mayNarrow(asked, person, fieldsOfWhere(whereOfOther(other, viewer))) ||
+		!other.ends().every(({ right }) => holds(right.record))
+	);
+};
+
+export const readsHidden = (
+	resource: AnyResource,
+	viewer: Viewer,
+	{ wheres, has }: { readonly wheres: readonly object[]; readonly has: Others }
+) => {
+	const fields = wheres.flatMap(fieldsOfWhere).filter((name) => !Object.hasOwn(has, name));
+	return (
+		!mayNarrow(resource, viewer.person, fields) ||
+		Object.values(has).some((other) => isClosed(other, viewer))
+	);
+};
 
 export const wheresOf = (
 	{ choices }: OwnFilter,
@@ -54,7 +87,7 @@ export const closedTo = (resource: AnyResource, viewer: Viewer) => (name: string
 	if (!viewer.holds(resource.right.record)) return true;
 	const own = ownFilterIn(resource, name);
 	return own
-		? wheresOf(own, viewer).some((where) => readsHidden(resource, viewer, where))
+		? readsHidden(resource, viewer, { wheres: wheresOf(own, viewer), has: own.has })
 		: mayHide(resource, viewer.person)(name);
 };
 

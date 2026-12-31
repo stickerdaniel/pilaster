@@ -209,6 +209,7 @@ export {
 	lensOn,
 	mayUse,
 	narrowedOf,
+	othersOf,
 	ownListsOf,
 	whereOf,
 	type AnyLens,
@@ -222,7 +223,10 @@ export {
 	closedTo,
 	fieldsOfWhere,
 	mayNarrow,
+	whereOfOther,
 	wheresOf,
+	type Other,
+	type Others,
 	type OwnChoice,
 	type OwnFilter
 } from './own-filter.ts';
@@ -281,6 +285,7 @@ export { isDuring, isNamed, isRecent, isWhen, lengthOf, TimeWord, type Named } f
 export { orderOf, type SortPlace, type PlaceValue } from './place.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {
+	listMistake,
 	actionsOf,
 	askableIn,
 	checkAsked,

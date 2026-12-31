@@ -277,6 +277,7 @@ export const queriesOf = <
 		views,
 		actions,
 		references,
+		listReads,
 		offers
 	}: {
 		readonly noun: Noun;
@@ -284,6 +285,7 @@ export const queriesOf = <
 		readonly views: { readonly Log: Domain.View.Any; readonly Rows: Domain.Projection.Any };
 		readonly actions: readonly AnyAction[];
 		readonly references: () => readonly Domain.Projection.Any[];
+		readonly listReads: () => readonly Domain.Projection.Any[];
 		readonly offers: () => readonly Domain.Projection.Any[];
 	}
 ) => {
@@ -332,7 +334,7 @@ export const queriesOf = <
 			return [...new Set([...own, ...shown()])];
 		}
 	});
-	const listWaits = waitingFor(references, views.Rows);
+	const listWaits = waitingFor(listReads, views.Rows);
 	const define = <D extends object>(definition: D, waits: ReturnType<typeof waitingFor>) =>
 		Object.defineProperties(definition, Object.getOwnPropertyDescriptors(waits)) as D &
 			typeof waits;
