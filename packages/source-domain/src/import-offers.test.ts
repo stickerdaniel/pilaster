@@ -97,7 +97,10 @@ const brought = Effect.fnUntraced(function* (
 			Effect.timeout('10 seconds')
 		);
 	return {
-		saved: entries.map(({ record: { guest, roomId, nextId } }) => [guest, roomId ?? nextId]),
+		saved: entries.map(({ record: { guest, roomId, nextId, spareId } }) => [
+			guest,
+			roomId ?? nextId ?? spareId
+		]),
 		leftOut: leftOut.map(({ outcome, text, count }) => ({ outcome, text, count }))
 	};
 });
@@ -125,6 +128,22 @@ test.each(['memory', 'Postgres'] as const)(
 			})
 		)
 );
+
+test('a row waits for the room of an earlier row, also when it takes the room in another field', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* openLodge();
+			yield* roomed(ada);
+			const rows = [line(1, 'attic'), line(2, null, { spareId: 'attic' }), line(3, 'blue')];
+			expect(yield* brought(ada, rows)).toEqual({
+				saved: [
+					['Guest 1', 'attic'],
+					['Guest 3', 'blue']
+				],
+				leftOut: [refused(1, 'Spare')]
+			});
+		})
+	));
 
 test('an import leaves out the stay whose room is taken, and an undo and a copy of it are refused', () =>
 	run(

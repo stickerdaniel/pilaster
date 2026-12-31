@@ -25,7 +25,8 @@ export class StayRecord extends Records.Aggregate('Stay', {
 		nights: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
 		secret: Schema.Boolean,
 		roomId: Schema.NullOr(refersToRoom),
-		nextId: Schema.NullOr(refersToRoom)
+		nextId: Schema.NullOr(refersToRoom),
+		spareId: Schema.NullOr(refersToRoom)
 	}),
 	right: MayBorrow,
 	sees: ({ id }) => (id === 'bo' ? { secret: false } : {}),
@@ -46,6 +47,10 @@ export class StayRecord extends Records.Aggregate('Stay', {
 				}
 			},
 			where: () => ({ broken: false })
+		},
+		spareId: {
+			has: { taken: { through: 'roomId' } },
+			where: () => ({ taken: false })
 		}
 	}
 }) {}
