@@ -132,9 +132,17 @@ test('a download that fails says so, and the next one works', async ({
 	few,
 	browserName
 }) => {
-	const answers = [
-		{ status: 503, body: 'down' },
-		{ status: 404, body: 'gone' }
+	let answer: { status: number; body: string } | undefined;
+	await page.route('**/api/files?*', (route) =>
+		answer ? route.fulfill(answer) : route.continue()
+	);
+	const cut = (areCut: boolean) => Effect.runPromise(few.cutFiles(areCut));
+	const breaks = [
+		...[
+			{ status: 503, body: 'down' },
+			{ status: 404, body: 'gone' }
+		].map((given) => (isBroken: boolean) => void (answer = isBroken ? given : undefined)),
+		...(browserName === 'webkit' ? [] : [cut])
 	];
 	await open(page, few, { path: `/parts/${VALVE}` });
 	const main = page.getByRole('main');
@@ -142,20 +150,13 @@ test('a download that fails says so, and the next one works', async ({
 	const alert = main.getByRole('alert').filter({ hasText: /./ });
 	const photo = main.getByRole('button', { name: 'Open Radiator valve.jpg' }).locator('img');
 	await expect(photo).toHaveJSProperty('naturalWidth', 320);
-	const failsThenWorks = async (restore?: () => Promise<void>) => {
+	for (const setBroken of breaks) {
+		await setBroken(true);
 		await button.click();
 		await expect(alert).toHaveText('The file could not be opened. Try again.');
-		await restore?.();
+		await setBroken(false);
 		await downloadBy(page, button);
 		await expect(alert).toHaveCount(0);
-	};
-	for (const answer of answers) {
-		await page.route('**/api/files?*', (route) => route.fulfill(answer), { times: 1 });
-		await failsThenWorks();
-	}
-	if (browserName !== 'webkit') {
-		await Effect.runPromise(few.cutFiles(true));
-		await failsThenWorks(() => Effect.runPromise(few.cutFiles(false)));
 	}
 	await page.waitForTimeout(500);
 	await expect(alert).toHaveCount(0);
