@@ -275,6 +275,8 @@ for (const viewport of [
 			const reason = 'The intercom rings in this room.';
 			const arrived = await placesOf(page);
 			expect(arrived.filter(([text]) => !`${text}`.startsWith(reason))).toEqual(waiting);
+			await expect(items.last()).toBeInViewport();
+			await page.keyboard.press('End');
 			await expect(items.last()).toBeInViewport({ ratio: 1 });
 			if (name === 'Room 23') {
 				await expect(items.filter({ hasText: reason })).toBeInViewport({ ratio: 1 });
