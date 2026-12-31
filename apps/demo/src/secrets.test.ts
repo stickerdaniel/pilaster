@@ -3,6 +3,7 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
+import { plainSecret } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import { bindFields } from '#repo/fields/internal';
 import { entryOf, kitOf } from '#repo/ui/internal';
@@ -10,7 +11,7 @@ import { takesOf } from '../../../packages/ui/src/import/takes.ts';
 import { holds } from './acting.ts';
 import { personWith } from './ChoosePerson.ts';
 import { button, surface } from './testing/app.ts';
-import { alert, input, within } from './testing/forms.ts';
+import { alert, input, picker, within } from './testing/forms.ts';
 import { CODE, FIRST, Mailboxes, openPost, PostAdmin } from './testing/mailboxes.ts';
 import { linesSaved, savedFiles } from './testing/saved.ts';
 
@@ -62,6 +63,65 @@ test('a changed or removed secret has no Undo, and its value stays', () =>
 			yield* session.press(undo);
 			expect((yield* records).map(({ name }) => name)).toEqual(['Post']);
 			expect(yield* read('password')).toBe(FIRST);
+		})
+	));
+
+const pickDoor = (session: Session, name: string) =>
+	Effect.andThen(
+		session.press(picker('Door')),
+		session.press(HtmlLocator.role('option', { name }))
+	);
+
+const withDoorCode = Effect.fn(function* () {
+	const post = yield* openPost();
+	const { client } = post;
+	const doorCode = plainSecret('Mailbox', 'info', CODE);
+	yield* client.UpdateMailbox({ id: 'info', revision: 1, changes: { door: 'code', doorCode } });
+	return post;
+});
+
+test('a secret that leaves its use in the form and comes back keeps its value', () =>
+	run(
+		Effect.gen(function* () {
+			const { open, read, records } = yield* withDoorCode();
+			const session = yield* open('/mailboxes/info/edit');
+			yield* pickDoor(session, 'Key');
+			yield* session.expect(input('Door code')).toBeAbsent();
+			yield* pickDoor(session, 'Code');
+			yield* session.expect(input('Door code')).toHaveValue('');
+			yield* session.type(input('Name (optional)'), 'Post');
+			yield* session.submit('Save');
+			expect((yield* records)[0]).toMatchObject({ name: 'Post', door: 'code' });
+			expect(yield* read('doorCode')).toBe(CODE);
+
+			const again = yield* open('/mailboxes/info/edit');
+			yield* again.type(input('Door code'), NEW);
+			yield* pickDoor(again, 'Key');
+			yield* again.submit('Save');
+			yield* again.expect(button('Undo')).toBeAbsent();
+			expect(again.root.text()).toContain(LASTS);
+			expect((yield* records)[0]).toMatchObject({ door: 'key', doorCode: null });
+			expect(yield* read('doorCode')).toBeNull();
+		})
+	));
+
+test('the way back to a day says of each secret whether it stays or is emptied', () =>
+	run(
+		Effect.gen(function* () {
+			const { open, read } = yield* withDoorCode();
+			const session = yield* open('/mailboxes/info');
+			yield* session.press(HtmlLocator.role('button', { name: /^Go back to this/ }));
+			const asked = () => textsOf(session, surface).join();
+			expect(asked()).toContain('Door code will become empty.');
+			expect(asked()).not.toContain('will stay');
+			const tick = within(HtmlLocator.role('checkbox', { name: /^Door/ }));
+			yield* session.press(tick);
+			expect(asked()).toContain('Door code will stay as it is today.');
+			expect(asked()).not.toContain('will become empty');
+			yield* session.press(tick);
+			yield* session.press(within(HtmlLocator.role('button', { name: /^Bring back/ })));
+			yield* session.expect(button('Undo')).toBeAbsent();
+			expect(yield* read('doorCode')).toBeNull();
 		})
 	));
 
@@ -238,9 +298,9 @@ const kitFor = async () => {
 
 test('an import fills in no secret, and says so when a new record needs one', async () => {
 	const { targets, closed, required } = takesOf(await kitFor(), '1');
-	expect(targets.map(({ field }) => field.id)).toEqual(['id', 'name']);
+	expect(targets.map(({ field }) => field.id)).toEqual(['id', 'name', 'door']);
 	expect(
 		closed.flatMap(({ title, why }) => (why.startsWith('It holds a secret') ? [title] : []))
-	).toEqual(['Password', 'Recovery code']);
+	).toEqual(['Password', 'Recovery code', 'Door code']);
 	expect(required).toEqual([{ id: 'password', title: 'Password', isClosed: true }]);
 });

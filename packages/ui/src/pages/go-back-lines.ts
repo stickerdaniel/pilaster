@@ -513,10 +513,10 @@ const goneTold = (kit: Kit, newest: AnyRow, { field: path, part, now, ...stay }:
 	return lost(`${about} of ${title} will ${isToday ? 'stay as it is today' : 'be empty'}.`);
 };
 
-export const staysIn = (kit: Kit, { newest, past }: Held) => {
+export const staysIn = (kit: Kit, { newest, past }: Held, emptied: readonly string[]) => {
 	const gone = past.stays.filter(({ why }) => why === 'gone');
 	const owners = [...new Set(gone.map(({ field }) => field.split('.')[0] ?? field))];
-	const others = past.stays.filter(({ why }) => why !== 'gone');
+	const others = past.stays.filter(({ field, why }) => why !== 'gone' && !emptied.includes(field));
 	const titles = [...new Set(others.map(({ field }) => kit.field(field).title))];
 	return {
 		gone: owners.map((owner) => ({

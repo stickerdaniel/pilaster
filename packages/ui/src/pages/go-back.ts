@@ -579,7 +579,7 @@ export const goBackOf = (kit: Kit) => {
 		day: string
 	): Contents => {
 		const pairs = pairsOn(h, day);
-		const { gone, words } = staysIn(kit, held);
+		const { gone, words } = staysIn(kit, held, plan.emptied);
 		const { lines } = plan;
 		const ticked = lines.filter(({ isTicked }) => isTicked).length;
 		const free = lines.filter(({ isSame }) => !isSame).length;

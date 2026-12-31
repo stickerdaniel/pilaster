@@ -33,7 +33,13 @@ const Mailbox = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	password: Admin.Secret(Schema.String.check(Schema.isMinLength(8))),
-	recovery: Schema.NullOr(Admin.Secret(Schema.String.annotate({ title: 'Recovery code' })))
+	recovery: Schema.NullOr(Admin.Secret(Schema.String.annotate({ title: 'Recovery code' }))),
+	door: Admin.Choice({ key: 'Key', code: 'Code' }).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed('key' as const))
+	),
+	doorCode: Schema.NullOr(Admin.Secret(Schema.String)).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null))
+	)
 });
 
 class PasswordSet extends Domain.Event('MailboxPasswordSet', snapshotOf(Mailbox)) {}
@@ -48,6 +54,7 @@ class MailboxRecord extends Records.Aggregate('Mailbox', {
 	schema: Mailbox,
 	right: MayOpenRooms,
 	reveals: MayChangeRooms,
+	when: { doorCode: { while: { door: ['code'] }, needed: true } },
 	commands: [SetPassword],
 	decide: { SetPassword: (_, { password }) => ({ password }) }
 }) {}
@@ -152,7 +159,7 @@ export const openPost = Effect.fn(function* ({ closed = false } = {}) {
 			submit: (name: string) => press(within(button(name)))
 		};
 	});
-	const read = (field: 'password' | 'recovery', id = 'info') =>
+	const read = (field: 'password' | 'recovery' | 'doorCode', id = 'info') =>
 		Effect.map(client.MailboxSecret({ id, field }), (text) => text && Redacted.value(text));
 	const names = Effect.map(
 		client.MailboxPage({
