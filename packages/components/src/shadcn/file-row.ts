@@ -9,7 +9,7 @@ import { ClippedText } from '../clipped-text.ts';
 import { Button } from './button.ts';
 import { partText, sizeText } from './file-size.ts';
 import { DownloadIcon } from './download-icon.ts';
-import { ImageIcon, UndoIcon } from './file-icons.ts';
+import { CropIcon, ImageIcon, UndoIcon } from './file-icons.ts';
 import { CircleAlertIcon, FileTextIcon, Icon, Trash2Icon, XIcon, type IconData } from './icon.ts';
 import { Progress } from './progress.ts';
 import { cn } from './utils.ts';
@@ -29,6 +29,7 @@ export type FileState<Msg> =
 
 const SHOWN = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'];
 const PIXELS = 168;
+const WIDEST = 4;
 
 const oneAtATime = Semaphore.makeUnsafe(1);
 
@@ -39,19 +40,21 @@ const drawOn = (canvas: HTMLCanvasElement, file: File) =>
 			Effect.try(() => {
 				const { width, height } = picture;
 				const side = Math.min(width, height);
-				canvas.width = canvas.height = PIXELS;
+				const [seenX, seenY] = [Math.min(width, side * WIDEST), Math.min(height, side * WIDEST)];
+				canvas.width = Math.round((PIXELS * seenX) / side);
+				canvas.height = Math.round((PIXELS * seenY) / side);
 				const pen = canvas.getContext('2d');
 				if (pen) pen.imageSmoothingQuality = 'high';
 				pen?.drawImage(
 					picture,
-					(width - side) / 2,
-					(height - side) / 2,
-					side,
-					side,
+					(width - seenX) / 2,
+					(height - seenY) / 2,
+					seenX,
+					seenY,
 					0,
 					0,
-					PIXELS,
-					PIXELS
+					canvas.width,
+					canvas.height
 				);
 			}),
 		(picture) => Effect.sync(() => picture.close())
@@ -81,7 +84,7 @@ const LocalPicture = Html.component({
 			.children(
 				!drawn && Icon(h, ImageIcon, 'size-4'),
 				h.canvas
-					.class(cn('absolute inset-0 size-full', !drawn && 'invisible'))
+					.class(cn('absolute inset-0 size-full object-cover', !drawn && 'invisible'))
 					.onMount(
 						DrawFile({ file: h.props.file }).pipe(
 							Mount.map((drawn) => LocalMessage.Drew({ drawn }))
@@ -108,10 +111,29 @@ const pictureOf = <Msg>(h: Html.H<Msg>, type: string, picture: FilePicture | und
 	});
 };
 
+export interface TileShape {
+	readonly width: number;
+	readonly height: number;
+}
+
+const isWide = (shape: TileShape | undefined) => shape !== undefined && shape.width > shape.height;
+
+export const tileIn = ({ width, height }: TileShape) => ({
+	aspectRatio: `${width} / ${height}`,
+	width: `min(100%, ${(3.5 * width) / height}rem)`
+});
+
+const WIDE = {
+	gallery: '[--tile:4.5rem] @xl:[--tile:5.25rem]',
+	single: '[--tile:5.25rem]',
+	document: ''
+};
+
 const LOOKS = {
 	gallery: {
-		grid: 'grid-cols-[2.5rem_3.5rem_minmax(0,1fr)_auto] gap-x-2 pr-1 @xl:grid-cols-[1.5rem_3.5rem_13rem_minmax(0,1fr)_2rem] @xl:gap-x-3 @xl:pr-2 @xl:pl-1',
-		tile: 'col-start-2 size-14',
+		grid: 'grid-cols-[2.5rem_var(--tile,3.5rem)_minmax(0,1fr)_auto] gap-x-2 pr-1 @xl:grid-cols-[1.5rem_var(--tile,3.5rem)_13rem_minmax(0,1fr)_2rem] @xl:gap-x-3 @xl:pr-2 @xl:pl-1',
+		col: 'col-start-2',
+		tile: 'size-14',
 		who: 'col-start-3',
 		side: 'col-start-4 @xl:col-start-5',
 		below:
@@ -119,8 +141,9 @@ const LOOKS = {
 		undo: 'col-start-4 pr-2 @xl:justify-self-end @xl:pr-0'
 	},
 	single: {
-		grid: 'grid-cols-[3.5rem_minmax(0,1fr)_auto] gap-x-2 pr-1 pl-3 @xl:grid-cols-[3.5rem_14.75rem_minmax(0,1fr)_auto] @xl:gap-x-3 @xl:pr-2',
-		tile: 'col-start-1 size-14',
+		grid: 'grid-cols-[var(--tile,3.5rem)_minmax(0,1fr)_auto] gap-x-2 pr-1 pl-3 @xl:grid-cols-[var(--tile,3.5rem)_14.75rem_minmax(0,1fr)_auto] @xl:gap-x-3 @xl:pr-2',
+		col: 'col-start-1',
+		tile: 'size-14',
 		who: 'col-start-2',
 		side: 'col-start-3 @xl:col-start-4',
 		below: 'col-span-full pr-2 @xl:col-span-1 @xl:col-start-3 @xl:row-start-1 @xl:mt-0 @xl:pr-0',
@@ -128,7 +151,8 @@ const LOOKS = {
 	},
 	document: {
 		grid: 'min-h-16 grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-x-3 pr-1 pl-3 @xl:pr-2',
-		tile: 'col-start-1 size-10',
+		col: 'col-start-1',
+		tile: 'size-10',
 		who: 'col-start-2',
 		side: 'col-start-3',
 		below: 'col-span-full pr-2 @xl:col-span-1 @xl:col-start-2 @xl:pr-0',
@@ -156,7 +180,15 @@ const percentOf = (sent: number, size: number) =>
 
 export const FileRowsHeader = <Msg>(
 	h: Html.H<Msg>,
-	{ title, beside = '' }: { readonly title: string; readonly beside?: string }
+	{
+		title,
+		beside = '',
+		shape
+	}: {
+		readonly title: string;
+		readonly beside?: string;
+		readonly shape?: TileShape | undefined;
+	}
 ) =>
 	h.div
 		.class('@container rounded-t-md border-b bg-muted text-sm font-medium')
@@ -164,7 +196,10 @@ export const FileRowsHeader = <Msg>(
 		.children(
 			h.div
 				.class(
-					'flex h-10 items-center px-3 @xl:grid @xl:grid-cols-[1.5rem_3.5rem_13rem_minmax(0,1fr)_2rem] @xl:gap-x-3 @xl:pr-2 @xl:pl-1'
+					cn(
+						'flex h-10 items-center px-3 @xl:grid @xl:grid-cols-[1.5rem_var(--tile,3.5rem)_13rem_minmax(0,1fr)_2rem] @xl:gap-x-3 @xl:pr-2 @xl:pl-1',
+						isWide(shape) && WIDE.gallery
+					)
 				)
 				.children(
 					h.span
@@ -189,10 +224,12 @@ export const FileRow = <Msg, R = never>(
 		about,
 		picture,
 		tile,
+		shape,
 		handle,
 		description,
 		actions = [],
 		disabled = false,
+		onCut,
 		onDownload,
 		onRemove
 	}: {
@@ -205,10 +242,12 @@ export const FileRow = <Msg, R = never>(
 		readonly about?: string | undefined;
 		readonly picture?: FilePicture | undefined;
 		readonly tile?: View.Children<Msg, R>[number];
+		readonly shape?: TileShape | undefined;
 		readonly handle?: View.Children<Msg, R>[number];
 		readonly description?: View.Children<Msg, R>[number];
 		readonly actions?: View.Children<Msg, R>;
 		readonly disabled?: boolean;
+		readonly onCut?: NoInfer<Msg> | undefined;
 		readonly onDownload?: NoInfer<Msg> | undefined;
 		readonly onRemove?: NoInfer<Msg> | undefined;
 	}
@@ -268,6 +307,47 @@ export const FileRow = <Msg, R = never>(
 						.children('Try again')
 			);
 	const below = _tag !== 'Removed' && (reason || description);
+	const framed = look === 'document' ? undefined : shape;
+	const [side, style] = framed ? ['', tileIn(framed)] : [at.tile, {}];
+	const drawn = h.span
+		.class(
+			cn(
+				'relative grid shrink-0 place-content-center overflow-hidden rounded-sm bg-muted text-muted-foreground after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-border',
+				_tag === 'Refused' && 'bg-destructive/10 text-destructive-text',
+				_tag !== 'There' && '[&_:is(canvas,img)]:opacity-55',
+				_tag === 'Removed' && '[&_:is(canvas,img)]:grayscale',
+				onCut === undefined ? cn('row-start-1', at.col, side) : 'size-full'
+			)
+		)
+		.style(onCut === undefined ? style : {})
+		.attr('aria-hidden', 'true')
+		.children(
+			_tag === 'Refused'
+				? Icon(h, CircleAlertIcon, 'size-4')
+				: pictureOf(h, type, look === 'document' ? undefined : picture)
+		);
+	const cuts = (onPress: NoInfer<Msg>) =>
+		h.button
+			.key('picture')
+			.class(
+				cn(
+					'relative row-start-1 rounded-sm outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50',
+					at.col,
+					side
+				)
+			)
+			.style(style)
+			.attrs({ type: 'button', 'aria-label': `Change part: ${name}` })
+			.disabled(disabled)
+			.on('click', onPress)
+			.children(
+				drawn,
+				h.span
+					.class(
+						'absolute -right-1.5 -bottom-1.5 grid size-6 place-content-center rounded-full border bg-background text-foreground shadow-xs'
+					)
+					.children(Icon(h, CropIcon, 'size-3.5'))
+			);
 
 	return h
 		.el(as)
@@ -277,100 +357,99 @@ export const FileRow = <Msg, R = never>(
 			'data-state': _tag.toLowerCase()
 		})
 		.children(
-			h.div.class(cn('grid items-center py-2', at.grid, below && 'pb-3 @xl:pb-2')).children(
-				handle && h.span.key('handle').class('col-start-1 row-start-1').children(handle),
-				tile &&
-					h.span
-						.key('tile')
-						.class(
-							cn(
-								'row-start-1',
-								at.tile,
-								_tag === 'Removed' && '[&_:is(canvas,img)]:opacity-55 [&_:is(canvas,img)]:grayscale'
-							)
-						)
-						.children(tile),
-				!tile &&
-					h.span
-						.key('picture')
-						.class(
-							cn(
-								'relative row-start-1 grid shrink-0 place-content-center overflow-hidden rounded-sm bg-muted text-muted-foreground after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-border',
-								at.tile,
-								_tag === 'Refused' && 'bg-destructive/10 text-destructive-text',
-								_tag !== 'There' && '[&_:is(canvas,img)]:opacity-55',
-								_tag === 'Removed' && '[&_:is(canvas,img)]:grayscale'
-							)
-						)
-						.attr('aria-hidden', 'true')
-						.children(
-							_tag === 'Refused'
-								? Icon(h, CircleAlertIcon, 'size-4')
-								: pictureOf(h, type, look === 'document' ? undefined : picture)
-						),
-				h.div
-					.key('who')
-					.class(cn('row-start-1 flex min-w-0 flex-col', at.who))
-					.children(
-						h.div
-							.class(
-								cn(
-									'text-sm font-medium',
-									_tag === 'Removed' && 'font-normal text-muted-foreground line-through'
+			h.div
+				.class(
+					cn(
+						'grid items-center py-2',
+						at.grid,
+						isWide(shape) && WIDE[look],
+						below && 'pb-3 @xl:pb-2'
+					)
+				)
+				.children(
+					handle && h.span.key('handle').class('col-start-1 row-start-1').children(handle),
+					tile
+						? h.span
+								.key('tile')
+								.class(
+									cn(
+										'row-start-1',
+										at.col,
+										!framed && at.tile,
+										_tag === 'Removed' &&
+											'[&_:is(canvas,img)]:opacity-55 [&_:is(canvas,img)]:grayscale'
+									)
 								)
-							)
-							.children(ClippedText(h, name)),
-						h.span
-							.class(
-								cn('text-xs text-muted-foreground tabular-nums', isWrong && 'text-destructive-text')
-							)
-							.children(line),
-						(_tag === 'Waiting' || _tag === 'Sending' || _tag === 'Failed') &&
-							h.div.class('mt-1.5').children(
-								Progress(h, {
-									label: name,
-									value: percent,
-									max: 100,
-									text: line,
-									...(_tag === 'Failed' ? { color: 'bg-destructive' } : {})
-								})
-							)
-					),
-				below &&
+								.children(tile)
+						: onCut === undefined
+							? drawn.key('picture')
+							: cuts(onCut),
 					h.div
-						.key('below')
-						.class(
-							cn('flex min-w-0 flex-col gap-2', _tag === 'Refused' ? 'mt-1' : 'mt-3', at.below)
-						)
-						.children(reason, description),
-				_tag === 'Removed'
-					? h.div
-							.key('undo')
-							.class(cn('row-start-1', at.undo))
-							.children(
-								Button(h, {
-									variant: 'outline',
-									size: 'sm',
-									class: SMALL,
-									props: { type: 'button', disabled, focusableWhenDisabled: true },
-									onPress: state.onUndo
-								})
-									.attrs({ 'data-slot': 'file-row-undo', 'aria-label': `Undo: ${name}` })
-									.children(Icon(h, UndoIcon), 'Undo')
+						.key('who')
+						.class(cn('row-start-1 flex min-w-0 flex-col', at.who))
+						.children(
+							h.div
+								.class(
+									cn(
+										'text-sm font-medium',
+										_tag === 'Removed' && 'font-normal text-muted-foreground line-through'
+									)
+								)
+								.children(ClippedText(h, name)),
+							h.span
+								.class(
+									cn(
+										'text-xs text-muted-foreground tabular-nums',
+										isWrong && 'text-destructive-text'
+									)
+								)
+								.children(line),
+							(_tag === 'Waiting' || _tag === 'Sending' || _tag === 'Failed') &&
+								h.div.class('mt-1.5').children(
+									Progress(h, {
+										label: name,
+										value: percent,
+										max: 100,
+										text: line,
+										...(_tag === 'Failed' ? { color: 'bg-destructive' } : {})
+									})
+								)
+						),
+					below &&
+						h.div
+							.key('below')
+							.class(
+								cn('flex min-w-0 flex-col gap-2', _tag === 'Refused' ? 'mt-1' : 'mt-3', at.below)
 							)
-					: h.div
-							.key('side')
-							.class(cn('row-start-1 flex items-center justify-end @xl:gap-1', at.side))
-							.children(
-								...(_tag === 'There' ? actions : []),
-								_tag === 'There' &&
-									onDownload !== undefined &&
-									iconButton(DownloadIcon, 'Download', onDownload),
-								onRemove !== undefined &&
-									(_tag === 'There'
-										? iconButton(Trash2Icon, 'Remove', onRemove, 'away')
-										: iconButton(XIcon, CLOSES[_tag], onRemove, 'away'))
-							)
-			)
+							.children(reason, description),
+					_tag === 'Removed'
+						? h.div
+								.key('undo')
+								.class(cn('row-start-1', at.undo))
+								.children(
+									Button(h, {
+										variant: 'outline',
+										size: 'sm',
+										class: SMALL,
+										props: { type: 'button', disabled, focusableWhenDisabled: true },
+										onPress: state.onUndo
+									})
+										.attrs({ 'data-slot': 'file-row-undo', 'aria-label': `Undo: ${name}` })
+										.children(Icon(h, UndoIcon), 'Undo')
+								)
+						: h.div
+								.key('side')
+								.class(cn('row-start-1 flex items-center justify-end @xl:gap-1', at.side))
+								.children(
+									...(_tag === 'There' ? actions : []),
+									_tag === 'There' &&
+										onDownload !== undefined &&
+										iconButton(DownloadIcon, 'Download', onDownload),
+									onRemove !== undefined &&
+										(_tag === 'There'
+											? iconButton(Trash2Icon, 'Remove', onRemove, 'away')
+											: iconButton(XIcon, CLOSES[_tag], onRemove, 'away'))
+								)
+				)
 		);
 };

@@ -223,6 +223,7 @@ export const FileDrop = <Msg, R = never>(
 		noun,
 		invites = 'Drop to add it',
 		foot = 'inside',
+		also,
 		disabled = false,
 		autofocus = false,
 		rows,
@@ -234,6 +235,7 @@ export const FileDrop = <Msg, R = never>(
 		readonly noun: string;
 		readonly invites?: string;
 		readonly foot?: 'inside' | 'below';
+		readonly also?: View.Children<Msg, R>[number];
 		readonly disabled?: boolean;
 		readonly autofocus?: boolean;
 		readonly rows?: ((drop: FileDropParts<Msg>) => View.Children<Msg, R>) | undefined;
@@ -388,8 +390,9 @@ export const FileDrop = <Msg, R = never>(
 						!adds &&
 						!isSeveral &&
 						h.div
-							.class(cn('flex gap-2 border-t p-3', NO_PHONE))
+							.class(cn('flex flex-wrap gap-2 border-t p-3', NO_PHONE))
 							.children(
+								also,
 								trigger(buttonOf('Replace')).key('replace').attr('aria-label', `Replace ${noun}`),
 								hasPictures && photoButton(),
 								h.span.class('sr-only').children(hint)

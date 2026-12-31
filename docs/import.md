@@ -60,7 +60,7 @@ A server does not start when `by` is a field that no person fills in or holds ne
 
 A person corrects that file and imports it. The column "Why this row stayed out" is passed over.
 
-A row whose record is there stays out until the person chooses "Change them". The page then lists each field that would change, with a tick. A spreadsheet rewrites cells that nobody touched: `0012` becomes `12`, and `3/4` becomes a day. A person who takes the tick away from such a field keeps its values.
+A row whose record is there stays out until the person chooses "Change them". The page then lists each field that would change, with a tick. A spreadsheet rewrites cells that nobody touched: `0012` becomes `12`, and `3/4` becomes a day. A person who takes the tick away from such a field keeps its values. When another change puts the field [out of use](resources.md#fill-in-a-field-only-while-it-is-in-use), the page lists what it gets.
 
 An exported file fits as it is. It has the column "ID", and a cell that still says what the list says changes nothing. A [number from other records](dashboards.md#show-numbers-in-each-row) is passed over.
 

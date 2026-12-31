@@ -1,3 +1,5 @@
+import { startNoFling } from './start-no-fling.ts';
+
 const LIST = '[data-sortable-list]';
 const ROW = '[data-sortable-item]';
 const OFFSET = '--sortable-drag-y';
@@ -33,8 +35,8 @@ const endGuardWithNextPress = (window: Window, pointer: number) => {
 };
 
 const isDragged = (target: EventTarget | null) => {
-	const row = target instanceof Element && target.closest<HTMLElement>(ROW);
-	return row && row.style.getPropertyValue(OFFSET) !== '';
+	const row = target instanceof Element ? target.closest<HTMLElement>(ROW) : null;
+	return row !== null && row.style.getPropertyValue(OFFSET) !== '';
 };
 
 export const letNextPressThrough = (list: HTMLElement, signal: AbortSignal) => {
@@ -47,8 +49,5 @@ export const letNextPressThrough = (list: HTMLElement, signal: AbortSignal) => {
 		},
 		{ capture: true, signal }
 	);
-	const startNoFling = (event: TouchEvent) => {
-		if (event.cancelable && isDragged(event.target)) event.preventDefault();
-	};
-	list.addEventListener('touchmove', startNoFling, { passive: false, signal });
+	startNoFling(list, signal, isDragged);
 };

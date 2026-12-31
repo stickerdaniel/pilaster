@@ -138,7 +138,8 @@ test('a web address is a link into a new tab, and a plain text inside the link o
 	run(
 		Effect.gen(function* () {
 			const page = yield* show('page', PAGE);
-			expect(page.texts()).toEqual(Array(2).fill(`${PAGE} (opens in a new tab)`));
+			const name = `${PAGE} (opens in a new tab)`;
+			expect(page.root.all(HtmlLocator.role('link', { name }))).toHaveLength(2);
 			const link = Locator.inside(Locator.attr('id', 'page'), Locator.tag('a'));
 			yield* page.expect(link).toHaveAttribute('href', PAGE);
 			yield* page.expect(link).toHaveAttribute('target', '_blank');
@@ -173,6 +174,8 @@ test('an email address opens the mail program, and a button copies it', () =>
 			const mail = yield* show('contact', address);
 			const link = Locator.inside(Locator.attr('id', 'page'), Locator.tag('a'));
 			yield* mail.expect(link).toHaveAttribute('href', "mailto:o'neil%2Ba%3Fcc%3Deve@example.com");
+			const name = `${address} (opens your mail app)`;
+			expect(mail.root.all(HtmlLocator.role('link', { name }))).toHaveLength(2);
 			expect(mail.root.all(HtmlLocator.role('button', { name: 'Copy Contact' }))).toHaveLength(2);
 			const linked = yield* show('contact', address, true);
 			expect([linked.texts()[0], linked.links()]).toEqual([address, 1]);

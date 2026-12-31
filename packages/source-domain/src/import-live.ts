@@ -18,6 +18,7 @@ import {
 	refuse,
 	spread,
 	textsOf,
+	unusedIn,
 	useIn,
 	type ImportAsked,
 	type ImportChecked,
@@ -458,11 +459,12 @@ export const importerOf = (
 					: [];
 				const after: Readonly<Record<string, unknown>> =
 					made ?? passedIn(sighted, { ...record, ...changes }, record).finished;
+				const unused = unusedIn(sighted, after);
 				const followed = [...Object.keys(useIn(sighted).when), ...copies].filter(
 					(field) =>
 						!withheld.includes(field) &&
 						isShown(field) &&
-						!(field in changes) &&
+						(!(field in changes) || unused.has(field)) &&
 						!Equal.equals(after[field], record[field])
 				);
 				return {

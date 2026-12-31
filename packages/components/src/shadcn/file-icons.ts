@@ -25,3 +25,7 @@ export const UndoIcon: IconData = [
 	['path', { d: 'M9 14 4 9l5-5' }],
 	['path', { d: 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11' }]
 ];
+export const CropIcon: IconData = [
+	['path', { d: 'M6 2v14a2 2 0 0 0 2 2h14' }],
+	['path', { d: 'M18 22V8a2 2 0 0 0-2-2H2' }]
+];

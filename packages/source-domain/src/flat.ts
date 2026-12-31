@@ -352,8 +352,10 @@ const mapFields = <A>(
 
 const isFilledIn = (field: Schema.Constraint) => acceptsNull(field) || hasDefault(field);
 
-const isNeededInUse = (field: Schema.Constraint, condition: Conditions[string] | undefined) =>
-	!isFilledIn(field) && condition !== undefined && 'else' in condition;
+export const isNeededInUse = (
+	field: Schema.Constraint,
+	condition: Conditions[string] | undefined
+) => !isFilledIn(field) && condition !== undefined && 'else' in condition;
 
 const withoutCopies = (schema: RecordSchema, copies: Use['derives']): RecordSchema =>
 	Schema.Struct(Struct.omit(schema.fields, Object.keys(copies))) as unknown as RecordSchema;

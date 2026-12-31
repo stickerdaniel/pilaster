@@ -25,7 +25,7 @@ import { boundIn } from '../../../packages/ui/src/testing/written.ts';
 const EMPTY = 'Leave this empty. It is only used while Tickets is For sale.';
 const HEADS = ['Name', 'Tickets', 'Price', 'Seats'];
 const { name, tickets, price, seats } = Events.schema.fields;
-const { kind, place, covered, fee } = Outings.schema.fields;
+const { kind, place, covered, fee, size } = Outings.schema.fields;
 
 const takesOf = async (
 	schema: Admin.RecordSchema,
@@ -47,7 +47,7 @@ const takesOf = async (
 };
 const TAKES = {
 	Events: await takesOf(Events.schema, { name, tickets, price, seats }),
-	Outings: await takesOf(Outings.schema, { name, kind, place, covered, fee })
+	Outings: await takesOf(Outings.schema, { name, kind, place, covered, fee, size })
 };
 
 const checkedAs = Effect.fn(function* (
@@ -314,10 +314,10 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 
 	describe('with a fixed value for a field out of use', () => {
 		const ALL = ['Name', 'Kind', 'Place', 'Covered', 'Fee'];
-		const LAKE = 'Leave this at In the house. It is only used while Kind is A trip.';
+		const LAKE = 'Leave this at In the house. It is only used while Kind is A trip or A camp.';
 		const swum = Effect.fn(function* ({ ada }: Planning) {
 			const swim = { id: 'swim', name: 'Swimming', kind: 'trip', place: 'lake' } as const;
-			const rest = { covered: false, fee: 5, room: null, plan: null };
+			const rest = { covered: false, fee: 5, size: 'big', room: null, plan: null } as const;
 			const made = yield* ada.CreateOuting({ ...swim, ...rest });
 			yield* ada.OutingCount({ search: '', filters: {} }, { atLeast: made.commits });
 		});
@@ -337,11 +337,56 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 						['kind will change in 1 row', 'A trip', 'A lesson'],
 						['place will be set in 1 row', 'At the lake', 'In the house'],
 						['covered will be set in 1 row', 'No', 'Yes'],
-						['fee will be set in 1 row', '5', '0']
+						['fee will be set in 1 row', '5', '0'],
+						['size will be set in 1 row', 'Big', 'Small']
 					]);
 					expect(book.rows.map((row) => happensTo(book, row))).toEqual([
-						'Will change Kind, and set Place to In the house, Covered to Yes and Fee to 0'
+						'Will change Kind, and set Place to In the house, Covered to Yes and 2 more'
 					]);
+				})
+			));
+
+		test('says that a place without its tick gets its fixed value', () =>
+			run((planning) =>
+				Effect.gen(function* () {
+					yield* swum(planning);
+					const { book, listed, ticked } = yield* checkedAs(
+						'Outings',
+						planning,
+						['Name', 'Kind', 'Place', 'Covered', 'Fee', 'Size'],
+						[['Swimming', 'A lesson', 'In the house', 'Yes', '0', 'Small']]
+					);
+					const following = () => summaryOf(book).already.following.map(({ field }) => field);
+					expect(following()).toEqual([]);
+					yield* ticked('place', false);
+					expect(listed()).toContainEqual([
+						'place will be set in 1 row',
+						'At the lake',
+						'In the house'
+					]);
+					expect(book.rows.map((row) => happensTo(book, row))).toEqual([
+						'Will change Kind, Covered and 2 more, and set Place to In the house'
+					]);
+					yield* ticked('kind', false);
+					expect(following()).toEqual([]);
+				})
+			));
+
+		test('says that a size without its tick follows the place, while the place changes', () =>
+			run((planning) =>
+				Effect.gen(function* () {
+					yield* swum(planning);
+					const { book, listed, ticked } = yield* checkedAs(
+						'Outings',
+						planning,
+						['Name', 'Kind', 'Place', 'Size'],
+						[['Swimming', 'A camp', 'In the house', 'Small']]
+					);
+					yield* ticked('size', false);
+					expect(listed()).toContainEqual(['size will be set in 1 row', 'Big', 'Small']);
+					yield* ticked('place', false);
+					expect(summaryOf(book).counts).toMatchObject({ change: 1, wrong: 0 });
+					expect(summaryOf(book).already.following).toEqual([]);
 				})
 			));
 
@@ -360,7 +405,7 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 					expect(counts).toMatchObject({ change: 1, new: 2, wrong: 2 });
 					expect(groups.map(({ field, text, rows }) => [field, text, rows.length])).toEqual([
 						['place', LAKE, 1],
-						['covered', 'Leave this at Yes. It is only used while Kind is A trip.', 1]
+						['covered', 'Leave this at Yes. It is only used while Kind is A trip or A camp.', 1]
 					]);
 				})
 			));

@@ -18,12 +18,14 @@ import {
 	limitOf,
 	mergedInto,
 	MOST_REFERENCES,
+	NO_CHECKS,
 	ownerOf,
 	partsHeldIn,
 	partsIn,
 	referredIn,
 	refuse,
 	statesInUse,
+	unusedValueOf,
 	useIn,
 	staysClosed,
 	type Command,
@@ -293,11 +295,12 @@ export const decidingWith = ({
 		)
 	});
 
-	const checkFit = fitOf(
-		guarded,
-		checks,
-		(person, stored) => stored === null || mayOpen(person as Actor)
-	);
+	const mayRead = (person: unknown, stored: AnyRecord | null) =>
+		stored === null || mayOpen(person as Actor);
+	const checkFit = fitOf(guarded, checks, mayRead);
+	const checkNeeded = fitOf(guarded, NO_CHECKS, mayRead);
+	const fixedFor = (fields: readonly string[]) =>
+		Object.fromEntries(fields.map((field) => [field, unusedValueOf(shown, field)]));
 	const checkStored = fitOf(guarded, checks, mayOpen);
 	const fits = fitsWith({ guarded, shown, holds, mayOpen });
 	const uses = usesWith({ guarded, shown });
@@ -329,10 +332,9 @@ export const decidingWith = ({
 			(field) => given[field] === undefined && !copies.includes(field)
 		);
 		if (lacks.length > 0)
-			return yield* new RecordUnfit({
+			yield* checkNeeded(person, { ...record, ...fixedFor(lacks) }, null, asked, {
+				asked,
 				problems: unfit
-					.filter(({ at }) => at.some((path) => lacks.includes(ownerOf(schema.fields, path))))
-					.map(({ at, text }) => ({ fields: at, text }))
 			});
 		const filled = sent.filter(
 			(field) =>

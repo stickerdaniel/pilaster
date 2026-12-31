@@ -369,7 +369,7 @@ const buildLink = <
 				reply: { ids: Schema.Array(Schema.String) }
 			},
 			{
-				description: `Link each record of ${between[0]} with each record of ${between[1]}, at most ${MOST_PAIRS} pairs at a time. All of them will be saved, or none. chosen names the field that a refusal of a pair will stand at, ${between[1]} if you leave it out.${linesOfUse(use)}`
+				description: `Link each record of ${between[0]} with each record of ${between[1]}, at most ${MOST_PAIRS} pairs at a time. All of them will be saved, or none. chosen names the field that a refusal of a pair will stand at, ${between[1]} if you leave it out.${linesOfUse(schema, use)}`
 			}
 		)
 	);
@@ -401,7 +401,7 @@ const buildLink = <
 			}
 		},
 		{
-			description: `Change ${withArticle(words)}. Send only the fields that change, and the revision that you read last. The two records that it links stay.${linesOfUse(use)}`
+			description: `Change ${withArticle(words)}. Send only the fields that change, and the revision that you read last. The two records that it links stay.${linesOfUse(schema, use)}`
 		}
 	);
 	const Update = holdsLists
@@ -550,7 +550,12 @@ const buildLink = <
 	const bringing = late(
 		() => import('./link-bringing.ts'),
 		({ bringTo }) =>
-			bringTo(aggregate as never, parts, schema, (field) => targetOf(field).origin.aggregate)
+			bringTo(
+				aggregate as never,
+				parts,
+				{ schema, shown },
+				(field) => targetOf(field).origin.aggregate
+			)
 	);
 	const made = Object.assign(aggregate, {
 		schema: shown,

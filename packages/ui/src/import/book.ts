@@ -3,7 +3,9 @@ import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
 import {
+	copiedFrom,
 	leadingTo,
+	unusedIn,
 	type ImportAsked,
 	type ImportChecked,
 	type ImportRow
@@ -530,12 +532,19 @@ export const movedIn = ({ unticked }: Book, checked: Checked) =>
 	changedIn(checked).filter((field) => !unticked.has(field));
 
 export const followingIn = (book: Book, checked: Checked) => {
+	if (checked.faults.length > 0) return [];
+	const { schema } = book.takes;
 	const moved = movedIn(book, checked);
-	return checked.faults.length > 0
-		? []
-		: Object.keys(checked.followed).filter(
-				(field) => leadingTo(book.takes.schema, field, moved).length > 0
-			);
+	const led = Object.keys(checked.followed).filter(
+		(field) => !moved.includes(field) && leadingTo(schema, field, moved).length > 0
+	);
+	const copies = led.filter((field) => copiedFrom(schema, field));
+	const unused = unusedIn(schema, {
+		...checked.record,
+		...Struct.pick(checked.values, moved),
+		...Struct.pick(checked.followed, copies)
+	});
+	return led.filter((field) => unused.has(field) || copies.includes(field));
 };
 
 export const textAt = ({ takes }: Book, field: string, { record, labels }: Checked) =>

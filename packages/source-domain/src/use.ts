@@ -13,6 +13,7 @@ import {
 	type RecordSchema,
 	type Use
 } from '#repo/core/internal';
+import { isNeededInUse } from './flat.ts';
 import { ownIn } from './offers.ts';
 import { checkReference, referenceIn, type PathFits } from './path.ts';
 
@@ -247,19 +248,20 @@ export const withHiddenUse = <Ac extends object>(access: Ac, use: Use): Ac => {
 
 const wordFor = (value: unknown) => (value === null ? 'empty' : String(value));
 
-const linesOfWhen = (when: Conditions) =>
+const linesOfWhen = ({ fields }: RecordSchema, when: Conditions) =>
 	Object.entries(when)
 		.map(([field, { while: conditions, needed, ...others }]) => {
 			const among = Object.entries(conditions).map(
 				([deciding, values]) => `${deciding} is ${values.map(wordFor).join(' or ')}`
 			);
-			return ` ${field} is only used while ${among.join(' and ')}${needed ? ', and is needed then' : ''}.${'else' in others ? ` Otherwise it is ${JSON.stringify(others.else)}.` : ''}`;
+			const isAsked = needed || isNeededInUse(fields[field] ?? Schema.Never, when[field]);
+			return ` ${field} is only used while ${among.join(' and ')}${isAsked ? ', and is needed then' : ''}.${'else' in others ? ` Otherwise it is ${JSON.stringify(others.else)}.` : ''}`;
 		})
 		.join('');
 
-export const linesOfUse = ({ when, derives }: Use) =>
+export const linesOfUse = (record: RecordSchema, { when, derives }: Use) =>
 	[
-		linesOfWhen(when),
+		linesOfWhen(record, when),
 		...Object.entries(derives).map(
 			([field, path]) => ` ${field} is copied from ${path}, and no command takes it.`
 		)
