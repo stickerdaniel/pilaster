@@ -1,3 +1,4 @@
+import { PgClient } from '@effect/sql-pg';
 import * as Context from 'effect/Context';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
@@ -749,13 +750,46 @@ const olderStock = async () => {
 		} as unknown as TableShape<typeof Stock>);
 		return yield* opened.count(inStock);
 	});
-	return { sql, kinds, start };
+	return { sql, client, kinds, start };
 };
 
 test('two servers that start at once on an older table both answer, and the new index alone is left', async () => {
 	const { kinds, start } = await olderStock();
 	expect(await run(Effect.all([start, start], { concurrency: 2 }))).toEqual([98, 98]);
 	expect(await run(kinds)).toEqual(['new']);
+});
+
+test('a first start leaves the index of another deployment whose schema stands behind its own', async () => {
+	const { sql, kinds } = await olderStock();
+	const { client } = await run(postgres.emptyDatabase);
+	const own = await run(Effect.provide(SqlClient, await run(Layer.build(client))));
+	const schemas = await Promise.all(
+		[own, sql].map((each) => run(each<{ readonly at: string }>`SELECT current_schema() AS at`))
+	);
+	const search_path = schemas.map(([found]) => found!.at).join(',');
+	const both = PgClient.layer({ url: postgres.url, startupParameters: { search_path } });
+	const table = await openTable(layerPostgres(both), stocked);
+	expect(await run(table.count(inStock))).toBe(0);
+	expect(await run(kinds)).toEqual(['old']);
+});
+
+test('a list that changes its first sort, and changes it back, has one index for each sort', async () => {
+	const { sql, client } = await olderStock();
+	const besideOf = async (sorts: readonly string[]) => {
+		const table = await openTable(layerPostgres(Layer.fresh(client)), { ...stocked, sorts });
+		expect(await run(table.count(inStock))).toBe(98);
+		const found = await run(
+			sql<{ readonly made: string }>`SELECT indexdef AS made FROM pg_indexes
+				WHERE schemaname = current_schema() AND indexdef LIKE '%btree ("sort.%'`
+		);
+		return found
+			.map(({ made }) => made.replace(/^.*btree \("sort\.(\w+)".*?\)(.*) WHERE.*$/su, '$1$2'))
+			.sort();
+	};
+	const wide = ' INCLUDE ("value.archived")';
+	expect(await besideOf(['name', 'price'])).toEqual([`name${wide}`, 'price']);
+	expect(await besideOf(['price', 'name'])).toEqual(['name', `price${wide}`]);
+	expect(await besideOf(['name', 'price'])).toEqual([`name${wide}`, 'price']);
 });
 
 test('a start that ends before its index stands leaves the old one, and the next start makes up for it', async () => {
