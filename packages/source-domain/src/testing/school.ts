@@ -56,6 +56,7 @@ const schoolAt = ({ version = 0, isOrdered = true }: Release) => {
 	class CourseRecord extends Records.Aggregate('Course', {
 		schema: Course,
 		right: MaySeeShelves,
+		deletes: MaySeeShelves,
 		access: { buildingId: { hidden: ({ person }) => person.role === 'guest' } },
 		...within
 	}) {}

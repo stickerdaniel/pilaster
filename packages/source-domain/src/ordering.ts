@@ -54,11 +54,12 @@ interface Placed {
 export const placeAfter = (
 	{ within, Reordered }: Ordering,
 	before: { readonly record: AnyRecord; readonly place: string | null } | null,
-	event: { readonly _tag: string; readonly record: AnyRecord; readonly place?: string },
+	event: { readonly _tag: string; readonly record?: AnyRecord; readonly place?: string },
 	{ at }: Envelope
 ): string | null => {
 	const { record, place = null } = event;
 	if (event._tag === Reordered.tag) return place;
+	if (!record) return before?.place ?? null;
 	const isElsewhere = within !== null && before?.record[within] !== record[within];
 	return before === null || isElsewhere
 		? placeAt(DateTime.toEpochMillis(at), record.id)

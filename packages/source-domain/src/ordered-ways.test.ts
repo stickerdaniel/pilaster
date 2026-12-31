@@ -101,6 +101,28 @@ test(
 );
 
 test(
+	'the deletion of a record with an order under its parent ends as well',
+	() =>
+		run((database) =>
+			Effect.gen(function* () {
+				const { ada, courses, createCourses } = yield* database.serve();
+				const secret = 'Zanzibar';
+				yield* createCourses(['a', 'x'], ['b', 'x']);
+				yield* ada.UpdateCourse({ id: 'b', revision: 1, changes: { name: secret } });
+				const { commits } = yield* ada.ReorderCourse({ id: 'b', after: null, before: 'a' });
+				expect(yield* courses(commits, 'x')).toEqual(['b', 'a']);
+				const held = database.placesOf(secret);
+				expect(yield* held).not.toEqual([]);
+				yield* ada.ArchiveCourse({ id: 'b' });
+				yield* ada.DeleteCourse({ id: 'b' });
+				expect(yield* eventually(held, (places) => places.length === 0, '10 seconds')).toEqual([]);
+				expect(yield* courses([], 'x')).toEqual(['a']);
+			})
+		),
+	LONG
+);
+
+test(
 	'a move of a record that the table lacks tells no wrong time of its last change',
 	() =>
 		run((database) =>
