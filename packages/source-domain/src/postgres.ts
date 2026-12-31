@@ -52,6 +52,8 @@ import {
 	type InRow,
 	type Measure,
 	type Order,
+	type Reading,
+	type ReadingsAsked,
 	type Related,
 	type Selection,
 	type Sought,
@@ -446,6 +448,20 @@ const openTable = Effect.fnUntraced(function* (
 				found.map((amount) => exactly({ ...amount, id: restored(amount.id) }))
 		);
 
+	const readings = (selection: Selection<AnyRow>, { of, by, among }: ReadingsAsked) => {
+		const [at, amount] = [named(`value.${by}`), named(`value.${of}`)];
+		const isMost = 'most' in among;
+		const step = isMost ? sql`0` : sql`width_bucket(${at}, ${among.starts}::float8[])`;
+		const newest = isMost ? sql`LIMIT ${among.most}` : sql``;
+		return sql<Reading>`
+			SELECT "at", "amount" FROM (
+				SELECT ${isMost ? sql`` : sql`DISTINCT ON ("step")`} ${step} AS "step",
+					${at}::float8 AS "at", ${amount}::float8 AS "amount", ${id} AS "id"
+				FROM ${table} WHERE ${chosen(selection)} AND ${at} IS NOT NULL AND ${amount} IS NOT NULL
+				ORDER BY "step", "at" DESC, "id" DESC ${newest}
+			) AS newest ORDER BY "at", "id"`;
+	};
+
 	const words = (selection: Selection<AnyRow>, field: string) => {
 		const at = named(`value.${field}`);
 		return Effect.map(
@@ -547,6 +563,7 @@ const openTable = Effect.fnUntraced(function* (
 		tally,
 		amounts,
 		amountsInRows,
+		readings,
 		words,
 		all: (selection: Selection<AnyRow>) =>
 			rowsOf(
@@ -683,6 +700,7 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							words: (chosen, ...asked) => use((table) => table.words(chosen, ...asked), chosen),
 							amountsInRows: (chosen, ...asked) =>
 								use((table) => table.amountsInRows(chosen, ...asked), chosen),
+							readings: (chosen, asked) => use((table) => table.readings(chosen, asked), chosen),
 							all: (chosen) => use((table) => table.all(chosen), chosen)
 						};
 						return table as unknown as Table<S['Type']>;

@@ -223,7 +223,7 @@ export {
 } from './own-lens.ts';
 export { hasRecordLinks, linksOf, linksOn, targetOf, type Target } from './link.ts';
 export { checkOne, Opens, type OpenedPlace, type OpenedRecord } from './opens.ts';
-export { countedForEach, mayCount, takesHere } from './metric.ts';
+export { countedForEach, mayCount, measuredBy, takesHere } from './metric.ts';
 export { askedBy, countedBy, countedHere, isFigure, type CountedHere } from './numbers.ts';
 export { MOST_PINS, pinsAfter } from './pins.ts';
 export { MOST_COUNTED, tellsWaiting, Waiting, waitingText } from './waiting.ts';
@@ -261,8 +261,10 @@ export {
 	WhoIsHere
 } from './panel-source.ts';
 export type { ListedIn, TargetOf } from './record.ts';
-export { isDay, isSpan, midnight, narrowingOf } from './filter.ts';
-export { isWhen } from './period.ts';
+export { midnight } from './day.ts';
+export { daysAfter, daysDuring, monthsAfter, samePointBefore, weekdayOf } from './days.ts';
+export { isDay, isSpan, narrowingOf } from './filter.ts';
+export { isDuring, isNamed, isRecent, isWhen, lengthOf, TimeWord, type Named } from './period.ts';
 export { orderOf, type SortPlace, type PlaceValue } from './place.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {

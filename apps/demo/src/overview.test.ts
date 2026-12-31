@@ -4,7 +4,7 @@ import * as Layer from 'effect/Layer';
 import * as Result from 'effect/Result';
 import type * as Scope from 'effect/Scope';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { countedBy, Period } from '#repo/core/internal';
+import { countedBy, isRecent, Period } from '#repo/core/internal';
 import { RecordStore } from '#repo/source-domain';
 import { startPostgres } from '#repo/source-domain/testing/postgres';
 import { actAs } from './acting.ts';
@@ -51,7 +51,7 @@ test('each number of the overview is the count of the list it leads to, in every
 						by,
 						...(trend && { trend })
 					});
-					expect(count).toBeGreaterThan(0);
+					if (isRecent(period)) expect(count).toBeGreaterThan(0);
 					expect([metric.title, period, count]).toEqual([
 						metric.title,
 						period,

@@ -177,6 +177,7 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 		by: Schema.NullOr(Schema.String),
 		sum: Schema.optionalKey(Schema.String),
 		average: Schema.optionalKey(Schema.String),
+		last: Schema.optionalKey(Admin.Last),
 		trend: Schema.optionalKey(Admin.Trend),
 		each: Schema.optionalKey(Admin.ForEach)
 	});
@@ -424,7 +425,9 @@ const buildQueries = <R extends Admin.AnyResource>(
 	const latestFor = (asked: Pick<Admin.Filtered<R>, 'filters' | 'lens'>) => {
 		if (isLens(asked)) return EACH_ROUND_OF_A_LENS;
 		const isTimed = Object.entries<readonly unknown[] | undefined>(asked.filters).some(
-			([field, values = []]) => values.some(Admin.isWhen) || field in resource.filterAs
+			([field, values = []]) =>
+				values.some((value) => Admin.isWhen(value) || Admin.isDuring(value)) ||
+				field in resource.filterAs
 		);
 		return isTimed ? MINUTE : DAY;
 	};
