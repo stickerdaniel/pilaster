@@ -285,7 +285,7 @@ export const allWith =
 					oldNoticesLive,
 					pulseLive,
 					runsLive,
-					sealedLive,
+					keysNoteLive,
 					searchLive,
 					teamLive
 				}) =>
@@ -310,7 +310,7 @@ export const allWith =
 						}),
 						searchLive(setup as never, search as never, searched),
 						linkedPastLive(setup as never, linkedPast as never, links),
-						withSecrets.length > 0 ? sealedLive(withSecrets) : Layer.empty
+						withSecrets.length > 0 ? keysNoteLive : Layer.empty
 					)
 			)
 		);

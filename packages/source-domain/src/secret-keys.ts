@@ -15,8 +15,8 @@ import * as Schema from 'effect/Schema';
 import * as SchemaIssue from 'effect/SchemaIssue';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { PRODUCT_NAME, refuse } from '#repo/core/internal';
-import { SecretKeys, type Holder } from './secret-service.ts';
-import type { RecordStore } from './store.ts';
+import { SecretKeys, type KeysNote } from './secret-service.ts';
+import { openKeysNote, type RecordStore } from './store.ts';
 
 type Secret = Redacted.Redacted<string>;
 type Asking<A> = Effect.Effect<A, Domain.VaultError>;
@@ -56,6 +56,12 @@ const failed = (subject: string, reason: string) => Domain.VaultError.make({ sub
 
 const failedOn = (subject: string) => () =>
 	failed(subject, 'the database of the keys does not answer');
+const answered = <A>(note: Effect.Effect<A>): Asking<A> =>
+	Effect.catchCause(note, () =>
+		Effect.fail(failed(ROOT, 'the database of the records does not answer'))
+	);
+const UNBEGUN =
+	'their table has no root key yet, and a server with the tables of the records has to make it';
 const LOST = 'their table has no root key. Restore it, or set the address of the right one';
 
 const issuesOf = SchemaIssue.makeFormatterStandardSchemaV1();
@@ -118,7 +124,7 @@ const openRows = Effect.fnUntraced(function* <E, R>(client: Layer.Layer<SqlClien
 
 const openKeys = Effect.fnUntraced(function* <E, R>(
 	{ root, former = [], client }: KeysSetup<E, R>,
-	sealed: Effect.Effect<number> = Effect.succeed(0)
+	noted: () => KeysNote | undefined = () => undefined
 ) {
 	const { connected, rows } = yield* openRows(client);
 	const provider = yield* ConfigProvider.ConfigProvider;
@@ -170,13 +176,13 @@ const openKeys = Effect.fnUntraced(function* <E, R>(
 	});
 
 	const standing = Effect.gen(function* () {
-		if (Option.isSome(yield* store.get(rootOf(root.name)))) return 'kept';
 		const { sql } = yield* rows;
-		const [held] = yield* sql<{ readonly own: boolean | null }>`
-			SELECT bool_or(starts_with(key, ${`${root.name}/`})) AS own FROM ${sql(TABLE)}`;
-		const own = held?.own ?? null;
-		if (own !== null) return own ? 'lost' : 'others';
-		return (yield* sealed) > 0 ? 'lost' : 'new';
+		const [held] = yield* sql<{ readonly kept: boolean | null; readonly own: boolean | null }>`
+			SELECT bool_or(subject = ${rootOf(root.name)}) AS kept,
+				bool_or(starts_with(key, ${`${root.name}/`})) AS own FROM ${sql(TABLE)}`;
+		if (held?.kept) return 'kept';
+		if (held?.own) return 'lost';
+		return held?.own === false ? 'others' : 'empty';
 	}).pipe(
 		Effect.catchTag('SqlError', failedOn(ROOT)),
 		Effect.catchDefect(() => failedOn(ROOT)())
@@ -204,9 +210,21 @@ const openKeys = Effect.fnUntraced(function* <E, R>(
 			return yield* failed(subject, 'its key was wrapped for another record or another root key');
 		return held.value.key;
 	});
+	let isNoted = false;
+	const begin = Effect.gen(function* () {
+		const note = noted();
+		const hasBegun = isNoted || (note && (yield* answered(note.stands())));
+		const stands = yield* standing;
+		if (stands === 'lost' || (stands === 'empty' && hasBegun)) return 'lost';
+		if (stands === 'empty' && !note) return yield* failed(ROOT, UNBEGUN);
+		if (stands !== 'kept') yield* wrapped(rootOf(root.name), '');
+		if (note && !hasBegun) yield* answered(note.write());
+		isNoted = note !== undefined;
+		return 'open';
+	});
 	const wrap: Wrap = {
 		make: Effect.fnUntraced(function* (subject) {
-			if ((yield* standing) === 'lost') return yield* failed(subject, LOST);
+			if ((yield* begin) === 'lost') return yield* failed(subject, LOST);
 			const { key } = yield* fresh.make(subject);
 			return { key, wrapped: yield* wrapped(subject, key) };
 		}),
@@ -237,13 +255,7 @@ const openKeys = Effect.fnUntraced(function* <E, R>(
 			),
 		{ discard: true }
 	);
-	const look = Effect.gen(function* () {
-		if (yield* isKept(root)) return 'open';
-		const now = yield* standing;
-		if (now === 'new' || now === 'lost') return now;
-		yield* wrapped(rootOf(root.name), '');
-		return 'open';
-	});
+	const look = Effect.tap(begin, (stands) => (stands === 'open' ? isKept(root) : Effect.void));
 	const opensFor = (subject: string) =>
 		Effect.flatMap(
 			store.get(subject),
@@ -261,18 +273,15 @@ export const layerSecrets = <E, R>(setup: KeysSetup<E, R>) => {
 	checkNames(setup);
 	return Layer.effectContext(
 		Effect.gen(function* () {
-			const asked = new Set<Effect.Effect<number>>();
-			const sealed = Effect.suspend(() =>
-				Effect.map(Effect.all([...asked]), (counts) => counts.reduce((sum, each) => sum + each, 0))
-			);
-			const { settings, rows, vault, look, opensFor } = yield* openKeys(setup, sealed);
+			let note: KeysNote | undefined;
+			const { settings, rows, vault, look, opensFor } = yield* openKeys(setup, () => note);
 			yield* settings;
 			const now = look.pipe(
 				Effect.timeout('2 seconds'),
 				Effect.catchCause((cause) => Effect.as(warn(cause), 'closed' as const))
 			);
 			const state = yield* Effect.cachedWithTTL(now, (exit) =>
-				Exit.isSuccess(exit) && ['new', 'lost'].includes(exit.value) ? 0 : '30 seconds'
+				Exit.isSuccess(exit) && exit.value === 'lost' ? 0 : '30 seconds'
 			);
 			const lost = yield* Effect.cachedWithTTL(warn(failed(ROOT, LOST)), '30 seconds');
 			const isShut = (subject: string) =>
@@ -281,18 +290,17 @@ export const layerSecrets = <E, R>(setup: KeysSetup<E, R>) => {
 					Effect.as(false),
 					Effect.catchCause((cause) => Effect.as(warn(cause), true))
 				);
-			const closed = (record?: Holder) =>
+			const closed = (subject?: string) =>
 				Effect.flatMap(state, (stands) => {
-					if (stands === 'lost' || (stands === 'new' && record?.holdsSecret))
-						return Effect.as(lost, true);
-					if (stands !== 'open') return Effect.succeed(stands === 'closed');
-					return record ? isShut(record.subject) : Effect.succeed(false);
+					if (stands === 'lost') return Effect.as(lost, true);
+					if (stands === 'closed') return Effect.succeed(true);
+					return subject === undefined ? Effect.succeed(false) : isShut(subject);
 				});
 			const hasRoot = now.pipe(
 				Effect.tap((stands) => (stands === 'lost' ? lost : Effect.void)),
 				Effect.map((stands) => stands === 'open')
 			);
-			const counts = (sealed: Effect.Effect<number>) => Effect.sync(() => void asked.add(sealed));
+			const remembers = (kept: KeysNote) => Effect.sync(() => void (note = kept));
 			const among = (subjects: readonly string[]) =>
 				subjects.length === 0
 					? Effect.succeed([])
@@ -304,7 +312,7 @@ export const layerSecrets = <E, R>(setup: KeysSetup<E, R>) => {
 							)
 						);
 			return Context.make(Domain.Vault, vault).pipe(
-				Context.add(SecretKeys, { closed, counts, hasRoot, among })
+				Context.add(SecretKeys, { closed, remembers, hasRoot, among })
 			);
 		})
 	);
@@ -399,14 +407,19 @@ export const restartSecrets = <E, R>(
 	return Effect.gen(function* () {
 		const { rows } = yield* openKeys(setup);
 		const { sql } = yield* rows;
+		const { stands } = yield* openKeysNote;
+		const hasBegun = yield* answered(stands());
 		const count = yield* sealed;
 		return yield* sql.withTransaction(
 			Effect.gen(function* () {
 				yield* sql`LOCK TABLE ${sql(TABLE)} IN EXCLUSIVE MODE`;
 				const [held] = yield* sql`SELECT 1 FROM ${sql(TABLE)} LIMIT 1`;
 				if (held) return yield* failed(ROOT, 'their table has keys, so nothing begins again');
-				if (count === 0)
-					return yield* failed(ROOT, 'no record has a secret, so their table begins by itself');
+				if (!hasBegun)
+					return yield* failed(
+						ROOT,
+						'the project has no secret yet, so their table begins by itself'
+					);
 				if (count !== loses)
 					return yield* failed(
 						ROOT,

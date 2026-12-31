@@ -32,6 +32,7 @@ import {
 	SignContract,
 	type OpenAccounts
 } from './testing/accounts.ts';
+import { SecretKeys, type KeysNote } from './secret-service.ts';
 import { DELETIONS_NAME } from './postgres-deletions.ts';
 import { layerPostgres } from './postgres.ts';
 import { databaseOf, eventually, openPlaces } from './testing/erasing.ts';
@@ -62,6 +63,18 @@ interface Box {
 	readonly box: string;
 }
 
+const noteOf = (): KeysNote => {
+	let begun = false;
+	return {
+		stands: () => Effect.sync(() => begun),
+		write: () => Effect.sync(() => void (begun = true))
+	};
+};
+const vaultWith = <E, R>(note: KeysNote, vault: Layer.Layer<Domain.Vault | SecretKeys, E, R>) =>
+	Effect.flatMap(Layer.build(vault), (built) =>
+		Effect.as(Context.get(built, SecretKeys).remembers(note), Context.get(built, Domain.Vault))
+	);
+
 const openKeys = Effect.gen(function* () {
 	const { sql, database } = yield* openPlaces(postgres);
 	const rows = sql<{ readonly subject: string; readonly key: string }>`
@@ -69,10 +82,9 @@ const openKeys = Effect.gen(function* () {
 	const subjects = Effect.map(rows, (found) =>
 		found.map(({ subject }) => subject).filter((subject) => !subject.startsWith(ROOT))
 	);
+	const note = noteOf();
 	const vaultOf = (root: RootKey, former: readonly RootKey[] = []) =>
-		Effect.map(Layer.build(layerSecrets({ root, former, client: database })), (built) =>
-			Context.get(built, Domain.Vault)
-		);
+		vaultWith(note, layerSecrets({ root, former, client: database }));
 	const seal = (vault: Domain.Vault['Service'], id: string, text: string) =>
 		vault.seal(Password, `Account/${id}`, text);
 	const opens = (vault: Domain.Vault['Service'], box: Box) =>
@@ -503,15 +515,23 @@ const openEvents = Effect.gen(function* () {
 					yield* sql`INSERT INTO ${sql(name)} OVERRIDING SYSTEM VALUE SELECT * FROM ${sql(`b_${name}`)}`;
 			});
 	});
-	return { serve, stop, backup, store: layerPostgres(database.database) };
+	return { serve, stop, backup, database, store: layerPostgres(database.database) };
 });
 
 const serveKeys = Effect.gen(function* () {
 	const keys = yield* openKeys;
-	const { serve, stop, store } = yield* openEvents;
+	const { serve, stop, store, database } = yield* openEvents;
 	const serveWith = (root: RootKey, former: readonly RootKey[] = []) =>
 		serve(layerSecrets({ root, former, client: keys.client }));
-	return { ...keys, serveWith, stop, store };
+	const release = (options: { readonly version?: number; readonly fillsTables?: boolean }) =>
+		Effect.map(
+			database.serve({
+				vault: layerSecrets({ root: OLD, client: keys.client }),
+				...options
+			} as never),
+			(served) => served as unknown as OpenAccounts
+		);
+	return { ...keys, serveWith, release, stop, store };
 });
 const closedOf = ({ ada }: OpenAccounts, id: string) =>
 	Effect.map(
@@ -543,9 +563,8 @@ test(
 						Effect.provide(store)
 					);
 				const refusal = (loses?: number) => Effect.map(Effect.flip(restart(loses)), String);
+				expect(yield* refusal(0)).toContain('the project has no secret yet');
 				yield* create(first, 'none', null);
-				yield* first.ada.AccountDetails({ id: 'none' });
-				expect(yield* refusal(0)).toContain('no record has a secret');
 				yield* create(first, 'post');
 				yield* create(first, 'away');
 				yield* first.ada.ArchiveAccount({ id: 'away' } as never);
@@ -573,6 +592,124 @@ test(
 		),
 	90_000
 );
+
+const sign = ({ here }: OpenAccounts, id: string) =>
+	here(
+		Effect.flatMap(Contract, ({ send }) =>
+			send(new SignContract({ id, pin: Password.plain(id, 'made up pin') }))
+		)
+	);
+
+test(
+	'an emptied table stays closed while the list of a newer release has no record yet',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { sql, rows, serveWith, release, stop } = yield* serveKeys;
+				const first = yield* serveWith(OLD);
+				yield* create(first, 'post');
+				yield* stop(first);
+				yield* sql`CREATE TABLE kept AS TABLE vault_keys`;
+				yield* sql`TRUNCATE vault_keys`;
+				const newer = yield* release({ version: 1, fillsTables: false });
+				expect(yield* newOf(newer)).toEqual({ closed: true });
+				yield* Effect.flip(Effect.sandbox(create(newer, 'late')));
+				expect(yield* closedOf(newer, 'post')).toBe(true);
+				expect(yield* rows).toEqual([]);
+				yield* sql`INSERT INTO vault_keys SELECT * FROM kept`;
+				expect(yield* shown(newer, 'post')).toContain('first of post');
+				yield* create(newer, 'late');
+				expect(yield* shown(newer, 'late')).toContain('first of late');
+			})
+		),
+	60_000
+);
+
+test(
+	'an emptied table stays closed when only an aggregate by hand has sealed values',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { sql, client, rows, release, store } = yield* serveKeys;
+				const server = yield* release({});
+				yield* sign(server, 'c1');
+				expect((yield* rows).map(({ subject }) => subject)).toEqual(['c1', `${ROOT}2026`]);
+				yield* sql`TRUNCATE vault_keys`;
+				yield* Effect.flip(Effect.sandbox(sign(server, 'c2')));
+				expect(yield* newOf(server)).toEqual({ closed: true });
+				expect(yield* rows).toEqual([]);
+				const restart = (given: { readonly loses?: number }) =>
+					Effect.provide(restartSecrets(server.resources, { root: OLD, client }, given), store);
+				expect(String(yield* Effect.flip(restart({})))).toContain('{ loses: 0 }');
+				expect(yield* restart({ loses: 0 })).toEqual({ lost: 0 });
+				yield* sign(server, 'c2');
+				expect(yield* newOf(server)).toEqual({ closed: false });
+			})
+		),
+	60_000
+);
+
+test('a server that stops before its root key stands leaves no note, and one after it adds the note', () =>
+	run(
+		Effect.gen(function* () {
+			const { sql, client, rows, seal } = yield* openKeys;
+			const note = noteOf();
+			const unset = { name: '2026', key: Config.Redacted('NOBODY_SET_THIS') };
+			const stopped = yield* vaultWith(note, layerSecrets({ root: unset, client }));
+			yield* Effect.flip(seal(stopped, 'post', 'x'));
+			expect(yield* note.stands()).toBe(false);
+
+			const away = { ...note, write: () => Effect.die('the server stopped') };
+			const early = yield* vaultWith(away, layerSecrets({ root: OLD, client }));
+			expect(String(yield* Effect.flip(seal(early, 'post', 'x')))).toContain(
+				'the database of the records does not answer'
+			);
+			expect((yield* rows).map(({ subject }) => subject)).toEqual([`${ROOT}2026`]);
+			expect(yield* note.stands()).toBe(false);
+
+			yield* seal(yield* vaultWith(note, layerSecrets({ root: OLD, client })), 'post', 'x');
+			expect(yield* note.stands()).toBe(true);
+			yield* sql`TRUNCATE vault_keys`;
+			const after = yield* vaultWith(note, layerSecrets({ root: OLD, client }));
+			expect(String(yield* Effect.flip(seal(after, 'late', 'x')))).toContain('no root key');
+		})
+	));
+
+test('a vault without the tables of the records begins no table', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, rows, vaultOf, seal, opens } = yield* openKeys;
+			const runner = yield* Effect.map(Layer.build(layerSecrets({ root: OLD, client })), (built) =>
+				Context.get(built, Domain.Vault)
+			);
+			expect(String(yield* Effect.flip(seal(runner, 'post', 'x')))).toContain(
+				'a server with the tables of the records has to make it'
+			);
+			expect(yield* rows).toEqual([]);
+			yield* seal(yield* vaultOf(OLD), 'bank', 'x');
+			expect(yield* opens(runner, yield* seal(runner, 'post', 'by a runner'))).toBe('by a runner');
+		})
+	));
+
+test('the first saves of a new project succeed at the same moment', () =>
+	run(
+		Effect.gen(function* () {
+			const { sql, seal } = yield* openKeys;
+			const client = Layer.succeed(SqlClient, sql);
+			for (let round = 0; round < 40; round++) {
+				yield* sql`DROP TABLE IF EXISTS vault_keys`;
+				const note = noteOf();
+				const vaults = yield* Effect.all(
+					Array.from({ length: 8 }, () => vaultWith(note, layerSecrets({ root: OLD, client })))
+				);
+				yield* Effect.forEach(
+					vaults,
+					(vault, at) => Effect.andThen(Effect.sleep(at % 4), seal(vault, `a${at}`, 'x')),
+					{ concurrency: 'unbounded' }
+				);
+			}
+		})
+	));
 
 test(
 	'a record under a root key that the server does not have is closed, and the others are open',
@@ -616,7 +753,7 @@ test(
 				const first = yield* serveWith(OLD);
 				yield* create(first, 'none', null);
 				expect(yield* closedOf(first, 'none')).toBe(false);
-				expect(yield* rows).toEqual([]);
+				expect((yield* rows).map(({ subject }) => subject)).toEqual([`${ROOT}2026`]);
 				yield* create(first, 'post');
 				expect(yield* closedOf(first, 'post')).toBe(false);
 				yield* sql`CREATE TABLE kept AS TABLE vault_keys`;

@@ -317,6 +317,7 @@ export const planOf = (
 
 	const causeIn = (field: string) => causeOf(schema, field, found.typedOver) ?? null;
 
+	const hasLine = (id: string) => lines.some((line) => line.id === id);
 	const troubles = (): readonly Trouble[] => {
 		const { barred = [], needed = [] } = found;
 		if (barred.length > 0)
@@ -330,7 +331,8 @@ export const planOf = (
 		);
 		const all = own.length > 0 ? own : misfitsIn(kit, entries, drafts, found, newest.record);
 		return all.map(({ inputs, message }) => ({
-			line: inputs.find((id) => backIds.includes(id) || needed.includes(id)) ?? null,
+			line:
+				inputs.find((id) => backIds.includes(id) || (needed.includes(id) && hasLine(id))) ?? null,
 			message,
 			isClash: false
 		}));

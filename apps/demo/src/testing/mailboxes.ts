@@ -105,7 +105,7 @@ export const openPost = Effect.fn(function* ({ closed = false } = {}) {
 			Layer.provide(
 				Layer.succeed(SecretKeys, {
 					closed: () => Effect.succeed(closed),
-					counts: () => Effect.void,
+					remembers: () => Effect.void,
 					hasRoot: Effect.succeed(true),
 					among: () => Effect.succeed([])
 				})
@@ -172,5 +172,15 @@ export const openPost = Effect.fn(function* ({ closed = false } = {}) {
 		}),
 		({ entries }) => entries.map(({ record }) => record)
 	);
-	return { client, open, read, records: names };
+	return { client, open, read, views, records: names };
+});
+
+export const openPostWithoutCode = Effect.gen(function* () {
+	const { client, views } = yield* openPost();
+	const changes = [{ door: 'code', doorCode: sealed('info', CODE) }, { door: 'key' }] as const;
+	yield* Effect.forEach(changes, (each, at) =>
+		client.UpdateMailbox({ id: 'info', revision: at + 1, changes: each })
+	);
+	const door = Effect.map(client.MailboxDetails({ id: 'info' }), (found) => found?.record.door);
+	return { views, door };
 });

@@ -125,9 +125,10 @@ export class Contract extends Domain.Aggregate('Contract', {
 interface Release {
 	readonly reveals?: boolean;
 	readonly closed?: boolean;
+	readonly version?: number;
 }
 
-const accountsAt = ({ reveals = true, closed = false }: Release) => {
+const accountsAt = ({ reveals = true, closed = false, version = 0 }: Release) => {
 	class AccountRecord extends Records.Aggregate('Account', {
 		schema: Account,
 		right: MayEdit,
@@ -156,6 +157,7 @@ const accountsAt = ({ reveals = true, closed = false }: Release) => {
 	}) {}
 	class Accounts extends Records.Resource('Accounts', {
 		from: AccountRecord,
+		version,
 		right: MayRead,
 		title: 'name',
 		search: ['name'],
@@ -227,7 +229,7 @@ export const plainVault = Domain.VaultLive.pipe(
 	Layer.merge(
 		Layer.succeed(SecretKeys, {
 			closed: () => Effect.succeed(false),
-			counts: () => Effect.void,
+			remembers: () => Effect.void,
 			hasRoot: Effect.succeed(true),
 			among: () => Effect.succeed([])
 		})

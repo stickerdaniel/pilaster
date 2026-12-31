@@ -16,6 +16,7 @@ import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
 import type { NoticeRows } from './notice-rows.ts';
 import type { RunRows } from './run-rows.ts';
+import type { KeysNote } from './secret-service.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly name: string;
@@ -228,6 +229,7 @@ export class RecordStore extends Context.Service<
 		readonly deletions: DeletionRows;
 		readonly here: HereRows;
 		readonly notices: NoticeRows;
+		readonly secretKeys: KeysNote;
 	}
 >()('source-domain/RecordStore') {
 	static readonly layerMemory = Layer.effect(
@@ -243,6 +245,7 @@ export const openRunRows = Effect.map(RecordStore, ({ runs }) => runs);
 export const openDeletions = Effect.map(RecordStore, ({ deletions }) => deletions);
 export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
 export const openCounts = Effect.map(RecordStore, ({ counts }) => counts);
+export const openKeysNote = Effect.map(RecordStore, ({ secretKeys }) => secretKeys);
 export const openNoticeRows = Effect.map(RecordStore, ({ notices }) => notices);
 
 export const openTable = Effect.fnUntraced(function* <S extends RecordSchema>(
