@@ -436,8 +436,7 @@ export const recordFormOf = (
 			: [];
 		const all = many ? shown.filter(({ asked }) => asked) : shown;
 		const { drafts, seen, row, newest } = model;
-		const use = { sets: action?.sets ?? {}, shown: model.shown };
-		const found = accessIn(kit, all, drafts, seen.person, row, newest, use);
+		const found = accessIn(kit, all, drafts, seen.person, row, newest, model.shown, action?.sets);
 		const used = rule?.usedAmong(all, found, record);
 		const entries = used?.entries ?? all;
 		const access = found.now;
@@ -455,7 +454,7 @@ export const recordFormOf = (
 			found,
 			access,
 			open,
-			losses: action === kit.update ? (rule?.lossesIn(kit, found) ?? []) : [],
+			losses: rule?.lossesIn(kit, action, found) ?? [],
 			missing: entries.filter(({ field: { id } }) => id in locked && locked[id] === undefined),
 			typed: nestedIn(all, {
 				...used?.blanks,
@@ -541,15 +540,15 @@ export const recordFormOf = (
 		(files?.unfinishedIn(viewOf(model).open, model).running.length ?? 0) > 0;
 
 	const withHelp = (typed: FormModel, results: ReadSoFar): FormModel => {
-		const { action, all, entries, before, changed, found } = viewOf(typed);
+		const view = viewOf(typed);
+		const { all, entries, before } = view;
 		const drafts = files?.withArrived(all, typed) ?? typed.drafts;
 		const model = { ...typed, drafts };
 		const help = Object.fromEntries(
 			entries.flatMap((entry) => {
 				const { id } = entry.field;
 				const own = helpFor(model, entry, before[id], results);
-				const isEdit = action === kit.update && changed.includes(id);
-				const text = rule ? rule.helpWith(kit, found, id, own, isEdit) : own;
+				const text = rule ? rule.helpWith(kit, view, id, own) : own;
 				return text === undefined ? [] : [[id, text]];
 			})
 		);
@@ -1019,7 +1018,8 @@ export const recordFormOf = (
 			answer._tag === 'Refused' && followed.row
 				? { ...followed, row: withoutRefused(followed.row, answer.rejection) }
 				: followed;
-		const { all, open, absent, found, before: opening, changed, lost } = viewOf(idle);
+		const view = viewOf(idle);
+		const { all, open, changed, lost } = view;
 		const { row, newest } = idle;
 		return Answer.match(answer, {
 			Saved: ({ reply, attempt, at, sent }) => {
@@ -1141,7 +1141,7 @@ export const recordFormOf = (
 						person: model.seen.person,
 						row,
 						newest,
-						open: [...open, ...absent].filter(({ field: { id } }) => id !== ownEnd(model)),
+						open: [...open, ...view.absent].filter(({ field: { id } }) => id !== ownEnd(model)),
 						typed: model
 					},
 					{ rejection, labels }
@@ -1167,12 +1167,12 @@ export const recordFormOf = (
 							}))
 						})
 					);
-				const ruled = rule?.refusedIn(kit, absent, found, problems);
+				const ruled = rule?.refusedIn(kit, view, idle.drafts, problems);
 				const atInputs = ruled?.atInputs ?? problems;
 				const kept = new Set([
 					...changed,
 					...lost,
-					...changedIn(ruled?.waiting ?? [], idle.drafts, opening),
+					...(ruled?.waiting ?? []),
 					...atInputs.flatMap(({ inputs }) => inputs)
 				]);
 				const stillNamed = Object.entries(labelsOf(newest)).filter(([id]) =>

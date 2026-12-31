@@ -14,11 +14,21 @@ import {
 	useIn,
 	useProblemsIn,
 	withUnfilled,
+	type AnyAction,
 	type RecordSchema,
 	type Section,
 	type Unfit
 } from '#repo/core/internal';
-import { ownerOf, sentIn, storedIn, type Entry, type Found, type Problem } from './entries.ts';
+import {
+	changedIn,
+	ownerOf,
+	sentIn,
+	storedIn,
+	type Drafts,
+	type Entry,
+	type Found,
+	type Problem
+} from './entries.ts';
 import { valuesOf, type Kit, type State, type Values } from './kit.ts';
 
 const and = new Intl.ListFormat('en');
@@ -197,6 +207,14 @@ export const shownWith = (
 
 type Losing = Pick<Found, 'emptied' | 'barred' | 'typedOver'>;
 
+interface Viewed {
+	readonly action: AnyAction | undefined;
+	readonly absent: readonly Entry[];
+	readonly before: Readonly<Record<string, string | undefined>>;
+	readonly changed: readonly string[];
+	readonly found: Losing;
+}
+
 export const emptiesAt = (
 	kit: Kit,
 	{ emptied = [], barred = [], typedOver }: Losing,
@@ -216,18 +234,22 @@ export const emptiesAt = (
 
 export const helpWith = (
 	kit: Kit,
-	found: Losing,
+	{ action, changed, found }: Viewed,
 	input: string,
-	help: string | undefined,
-	isEdit: boolean
+	help: string | undefined
 ) => {
+	const isEdit = action === kit.update && changed.includes(input);
 	const empties = emptiesAt(kit, found, input, isEdit ? 'Saving' : 'This');
 	if (empties === '') return help;
 	return isEdit && help ? `${help.replace(/\.$/, '')}. ${empties}` : empties;
 };
 
-export const lossesIn = (kit: Kit, { barred = [], typedOver }: Losing): readonly Problem[] =>
-	barred.map((field) => ({
+export const lossesIn = (
+	kit: Kit,
+	action: AnyAction | undefined,
+	{ barred = [], typedOver }: Losing
+): readonly Problem[] =>
+	(action === kit.update ? barred : []).map((field) => ({
 		inputs: [causeOf(kit.resource.schema, field, typedOver) ?? ''],
 		message: lossTextOf(kit.resource.schema, field)
 	}));
@@ -262,8 +284,8 @@ export const turnedIn = <P extends Problem>(
 
 export const refusedIn = <P extends Problem>(
 	kit: Kit,
-	absent: readonly Entry[],
-	{ typedOver }: Losing,
+	{ absent, before, found: { typedOver } }: Viewed,
+	drafts: Drafts,
 	problems: readonly P[]
 ) => {
 	const leftIn = absent.filter(({ field: { id } }) =>
@@ -276,7 +298,11 @@ export const refusedIn = <P extends Problem>(
 	const causes = new Set(problems.flatMap(({ inputs }) => causeAt(inputs) ?? []));
 	return {
 		atInputs: problems.filter(({ inputs }) => causeAt(inputs) === undefined),
-		waiting: absent.filter((entry) => !leftIn.includes(entry)),
+		waiting: changedIn(
+			absent.filter((entry) => !leftIn.includes(entry)),
+			drafts,
+			before
+		),
 		atCauses: (next: Losing): readonly Problem[] =>
 			[...causes].map((cause) => ({
 				inputs: [cause],

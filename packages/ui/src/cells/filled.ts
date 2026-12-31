@@ -66,7 +66,7 @@ export const filledWith = (kit: Kit, person: string, cell: Draft) => {
 	const entries = entriesOf(kit, action, record);
 	const before = draftsOf(entries, row);
 	const drafts = { ...before, ...own };
-	const found = accessIn(kit, entries, drafts, person, row, row, { shown: Object.keys(own) });
+	const found = accessIn(kit, entries, drafts, person, row, row, Object.keys(own));
 	const open = openIn(entries, found.now);
 	const exact = Object.fromEntries(
 		Object.entries(move?.values ?? {}).filter(

@@ -298,7 +298,8 @@ export const accessIn = (
 	person: string,
 	row: State | null,
 	newest: State | null,
-	{ sets = {}, shown = [] }: { readonly sets?: object; readonly shown?: readonly string[] } = {}
+	shown: readonly string[] = [],
+	sets: object = {}
 ) => {
 	const { schema } = kit.resource;
 	const stored = [newest, row].flatMap((state) => state ?? []);

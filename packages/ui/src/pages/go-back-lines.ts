@@ -263,7 +263,7 @@ export const planOf = (
 		);
 		const drafts = { ...before, ...mine };
 		const shown = ticked.filter(isEmpty).map(({ owner }) => owner);
-		return { drafts, found: accessIn(kit, entries, drafts, person, row, newest, { shown }) };
+		return { drafts, found: accessIn(kit, entries, drafts, person, row, newest, shown) };
 	};
 	const isTicked = ({ id }: Line) => !chosen.out.includes(id);
 	const { emptied = [] } = foundWith(lines.filter(isTicked)).found;
