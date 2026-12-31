@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
+import { inspect } from 'node:util';
 import * as Domain from '@alchemy.run/domain';
 import { SqlKeyStore } from '@alchemy.run/domain/SqlKeyStore';
 import { PgClient } from '@effect/sql-pg';
@@ -182,6 +183,9 @@ describe('without the root key', () => {
 		run(
 			Effect.gen(function* () {
 				const heard: string[] = [];
+				const everything = Logger.make(
+					({ message, cause }) => void heard.push(inspect([message, cause], { depth: Infinity }))
+				);
 				const vars = {
 					VAULT_ROOT_KEY: 'made up',
 					VAULT_DATABASE_URL: 'postgres://keys:made-up-word@[nowhere/keys'
@@ -191,7 +195,7 @@ describe('without the root key', () => {
 					Layer.build(layerSecrets({ root: { name: '2026', key }, client })),
 					(built) =>
 						Effect.exit(Context.get(built, Domain.Vault).seal(Password, 'Account/post', 'x'))
-				).pipe(Effect.provide([Logger.layer([writingTo(heard)]), withKey(vars)]));
+				).pipe(Effect.provide([Logger.layer([everything]), withKey(vars)]));
 				expect(heard.join('\n')).toContain('Nobody can reach the root key or the database');
 				expect(heard.join('\n')).not.toContain('made-up-word');
 			})
