@@ -30,7 +30,7 @@ const linkPressedUntilArrival = Effect.scoped(
 );
 
 export const HoldLinks = Command.make('HoldLinks', {}, () =>
-	typeof document === 'undefined'
+	typeof window === 'undefined'
 		? Effect.void
 		: Effect.map(linkPressedUntilArrival, (link) => link?.click())
 );
