@@ -110,4 +110,13 @@ export const PlainNote = <Msg>(
 	h: Html.H<Msg>,
 	{ anchor, text }: { readonly anchor: string; readonly text: string }
 ) =>
-	boxed(h, { anchor, side: 'bottom', label: 'Not in use', size: 'max-w-78' }, h.p.children(text));
+	boxed(
+		h,
+		{
+			anchor,
+			side: 'bottom',
+			label: 'Not in use',
+			size: 'w-max max-w-[min(19.5rem,calc(100vw-2rem))]'
+		},
+		h.p.children(text)
+	);

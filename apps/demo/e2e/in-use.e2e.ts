@@ -288,6 +288,8 @@ test('a cell of a field out of use says when it is used, and the keyboard goes o
 	await page.keyboard.press('Enter');
 	await expect(page.locator('[data-cell-note]')).toBeFocused();
 	await expect(page.getByText(UNUSED).last()).toBeVisible();
+	const note = page.getByRole('group', { name: 'Not in use' });
+	await expect.poll(async () => (await note.boundingBox())?.width).toBeGreaterThan(200);
 	await expect(cell(page, 'garden', 'price').locator('input')).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(cell(page, 'garden', 'price')).toBeFocused();
