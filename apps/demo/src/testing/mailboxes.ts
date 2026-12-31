@@ -97,7 +97,8 @@ export const openPost = Effect.fn(function* ({ closed = false } = {}) {
 			),
 			Layer.provide(
 				Layer.succeed(SecretKeys, {
-					closed: Effect.succeed(closed),
+					closed: () => Effect.succeed(closed),
+					hasRoot: Effect.succeed(true),
 					among: () => Effect.succeed([])
 				})
 			)

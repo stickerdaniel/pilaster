@@ -295,7 +295,7 @@ export const rewrapSecrets = <E, R>(setup: KeysSetup<E, R>) => {
 		if (!(yield* isKept(setup.root)))
 			return yield* failed(
 				rootOf(name),
-				`no server has saved a secret under the root key ${name} yet`
+				`no server has used the root key ${name} yet. Open the page of a record with a secret once`
 			);
 		const { sql } = yield* rows;
 		const waits = sql`NOT starts_with(subject, ${ROOT}) AND NOT starts_with(key, ${`${name}/`})`;

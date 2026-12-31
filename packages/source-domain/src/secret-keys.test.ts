@@ -348,7 +348,7 @@ test('a slip in a new root key costs a third name and no password', () =>
 			const untouched = yield* rows;
 			const refused = yield* Effect.exit(rewrapSecrets(early));
 			expect(String(Exit.isFailure(refused) && refused.cause)).toContain(
-				'no server has saved a secret under the root key 2027 yet'
+				'no server has used the root key 2027 yet'
 			);
 			expect(yield* rows).toEqual(untouched);
 

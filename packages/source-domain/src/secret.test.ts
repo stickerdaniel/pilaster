@@ -363,7 +363,7 @@ test('a file that a script sends with a password leaves its text nowhere', () =>
 				revision: null,
 				met: [],
 				values: { name: `Mail ${id}`, password },
-				cells: [`Mail ${id}`, ''],
+				cells: [`Mail ${id}`, typeof password === 'string' ? password : ''],
 				reason: null
 			});
 			const give = (part: number, rows: readonly object[]) =>

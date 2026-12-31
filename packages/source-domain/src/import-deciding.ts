@@ -115,7 +115,14 @@ export const importDecidingWith = ({ asking, holds }: Asking) => ({
 			run.record(new PilasterPartGiven({ id, part, at: yield* Clock.currentTimeMillis })),
 			held.record(
 				new PilasterRowsGiven({
-					rows: rows.map((row) => ({ ...row, values: valuesOf(row.values) }))
+					rows: rows.map((row) => {
+						const values = valuesOf(row.values);
+						const dropped = Object.entries(row.values).flatMap(([field, value]) =>
+							values[field] === value ? [] : [value]
+						);
+						const cells = row.cells.map((cell) => (dropped.includes(cell) ? '' : cell));
+						return { ...row, values, cells };
+					})
 				})
 			)
 		];
