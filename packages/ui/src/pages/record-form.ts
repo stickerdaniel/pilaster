@@ -208,8 +208,7 @@ const FormModel = Schema.Struct({
 	shown: Names,
 	appeared: Names,
 	waiting: Names,
-	brought: Schema.Record(Schema.String, Held),
-	awaited: Names,
+	carried: Schema.Struct({ brought: Schema.Record(Schema.String, Held), awaited: Names }),
 	fallen: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
 	submits: Schema.Boolean,
 	stopped: Schema.Boolean,
@@ -438,7 +437,7 @@ export const recordFormOf = (
 			: [];
 		const shown = rule?.withCopies(kit, own) ?? own;
 		const all = many ? shown.filter(({ asked }) => asked) : shown;
-		const { drafts, seen, row, newest, brought } = model;
+		const { drafts, seen, row, newest, carried } = model;
 		const found = accessIn(
 			kit,
 			all,
@@ -448,9 +447,9 @@ export const recordFormOf = (
 			newest,
 			model.shown,
 			action?.sets,
-			brought
+			carried.brought
 		);
-		const used = rule?.usedAmong(kit, all, found, record, model.awaited);
+		const used = rule?.usedAmong(kit, all, found, record, carried.awaited);
 		const entries = used?.entries ?? all;
 		const access = found.now;
 		const open = openIn(entries, access);
@@ -464,9 +463,7 @@ export const recordFormOf = (
 			all,
 			entries,
 			absent: used?.absent ?? [],
-			copies: used?.copies ?? {},
-			copied: used?.copied,
-			waits: used?.waits ?? {},
+			used,
 			found,
 			access,
 			open,
@@ -494,27 +491,26 @@ export const recordFormOf = (
 		...lost
 	];
 
-	type Viewed = Pick<ReturnType<typeof viewOf>, 'open' | 'copies' | 'waits'>;
-	const recordOf = ({ row }: FormModel, { copies }: Viewed) => ({ ...row?.record, ...copies });
+	type Viewed = Pick<ReturnType<typeof viewOf>, 'open' | 'used'>;
+	const recordOf = ({ row }: FormModel, { used }: Viewed) => ({ ...row?.record, ...used?.copies });
 
 	const choicesAsked = (model: FormModel, view: Viewed = viewOf(model)) => {
-		const { open } = view;
+		const { open, used } = view;
 		const carried = rule?.carriedAmong(schema, open, model);
 		return open.flatMap(({ field: { id, relation, followed } }) => {
 			const { follows, waitsFor } = followed(
-				{ ...model.drafts, ...view.waits },
+				{ ...model.drafts, ...used?.waits },
 				recordOf(model, view)
 			);
 			const form = formOf(model);
 			if (!relation || waitsFor !== undefined || id === ownEnd(model)) return [];
 			const other = otherAt(model, id);
 			const asked = { resource: resourceName, form, field: id, follows, search: '', ...other };
-			const isHeld = model.waiting.includes(id);
-			const held = new Set([
-				(isHeld || carried?.includes(id)) && model.drafts[id],
-				isHeld && model.fallen[id]?.id
-			]);
-			return [asked, ...[...held].flatMap((chosen) => (chosen ? [{ ...asked, chosen }] : []))];
+			const held = [
+				model.waiting.includes(id) || carried?.includes(id) ? model.drafts[id] : '',
+				model.waiting.includes(id) ? model.fallen[id]?.id : ''
+			];
+			return [asked, ...held.flatMap((chosen) => (chosen ? [{ ...asked, chosen }] : []))];
 		});
 	};
 
@@ -579,16 +575,15 @@ export const recordFormOf = (
 	};
 
 	const carry = (model: FormModel, results: ReadSoFar): FormModel => {
-		const { brought, awaited } = model;
-		const next = rule?.broughtTo(
+		const carried = rule?.broughtTo(
 			kit,
 			model,
 			() => viewOf(model).open,
 			(id, chosen) => choicesIn(model, results, id, chosen, true)
 		);
-		return !next || Equal.equals(next, { brought, awaited })
+		return !carried || Equal.equals(carried, model.carried)
 			? model
-			: turned(model, { ...model, ...next });
+			: turned(model, { ...model, carried });
 	};
 
 	const withHelp = (given: FormModel, results: ReadSoFar): FormModel => {
@@ -692,8 +687,7 @@ export const recordFormOf = (
 			waiting: entries.flatMap(({ field: { id, kind } }) =>
 				id in given && kind === 'relation' && id !== ownEnd({ seen }) ? [id] : []
 			),
-			brought: {},
-			awaited: [],
+			carried: { brought: {}, awaited: [] },
 			fallen: {},
 			submits: false,
 			stopped: false,
@@ -958,12 +952,17 @@ export const recordFormOf = (
 	};
 
 	const submit = ($: Step, model: FormModel, isLate = false) => {
-		const awaits = model.waiting.length + model.awaited.length > 0;
+		const awaits = model.waiting.length + model.carried.awaited.length > 0;
 		if (awaits || isAsking(model)) return $.set({ ...model, submits: true });
-		const { action, entries, found, open, missing, typed, changed, lost, losses, waits } =
+		const { action, entries, found, open, missing, typed, changed, lost, losses, used } =
 			viewOf(model);
 		if (!action) return $.set(model);
-		const problems = problemsIn(action, open, { ...model.drafts, ...waits }, model.base.drafts);
+		const problems = problemsIn(
+			action,
+			open,
+			{ ...model.drafts, ...used?.waits },
+			model.base.drafts
+		);
 		if (missing.length > 0) return $.set({ ...model, submits: false, named: true, problems });
 		const isEmpty = action === kit.update && changed.length === 0;
 		const goesOn = isLate && action === kit.update;
@@ -1245,8 +1244,7 @@ export const recordFormOf = (
 					writable: idle.writable,
 					told: idle.told,
 					suggested: idle.suggested,
-					brought: idle.brought,
-					awaited: idle.awaited,
+					carried: idle.carried,
 					files: idle.files,
 					weighed: idle.weighed,
 					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(typed.drafts)) },
@@ -1467,7 +1465,7 @@ export const recordFormOf = (
 			const locked = visible.filter(
 				({ field: { id } }) => access.get(id) !== 'open' && !lost.includes(id)
 			);
-			const drafts = { ...model.drafts, ...draftsOf(locked, newest), ...view.copied };
+			const drafts = { ...model.drafts, ...draftsOf(locked, newest), ...view.used?.copied };
 			const stored = newest ? labelsOf(newest) : {};
 			const labels = {
 				...model.labels,

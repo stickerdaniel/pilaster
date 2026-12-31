@@ -84,6 +84,7 @@ export interface Used {
 	readonly needed: readonly string[];
 	readonly asked: readonly string[];
 	readonly statesOf: (field: string, next: Values) => readonly Known[] | undefined;
+	readonly leadOf: (path: string) => string;
 	readonly misusedBy: (
 		typedOver: readonly string[],
 		isKnown: (field: string) => boolean
@@ -148,6 +149,7 @@ export const usedIn = (
 		barred: emptied.filter(isClosed),
 		needed: neededIn(schema, chosen).filter((field) => !lacks(field)),
 		asked: held ? [] : requiredIn(schema, chosen),
+		leadOf: (path) => copiedFrom(schema, path)?.[0] ?? path,
 		misusedBy: (typedOver, isKnown) =>
 			useProblemsIn(
 				schema,
@@ -196,14 +198,15 @@ export const withCopies = (kit: Kit, entries: readonly Entry[]): readonly Entry[
 export const draftsFor = (
 	{ asked }: Entry,
 	drafts: Drafts,
-	{ copies, waits }: { readonly copies: Values; readonly waits: Drafts }
-): Drafts => (asked ? { ...Struct.omit(drafts, Object.keys(copies)), ...waits } : drafts);
+	{ used }: Pick<Drawn, 'used'>
+): Drafts =>
+	asked && used ? { ...Struct.omit(drafts, Object.keys(used.copies)), ...used.waits } : drafts;
 
 interface Carrying {
 	readonly drafts: Drafts;
 	readonly base: { readonly drafts: Drafts };
 	readonly newest: AnyRow | null;
-	readonly brought: Brought;
+	readonly carried: { readonly brought: Brought };
 }
 
 const hasMoved = ({ drafts, base, newest }: Carrying, id: string) =>
@@ -239,7 +242,7 @@ export const broughtTo = (
 		const answer = answerTo(reference, id);
 		if (!answer) {
 			awaited.push(reference);
-			return model.brought[reference] ?? former;
+			return model.carried.brought[reference] ?? former;
 		}
 		const { brings = {} } = answer.entries.find((each) => each.id === id) ?? {};
 		return Object.fromEntries(
@@ -427,13 +430,13 @@ interface Drawn {
 	readonly action: AnyAction | undefined;
 	readonly entries: readonly Entry[];
 	readonly open: readonly Entry[];
-	readonly copies: Values;
+	readonly used: { readonly copies: Values; readonly waits: Drafts } | undefined;
 }
 
 export const turnedIn = <P extends Problem>(
 	kit: Kit,
 	before: Drawn,
-	{ action, entries, open, copies }: Drawn,
+	{ action, entries, open, used }: Drawn,
 	appeared: readonly string[],
 	{ problems, waiting }: { readonly problems: readonly P[]; readonly waiting: readonly string[] }
 ) => {
@@ -445,8 +448,8 @@ export const turnedIn = <P extends Problem>(
 		(field) => now.includes(field) && !were.includes(field)
 	);
 	const drawn = entries.map(({ field: { id } }) => id);
-	const followers = Object.keys(copies)
-		.filter((copy) => !Equal.equals(copies[copy], before.copies[copy]))
+	const followers = Object.keys(used?.copies ?? {})
+		.filter((copy) => !Equal.equals(used?.copies[copy], before.used?.copies[copy]))
 		.flatMap((copy) => (action ? followersOf(kit.inputs(action), copy) : []));
 	return {
 		waiting: [...new Set([...waiting, ...followers])],

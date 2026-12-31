@@ -5,7 +5,6 @@ import {
 	changeBetween,
 	changedList,
 	chosenIn,
-	copiedFrom,
 	entriesChange,
 	foreseenIn,
 	gathered,
@@ -474,8 +473,7 @@ export const misfitsIn = (
 	found: Found,
 	stored: object | null
 ): readonly Problem[] => {
-	const { values, now, typedOver, misusedBy } = found;
-	const { schema, checks } = kit.resource;
+	const { values, now, typedOver, misusedBy, leadOf } = found;
 	const made = entries.flatMap((entry) =>
 		entry.field.madeOnSave && isEmpty(entry, drafts) ? [entry.field.id] : []
 	);
@@ -484,11 +482,8 @@ export const misfitsIn = (
 	const open = openIn(entries, now);
 	return [
 		...(misusedBy?.(typedOver, isKnown) ?? []),
-		...unfitIn(checks, values, stored && valuesOf(stored), isKnown)
-	].map(({ at, text }) => {
-		const inputs = at.map((path) => copiedFrom(schema, path)?.[0] ?? path);
-		return { ...placeOf(open, inputs), message: text };
-	});
+		...unfitIn(kit.resource.checks, values, stored && valuesOf(stored), isKnown)
+	].map(({ at, text }) => ({ ...placeOf(open, leadOf ? at.map(leadOf) : at), message: text }));
 };
 
 export const stillTold = (

@@ -211,8 +211,7 @@ test('a turn that moves to another machine in the calendar has no Undo', async (
 	await cut.focus();
 	for (const key of ['Space', 'ArrowLeft', 'Enter']) await page.keyboard.press(key);
 	await expect(cut).toHaveAccessibleName(/^First cut, Mower, /);
-	await expect(toast(page)).toContainText('Moved to');
-	await expect(undo(page)).toHaveCount(0);
+	await expect(toast(page)).toHaveText(/^Moved to .*, Mower$/);
 });
 
 const FOLLOWS = 'Drive and Hourly will follow Machine, with the values of today.';
@@ -258,7 +257,7 @@ test('"Go back to this" brings an electric machine back with its battery', async
 			.change({ machineId: 'drill', battery: 'half' })
 			.then(() => window.workshop.change({ machineId: 'mower' }))
 	);
-	await expect(main(page)).toContainText('Fuel');
+	await expect(back(page)).toHaveCount(2);
 	await back(page).first().click();
 	await expect(dialog(page).getByText(FOLLOWS)).toBeVisible();
 	await button(page, 'Bring back 2 values').click();
@@ -276,7 +275,7 @@ test('"Go back to this" says nothing of the drive when the job had no machine', 
 			.change({ machineId: null })
 			.then(() => window.workshop.change({ machineId: 'drill', battery: 'half' }))
 	);
-	await expect(main(page)).toContainText('Electric');
+	await expect(back(page)).toHaveCount(2);
 	await back(page).first().click();
 	await expect(dialog(page).getByRole('checkbox', { name: 'Machine' })).toBeVisible();
 	await expect(dialog(page).getByText(/will follow/)).toHaveCount(0);
