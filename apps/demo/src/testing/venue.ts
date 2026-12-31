@@ -22,6 +22,7 @@ import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { besideThePage } from './beside-the-page.ts';
 import { withRows } from './rows.ts';
 
 const PEOPLE = {
@@ -251,9 +252,7 @@ export const openVenue = Effect.gen(function* () {
 		yield* persons.write([{ id: row.id, row, stream: 'script', seq: (seq += 1) }]);
 	});
 	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
-	const inProcess = VenueApi.layerClientInProcess.pipe(
-		Layer.provide(Layer.succeedContext(services))
-	);
+	const inProcess = besideThePage(VenueApi, services);
 	const client = withRows(
 		yield* Effect.provide(
 			VenueApi.clientInProcess,

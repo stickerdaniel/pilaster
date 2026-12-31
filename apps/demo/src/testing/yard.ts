@@ -13,6 +13,7 @@ import { GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { besideThePage } from './beside-the-page.ts';
 import { withRows } from './rows.ts';
 
 export const PEOPLE = {
@@ -152,9 +153,7 @@ export const openYard = Effect.gen(function* () {
 	});
 	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
 	const line = yield* Latch.make(true);
-	const inProcess = YardApi.layerClientInProcess.pipe(
-		Layer.provide(Layer.succeedContext(services))
-	);
+	const inProcess = besideThePage(YardApi, services);
 	const sources = yard.sources(Shifts, Bays, Clients).pipe(Layer.provide(yard.layer));
 	const as = (role: Role) => carry(Effect.succeed(`${PEOPLE[role].id}:script`));
 	const client = withRows(
