@@ -1,0 +1,101 @@
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Scope from 'effect/Scope';
+import * as Stream from 'effect/Stream';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import * as Admin from '#repo/core/internal';
+import { fieldTypes } from '#repo/fields';
+import { Events } from '../../../packages/source-domain/src/testing/events.ts';
+import {
+	planned,
+	plannedOnPostgres,
+	sold,
+	type Planning
+} from '../../../packages/source-domain/src/testing/planning.ts';
+import { startPostgres } from '../../../packages/source-domain/src/testing/postgres.ts';
+import { bookOf, startOf, summaryOf, treat } from '../../../packages/ui/src/import/book.ts';
+import { checked } from '../../../packages/ui/src/import/checking.ts';
+import { targetsOf } from '../../../packages/ui/src/import/columns.ts';
+import type { Takes } from '../../../packages/ui/src/import/takes.ts';
+import { boundIn } from '../../../packages/ui/src/testing/written.ts';
+
+const EMPTY = 'Leave this empty. It is only used while Tickets is For sale.';
+const { name, tickets, price, seats } = Events.schema.fields;
+const FIELDS = { name, tickets, price, seats };
+const HEADS = ['Name', 'Tickets', 'Price', 'Seats'];
+const field = await boundIn(FIELDS);
+const takes: Takes = {
+	schema: Events.schema,
+	types: fieldTypes,
+	by: 'name',
+	targets: targetsOf(Object.entries(FIELDS).map(([id, schema]) => Admin.fieldOf(id, schema))),
+	closed: [],
+	counted: [],
+	required: [],
+	field,
+	fits: () => true,
+	titleOf: (id) => field(id).title
+};
+
+const imported = Effect.fn(function* (
+	{ ada, ended }: Planning,
+	...rows: ReadonlyArray<readonly string[]>
+) {
+	const book = yield* bookOf(
+		{ name: 'events.csv', size: 1, key: 'file', text: '', signs: [','] },
+		takes,
+		{ heads: HEADS, rows: rows.map((cells, at) => ({ line: at + 2, cells })) }
+	);
+	treat(book, 'change');
+	const ask = (asked: readonly Admin.ImportAsked[]) =>
+		ada.PilasterImportCheck({ of: 'Events', rows: asked });
+	yield* Stream.runDrain(checked(book, ask as never));
+	const { counts, groups } = summaryOf(book);
+	const { id, existing, parts } = startOf(book);
+	yield* ada.EventImport({
+		id,
+		file: 'events.csv',
+		columns: HEADS,
+		rows: rows.length,
+		parts: parts.count,
+		existing
+	});
+	for (const part of Array.from({ length: parts.count }).keys())
+		yield* ada.PilasterImportRows({ id, part, rows: parts.at(part) });
+	yield* ended(id);
+	return {
+		counts,
+		groups: groups.map(({ field, text, rows }) => [field, text, rows.length]),
+		record: (yield* ada.EventDetails({ id: 'fair' }))?.record
+	};
+});
+
+const stocked = Effect.fn(function* ({ ada }: Planning) {
+	const made = yield* ada.CreateEvent(sold);
+	yield* ada.EventCount({ search: '', filters: {} }, { atLeast: made.commits });
+});
+
+const scope = Scope.makeUnsafe();
+let postgres: Effect.Success<typeof startPostgres>;
+beforeAll(async () => {
+	postgres = await Effect.runPromise(Effect.provideService(startPostgres, Scope.Scope, scope));
+}, 120_000);
+afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
+
+describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) => {
+	const run = <A, E>(scenario: (planning: Planning) => Effect.Effect<A, E, Scope.Scope>) =>
+		Effect.runPromise(
+			kind === 'memory' ? planned(scenario) : plannedOnPostgres(postgres, scenario)
+		);
+
+	test('leaves out a free event whose file keeps the stored price and seats', () =>
+		run((planning) =>
+			Effect.gen(function* () {
+				yield* stocked(planning);
+				const { counts, groups, record } = yield* imported(planning, ['Fair', 'Free', '12', '80']);
+				expect(counts).toMatchObject({ wrong: 1, change: 0 });
+				expect(groups).toEqual([['price', EMPTY, 1]]);
+				expect(record).toMatchObject({ tickets: 'sold', price: 12, seats: 80, revision: 1 });
+			})
+		));
+});

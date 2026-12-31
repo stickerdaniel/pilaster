@@ -126,7 +126,7 @@ const Price = Admin.Action('PriceEvent', {
 	titleOfMany: (count) => `Price ${count} events`,
 	given: { id: 'id' }
 });
-class Events extends Records.Resource('Events', {
+export class Events extends Records.Resource('Events', {
 	from: EventRecord,
 	right: opens,
 	title: 'name',

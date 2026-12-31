@@ -2,7 +2,12 @@ import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
-import type { ImportAsked, ImportChecked, ImportRow } from '#repo/core/internal';
+import {
+	leadingTo,
+	type ImportAsked,
+	type ImportChecked,
+	type ImportRow
+} from '#repo/core/internal';
 import { MOST_COLUMNS, type Opened } from './opened.ts';
 import type { Line } from './read.ts';
 import type { Target, Way } from './columns.ts';
@@ -386,8 +391,11 @@ export const settle = (book: Book, row: Row, answer: ImportChecked): 'settled' |
 	}
 	const without = new Set(row.without);
 	const finds = how === 'key' ? book.takes.by : undefined;
+	const moved = changedIn(answer);
 	if (revision !== null)
-		for (const owner of untouchedIn(book, row, answer)) if (owner !== finds) without.add(owner);
+		for (const owner of untouchedIn(book, row, answer))
+			if (owner !== finds && leadingTo(book.takes.schema, owner, moved).length === 0)
+				without.add(owner);
 	const isMore = without.size > (row.without?.size ?? 0);
 	if (isMore && refusals.length + read.faults.length > 0) {
 		row.without = without;
@@ -429,7 +437,7 @@ export const settle = (book: Book, row: Row, answer: ImportChecked): 'settled' |
 
 export type Fate = 'open' | 'wrong' | 'new' | 'change' | 'same' | 'there';
 
-const changedIn = ({ values, record }: Checked) =>
+const changedIn = ({ values, record }: Pick<Checked, 'values' | 'record'>) =>
 	Object.keys(values).filter((field) => !record || !Equal.equals(record[field], values[field]));
 
 const changesIn = ({ unticked }: Book, checked: Checked) =>
