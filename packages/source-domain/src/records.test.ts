@@ -13,6 +13,7 @@ import { expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { countedBy, type RecordSchema } from '#repo/core/internal';
 import { RecordStore, type Table, type TableShape, type Write } from './store.ts';
+import { receiptsOf } from './testing/receipts.ts';
 import {
 	Asker,
 	guardsLive,
@@ -34,7 +35,6 @@ import {
 	ToolsPerShelf,
 	type PersonId
 } from './testing/workshop.ts';
-import { receiptsOf } from './testing/receipts.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
