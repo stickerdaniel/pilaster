@@ -191,7 +191,7 @@ A trend needs a time of the record in `filters`, and `filterAs` leaves this filt
 | `as`       | `'boolean'` for yes or no in place of the number              |
 
 - A metric without a `period` shows its number, or its sum with the look of the field. The `filters` of the metric decide which records count, as on a dashboard. An archived record counts when they name `archived`.
-- `{ inRowsOf: Products, through: 'productId', metrics: [ToPay], as: 'boolean' }` says "Yes" for a product with an order to pay, and "No" for any other. It takes metrics that count without a `period`. To show a number and a yes or no in one list, write two entries.
+- `{ inRowsOf: Products, through: 'productId', metrics: [ToPay], as: 'boolean' }` says "Yes" for a product with an order to pay, and "No" for any other. It takes metrics that count without a `period`. To show a number and a yes or no in one list, write two entries. With one metric in both, the head of the second column ends in "yes or no", such as "Orders to pay, yes or no".
 - A metric with a `period` shows the last seven days. A bar is 24 hours, and the last bar ends now. The sum is the number of records that the list of orders shows for this product with the filter "last 7 days". Each row has a scale of its own. A small gray dash is a day with zero.
 - A metric with `average`, `last` or `by` is refused by TypeScript and stops the start, and the error names the metric.
 - The numbers arrive after the rows, and an open list has new ones within about a minute. A failed answer leaves the rows as they are, and the head of the column has the button "Try again".

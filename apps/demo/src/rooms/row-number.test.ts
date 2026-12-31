@@ -70,14 +70,23 @@ class PlacesAdmin extends Admin.Panel('PlacesAdmin', {
 		{ inRowsOf: Rooms, through: 'roomId', metrics: [Internal], as: 'boolean' }
 	]
 }) {}
-const views = pagesOf(PlacesAdmin, {
+class BothAdmin extends Admin.Panel('BothAdmin', {
+	serves: DemoApi,
+	resources: [Bookings, Rooms, Repairs, Parts, Checklists, Firms, Quotes, Places],
+	cards: [
+		{ inRowsOf: Rooms, through: 'roomId', metrics: [Internal] },
+		{ inRowsOf: Rooms, through: 'roomId', metrics: [Internal], as: 'boolean' }
+	]
+}) {}
+const look = {
 	title: 'Places',
 	fieldTypes,
 	sources: DemoSources,
 	person: personWith,
 	holds,
-	account: ({ name }) => ({ name, detail: '' })
-});
+	account: ({ name }: { readonly name: string }) => ({ name, detail: '' })
+};
+const views = pagesOf(PlacesAdmin, look);
 
 type Session = Effect.Success<ReturnType<typeof visit>>;
 
@@ -93,10 +102,10 @@ const opens = Effect.fn(function* (
 const textsOf = (session: Session, role: 'columnheader' | 'cell') =>
 	session.root.all(HtmlLocator.role(role)).map(Locator.textOf);
 const headers = (session: Session) => textsOf(session, 'columnheader');
-const cellsOf = (session: Session, { name }: Room) => {
+const cellsOf = (session: Session, { name }: Room, shown = [COUNT, COST, HAS]) => {
 	const [titles, cells] = [headers(session), textsOf(session, 'cell')];
 	const start = cells.indexOf(name) - titles.indexOf('Name');
-	return [COUNT, COST, HAS].map((title) => cells[start + titles.indexOf(title)]);
+	return shown.map((title) => cells[start + titles.indexOf(title)]);
 };
 
 test('a row has the number, the cost and yes or no for the repairs that this person sees in it', () =>
@@ -113,6 +122,27 @@ test('a row has the number, the cost and yes or no for the repairs that this per
 			expect(cellsOf(reception, red)).toEqual(['3', '1,234', 'No']);
 			const list = yield* opens(demo, RECEPTION, { url: `/repairs?roomId=${red.id}` });
 			expect(list.rows()).toHaveLength(3);
+		})
+	));
+
+test('one metric stands in a row as a number and as yes or no, and a person hides one of them', () =>
+	run(
+		Effect.gen(function* () {
+			const both = [HAS, `${HAS}, yes or no`];
+			const demo = yield* startDemo(few);
+			const session = yield* opens(demo, OFFICE, {
+				views: pagesOf(BothAdmin, look),
+				measured: true
+			});
+			expect(headers(session).slice(1, 4)).toEqual(['Name', ...both]);
+			expect(cellsOf(session, red, both)).toEqual(['1', 'Yes']);
+			expect(cellsOf(session, blue, both)).toEqual(['0', 'No']);
+			yield* session.click(button('Columns'));
+			yield* session.answered;
+			yield* session.click(HtmlLocator.label(HAS));
+			yield* session.answered;
+			expect(headers(session)).not.toContain(HAS);
+			expect(cellsOf(session, red, [`${HAS}, yes or no`])).toEqual(['Yes']);
 		})
 	));
 

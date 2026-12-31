@@ -428,6 +428,19 @@ test.each<[string, () => unknown, string]>([
 		'Ended stands in the rows of Rooms twice'
 	],
 	[
+		'one yes or no twice in the rows of a list',
+		() => {
+			const entry = {
+				inRowsOf: Rooms,
+				through: 'roomId',
+				as: 'boolean',
+				metrics: [{ ...Ended, period: undefined }]
+			} as const;
+			return withCards(entry, entry);
+		},
+		'Ended stands in the rows of Rooms as yes or no twice'
+	],
+	[
 		'a number beside the list of another resource',
 		() => withCards({ besideListOf: Rooms, metrics: [Ended] }),
 		'Ended counts Bookings, and the search and the filters of Rooms say nothing about them. Put it on a dashboard'

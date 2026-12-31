@@ -180,6 +180,7 @@ export const checkCards = ({
 		const [resource, words] = placeOf(card);
 		const { resourceName, schema } = resource;
 		const place = `${words} of ${resourceName}`;
+		const form = 'as' in card && card.as ? ' as yes or no' : '';
 		if (!resources.includes(resource))
 			refuse(`A card of ${panelName} stands ${place}, which is no resource of the panel`);
 		checkMetrics(place, card.metrics, resources);
@@ -197,7 +198,7 @@ export const checkCards = ({
 					refuse(listMistake(card.through, of.resourceName, resourceName));
 			} else if (of !== resource)
 				refuse(strangerMistake(metricName, of.resourceName, resourceName));
-			return `${metricName} stands ${place}`;
+			return `${metricName} stands ${place}${form}`;
 		});
 	});
 	const twice = repeatedIn(shown);
