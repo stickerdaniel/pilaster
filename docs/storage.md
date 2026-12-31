@@ -422,7 +422,7 @@ An older release writes its changes into the older table alone. After the way ba
 
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
 
-On a release without [`ordered`](resources.md#an-order-that-people-make), the address of a record that a person has moved answers "Internal server error", and the log says `Unknown event 'CourseReordered'`. The lists, all other records and each save work. The places stay in the events. Raise `version` once the newer release runs again: each record stands where people put it, and one that the older release made stands at the end.
+On a release without [`ordered`](resources.md#an-order-that-people-make), the address of a record that a person has moved answers "Internal server error", and the log says `Unknown event 'CourseReordered'`. The lists, all other records and each save work. Delete no record that a person has moved until the newer release runs again: the older one says it is deleted, and its values stay until the newer one ends the deletion. The places stay in the events. Raise `version` once the newer release runs again: each record stands where people put it, and one that the older release made stands at the end.
 
 A release without a [link](resources.md#link-two-records) does not know that a record has any. When it deletes the record for good, the values of the links stay, and the newer release does not remove them later. Delete no record of the two resources until the newer release runs again.
 
