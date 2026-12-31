@@ -113,7 +113,7 @@ import type { Runs, StartsOf } from './run.ts';
 import type { Searched } from './search.ts';
 import type { MappingOf } from './source.ts';
 import type { Suggestable } from './path.ts';
-import { checkSuggests, type Suggests } from './suggests.ts';
+import { checkSuggests, suggestsBeside, type Suggests } from './suggests.ts';
 import { isWork } from './work.ts';
 
 const filteredOf = ({ search, filters, lens }: Filtered<AnyResource>) => ({
@@ -420,7 +420,6 @@ export const resourceWith =
 	) => {
 		type S = O['schema'];
 		const { from, right, search = [], version = 0 } = options;
-		const suggests = (options.suggests ?? {}) as Suggests;
 		const lenses = narrowedOf({ lenses: options.lenses ?? [] });
 		const calendar: AnyCalendarOptions | undefined = options.calendar;
 		const { schema } = from;
@@ -431,18 +430,21 @@ export const resourceWith =
 		const title =
 			(options as unknown as { readonly title?: FieldOf<S> }).title ?? link?.between[1] ?? 'id';
 		const written = origin.archives
-			? actionsFor(from as unknown as Written, noun, onMany, suggests)
+			? actionsFor(from as unknown as Written, noun, onMany)
 			: undefined;
-		const made = link ? linkActionsFor(from as unknown as WrittenLink, noun, suggests) : written;
-		const create = withTexts(options.create, noun) ?? made?.create;
-		const update = withTexts(options.update, noun) ?? made?.update;
+		const made = link ? linkActionsFor(from as unknown as WrittenLink, noun) : written;
+		const between = link?.between ?? [];
+		const suggests = suggestsBeside(options.suggests as Suggests | undefined, between);
+		const suggesting = (action: AnyAction | undefined) => action && { ...action, suggests };
+		const create = withTexts(options.create, noun) ?? suggesting(made?.create);
+		const update = withTexts(options.update, noun) ?? suggesting(made?.update);
 		const own = (options.actions ?? []).map((action) => withTexts(action, noun));
 		if (CHECKED && options.suggests)
 			checkSuggests({
 				resourceName,
 				schema,
 				suggests,
-				between: link?.between ?? [],
+				between,
 				forms: [
 					options.create ? undefined : made?.create,
 					options.update ? undefined : made?.update

@@ -26,7 +26,7 @@ import {
 import { FILE_PASTS, type Attaching } from './attaching.ts';
 import { DELETION_PASTS, type Deletion } from './deletion.ts';
 import type { PartOf } from './flat.ts';
-import { checkOpen, checkPath, referenceIn, type PathWord } from './path.ts';
+import { checkOpen, checkPath, referenceIn } from './path.ts';
 import { late } from './late.ts';
 import type { LinkParts } from './link.ts';
 import type { Holds } from './named.ts';
@@ -323,15 +323,16 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 			);
 		return { ...reference, target };
 	});
-	const checkPaths = (word: PathWord, owner: string, paths: Suggests) => {
+	const checkPaths = (word: string, name: string, paths: Suggests) => {
 		for (const [field, path] of Object.entries(paths)) {
-			if (typeof path !== 'string') continue;
-			const chosen = references.find((each) => each.field === referenceIn(path))?.target.origin;
+			const chosen =
+				typeof path === 'string' && references.find((each) => each.field === referenceIn(path));
 			if (!chosen) continue;
-			const { sighted, aggregate } = chosen;
-			checkOpen(word, owner, field, path, sighted.access);
+			const { sighted, aggregate } = chosen.target.origin;
+			const at = `${word} of ${name} has ${field} from ${path}`;
+			checkOpen(at, path, sighted.access);
 			if (CHECKED)
-				checkPath(word, { name: owner, schema }, field, path, {
+				checkPath(at, { name, schema }, field, path, {
 					name: aggregate.aggregateName,
 					schema: sighted.schema
 				});

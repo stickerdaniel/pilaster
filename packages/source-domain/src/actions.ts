@@ -17,7 +17,6 @@ import {
 	RecordUnfit,
 	ReferenceRefused
 } from './refusals.ts';
-import { suggestsBeside, type Suggests } from './suggests.ts';
 
 type Refusals = Admin.AnyAction['refusals'];
 
@@ -391,12 +390,10 @@ const createWith = (
 	command: Admin.Command,
 	right: Admin.Right,
 	noun: Admin.Noun,
-	fields: Schema.Struct.Fields,
-	suggests: Suggests
+	fields: Schema.Struct.Fields
 ) =>
 	Admin.Action('Create', {
 		command,
-		suggests,
 		right,
 		title: `Create ${noun.one}`,
 		given: { id: Admin.NewId },
@@ -408,13 +405,11 @@ const updateWith = (
 	command: Admin.Command,
 	right: Admin.Right,
 	on: Admin.RecordSchema,
-	noun: Admin.Noun,
-	suggests: Suggests
+	noun: Admin.Noun
 ) =>
 	Object.assign(
 		Admin.Action('Edit', {
 			command,
-			suggests,
 			right,
 			on,
 			title: 'Edit',
@@ -511,13 +506,12 @@ const deleteWith = (
 export const actionsFor = <const O extends Written, M extends OnMany = never>(
 	{ schema, writes, Create, Update, Archive, Restore, deletes, Delete }: O,
 	noun: Admin.Noun,
-	onMany: readonly M[],
-	suggests: Suggests
+	onMany: readonly M[]
 ) => {
 	const isOnMany = (name: OnMany) => onMany.some((each) => each === name);
 	return {
-		create: createWith(Create, writes, noun, schema.fields, suggests),
-		update: updateWith(Update, writes, schema, noun, suggests),
+		create: createWith(Create, writes, noun, schema.fields),
+		update: updateWith(Update, writes, schema, noun),
 		archive:
 			Archive &&
 			archiveWith(Archive, writes, schema, noun, isOnMany('Archive'), Restore !== undefined),
@@ -580,12 +574,10 @@ const addWith = (
 	right: Admin.Right,
 	noun: Admin.Noun,
 	[first, second]: WrittenLink['between'],
-	fields: Schema.Struct.Fields,
-	suggests: Suggests
+	fields: Schema.Struct.Fields
 ) =>
 	Admin.Action('Add', {
 		command,
-		suggests,
 		right,
 		title: `Add ${noun.other}`,
 		submit: 'Add',
@@ -602,12 +594,10 @@ const editWith = (
 	command: Admin.Command,
 	right: Admin.Right,
 	on: Admin.RecordSchema,
-	noun: Admin.Noun,
-	suggests: Suggests
+	noun: Admin.Noun
 ) =>
 	Admin.Action('Edit', {
 		command,
-		suggests,
 		right,
 		on,
 		title: `Edit ${noun.one}`,
@@ -642,15 +632,12 @@ const removeWith = (
 
 export const linkActionsFor = <const O extends WrittenLink>(
 	{ schema, writes, between, editable, Add, Update, Remove }: O,
-	noun: Admin.Noun,
-	suggests: Suggests
-) => {
-	const suggested = suggestsBeside(suggests, between);
-	return {
-		create: addWith(Add, writes, noun, between, schema.fields, suggested),
-		update: editable.length > 0 ? editWith(Update, writes, schema, noun, suggested) : undefined,
+	noun: Admin.Noun
+) =>
+	({
+		create: addWith(Add, writes, noun, between, schema.fields),
+		update: editable.length > 0 ? editWith(Update, writes, schema, noun) : undefined,
 		archive: undefined,
 		restore: undefined,
 		remove: removeWith(Remove, writes, schema, noun, between)
-	} as unknown as LinkActionsFor<O>;
-};
+	}) as unknown as LinkActionsFor<O>;

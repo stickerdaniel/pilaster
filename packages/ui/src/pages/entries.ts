@@ -310,7 +310,7 @@ export const accessIn = (
 	const kept = state ? valuesOf(state.record) : valuesIn(kit, entries, draftsOf(entries, null));
 	const own = state ? kept : unsetFor(kit);
 	const inputs = [...new Set(entries.flatMap((entry) => (entry.asked ? [ownerOf(entry)] : [])))];
-	const rule = ruleOf(schema);
+	const rule = ruleOf({ schema });
 	const asks = { person, held: state && kept, state, known, inputs, sets, shown, brought };
 	const usedWithout = (dropped: readonly string[]) => {
 		const values = { ...typed, ...Object.fromEntries(dropped.map((id) => [id, kept[id]])) };

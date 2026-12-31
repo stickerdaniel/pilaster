@@ -79,30 +79,25 @@ export const checkReference = (at: string, { fields }: RecordSchema, path: strin
 		refuse(`${at} from ${path}. Take one field of the record behind ${reference}`);
 };
 
-export type PathWord = 'derives' | 'suggests';
-
 export const checkOpen = (
-	word: PathWord,
-	name: string,
-	field: string,
+	at: string,
 	path: string,
 	access: { readonly [field in string]?: { readonly hidden?: unknown } } = {}
 ) => {
 	if (ownIn(access, otherIn(path))?.hidden)
 		refuse(
-			`${word} of ${name} has ${field} from ${path}, and ${path} has the rule hidden. The copy would tell its value, so leave one of the two out`
+			`${at}, and ${path} has the rule hidden. The copy would tell its value, so leave one of the two out`
 		);
 };
 
 export const checkPath = (
-	word: PathWord,
+	at: string,
 	{ name, schema }: Target,
 	field: string,
 	path: string,
 	target: Target
 ) => {
 	const other = otherIn(path);
-	const at = `${word} of ${name} has ${field} from ${path}`;
 	const [from, to] = [ownIn(target.schema.fields, other), ownIn(schema.fields, field)];
 	if (!from) return refuse(`${at}, and ${target.name} has no field ${other}`);
 	if (!to || isUncopied(from) || isUncopied(to))

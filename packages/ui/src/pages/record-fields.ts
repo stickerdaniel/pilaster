@@ -38,7 +38,7 @@ export const recordFieldsOf = (kit: Kit) => {
 	return (person: string, record: object, withheld?: readonly string[]) => {
 		const values = valuesOf(record);
 		const visible = visibleTo(person, values, withheld);
-		const drawn = ruleOf(schema)?.drawnIn(schema, values, visible);
+		const drawn = ruleOf({ schema })?.drawnIn(schema, values, visible);
 		return grouped(sections, drawn?.items ?? visible, ({ id }) => id, drawn?.says).map((group) => {
 			const { section, items } = group;
 			const folds = !!section && (!isInUse(section, values) || !!drawn?.says(section));

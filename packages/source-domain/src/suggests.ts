@@ -14,7 +14,7 @@ import { ownFieldAt } from './use.ts';
 
 export type Suggests = AnyAction['suggests'];
 
-export const suggestsBeside = (suggests: Suggests, between: readonly string[]): Suggests =>
+export const suggestsBeside = (suggests: Suggests = {}, between: readonly string[]): Suggests =>
 	Record.map(suggests as Required<Suggests>, (suggest) =>
 		typeof suggest === 'function'
 			? (typed: never) => suggest(Struct.omit(typed as object, between as never) as never)
