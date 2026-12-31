@@ -1005,6 +1005,45 @@ export class Events extends Records.Resource('Events', {
 
 A link with a function stands on each record, and one with a fixed address above the list. An address starts with `https:`, `http:`, `mailto:` or a slash.
 
+## Fill in a field only while it is in use
+
+`when` on the aggregate says while which value of another field a field is used. A free event has no price, and an event for sale needs one:
+
+```ts fairs.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Fair = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	tickets: Admin.Choice({ free: 'Free', sold: 'For sale' }),
+	price: Schema.NullOr(Schema.Int),
+	seats: Schema.NullOr(Schema.Int)
+});
+
+export class FairRecord extends Records.Aggregate('Fair', {
+	schema: Fair,
+	right: SignedIn,
+	when: {
+		price: { while: { tickets: ['sold'] }, needed: true },
+		seats: { while: { tickets: ['sold'] } }
+	}
+}) {}
+```
+
+- `while` names the fields that decide and their values. A field that decides is a choice or a yes or no. With several of them, each one has to fit.
+- `needed` asks for a value while the field is in use. The server refuses an event for sale without a price, and the price says "Enter a price."
+- A field out of use is empty. The server refuses a value for it, and the field says "Leave this empty. It is only used while Tickets is For sale."
+- When a person sets the tickets to "Free", the server empties the price and the seats in the same change. When somebody else changed the price meanwhile, the person is asked first.
+- A field that decides can wait for another field itself. The server empties the whole chain.
+- A record from before the word keeps its values until somebody changes a field that decides about them. Archive and restore ask nothing.
+
+A form, an [import](import.md), an [agent](agents.md), a script and a run on many records meet the same rule. A command of your own on this aggregate needs `RecordUnfit` in its `rejects`. The answer of a change names the emptied fields in `changed`, for a person who may open the record.
+
+The start of the server refuses a field whose schema takes no empty value, so give it `Schema.NullOr(...)`. It also refuses a list of references, because the change would drop records that the person may not see. A [link](#link-two-records) takes `when` too, for each field but its two ends. [Rights](rights.md#which-fields-a-person-sees) says what the rule does with fields that are hidden or closed.
+
 ## Check several fields together
 
 A check on the schema compares fields with each other. A person reads its text at the fields it names before the form is sent, and the server checks the same rule.

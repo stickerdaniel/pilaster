@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Random from 'effect/Random';
 import type * as Scope from 'effect/Scope';
 import type { ImportRow } from '#repo/core/internal';
 import { layerPostgres } from '../postgres.ts';
@@ -61,7 +62,7 @@ export const importRow = Effect.fn(function* (
 		rows: [{ line: 1, id: null, own: 'row-1', values, names: {}, unread: [] }]
 	});
 	if (!checked) return yield* Effect.die('The server left the row out');
-	const run = 'import-events';
+	const run = `import-${yield* Random.nextInt}`;
 	yield* client.EventImport({
 		id: run,
 		file: 'events.csv',

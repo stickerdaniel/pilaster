@@ -30,18 +30,21 @@ type Someone = typeof Someone.Type;
 class Asker extends Domain.RequestContext<Asker>()('Events/Asker', Someone) {}
 class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', { right: Schema.String }) {}
 const needs = { error: NotAllowed };
-class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Asker }>()('SignedIn', {
+export class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Asker }>()('SignedIn', {
 	...needs,
 	requiredForClient: true
 }) {}
 class MayOpen extends RpcMiddleware.Service<MayOpen, { requires: Asker }>()('MayOpen', needs) {}
-class MayPlan extends RpcMiddleware.Service<MayPlan, { requires: Asker }>()('MayPlan', needs) {}
+export class MayPlan extends RpcMiddleware.Service<MayPlan, { requires: Asker }>()(
+	'MayPlan',
+	needs
+) {}
 
 const holds =
 	({ lacks }: Someone) =>
 	({ key }: Admin.Right) =>
 		!lacks.includes(key);
-const Records = recordsOf({ session: SignedIn, person: Asker, holds });
+export const Records = recordsOf({ session: SignedIn, person: Asker, holds });
 
 const opens = { list: SignedIn, record: MayOpen };
 const guards = [SignedIn, MayPlan] as const;
@@ -55,7 +58,7 @@ const seldom = <const F extends string>(field: F) => ({
 	readOnly: ({ person }: { readonly person: Someone }) => person.lacks.includes(`write ${field}`)
 });
 
-class MakerRecord extends Records.Aggregate('Maker', {
+export class MakerRecord extends Records.Aggregate('Maker', {
 	schema: Schema.Struct({ ...Named, secret: Schema.Boolean }),
 	right: MayPlan,
 	sees: ({ lacks }) => (lacks.includes('secrets') ? { secret: false } : {})

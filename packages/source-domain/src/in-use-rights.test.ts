@@ -4,6 +4,7 @@ import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import {
 	eventOf,
+	importRow,
 	planned,
 	plannedOnPostgres,
 	refusal,
@@ -209,6 +210,26 @@ test('a person who may write and not open an event is told about their own value
 				unfit([['price'], 'Leave this empty. It is only used while Tickets is For sale.'])
 			);
 			expect(yield* price({ tickets: 'sold' })).toEqual(unfit([[], null]));
+		})
+	));
+
+test('an import tells each person only what a change of their own would tell them', () =>
+	plan((planning) =>
+		Effect.gen(function* () {
+			const { ada, as } = planning;
+			const made = yield* ada.CreateEvent(sold);
+			yield* ada.EventCount(everything, { atLeast: made.commits });
+			const locked = yield* as('bo', 'write price');
+			const hidden = yield* as('cyd', 'see price');
+			const row = { name: 'Fair', tickets: 'free', price: 12 };
+			expect(yield* importRow(planning, locked, row)).toMatchObject({
+				reason: 'Tickets: This would empty Price, and you may not change it.',
+				answer: { done: 0 }
+			});
+			expect(yield* importRow(planning, hidden, { name: 'Fair', tickets: 'free' })).toMatchObject({
+				reason: 'Tickets: This does not fit with a value that you may not see.',
+				answer: { done: 0 }
+			});
 		})
 	));
 

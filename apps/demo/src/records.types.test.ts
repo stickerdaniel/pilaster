@@ -348,6 +348,46 @@ export const used = [Addition, Creation, twice, first, runs, others];
 export class Shop extends Domain.Model('Shop', ${members}) {}
 `;
 
+const WHEN = [
+	[
+		'a value and a boolean of the record',
+		`{ price: { while: { stage: ['live'], wide: [true] }, needed: true } }`
+	],
+	[
+		'a value that the choice lacks',
+		`{ price: { while: { stage: ['lost'] } } }`,
+		`'"lost"' is not assignable`
+	],
+	[
+		'a text as the deciding field',
+		`{ price: { while: { name: ['a'] } } }`,
+		`'name' does not exist`
+	],
+	[
+		'a field that decides about itself',
+		`{ stage: { while: { stage: ['live'] } } }`,
+		`'stage' does not exist`
+	],
+	[
+		'a field that the record lacks',
+		`{ prize: { while: { stage: ['live'] } } }`,
+		`'prize' does not exist`
+	],
+	['the id', `{ id: { while: { stage: ['live'] } } }`, `'id' does not exist`]
+] as const;
+const using = (when: string) => `${HEAD}export const Declared = Records.Aggregate('Thing', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String,
+		stage: Schema.NullOr(Schema.Literals(['live', 'gone'])),
+		wide: Schema.Boolean,
+		price: Schema.NullOr(Schema.Int)
+	}),
+	right: MayOpenRooms,
+	when: ${when}
+});
+`;
+
 let mistakes: ReturnType<typeof compile>;
 beforeAll(() => {
 	mistakes = compile({
@@ -373,6 +413,7 @@ beforeAll(() => {
 				SEES.map(([name, rule]) => [`sees-${kind}-${name}`, seeing(declared, rule)])
 			)
 		),
+		...Object.fromEntries(WHEN.map(([name, when]) => [`when-${name}`, using(when)])),
 		flat: declaring(FLAT),
 		own: owning({}),
 		'many-person': running('MayOpenRooms, MayChangeRooms', true),
@@ -490,6 +531,13 @@ describe.each(Object.keys(SEEN))('a rule for the rows of an %s', (kind) => {
 			expect(found).toEqual([{ line: line + 1, message: expect.stringContaining(message) }]);
 		}
 	);
+});
+
+test.each(WHEN)('when takes or refuses %s', (name, when, message) => {
+	const found = mistakes.get(`when-${name}`) ?? [];
+	if (message === undefined) return expect(found).toEqual([]);
+	const line = using(when).split('\n').indexOf(`	when: ${when}`) + 1;
+	expect(found).toEqual([{ line, message: expect.stringContaining(message) }]);
 });
 
 test('an own command that takes a field with an access rule needs the rejection for it', () => {
