@@ -27,22 +27,24 @@ export const rememberScroll = Layer.effectDiscard(
 	Effect.gen(function* () {
 		const router = yield* Router.Router;
 		const entries = new Map<number, Offsets>();
-		let entry = router.location().index;
+		let { index: entry, seq } = router.location();
 		let shown = page();
 		const remember = () => {
 			shown ??= page();
-			entries.set(entry, offsetsNow());
+			const isOfNext = router.location().seq !== seq && page() !== shown;
+			if (!isOfNext) entries.set(entry, offsetsNow());
 		};
 		yield* Effect.acquireRelease(
 			Effect.sync(() => document.addEventListener('scroll', remember, true)),
 			() => Effect.sync(() => document.removeEventListener('scroll', remember, true))
 		);
 		yield* router.settled.pipe(
-			Stream.runForEach(({ location: { action, url }, from, index, quiet }) =>
+			Stream.runForEach(({ location: { action, url, seq: settled }, from, index, quiet }) =>
 				Effect.sync(() => {
 					const opensOverPage = page() === shown && pathOf(url) !== from;
 					shown = page();
 					entry = index;
+					seq = settled;
 					if (action === 'pop') scrollAll(entries.get(index));
 					else if (!quiet && !opensOverPage) scrollAll();
 					remember();

@@ -93,4 +93,31 @@ for (const viewport of [
 		await expect(last).toHaveText(name);
 		await expect.poll(place).toBe(before);
 	});
+
+	test(`Back from a record that still loads shows the lens at the same place at ${viewport.width} px`, async ({
+		page,
+		start
+	}) => {
+		const code = Promise.withResolvers<void>();
+		await page.route('**/assets/record-*.js', async (route) => {
+			await code.promise;
+			await route.continue();
+		});
+		await page.setViewportSize({ ...viewport, height: 420 });
+		await open(page, await start(set), { path: '/overdue?internal=false' });
+		await expect(titles(page).first()).toBeVisible();
+		const last = titles(page).last();
+		await last.scrollIntoViewIfNeeded();
+		const place = () => last.evaluate((node) => Math.round(node.getBoundingClientRect().y));
+		const [before, name] = [await place(), (await last.textContent()) ?? ''];
+		await last.click();
+		await expect(page.getByText('Loading repair...')).toBeAttached();
+		await page.mouse.wheel(0, -1000);
+		const content = page.locator('[data-scroll=content]');
+		await expect.poll(() => content.evaluate((node) => node.scrollTop)).toBe(0);
+		await page.goBack();
+		await expect(last).toHaveText(name);
+		await expect.poll(place).toBe(before);
+		code.resolve();
+	});
 }
