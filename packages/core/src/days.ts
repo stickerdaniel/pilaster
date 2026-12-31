@@ -1,14 +1,8 @@
+import { dayAt, midnight } from './day.ts';
 import type { Named } from './period.ts';
 
 const DAY = 86_400_000;
 const WEEK = 7;
-
-const dayAt = (at: number) => new Date(at).toISOString().slice(0, 10);
-
-export const midnight = (day: string) => {
-	const at = Date.parse(`${day}T00:00:00Z`);
-	return !Number.isNaN(at) && dayAt(at) === day ? at : Number.NaN;
-};
 
 export const daysAfter = (day: string, count: number) => dayAt(midnight(day) + count * DAY);
 

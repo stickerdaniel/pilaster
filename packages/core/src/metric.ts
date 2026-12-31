@@ -169,6 +169,8 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 	});
 };
 
+export const measuredBy = ({ sum, average, last }: AnyMetric) => sum ?? average ?? last;
+
 export const countedForEach = <M extends AnyMetric>(
 	{ of, filters, period, sum }: M,
 	through: string,

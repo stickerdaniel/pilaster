@@ -1,6 +1,6 @@
 import { sentAs } from './address.ts';
 import { isSpan, type Span } from './filter.ts';
-import type { AnyMetric } from './metric.ts';
+import { measuredBy, type AnyMetric } from './metric.ts';
 import { isPeriod, isRecent, lengthOf, zoneHere, type Period } from './period.ts';
 import { narrowingIn, type AnyResource } from './resource.ts';
 import type { Counted } from './source.ts';
@@ -25,8 +25,6 @@ export const askedBy = (
 	const span = { from: dayBefore(now, days - 1), to: dayBefore(now, 0) };
 	return { ...filters, [period]: [span] };
 };
-
-export const measuredBy = ({ sum, average, last }: AnyMetric) => sum ?? average ?? last;
 
 export const isFigure = (metric: AnyMetric) => metric.trend || measuredBy(metric) !== undefined;
 

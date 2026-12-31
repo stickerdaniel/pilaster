@@ -6,7 +6,7 @@ import { acceptsNull, hasDefault, isEmpty, itemsOf, present } from './ast.ts';
 import { holdsEntries, type ListOfEntries } from './entries.ts';
 import { holdsReferences, kindSetFor, relationOf } from './field.ts';
 import { fileIn, type IsAttachment } from './file.ts';
-import { midnight } from './days.ts';
+import { midnight } from './day.ts';
 import { textsOf, type TextsOf } from './languages.ts';
 import { During, TimeWord, When, type Named } from './period.ts';
 import type { TargetOf } from './record.ts';
