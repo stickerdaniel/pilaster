@@ -1,10 +1,17 @@
 import type { Html } from 'effect/ui/html';
-import type { AnyResource, WhoIsHere } from '#repo/core/internal';
+import type { AnyResource, Waiting as Counted, WhoIsHere } from '#repo/core/internal';
 import type { DashboardPage } from './dashboard.ts';
 import type { StartedExport } from './exporting.ts';
 import type { Desk } from './desk.ts';
 import { pageFallback, recordFallback } from './fallbacks.ts';
-import { capital, importTitle, type AnyRow, type PageEvents, type TypedAhead } from './kit.ts';
+import {
+	capital,
+	importTitle,
+	type AnyRow,
+	type Before,
+	type PageEvents,
+	type TypedAhead
+} from './kit.ts';
 import type { Navigation } from './navigation.ts';
 import type { GoingRun } from './selection.ts';
 import { listId, listSection } from './record-lists.ts';
@@ -36,13 +43,14 @@ interface Shown<Msg> {
 	readonly landings: Readonly<Record<string, number>>;
 	readonly folded: readonly string[];
 	readonly kept: Kept;
-	readonly views: Kept[string] | undefined;
+	readonly views: Kept | undefined;
 	readonly listed: readonly ListOnPage[];
 	readonly archived: boolean;
 	readonly covered: boolean;
 	readonly busy: boolean;
 	readonly letters: boolean;
 	readonly exporting: boolean;
+	readonly numbers: readonly Counted[];
 	readonly who: WhoIsHere | null;
 	readonly waiting: readonly Waiting[];
 	readonly endedFor: (resource: string, opener: string) => readonly EndedRun[];
@@ -68,6 +76,7 @@ interface Shown<Msg> {
 			readonly turn: number;
 			readonly change: SavedChange;
 			readonly stays: boolean;
+			readonly before: Before | undefined;
 		}) => Msg;
 	};
 }
@@ -112,8 +121,8 @@ export const contentOf =
 				on.Chose({ key, choice }),
 			Exported: ({ asked }: Extract<PageEvents, { readonly _tag: 'Exported' }>) =>
 				on.SetExport({ exporting: { ...asked, resource, runs: true } }),
-			Saved: ({ change }: Extract<PageEvents, { readonly _tag: 'Saved' }>) =>
-				on.Saved({ turn: EDITING, change, stays: true })
+			Saved: ({ change, before }: Extract<PageEvents, { readonly _tag: 'Saved' }>) =>
+				on.Saved({ turn: EDITING, change, stays: true, before })
 		});
 
 		const titleOf = ({ resource, through }: ListOnPage) => {
@@ -209,7 +218,8 @@ export const contentOf =
 					letters: shown.letters,
 					available: availableFor(spot.resource),
 					ended: endedFor(spot.resource, PAGE_ITSELF),
-					exporting: shown.exporting
+					exporting: shown.exporting,
+					waiting: shown.numbers.filter(({ resource }) => resource === spot.resource)
 				},
 				onEmit: onEmit(spot.resource)
 			});

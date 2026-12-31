@@ -6,7 +6,7 @@ import { Button, Icon, SearchIcon } from '#repo/components/internal';
 import type { Desk } from './desk.ts';
 import { searchFallback } from './fallbacks.ts';
 import type { Navigation } from './navigation.ts';
-import { Choice } from './person-store.ts';
+import { Kept } from './person-store.ts';
 import type { AnyRoutes } from './routes.ts';
 import { Here } from './search-here.ts';
 import { isInSearch } from './search-keys.ts';
@@ -61,7 +61,7 @@ export const searchBoxOf = (
 			person: Schema.String,
 			here: Schema.NullOr(Here),
 			letters: Schema.Boolean,
-			views: Schema.optional(Choice),
+			views: Kept,
 			asks: Schema.Int
 		}),
 		model: Schema.Struct({

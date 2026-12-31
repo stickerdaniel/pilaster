@@ -241,7 +241,10 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 				expect((yield* shown(gil, 'sunset', kept.commits)).record.tagIds).toEqual(['old', 'blue']);
 				expect(Admin.namesIn((yield* shown(gil, 'sunset')).labels.tagIds).get('old')).toBe('Old');
 				yield* change(gil, { removed: ['old'] }, 3);
-				expect((yield* change(ada, { removed: ['old'] }, 3)).reply).toEqual({ record: null });
+				expect((yield* change(ada, { removed: ['old'] }, 3)).reply).toEqual({
+					record: null,
+					changed: []
+				});
 				for (const tagIds of [
 					{ added: ['red', 'old'], removed: [] },
 					{ added: ['old'], removed: ['old'] }

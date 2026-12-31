@@ -8,7 +8,6 @@ What version 0.1 does not have, and what to do instead.
 | a search, a filter or a sort by a field of a part                                                | a [record of its own](resources.md#when-a-part-is-a-record-of-its-own) for each part                        |
 | a rule over many [links](resources.md#link-two-records), such as five for a product              | an aggregate by hand                                                                                        |
 | a rule over other records in a generated form, such as one bike in two bookings on the same days | the bookings as [parts of the bike](actions.md#a-rule-over-other-records), or an aggregate by hand          |
-| a button that shares a saved view with the team                                                  | a script that [shares it](resources.md#views-that-a-team-shares)                                            |
 | a filter of a [lens](lenses.md) by a list of relations                                           | a field of the record that says the same, which a command of yours sets                                     |
 | a [calendar](calendars.md) over days without a time                                              | two times at midnight, which the calendar shows as a whole day                                              |
 | a record that repeats in a [calendar](calendars.md)                                              | one record for each time                                                                                    |
@@ -25,6 +24,8 @@ What version 0.1 does not have, and what to do instead.
 - The form for email and password has no link for a forgotten password. Give `mountAdmin` a component of your own for more.
 - The versions of Effect and Domain are fixed while Domain is in beta. An update of the admin names the versions it needs.
 - TypeScript stops with TS7056 when it writes the type files of a large model. With resources as large as `Orders` in `examples/sales`, a model of 10 has its type files, and one of 11 has none. With small resources, 13 fit and 15 are too many. Leave `declaration` and `composite` off in the project of a larger admin.
+- TypeScript checks a model of 70 resources with 12 fields, 3 references and 4 actions each in less than a minute with 3 GB of memory. At 75 it stops with TS2589.
+- Each resource adds about 0.6 kB (gzip) to the first load of the admin.
 
 ## Files
 

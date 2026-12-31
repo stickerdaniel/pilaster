@@ -68,6 +68,7 @@ const ICONS = {
 };
 
 const Thing = Schema.Struct({ id: Schema.String, name: Schema.String });
+const Task = Schema.Struct({ ...Thing.fields, state: Schema.Literals(['open', 'done']) });
 const Row = Schema.Struct({
 	...Thing.fields,
 	thingId: Schema.String.pipe(Admin.refersTo(() => Thing))
@@ -85,6 +86,7 @@ const lens = {
 class DueThisWeek extends Admin.Lens('DueThisWeek', lens) {}
 class CleaningsDue extends Admin.Lens('CleaningsDue', { ...lens, title: 'Due this week' }) {}
 class WaitingForAnOffer extends Admin.Lens('WaitingForAnOffer', lens) {}
+class CountedOffers extends Admin.Lens('WaitingForAnOffer', { ...lens, waits: true }) {}
 
 export const nameOf = (title: string) =>
 	title
@@ -92,6 +94,8 @@ export const nameOf = (title: string) =>
 		.map((word) => word.slice(0, 1).toUpperCase() + word.slice(1))
 		.join('');
 const RIGHTS = new Map(LOCKED.map((title) => [nameOf(title), MayChangeRooms]));
+
+type Asked = { readonly filters: Readonly<Record<string, readonly unknown[]>> };
 
 export interface Kept {
 	readonly get: (person: string) => readonly string[] | null;
@@ -141,7 +145,8 @@ const FloorPlan = Html.component({
 
 const rows = ['Heating stays cold', 'Lock sticks', 'Window does not close'].map((name, index) => ({
 	id: String(index),
-	name
+	name,
+	state: 'open'
 }));
 
 export const houseWith = (
@@ -150,11 +155,15 @@ export const houseWith = (
 	{
 		pinned = PINNED,
 		twins = false,
-		outOfMenu = []
+		outOfMenu = [],
+		waits = [],
+		totals = {}
 	}: {
 		readonly pinned?: readonly string[];
 		readonly twins?: boolean;
 		readonly outOfMenu?: readonly string[];
+		readonly waits?: readonly string[];
+		readonly totals?: Readonly<Record<string, (asked: Asked) => number>>;
 	} = {}
 ) => {
 	const isWhole = groups === WHOLE;
@@ -165,17 +174,20 @@ export const houseWith = (
 				.replace(/ twin$/, '')
 				.replace(/^[A-Z](?=[a-z])/, (letter) => letter.toLowerCase());
 			return Admin.Resource(nameOf(title), {
-				schema: Thing,
+				schema: waits.includes(title) ? Task : Thing,
 				right,
 				pinned: isWhole && pinned.includes(title),
 				inMenu: !outOfMenu.includes(title),
+				...(waits.includes(title) && ({ filters: ['state'], waits: { state: 'open' } } as object)),
 				alsoCalled: ALSO_CALLED[title] ?? [],
 				reads: readsWith(right),
 				title: 'name',
 				noun: { one: noun, other: noun },
 				group,
 				lenses: [
-					...(title === 'Repairs' ? [DueThisWeek, WaitingForAnOffer] : []),
+					...(title === 'Repairs'
+						? [DueThisWeek, waits.includes('Offers') ? CountedOffers : WaitingForAnOffer]
+						: []),
 					...(twins && title === 'Cleanings' ? [CleaningsDue] : [])
 				]
 			}) as unknown as AnyResource;
@@ -200,7 +212,7 @@ export const houseWith = (
 				before: null,
 				next: null
 			}),
-		total: () => Effect.succeed(rows.length),
+		total: (asked: Asked) => Effect.sync(() => totals['Offers']?.(asked) ?? rows.length),
 		lastPage: () => Effect.succeed(null)
 	};
 	const layers = [
@@ -209,7 +221,16 @@ export const houseWith = (
 		Layer.succeed(WaitingForAnOffer.Source, lensSource as never),
 		...(twins ? [Layer.succeed(CleaningsDue.Source, lensSource as never)] : []),
 		...resources.map((resource) =>
-			Layer.succeed(queriesOf(resource).Source as never, source as never)
+			Layer.succeed(
+				queriesOf(resource).Source as never,
+				{
+					...source,
+					total: (asked: Asked) =>
+						totals[resource.resourceName]
+							? Effect.sync(() => totals[resource.resourceName]?.(asked))
+							: source.total()
+				} as never
+			)
 		)
 	];
 	const icons = new Map<string, unknown>(

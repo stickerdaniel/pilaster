@@ -6,7 +6,7 @@ import * as SchemaAST from 'effect/SchemaAST';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
 import { acceptsNull, isEmpty, isList } from './ast.ts';
-import { declare, refuse, repeatedIn } from './declare.ts';
+import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import {
 	defaultMistake,
 	fieldOf,
@@ -174,13 +174,18 @@ export interface AnswerShown {
 export const Download = Schema.Struct({ href: Schema.String, name: Schema.String });
 export type Download = typeof Download.Type;
 
+type Undoes<U extends Command> = [InputName<U>] extends [UnionToIntersection<InputName<U>>]
+	? unknown
+	: Mistake<`${U['tag']} takes more than an id, so nobody can undo with it. Name a command that takes only the id of the record`>;
+
 interface ActionOptions<
 	C extends Command,
 	R extends Right,
 	S extends RecordSchema | undefined,
 	G,
 	B extends Rejected,
-	M extends boolean
+	M extends boolean,
+	U extends Command
 > {
 	readonly command: C;
 	readonly right: R & Carries<C, R>;
@@ -211,6 +216,7 @@ interface ActionOptions<
 	readonly answer?: { answer(reply: ReplyOf<C>, key: KeyIn<G>): AnswerShown }['answer'];
 	readonly downloads?: { downloads(reply: ReplyOf<C>): Download }['downloads'];
 	readonly text?: { text(record: RecordOf<S>, label: Label<S>): string }['text'];
+	readonly undoneBy?: U & Undoes<U>;
 	readonly refusals?: {
 		readonly [Tag in C['rejects'][number]['Type']['_tag']]?: Refusal<
 			Extract<RejectionOf<C>, { readonly _tag: Tag }>,
@@ -264,6 +270,8 @@ export interface AnyAction {
 	readonly answer: ((reply: never, key: never) => AnswerShown) | undefined;
 	readonly downloads: ((reply: never) => Download) | undefined;
 	readonly gives?: 'text' | 'file';
+	readonly undoneBy: Command | undefined;
+	readonly changed?: (reply: never) => readonly string[] | undefined;
 	readonly text: ((record: never, label: never) => string) | undefined;
 	readonly refusals: { readonly [tag in string]?: AnyRefusal };
 }
@@ -297,10 +305,11 @@ export const Action = <
 	S extends RecordSchema | undefined = undefined,
 	const G extends GivenFor<C, S> = Record<never, never>,
 	B extends RejectionOf<C> = never,
-	const M extends boolean = false
+	const M extends boolean = false,
+	U extends Command = never
 >(
 	actionName: Name,
-	options: ActionOptions<C, R, S, G, B, M> & Asking<C, G>
+	options: ActionOptions<C, R, S, G, B, M, U> & Asking<C, G>
 ): ActionClass<Name, C, R, S, G, B, M> => {
 	const putsAway = options.archives && options.on && 'archived' in options.on.fields;
 	const action = declare({
@@ -342,6 +351,7 @@ export const Action = <
 		answer: options.answer,
 		downloads: options.downloads,
 		text: options.text,
+		undoneBy: options.undoneBy as Command | undefined,
 		refusals: (options.refusals ?? {}) as AnyAction['refusals']
 	});
 	checkAction(action);

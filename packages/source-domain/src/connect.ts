@@ -253,9 +253,10 @@ const panelSourceOf =
 			'PilasterImportLeft',
 			'PilasterLinkPast'
 		].map((name) => servedIn(api, name) as Domain.Query.Any | undefined);
-		const [cancel, arrange, mark, give] = [
+		const [cancel, arrange, share, mark, give] = [
 			'PilasterCancelRun',
 			'PilasterArrange',
+			'PilasterShareViews',
 			'PilasterMarkNotices',
 			'PilasterImportRows'
 		].map((name) => servedIn(api, name) as Domain.Command.Any | undefined);
@@ -290,6 +291,9 @@ const panelSourceOf =
 			...(arrange && {
 				arrange: (id, changes, commandId) => send(arrange, { id, changes }, commandId)
 			}),
+			...(share && {
+				share: (change, commandId) => send(share, { change }, commandId)
+			}),
 			...(mark && {
 				mark: (id, as, keys, commandId) => send(mark, { id, as, keys }, commandId)
 			}),
@@ -304,7 +308,10 @@ const panelSourceOf =
 					ask(query as unknown as Domain.Query.Any, asked) as ReturnType<Exporting>
 			}),
 			...(past && { linkPast: (asked) => ask(past, asked) as ReturnType<Remembering> }),
-			...(pulse && { pulse: (held) => ask(pulse, held) as ReturnType<Pulsing> })
+			...(pulse && {
+				pulse: (held) => ask(pulse, held) as ReturnType<Pulsing>,
+				counted: resources.map(({ resourceName }) => resourceName)
+			})
 		};
 	};
 

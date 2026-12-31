@@ -55,6 +55,7 @@ More annotations help a person to fill in the form:
 - `admin.help` is a sentence below the input.
 - `admin.whenEmpty` is the text in place of an empty value.
 - `admin.follows` names the fields that decide which records a person can choose.
+- `Admin.lasting('The guests got a mail with the new day.')` is for a change that no ["Undo"](actions.md#take-back-a-change) can take back. The form shows the sentence below the changed value before the save, and the message after the save has it in place of the button. "Go back to this" in the history still offers the former value.
 
 A person who misses a record in a relation [creates it on the way](#create-a-missing-record).
 
@@ -75,6 +76,9 @@ export const Room = Schema.Struct({
 		title: 'Opening time',
 		admin: { kind: 'time', whenEmpty: 'Open all day', help: 'Leave it empty for all day.' }
 	}),
+	opensOn: Schema.String.annotate({ admin: { kind: 'date' } }).pipe(
+		Admin.lasting('The guests got a mail with the new day.')
+	),
 	longestBooking: Schema.Int.annotate({ admin: { kind: 'duration', unit: 'minutes' } }).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(120))
 	),

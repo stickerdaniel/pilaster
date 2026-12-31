@@ -27,6 +27,7 @@ export const MENU_ITEM =
 export const MENU_POPUP =
 	'min-w-32 rounded-md bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0';
 export const MENU_SEPARATOR = '-mx-1 my-1 h-px bg-border';
+const HINT = 'text-xs text-pretty text-muted-foreground';
 const FOOT = 'text-xs text-pretty text-muted-foreground in-data-[side=top]:order-first';
 export const MENU_POSITIONER = 'z-50 overflow-visible border-0 bg-transparent p-0 outline-hidden';
 
@@ -44,8 +45,10 @@ const MenuItem = Schema.Struct({
 	closed: Schema.optionalKey(Schema.Boolean),
 	atFoot: Schema.optionalKey(Schema.Boolean),
 	note: Schema.optionalKey(Schema.String),
+	hint: Schema.optionalKey(Schema.String),
 	link: Schema.optionalKey(Destination),
-	keepsIcon: Schema.optionalKey(Schema.Boolean)
+	keepsIcon: Schema.optionalKey(Schema.Boolean),
+	beside: Schema.optionalKey(Schema.String)
 });
 
 export const DropdownMenu = Html.component({
@@ -54,6 +57,7 @@ export const DropdownMenu = Html.component({
 		label: Schema.String,
 		subject: Schema.optionalKey(Schema.String),
 		text: Schema.optional(Schema.String),
+		beside: Schema.optionalKey(Schema.String),
 		variant: Schema.Literals(['ghost', 'outline']),
 		size: Schema.Literals(['default', 'sm', 'icon', 'icon-sm']),
 		align: Schema.optionalKey(Schema.Literals(['start', 'end'])),
@@ -112,7 +116,16 @@ export const DropdownMenu = Html.component({
 						.children(
 							h.props.text === undefined
 								? Icon(h, EllipsisVerticalIcon)
-								: [h.props.text, Icon(h, ChevronDownIcon)]
+								: [
+										h.props.text,
+										h.props.beside !== undefined &&
+											h.span
+												.class(
+													'rounded-full bg-muted px-1.75 text-xs leading-4.5 tabular-nums dark:bg-foreground/10'
+												)
+												.children(h.props.beside),
+										Icon(h, ChevronDownIcon)
+									]
 						),
 					menu.positioner(h.div.class(MENU_POSITIONER)).children(
 						menu
@@ -129,8 +142,10 @@ export const DropdownMenu = Html.component({
 										closed,
 										atFoot,
 										note,
+										hint,
 										link,
-										keepsIcon
+										keepsIcon,
+										beside
 									}) => [
 										...(apart ? [menu.separator(h.div.class(MENU_SEPARATOR))] : []),
 										link
@@ -142,6 +157,12 @@ export const DropdownMenu = Html.component({
 													})
 													.children(
 														anchorLabel(h, label, link),
+														beside !== undefined && [
+															' ',
+															h.span
+																.class('ml-auto pl-6 text-xs font-medium tabular-nums')
+																.children(beside)
+														],
 														keepsIcon && link.opens === 'here' && placeOfIcon(h)
 													)
 											: menu
@@ -163,12 +184,14 @@ export const DropdownMenu = Html.component({
 														note === undefined
 															? closed && !atFoot
 																? h.span.class('opacity-50').children(label)
-																: label
+																: hint
+																	? h.span
+																			.class('flex flex-col gap-0.5')
+																			.children(label, h.span.class(HINT).children(hint))
+																	: label
 															: [
 																	h.span.class('opacity-50').children(label),
-																	h.span
-																		.class('text-xs text-pretty text-muted-foreground')
-																		.children(note)
+																	h.span.class(HINT).children(note)
 																],
 														keepsIcon && placeOfIcon(h)
 													)

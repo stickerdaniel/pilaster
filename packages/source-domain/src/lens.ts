@@ -37,11 +37,13 @@ export const lensWith =
 			readonly sort?: { readonly by: FieldOf<O['schema']>; readonly descending?: boolean };
 			readonly filters?: ReadonlyArray<FieldOf<O['schema']>>;
 			readonly actions?: ReadonlyArray<AnyAction & { readonly on: O['schema'] | undefined }>;
+			readonly waits?: boolean;
 		}
 	): DeclaredLens<Name, O['schema']> =>
 		declare({
 			title: wordsOf(lensId),
 			filters: [],
+			waits: false,
 			...options,
 			kind: 'Lens' as const,
 			lensId

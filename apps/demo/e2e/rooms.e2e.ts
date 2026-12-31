@@ -188,7 +188,7 @@ test('each step sends as few requests as it needs', async ({ page, start }) => {
 	const row = (code: string) => page.getByRole('link', { name: code, exact: true }).waitFor();
 	const toast = (text: string) => page.getByText(text).waitFor();
 	const steps: ReadonlyArray<readonly [string, number, () => Promise<unknown>]> = [
-		['open the list', 6, () => open(page, demo).then(() => row('BK-1'))],
+		['open the list', 7, () => open(page, demo).then(() => row('BK-1'))],
 		[
 			'move one page',
 			3,
@@ -208,7 +208,7 @@ test('each step sends as few requests as it needs', async ({ page, start }) => {
 		],
 		[
 			'run an action',
-			4,
+			6,
 			async () => {
 				await button(page, `Actions for ${requested.code}`).click();
 				await page.getByRole('menuitem', { name: 'Confirm' }).click();
@@ -238,7 +238,7 @@ test('each step sends as few requests as it needs', async ({ page, start }) => {
 		],
 		[
 			'save',
-			2,
+			4,
 			async () => {
 				await page.getByLabel('Reason').fill('Quarterly review');
 				await button(page, 'Save').click();

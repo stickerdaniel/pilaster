@@ -45,7 +45,7 @@ const READS: readonly string[] = [
 
 const READ_ONLY = Locator.attr('readonly');
 
-const TOAST_TIMER = 'WaitBeforeDismissal';
+const WAITS_FOR_TIME = ['WaitBeforeDismissal', 'ui/RefreshWaiting'];
 
 const WITH_SHIFT: Html.PointerPayload = {
 	button: 0,
@@ -257,6 +257,7 @@ export const visit = Effect.fn(function* (
 				}
 			})
 		);
+	const progressed = quiet(() => running.length === 0);
 	const release = Effect.sync(() => {
 		held = undefined;
 		gate.resolve();
@@ -264,7 +265,7 @@ export const visit = Effect.fn(function* (
 	const isAnswered = () =>
 		running.length === 0 &&
 		ahead === 0 &&
-		play.root.pending().every((task) => 'name' in task && task.name === TOAST_TIMER);
+		play.root.pending().every((task) => 'name' in task && WAITS_FOR_TIME.includes(task.name));
 	return {
 		...play,
 		play,
@@ -303,7 +304,7 @@ export const visit = Effect.fn(function* (
 			}),
 		rows,
 		until,
-		progressed: quiet(() => running.length === 0),
+		progressed,
 		release,
 		answered: Effect.andThen(release, quiet(isAnswered)),
 		streamed: Effect.gen(function* () {
@@ -353,11 +354,13 @@ export const visit = Effect.fn(function* (
 				| '1 second'
 				| '2 seconds'
 				| '5 seconds'
+				| '10 seconds'
+				| '20 seconds'
 				| '30 seconds'
 				| '1 minute'
 				| '10 minutes'
 				| '1 hour'
-		) => Effect.andThen(pass(duration), turn)
+		) => progressed.pipe(Effect.andThen(pass(duration)), Effect.andThen(turn))
 	};
 });
 
