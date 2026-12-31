@@ -9,6 +9,7 @@ import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import { WorkflowEngine } from 'effect/workflow';
 import * as Admin from '#repo/core/internal';
+import { FileStore } from '../files/index.ts';
 import {
 	connect,
 	FieldClosed,
@@ -19,6 +20,7 @@ import {
 	RecordUnfit,
 	snapshotOf
 } from '../index.ts';
+import { makeBucket } from './tools.ts';
 
 const Someone = Schema.Struct({
 	id: Schema.String,
@@ -190,6 +192,27 @@ class Shows extends Records.Resource('Shows', {
 	title: 'name'
 }) {}
 
+class FilmRecord extends Records.Aggregate('Film', {
+	schema: Schema.Struct({
+		...Named,
+		tickets: Tickets,
+		trailer: Schema.NullOr(Admin.Attachment({ accept: ['video/mp4'], most: '20 MB' }))
+	}),
+	right: MayPlan,
+	access: {
+		trailer: {
+			readOnly: ({ person, values }) =>
+				values.tickets === 'free' || person.lacks.includes('write trailer')
+		}
+	},
+	when: { trailer: { while: { tickets: ['sold'] }, needed: true } }
+}) {}
+class Films extends Records.Resource('Films', {
+	from: FilmRecord,
+	right: opens,
+	title: 'name'
+}) {}
+
 class StandRecord extends Records.Link('Stand', {
 	schema: Schema.Struct({
 		event: Schema.String.pipe(Admin.refersTo(() => EventRecord.schema)),
@@ -205,7 +228,7 @@ class StandRecord extends Records.Link('Stand', {
 }) {}
 class Stands extends Records.Resource('Stands', { from: StandRecord, right: opens }) {}
 
-const resources = Records.all(Makers, Events, Coupons, Shows, Stands);
+const resources = Records.all(Makers, Events, Coupons, Shows, Films, Stands);
 class Planning extends Domain.Model('Planning', resources) {}
 export class PlanningApi extends Domain.Api('PlanningApi', { model: Planning }) {}
 connect(PlanningApi);
@@ -240,6 +263,7 @@ export const openEvents = Effect.fn(function* ({
 			Layer.provideMerge(Planning.layer(resources.layer)),
 			Layer.provide(host ? Layer.empty : WorkflowEngine.layerMemory),
 			Layer.provide(host ?? InMemory.make().layer),
+			Layer.provide(Layer.succeed(FileStore, makeBucket().store)),
 			Layer.provideMerge(store),
 			Layer.provideMerge(rights)
 		)

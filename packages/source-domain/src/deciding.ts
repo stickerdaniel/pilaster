@@ -22,6 +22,7 @@ import {
 	partsIn,
 	referredIn,
 	refuse,
+	statesInUse,
 	staysClosed,
 	type Command,
 	type RecordChecks,
@@ -58,6 +59,7 @@ import {
 	type Touch
 } from './refusals.ts';
 import {
+	closedAmong,
 	isInSight,
 	outOfSightBy,
 	seenPartOf,
@@ -478,7 +480,10 @@ export const decidingWith = ({
 		const owner = ownerOf(schema.fields, asked.field);
 		if (held) {
 			const { person, record } = yield* open(held, [RecordArchived]);
-			yield* guard.changes(person, record, record, [owner]);
+			const isOpen = statesInUse(shown, owner, record).some(
+				(state) => closedAmong(guarded, [owner], person, () => state) === undefined
+			);
+			if (!isOpen) return yield* new FieldClosed({ field: owner });
 			return yield* filing.request(person, asked);
 		}
 		const refused = refusalOf(asked.id);

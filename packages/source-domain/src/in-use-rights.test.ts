@@ -118,6 +118,33 @@ test('an event whose rule closes a needed price while it is free is sold again i
 		})
 	));
 
+test('a needed file that a rule closes while it is out of use is announced and saved', () =>
+	plan(({ ada, as }) =>
+		Effect.gen(function* () {
+			const bo = yield* as('bo', 'write trailer');
+			yield* ada.CreateFilm({ id: 'noir', name: 'Noir', tickets: 'free' });
+			const sell = (changes: object) =>
+				ada.UpdateFilm({ id: 'noir', revision: 1, changes: { tickets: 'sold', ...changes } });
+			expect(yield* refusal(sell({}))).toMatchObject(unfit([['trailer'], 'Choose a file.']));
+			const clip = { type: 'video/mp4', size: 900 };
+			const announced = { id: 'noir', field: 'trailer', ...clip } as const;
+			expect(yield* refusal(bo.RequestFilmFile(announced))).toMatchObject({
+				_tag: 'FieldClosed',
+				field: 'trailer'
+			});
+			const { reply } = yield* ada.RequestFilmFile(announced);
+			const trailer = { key: reply.key, name: 'noir.mp4', ...clip };
+			expect(
+				yield* refusal(ada.UpdateFilm({ id: 'noir', revision: 1, changes: { trailer } }))
+			).toMatchObject({ _tag: 'FieldClosed', field: 'trailer' });
+			const { commits } = yield* sell({ trailer });
+			expect((yield* ada.FilmDetails({ id: 'noir' }, { atLeast: commits }))?.record).toMatchObject({
+				tickets: 'sold',
+				trailer
+			});
+		})
+	));
+
 test('a price that a rule closes while the tickets are free is not emptied over a newer one', () =>
 	plan(({ ada, as }) =>
 		Effect.gen(function* () {

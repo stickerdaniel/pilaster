@@ -46,6 +46,25 @@ export const unusedIn = (record: RecordSchema, values: Values): ReadonlySet<stri
 	return unused;
 };
 
+export const statesInUse = (
+	record: RecordSchema,
+	field: string,
+	values: Values
+): readonly Values[] => {
+	const { when } = useIn(record);
+	const statesOf = (each: string, from: readonly Values[]): readonly Values[] =>
+		Object.entries(when[each]?.while ?? {}).reduce(
+			(states, [deciding, among]) =>
+				statesOf(deciding, states).flatMap((state) =>
+					among.map((value) => ({ ...state, [deciding]: value }))
+				),
+			from
+		);
+	return unusedIn(record, values).has(field)
+		? statesOf(field, [values]).filter((state) => !unusedIn(record, state).has(field))
+		: [values];
+};
+
 const passOf = (record: RecordSchema, values: Values, stored: Values | null) => {
 	const unused = unusedIn(record, values);
 	const before = stored ? unusedIn(record, stored) : new Set<string>();
