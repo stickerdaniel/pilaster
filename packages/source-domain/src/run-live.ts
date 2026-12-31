@@ -25,7 +25,7 @@ import {
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { codecOfAsked, codecOfChosen, jsonOf } from './begin-run.ts';
-import { mayImport } from './import-deciding.ts';
+import { existingIn, mayImport } from './import-deciding.ts';
 import { importerOf, type Importer, type Sender } from './import-live.ts';
 import { receivingOf } from './import-receiving.ts';
 import { saidIn } from './import-texts.ts';
@@ -981,7 +981,8 @@ const answerOf = (
 			const lines = yield* rows.leftOut(id);
 			if (action === IMPORT) {
 				const isTold = importing.some(
-					(each) => each.listed.resourceName === resource && mayImport(holds, person, each)
+					(each) =>
+						each.listed.resourceName === resource && mayImport(holds, person, each, existingIn(run))
 				);
 				return {
 					...answer,

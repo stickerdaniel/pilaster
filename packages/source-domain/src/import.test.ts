@@ -443,6 +443,46 @@ test('the check, the start and each part are refused without any one of five rig
 		})
 	));
 
+test('an import that changed records tells its rows and reasons only with the right to change', () =>
+	run(
+		Effect.gen(function* () {
+			const { as, ada, bring, lacking } = yield* openFiles();
+			const bo = yield* as('bo');
+			yield* ada.CreateProduct({ id: 'there', ...mug(1) });
+			const renamed = yield* ada.RenameProduct({ id: 'there', name: 'Cup' });
+			yield* ada.ProductDetails({ id: 'there' }, { atLeast: renamed });
+			const change = rowOf(1, { name: 'Bowl' }, { id: 'there', revision: 1, cells: ['Bowl'] });
+			const unread = rowOf(2, {}, { cells: ['x'], reason: 'Price: Write a number.' });
+			yield* bring('import-changes', [[change, unread]], { client: bo, existing: 'change' });
+			yield* bring('import-new', [[unread]], { client: bo });
+			const tellsOf = (id: string) =>
+				Effect.all([
+					bo.PilasterImportLeft({ id, after: null }).pipe(
+						Effect.map(({ rows }) => rows.map(({ reason }) => reason)),
+						Effect.catchTag('PilasterImportRefused', ({ _tag }) => Effect.succeed(_tag))
+					),
+					Effect.map(bo.PilasterRunAnswer({ id }), ({ leftOut }) =>
+						leftOut.map(({ text, count }) => [text, count])
+					)
+				]);
+			const met = 'Name: Ada changed it meanwhile.';
+			const odd = 'Price: Write a number.';
+			const changes = [
+				[met, odd],
+				[
+					[met, 1],
+					[odd, 1]
+				]
+			];
+			expect(yield* tellsOf('import-changes')).toEqual(changes);
+			lacking('bo', 'MayChange');
+			expect(yield* tellsOf('import-changes')).toEqual(['PilasterImportRefused', [[null, 2]]]);
+			expect(yield* tellsOf('import-new')).toEqual([[odd], [[odd, 1]]]);
+			lacking('bo');
+			expect(yield* tellsOf('import-changes')).toEqual(changes);
+		})
+	));
+
 test('a part for the import of somebody else, for an unknown one and out of range get one answer', () =>
 	run(
 		Effect.gen(function* () {

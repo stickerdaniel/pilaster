@@ -7,7 +7,6 @@ import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
-import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
@@ -24,7 +23,7 @@ import {
 import type { Setup } from './aggregate.ts';
 import type { Read } from './deciding.ts';
 import { checkImport } from './import-checks.ts';
-import { mayImport, rightsFor } from './import-deciding.ts';
+import { existingIn, mayImport, rightsFor } from './import-deciding.ts';
 import { keyIn, looksOf } from './import-looks.ts';
 import { hostOf } from './import-receiving.ts';
 import {
@@ -117,10 +116,7 @@ export const importerOf = (
 		const storedAmong = (states: readonly unknown[]) =>
 			states.flatMap((state) => listed.origin.storedIn(state) ?? []);
 
-		const inputIn = (run: KnownRun) => Schema.decodeUnknownOption(ImportInput)(run.input);
-
-		const rightsOfRun = (run: KnownRun): readonly Right[] =>
-			rightsFor(importing, Option.getOrNull(inputIn(run))?.existing ?? 'change');
+		const rightsOfRun = (run: KnownRun): readonly Right[] => rightsFor(importing, existingIn(run));
 
 		const begin = Effect.fnUntraced(function* (person: Person, lines: readonly OpenLine[]) {
 			const open = lines.map((line) => ({
@@ -481,10 +477,14 @@ export const importsLive = (
 	imports.forEach(checkImport);
 	const asking = setup.person as unknown as Context.Key<never, Person>;
 	const importers = Effect.forEach(imports, (importing) => importerOf(setup, importing));
-	const importerFor = (among: readonly Importer[], resource: string, person: Person) =>
+	const importerFor = (
+		among: readonly Importer[],
+		person: Person,
+		{ resource, existing }: { readonly resource: string } & Pick<ImportInput, 'existing'>
+	) =>
 		among.find(
 			({ listed, importing }) =>
-				listed.resourceName === resource && mayImport(setup.holds, person, importing)
+				listed.resourceName === resource && mayImport(setup.holds, person, importing, existing)
 		);
 	const checking = Effect.gen(function* () {
 		const among = yield* importers;
@@ -496,7 +496,7 @@ export const importsLive = (
 			readonly rows: readonly ImportAsked[];
 		}) {
 			const person = yield* asking;
-			const importer = importerFor(among, of, person);
+			const importer = importerFor(among, person, { resource: of, existing: 'leaveOut' });
 			return importer ? yield* importer.check(person, rows) : yield* new PilasterImportRefused();
 		});
 	});
@@ -514,7 +514,10 @@ export const importsLive = (
 			const person = yield* asking;
 			const run = knownRun((yield* runs.get(id)) as never);
 			if (run?.by.id !== person.id || run.action !== IMPORT) return yield* new PilasterRunMissing();
-			const importer = importerFor(among, run.resource, person);
+			const importer = importerFor(among, person, {
+				resource: run.resource,
+				existing: existingIn(run)
+			});
 			if (!importer) return yield* new PilasterImportRefused();
 			const { columns } = yield* Effect.orDie(Schema.decodeUnknownEffect(ImportInput)(run.input));
 			const found = (yield* rows.ended(id)) ? yield* rows.stray(id, after ?? -1, PAGE + 1) : [];
