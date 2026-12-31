@@ -16,7 +16,7 @@ export class DemoAdmin extends Admin.Panel('DemoAdmin', {
 	resources: [Bookings, Rooms, Repairs, Parts, Locations, Checklists, Firms, Quotes],
 	dashboards: [Overview],
 	cards: [
-		{ inRowsOf: Rooms, through: 'roomId', metrics: [Held, OpenRepairs] },
+		{ inRowsOf: Rooms, through: 'roomId', metrics: [OpenRepairs, Held] },
 		{ onRecordsOf: Rooms, through: 'roomId', metrics: [HeldPerDay, RepairCost] },
 		{ besideListOf: Parts, metrics: [PartPrice] }
 	],

@@ -100,7 +100,7 @@ import {
 	type Table
 } from './store.ts';
 import { trendOf } from './steps.ts';
-import { eachOf, lastOf, tallyOf } from './tally.ts';
+import { eachAmong, lastOf, tallyOf } from './tally.ts';
 
 declare const asks: unique symbol;
 export type Person = { readonly id: string; readonly name: string; readonly [asks]: true };
@@ -850,7 +850,7 @@ export const readerOf = <N extends string>(
 			const among = asked ? ids.filter((id) => asked.includes(id)) : ids;
 			const filters = { ...filtered.filters, [through]: among };
 			const selection = yield* select(asker, { ...filtered, filters }, { at: now });
-			return yield* eachOf<AnyRecord>(own, { selection, each, sum, now });
+			return yield* eachAmong<AnyRecord>(own, { selection, each, sum, now });
 		});
 
 		const tally = Effect.fn(function* (
