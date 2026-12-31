@@ -55,6 +55,8 @@ class PerStatus extends Admin.Metric('PerStatus', {
 export class RepairCost extends Admin.Metric('RepairCost', {
 	of: Repairs,
 	title: 'Coins for repairs',
+	help: 'The cost of all repairs, open and done.',
+	helpLink: { title: 'House rules', href: '/house-rules' },
 	sum: 'cost',
 	goal: 10_000
 }) {}
