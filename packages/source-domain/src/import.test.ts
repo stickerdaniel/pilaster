@@ -433,6 +433,9 @@ test('the check, the start and each part are refused without any one of five rig
 					refusalOf(bo.PilasterImportRows({ id: 'import-changes', part: 0, rows: mugs(1, 1) }))
 				])
 			).toEqual(['PilasterImportRefused', 'PilasterImportRefused']);
+			expect(
+				yield* bo.PilasterImportCheck({ of: 'Products', rows: [askedOf(1, mug(1))] })
+			).toMatchObject([{ line: 1, reason: null }]);
 			lacking('bo');
 			const change = [rowOf(1, { price: 2 }, { revision: 1 })];
 			expect(
