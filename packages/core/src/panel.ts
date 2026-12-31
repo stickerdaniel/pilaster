@@ -27,8 +27,9 @@ interface Served {
 	readonly commands: readonly Command[];
 }
 
+type MoveOf<R> = R extends { readonly ordered: { readonly move: infer Move } } ? Move : never;
 type CommandsIn<R extends AnyResource> = Extract<
-	R['create'] | R['update'] | R['actions'][number],
+	R['create'] | R['update'] | R['actions'][number] | (R extends AnyResource ? MoveOf<R> : never),
 	AnyAction
 >['command'];
 

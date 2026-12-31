@@ -127,6 +127,9 @@ export type ActionsIn<O, A extends readonly AnyAction[], M extends OnMany = neve
 		: A;
 type Kept<Part> = Part extends AnyAction ? readonly [Part] : readonly [];
 type Lacks<O, Part extends OnMany> = O extends { readonly [P in Part]: Command } ? never : Part;
+type OrderOf<O> = O extends { readonly Reorder: infer C extends Command }
+	? { readonly within: string | null; readonly move: AnyAction & { readonly command: C } }
+	: undefined;
 export type FiltersIn<O extends From, F extends string> = O extends Written
 	? F | ('archived' & FieldOf<O['schema']>)
 	: O extends WrittenLink
@@ -632,6 +635,7 @@ export const resourceWith =
 				: NOTHING;
 
 		return Object.assign(resource, {
+			ordered: resource.ordered as OrderOf<O>,
 			from,
 			reading: { listed, log: views.Log as never } as Reading,
 			tellsWhoIsHere: resource.update !== undefined,

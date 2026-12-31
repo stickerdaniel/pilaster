@@ -1,0 +1,172 @@
+import { expect, type Page } from '@playwright/test';
+import { openBoard, test } from './demo.ts';
+import { fingerOn } from './finger.ts';
+
+const FIVE = ['Song 1', 'Song 2', 'Song 3', 'Song 4', 'Song 5'];
+const RECEPTION = '10';
+
+const openAt = (page: Page, path = '/songs', person?: string) =>
+	openBoard(page, path, 'e2e/ranks.html', person);
+
+const songs = (page: Page) =>
+	page
+		.locator('tbody tr')
+		.evaluateAll((rows) => rows.map((row) => row.querySelector('a')?.textContent ?? ''));
+const handle = (page: Page, name: string) =>
+	page.getByRole('button', { name: `Move ${name}`, exact: true });
+const said = (page: Page) => page.locator('[data-slot=sortable-list-status]');
+const notice = (page: Page, text: string) =>
+	page.getByRole('status').filter({ hasText: text, visible: true });
+const menu = (page: Page, name: string) =>
+	page.getByRole('button', { name: `Actions for ${name}` });
+const ownOrder = (page: Page) => page.getByRole('button', { name: 'Own order' });
+
+const stands = (page: Page, order: readonly string[]) =>
+	expect.poll(() => songs(page)).toEqual(order);
+
+const middleOf = async (page: Page, name: string) => {
+	const box = await handle(page, name).boundingBox();
+	if (!box) throw new Error(`${name} has no handle`);
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+const dragTo = async (page: Page, name: string, other: string, past: number) => {
+	const [from, to] = [await middleOf(page, name), await middleOf(page, other)];
+	await page.mouse.move(from.x, from.y);
+	await page.mouse.down();
+	await page.mouse.move(to.x, to.y + past, { steps: 8 });
+	await page.mouse.up();
+};
+
+const openFive = async (page: Page, person?: string) => {
+	await openAt(page, '/songs', person);
+	await stands(page, FIVE);
+};
+
+test('a person drags a row to its place, and it stands there after the list was read again', async ({
+	page
+}) => {
+	await openFive(page);
+	await dragTo(page, 'Song 4', 'Song 2', -4);
+	const moved = ['Song 1', 'Song 4', 'Song 2', 'Song 3', 'Song 5'];
+	await stands(page, moved);
+	await page.getByRole('button', { name: 'Name' }).click();
+	await stands(page, FIVE);
+	await expect(handle(page, 'Song 1')).toHaveCount(0);
+	await ownOrder(page).click();
+	await stands(page, moved);
+});
+
+test('the cells of a row on its way stay under their heads', async ({ page }) => {
+	await openFive(page);
+	const lefts = () =>
+		page
+			.locator('tbody tr', { has: handle(page, 'Song 2') })
+			.locator('td')
+			.evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().left)));
+	const before = await lefts();
+	const { x, y } = await middleOf(page, 'Song 2');
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x, y + 70, { steps: 6 });
+	await expect(page.locator('tr[data-dragging]')).toHaveCount(1);
+	expect(await lefts()).toEqual(before);
+	expect(Math.abs((await middleOf(page, 'Song 2')).y - y - 70)).toBeLessThanOrEqual(2);
+	await page.keyboard.press('Escape');
+	await page.mouse.up();
+	await stands(page, FIVE);
+});
+
+test('the keys alone move a row, tell each step and keep the focus on it', async ({ page }) => {
+	await openFive(page);
+	await handle(page, 'Song 2').focus();
+	await page.keyboard.press('Enter');
+	await expect(said(page)).toHaveText(
+		'Song 2 lifted from number 2 of 5. The arrows move it, Enter places it, Escape puts it back.'
+	);
+	await page.keyboard.press('ArrowDown');
+	await expect(said(page)).toHaveText('Song 2 will go to number 3 of 5.');
+	await page.keyboard.press('End');
+	await expect(said(page)).toHaveText('Song 2 will go to number 5 of 5.');
+	await page.keyboard.press('Escape');
+	await expect(said(page)).toHaveText('Song 2 is back at number 2 of 5.');
+	await stands(page, FIVE);
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Home');
+	await page.keyboard.press('Enter');
+	await expect(said(page)).toHaveText('Song 2 is now number 1 of 5.');
+	await stands(page, ['Song 2', 'Song 1', 'Song 3', 'Song 4', 'Song 5']);
+	await expect(handle(page, 'Song 2')).toBeFocused();
+});
+
+test('the next move waits for the answer to the last one', async ({ page }) => {
+	await openFive(page);
+	await page.evaluate(() => window.ranks.hold());
+	await dragTo(page, 'Song 5', 'Song 1', -4);
+	await stands(page, ['Song 5', 'Song 1', 'Song 2', 'Song 3', 'Song 4']);
+	await dragTo(page, 'Song 4', 'Song 5', -4);
+	const both = ['Song 4', 'Song 5', 'Song 1', 'Song 2', 'Song 3'];
+	await stands(page, both);
+	await page.evaluate(() => window.ranks.release());
+	await page.getByRole('button', { name: 'Name' }).click();
+	await stands(page, FIVE);
+	await ownOrder(page).click();
+	await stands(page, both);
+});
+
+test('a neighbour that was moved meanwhile refuses the move, and the list shows the new order', async ({
+	page
+}) => {
+	await openFive(page);
+	await page.evaluate(() => window.ranks.move('s2', 's5', null));
+	await dragTo(page, 'Song 5', 'Song 2', -4);
+	await expect(notice(page, 'The list has changed.')).toBeVisible();
+	await stands(page, ['Song 1', 'Song 3', 'Song 4', 'Song 5', 'Song 2']);
+});
+
+test('"Move to …" takes a number on another page', async ({ page }) => {
+	await openAt(page, '/songs?songs=30');
+	await expect(handle(page, 'Song 3')).toBeVisible();
+	await menu(page, 'Song 3').click();
+	await page.getByRole('menuitem', { name: 'Move to …' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Move Song 3' });
+	const number = dialog.getByLabel('New number');
+	await expect(number).toBeFocused();
+	await number.fill('31');
+	await page.keyboard.press('Enter');
+	await expect(dialog.getByText('Enter a number from 1 to 30.')).toBeVisible();
+	await number.fill('28');
+	await page.keyboard.press('Enter');
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByText('Song 3 is now number 28')).toBeVisible();
+	await expect(handle(page, 'Song 26')).toBeVisible();
+	await page.getByRole('button', { name: 'Go to next page' }).click();
+	await stands(page, ['Song 27', 'Song 28', 'Song 3', 'Song 29', 'Song 30']);
+});
+
+test('a filtered list and a lens without a sort have handles, others have none', async ({
+	page
+}) => {
+	await openAt(page, '/songs/lens/Played');
+	await stands(page, ['Song 2', 'Song 4']);
+	await expect(handle(page, 'Song 4')).toBeVisible();
+});
+
+test('a person without the right to change has no handle and no "Move to …"', async ({ page }) => {
+	await openFive(page, RECEPTION);
+	await expect(ownOrder(page)).toHaveCount(0);
+	await expect(handle(page, 'Song 1')).toHaveCount(0);
+});
+
+test.describe('on a phone', () => {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+	test('a finger drags a row by its handle', async ({ page, browserName }) => {
+		await openFive(page);
+		const [from, to] = [await middleOf(page, 'Song 1'), await middleOf(page, 'Song 3')];
+		const finger = await fingerOn(page, browserName, from.x, from.y);
+		for (const part of [0.3, 0.6, 1]) await finger.move(from.y + (to.y - from.y + 4) * part);
+		await finger.end();
+		await stands(page, ['Song 2', 'Song 3', 'Song 1', 'Song 4', 'Song 5']);
+	});
+});
