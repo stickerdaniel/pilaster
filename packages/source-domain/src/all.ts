@@ -84,9 +84,12 @@ export interface Registered {
 }
 
 type HostOf<A> = A extends Context.Key<infer Host, unknown> ? Host : never;
-type Joined<Lists> = Lists extends readonly [infer First extends readonly unknown[], ...infer Rest]
-	? readonly [...First, ...Joined<Rest>]
-	: readonly [];
+type Joined<Lists, Done extends readonly unknown[] = readonly []> = Lists extends readonly [
+	infer First extends readonly unknown[],
+	...infer Rest
+]
+	? Joined<Rest, readonly [...Done, ...First]>
+	: Done;
 
 type RunsFor<Session extends Right, Person extends Actor> = ReturnType<
 	typeof runsOf<Session, Person>
