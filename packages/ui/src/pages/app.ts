@@ -1210,7 +1210,7 @@ export const appOf = (
 			const shownPage = currentAt(model, page);
 			const listSide = (route: RouteValue) => {
 				const kit = pagesAt(route)?.kit;
-				return kit && hasSides(kit, person) ? sideOf(route.search) : undefined;
+				return kit && hasSides(kit, person, route.search) ? sideOf(route.search) : undefined;
 			};
 			const pageSide =
 				docks && pages && shownPage && !shownPage.removed && pages.kit.isArchived(shownPage.record)

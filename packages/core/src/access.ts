@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { everyValueOf } from './field.ts';
 import type { FieldOf, RecordOf, RecordSchema } from './record.ts';
-import { LIST_PLACE, listsOf, type AnyResource } from './resource.ts';
+import { LIST_PLACE, listsOf, ownFilterIn, type AnyResource } from './resource.ts';
 
 export const Access = Schema.Literals(['hidden', 'readOnly', 'open']);
 export type Access = typeof Access.Type;
@@ -132,6 +132,7 @@ export const answersAfter = (
 	);
 
 export const mayHide = (resource: AnyResource, person: unknown) => (field: string) =>
+	ownFilterIn(resource, field) !== undefined ||
 	hidingOver(
 		resource,
 		person,
@@ -149,13 +150,17 @@ export const staysClosed = (resource: AnyResource, person: unknown, field: strin
 		Access.literals
 	).includes('open');
 
-export const seenBy = <R extends AnyResource>(resource: R, person: unknown): R => {
+export const seenBy = <R extends AnyResource>(
+	resource: R,
+	person: unknown,
+	isClosed = mayHide(resource, person)
+): R => {
 	const mayAskBy = (field: string) => !mayHide(resource, person)(field);
 	const { list, search, filters, sorts } = resource;
 	return Object.assign(Object.create(resource), {
 		list: list.filter(mayShow(resource, person)),
 		search: search.filter(mayAskBy),
-		filters: filters.filter(mayAskBy),
+		filters: filters.filter((name) => !isClosed(name)),
 		sorts: sorts.filter(mayAskBy)
 	});
 };
@@ -177,11 +182,14 @@ export const hiddenIn = (
 		readonly filters: object;
 		readonly sort?: { readonly by: string };
 	},
-	isHidden = mayHide(resource, person)
+	isHidden = mayHide(resource, person),
+	isClosed = isHidden
 ) => {
 	const filtered = Object.entries(asked.filters).flatMap(([field, values]) =>
 		values === undefined ? [] : [field]
 	);
 	const searched = asked.search?.trim() && resource.search.every(isHidden) ? resource.search : [];
-	return [...filtered, ...(asked.sort ? [asked.sort.by] : []), ...searched].find(isHidden);
+	return (
+		filtered.find(isClosed) ?? [...(asked.sort ? [asked.sort.by] : []), ...searched].find(isHidden)
+	);
 };

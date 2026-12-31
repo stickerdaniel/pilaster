@@ -11,7 +11,7 @@ import {
 import { ARCHIVED_AT, showsArchived, type AnyResource } from '#repo/core/internal';
 import { dayOn, pastDay, TextSkeleton } from '#repo/fields/internal';
 import type { Column } from '../table/paged-table.ts';
-import { capital, valuesOf, type AnyRow, type Kit, type State } from './kit.ts';
+import { capital, valuesOf, type AnyRow, type Kit, type State, type Values } from './kit.ts';
 
 export const ARCHIVED = 'archived';
 export const ARCHIVED_BY = 'archivedBy';
@@ -19,10 +19,10 @@ export const ARCHIVED_BY = 'archivedBy';
 export const Side = Schema.Literals(['active', 'archived']);
 export type Side = typeof Side.Type;
 
-export const hasSides = (kit: Kit, person: string) =>
+export const hasSides = (kit: Kit, person: string, filters: Values = {}) =>
 	kit.seenBy(person).filters.includes(ARCHIVED) &&
 	kit.field(ARCHIVED).as === ARCHIVED &&
-	!kit.namesArchived(person);
+	kit.deciding(person, filters).length === 0;
 
 export const sideOf = (filters: {
 	readonly archived?: readonly unknown[] | undefined;

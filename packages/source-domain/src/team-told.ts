@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import {
+	closedTo,
 	filterableIn,
 	lensOn,
 	mayHide,
@@ -59,13 +60,14 @@ export const openList = (
 
 export const seenIn = (
 	list: AnyResource,
-	person: unknown,
+	viewer: Viewer,
 	{ id, name, resource, lens, search, filters, sort, columns }: SavedView
 ): Seen => {
+	const { person } = viewer;
 	const [isHidden, isShown] = [mayHide(list, person), mayShow(list, person)];
 	const filterable = filterableIn(list);
 	const asked = Object.keys(filters);
-	const closedFilters = asked.filter(isHidden);
+	const closedFilters = asked.filter(closedTo(list, viewer));
 	const openFilters = asked.filter(
 		(field) => filterable.includes(field) && !closedFilters.includes(field)
 	);
@@ -102,10 +104,10 @@ export const seenIn = (
 
 export const toldTo = (
 	{ list, mayShare }: OpenList,
-	person: unknown,
+	viewer: Viewer,
 	{ by, version, at, ...kept }: SharedView
 ): TeamView => {
-	const { view, closedFilters, isWhole, hasGoneParts } = seenIn(list, person, kept);
+	const { view, closedFilters, isWhole, hasGoneParts } = seenIn(list, viewer, kept);
 	return {
 		...view,
 		version,
@@ -127,7 +129,7 @@ export const allToldTo = Effect.fnUntraced(function* (
 		orLeftOut(
 			Effect.sync(() => {
 				const open = ofList[0] && openList(readings, viewer, ofList[0]);
-				return open ? ofList.map((view) => [view, toldTo(open, viewer.person, view)] as const) : [];
+				return open ? ofList.map((view) => [view, toldTo(open, viewer, view)] as const) : [];
 			})
 		)
 	);

@@ -197,7 +197,7 @@ const dashboardFor = Effect.fn(function* (
 	for (const metric of metrics) {
 		const { metricName, of } = metric;
 		const what = `${metricName} of ${dashboardName}`;
-		if (!mayCount(metric, person, () => true)) {
+		if (!mayCount(metric, { person, holds: () => true, now: Date.now() })) {
 			reasons.push('FieldUnseen');
 			continue;
 		}
