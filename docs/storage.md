@@ -261,7 +261,9 @@ export const changeRootKey = rewrapSecrets(both);
 2. Open the page of a record with a secret once, then run `changeRootKey`. It answers `moved`, how many keys are `left`, and `one` of them.
 3. Run it again after 7 days, when no backup needs the former key. With 0 `left`, take the former key out of `former`.
 
-For a lost root key, `forgetSecrets('2027', setup)` removes the keys under it, so that people can type new passwords. It refuses a name whose key still opens, and it changes nothing while the database does not answer.
+For a lost root key, `forgetSecrets('2027', setup)` removes the keys under it, so that people can type new passwords. The first call removes nothing and fails with the number of records whose secrets will be lost for good. `forgetSecrets('2027', setup, { removes: 3 })` removes the keys of exactly 3 records and refuses every other number.
+
+It refuses a name whose key in `setup` still opens. It can check the keys of `setup` alone, so make sure that no other server has the key. While the database does not answer, it changes nothing.
 
 ## Where a run stands
 

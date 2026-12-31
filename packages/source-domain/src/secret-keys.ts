@@ -327,7 +327,11 @@ export const rewrapSecrets = <E, R>(setup: KeysSetup<E, R>) => {
 	}).pipe(Effect.catchTag('SqlError', failedOn(rootOf(setup.root.name))), Effect.scoped);
 };
 
-export const forgetSecrets = <E, R>(name: string, setup: KeysSetup<E, R>) => {
+export const forgetSecrets = <E, R>(
+	name: string,
+	setup: KeysSetup<E, R>,
+	{ removes }: { readonly removes?: number } = {}
+) => {
 	checkNames(setup);
 	return Effect.gen(function* () {
 		const { rows, roots, heldBy } = yield* openKeys(setup);
@@ -338,8 +342,23 @@ export const forgetSecrets = <E, R>(name: string, setup: KeysSetup<E, R>) => {
 				return yield* failed(rootOf(name), `the root key ${name} opens its secrets, so they stay`);
 		}
 		const { sql } = yield* rows;
-		const removed = yield* sql`DELETE FROM ${sql(TABLE)}
-			WHERE subject = ${rootOf(name)} OR starts_with(key, ${`${name}/`}) RETURNING subject`;
-		return { removed: removed.filter(({ subject }) => subject !== rootOf(name)).length };
+		return yield* sql.withTransaction(
+			Effect.gen(function* () {
+				const removed = yield* sql`DELETE FROM ${sql(TABLE)}
+					WHERE starts_with(key, ${`${name}/`}) RETURNING subject`;
+				const itself = yield* sql`DELETE FROM ${sql(TABLE)}
+					WHERE subject = ${rootOf(name)} RETURNING subject`;
+				const count = removed.length;
+				if (count + itself.length === 0)
+					return yield* failed(rootOf(name), `no secret lies under the root key ${name}`);
+				if (count !== removes)
+					return yield* failed(
+						rootOf(name),
+						`the secrets of ${count} ${count === 1 ? 'record' : 'records'} lie under the root key ${name}, and removing its keys loses them for good. To do so, call it again with { removes: ${count} }`
+					);
+				yield* sql`INSERT INTO ${sql(TABLE)} VALUES (${ROOT}, '') ON CONFLICT DO NOTHING`;
+				return { removed: count };
+			})
+		);
 	}).pipe(Effect.catchTag('SqlError', failedOn(rootOf(name))), Effect.scoped);
 };

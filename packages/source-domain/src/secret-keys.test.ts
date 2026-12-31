@@ -382,12 +382,39 @@ test('the keys under a lost root key go, and those under one that opens stay', (
 			const before = yield* rows;
 			const unset = { name: '2026', key: Config.Redacted('NOBODY_SET_THIS') };
 			for (const former of [[OLD], [unset]]) {
-				const kept = yield* Effect.exit(forgetSecrets('2026', { root: NEW, former, client }));
+				const kept = yield* Effect.exit(
+					forgetSecrets('2026', { root: NEW, former, client }, { removes: 1 })
+				);
 				expect(Exit.isFailure(kept)).toBe(true);
 				expect(yield* rows).toEqual(before);
 			}
-			expect(yield* forgetSecrets('2026', { root: NEW, client })).toEqual({ removed: 1 });
-			expect((yield* rows).map(({ subject }) => subject)).toEqual(['Account/bank', `${ROOT}2027`]);
+			const slip = root('2026', 'made up with a slip');
+			for (const [former, removes] of [
+				[[], undefined],
+				[[slip], undefined],
+				[[], 2]
+			] as const) {
+				const asked = yield* Effect.exit(
+					forgetSecrets('2026', { root: NEW, former, client }, removes ? { removes } : {})
+				);
+				expect(String(Exit.isFailure(asked) && asked.cause)).toContain(
+					'the secrets of 1 record lie under the root key 2026, and removing its keys loses them for good. To do so, call it again with { removes: 1 }'
+				);
+				expect(yield* rows).toEqual(before);
+			}
+			const typo = yield* Effect.exit(forgetSecrets('2062', { root: NEW, client }, { removes: 0 }));
+			expect(String(Exit.isFailure(typo) && typo.cause)).toContain(
+				'no secret lies under the root key 2062'
+			);
+			expect(yield* rows).toEqual(before);
+			expect(yield* forgetSecrets('2026', { root: NEW, client }, { removes: 1 })).toEqual({
+				removed: 1
+			});
+			expect((yield* rows).map(({ subject }) => subject)).toEqual([
+				'Account/bank',
+				ROOT,
+				`${ROOT}2027`
+			]);
 			const now = yield* vaultOf(NEW);
 			expect(yield* opens(now, box)).toBeNull();
 			expect(yield* opens(now, yield* seal(now, 'post', 'typed again'))).toBe('typed again');
@@ -552,6 +579,27 @@ test(
 				const told = yield* rewrapSecrets({ root: third, former: [slip, OLD], client });
 				expect(told).toEqual({ moved: 1, left: 0, one: null });
 				expect(yield* opens(yield* vaultOf(third), box)).toBe('first of post');
+			})
+		),
+	90_000
+);
+
+test(
+	'after the only root key was given up, a person types each password again',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { client, serveWith, stop } = yield* serveKeys;
+				const first = yield* serveWith(OLD);
+				yield* create(first, 'post');
+				yield* stop(first);
+				yield* forgetSecrets('2026', { root: NEW, client }, { removes: 1 });
+				const after = yield* serveWith(NEW);
+				expect(yield* closedOf(after, 'post')).toBe(false);
+				expect(yield* shown(after, 'post')).toContain(GONE);
+				yield* change(after, 'post', 1, { password: plain('post', 'typed again') });
+				expect(yield* shown(after, 'post')).toContain('typed again');
+				yield* stop(after);
 			})
 		),
 	90_000
