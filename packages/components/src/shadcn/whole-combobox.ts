@@ -78,8 +78,9 @@ export const WholeCombobox = Html.component({
 		);
 	},
 	update: {
-		Pressed: ($, { isPressed }) => (isPressed ? $.model : $.evolve({ open: true })),
-		RequestedOpen: ($) => $.evolve({ open: true }),
+		Pressed: ($, { isPressed }) =>
+			isPressed ? $.model : $.evolve({ open: true }).emit(ComboboxEvents.Opened()),
+		RequestedOpen: ($) => $.evolve({ open: true }).emit(ComboboxEvents.Opened()),
 		RequestedClose: ($) => $.evolve({ open: false }),
 		Typed: ($, { text }) => $.evolve({ text }).emit(ComboboxEvents.Typed({ text })),
 		Chose: ($, { value }) => $.emit(ComboboxEvents.Picked({ value }))

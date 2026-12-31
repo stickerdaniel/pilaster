@@ -9,6 +9,7 @@ import { cn } from './utils.ts';
 import { Kept, UNTOUCHED, Waiting } from './waiting.ts';
 
 export const MultiComboboxEvents = UiSchema.TaggedEnum({
+	Opened: {},
 	Typed: { text: Schema.String },
 	Picked: { values: Schema.Array(Schema.String), text: Schema.String },
 	Left: {}
@@ -39,6 +40,7 @@ export const MultiComboboxProps = Schema.Struct({
 
 const MultiComboboxMessage = UiSchema.TaggedEnum({
 	Took: { kept: Kept },
+	Opened: {},
 	Typed: { text: Schema.String },
 	Picked: { values: Schema.Array(Schema.String), text: Schema.String },
 	Left: {}
@@ -55,6 +57,7 @@ export const MultiCombobox = Html.component({
 	init: () => ({ kept: hasChoosing() ? UNTOUCHED : null }),
 	update: {
 		Took: ($, { kept }) => $.set({ kept }),
+		Opened: ($, opened) => $.emit(opened),
 		Typed: ($, typed) => $.emit(typed),
 		Picked: ($, picked) => $.emit(picked),
 		Left: ($, left) => $.emit(left)
@@ -66,6 +69,7 @@ export const MultiCombobox = Html.component({
 				key: 'whole',
 				props: { ...h.props, kept },
 				onEmit: {
+					Opened: () => MultiComboboxMessage.Opened(),
 					Typed: ({ text }) => MultiComboboxMessage.Typed({ text }),
 					Picked: ({ values, text }) => MultiComboboxMessage.Picked({ values, text }),
 					Left: () => MultiComboboxMessage.Left()

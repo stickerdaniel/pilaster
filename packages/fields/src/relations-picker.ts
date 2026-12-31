@@ -5,18 +5,22 @@ import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { MultiCombobox, NEW } from '#repo/components/internal';
 import { labelOfList, languageOf } from '#repo/core/internal';
-import { Choice, isRefused, ReadChoices } from './choices.ts';
+import { Choice, isRefused, ReadAgain, ReadChoices } from './choices.ts';
 import { Language, Offered } from './parts.ts';
 
 const Ids = Schema.Array(Schema.String);
 const Taken = Schema.Struct({ form: Schema.String, choice: Choice });
 
 const RelationsMessage = UiSchema.TaggedEnum({
+	Opened: {},
 	Typed: { text: Schema.String },
 	Picked: { ids: Ids, known: Schema.Array(Choice), text: Schema.String }
 });
 
-const RelationsEvents = UiSchema.TaggedEnum({ Picked: { ids: Ids, label: Schema.String } });
+const RelationsEvents = UiSchema.TaggedEnum({
+	Opened: {},
+	Picked: { ids: Ids, label: Schema.String }
+});
 
 const askedWith = (
 	{
@@ -79,6 +83,7 @@ export const RelationsPicker = Html.component({
 }).make({
 	init: () => ({ term: '', taken: [] }),
 	update: {
+		Opened: ($, opened) => $.emit(opened).run(ReadAgain.make({ asked: askedWith($.props, '') })),
 		Typed: ($, { text }) => $.evolve({ term: () => text.trim() }),
 		Picked: ($, { ids, known, text }) => {
 			const chosen = known.filter(({ id }) => ids.includes(id));
@@ -143,6 +148,7 @@ export const RelationsPicker = Html.component({
 				autofocus: control.autofocus
 			},
 			onEmit: {
+				Opened: () => RelationsMessage.Opened(),
 				Typed: ({ text }) => RelationsMessage.Typed({ text }),
 				Picked: ({ values, text }) =>
 					RelationsMessage.Picked({
