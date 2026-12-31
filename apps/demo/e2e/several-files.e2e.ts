@@ -41,6 +41,8 @@ const samples = (count: number) =>
 const pixelOf = async (page: Page) => {
 	const pixel = await page.evaluate(() => {
 		const canvas = document.createElement('canvas');
+		canvas.width = 600;
+		canvas.height = 400;
 		return canvas.toDataURL('image/png').split(',')[1] ?? '';
 	});
 	return Buffer.from(pixel, 'base64');

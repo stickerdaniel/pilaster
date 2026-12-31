@@ -79,7 +79,14 @@ export {
 	type RefusedFile
 } from './shadcn/file-drop.ts';
 export { sizeText } from './shadcn/file-size.ts';
-export { FileRow, FileRowsHeader, type FilePicture, type FileState } from './shadcn/file-row.ts';
+export {
+	FileRow,
+	FileRowsHeader,
+	tileIn,
+	type FilePicture,
+	type FileState,
+	type TileShape
+} from './shadcn/file-row.ts';
 export {
 	ArchiveIcon,
 	ArrowDownIcon,
@@ -112,6 +119,7 @@ export {
 	MapPinIcon,
 	PanelLeftIcon,
 	PencilIcon,
+	MinusIcon,
 	PlusIcon,
 	SearchIcon,
 	ServerCogIcon,
@@ -139,7 +147,7 @@ export { DownloadIcon } from './shadcn/download-icon.ts';
 export { ArrowLeftIcon, BellIcon, Grid3x3Icon, PinIcon } from './shadcn/menu-icons.ts';
 export { EyeOffIcon } from './shadcn/eye-off-icon.ts';
 export { UploadIcon } from './shadcn/upload-icon.ts';
-export { CameraIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './shadcn/file-icons.ts';
+export { CameraIcon, CropIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './shadcn/file-icons.ts';
 export { UserIcon, UsersIcon } from './shadcn/people-icons.ts';
 export { Input } from './shadcn/input.ts';
 export { Kbd } from './shadcn/kbd.ts';
@@ -149,6 +157,8 @@ export { NativeSelect } from './shadcn/native-select.ts';
 export { Popover, PopoverContent } from './shadcn/popover.ts';
 export { PreviewCard, PreviewCardContent } from './shadcn/preview-card.ts';
 export { Progress } from './shadcn/progress.ts';
+export { Slider } from './shadcn/slider.ts';
+export { startNoFling } from './start-no-fling.ts';
 export { RadioGroup, type RadioChoice } from './shadcn/radio-group.ts';
 export { loadChoosing } from './shadcn/late-choosing.ts';
 export { Select } from './shadcn/select.ts';
