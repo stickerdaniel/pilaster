@@ -43,7 +43,7 @@ export const TimeZone = Schema.String.check(
 	Schema.makeFilter((name) => isTimeZone(name) || `The server does not know the time zone ${name}.`)
 );
 
-export const zoneHere = () => new Intl.DateTimeFormat('en').resolvedOptions().timeZone;
+export const ownTimeZone = () => new Intl.DateTimeFormat('en').resolvedOptions().timeZone;
 
 export const During = Schema.Struct({ during: Named, zone: TimeZone });
 export type During = typeof During.Type;

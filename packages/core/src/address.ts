@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import * as SchemaGetter from 'effect/SchemaGetter';
 import { acceptsNull, present } from './ast.ts';
 import { isSpan, momentsOf, type AskedTime, type NarrowedField } from './filter.ts';
-import { isNamed, zoneHere, type During, type Recent } from './period.ts';
+import { isNamed, ownTimeZone, type During, type Recent } from './period.ts';
 import type { ListedIn, RecordOf, ReferenceOf } from './record.ts';
 import {
 	filterableIn,
@@ -170,7 +170,7 @@ export const askedIn = (resource: AnyResource, address: object) => {
 };
 
 const sentTime = (value: unknown) => {
-	if (isNamed(value)) return { during: value, zone: zoneHere() };
+	if (isNamed(value)) return { during: value, zone: ownTimeZone() };
 	return isSpan(value) ? momentsOf(value) : value;
 };
 

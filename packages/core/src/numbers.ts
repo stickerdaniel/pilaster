@@ -1,7 +1,7 @@
 import { sentAs } from './address.ts';
 import { isSpan, type Span } from './filter.ts';
 import { measuredBy, type AnyMetric } from './metric.ts';
-import { isPeriod, isRecent, lengthOf, zoneHere, type Period } from './period.ts';
+import { isPeriod, isRecent, lengthOf, ownTimeZone, type Period } from './period.ts';
 import { narrowingIn, type AnyResource } from './resource.ts';
 import type { Counted } from './source.ts';
 
@@ -51,7 +51,7 @@ const countedAs = <M extends AnyMetric>(
 		...(sum !== undefined && { sum }),
 		...(average !== undefined && { average }),
 		...(last !== undefined && { last: { of: last, by: readings ?? period } }),
-		...(trend !== undefined && { trend: { by: trend, zone: zoneHere() } })
+		...(trend !== undefined && { trend: { by: trend, zone: ownTimeZone() } })
 	} as unknown as Counted<M['of']>;
 };
 
