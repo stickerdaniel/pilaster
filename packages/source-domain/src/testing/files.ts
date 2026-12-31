@@ -189,9 +189,12 @@ const Mistaken = Schema.Struct({
 	price: Schema.Number,
 	reason: Schema.String.annotate({ title: 'Reason' })
 });
-export const startServerWith = (mistake: 'price' | 'title' | 'action' | 'none') => {
+export const startServerWith = (mistake: 'price' | 'secret' | 'title' | 'action' | 'none') => {
 	const fields = {
 		...Mistaken.fields,
+		...(mistake === 'secret' && {
+			price: Admin.Secret(Schema.String) as unknown as typeof Schema.Number
+		}),
 		...(mistake === 'title' && {
 			reason: Schema.String.annotate({ title: 'Why this row stayed out' })
 		})
@@ -212,7 +215,10 @@ export const startServerWith = (mistake: 'price' | 'title' | 'action' | 'none') 
 		right: MayList,
 		title: 'name',
 		actions: mistake === 'action' ? [Import] : [],
-		imports: { right: MayImport, by: mistake === 'price' ? 'price' : 'name' }
+		imports: {
+			right: MayImport,
+			by: mistake === 'price' || mistake === 'secret' ? 'price' : 'name'
+		}
 	}) {}
 	const sales = Records.all(Sales);
 	return Layer.build(

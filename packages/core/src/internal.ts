@@ -37,6 +37,8 @@ export {
 	dismissOfMany,
 	fileTakenIn,
 	heldTakenIn,
+	secretInputsOf,
+	secretTakenIn,
 	relationsIn,
 	relationsOf,
 	referredIn,
@@ -94,7 +96,7 @@ export {
 	type AvailableAlone,
 	type AvailableOn
 } from './availability.ts';
-export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
+export { acceptsNull, hasDefault, isList, itemsOf, present } from './ast.ts';
 export { hitOf, lineOf, valueIn, type Hit } from './hit.ts';
 export { decodedIn, encodedIn } from './stored.ts';
 export { leavesOut } from './count-input.ts';
@@ -174,6 +176,17 @@ export {
 	type IsAttachment,
 	type PictureShape
 } from './file.ts';
+export {
+	inPlaceOf,
+	isMark,
+	MARK,
+	PLAIN_BOX,
+	plainSecret,
+	secretIn,
+	secretsIn,
+	SecretBox,
+	type SecretOf
+} from './secret.ts';
 export {
 	labelIn,
 	languageOf,

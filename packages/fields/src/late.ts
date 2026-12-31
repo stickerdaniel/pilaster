@@ -5,7 +5,8 @@ import type * as Inputs from './late-inputs.ts';
 import type * as Looks from './looks.ts';
 import type { Entered, FieldType } from './type.ts';
 
-type Late = keyof typeof Looks;
+type Look = keyof typeof Looks;
+type Late = Look | 'secret';
 
 let looks: typeof Looks | undefined;
 let inputs: Pick<typeof Inputs, Late> | undefined;
@@ -33,7 +34,7 @@ const LateInput = Component.lazy('LateInput', async () => {
 const placeInput = LateInput as unknown as Place;
 
 export const late = <Value>(name: Late, early: FieldType<Value>): FieldType<Value> => {
-	const now = () => ({ ...early, ...looks?.[name] }) as FieldType<Value>;
+	const now = () => ({ ...early, ...looks?.[name as Look] }) as FieldType<Value>;
 	return {
 		...early,
 		cell: (...given) => now().cell(...given),

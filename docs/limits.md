@@ -14,6 +14,7 @@ What version 0.1 does not have, and what to do instead.
 | an input for a file in the small form of a [calendar](calendars.md)                              | "More options", which opens the whole form                                                                  |
 | more than 10,000 rows [on one page](resources.md#all-rows-on-one-page)                           | a search or a filter that makes the list shorter, or an [export](resources.md#export-a-list)                |
 | an export of more than 100,000 rows                                                              | a [work](actions.md#work-that-takes-minutes) that writes a file                                             |
+| a button that shows or copies a [secret](fields.md#a-secret)                                     | the query of the record from code of yours                                                                  |
 | words of the admin in another language than English                                              | none, only the titles and texts of your fields                                                              |
 | a first value from a chosen record, such as the price of a bike in a new rental                  | a person types it                                                                                           |
 | a field in use only while another record with this link exists                                   | a check in an action of your own                                                                            |
@@ -39,6 +40,7 @@ What version 0.1 does not have, and what to do instead.
 - The page takes CSV. A person saves an `.xlsx` or `.ods` file as CSV in their spreadsheet first.
 - The page needs `https` or `localhost`. Over plain `http` the browser has no hash for it.
 - A column with several references, [parts](fields.md#parts-of-a-record), keys and values, a text with markup or a [file](files.md) is left out. Fill these fields in the form, or send them from a [script](import.md#import-from-a-script).
+- A column with a [secret](fields.md#a-secret) is left out, so a file makes no record of a resource that needs one.
 - An empty cell leaves the value of a record as it is. Clear a field in the form of the record.
 - A supplier that is missing is not made. Import the suppliers first.
 - One value for all rows, such as "new" for each status, needs a column in the file.

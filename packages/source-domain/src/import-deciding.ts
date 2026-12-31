@@ -7,6 +7,7 @@ import * as Struct from 'effect/Struct';
 import type { Right } from '#repo/core/internal';
 import type { Actor } from './flat.ts';
 import type { Holds } from './named.ts';
+import { withoutTexts } from './secret-marks.ts';
 import { rightsIn } from './standing.ts';
 import {
 	ImportInput,
@@ -109,9 +110,21 @@ export const importDecidingWith = ({ asking, holds }: Asking) => ({
 			return yield* new PilasterImportRefused();
 		if (changes && existing !== 'change') return yield* new PilasterImportRefused();
 		if (held.state !== null) return [];
+		const valuesOf = withoutTexts(importing.listed.origin.sighted.schema.fields);
 		return [
 			run.record(new PilasterPartGiven({ id, part, at: yield* Clock.currentTimeMillis })),
-			held.record(new PilasterRowsGiven({ rows }))
+			held.record(
+				new PilasterRowsGiven({
+					rows: rows.map((row) => {
+						const values = valuesOf(row.values);
+						const dropped = Object.entries(row.values).flatMap(([field, value]) =>
+							values[field] === value ? [] : [value]
+						);
+						const cells = row.cells.map((cell) => (dropped.includes(cell) ? '' : cell));
+						return { ...row, values, cells };
+					})
+				})
+			)
 		];
 	})
 });

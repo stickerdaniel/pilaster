@@ -63,11 +63,12 @@ export const endingBefore = (last = Number.POSITIVE_INFINITY, writes = WRITES) =
 		});
 	const layerStore = Layer.effect(
 		RecordStore,
-		Effect.map(RecordStore, ({ table, counts, runs, deletions, here, notices }) =>
+		Effect.map(RecordStore, ({ table, counts, runs, deletions, here, notices, secretKeys }) =>
 			RecordStore.of({
 				runs: stepped('runs', runs),
 				deletions: stepped('deletions', deletions),
 				here,
+				secretKeys,
 				counts,
 				notices: stepped('notices', notices),
 				table: (shape) =>

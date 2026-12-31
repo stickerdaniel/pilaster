@@ -12,10 +12,11 @@ import {
 } from '#repo/core/internal';
 import { MOST_COLUMNS, type Opened } from './opened.ts';
 import type { Line } from './read.ts';
-import type { Target, Way } from './columns.ts';
+import { isNamedIn, type Target, type Way } from './columns.ts';
 import { paced } from './pace.ts';
 import {
 	ID,
+	isIn,
 	matchedIn,
 	ownerIn,
 	standsOf,
@@ -77,6 +78,7 @@ export interface Book {
 	readonly rows: readonly Row[];
 	readonly open: Set<Row>;
 	readonly asks: ReadonlySet<number>;
+	readonly secret: ReadonlySet<number>;
 	columns: readonly FileColumn[];
 	way: Treatment;
 	unticked: ReadonlySet<string>;
@@ -113,6 +115,7 @@ export const bookOf = Effect.fnUntraced(function* (
 		const column = { at, head: heads[at] ?? '', target, way: undefined };
 		columns.push(standing(takes, column, own));
 	}
+	const secret = columns.flatMap(({ at, head }) => (isNamedIn(head, takes.secrets) ? [at] : []));
 	const asks = columns.flatMap(({ at, stands: { _tag } }) =>
 		_tag === 'Unknown' || _tag === 'Undecided' ? [at] : []
 	);
@@ -124,6 +127,7 @@ export const bookOf = Effect.fnUntraced(function* (
 		rows: own,
 		open: new Set(own),
 		asks: new Set(asks),
+		secret: new Set(secret),
 		columns,
 		way: 'leaveOut',
 		unticked: new Set(),
@@ -656,9 +660,11 @@ const summed = (book: Book): Summary => {
 
 export const reasonOf = (faults: readonly Fault[]) => faults.map(({ whole }) => whole).join(' ');
 
-export const writtenIn = ({ columns }: Book, { cells, before, picked = {} }: Row) =>
+export const writtenIn = ({ columns, secret }: Book, { cells, before, picked = {} }: Row) =>
 	cells.map((text, at) => {
-		const { target } = columns[at] ?? {};
+		const column = columns[at];
+		if (secret.has(at) && !(column && isIn(column))) return '';
+		const target = column?.target;
 		const named = target && picked[ownerIn(target)];
 		return named && before?.[at] === text ? named.id : text;
 	});

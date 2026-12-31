@@ -5,7 +5,8 @@ import type { ViewKey } from '@alchemy.run/domain/View';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
-import { availableAlone, type AnyResource } from '#repo/core/internal';
+import * as Record from 'effect/Record';
+import { availableAlone, type AnyResource, type Availability } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import type { Listed } from './origin.ts';
 import { deletionIn } from './deletion.ts';
@@ -13,6 +14,7 @@ import { seesDeletion } from './references.ts';
 import { pastWriterOf } from './past-live.ts';
 import { readerOf, RightMissing, writerOf, type Log as LogOf, type Person } from './reader.ts';
 import { RecordHidden } from './refusals.ts';
+import { secretKeysOf } from './secret-service.ts';
 import type { RecordStore } from './store.ts';
 
 interface Declared {
@@ -110,9 +112,16 @@ export const liveOf = <N extends string>(
 		implement(reads.record, answer('record')),
 		implement(
 			reads.available,
-			Effect.succeed(() =>
-				Effect.map(person, (asker) => availableAlone(listed.resource(), holds(asker as never)))
-			)
+			Effect.map(secretKeysOf(listed.origin.sighted.schema), (keys) => {
+				const alone = (asker: Person) => availableAlone(listed.resource(), holds(asker as never));
+				if (!keys) return () => Effect.map(person, alone);
+				return () =>
+					Effect.zipWith(person, keys.closed(), (asker, closed) =>
+						Record.map(alone(asker) as Readonly<Record<string, Availability>>, (each) =>
+							each._tag === 'Open' ? { ...each, secrets: { closed } } : each
+						)
+					);
+			})
 		),
 		implement(reads.choices, answer('choices')),
 		exported ? implement(exported, answer('exported')) : Layer.empty
