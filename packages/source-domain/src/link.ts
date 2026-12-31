@@ -292,7 +292,7 @@ const buildLink = <
 	if (file) refuse(fileMistake(name, file[0]));
 	const record = linkedOf<F>(schema);
 	const shown = keepOffers(linkedAtOf<F>(record), offers);
-	checkOffers(name, shown, access);
+	checkOffers(name, shown, access, between as never);
 	checkEnds(name, schema, between);
 	const rest = Struct.omit(schema.fields, between as never) as unknown as Fields;
 	const editing = Schema.Struct(rest) as unknown as RestWithId<F, B>;
@@ -567,7 +567,7 @@ export const linkWith =
 	>(
 		name: N,
 		options: LinkOptions<F, W, B, Person> &
-			WithAccess<F, B, Person, Ac> & { readonly offers?: OffersOn<WithId<F>, Of> }
+			WithAccess<F, B, Person, Ac> & { readonly offers?: OffersOn<WithId<F>, Of, B[number]> }
 	) =>
 		buildLink<N, F, Session, W, B, Person, Ac>(setup, name, options);
 

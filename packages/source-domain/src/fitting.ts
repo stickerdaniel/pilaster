@@ -47,6 +47,9 @@ export const fittingFor = (
 	return mayNarrow(target.resource(), person, fieldsOfWhere(where)) ? where : nothing;
 };
 
+export const ownIn = <A>(fields: Readonly<Record<string, A>>, field: string) =>
+	Object.hasOwn(fields, field) ? fields[field] : undefined;
+
 export const followedFrom = (schema: RecordSchema, path: string, sent: Values): Values => {
 	const [list = '', inner] = path.split('.');
 	const parts = inner === undefined ? undefined : partsIn(schema.fields[list]);
@@ -54,7 +57,7 @@ export const followedFrom = (schema: RecordSchema, path: string, sent: Values): 
 	const read = (field: string, value: unknown) =>
 		field === 'id'
 			? Option.liftPredicate((id: unknown) => typeof id === 'string')(value)
-			: Option.liftPredicate(Schema.is(Schema.toType(fields[field] ?? Schema.Never)))(value);
+			: Option.liftPredicate(Schema.is(Schema.toType(ownIn(fields, field) ?? Schema.Never)))(value);
 	return Object.fromEntries(
 		Object.entries(sent).flatMap(([field, value]) =>
 			Option.match(read(field, value), { onNone: () => [], onSome: (known) => [[field, known]] })

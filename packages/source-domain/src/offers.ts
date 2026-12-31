@@ -13,6 +13,7 @@ import {
 	type RecordSchema,
 	type TargetOf
 } from '#repo/core/internal';
+import { ownIn } from './fitting.ts';
 import { kindOf } from './flat.ts';
 
 type Stamp = 'createdAt' | 'changedAt' | 'archivedAt' | 'archivedBy';
@@ -33,9 +34,10 @@ type FollowedIn<S extends RecordSchema> = Exclude<
 	'id' | ListOf<S>
 >;
 
-export type OffersOn<S extends RecordSchema, Followed> = {
+export type OffersOn<S extends RecordSchema, Followed, Ends = never> = {
 	readonly [Path in keyof Followed]: {
-		readonly follows?: ReadonlyArray<Followed[Path]> & ReadonlyArray<FollowedIn<HolderOf<S, Path>>>;
+		readonly follows?: ReadonlyArray<Followed[Path]> &
+			ReadonlyArray<Exclude<FollowedIn<HolderOf<S, Path>>, Ends>>;
 		readonly where: (asked: {
 			readonly record: Pick<
 				HolderOf<S, Path>['Type'],
@@ -69,10 +71,12 @@ const inCircle = (offers: OffersIn, start: string) => {
 export const checkOffers = (
 	name: string,
 	schema: RecordSchema,
-	access: { readonly [field in string]?: { readonly hidden?: unknown } } = {}
+	access: { readonly [field in string]?: { readonly hidden?: unknown } } = {},
+	between: readonly string[] = []
 ) => {
 	const offers = offersIn(schema);
-	for (const [path, { follows = [], where, ...others }] of Object.entries(offers)) {
+	for (const [path, offer] of Object.entries(offers)) {
+		const { follows = [], where, ...others } = offer ?? {};
 		const at = `offers of ${name} has ${path}`;
 		const related = relatedAt(schema, path);
 		if (!related) return refuse(`${at}, which refers to no other record. Leave it out`);
@@ -85,11 +89,15 @@ export const checkOffers = (
 				`${at}, a list of references, and it follows ${follows[0]}. A change of a list names the new records alone, so leave follows out`
 			);
 		for (const field of follows) {
-			if (field === 'id' || !isFollowable(related.fields[field]))
+			if (between.includes(field))
+				refuse(
+					`${at}, which follows ${field}, an end of the link. One "Add" takes several records there, so there is no one value to follow. Leave it out of follows`
+				);
+			if (field === 'id' || !isFollowable(ownIn(related.fields, field)))
 				refuse(
 					`${at}, which follows ${field}. It can follow a text, a number, a yes or no, a choice or one reference beside it`
 				);
-			if (access[field]?.hidden && !path.includes('.'))
+			if (ownIn(access, field)?.hidden && !path.includes('.'))
 				refuse(
 					`${at}, which follows ${field}, and ${field} has the rule hidden. The offered records would tell its value, so leave one of the two out`
 				);

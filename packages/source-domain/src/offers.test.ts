@@ -89,6 +89,14 @@ test('a question about one room tells whether the field can keep it', () =>
 		})
 	));
 
+test('a name in follows that no field has is left out', () =>
+	run(({ ada: { client } }) =>
+		Effect.gen(function* () {
+			const follows = JSON.parse('{ "buildingId": "north", "__proto__": {}, "constructor": 1 }');
+			expect(yield* named(client, 'roomId', follows)).toEqual(['n1', 'n2', 'n4']);
+		})
+	));
+
 test('a condition on a value that a person may not see offers nothing and accepts nothing', () =>
 	run(({ ada, gil }) =>
 		Effect.gen(function* () {
@@ -415,6 +423,9 @@ const where = () => ({});
 test.each([
 	['floor', { floor: { where } }, 'refers to no other record'],
 	['deskId', { deskId: {} }, 'without where'],
+	['deskId', { deskId: undefined }, 'without where'],
+	['constructor', { constructor: { where } }, 'refers to no other record'],
+	['deskId', { deskId: { where, follows: ['constructor'] } }, 'which follows constructor'],
 	['deskId', { deskId: { where, follow: ['floor'] } }, 'with follow. It takes follows and where'],
 	['deskIds', { deskIds: { where, follows: ['floor'] } }, 'a list of references'],
 	['deskId', { deskId: { where, follows: ['flor'] } }, 'which follows flor'],
@@ -434,4 +445,16 @@ test.each([
 		});
 	expect(declare).toThrow(`offers of Seat has ${field}`);
 	expect(declare).toThrow(reason);
+});
+
+test('the start refuses an offer of a link that follows one of its ends', () => {
+	const deskId = Seat.fields.deskId;
+	const declare = () =>
+		Records.Link('Turn', {
+			schema: Schema.Struct({ seatId: deskId, deskId, otherId: deskId }),
+			between: ['seatId', 'deskId'],
+			right: MayBorrow,
+			offers: { otherId: { follows: ['seatId' as never], where: () => ({}) } }
+		});
+	expect(declare).toThrow('offers of Turn has otherId, which follows seatId, an end of the link.');
 });
