@@ -241,20 +241,32 @@ const chunksOf = (ids: readonly string[]) =>
 		ids.slice(at * 1000, (at + 1) * 1000)
 	);
 
+const rightsOfMany = (
+	session: Right,
+	{ listed, action }: Pick<ManyAction, 'listed' | 'action'>
+): readonly Right[] => {
+	const { right } = listed.resource();
+	return [session, right.list, right.record, ...rightsIn(action.command.middleware)];
+};
+
+const rightsOfLens = (
+	{ listed }: Pick<ManyAction, 'listed'>,
+	{ chosen }: KnownRun
+): readonly Right[] => {
+	const own = ownLensIn(listed, chosen);
+	return own ? rightsOfOwn(own) : [];
+};
+
 const manyDoing = (session: Right, offered: Offered): Doing => {
 	const { listed, list, action, sending } = offered;
-	const { right } = listed.resource();
-	const rights = [session, right.list, right.record, ...rightsIn(action.command.middleware)];
+	const rights = rightsOfMany(session, offered);
 	const Command = action.command as unknown as new (input: object) => object;
 	const failed: Settled = { outcome: 'failed', reason: null };
 	return {
 		listed,
 		list,
 		rightsFor: () => rights,
-		rightsOfList: ({ chosen }) => {
-			const own = ownLensIn(listed, chosen);
-			return own ? rightsOfOwn(own) : [];
-		},
+		rightsOfList: (run) => rightsOfLens(offered, run),
 		reads: { many: offered },
 		begin: Effect.fnUntraced(function* (key, run) {
 			const asked = yield* Effect.option(Schema.decodeEffect(codecOfAsked(action))(run.input));
@@ -894,7 +906,7 @@ const importGroupsOf = (lines: readonly LeftOutLine[], isTold: boolean): RunAnsw
 const UNSEEN = 'It needs a value that is closed to you.';
 
 const answerOf = (
-	{ person: asking, holds }: Setup<never, never>,
+	{ session, person: asking, holds }: Setup<never, never>,
 	{ PilasterRun }: Runs,
 	{ many, importing }: Offers
 ) =>
@@ -991,9 +1003,15 @@ const answerOf = (
 				} satisfies RunAnswer;
 			}
 			const offered = offers.get(keyOf(resource, action));
+			const isTold =
+				offered !== undefined &&
+				!lacksLens(offered.listed, run.chosen) &&
+				[...rightsOfMany(session, offered), ...rightsOfLens(offered, run)].every(
+					holds(person as never)
+				);
 			return {
 				...answer,
-				...(yield* leftOutOf(offered, person, lines))
+				...(yield* leftOutOf(isTold ? offered : undefined, person, lines))
 			} satisfies RunAnswer;
 		});
 	});
