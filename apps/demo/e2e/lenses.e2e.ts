@@ -93,4 +93,34 @@ for (const viewport of [
 		await expect(last).toHaveText(name);
 		await expect.poll(place).toBe(before);
 	});
+
+	test(`Back at the moment a record appears shows the lens at the same place at ${viewport.width} px`, async ({
+		page,
+		start
+	}) => {
+		await page.setViewportSize({ ...viewport, height: 420 });
+		await open(page, await start(set), { path: '/overdue?internal=false' });
+		await expect(titles(page).first()).toBeVisible();
+		const last = titles(page).last();
+		await last.scrollIntoViewIfNeeded();
+		const place = () => last.evaluate((node) => Math.round(node.getBoundingClientRect().y));
+		const [before, name] = [await place(), (await last.textContent()) ?? ''];
+		const back = page.evaluate(
+			(name) =>
+				new Promise<void>((resolve) => {
+					addEventListener('popstate', () => resolve(), { once: true });
+					const change = new MutationObserver(() => {
+						if (document.querySelector('h1')?.textContent !== name) return;
+						change.disconnect();
+						history.back();
+					});
+					change.observe(document.body, { childList: true, subtree: true });
+				}),
+			name
+		);
+		await last.click();
+		await back;
+		await expect(heading(page)).toHaveText('Overdue');
+		await expect.poll(place).toBe(before);
+	});
 }
