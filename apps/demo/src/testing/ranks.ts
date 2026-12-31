@@ -53,7 +53,8 @@ class Songs extends Records.Resource('Songs', {
 
 class AlbumRecord extends Records.Aggregate('Album', {
 	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
-	right: MayChangeRooms
+	right: MayChangeRooms,
+	ordered: true
 }) {}
 
 class TrackRecord extends Records.Aggregate('Track', {
@@ -81,12 +82,15 @@ class Albums extends Records.Resource('Albums', {
 	lists: [{ of: () => Tracks, through: 'albumId' }]
 }) {}
 
+const TracksThere = Admin.Metric('TracksThere', { of: Tracks });
+
 const resources = Records.all(Songs, Albums, Tracks);
 class Ranks extends Domain.Model('Ranks', resources) {}
 class RanksApi extends Domain.Api('RanksApi', { model: Ranks }) {}
 class RanksAdmin extends Admin.Panel('RanksAdmin', {
 	serves: RanksApi,
-	resources: [Songs, Albums, Tracks]
+	resources: [Songs, Albums, Tracks],
+	cards: [{ inRowsOf: Albums, through: 'albumId', metrics: [TracksThere] }]
 }) {}
 
 const ranks = connect(RanksApi);
@@ -100,7 +104,7 @@ const server = resources.guards.pipe(
 	Layer.provideMerge(RecordStore.layerMemory)
 );
 
-export const openRanks = Effect.fn(function* (count: number, tracks: number) {
+export const openRanks = Effect.fn(function* (count: number, albums: readonly number[]) {
 	const services = yield* Layer.build(server).pipe(
 		Effect.provideService(References.MinimumLogLevel, 'Warn')
 	);
@@ -119,10 +123,13 @@ export const openRanks = Effect.fn(function* (count: number, tracks: number) {
 		yield* client.CreateSong({ id: `s${number}`, name: `Song ${number}`, status });
 		yield* Effect.sleep('2 millis');
 	}
-	if (tracks > 0) yield* client.CreateAlbum({ id: 'al1', name: 'Blue' });
-	for (let number = 1; number <= tracks; number += 1) {
-		yield* client.CreateTrack({ id: `t${number}`, name: `Track ${number}`, albumId: 'al1' });
-		yield* Effect.sleep('2 millis');
+	for (const [index, tracks] of albums.entries()) {
+		const albumId = `al${index + 1}`;
+		yield* client.CreateAlbum({ id: albumId, name: `Album ${index + 1}` });
+		for (let number = 1; number <= tracks; number += 1) {
+			yield* client.CreateTrack({ id: `${albumId}-${number}`, name: `Track ${number}`, albumId });
+			yield* Effect.sleep('2 millis');
+		}
 	}
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))

@@ -205,7 +205,7 @@ test('"Move to …" takes a number on another page', async ({ page }) => {
 test('the list on the page of a parent has its own order, handles and "Move to …"', async ({
 	page
 }) => {
-	await openAt(page, '/albums/al1?songs=1&tracks=12');
+	await openAt(page, '/albums/al1?songs=1&album=12');
 	const first = ['Track 1', 'Track 2', 'Track 3', 'Track 4', 'Track 5'];
 	await stands(page, first);
 	await dragTo(page, 'Track 4', 'Track 2', -4);
@@ -223,6 +223,26 @@ test('the list on the page of a parent has its own order, handles and "Move to �
 	await expect(page.getByRole('link', { name: 'Active 13' })).toBeVisible();
 	await page.getByRole('button', { name: 'Go to last page' }).click();
 	await stands(page, ['Track 11', 'Track 12', 'Track 0']);
+});
+
+test('a number from other records stays in its row after a move', async ({ page }) => {
+	await openAt(page, '/albums?songs=1&album=1&album=2&album=3');
+	const rows = () =>
+		page.locator('tbody tr').evaluateAll((rows) =>
+			rows.map((row) =>
+				[...row.querySelectorAll('td')]
+					.map((cell) => cell.innerText.trim())
+					.join(' ')
+					.trim()
+			)
+		);
+	await expect.poll(rows).toEqual(['Album 1 1', 'Album 2 2', 'Album 3 3']);
+	await dragTo(page, 'Album 3', 'Album 1', -4);
+	await expect.poll(rows).toEqual(['Album 3 3', 'Album 1 1', 'Album 2 2']);
+	await page.getByRole('button', { name: 'Name' }).click();
+	await expect.poll(rows).toEqual(['Album 1 1', 'Album 2 2', 'Album 3 3']);
+	await ownOrder(page).click();
+	await expect.poll(rows).toEqual(['Album 3 3', 'Album 1 1', 'Album 2 2']);
 });
 
 test('a filtered list and a lens without a sort have handles, others have none', async ({
