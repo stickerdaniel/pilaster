@@ -276,6 +276,27 @@ test('a list that nobody can sort opens and is sorted by its id', () => {
 	expect(Admin.listingOf(Unsorted, address).sort).toEqual({ by: 'id', descending: false });
 });
 
+test('a list starts in the order of its resource, and a person changes it', () => {
+	const Newest = Admin.Resource('Loans', {
+		schema: Loans.schema,
+		right: MayEnter,
+		reads,
+		title: 'itemId',
+		sorts: ['copies'],
+		sort: { by: 'fee', descending: true },
+		person: Asking,
+		access: Loans.access
+	});
+	const startOf = (resource: Admin.AnyResource, query = '') =>
+		Admin.listingOf(resource, readAddress(resource, query)).sort;
+	expect(Newest.sorts).toEqual(['fee', 'copies']);
+	expect(startOf(Newest)).toEqual({ by: 'fee', descending: true });
+	expect(startOf(Newest, 'sort=fee')).toEqual({ by: 'fee', descending: false });
+	expect(startOf(Newest, 'sort=copies')).toEqual({ by: 'copies', descending: false });
+	const forGuest = Admin.seenBy(Newest, { staff: false });
+	expect(startOf(forGuest)).toEqual({ by: 'copies', descending: false });
+});
+
 test('the source gets search, filters and sort apart', () => {
 	const address = readAddress(Loans, 'search=+saw+&state=open&itemId=7&sort=fee.desc&page=2');
 	expect(Admin.listingOf(Loans, address)).toEqual({

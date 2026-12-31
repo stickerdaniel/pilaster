@@ -23,6 +23,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `open`             | the values of filters that count as open in the [question before an archive](actions.md#what-still-names-a-record) | the question has one number                 |
 | `filterGroups`     | filters by yes or no that [stand together](#filter-a-list)                                                         | each filter stands alone                    |
 | `sorts`            | the columns that sort the list, the first one at the start                                                         | the list has the order of the `id`          |
+| `sort`             | the [order at the start](#when-a-record-was-created-and-changed), such as the newest first                         | the first of `sorts`, upwards               |
 | `list`             | the columns a list starts with                                                                                     | every field but the `id`                    |
 | `editInList`       | the columns that a person [changes in the list](#change-a-value-in-the-list)                                       | the form alone changes a record             |
 | `exports`          | the right to [save the list as a file](#export-a-list)                                                             | the list has no export                      |
@@ -46,7 +47,50 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `actions`          | [actions](actions.md) of your own                                                                                  | archive alone                               |
 | `version`          | a number to raise after a [change of the schema](storage.md)                                                       | 0                                           |
 
-Each record also has `archived`, yes or no, `revision`, a number that grows with each change, and `archivedAt` and `archivedBy`, which say [when it was archived and by whom](actions.md#restore-an-archived-record). A field of your own needs another name.
+Each record also has these fields. The start stops when a field of your own has one of the names:
+
+| Field                      | What it says                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------ |
+| `archived`                 | yes or no                                                                      |
+| `revision`                 | a number that grows with each change                                           |
+| `archivedAt`, `archivedBy` | [when it was archived and by whom](actions.md#restore-an-archived-record)      |
+| `createdAt`, `changedAt`   | [when it was created and last changed](#when-a-record-was-created-and-changed) |
+
+## When a record was created and changed
+
+The page of a record shows "Created" and "Updated". A person adds both to a list with the button "Columns", and sorts by them. You declare nothing for it. A list of tickets that opens with the newest on top and shows its time from the start is `tickets.ts`:
+
+```ts tickets.ts
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Ticket = Schema.Struct({
+	id: Schema.String,
+	subject: Schema.String.check(Schema.isNonEmpty())
+});
+
+export class TicketRecord extends Records.Aggregate('Ticket', {
+	schema: Ticket,
+	right: SignedIn
+}) {}
+
+export class Tickets extends Records.Resource('Tickets', {
+	from: TicketRecord,
+	right: SignedIn,
+	title: 'subject',
+	sorts: ['subject'],
+	sort: { by: 'createdAt', descending: true },
+	list: ['subject', 'createdAt']
+}) {}
+```
+
+`sort` takes each field that can sort, also one that `sorts` leaves out. A [lens](lenses.md) without a `sort` of its own starts in the same order.
+
+- "Updated" is the time of the newest entry in the history. A save, an archive, a restore, "Undo" and an [action of your own](actions.md) move it.
+- A [link](#link-two-records) has both times. A link that was removed and made again was created on the day it was made again.
+- A resource over `Records.ByHand` has neither field, and its page reads both times from the history.
+- A record without a known time of its creation has a dash, and stands at the end in both directions. This happens [after a rollback](storage.md#after-a-rollback).
 
 ## Refer to another record
 

@@ -533,8 +533,18 @@ test('a value that both changed goes back once a person keeps it', () =>
 			yield* session.goBack(1);
 			yield* house.change({ capacity: 7 }, 'reception');
 			yield* session.submit();
+			const theirs = yield* house.found();
+			expect(theirs.history[0]).toMatchObject({
+				by: PEOPLE.reception.name,
+				at: theirs.record.changedAt
+			});
 			yield* session.click(HtmlLocator.role('button', { name: 'Keep 12 for capacity' }));
 			yield* session.submit();
+			const ours = yield* house.found();
+			expect(ours.history[0]).toMatchObject({
+				by: PEOPLE.office.name,
+				at: ours.record.changedAt
+			});
 			expect(yield* valuesOf(house)).toMatchObject({ capacity: 12, priceFactor: 1.25 });
 		})
 	));

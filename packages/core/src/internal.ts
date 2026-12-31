@@ -118,6 +118,7 @@ export {
 	isMadeAtEachCall,
 	outlineOf,
 	referencesIn,
+	followingIn,
 	relationOf,
 	storedIn,
 	typeFor,

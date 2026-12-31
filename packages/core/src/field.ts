@@ -447,6 +447,12 @@ export const targetOf = (schema: Schema.Constraint | undefined) =>
 export const holdsReferences = (schema: Schema.Constraint) =>
 	isList(schema) && adminOf(schema).relation !== undefined;
 
+export const followingIn = (fields: Schema.Struct.Fields): readonly string[] =>
+	Object.entries(fields).flatMap(([id, schema]) => [
+		...(adminOf(schema).follows?.length ? [id] : []),
+		...followingIn(partsIn(schema)?.part.fields ?? {})
+	]);
+
 export const referencesIn = ({ fields }: RecordSchema): readonly string[] =>
 	Object.entries(fields).flatMap(([id, schema]) => (adminOf(schema).relation ? [id] : []));
 

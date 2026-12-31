@@ -39,9 +39,7 @@ const Pallet = Schema.Struct({
 	name: Schema.String,
 	code,
 	depotId: Schema.NullOr(depot),
-	nextId: Schema.NullOr(
-		Schema.String.annotate({ admin: { relation: () => DepotRecord.schema, follows: ['depotId'] } })
-	),
+	nextId: Schema.NullOr(depot),
 	stopIds: Schema.Array(depot),
 	loads: Admin.Parts(Schema.Struct({ id: Schema.String, name: Schema.String, packedAt }), {
 		title: 'name'

@@ -82,7 +82,7 @@ The lens then says `where: ({ now }) => ({ dueOn: { lt: dayOf(now) } })`.
 | `help`    | a line under the heading                                     | the link to all records alone  |
 | `right`   | a [right](rights.md) beside the one of the resource          | the right of the resource      |
 | `list`    | the columns                                                  | the columns of the resource    |
-| `sort`    | the order at the start, and after the third click            | the first of `sorts`           |
+| `sort`    | the order at the start, and after the third click            | the `sort` of the resource     |
 | `filters` | the fields with a [filter](resources.md#filter-a-list)       | no filter                      |
 | `actions` | some of the [actions](actions.md) of the resource            | every action on a record       |
 | `waits`   | `true` shows [how many records wait](#how-many-records-wait) | no number                      |
@@ -95,7 +95,7 @@ Archived records are left out until `where` names `archived`. With `archived` in
 
 `sort` and `filters` may name a field that the resource has neither in `sorts` nor in `filters`. The table stays as it is, and `version` too. A caller of the Api may then sort the whole list by the field of `sort` as well. This holds for each person who may see the field, also when the lens is absent for them.
 
-A lens without `sort` shows its records in the first order of `sorts` that the person may see. When `access` may hide each of them, the start stops and asks for a sort that everybody may see.
+A lens without `sort` starts in the `sort` of its resource. Without that one, or when it is hidden from the person, the lens starts in the first order of `sorts` that they may see. When `access` may hide each of them, the start stops and asks for a sort that everybody may see.
 
 ## How many records wait
 

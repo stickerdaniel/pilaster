@@ -155,6 +155,12 @@ After one of the two records was deleted for good, its values are gone, and the 
 
 `access` of a link takes its own fields, such as `cost`. The ID of a link names both records, so a rule on a field of `between` would hide nothing, and the declaration refuses it. Hide the whole link with `sees`.
 
+## What the times of a record tell
+
+`createdAt`, `changedAt` and `revision` belong to the whole record. A person who may see the record reads them, also when `access` hides a field from them. When somebody else changes the hidden field, this person reads that the record changed, and when. The value stays on the server. For a change that nobody may notice, keep the field in a record of its own with its own right.
+
+`sees` hides the times with the record. A record that a person sees since today shows the day it was created, also when it was hidden from them on that day. A link shows the day of its last "Added".
+
 ## Who sees that a record was deleted
 
 `deletes` on an aggregate takes the right to [delete a record for good](storage.md#delete-a-record-for-good). It is a right of its own: a person who may change a record archives and restores it, and needs this one to delete it. The values are gone after that, so the server can no longer ask `sees` about them. It goes by the person:

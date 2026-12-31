@@ -4,7 +4,9 @@ import type { ProjectionKey } from '@alchemy.run/domain/Projection';
 import type { QueryKey } from '@alchemy.run/domain/Query';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import type * as Schema from 'effect/Schema';
 import {
+	followingIn,
 	inputNamesOf,
 	narrowedOf,
 	nounOf,
@@ -404,6 +406,13 @@ export const resourceWith =
 		];
 		const all = [create, update, ...actions].filter((action) => action !== undefined);
 		if (!made) checkUnfit(origin, all);
+		const [following] = [schema, ...all.map(({ command }) => command)].flatMap(({ fields }) =>
+			followingIn(fields as Schema.Struct.Fields)
+		);
+		if (following !== undefined)
+			refuse(
+				`The field ${following} of ${resourceName} has follows, and a generated resource offers every record for each value. Leave follows out, or declare ${resourceName} with Admin.Resource and queries of your own`
+			);
 		for (const action of [update, ...own.filter(({ on }) => on)])
 			if (action) checkWhole(action.command, schema);
 		const filters = [

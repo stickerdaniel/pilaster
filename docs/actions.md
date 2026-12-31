@@ -421,7 +421,7 @@ The rules of today decide, not those of the day when the record was made:
 
 `resources.guards` in the server reads the records that it refers to. The type of the server names it when it is missing.
 
-A list can show and sort by `archivedAt` and `archivedBy`, the time of the archive and the name of the person. A record in use has neither.
+A list can show and sort by `archivedAt` and `archivedBy`, the time of the archive and the name of the person. A record in use has neither. Archive and restore also move `changedAt`, the [time of the last change](resources.md#when-a-record-was-created-and-changed).
 
 A rule of your own takes two lines. `restores: false` on the aggregate leaves `RestoreRepair` out of the Api, so nobody can go around your rule. `restores: true` on your action puts it where Restore stands. It is offered on an archived record and on no other. "Undo" runs it too. A person who holds the right to archive and not the right of your action reads a question before the archive. So does everyone when your action has `during` or `blockedBy`. In this shop, a repair of a scrapped machine stays archived:
 
