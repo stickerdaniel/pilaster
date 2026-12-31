@@ -1046,6 +1046,13 @@ export class FairRecord extends Records.Aggregate('Fair', {
 - A record from before the word keeps its values until somebody changes a field that decides about them. Archive and restore ask nothing. After such a change, the way back to these values is refused at the field out of use, with "Undo", with "Go back to this" and for a link that a person adds again.
 - A text of nothing but spaces counts as empty.
 
+In the admin panel, a field out of use is absent:
+
+- A form shows the price as soon as a person chooses "For sale", with what they typed before. When they choose "Free", the form says "Was For sale. Saving will empty Price and Seats."
+- The page of a record leaves out a field that is out of use and empty. It still shows a value from before the word.
+- In a list, the cell of such a field says "Only used while Tickets is For sale."
+- A person who may change the tickets but not the price reads before the save that they cannot choose "Free" while the event has a price.
+
 A form, an [import](import.md), an [agent](agents.md), a script and a run on many records meet the same rule. A command of your own on this aggregate needs `RecordUnfit` in its `rejects`. The answer of a change names the emptied fields in `changed`, for a person who may open the record.
 
 The start of the server refuses a field whose schema takes no empty value, so give it `Schema.NullOr(...)`. It also refuses a list of references, because the change would drop records that the person may not see. A [link](#link-two-records) takes `when` too, for each field but its two ends. [Rights](rights.md#which-fields-a-person-sees) says what the rule does with fields that are hidden or closed.
