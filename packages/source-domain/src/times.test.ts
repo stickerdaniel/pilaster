@@ -194,6 +194,26 @@ test('a record that was deleted for good leaves no time in its table', () =>
 		})
 	));
 
+test('a record that its table missed has no time of its creation in the list, and never a wrong one', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, store } = yield* database.emptyDatabase;
+			const { ada } = yield* openShop({ store: Layer.orDie(store) });
+			const { commits: made } = yield* later(ada.CreateCustomer(customer('mug')));
+			yield* ada.CustomerPage(listing('id'), { atLeast: made });
+			const sql = yield* Effect.provide(SqlClient, yield* Layer.build(client));
+			yield* sql`DELETE FROM "Customers"`;
+			const change = { id: 'mug', revision: 1, changes: { note: 'called' } };
+			const { commits: atLeast } = yield* ada.UpdateCustomer(change);
+			const { entries } = yield* ada.CustomerPage(listing('createdAt'), { atLeast });
+			const found = yield* ada.CustomerDetails({ id: 'mug' }, { atLeast });
+			const [updated, created] = found?.history ?? [];
+			expect(entries[0]?.record).toMatchObject({ id: 'mug', changedAt: updated?.at });
+			expect(entries[0]?.record).not.toHaveProperty('createdAt');
+			expect(found?.record).toMatchObject({ createdAt: created?.at, changedAt: updated?.at });
+		})
+	));
+
 test.each(['createdAt', 'changedAt'])('an own field %s stops the start and is named', (name) => {
 	expect(() =>
 		Records.Aggregate('Notice', {

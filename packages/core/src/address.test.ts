@@ -291,8 +291,8 @@ test('a list starts in the order of its resource, and a person changes it', () =
 		Admin.listingOf(resource, readAddress(resource, query)).sort;
 	expect(Newest.sorts).toEqual(['fee', 'copies']);
 	expect(startOf(Newest)).toEqual({ by: 'fee', descending: true });
-	expect(startOf(Newest, 'sort=fee')).toEqual({ by: 'fee', descending: false });
-	expect(startOf(Newest, 'sort=copies')).toEqual({ by: 'copies', descending: false });
+	expect(startOf(Newest, 'sort=fee.asc')).toEqual({ by: 'fee', descending: false });
+	expect(startOf(Newest, 'sort=copies.asc')).toEqual({ by: 'copies', descending: false });
 	const forGuest = Admin.seenBy(Newest, { staff: false });
 	expect(startOf(forGuest)).toEqual({ by: 'copies', descending: false });
 });

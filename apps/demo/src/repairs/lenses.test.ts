@@ -46,9 +46,9 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 type Session = Effect.Success<ReturnType<typeof visit>>;
 type Target = Parameters<typeof Locator.inside>[1];
 
-const { inMenu, access, sorts, lenses } = Repairs;
+const { inMenu, access, sorts, sort, lenses } = Repairs;
 const define = (changes: object) => Object.assign(Object.getPrototypeOf(Repairs), changes);
-afterEach(() => void define({ inMenu, access, sorts, lenses }));
+afterEach(() => void define({ inMenu, access, sorts, sort, lenses }));
 
 const heading = HtmlLocator.role('heading', { level: 1 });
 const shown = (text: string) => Locator.text(text);
@@ -411,7 +411,10 @@ test('a lens whose own order is closed to its person while it is open leaves a p
 		})
 	));
 
-test('a lens without an order of its own takes the first one that its person may see', () =>
+test.each([
+	['the first one that its person may see', false],
+	['the one of its resource, or the first one when that is hidden', true]
+])('a lens without an order of its own takes %s', (_, descending) =>
 	run(
 		Effect.gen(function* () {
 			class Open extends Records.Lens('Open', {
@@ -424,6 +427,7 @@ test('a lens without an order of its own takes the first one that its person may
 					cost: { hidden: ({ person }: { person: { role: string } }) => person.role !== 'office' }
 				},
 				sorts: ['cost', 'title'],
+				...(descending && { sort: { by: 'cost', descending } }),
 				lenses: [Open]
 			});
 			const { url } = yield* startDemo(few);
@@ -434,10 +438,11 @@ test('a lens without an order of its own takes the first one that its person may
 				yield* session.expect(shown(`${LATE + 2} repairs`)).toExist();
 				return new Set(session.inputs('RepairPage').map(({ sort }) => JSON.stringify(sort)));
 			});
-			expect([...(yield* sortFor('2'))]).toEqual(['{"by":"cost","descending":false}']);
+			expect([...(yield* sortFor('2'))]).toEqual([JSON.stringify({ by: 'cost', descending })]);
 			expect([...(yield* sortFor(RECEPTION))]).toEqual(['{"by":"title","descending":false}']);
 		})
-	));
+	)
+);
 
 test('a lens with the address of a resource stops the start', () => {
 	class NoteRecord extends Records.Aggregate('Note', {
