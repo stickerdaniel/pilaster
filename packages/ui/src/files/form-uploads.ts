@@ -128,14 +128,20 @@ export const unfinishedIn = (
 	return { running: [...running.values()], unsent };
 };
 
+export const isAsking = (entries: readonly Entry[], { files }: Pick<FormState, 'files'>) =>
+	entries.some(({ field }) => files.asks.includes(field.id));
+
 export const started = (
 	{ row, files }: Pick<FormState, 'row' | 'files'>,
+	input: string,
 	starts: Starts
 ): FormUploads => {
+	const others = files.asks.filter((id) => id !== input);
+	if ('asks' in starts) return { ...files, asks: starts.asks ? [...others, input] : others };
 	const all = 'id' in starts ? [starts] : starts;
 	const waiting = all.map((each) => [each.id, { ...each, state: { _tag: 'Waiting' } }] as const);
 	return {
-		...files,
+		asks: others,
 		uploads: { ...files.uploads, ...Object.fromEntries(waiting) },
 		newId: files.newId ?? (row ? undefined : all[0]?.id)
 	};
@@ -188,13 +194,18 @@ export const way = <Msg>(
 		: stopped
 			? 'You changed the form, so press Save again.'
 			: `Save will wait for ${them}.`;
+	const asks = submits && isAsking(entries, form);
 	return (
-		running.length + unsent.length > 0 &&
+		(asks || running.length + unsent.length > 0) &&
 		h.div.key('files').children(
 			h.p
 				.class('text-muted-foreground tabular-nums empty:hidden')
 				.attr('role', 'status')
-				.children(running.length > 0 && `${are} way${leftOf(running)}. ${then}`),
+				.children(
+					running.length > 0
+						? `${are} way${leftOf(running)}. ${then}`
+						: asks && 'Saving will start after the picture.'
+				),
 			unsent.length > 0 &&
 				h.p
 					.class('text-destructive-text')
