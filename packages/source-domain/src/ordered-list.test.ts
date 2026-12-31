@@ -5,6 +5,7 @@ import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { seenBy } from '#repo/core/internal';
 import { RecordStore } from './index.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { later, openSchool } from './testing/school.ts';
@@ -242,6 +243,24 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 					expect(yield* Effect.flip(gil.ReorderCourse({ id: 'c', after, before }))).toMatchObject({
 						_tag: 'OrderChanged'
 					});
+			})
+		));
+
+	test('a person who may not see the parent cannot ask for its order', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil, Courses, createCourses, listed } = yield* opened;
+				const atLeast = yield* createCourses(['a', 'x'], ['b', 'x']);
+				const asked = {
+					...listed(Courses, {}),
+					sort: { by: 'listPlace', descending: false }
+				} as const;
+				const { entries } = yield* ada.CoursePage(asked, { atLeast });
+				expect(entries.map(({ record }) => record.id)).toEqual(['a', 'b']);
+				expect(yield* Effect.flip(gil.CoursePage(asked))).toMatchObject({ _tag: 'FieldUnseen' });
+				expect(seenBy(Courses, { id: 'gil', name: 'Gil', role: 'guest' }).sorts).not.toContain(
+					'listPlace'
+				);
 			})
 		));
 
