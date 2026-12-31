@@ -14,7 +14,15 @@ import {
 	ReferenceRefused,
 	snapshotOf
 } from '../index.ts';
-import { carry, guardsLive, MayBorrow, Records, SignedIn, type PersonId } from './workshop.ts';
+import {
+	carry,
+	guardsLive,
+	MayBorrow,
+	MaySeeShelves,
+	Records,
+	SignedIn,
+	type PersonId
+} from './workshop.ts';
 
 class BuildingRecord extends Records.Aggregate('Building', {
 	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
@@ -125,7 +133,7 @@ class Seat extends Admin.Action('Seat', {
 }) {}
 class Bookings extends Records.Resource('Bookings', {
 	from: BookingRecord,
-	right: MayBorrow,
+	right: { list: MayBorrow, record: MaySeeShelves },
 	title: 'title',
 	filters: ['roomId'],
 	actions: [Move, Seat],
@@ -195,7 +203,8 @@ export const openRooms = Effect.fn(function* (
 	);
 	const atLeast = made.flatMap(({ commits }) => commits);
 	yield* client.BookingChoices({ field: 'roomId', search: '' }, { atLeast });
-	return { ada, gil };
+	const pia = yield* as('pia');
+	return { ada, gil, pia, context };
 });
 const ROOMS = [
 	['n1', 'north', 'open'],

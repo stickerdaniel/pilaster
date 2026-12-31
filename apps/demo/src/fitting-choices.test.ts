@@ -1,0 +1,153 @@
+import * as Effect from 'effect/Effect';
+import type * as Scope from 'effect/Scope';
+import { HtmlLocator } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
+import { expect, test } from 'vitest';
+import { button, surface } from './testing/app.ts';
+import { openCampus } from './testing/campus.ts';
+import { alert, picker, within } from './testing/forms.ts';
+
+const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(scenario));
+
+const option = (name: string) => HtmlLocator.role('option', { name });
+const toast = Locator.and(
+	Locator.attr('data-slot', 'toast'),
+	Locator.not(Locator.attr('data-ending-style'))
+);
+
+const start = (url: string) =>
+	Effect.gen(function* () {
+		const campus = yield* openCampus;
+		const session = yield* campus.open(url);
+		const press = (at: Locator.Locator) => Effect.andThen(session.click(at), session.answered);
+		const offered = () => session.root.all(HtmlLocator.role('option')).map(Locator.textOf);
+		const pick = (field: string, choice: string) =>
+			Effect.andThen(press(picker(field)), press(option(choice)));
+		const stored = Effect.map(campus.found, (details) => details?.record);
+		return { ...campus, ...session, press, pick, offered, stored };
+	});
+
+test('a form offers the open rooms of the chosen building, and another building offers its own', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses/logic/edit');
+			yield* page.press(picker('Room (optional)'));
+			expect(page.offered()).toEqual(['None', 'Aula', 'Lab', 'New room']);
+			yield* page.press(option('Aula'));
+			yield* page.pick('Building', 'South');
+			yield* page.expect(picker('Room (optional)')).toHaveText('Studio');
+			yield* page.press(within(button('Save')));
+			expect(yield* page.stored).toMatchObject({ buildingId: 'south', roomId: 'studio' });
+		})
+	));
+
+test('the filter offers the closed rooms too', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses');
+			yield* page.press(button('All rooms'));
+			expect(page.offered().join(' ')).toMatch(/Attic.*Aula.*Cellar.*Lab.*Studio/s);
+		})
+	));
+
+test('a room that closed while the form was open is refused at its field', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses/logic/edit');
+			yield* page.pick('Room (optional)', 'Aula');
+			yield* page.close('aula');
+			yield* page.press(within(button('Save')));
+			yield* page
+				.expect(alert)
+				.toHaveText('Aula does not fit the building. Choose a room of this building.');
+			yield* page.expect(picker('Room (optional)')).toHaveAttribute('aria-invalid', 'true');
+			expect(yield* page.stored).toMatchObject({ roomId: 'lab' });
+		})
+	));
+
+test('an own action offers what fits the stored building', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses/logic');
+			yield* page.press(button('Seat'));
+			yield* page.press(picker('Room'));
+			expect(page.offered()).toEqual(['Aula', 'Lab', 'New room']);
+		})
+	));
+
+test('"Undo" asks for the room again, and a room that closed meanwhile stays out', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses/logic/edit');
+			yield* page.pick('Room (optional)', 'Aula');
+			yield* page.press(within(button('Save')));
+			yield* page.expect(toast).toHaveText(/^Logic saved/);
+			yield* page.close('lab');
+			yield* page.press(Locator.inside(toast, button('Undo')));
+			yield* page.expect(toast).toHaveText(/^Room stays Aula.*Lab can no longer be chosen\./s);
+			expect(yield* page.stored).toMatchObject({ roomId: 'aula' });
+		})
+	));
+
+test('"Go back" brings a building back with its room, and tells which room no longer fits', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses/logic');
+			yield* page.edit({ buildingId: 'south', roomId: 'studio' }, 1);
+			yield* page.close('lab');
+			const again = yield* page.open('/courses/logic');
+			yield* again.click(HtmlLocator.role('button', { name: /^Go back to this/ }));
+			yield* again.answered;
+			yield* again.click(within(HtmlLocator.role('button', { name: /^Bring back/ })));
+			yield* again.answered;
+			yield* again.expect(surface).toHaveText(/Lab does not fit the building\./);
+			expect(yield* page.stored).toMatchObject({ buildingId: 'south', roomId: 'studio' });
+		})
+	));
+
+test('a copy leaves a closed room out', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses');
+			yield* page.close('lab');
+			const copy = yield* page.open('/courses/new?copy-of=logic');
+			yield* copy.expect(picker('Building')).toHaveText('North');
+			yield* copy.expect(picker('Room (optional)')).toHaveText('Choose a room');
+		})
+	));
+
+test('a missing room is created in the chosen building, open, and fits', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses/logic/edit');
+			yield* page.press(picker('Room (optional)'));
+			yield* page.press(option('New room'));
+			const form = HtmlLocator.role('dialog', { name: 'New room' });
+			const inForm = (at: Parameters<typeof Locator.inside>[1]) => Locator.inside(form, at);
+			yield* page
+				.expect(inForm(HtmlLocator.role('combobox', { name: 'Building' })))
+				.toHaveText('North');
+			yield* page
+				.expect(inForm(HtmlLocator.role('combobox', { name: 'State' })))
+				.toHaveText('Open');
+			yield* page.type(inForm(HtmlLocator.label('Name (optional)')), 'Gym');
+			yield* page.press(inForm(button('Create room')));
+			yield* page.expect(form).toBeAbsent();
+			yield* page.expect(picker('Room (optional)')).toHaveText('Gym');
+		})
+	));
+
+test('a room in a part follows the building of its part', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses/logic/edit');
+			yield* page.press(within(HtmlLocator.role('button', { name: /^Add/ })));
+			const line = Locator.inside(surface, HtmlLocator.role('group', { name: /^Exam/ }));
+			const at = (name: string) => Locator.inside(line, HtmlLocator.role('combobox', { name }));
+			yield* page.press(at('Building'));
+			yield* page.press(option('South'));
+			yield* page.press(at('Room (optional)'));
+			expect(page.offered()).toEqual(['Studio', 'New room']);
+		})
+	));

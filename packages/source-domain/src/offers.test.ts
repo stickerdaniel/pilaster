@@ -1,8 +1,13 @@
+import { toToolkit } from '@alchemy.run/domain/Ai';
 import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
+import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
+import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
-import { openRooms, type OpenHall } from './testing/hall.ts';
+import { HallApi, openRooms, type OpenHall } from './testing/hall.ts';
+import { MayBorrow, Records } from './testing/workshop.ts';
 
 const run = <A, E>(scenario: (hall: OpenHall) => Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(Effect.flatMap(openRooms(), scenario)));
@@ -201,3 +206,142 @@ test('a link asks for its ends and its other fields', () =>
 			});
 		})
 	));
+
+test('a record that does not exist and one that a person may not see are refused alike', () =>
+	run(({ gil: { client } }) =>
+		Effect.gen(function* () {
+			const answers = yield* Effect.forEach(['n4', 'nowhere'], (roomId) =>
+				Effect.map(refusal(client.CreateBooking({ ...booking, roomId })), (refused) => [
+					JSON.stringify(refused).replaceAll(roomId, 'the room')
+				])
+			);
+			expect(answers[0]).toEqual(answers[1]);
+			expect(answers[0]?.[0]).toContain('ReferenceRefused');
+		})
+	));
+
+test('a person who may write but not open a booking is not told its stored room', () =>
+	run(({ ada, pia }) =>
+		Effect.gen(function* () {
+			yield* ada.client.CreateBooking(booking);
+			const moved = pia.client.MoveBooking({ id: 'tea', buildingId: 'south' });
+			expect(yield* refusal(moved)).toMatchObject(unfit('', '', ['buildingId'], false));
+		})
+	));
+
+const ended = (client: Client, id: string) =>
+	client.PilasterRunAnswer({ id }).pipe(
+		Effect.repeat({
+			until: ({ stands }) => stands._tag === 'Ended',
+			schedule: Schedule.spaced('20 millis')
+		})
+	);
+
+test('a run on many leaves out each booking whose room does not fit the new building', () =>
+	run(({ ada: { client } }) =>
+		Effect.gen(function* () {
+			yield* client.CreateBooking(booking);
+			yield* client.CreateBooking({ ...booking, id: 'free', title: 'Free', roomId: null });
+			yield* client.MoveBookingOnMany({
+				id: 'south',
+				chosen: { ids: ['tea', 'free'] },
+				buildingId: 'south'
+			});
+			expect(yield* ended(client, 'south')).toMatchObject({
+				done: 1,
+				leftOut: [{ count: 1, text: 'Choose the room again, because it depends on the building.' }]
+			});
+		})
+	));
+
+test('an import leaves out the row whose room does not fit its building', () =>
+	run(({ ada: { client } }) =>
+		Effect.gen(function* () {
+			const row = (line: number, title: string, roomId: string) => ({
+				line,
+				id: `row-${line}`,
+				revision: null,
+				met: [],
+				values: { title, buildingId: 'north', roomId },
+				cells: [title, 'North', roomId],
+				reason: null
+			});
+			yield* client.BookingImport({
+				id: 'import-rooms',
+				file: 'bookings.csv',
+				columns: ['Title', 'Building', 'Room'],
+				rows: 2,
+				parts: 1,
+				existing: 'leaveOut'
+			});
+			yield* client.PilasterImportRows({
+				id: 'import-rooms',
+				part: 0,
+				rows: [row(1, 'Tea', 'n1'), row(2, 'Dance', 's1')]
+			});
+			expect(yield* ended(client, 'import-rooms')).toMatchObject({
+				done: 1,
+				leftOut: [
+					{
+						count: 1,
+						text: 'Room: The record named here does not fit the building. Choose a room of this building.'
+					}
+				]
+			});
+		})
+	));
+
+test('an agent reads how to ask for the fitting rooms and is refused like its person', () =>
+	run(({ context }) =>
+		Effect.gen(function* () {
+			const { toolkit, layer } = toToolkit(HallApi, {
+				expose: ['CreateBooking', 'BookingChoices'],
+				headers: Effect.succeed({ person: 'ada' })
+			});
+			const told = Object.values(toolkit.tools).map(({ description }) => description);
+			expect(told.join(' ')).toContain('For roomId with buildingId, spareId, quietId, otherIds');
+			const made = Effect.gen(function* () {
+				const { handle } = yield* toolkit;
+				const input = { ...booking, roomId: 's1' };
+				const answers = yield* handle('HallApi_CreateBooking_send', { input } as never);
+				return JSON.stringify(yield* Stream.runCollect(answers));
+			}).pipe(Effect.provide(layer), Effect.provide(context));
+			expect(yield* made).toMatch(/ReferenceRefused.*roomId.*s1/);
+		})
+	));
+
+const Desk = Schema.Struct({ id: Schema.String, name: Schema.String });
+class DeskRecord extends Records.Aggregate('Desk', { schema: Desk, right: MayBorrow }) {}
+const deskId = Schema.String.pipe(Admin.refersTo(() => DeskRecord.schema));
+const Seat = Schema.Struct({
+	id: Schema.String,
+	floor: Schema.String,
+	deskId,
+	otherId: deskId,
+	deskIds: Schema.Array(deskId)
+});
+const where = () => ({});
+
+test.each([
+	['floor', { floor: { where } }, 'refers to no other record'],
+	['deskId', { deskId: {} }, 'without where'],
+	['deskId', { deskId: { where, follow: ['floor'] } }, 'with follow. It takes follows and where'],
+	['deskIds', { deskIds: { where, follows: ['floor'] } }, 'a list of references'],
+	['deskId', { deskId: { where, follows: ['flor'] } }, 'which follows flor'],
+	['deskId', { deskId: { where, follows: ['floor'] } }, 'floor has the rule hidden'],
+	[
+		'deskId',
+		{ deskId: { where, follows: ['otherId'] }, otherId: { where, follows: ['deskId'] } },
+		'follows itself through other fields'
+	]
+])('the start refuses an offer that nobody could keep: %s %j', (field, offers, reason) => {
+	const declare = () =>
+		Records.Aggregate('Seat', {
+			schema: Seat,
+			right: MayBorrow,
+			access: { floor: { hidden: () => true } },
+			offers: offers as never
+		});
+	expect(declare).toThrow(`offers of Seat has ${field}`);
+	expect(declare).toThrow(reason);
+});

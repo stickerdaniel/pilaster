@@ -167,23 +167,27 @@ const changedText = (
 		.join(' ');
 };
 
-const unfitText = (
+export const misfitText = (
 	fields: Schema.Struct.Fields,
 	field: string,
 	name: string,
 	{ follows, sent }: NonNullable<Chosen['chosen'][number]['unfit']>
 ) => {
-	const titleOf = (path: string) => {
-		const { field: held, title = held.title } = fieldAt(fields, path);
-		return title.toLowerCase();
+	const heldAt = (path: string) => {
+		const { field: held, within, title = held.title } = fieldAt(fields, path);
+		return { title: title.toLowerCase(), isReference: (within ?? held).relation !== undefined };
 	};
-	const others = follows.map(titleOf).join(' and ');
+	const { title } = heldAt(field);
+	const followed = follows.map(heldAt);
+	const others = followed.map((each) => each.title).join(' and ');
 	if (field === '')
 		return `A value that you may not see depends on the ${others}. Ask somebody who may change it.`;
-	if (!sent) return `Choose the ${titleOf(field)} again, because it depends on the ${others}.`;
-	return follows.length === 0
-		? `${name} cannot be chosen here. Choose another one.`
-		: `${name} does not fit the ${others}. Choose another one.`;
+	if (!sent) return `Choose the ${title} again, because it depends on the ${others}.`;
+	if (follows.length === 0) return `${name} cannot be chosen here. Choose another one.`;
+	const wanted = followed.every(({ isReference }) => isReference)
+		? `of this ${others}`
+		: `that fits the ${others}`;
+	return `${name} does not fit the ${others}. Choose ${Admin.withArticle(title)} ${wanted}.`;
 };
 
 const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusals => ({
@@ -228,7 +232,7 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 		text: ({ chosen }: Chosen, { label }: Admin.About) =>
 			chosen
 				.map(({ field, id, isRemoved, unfit }) => {
-					if (unfit) return unfitText(fields, field, label(field, id), unfit);
+					if (unfit) return misfitText(fields, field, label(field, id), unfit);
 					return isRemoved
 						? `You can no longer remove ${label(field, id)}. You can still save the rest.`
 						: `${label(field, id)} can no longer be chosen. Choose another one.`;
