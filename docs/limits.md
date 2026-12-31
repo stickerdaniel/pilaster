@@ -45,7 +45,7 @@ What version 0.1 does not have, and what to do instead.
 - Nothing imports a file again by itself. Let a job of yours call the [script](import.md#import-from-a-script).
 - A record that is hidden from the person leaves no sign, so a row with its SKU makes a second record.
 - Two people who import files with the same new SKU at the same moment can make two records with it.
-- Rows that name one [record that is still free](fields.md#offer-the-records-that-are-still-free) go in one after the other. On a server with 4 processors, 1,000 rows for one locker take about 40 seconds, and 1,000 other rows about 10.
+- Rows that name one [record that is still free](fields.md#offer-the-records-that-are-still-free) go in one after the other. On a server with 4 processors, 1,000 rows for one locker take 10 seconds, and 1,000 other rows 3 to 4.
 - A file is known again by its bytes. A file that was sorted or saved again is another one, and rows without a SKU or an ID in it go in once more.
 
 ## Work that takes minutes
@@ -75,6 +75,8 @@ These are times of a filter or a lens with [`has`](resources.md#ask-the-records-
 | two conditions in an `OR`, such as a closed room or one without a booking | 32 to 42 ms        | 56 to 72 ms            |
 
 When 100 rooms have all of the bookings and links, a single condition takes up to 99 ms for a page and up to 62 ms for the number.
+
+A form offers the [rooms that are still free](fields.md#offer-the-records-that-are-still-free) in 3 ms, and in up to 70 ms when 20,000 taken rooms stand before the first free one. A save asks the condition in 2 ms.
 
 ## After a deletion
 

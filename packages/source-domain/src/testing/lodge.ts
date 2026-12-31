@@ -93,7 +93,7 @@ class Keys extends Records.Resource('Keys', { from: KeyRecord, right: MayBorrow 
 
 const resources = Records.all(Rooms, Repairs, Stays, Keys);
 class Lodge extends Domain.Model('Lodge', resources) {}
-export class LodgeApi extends Domain.Api('LodgeApi', { model: Lodge }) {}
+class LodgeApi extends Domain.Api('LodgeApi', { model: Lodge }) {}
 
 export const openLodge = Effect.fn(function* (
 	store: Layer.Layer<RecordStore> = RecordStore.layerMemory,
