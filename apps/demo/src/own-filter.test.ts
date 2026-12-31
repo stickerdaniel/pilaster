@@ -116,7 +116,7 @@ test('a view with a closed filter of its own opens and names it', () =>
 			expect(notices(session)).toContain('This view also filters by Due, which is closed to you.');
 			yield* session.expect(HtmlLocator.role('combobox', { name: 'Kept by' })).toExist();
 			yield* session.expect(due).toBeAbsent();
-			yield* session.expect(Locator.text('Due')).toExist();
+			yield* session.expect(Locator.text('Due', { exact: true })).toExist();
 			const lens = yield* open('/lent', { person: RECEPTION });
 			yield* lens.expect(due).toBeAbsent();
 			expect(itemsIn(lens)).toEqual([]);
