@@ -249,11 +249,15 @@ export const decidingWith = ({
 	const checkSight = (
 		person: Actor,
 		record: AnyRecord,
-		{ followed, causeOf }: Pick<ReturnType<typeof uses>, 'followed' | 'causeOf'>
+		{
+			followed,
+			causeOf,
+			sendersOf
+		}: Pick<ReturnType<typeof uses>, 'followed' | 'causeOf' | 'sendersOf'>
 	) => {
 		if (isInSight(guarded, person, record)) return Effect.void;
 		const fields = outOfSightBy(guarded, person, record).flatMap((field) =>
-			followed.includes(field) || copies.includes(field) ? causeOf(field) : [field]
+			followed.includes(field) ? causeOf(field) : sendersOf(field)
 		);
 		return new RecordOutOfSight({ fields: [...new Set(fields)] });
 	};
@@ -345,7 +349,7 @@ export const decidingWith = ({
 		yield* checkSight(person, record, used);
 		return {
 			record,
-			beside: { asked, problems: unfit, causeOf: used.causeOf },
+			beside: { asked, problems: unfit, sendersOf: used.sendersOf },
 			chosen: sent.filter((field) => filled.includes(field) || guard.opens(person, given, field))
 		};
 	});
@@ -442,7 +446,7 @@ export const decidingWith = ({
 		yield* checkFit(person, edited, found.record, input.changes, {
 			asked,
 			problems: [...used.unfit, ...used.lost],
-			causeOf: used.causeOf
+			sendersOf: used.sendersOf
 		});
 		return signed(Updated, edited, person).map((event) =>
 			tell(
@@ -623,7 +627,7 @@ export const decidingWith = ({
 			yield* checkFit(person, edited, found.record, sent, {
 				asked,
 				problems: used.unfit,
-				causeOf: used.causeOf
+				sendersOf: used.sendersOf
 			});
 			return signed(command.events[0], edited, person);
 		});

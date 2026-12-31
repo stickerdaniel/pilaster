@@ -7,6 +7,7 @@ import {
 	type Sources,
 	isUnusedValue,
 	leadingTo,
+	ownerOf,
 	partsChange,
 	partsHeldIn,
 	partsIn,
@@ -31,6 +32,7 @@ interface Used extends Turned {
 	readonly lost: readonly Unfit[];
 	readonly unread: readonly string[];
 	readonly causeOf: (field: string) => readonly string[];
+	readonly sendersOf: (path: string) => readonly string[];
 }
 
 export const usesWith = ({
@@ -44,6 +46,10 @@ export const usesWith = ({
 	const copies = Object.keys(useIn(shown).derives);
 	const causeIn = (field: string, moved: readonly string[]) => leadingTo(shown, field, moved);
 
+	const sendersIn = (moved: readonly string[]) => (path: string) => {
+		const owner = ownerOf(shown.fields, path);
+		return copies.includes(owner) ? causeIn(owner, moved) : [path];
+	};
 	const titleOf = (field: string) => fieldOf(field, shown.fields[field] ?? Schema.Never).title;
 	const referenceOf = (field: string) => copiedFrom(shown, field)?.[0] ?? '';
 	const takes = (field: string, value: unknown) =>
@@ -94,7 +100,8 @@ export const usesWith = ({
 				opened: [],
 				left: [],
 				unread,
-				causeOf: (field) => causeIn(field, sent)
+				causeOf: (field) => causeIn(field, sent),
+				sendersOf: sendersIn(sent)
 			};
 		const isSame = (field: string, values: AnyRecord) => Equal.equals(values[field], stored[field]);
 		const again = [...read].map(referenceOf);
@@ -126,7 +133,8 @@ export const usesWith = ({
 				(field) =>
 					after.has(field) && !before.has(field) && isUnusedValue(shown, field, asked[field])
 			),
-			causeOf: (field) => causeIn(field, moved)
+			causeOf: (field) => causeIn(field, moved),
+			sendersOf: sendersIn(moved)
 		};
 	};
 };
