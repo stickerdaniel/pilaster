@@ -146,12 +146,22 @@ test('a browser that fills in several fields opens no offers', async ({ page }) 
 
 const holdCode = async (page: Page) => {
 	const gate = Promise.withResolvers<void>();
+	let held = '';
 	await page.route('**/assets/*.js', async (route) => {
 		const { pathname } = new URL(route.request().url());
-		if ((await readFile(join(DIST, pathname), 'utf8')).includes('TakeCaret')) await gate.promise;
+		if ((await readFile(join(DIST, pathname), 'utf8')).includes('TakeCaret')) {
+			held = pathname;
+			await gate.promise;
+		}
 		return route.fallback();
 	});
-	return { arrives: () => gate.resolve() };
+	return {
+		arrives: async () => {
+			await expect.poll(() => held).not.toBe('');
+			gate.resolve();
+			await page.evaluate((file) => import(file), held);
+		}
+	};
 };
 
 test('a person who types before the code of the offers is there keeps the text, the focus and the place in it', async ({
@@ -166,7 +176,7 @@ test('a person who types before the code of the offers is there keeps the text, 
 	await page.keyboard.press('ArrowLeft');
 	await page.keyboard.press('ArrowLeft');
 	await expect(city).toHaveRole('textbox');
-	code.arrives();
+	await code.arrives();
 	await expect(city).toHaveRole('combobox');
 	await expect(city).toBeFocused();
 	await page.keyboard.type('e');
@@ -186,8 +196,7 @@ test('a word that is composed while the code of the offers arrives stays one wor
 	await city.focus();
 	const word = await compose(page, 'be');
 	await expect(city).toHaveRole('textbox');
-	code.arrives();
-	await page.waitForTimeout(1000);
+	await code.arrives();
 	await word.say('ber');
 	await word.say('berl');
 	await expect(city).toHaveValue('berl');
@@ -208,7 +217,7 @@ test('a row of the list stays open when the code of the offers arrives', async (
 	const input = cell(page, 'ada').locator('input');
 	await page.keyboard.type('Obe');
 	await expect(input).toHaveRole('textbox');
-	code.arrives();
+	await code.arrives();
 	await expect(input).toHaveRole('combobox');
 	await expect(input).toBeFocused();
 	await page.keyboard.type('r');

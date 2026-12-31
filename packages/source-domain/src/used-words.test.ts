@@ -66,6 +66,23 @@ describe.each(['memory', 'Postgres'] as const)('from %s', (kind) => {
 			})
 		));
 
+	test('a text that was just saved is offered to a person who waits for it', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* openWith([]);
+				for (let index = 0; index < 20; index += 1) {
+					const city = `Port ${index}`;
+					const { commits: atLeast } = yield* ada.CreateGuest({
+						id: `new${index}`,
+						name: 'Ivo',
+						city
+					});
+					const { entries } = yield* ada.GuestChoices({ field: 'city', search: city }, { atLeast });
+					expect(entries.map(({ label }) => label)).toContain(city);
+				}
+			})
+		));
+
 	test('the offers compare letters as the search of the list does', () =>
 		run(
 			Effect.gen(function* () {

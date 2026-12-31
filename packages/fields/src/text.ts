@@ -2,9 +2,12 @@ import { Component } from 'effect/ui';
 import { ClippedText, Field } from '#repo/components/internal';
 import { controlOf, LineControl, LineInput, placeholderOf, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
+import { watchWords } from './word-end.ts';
 
 const UsedWords = Component.lazy('UsedWords', async () => {
+	const wordEnds = watchWords();
 	const { keepCaret, UsedWords } = await import('./used-words.ts');
+	await wordEnds();
 	keepCaret();
 	return UsedWords;
 });
@@ -38,8 +41,7 @@ export const text: FieldType<string> = {
 					autofocus,
 					invalid,
 					describedBy,
-					placeholder: placeholderOf(field, entered.placeholder),
-					autofill: field.autofill
+					placeholder: placeholderOf(field, entered.placeholder)
 				},
 				onEmit: { Changed: ({ text }) => onChange(text) },
 				fallback: () => LineControl(h, entered, { ...LINE, 'data-offers': '' })

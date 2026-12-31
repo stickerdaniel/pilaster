@@ -46,6 +46,9 @@ const Form = Html.component({
 				drafts: { city: draft },
 				readOnly: h.props.readOnly,
 				busy,
+				invalid: draft === 'Atlantis',
+				help: 'Where the guest lives',
+				placeholder: 'Any city',
 				onChange: (typed) => FormMessage.Typed({ draft: typed })
 			}),
 			h.button.attr('type', 'button').on('click', FormMessage.Replaced()).children('Replace')
@@ -88,6 +91,7 @@ const fill = Effect.fn(function* (
 		...play,
 		asked,
 		draft: () => play.root.model()?.draft,
+		attrs: () => play.root.get(input).attrs ?? {},
 		offered: () => play.root.all(HtmlLocator.role('option')).map(Locator.textOf),
 		told: () => play.root.all(HtmlLocator.role('status')).map(Locator.textOf).join(''),
 		wait: (duration: '299 millis' | '300 millis' | '1 millis' | '1 second') =>
@@ -140,6 +144,49 @@ test('the offers follow the letters before the next answer, and the text itself 
 			yield* form.wait('300 millis');
 			expect(form.asked).toEqual(['ber', 'Bern']);
 			expect(form.offered()).toEqual([]);
+		})
+	));
+
+test('letters that come while the input has no focus ask nothing', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill();
+			yield* form.type(input, 'ber');
+			yield* form.wait('1 second');
+			expect(form.draft()).toBe('ber');
+			expect(form.asked).toEqual([]);
+			yield* form.focus(input);
+			yield* form.type(input, 'berl');
+			yield* form.wait('300 millis');
+			expect(form.asked).toEqual(['berl']);
+			yield* form.blur(input);
+			yield* form.type(input, 'bern');
+			yield* form.wait('1 second');
+			expect(form.asked).toEqual(['berl']);
+			expect(form.offered()).toEqual([]);
+		})
+	));
+
+test('the input tells its example, its note and its mistake as a plain one does', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill();
+			const { placeholder, 'aria-describedby': note = '' } = form.attrs();
+			expect(placeholder).toBe('Any city');
+			expect(Locator.textOf(form.root.get(Locator.attr('id', note)))).toBe('Where the guest lives');
+			expect(form.attrs()).not.toHaveProperty('aria-invalid');
+			yield* form.type(input, 'Atlantis');
+			expect(form.attrs()).toHaveProperty('aria-invalid', 'true');
+		})
+	));
+
+test('nobody types on while the form is sent', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill({ draft: 'Bern' });
+			expect(form.attrs()).not.toHaveProperty('readonly');
+			yield* form.submit(input);
+			expect(form.attrs()).toHaveProperty('readonly');
 		})
 	));
 

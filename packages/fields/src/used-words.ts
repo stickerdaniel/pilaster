@@ -91,8 +91,7 @@ export const UsedWords = Html.component({
 		autofocus: Schema.Boolean,
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
-		placeholder: Schema.UndefinedOr(Schema.String),
-		autofill: Schema.UndefinedOr(Schema.String)
+		placeholder: Schema.UndefinedOr(Schema.String)
 	}),
 	model: WordModel,
 	message: WordMessage,
@@ -128,8 +127,7 @@ export const UsedWords = Html.component({
 		PressedEscape: ($) => $.run(PassEscapeOn.make().pipe(Command.asNoop))
 	},
 	view: (h, model) => {
-		const { id, title, draft, busy, autofocus, invalid, describedBy, placeholder, autofill } =
-			h.props;
+		const { id, title, draft, busy, autofocus, invalid, describedBy, placeholder } = h.props;
 		const words = wordsFor(model, draft, h.queries.used);
 		const items = (model.term === '' ? model.before : words).map((word) => ({
 			value: word,
@@ -180,7 +178,6 @@ export const UsedWords = Html.component({
 								autofocus: autofocus ? '' : undefined,
 								'aria-invalid': invalid ? 'true' : undefined,
 								'aria-describedby': describedBy,
-								autocomplete: autofill ?? 'off',
 								autocapitalize: undefined,
 								autocorrect: undefined,
 								spellcheck: undefined
