@@ -63,7 +63,14 @@ export type {
 } from './calendar.ts';
 export { unguarded } from './cell.ts';
 export { labelOf } from './choice.ts';
-export { missingText, NO_CHECKS, readIssues, unfitIn, type RecordChecks } from './check.ts';
+export {
+	missingText,
+	NO_CHECKS,
+	readIssues,
+	unfitIn,
+	type RecordChecks,
+	type Unfit
+} from './check.ts';
 export {
 	addressFields,
 	ALL_ROWS,
@@ -92,11 +99,20 @@ export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
 export { decodedIn, encodedIn, hitOf, lineOf, valueIn, type Hit } from './hit.ts';
 export { leavesOut } from './count-input.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
+export {
+	followedIn,
+	isEmptyAt,
+	leadingTo,
+	statesInUse,
+	unusedIn,
+	useProblemsIn
+} from './in-use.ts';
 export { otherEndOf, type LinkEnd } from './link-end.ts';
 export { LinkEntry, LinkPage } from './link-past.ts';
 export { holdsEntries, mergedEntries, pairsOf } from './entries.ts';
 export { linesOf } from './lines.ts';
 export { declare, refuse, refuseUnknown, repeatedIn, type Mistake } from './declare.ts';
+export { missingIn } from './missing.ts';
 export { type EditableIn } from './edit-in-list.ts';
 export {
 	dashboardScreenOf,
@@ -117,6 +133,7 @@ export {
 	defaultMistake,
 	languagesMistake,
 	limitOf,
+	emptyValueOf,
 	offersUsedIn,
 	everyValueOf,
 	initialOf,
@@ -307,5 +324,6 @@ export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { ROWS_AT_ONCE, sourceServiceOf, type SourceOf } from './source.ts';
 export { keepsTimes, TIMES, type Times } from './times.ts';
+export { keepUse, useIn, type Conditions } from './use.ts';
 export { countriesIn, countryIn, isEmailAddress, isWebAddress } from './texts.ts';
 export { isPlural, nounOf, pluralOf, withArticle, wordsOf } from './words.ts';

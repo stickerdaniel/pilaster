@@ -34,6 +34,7 @@ const FIELDS = {
 const field = await boundIn({ ...FIELDS });
 const id = field('id');
 const takes: Takes = {
+	schema: Schema.Struct({ id: Schema.String, ...FIELDS }),
 	types: fieldTypes,
 	by: 'sku',
 	targets: [
@@ -70,6 +71,7 @@ const NEW = {
 	how: null,
 	record: null,
 	labels: {},
+	emptied: [],
 	archived: false,
 	refusals: [],
 	reason: null

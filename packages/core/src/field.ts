@@ -423,6 +423,8 @@ const inEachLanguage = (
 		: Object.fromEntries(texts.map(({ code, schema }) => [code, valueOf(schema)]));
 };
 
+export const emptyValueOf = (schema: Schema.Constraint): unknown => inEachLanguage(schema, emptyOf);
+
 export const initialOf = (schema: Schema.Constraint): unknown =>
 	inEachLanguage(schema, (each) => defaultOf(each) ?? emptyOf(each));
 

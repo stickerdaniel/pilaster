@@ -23,7 +23,10 @@ const titleOf = (
 	return others === 0 ? went : `${went}, and ${number(others)} more ${exist(others)}`;
 };
 
-const changeIn = ({ columns, takes }: Book, { field, cells: own, checked }: Change) => {
+export const changeIn = (
+	{ columns, takes }: Book,
+	{ field, isEmptied, cells: own, checked }: Change
+) => {
 	const { record, labels, values } = checked;
 	const bound = takes.field(field);
 	const today = bound.text({ value: record?.[field] ?? null, label: labels[field] });
@@ -31,8 +34,11 @@ const changeIn = ({ columns, takes }: Book, { field, cells: own, checked }: Chan
 	const cells = columns.flatMap(({ at, target }) =>
 		target && ownerIn(target) === field ? [unguarded(own[at] ?? '')] : []
 	);
-	const next = isShown ? bound.text({ value: values[field] }) : cells.join(', ');
-	return [today, next].map((text) => (text === '' ? 'empty' : text)) as [string, string];
+	const written = isShown ? bound.text({ value: values[field] }) : cells.join(', ');
+	return [today, isEmptied ? '' : written].map((text) => (text === '' ? 'empty' : text)) as [
+		string,
+		string
+	];
 };
 
 export const alreadySection = <Msg>(
@@ -54,7 +60,7 @@ export const alreadySection = <Msg>(
 	}
 ): View.Content<Msg> => {
 	const { counts, already } = summary;
-	const { met, before, asNew, mayBeNew, changes } = already;
+	const { met, before, asNew, mayBeNew, stuck, changes, emptied } = already;
 	const { one, other } = noun;
 	const [count, fresh] = [met + asNew, counts.new - asNew];
 	const isOne = count === 1;
@@ -105,32 +111,42 @@ export const alreadySection = <Msg>(
 				changes.length === 0
 					? h.p
 							.class('text-pretty text-muted-foreground')
-							.children('The file has the values that are there. Nothing will change.')
+							.children(
+								stuck === 0
+									? 'The file has the values that are there. Nothing will change.'
+									: `Nothing will change until you correct ${counted(stuck, 'row')} below.`
+							)
 					: [
 							h.ul
 								.class('rounded-md border')
 								.attr('aria-label', 'Fields that will change')
 								.children(
-									changes.map((change) => {
-										const { field, rows } = change;
+									[...changes, ...emptied].map((change) => {
+										const { field, isEmptied, rows } = change;
 										const [today, next] = changeIn(book, change);
 										const title = book.takes.titleOf(field);
 										return h.li
-											.key(field)
+											.key(isEmptied ? `emptied ${field}` : field)
 											.class(
 												'flex flex-wrap items-center gap-x-4 border-t px-3 py-0.5 first:border-t-0'
 											)
 											.children(
-												Checkbox(h, {
-													label: title,
-													class: 'min-w-0 max-md:min-h-11 max-md:flex-1 md:w-48',
-													checked: !book.unticked.has(field),
-													readonly: false,
-													onToggle: ({ checked }) => onTick({ field, isTicked: checked })
-												}),
+												isEmptied
+													? h.span
+															.class('min-w-0 py-1.5 pl-6 max-md:flex-1 md:w-48')
+															.children(title)
+													: Checkbox(h, {
+															label: title,
+															class: 'min-w-0 max-md:min-h-11 max-md:flex-1 md:w-48',
+															checked: !book.unticked.has(field),
+															readonly: false,
+															onToggle: ({ checked }) => onTick({ field, isTicked: checked })
+														}),
 												h.span
 													.class('text-muted-foreground tabular-nums')
-													.children(`will change in ${counted(rows, 'row')}`),
+													.children(
+														`will ${isEmptied ? 'be emptied' : 'change'} in ${counted(rows, 'row')}`
+													),
 												h.span
 													.class(
 														'min-w-0 flex-1 truncate pl-6 tabular-nums max-md:basis-full max-md:pb-1 md:text-right'

@@ -10,11 +10,10 @@ import {
 	gathered,
 	idsIn,
 	initialOf,
-	inLanguage,
 	isMadeAtEachCall,
 	labelOfList,
 	mergedEntries,
-	missingText,
+	missingIn,
 	namesIn,
 	pairsOf,
 	partAt,
@@ -26,7 +25,7 @@ import {
 	type Access as AccessTo,
 	type Input
 } from '#repo/core/internal';
-import { chooseOne, postalOrder, valueAt, type AnyBoundField } from '#repo/fields/internal';
+import { postalOrder, valueAt, type AnyBoundField } from '#repo/fields/internal';
 import type { PartLines } from './part-lines.ts';
 import {
 	eachText,
@@ -354,18 +353,6 @@ export const changedIn = (
 		return isSame ? [] : [id];
 	});
 
-const LISTS: { readonly [kind in string]?: string } = {
-	choices: 'Choose at least one.',
-	relations: 'Choose at least one.',
-	tags: 'Enter at least one tag.'
-};
-
-const missing = ({ kind, title, language }: AnyBoundField) =>
-	LISTS[kind] ??
-	(kind === 'choice' || kind === 'relation' || kind === 'boolean'
-		? `${chooseOne(title)}.`
-		: missingText(inLanguage(title.toLowerCase(), language), kind));
-
 export const languagesIn = (entries: readonly Entry[]) => {
 	const languages = entries.flatMap(({ field: { language } }) => language ?? []);
 	return languages.filter(
@@ -424,7 +411,7 @@ export const ownProblemsIn = (open: readonly Entry[], drafts: Drafts): readonly 
 		const isKept = isSecret(entry) && entry.mayBeLeftOut;
 		return optional || waits || isLeftOut || isKept
 			? []
-			: [{ inputs: [id], message: missing(field) }];
+			: [{ inputs: [id], message: missingIn(field) }];
 	});
 
 export const problemsIn = (

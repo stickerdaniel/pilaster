@@ -20,7 +20,7 @@ export const NO_CHECKS: RecordChecks = { fields: {}, filters: [] };
 
 type Values = Readonly<Record<string, unknown>>;
 
-interface Unfit {
+export interface Unfit {
 	readonly at: readonly string[];
 	readonly text: string;
 	readonly reads: readonly string[];
