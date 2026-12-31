@@ -151,7 +151,15 @@ test('a restored record has no day of an archive, and the next archive gives it 
 			const [, before] = yield* rowsOf(ada, yield* hung(people));
 			const { commits: restored } = yield* waited(bo.RestorePoster({ id: 'gala' }));
 			const back = (yield* rowsOf(ada, restored)).find(({ id }) => id === 'gala');
-			expect(back).toEqual({ id: 'gala', title: 'Gala', revision: 3, archived: false });
+			expect(back).toEqual({
+				id: 'gala',
+				title: 'Gala',
+				revision: 3,
+				archived: false,
+				createdAt: before?.createdAt,
+				changedAt: expect.any(Number)
+			});
+			expect(back?.changedAt).toBeGreaterThan(before?.changedAt ?? Infinity);
 			const { commits } = yield* bo.ArchivePoster({ id: 'gala' });
 			const [again] = yield* rowsOf(ada, commits);
 			expect(again).toMatchObject({ id: 'gala', archivedBy: 'Bo' });
@@ -167,9 +175,11 @@ test('a later change of an archived record keeps the day and the person of the a
 			const [, before] = yield* rowsOf(ada, yield* hung(people));
 			const { commits } = yield* bo.StainPoster({ id: 'gala' });
 			const rows = yield* rowsOf(ada, commits);
-			const stained = { ...before, title: 'Gala (stained)', revision: 3 };
+			const found = yield* ada.PosterDetails({ id: 'gala' });
+			const changedAt = found?.history[0]?.at;
+			const stained = { ...before, title: 'Gala (stained)', revision: 3, changedAt };
 			expect(rows.find(({ id }) => id === 'gala')).toEqual(stained);
-			expect((yield* ada.PosterDetails({ id: 'gala' }))?.record).toEqual(stained);
+			expect(found?.record).toEqual(stained);
 		})
 	));
 
@@ -195,7 +205,7 @@ test('a person who may not open a record cannot find out who archived it', () =>
 	));
 
 test(
-	'a table with a higher version has the day and the person of every earlier archive',
+	'a table with a higher version has the times of every earlier record, and who archived it',
 	() =>
 		run(
 			Effect.gen(function* () {
@@ -226,6 +236,8 @@ test(
 					.pipe(Effect.repeat({ until: (found) => found?.record.revision === 3, schedule }));
 				const archive = details?.history.find(({ title }) => title === 'Archived');
 				expect(row?.archivedAt).toBe(archive?.at);
+				expect(row?.createdAt).toBe(details?.history.at(-1)?.at);
+				expect(row?.changedAt).toBe(details?.history[0]?.at);
 			})
 		),
 	60_000

@@ -186,8 +186,8 @@ export type Reader = Effect.Success<ReturnType<typeof readerOf<string>>>;
 
 export const writerOf = (listed: Listed) =>
 	Effect.map(openRows(listed), (table) => {
-		const { attaching, deletion, link, recordOf, removedBy } = listed.origin;
-		const { needsPast, stamped } = stampsOf(listed.origin);
+		const { attaching, begins, deletion, link, recordOf, removedBy } = listed.origin;
+		const { isFirst, stamped } = stampsOf(listed.origin);
 		const silent: readonly string[] = [
 			...(deletion ? [deletion.ErasureDue, deletion.Emptied, deletion.Erased] : []),
 			...(link ? [link.Emptied] : []),
@@ -200,7 +200,11 @@ export const writerOf = (listed: Listed) =>
 			}>
 		) {
 			const batch = heard.filter(({ event }) => !silent.includes(event._tag));
-			const ids = batch.flatMap(({ event }) => (needsPast(event) ? [recordOf(event).id] : []));
+			const oldest = new Map(batch.toReversed().map((entry) => [recordOf(entry.event).id, entry]));
+			const ids =
+				begins === undefined
+					? []
+					: [...oldest].flatMap(([id, entry]) => (isFirst(entry) ? [] : [id]));
 			const held =
 				ids.length === 0 ? [] : yield* table.all({ where: { id: { in: ids } } as Where });
 			const latest = new Map(held.map((record) => [record.id, record]));
@@ -687,6 +691,15 @@ export const readerOf = <N extends string>(
 			return newestIn((yield* history.list(id, { order: 'desc' })).entries);
 		});
 
+		const sinceItsStart = Effect.fn(function* (record: AnyRecord) {
+			if (origin.begins === undefined || 'createdAt' in record) return record;
+			const { entries } = yield* history.list(
+				record.id,
+				origin.link ? { order: 'desc' } : { order: 'asc', take: 1 }
+			);
+			return { ...record, ...Struct.pick(newestIn(entries) ?? record, ['createdAt']) };
+		});
+
 		const inSight = Effect.fn(function* (asker: Person, ids: readonly string[]) {
 			const asked = [...new Set(ids)];
 			const where: Where = { id: { in: asked } };
@@ -753,7 +766,10 @@ export const readerOf = <N extends string>(
 			asker: Person,
 			{ ids }: { readonly ids: readonly string[] }
 		) {
-			return yield* rowsOf(asker, yield* inSight(asker, ids));
+			const records = yield* Effect.forEach(yield* inSight(asker, ids), sinceItsStart, {
+				concurrency: LOOKUPS_AT_ONCE
+			});
+			return yield* rowsOf(asker, records);
 		});
 
 		const titles = Effect.fn(function* (

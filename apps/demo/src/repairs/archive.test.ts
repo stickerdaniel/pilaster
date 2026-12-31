@@ -167,7 +167,12 @@ test('archiving from a row runs on the click, and Undo brings the repair back wi
 			yield* session.expect(undo).toBeAbsent();
 			expect(waysIn(session)).toEqual([`Active ${active.length}`, `Archived ${gone.length}`]);
 			const found = yield* client.RepairDetails({ id: target.id });
-			expect(found?.record).toEqual({ ...target, revision: target.revision + 2 });
+			expect(found?.record).toEqual({
+				...target,
+				revision: target.revision + 2,
+				createdAt: expect.any(Number),
+				changedAt: found?.history[0]?.at
+			});
 			expect(found?.history.slice(0, 2).map(({ title, person }) => [title, person])).toEqual([
 				['Restored', expect.any(String)],
 				['Archived', expect.any(String)]

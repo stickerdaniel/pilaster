@@ -8,6 +8,7 @@ import {
 	BY,
 	ENDED,
 	LINK,
+	pastFieldsOf,
 	pastIdOf,
 	PERSON,
 	TODAY,
@@ -32,16 +33,14 @@ interface Gone {
 
 export const pastWriterOf = (listed: Listed) =>
 	Effect.map(openPast(listed), (table) => {
-		const { link, recordOf, sighted } = listed.origin;
+		const { link, recordOf } = listed.origin;
 		const { between = ['', ''], Added, Updated, Removed, Deleted } = link ?? {};
 		const told = new Map(
 			[Added, Updated, Removed].flatMap((event, at): Array<[string, Told]> =>
 				event ? [[event.tag, TOLD[at] ?? 'added']] : []
 			)
 		);
-		const unset = Object.fromEntries(
-			Object.keys(sighted.schema.fields).map((field) => [field, null])
-		);
+		const unset = Object.fromEntries(pastFieldsOf(listed.origin).map(([field]) => [field, null]));
 
 		const writesOf = ({ event, envelope }: Heard): ReadonlyArray<Write<AnyRecord>> => {
 			const { stream, seq } = envelope;

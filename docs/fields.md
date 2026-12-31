@@ -56,7 +56,7 @@ More annotations help a person to fill in the form:
 - `title` is the label. Without it, the label is made from the name of the field. In a relation, it stands before `refersTo`: `Schema.String.annotate({ title: 'Room' }).pipe(Admin.refersTo(() => Room))`.
 - `admin.help` is a sentence below the input.
 - `admin.whenEmpty` is the text in place of an empty value.
-- `admin.follows` names the fields that decide which records a person can choose.
+- `admin.follows` names the fields that decide which records a person can choose. It needs a [resource with queries of your own](dashboards.md#a-resource-with-queries-of-your-own), which read their values. A `Records.Resource` offers every record, so the start stops and names the field.
 - `Admin.lasting('The guests got a mail with the new day.')` is for a change that no ["Undo"](actions.md#take-back-a-change) can take back. The form shows the sentence below the changed value before the save, and the message after the save has it in place of the button. "Go back to this" in the history still offers the former value.
 
 A person who misses a record in a relation [creates it on the way](#create-a-missing-record).

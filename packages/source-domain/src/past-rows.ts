@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
-import { partsIn, refuse, type RecordSchema } from '#repo/core/internal';
+import { partsIn, refuse, TIMES, type RecordSchema } from '#repo/core/internal';
 import { reservedMistake } from './flat.ts';
-import type { Listed } from './origin.ts';
+import type { Listed, Origin } from './origin.ts';
 import { cellOf } from './paging.ts';
 import type { AnyRecord } from './sight.ts';
 import type { TableShape } from './store.ts';
@@ -39,13 +39,16 @@ const OWN = {
 const mayLack = (field: Schema.Constraint) =>
 	Schema.NullOr((partsIn(field) ? field : Schema.toType(field)) as Schema.Codec<unknown>);
 
+export const pastFieldsOf = ({ sighted }: Origin) =>
+	Object.entries(sighted.schema.fields).filter(([field]) => !(field in TIMES));
+
 export const pastShapeOf = ({ origin, past, resourceName }: Listed): TableShape | undefined => {
-	const { aggregate, link, sighted } = origin;
+	const { aggregate, link } = origin;
 	if (!link || !past) return undefined;
 	const { between } = link;
-	const { fields } = sighted.schema;
-	for (const field of Object.keys(OWN)) if (field in fields) refuse(reservedMistake(field));
-	const kept = Object.entries(fields).map(([field, schema]) => [
+	const fields = pastFieldsOf(origin);
+	for (const [field] of fields) if (field in OWN) refuse(reservedMistake(field));
+	const kept = fields.map(([field, schema]) => [
 		field,
 		field === 'id' || between.includes(field) ? schema : mayLack(schema)
 	]);
