@@ -3,7 +3,6 @@ import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
-import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import {
 	differencesIn,
@@ -187,7 +186,7 @@ export const bringWith = ({
 	events: { Created, Updated, Archived }
 }: Rules) => {
 	const inputs = Schema.Struct({ id: schema.fields['id'] ?? Schema.String, ...inputsOf(schema) });
-	const decode = Schema.decodeUnknownResult(Schema.toType(inputs) as Schema.Codec<Values>);
+	const decode = Schema.decodeUnknownEffect(Schema.toType(inputs) as Schema.Codec<Values>);
 	const own = new Set<string>([...TIMES, 'listPlace']);
 	const lists = Object.keys(schema.fields).filter((field) =>
 		holdsReferences(schema.fields[field] ?? Schema.Never)
@@ -221,36 +220,37 @@ export const bringWith = ({
 		archived: false
 	});
 
-	const misfits = (values: Values): readonly Problem[] => {
+	const misfits = (values: Values) => {
 		const strays = Object.keys(values)
 			.filter((field) => !Object.hasOwn(inputs.fields, field))
 			.map((field) => at(field, `${name} has no such field.`));
-		const read = decode(values, { errors: 'all' });
-		if (Result.isSuccess(read)) return strays;
-		const found = readIssues(read.failure.issue).issues.flatMap(({ path = [], message }) => {
-			const steps = path.map((step) => String(typeof step === 'object' ? step.key : step));
-			const [field = ''] = steps;
-			const text =
-				message ||
-				(field in values ? 'This value does not fit the field.' : 'This value is missing.');
-			const fields = pathsAt(inputs.fields, steps, values);
-			return [{ fields: fields.length > 0 ? fields : [field], text }];
-		});
-		return [...strays, ...found];
+		return decode(values, { errors: 'all' }).pipe(
+			Effect.as<readonly Problem[]>(strays),
+			Effect.catch(({ issue }) => {
+				const found = readIssues(issue).issues.map(({ path = [], message }): Problem => {
+					const steps = path.map((step) => String(typeof step === 'object' ? step.key : step));
+					const [field = ''] = steps;
+					const text =
+						message ||
+						(field in values ? 'This value does not fit the field.' : 'This value is missing.');
+					const fields = pathsAt(inputs.fields, steps, values);
+					return { fields: fields.length > 0 ? fields : [field], text };
+				});
+				return Effect.succeed([...strays, ...found]);
+			})
+		);
 	};
 
 	const unfit = (values: Values, record: Recorded) =>
-		Effect.suspend((): Effect.Effect<readonly Problem[], RecordUnfit> => {
-			const wrong = misfits(values);
-			if (wrong.length > 0) return Effect.succeed(wrong);
+		Effect.gen(function* () {
+			const wrong = yield* misfits(values);
+			if (wrong.length > 0) return wrong;
 			const found = unfitIn({ fields: stored.fields, filters: checks.filters }, record);
-			return Effect.as(
-				checkLength(record),
-				found.map(({ at, text }) => ({ fields: at, text }))
-			);
+			yield* checkLength(record);
+			return found.map(({ at, text }): Problem => ({ fields: at, text }));
 		}).pipe(
 			Effect.catch(({ problems }) =>
-				Effect.succeed(problems.map(({ fields, text }) => ({ fields, text: text ?? '' })))
+				Effect.succeed(problems.map(({ fields, text }): Problem => ({ fields, text: text ?? '' })))
 			),
 			Effect.catchDefect((defect) =>
 				Effect.succeed([{ fields: [], text: `A check of the schema broke: ${String(defect)}` }])

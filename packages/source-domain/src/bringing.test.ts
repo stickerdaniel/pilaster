@@ -270,6 +270,9 @@ test('the rows of an ordered list stand by their old places, also one that comes
 				createdAt: LONG_AGO + DAY,
 				changedAt: LONG_AGO + DAY
 			});
+			expect(page?.history).toMatchObject([{ title: 'Created', person: MOVE.by.name }]);
+			const own = yield* ada.StepDetails({ id: 'own' });
+			expect(own?.history.map(({ title }) => title)).toEqual(['Moved', 'Created']);
 		})
 	));
 
