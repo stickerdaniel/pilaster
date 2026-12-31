@@ -1,9 +1,11 @@
 import * as Equal from 'effect/Equal';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import {
 	acceptsNull,
 	changeBetween,
 	changedList,
+	copiedFrom,
 	chosenIn,
 	entriesChange,
 	foreseenIn,
@@ -21,6 +23,7 @@ import {
 	suggestedFor,
 	unfitIn,
 	unsetOf,
+	useIn,
 	type AnyAction,
 	type Access as AccessTo,
 	type Input
@@ -55,6 +58,19 @@ export interface Entry {
 	readonly lines?: PartLines | undefined;
 }
 export type LinesFor = (field: AnyBoundField) => PartLines;
+
+export const storedBeside = (
+	{ resource: { schema } }: Kit,
+	record: object,
+	drafts: Drafts
+): Values => {
+	const values = valuesOf(record);
+	const isOutdated = (copy: string) => {
+		const [reference = ''] = copiedFrom(schema, copy) ?? [];
+		return reference in drafts && drafts[reference] !== String(values[reference] ?? '');
+	};
+	return Struct.omit(values, Object.keys(useIn(schema).derives).filter(isOutdated));
+};
 
 export const ownerOf = ({ field: { id, within } }: Entry) => within?.of ?? id;
 

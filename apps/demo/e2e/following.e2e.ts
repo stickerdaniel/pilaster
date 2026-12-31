@@ -38,6 +38,26 @@ test('a job is made and changed while its form knows nothing of the drive', asyn
 	await expect(main(page)).toContainText('Fuel');
 });
 
+test('a job offers the packs of its drive, and all of them once it has another machine', async ({
+	page
+}) => {
+	await openWorkshop(page, '/jobs/belt');
+	await button(page, 'Edit').click();
+	const packs = page.getByRole('dialog').getByRole('combobox', { name: /^Pack/ });
+	const cell = page.getByRole('option', { name: 'Cell', exact: true });
+	await packs.click();
+	await expect(page.getByRole('option', { name: 'Can', exact: true })).toBeVisible();
+	await expect(cell).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await pick(page, /^Machine/, 'Drill');
+	await packs.click();
+	await cell.click();
+	await button(page, 'Save').click();
+	await expect(toast(page)).toContainText('New belt saved');
+	await expect(main(page)).toContainText('Cell');
+	await expect(main(page)).toContainText('Electric');
+});
+
 const rename = async (page: Page) => {
 	await openWorkshop(page, '/jobs/belt');
 	await button(page, 'Edit').click();

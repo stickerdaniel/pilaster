@@ -114,6 +114,11 @@ test.each([
 		'a field without an empty value behind a reference that can be empty',
 		{ weight: 'spareId.weight' },
 		'has weight, and spareId can be empty. Make weight Schema.NullOr(...), so that it can be empty too'
+	],
+	[
+		'a plain yes or no behind a reference that can be empty',
+		{ isPaid: 'spareId.insured' },
+		'has isPaid, and spareId can be empty. Make isPaid Schema.NullOr(...), so that it can be empty too'
 	]
 ])('the start refuses %s in derives', (_, derives, reason) => {
 	expect(() => declare(derives)).toThrow(`derives of Booking ${reason}`);
