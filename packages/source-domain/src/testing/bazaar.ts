@@ -112,12 +112,20 @@ class Drafts extends Records.Lens('Drafts', {
 	},
 	filters: ['serial']
 }) {}
+class Offer extends Records.Filter('Offer', {
+	from: ProductRecord,
+	title: 'Good for',
+	choices: {
+		gift: { title: 'A gift', where: () => ({ state: 'onSale', cost: { lt: 4711 } }) },
+		stock: { title: 'The stock', where: () => ({ state: 'draft' }) }
+	}
+}) {}
 const products = {
 	from: ProductRecord,
 	right: { list: MayList, record: MayOpen },
 	title: 'id',
 	search: ['name'],
-	filters: ['cost', 'state', 'serial'],
+	filters: ['cost', 'state', 'serial', Offer],
 	sorts: ['id', 'cost', 'name']
 } as const;
 class Products extends Records.Resource('Products', { ...products, lenses: [Drafts] }) {}

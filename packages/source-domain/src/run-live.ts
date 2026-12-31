@@ -32,6 +32,7 @@ import { saidIn } from './import-texts.ts';
 import { PilasterImportPart, PilasterImports, type Importing } from './import.ts';
 import { checkServed } from './served.ts';
 import {
+	lacksFilter,
 	lacksLens,
 	lensNamedIn,
 	ownLensIn,
@@ -566,17 +567,15 @@ const workOf = (
 
 		const plan = (key: string, may: Allowed<Offered>) =>
 			Effect.gen(function* () {
-				yield* rows.reads(key, may.offered.listed.resourceName);
+				const { listed } = may.offered;
+				yield* rows.reads(key, listed.resourceName);
+				if (lacksLens(listed, may.run.chosen) || lacksFilter(listed, may.run.chosen))
+					return ends('stopped', 'ListGone');
 				const read = Schema.decodeEffect(codecOfChosen(may.offered))(may.run.chosen);
 				const chosen = yield* Effect.catch(read, (error) =>
 					Effect.andThen(
 						Effect.logError(`This release cannot read what the run ${key} was given`, error),
-						Effect.fail(
-							ends(
-								'stopped',
-								lacksLens(may.offered.listed, may.run.chosen) ? 'ListGone' : 'ActionGone'
-							)
-						)
+						Effect.fail(ends('stopped', 'ActionGone'))
 					)
 				);
 				const own = may.offered.own.get(String(lensNamedIn(chosen)));

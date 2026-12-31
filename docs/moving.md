@@ -39,7 +39,7 @@ A row stays out when its three times are in another order, or lie ahead of the c
 
 A field with a default may stay out. `bring` reads the values as the schema has them after decoding.
 
-When the aggregate has [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use), a row stays out with its reason while it has a value for a field out of use, or lacks one that is needed.
+When the aggregate has [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use), a row stays out with its reason while it has a value for a field out of use other than its fixed one, or lacks one that is needed.
 
 `commandId` names the move, and `by` is the name that the history shows:
 
@@ -124,6 +124,7 @@ const badgeOf = Effect.fn(function* (id: string, content: Uint8Array | null) {
 - The first word of `folderOf` is the name of the aggregate.
 - `bring` looks for each file in the storage. A row stays out when the file is missing, has another type or size, or does not fit the field.
 - A picture with a small copy needs the copy under the same key with the ending `.small`, as `image/jpeg` of up to 200 kB.
+- A picture comes in as it is, also when its field names another [shape](files.md#a-picture-in-one-shape). The form shows its middle, and a press on the picture shows all of it.
 - A field that takes several files holds each one in a part. Give each a key of its own, such as `badge-1`.
 - The file of a row that stays out waits in the storage for the next run. When you give the row up, remove its file with `remove` of `FileWriter`.
 

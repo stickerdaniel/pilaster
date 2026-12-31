@@ -17,7 +17,9 @@ const Size = Schema.Struct({
 	pack: Schema.Int.check(Schema.isGreaterThan(0)).annotate({ title: 'Pieces per pack' })
 });
 
-const Photo = Schema.NullOr(Picture({ most: '5 MB' }));
+const Photo = Schema.NullOr(
+	Picture({ most: '5 MB', shape: { width: 3, height: 2 }, leastWidth: 600 })
+);
 
 const View = Schema.Struct({
 	id: Schema.String,

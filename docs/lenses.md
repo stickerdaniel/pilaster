@@ -93,6 +93,8 @@ The search, the page of a record and its form are those of the resource. A lens 
 
 Archived records are left out until `where` names `archived`. With `archived` in `filters`, a lens has the links "Active" and "Archived" with their numbers, as a [list](actions.md#restore-an-archived-record) does. `sort` then holds for "Active", and "Archived" starts with the last archived record.
 
+`filters` also takes a [filter with a condition of your own](resources.md#a-filter-with-a-condition-of-your-own) that the resource has in its `filters`. The lens keeps its own rule about archived records: a choice that names `archived` finds none in a lens that leaves them out.
+
 `sort` and `filters` may name a field that the resource has neither in `sorts` nor in `filters`. The table stays as it is, and `version` too. A caller of the Api may then sort the whole list by the field of `sort` as well. This holds for each person who may see the field, also when the lens is absent for them.
 
 A lens without `sort` starts in the `sort` of its resource. Without that one, or when it is hidden from the person, the lens starts in the first order of `sorts` that they may see. When `access` may hide each of them, the start stops and asks for a sort that everybody may see.
@@ -141,7 +143,7 @@ A person sees the records of a lens that they also see in the list. `sees` and `
 A lens is absent for a person in these cases, and its address says that the page does not exist:
 
 - The person lacks the `right` of the lens or one of the rights of the resource.
-- `where`, `sort` or `filters` name a field that `access` may hide from this person. The rows would tell its value.
+- `where`, `sort`, `filters` or a condition of one of its filters name a field that `access` may hide from this person. The rows would tell its value.
 
 The server refuses a query for such a lens with `LensMissing`, the same answer as for a name that nobody declared.
 

@@ -79,7 +79,7 @@ The page of a product has its fields, who changed what, and its orders.
 
 ## Start
 
-Pilaster is in development. npm gets it with version 0.1. Until then, build it from a clone with [Bun](https://bun.sh) 1.4 and [Node](https://nodejs.org) 24, and run the shop in [`examples/shop`](examples/shop):
+Pilaster is in development. npm gets it with version 0.1. Until then, build it from a clone with [Bun](https://bun.sh) 1.5 and [Node](https://nodejs.org) 24, and run the shop in [`examples/shop`](examples/shop):
 
 ```sh
 git clone https://github.com/stickerdaniel/pilaster

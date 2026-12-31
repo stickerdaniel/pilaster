@@ -536,8 +536,9 @@ export const recordFormOf = (
 		return count > 1 ? `${count} ${pluralOf(title.toLowerCase())} to choose from` : undefined;
 	};
 
+	const isAsking = (model: FormModel) => files?.isAsking(viewOf(model).open, model) ?? false;
 	const isUploading = (model: FormModel) =>
-		(files?.unfinishedIn(viewOf(model).open, model).running.length ?? 0) > 0;
+		isAsking(model) || (files?.unfinishedIn(viewOf(model).open, model).running.length ?? 0) > 0;
 
 	const withHelp = (typed: FormModel, results: ReadSoFar): FormModel => {
 		const view = viewOf(typed);
@@ -796,6 +797,7 @@ export const recordFormOf = (
 		const changed = [input, ...Object.keys(suggested)];
 		const followers = action ? changed.flatMap((id) => followersOf(kit.inputs(action), id)) : [];
 		const touched = [...changed, ...followers];
+		const submits = model.submits && upload !== undefined && model.files.asks.includes(input);
 		const typed = {
 			...model,
 			drafts: { ...drafts, ...suggested },
@@ -807,10 +809,10 @@ export const recordFormOf = (
 			problems: model.problems.filter((problem) =>
 				stillTold(problem, open, touched, model.drafts, drafts)
 			),
-			submits: false,
-			stopped: model.submits || model.stopped,
+			submits,
+			stopped: !submits && (model.submits || model.stopped),
 			attempt: null,
-			files: (upload && files?.started(model, upload)) ?? model.files,
+			files: (upload && files?.started(model, input, upload)) ?? model.files,
 			run: Run.Idle()
 		};
 		return settle(turned(model, typed), results);
@@ -910,7 +912,7 @@ export const recordFormOf = (
 	};
 
 	const submit = ($: Step, model: FormModel, isLate = false) => {
-		if (model.waiting.length > 0) return $.set({ ...model, submits: true });
+		if (model.waiting.length > 0 || isAsking(model)) return $.set({ ...model, submits: true });
 		const { action, entries, found, open, missing, typed, changed, lost, losses } = viewOf(model);
 		if (!action) return $.set(model);
 		const problems = problemsIn(action, open, model.drafts, model.base.drafts);
@@ -1000,7 +1002,7 @@ export const recordFormOf = (
 						idle,
 						field === null
 							? 'The server does not start this. Close it and try again.'
-							: `The filter "${kit.field(field).title}" is closed to you.`
+							: `The filter "${kit.filterTitle(field)}" is closed to you.`
 					)
 				),
 			Invalid: ({ inputs }) => $.set(withInvalid(idle, inputs) ?? notStarted(idle, NOT_ACCEPTED)),
@@ -1265,6 +1267,13 @@ export const recordFormOf = (
 			Moved: ($, { id, state }) => moved($, id, state),
 			Typed: ($, { also, ...typed }) => {
 				const { model } = $;
+				const { input, upload } = typed;
+				if (files && upload && 'asks' in upload)
+					return $.set({
+						...model,
+						submits: model.submits && upload.asks,
+						files: files.started(model, input, upload)
+					});
 				const asked = model.adding?.asked(formOf(model), model, typed);
 				return asked
 					? $.set({ ...model, ...asked })

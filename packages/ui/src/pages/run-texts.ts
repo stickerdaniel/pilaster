@@ -1,7 +1,7 @@
 import { IMPORT, titleOfMany, wordsOf, type OwnRun, type RunLeftOut } from '#repo/core/internal';
 import type { Kit } from './kit.ts';
 
-export type RunKit = Pick<Kit, 'noun' | 'actionNamed' | 'field' | 'draws' | 'trends'>;
+export type RunKit = Pick<Kit, 'noun' | 'actionNamed' | 'filterTitle' | 'trends'>;
 
 export interface Pace {
 	readonly at: number;
@@ -63,14 +63,14 @@ const whyStopped = (run: OwnRun, kit: RunKit | undefined) => {
 		case 'ActionGone':
 			return `${name} is no longer there`;
 		case 'ListGone':
-			return 'its list is no longer there for you';
+			return 'its list or one of its filters is no longer there for you';
 		case 'ListRefused':
 			return 'its list did not answer';
 		case 'TookTooLong':
 			return givenBy(run, kit) ? 'it took too long' : 'it took more than 7 days';
 		case 'FieldUnseen':
 			return kit
-				? `the filter "${kit.draws(reason.field) ? kit.field(reason.field).title : wordsOf(reason.field)}" is closed to you`
+				? `the filter "${kit.filterTitle(reason.field)}" is closed to you`
 				: 'a filter is closed to you';
 		default:
 			return 'the server ended it';

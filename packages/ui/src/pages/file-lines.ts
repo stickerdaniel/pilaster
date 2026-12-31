@@ -23,11 +23,21 @@ import {
 } from '#repo/components/internal';
 import { fileIn } from '#repo/core/internal';
 import type { AnyBoundField, ReadChoices } from '#repo/fields/internal';
+import {
+	Answer,
+	Asked,
+	askFor,
+	askForParts,
+	Cuts,
+	cutsOf,
+	cutText,
+	endsAsking
+} from '../files/ask-for-parts.ts';
 import { nounOf, uploadIn, UploadShown } from '../files/file-input.ts';
 import { draftFor, heldIn, pathFor } from '../files/form-uploads.ts';
 import { openFile, saveFile } from '../files/open-file.ts';
 import { FullView, fullViewOf, pictureOf } from '../files/picture.ts';
-import { MayStart, type AsksSource, type Starts, type Uploads } from '../files/uploads.ts';
+import { MayStart, Shot, type AsksSource, type Starts, type Uploads } from '../files/uploads.ts';
 import { moveFocus, unlessLeft } from '../focus.ts';
 import { isLine, ownProblemsIn, type Entry } from './entries.ts';
 import { capital, type Kit } from './kit.ts';
@@ -44,6 +54,7 @@ const Refused = Schema.Array(
 const Limits = {
 	accept: Schema.Array(Schema.String),
 	size: Schema.Number,
+	cuts: Cuts,
 	path: Schema.String
 };
 
@@ -55,10 +66,16 @@ const NewIds = Command.make('NewIds', { args: { count: Schema.Int } }, ({ count 
 const FrameMessage = UiSchema.TaggedEnum({
 	ChangedForm: {},
 	Chose: { files: Files, refused: Refused },
-	Made: { ids: Schema.Array(Schema.String), files: Files },
+	Cut: Answer.fields,
+	Made: { ids: Schema.Array(Schema.String), shots: Schema.Array(Shot) },
 	Dismissed: { at: Schema.Int }
 });
 const FrameEvents = UiSchema.TaggedEnum({ Added: { uploads: MayStart } });
+
+const uploadsOf = (shots: readonly Shot[]) =>
+	NewIds.make({ count: shots.length }).pipe(
+		Command.map((ids) => FrameMessage.Made({ ids, shots }))
+	);
 
 const Frame = Html.ref('FileFrame', 'div');
 
@@ -90,32 +107,44 @@ const FileFrame = Html.component({
 		busy: Schema.Boolean,
 		autofocus: Schema.Boolean
 	}),
-	model: Schema.Struct({ refused: Refused }),
+	model: Schema.Struct({ refused: Refused, asked: Asked }),
 	message: FrameMessage,
 	events: FrameEvents,
 	slots: ['rows'],
 	restore: false
 }).make({
-	init: () => ({ refused: [] }),
+	init: () => ({ refused: [], asked: null }),
 	onPropsChange: ({ form }, previous) =>
 		form === previous.form ? undefined : FrameMessage.ChangedForm(),
 	update: {
-		ChangedForm: ($) => $.set({ refused: [] }),
+		ChangedForm: ($) => $.set({ refused: [], asked: null }),
 		Chose: ($, { files, refused }) => {
-			const next = $.set({ refused });
-			return files.length === 0
-				? next
-				: next.run(
-						NewIds.make({ count: files.length }).pipe(
-							Command.map((ids) => FrameMessage.Made({ ids, files }))
-						)
-					);
+			const { cuts } = $.props;
+			const next = $.evolve({
+				refused: () => refused,
+				asked: (asked) => (cuts && files.length > 0 ? askFor(asked, files) : asked)
+			});
+			if (files.length === 0) return next;
+			return cuts
+				? next.emit(FrameEvents.Added({ uploads: { asks: true } }))
+				: next.run(uploadsOf(files.map((file) => ({ file, cut: undefined }))));
 		},
-		Made: ($, { ids, files }) => {
+		Cut: ($, answer) => {
+			const { shots, refused: unfit, over } = answer;
+			const next = $.evolve({
+				refused: (refused) => [...refused, ...unfit],
+				asked: (asked) => (over ? null : asked)
+			});
+			const settled = endsAsking(answer)
+				? next.emit(FrameEvents.Added({ uploads: { asks: false } }))
+				: next;
+			return shots.length > 0 ? settled.run(uploadsOf(shots)) : settled;
+		},
+		Made: ($, { ids, shots }) => {
 			const { path } = $.props;
-			const uploads = files.flatMap((file, at) => {
+			const uploads = shots.flatMap((shot, at) => {
 				const id = ids[at];
-				return id === undefined ? [] : [{ id, file, path, instead: undefined }];
+				return id === undefined ? [] : [{ ...shot, id, path, instead: undefined }];
 			});
 			return $.emit(FrameEvents.Added({ uploads }));
 		},
@@ -124,8 +153,8 @@ const FileFrame = Html.component({
 				FocusFrame.make({ ref: Frame }).pipe(Command.asNoop)
 			)
 	},
-	view: (h, { refused }) => {
-		const { id, title, named, read, one, other, beside, accept, size, most } = h.props;
+	view: (h, { refused, asked }) => {
+		const { id, title, named, read, one, other, beside, accept, size, cuts, most } = h.props;
 		const { count, rows, busy, autofocus } = h.props;
 		return h.div
 			.ref(Frame)
@@ -151,7 +180,7 @@ const FileFrame = Html.component({
 					rows:
 						rows + refused.length > 0
 							? () => [
-									FileRowsHeader(h, { title: capital(one), beside }),
+									FileRowsHeader(h, { title: capital(one), beside, shape: cuts?.shape }),
 									h.div.class('contents').children(h.slots.rows),
 									refused.length > 0 &&
 										h.ul.class(rows > 0 ? 'border-t' : '').children(
@@ -162,6 +191,7 @@ const FileFrame = Html.component({
 													type: file.type,
 													size: file.size,
 													state: { _tag: 'Refused', reason },
+													shape: cuts?.shape,
 													onRemove: FrameMessage.Dismissed({ at })
 												}).key(`refused ${at}`)
 											)
@@ -169,7 +199,8 @@ const FileFrame = Html.component({
 								]
 							: undefined,
 					onChoose: ({ files, refused }) => FrameMessage.Chose({ files, refused })
-				})
+				}),
+				askForParts(h, asked, { cuts, most: size }, FrameMessage.Cut)
 			);
 	}
 });
@@ -177,7 +208,9 @@ const FileFrame = Html.component({
 const LineMessage = UiSchema.TaggedEnum({
 	Picked: { what: Schema.String },
 	Chose: { files: Files },
-	Made: { id: Schema.String, file: Schema.instanceOf(File) },
+	Reopened: {},
+	Cut: Answer.fields,
+	Made: { id: Schema.String, shot: Shot },
 	Left: {},
 	Retried: {},
 	Answered: { failure: Schema.String },
@@ -190,6 +223,8 @@ const LineEvents = UiSchema.TaggedEnum({
 	Changed: { draft: Schema.String, upload: MayStart },
 	Retried: { id: Schema.String }
 });
+
+const asksFor = (draft: string, asks: boolean) => LineEvents.Changed({ draft, upload: { asks } });
 
 const fileLineOf = (kit: Kit) => {
 	const Picture = pictureOf(kit);
@@ -216,6 +251,7 @@ const fileLineOf = (kit: Kit) => {
 		model: Schema.Struct({
 			view: FullView,
 			saves: Schema.Int,
+			asked: Asked,
 			failure: Schema.String
 		}),
 		message: LineMessage,
@@ -223,7 +259,7 @@ const fileLineOf = (kit: Kit) => {
 		slots: ['handle', 'description'],
 		restore: false
 	}).make({
-		init: () => ({ view: 'None', saves: 0, failure: '' }),
+		init: () => ({ view: 'None', saves: 0, asked: null, failure: '' }),
 		update: {
 			Picked: ($, { what }) => {
 				const { accept } = $.props;
@@ -234,25 +270,49 @@ const fileLineOf = (kit: Kit) => {
 				return $.emit(LineEvents.Did({ what }));
 			},
 			Chose: ($, { files: chosen }) => {
-				const { accept, size, busy } = $.props;
+				const { accept, size, cuts, busy } = $.props;
 				if (busy) return $.model;
 				const { files, refused } = sortedFiles(chosen, { accept, maxSize: ByteSize.bytes(size) });
 				const [file] = files;
 				const [wrong] = refused;
 				const next = $.evolve({
-					failure: () => (wrong ? `${wrong.file.name}: ${wrong.reason}` : '')
+					failure: () => failureOf(wrong),
+					asked: (asked) => (file && cuts ? askFor(asked, [file]) : asked)
 				});
-				return file
-					? next.run(newIdFor.pipe(Command.map((id) => LineMessage.Made({ id, file }))))
-					: next;
+				if (!file) return next;
+				return cuts
+					? next.emit(asksFor($.props.draft, true))
+					: next.run(uploadOf({ file, cut: undefined }));
 			},
-			Made: ($, { id, file }) => {
+			Reopened: ($) => {
+				const { upload, draft } = $.props;
+				const cut = upload?.cut;
+				return cut
+					? $.evolve({ asked: (asked) => askFor(asked, [cut.whole], cut) }).emit(
+							asksFor(draft, true)
+						)
+					: $.model;
+			},
+			Cut: ($, answer) => {
+				const {
+					shots: [shot],
+					refused: [wrong],
+					over
+				} = answer;
+				const next = $.evolve({
+					failure: (failure) => (wrong ? failureOf(wrong) : failure),
+					asked: (asked) => (over ? null : asked)
+				});
+				const settled = endsAsking(answer) ? next.emit(asksFor($.props.draft, false)) : next;
+				return shot ? settled.run(uploadOf(shot)) : settled;
+			},
+			Made: ($, { id, shot }) => {
 				const { draft, before, path } = $.props;
 				const instead = draft === before ? undefined : draft;
 				return $.emit(
 					LineEvents.Changed({
-						draft: draftFor(id, file),
-						upload: { id, file, path, instead }
+						draft: draftFor(id, shot.file),
+						upload: { ...shot, id, path, instead }
 					})
 				);
 			},
@@ -286,8 +346,11 @@ const fileLineOf = (kit: Kit) => {
 					)
 			];
 		},
-		view: (h, { view, failure }) => {
-			const { id, noun, number, accept, draft, before, upload, record, picture } = h.props;
+		view: (h, { view, asked, failure }) => {
+			const { id, noun, number, accept, size, cuts, draft, before, upload, record, picture } =
+				h.props;
+			const shape = cuts?.shape;
+			const cut = !h.props.removed && upload?.cut && cuts;
 			const { held, removed, last, full, busy } = h.props;
 			const file = heldIn(draft);
 			const isPicture = nounOf(accept) === 'picture';
@@ -344,12 +407,18 @@ const fileLineOf = (kit: Kit) => {
 						type: file?.type ?? accept[0] ?? '',
 						size: file?.size,
 						state,
-						about: isPicture && number === 1 && file ? 'First' : undefined,
+						about: [isPicture && number === 1 && file && 'First', cut && cutText(cut)]
+							.filter(Boolean)
+							.join(', '),
+						shape,
 						picture: upload ? { file: upload.file } : undefined,
 						tile:
 							isSaved &&
 							picture &&
-							Picture(h, { key: file.key, props: { record, file, look: 'part' } }),
+							Picture(h, {
+								key: file.key,
+								props: { record, file, look: 'part', ...(shape && { shape }) }
+							}),
 						handle: h.slots.handle,
 						description: h.props.described && h.slots.description,
 						disabled: busy || (removed && full),
@@ -374,8 +443,10 @@ const fileLineOf = (kit: Kit) => {
 										})
 									)
 						],
+						onCut: cut ? LineMessage.Reopened() : undefined,
 						onRemove: state._tag === 'There' ? undefined : LineMessage.Left()
 					}),
+					askForParts(h, asked, { cuts, most: size }, LineMessage.Cut),
 					failure !== '' &&
 						h.p
 							.class('px-3 pb-3 text-sm text-destructive-text')
@@ -398,6 +469,9 @@ const fileLineOf = (kit: Kit) => {
 };
 
 const newIdFor = Command.make('NewId', {}, () => newId).make();
+const uploadOf = (shot: Shot) => newIdFor.pipe(Command.map((id) => LineMessage.Made({ id, shot })));
+const failureOf = (wrong: (typeof Refused.Type)[number] | undefined) =>
+	wrong ? `${wrong.file.name}: ${wrong.reason}` : '';
 
 export interface FilesAsked<Msg> {
 	readonly id: string;
@@ -440,8 +514,14 @@ export const severalFilesOf = (kit: Kit) => {
 		const empty = Object.fromEntries(inner.map(({ field }) => [field.id, field.empty]));
 		if (ownProblemsIn(others, empty).length > 0) return undefined;
 		const { id: input, schema, as } = file.field;
-		const { accept = [], most: size = 0 } = fileIn(schema) ?? {};
-		const limits = { accept, size, path: pathFor(kit, `${field.id}.${input}`, file.field) };
+		const setup = fileIn(schema);
+		const { accept = [], most: size = 0 } = setup ?? {};
+		const limits = {
+			accept,
+			size,
+			cuts: cutsOf(setup),
+			path: pathFor(kit, `${field.id}.${input}`, file.field)
+		};
 		const fitsInRow = ({ field }: Entry) =>
 			field.kind === 'text' && field.size !== 'wide' && !field.language && !isLine(field);
 		const description = others.find(fitsInRow);
@@ -470,10 +550,16 @@ export const severalFilesOf = (kit: Kit) => {
 					onEmit: {
 						Added: ({ uploads }) =>
 							onAdded(
-								(uploads === undefined ? [] : [uploads].flat()).map(({ id, file }) => ({
-									id,
-									drafts: { ...empty, [input]: draftFor(id, file) }
-								})),
+								[uploads ?? []].flat().flatMap((each) =>
+									'asks' in each
+										? []
+										: [
+												{
+													id: each.id,
+													drafts: { ...empty, [input]: draftFor(each.id, each.file) }
+												}
+											]
+								),
 								uploads
 							)
 					},

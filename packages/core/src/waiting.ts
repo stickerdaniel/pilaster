@@ -1,6 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { refuse } from './declare.ts';
-import { fieldsOfWhere, mayNarrow, type Viewer } from './lens.ts';
+import type { Viewer } from './lens.ts';
+import { fieldsOfWhere, mayNarrow } from './own-filter.ts';
 import { mayRead, takes, type AnyResource } from './resource.ts';
 
 export const MOST_COUNTED = 1000;

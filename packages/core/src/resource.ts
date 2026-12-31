@@ -32,6 +32,7 @@ import {
 import { narrowingOf, orEmpty, PRESENT, valueOf, type Format } from './filter.ts';
 import type { AnyLens } from './lens.ts';
 import type { Open } from './open.ts';
+import type { OwnFilters } from './own-filter.ts';
 import type { OwnLensOf } from './own-lens.ts';
 import { checkLinks, type Link } from './link.ts';
 import { TimeWord } from './period.ts';
@@ -54,7 +55,7 @@ import {
 } from './right.ts';
 
 export const SAVED_VIEW = 'saved_view';
-const ADDRESS_PARTS = ['search', 'sort', 'page', 'page_size', 'cursor', SAVED_VIEW] as const;
+export const ADDRESS_PARTS = ['search', 'sort', 'page', 'page_size', 'cursor', SAVED_VIEW] as const;
 type AddressPart = (typeof ADDRESS_PARTS)[number];
 
 const filterMistake = <F extends string>(field: F) =>
@@ -198,6 +199,7 @@ export interface AnyResource {
 	readonly search: readonly string[];
 	readonly filters: readonly string[];
 	readonly filterAs: { readonly [field in string]?: Schema.Constraint };
+	readonly ownFilters: OwnFilters;
 	readonly filterGroups: { readonly [title in string]?: readonly string[] };
 	readonly sorts: readonly string[];
 	readonly sort?: { readonly by: string; readonly descending?: boolean } | undefined;
@@ -355,6 +357,7 @@ export const Resource = <
 		search: options.search ?? [],
 		filters: options.filters ?? [],
 		filterAs: (options.filterAs ?? {}) as V,
+		ownFilters: (options as Partial<Pick<AnyResource, 'ownFilters'>>).ownFilters ?? {},
 		filterGroups: options.filterGroups ?? {},
 		sorts: [
 			...new Set([
@@ -393,6 +396,9 @@ export const Resource = <
 	checkRights(resource);
 	return resource;
 };
+
+export const ownFilterIn = ({ ownFilters }: Pick<AnyResource, 'ownFilters'>, name: string) =>
+	Object.hasOwn(ownFilters, name) ? ownFilters[name] : undefined;
 
 type FilterSetup = Pick<AnyResource, 'schema' | 'filterAs'>;
 

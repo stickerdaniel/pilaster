@@ -1,11 +1,12 @@
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import type * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
-import { Events } from '../../../packages/source-domain/src/testing/events.ts';
+import { Events, Outings } from '../../../packages/source-domain/src/testing/events.ts';
 import {
 	planned,
 	plannedOnPostgres,
@@ -13,7 +14,7 @@ import {
 	type Planning
 } from '../../../packages/source-domain/src/testing/planning.ts';
 import { startPostgres } from '../../../packages/source-domain/src/testing/postgres.ts';
-import { changeIn } from '../../../packages/ui/src/import/already-view.ts';
+import { changeIn, fateOf } from '../../../packages/ui/src/import/already-view.ts';
 import { bookOf, startOf, summaryOf, tick, treat } from '../../../packages/ui/src/import/book.ts';
 import { checked } from '../../../packages/ui/src/import/checking.ts';
 import { targetsOf } from '../../../packages/ui/src/import/columns.ts';
@@ -22,43 +23,54 @@ import type { Takes } from '../../../packages/ui/src/import/takes.ts';
 import { boundIn } from '../../../packages/ui/src/testing/written.ts';
 
 const EMPTY = 'Leave this empty. It is only used while Tickets is For sale.';
-const { name, tickets, price, seats } = Events.schema.fields;
-const FIELDS = { name, tickets, price, seats };
 const HEADS = ['Name', 'Tickets', 'Price', 'Seats'];
-const field = await boundIn(FIELDS);
-const takes: Takes = {
-	schema: Events.schema,
-	types: fieldTypes,
-	by: 'name',
-	targets: targetsOf(Object.entries(FIELDS).map(([id, schema]) => Admin.fieldOf(id, schema))),
-	closed: [],
-	counted: [],
-	required: [],
-	field,
-	fits: () => true,
-	titleOf: (id) => field(id).title
+const { name, tickets, price, seats } = Events.schema.fields;
+const { kind, place, covered, fee, size } = Outings.schema.fields;
+
+const takesOf = async (
+	schema: Admin.RecordSchema,
+	fields: Readonly<Record<string, Schema.Top>>
+): Promise<Takes> => {
+	const field = await boundIn(fields);
+	return {
+		schema,
+		types: fieldTypes,
+		by: 'name',
+		targets: targetsOf(Object.entries(fields).map(([id, each]) => Admin.fieldOf(id, each))),
+		closed: [],
+		counted: [],
+		required: [],
+		field,
+		fits: () => true,
+		titleOf: (id) => field(id).title
+	};
+};
+const TAKES = {
+	Events: await takesOf(Events.schema, { name, tickets, price, seats }),
+	Outings: await takesOf(Outings.schema, { name, kind, place, covered, fee, size })
 };
 
-const checkedIn = Effect.fn(function* (
+const checkedAs = Effect.fn(function* (
+	of: keyof typeof TAKES,
 	{ ada }: Planning,
-	...rows: ReadonlyArray<readonly string[]>
+	heads: readonly string[],
+	rows: ReadonlyArray<readonly string[]>
 ) {
 	const book = yield* bookOf(
-		{ name: 'events.csv', size: 1, key: 'file', text: '', signs: [','] },
-		takes,
-		{ heads: HEADS, rows: rows.map((cells, at) => ({ line: at + 2, cells })) }
+		{ name: 'file.csv', size: 1, key: 'file', text: '', signs: [','] },
+		TAKES[of],
+		{ heads, rows: rows.map((cells, at) => ({ line: at + 2, cells })) }
 	);
 	treat(book, 'change');
-	const ask = (asked: readonly Admin.ImportAsked[]) =>
-		ada.PilasterImportCheck({ of: 'Events', rows: asked });
+	const ask = (asked: readonly Admin.ImportAsked[]) => ada.PilasterImportCheck({ of, rows: asked });
 	const check = Stream.runDrain(checked(book, ask as never));
 	yield* check;
 	const listed = () => {
-		const { changes, emptied } = summaryOf(book).already;
-		return [...changes, ...emptied].map((change) => [
-			`${change.field} ${change.isEmptied ? 'emptied' : 'changed'} in ${change.rows}`,
-			...changeIn(book, change)
-		]);
+		const { changes, following } = summaryOf(book).already;
+		return [...changes, ...following].map((change) => {
+			const [today, next] = changeIn(book, change);
+			return [`${change.field} ${fateOf(change, next)}`, today || 'empty', next || 'empty'];
+		});
 	};
 	const ticked = (field: string, isTicked: boolean) => {
 		tick(book, field, isTicked);
@@ -66,6 +78,8 @@ const checkedIn = Effect.fn(function* (
 	};
 	return { book, listed, ticked };
 });
+const checkedIn = (planning: Planning, ...rows: ReadonlyArray<readonly string[]>) =>
+	checkedAs('Events', planning, HEADS, rows);
 
 const imported = Effect.fn(function* (
 	planning: Planning,
@@ -73,7 +87,7 @@ const imported = Effect.fn(function* (
 ) {
 	const { ada, ended } = planning;
 	const { book, ticked } = yield* checkedIn(planning, ...rows);
-	const emptiedIn = () => summaryOf(book).already.emptied.map(({ field, rows }) => [field, rows]);
+	const emptiedIn = () => summaryOf(book).already.following.map(({ field, rows }) => [field, rows]);
 	yield* ticked('tickets', false);
 	const emptiedWithoutTickets = emptiedIn();
 	yield* ticked('tickets', true);
@@ -173,14 +187,14 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 			Effect.gen(function* () {
 				yield* stocked(planning);
 				const { book, listed, ticked } = yield* checkedIn(planning, ['Fair', 'Free', '15', '']);
-				expect(listed()).toEqual([['price changed in 1', '12', '15']]);
+				expect(listed()).toEqual([['price will change in 1 row', '12', '15']]);
 				yield* ticked('price', false);
 				expect(summaryOf(book).counts).toMatchObject({ change: 1, wrong: 0 });
 				expect(listed()).toEqual([
-					['tickets changed in 1', 'For sale', 'Free'],
-					['price changed in 1', '12', '15'],
-					['price emptied in 1', '12', 'empty'],
-					['seats emptied in 1', '80', 'empty']
+					['tickets will change in 1 row', 'For sale', 'Free'],
+					['price will change in 1 row', '12', '15'],
+					['price will be emptied in 1 row', '12', 'empty'],
+					['seats will be emptied in 1 row', '80', 'empty']
 				]);
 			})
 		));
@@ -197,15 +211,15 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 					['Fair', 'Free', '12', ''],
 					['Gala', 'For sale', '15', '80']
 				);
-				expect(listed()).toEqual([['price changed in 1', '12', '15']]);
+				expect(listed()).toEqual([['price will change in 1 row', '12', '15']]);
 				expect(summaryOf(book).counts).toMatchObject({ change: 1, wrong: 1 });
 				yield* ticked('price', false);
 				expect(summaryOf(book).counts).toMatchObject({ change: 1, same: 1, wrong: 0 });
 				expect(listed()).toEqual([
-					['tickets changed in 1', 'For sale', 'Free'],
-					['price changed in 1', '12', '15'],
-					['price emptied in 1', '12', 'empty'],
-					['seats emptied in 1', '80', 'empty']
+					['tickets will change in 1 row', 'For sale', 'Free'],
+					['price will change in 1 row', '12', '15'],
+					['price will be emptied in 1 row', '12', 'empty'],
+					['seats will be emptied in 1 row', '80', 'empty']
 				]);
 			})
 		));
@@ -219,8 +233,8 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 				yield* ticked('tickets', false);
 				expect(summaryOf(book).counts).toMatchObject({ change: 1, wrong: 0 });
 				expect(listed()).toEqual([
-					['price changed in 1', '12', '15'],
-					['tickets changed in 1', 'For sale', 'Free']
+					['price will change in 1 row', '12', '15'],
+					['tickets will change in 1 row', 'For sale', 'Free']
 				]);
 				yield* ticked('tickets', true);
 				expect(summaryOf(book).counts).toMatchObject({ change: 0, wrong: 1 });
@@ -247,7 +261,7 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 						}
 					]
 				});
-				expect(row).toMatchObject({ emptied: ['price', 'pay'], reason: null });
+				expect(row).toMatchObject({ followed: { price: null, pay: null }, reason: null });
 			})
 		));
 
@@ -297,4 +311,103 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 				expect(other).toMatchObject({ revision: null, reason: null });
 			})
 		));
+
+	describe('with a fixed value for a field out of use', () => {
+		const ALL = ['Name', 'Kind', 'Place', 'Covered', 'Fee'];
+		const LAKE = 'Leave this at In the house. It is only used while Kind is A trip or A camp.';
+		const swum = Effect.fn(function* ({ ada }: Planning) {
+			const swim = { id: 'swim', name: 'Swimming', kind: 'trip', place: 'lake' } as const;
+			const rest = { covered: false, fee: 5, size: 'big', room: null, plan: null } as const;
+			const made = yield* ada.CreateOuting({ ...swim, ...rest });
+			yield* ada.OutingCount({ search: '', filters: {} }, { atLeast: made.commits });
+		});
+
+		test('names the value that a field gets', () =>
+			run((planning) =>
+				Effect.gen(function* () {
+					yield* swum(planning);
+					const { book, listed } = yield* checkedAs(
+						'Outings',
+						planning,
+						['Name', 'Kind'],
+						[['Swimming', 'A lesson']]
+					);
+					expect(summaryOf(book).counts).toMatchObject({ change: 1, wrong: 0 });
+					expect(listed()).toEqual([
+						['kind will change in 1 row', 'A trip', 'A lesson'],
+						['place will be set in 1 row', 'At the lake', 'In the house'],
+						['covered will be set in 1 row', 'No', 'Yes'],
+						['fee will be set in 1 row', '5', '0'],
+						['size will be set in 1 row', 'Big', 'Small']
+					]);
+					expect(book.rows.map((row) => happensTo(book, row))).toEqual([
+						'Will change Kind, and set Place to In the house, Covered to Yes and 2 more'
+					]);
+				})
+			));
+
+		test('says that a place without its tick gets its fixed value', () =>
+			run((planning) =>
+				Effect.gen(function* () {
+					yield* swum(planning);
+					const { book, listed, ticked } = yield* checkedAs(
+						'Outings',
+						planning,
+						['Name', 'Kind', 'Place', 'Covered', 'Fee', 'Size'],
+						[['Swimming', 'A lesson', 'In the house', 'Yes', '0', 'Small']]
+					);
+					const following = () => summaryOf(book).already.following.map(({ field }) => field);
+					expect(following()).toEqual([]);
+					yield* ticked('place', false);
+					expect(listed()).toContainEqual([
+						'place will be set in 1 row',
+						'At the lake',
+						'In the house'
+					]);
+					expect(book.rows.map((row) => happensTo(book, row))).toEqual([
+						'Will change Kind, Covered and 2 more, and set Place to In the house'
+					]);
+					yield* ticked('kind', false);
+					expect(following()).toEqual([]);
+				})
+			));
+
+		test('says that a size without its tick follows the place, while the place changes', () =>
+			run((planning) =>
+				Effect.gen(function* () {
+					yield* swum(planning);
+					const { book, listed, ticked } = yield* checkedAs(
+						'Outings',
+						planning,
+						['Name', 'Kind', 'Place', 'Size'],
+						[['Swimming', 'A camp', 'In the house', 'Small']]
+					);
+					yield* ticked('size', false);
+					expect(listed()).toContainEqual(['size will be set in 1 row', 'Big', 'Small']);
+					yield* ticked('place', false);
+					expect(summaryOf(book).counts).toMatchObject({ change: 1, wrong: 0 });
+					expect(summaryOf(book).already.following).toEqual([]);
+				})
+			));
+
+		test('takes a row with the fixed values and refuses each other value at its field', () =>
+			run((planning) =>
+				Effect.gen(function* () {
+					yield* swum(planning);
+					const { book } = yield* checkedAs('Outings', planning, ALL, [
+						['Swimming', 'A lesson', 'In the house', 'Yes', '0'],
+						['Maths', 'A lesson', 'In the house', 'Yes', '0'],
+						['Choir', 'A lesson', '', '', ''],
+						['Chess', 'A lesson', 'At the lake', '', ''],
+						['Swimming', 'A lesson', '', 'No', '']
+					]);
+					const { counts, groups } = summaryOf(book);
+					expect(counts).toMatchObject({ change: 1, new: 2, wrong: 2 });
+					expect(groups.map(({ field, text, rows }) => [field, text, rows.length])).toEqual([
+						['place', LAKE, 1],
+						['covered', 'Leave this at Yes. It is only used while Kind is A trip or A camp.', 1]
+					]);
+				})
+			));
+	});
 });

@@ -59,6 +59,7 @@ export type {
 	CalendarIn,
 	CalendarOptions
 } from './calendar.ts';
+export { CALENDAR_PARTS } from './calendar.ts';
 export { unguarded } from './cell.ts';
 export { labelOf } from './choice.ts';
 export {
@@ -101,11 +102,13 @@ export {
 	conditionTextOf,
 	followedIn,
 	isEmptyAt,
+	isUnusedValue,
 	leadingTo,
 	lossTextOf,
 	neededIn,
 	statesInUse,
 	unusedIn,
+	unusedWordsOf,
 	useProblemsIn,
 	withUnfilled
 } from './in-use.ts';
@@ -157,13 +160,15 @@ export {
 	fileNameIn,
 	filesIn,
 	isAccepted,
+	MOST_PIXELS,
 	PICTURE_TYPES,
 	pictureFieldsOf,
 	StoredFile,
 	type FileSetup,
 	type HeldFile,
 	type HoldsFile,
-	type IsAttachment
+	type IsAttachment,
+	type PictureShape
 } from './file.ts';
 export {
 	labelIn,
@@ -226,9 +231,7 @@ export {
 } from './offers.ts';
 export {
 	actingOn,
-	fieldsOfWhere,
 	lensOn,
-	mayNarrow,
 	mayUse,
 	narrowedOf,
 	ownListsOf,
@@ -239,6 +242,15 @@ export {
 	type Viewer
 } from './lens.ts';
 export type { Open } from './open.ts';
+export {
+	choiceOf,
+	closedTo,
+	fieldsOfWhere,
+	mayNarrow,
+	wheresOf,
+	type OwnChoice,
+	type OwnFilter
+} from './own-filter.ts';
 export {
 	checkOffered,
 	isOwn,
@@ -307,7 +319,9 @@ export {
 	mayRead,
 	mayShareViews,
 	narrowingIn,
+	ownFilterIn,
 	SAVED_VIEW,
+	ADDRESS_PARTS,
 	ARCHIVED_AT,
 	LIST_PLACE,
 	marksArchived,
@@ -325,6 +339,6 @@ export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { ROWS_AT_ONCE, sourceServiceOf, type SourceOf } from './source.ts';
 export { keepsTimes, TIMES, type Times } from './times.ts';
-export { keepUse, useIn, type Conditions } from './use.ts';
+export { keepUse, unusedValueOf, useIn, type Conditions } from './use.ts';
 export { countriesIn, countryIn, isEmailAddress, isWebAddress } from './texts.ts';
 export { isPlural, nounOf, pluralOf, withArticle, wordsOf } from './words.ts';

@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import {
 	askableIn,
+	closedTo,
 	hiddenIn,
 	lensOn,
 	mayUse,
@@ -25,7 +26,13 @@ export const listAsked = Effect.fnUntraced(function* (
 	const filterable = askableIn(shown);
 	const isOpen = viewer.holds(resource.right.record);
 	const field =
-		hiddenIn(shown, viewer.person, asked, isOpen ? undefined : () => true) ??
+		hiddenIn(
+			shown,
+			viewer.person,
+			asked,
+			isOpen ? undefined : () => true,
+			closedTo(shown, viewer)
+		) ??
 		Object.entries(asked.filters).find(
 			([name, values]) => values && !filterable.includes(name)
 		)?.[0];

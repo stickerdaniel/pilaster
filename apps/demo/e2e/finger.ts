@@ -46,3 +46,34 @@ export const fingerOn = async (page: Page, browserName: string, x: number, y: nu
 		end: () => point('pointerup')
 	};
 };
+
+export const swipe = async (
+	page: Page,
+	browserName: string,
+	{ x, y }: { readonly x: number; readonly y: number },
+	across: number
+) => {
+	const steps = [1 / 3, 2 / 3, 1].map((part) => x + across * part);
+	if (browserName !== 'chromium') {
+		const finger = await fingerOn(page, browserName, x, y);
+		await Promise.all(steps.map((left) => finger.move(y, left)));
+		return finger.end();
+	}
+	const finger = await page.context().newCDPSession(page);
+	const now = Date.now() / 1000;
+	const touch = (type: 'touchStart' | 'touchMove', left: number, at: number) =>
+		finger.send('Input.dispatchTouchEvent', {
+			type,
+			touchPoints: [{ x: left, y }],
+			timestamp: now + at / 100
+		});
+	await Promise.all([
+		touch('touchStart', x, 0),
+		...steps.map((left, at) => touch('touchMove', left, at + 1)),
+		finger.send('Input.dispatchTouchEvent', {
+			type: 'touchEnd',
+			touchPoints: [],
+			timestamp: now + 0.031
+		})
+	]);
+};

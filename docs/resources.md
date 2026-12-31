@@ -456,7 +456,7 @@ export const bringSupplies = Effect.gen(function* () {
 });
 ```
 
-A second run with the same links changes nothing. A pair that is linked already keeps its values, and a pair with a deleted record is left out, also one that was deleted before the link existed. `bring` asks no person, no right and no check, so read the values with your schema first. Use it in place of a plain `import` of `SupplyAdded`, which leaves out the lists that a deletion reads.
+A second run with the same links changes nothing. A pair that is linked already keeps its values, and a pair with a deleted record is left out, also one that was deleted before the link existed. `bring` asks no person, no right and no check, so read the values with your schema first. A field that a row leaves out gets the value that it has when a person adds the link. Use it in place of a plain `import` of `SupplyAdded`, which leaves out the lists that a deletion reads.
 
 A project that has a record for each pair moves over in three steps:
 
@@ -738,6 +738,65 @@ export const count = (orders: Table<typeof OrderRecord.schema.Type>, asked: type
 ```
 
 `count` with `{ productId: ['p1', 'p2'], pieces: [{ from: 10 }] }` counts the orders of both products with 10 pieces or more. With the time of now as its second argument, `oneOf(asked, now)` also reads `last 7 days`, `{ during: 'today', zone }` and the like. For a sum or a trend over a query of your own, see [Dashboards](dashboards.md#a-resource-with-queries-of-your-own).
+
+## A filter with a condition of your own
+
+`Records.Filter` declares a filter whose choices are conditions, such as the loans that are overdue. This is `loans.ts`:
+
+```ts loans.ts
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Loan = Schema.Struct({
+	id: Schema.String,
+	item: Schema.String,
+	holder: Schema.String,
+	returned: Schema.Boolean,
+	due: Schema.Number.annotate({ title: 'Due at', admin: { kind: 'dateTime' } })
+});
+
+export class LoanRecord extends Records.Aggregate('Loan', { schema: Loan, right: SignedIn }) {}
+
+class Return extends Records.Filter('Return', {
+	from: LoanRecord,
+	choices: {
+		overdue: {
+			title: 'Overdue',
+			where: ({ now }) => ({ returned: false, due: { lt: now } })
+		},
+		soon: {
+			title: 'Due within a day',
+			where: ({ now }) => ({ returned: false, due: { gte: now, lt: now + 86_400_000 } })
+		}
+	}
+}) {}
+
+class Holder extends Records.Filter('Holder', {
+	from: LoanRecord,
+	title: 'Lent to',
+	choices: { me: { title: 'You', where: ({ person }) => ({ holder: person.name }) } }
+}) {}
+
+export class Loans extends Records.Resource('Loans', {
+	from: LoanRecord,
+	right: SignedIn,
+	title: 'item',
+	filters: ['returned', Return, Holder]
+}) {}
+```
+
+`where` gets the person who asks and the time of the server in milliseconds, as in a [lens](lenses.md). The types check it against the schema. `title` is the word above the choices, and without it the name of the filter stands there.
+
+The name of the filter and the name of the choice stand in the address, such as `/loans?Return=overdue`. The list, the count, an export, a run on everything, a saved view, a [metric](dashboards.md#options-of-a-metric) and a lens take the filter as they take a field. Two choices find the records of either, and a second filter narrows them.
+
+- A person has the filter when they may open the records and `access` hides no field of any of its conditions from them. One hidden field closes the whole filter, and the server refuses its name with `FieldUnseen`.
+- Archived records are left out. A choice whose `where` names `archived` decides for itself, and a choice beside it still finds none of them. The list shows no "Active" and "Archived" while such a choice is set. A [lens](lenses.md#options) keeps its own rule.
+- `open` and `filterGroups` take fields alone.
+- A new title changes the words. A choice that you remove opens an address without the filter, and a saved view keeps its other choices and says that one is gone. A waiting run on this choice stops and says that its list or one of its filters is no longer there for you.
+- A new condition under an old name changes saved views and waiting runs with it. Give it a new name when it means something else.
+
+The start stops when a filter has no choice or the name of a field, of a group or of a part of the address, such as `page`.
 
 ## How many records wait
 
@@ -1041,8 +1100,9 @@ export class FairRecord extends Records.Aggregate('Fair', {
 - `while` names the fields that decide and their values. A field that decides is a choice or a yes or no. With several of them, each one has to fit.
 - `needed` asks for a value while the field is in use. The server refuses an event for sale without a price, and the price says "Enter a price."
 - A field out of use is empty. The server refuses a value for it, and the field says "Leave this empty. It is only used while Tickets is For sale."
+- `else` names a fixed value to hold instead, such as `place: { while: { kind: ['trip'] }, else: 'house' }`. A person who turns a trip into a lesson gives it the place "In the house", and another place is refused with "Leave this at In the house. It is only used while Kind is A trip." When the lesson becomes a trip again, the place starts as "In the house", so `needed` does not ask for one. A new trip needs its own place even without `needed`, unless the schema of the field takes `null` or has a default.
 - When a person sets the tickets to "Free", the server empties the price and the seats in the same change. When somebody else changed the price meanwhile, the person is asked first.
-- A field that decides can wait for another field itself. The server empties the whole chain.
+- A field that decides can wait for another field itself. The server follows the whole chain, and the fixed value of a field decides like any other.
 - A record from before the word keeps its values until somebody changes a field that decides about them. Archive and restore ask nothing. After such a change, the way back to these values is refused at the field out of use, with "Undo", with "Go back to this" and for a link that a person adds again.
 - A text of nothing but spaces counts as empty.
 
@@ -1053,9 +1113,9 @@ In the admin panel, a field out of use is absent:
 - In a list, the cell of such a field says "Only used while Tickets is For sale."
 - A person who may change the tickets but not the price reads before the save that they cannot choose "Free" while the event has a price.
 
-A form, an [import](import.md), an [agent](agents.md), a script and a run on many records meet the same rule. A command of your own on this aggregate needs `RecordUnfit` in its `rejects`. The answer of a change names the emptied fields in `changed`, for a person who may open the record.
+A form, an [import](import.md), an [agent](agents.md), a script and a run on many records meet the same rule. A command of your own on this aggregate needs `RecordUnfit` in its `rejects`. The answer of a change names the fields that followed in `changed`, for a person who may open the record.
 
-The start of the server refuses a field whose schema takes no empty value, so give it `Schema.NullOr(...)`. It also refuses a list of references, because the change would drop records that the person may not see. A [link](#link-two-records) takes `when` too, for each field but its two ends. [Rights](rights.md#which-fields-a-person-sees) says what the rule does with fields that are hidden or closed.
+The start of the server refuses a field whose schema takes no empty value, so give it `Schema.NullOr(...)` or an `else`. It refuses an `else` that the schema of the field refuses, and one for a reference, a file or a list of parts. It also refuses a list of references, because the change would drop records that the person may not see. A [link](#link-two-records) takes `when` too, for each field but its two ends. [Rights](rights.md#which-fields-a-person-sees) says what the rule does with fields that are hidden or closed.
 
 ## Check several fields together
 

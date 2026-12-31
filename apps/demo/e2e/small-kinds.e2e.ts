@@ -166,3 +166,38 @@ test('the page of a shop opens in a new tab, and the record stays', async ({ pag
 	expect(await shop.evaluate(() => window.opener)).toBeNull();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hinge');
 });
+
+test('the copy button stands beside the end of an address and an id of any length', async ({
+	page,
+	start
+}) => {
+	const [firm] = set.firms as [(typeof set.firms)[number]];
+	const long = {
+		...firm,
+		id: 'b4711a08-2f44-4c1e-9d3b-5a6f7c8e9012',
+		contact: 'reservations@northwharf-harbor-rooms.example'
+	};
+	await page.setViewportSize({ width: 390, height: 844 });
+	await open(page, await start({ ...set, firms: [...set.firms, long] }), {
+		path: `/firms/${long.id}`
+	});
+	for (const name of ['Copy Contact', 'Copy ID']) {
+		const alone = await page.getByRole('button', { name }).evaluate((button) => {
+			const value = button.closest('dd');
+			if (!value) throw new Error('the button stands outside of the values');
+			const text = document.createRange();
+			const words = document.createTreeWalker(value, NodeFilter.SHOW_TEXT).nextNode();
+			if (!words) throw new Error('the value has no text');
+			text.selectNodeContents(words);
+			const widths = Array.from({ length: 300 }, (_, index) => 80 + index);
+			return widths.filter((width) => {
+				value.style.width = `${width}px`;
+				const end = [...text.getClientRects()].at(-1);
+				const { left, right, top, bottom } = button.getBoundingClientRect();
+				const isBeside = end && top < end.top && bottom > end.bottom && left >= end.right;
+				return !isBeside || right > value.getBoundingClientRect().right + 1;
+			});
+		});
+		expect(alone, name).toEqual([]);
+	}
+});

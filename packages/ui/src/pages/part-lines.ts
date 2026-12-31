@@ -554,7 +554,8 @@ const partLinesOf = (
 		const { rows } = $.model;
 		const taken = given.slice(0, Math.max(0, most - thereIn(rows).length));
 		const [first] = taken;
-		if (!first) return $.model;
+		if (!first)
+			return uploads ? change($, rows, {}, { asks: 'asks' in uploads && uploads.asks }) : $.model;
 		const said = `${taken.length} ${taken.length === 1 ? noun.one : noun.other} added.`;
 		const id = inputId($.props.id, first.id, several?.input ?? '');
 		return change($, [...rows, ...taken], { said }, uploads).run(

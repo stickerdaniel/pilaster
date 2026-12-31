@@ -2,6 +2,7 @@ import { toToolkit } from '@alchemy.run/domain/Ai';
 import * as Effect from 'effect/Effect';
 import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
+import * as Tool from 'effect/ai/Tool';
 import { expect, test } from 'vitest';
 import { MarketApi } from './testing/market.ts';
 import { ReportsApi } from './testing/reports.ts';
@@ -22,6 +23,12 @@ test('an agent reads what the calls of a resource do', () => {
 		'Ask the ToolDetails query. One tool with its history, or null if there is none with this id. Send the revision of an entry that opens as past, and past of the answer has the values of that day that this person can bring back, and in stays what keeps its value of today.',
 		'Ask the CrateCount query. The number of crates that match the search and the filters. except takes the ids of up to 1,000 crates that will not count.'
 	]);
+});
+
+test('an agent reads the name and the title of each choice', () => {
+	const { tools } = toToolkit(MarketApi, { expose: ['ProductPage'] }).toolkit;
+	const input = JSON.stringify(Object.values(tools).map((tool) => Tool.getJsonSchema(tool)));
+	expect(input).toContain('Price tag. sale: On sale.');
 });
 
 test('an agent reads how to run an action on many records and what belongs to its person', () => {

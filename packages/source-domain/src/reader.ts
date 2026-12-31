@@ -36,6 +36,7 @@ import {
 	offersUsedIn,
 	narrowingIn,
 	ownerOf,
+	ownFilterIn,
 	partsIn,
 	pictureFieldsOf,
 	readSeen,
@@ -70,6 +71,7 @@ import {
 	type Reference
 } from './origin.ts';
 import { agoOf } from './moments.ts';
+import { askedFor } from './asked.ts';
 import { oneOf } from './one-of.ts';
 import { listAsked } from './list-asked.ts';
 import { linkIdOf } from './link-ids.ts';
@@ -621,6 +623,7 @@ export const readerOf = <N extends string>(
 			const held: Array<(typeof asked)[number]> = [];
 			const contains: Record<string, ReadonlyArray<Contains | null | Present>> = {};
 			for (const [field, values] of asked) {
+				if (ownFilterIn(resource, field)) continue;
 				const narrowing = narrowingIn(resource, field);
 				if (narrowing === 'text') contains[field] = values as (typeof contains)[string];
 				else if (narrowing !== 'time') held.push([field, values]);
@@ -631,12 +634,14 @@ export const readerOf = <N extends string>(
 			);
 			const namesArchived =
 				filters['archived'] || (task && fieldsOfWhere(task).includes('archived'));
-			const kept = origin.archives && !namesArchived ? [{ archived: false }] : [];
+			const conditions = askedFor(shown, viewer, asked, origin.archives && !namesArchived);
+			const kept = conditions.keepsArchived ? [{ archived: false }] : [];
 			const where: Where = {
 				AND: [
 					rowsFor(sighted, person),
 					...(task ? [closedWhere(task)] : []),
 					...(kept as readonly Where[]),
+					...conditions.wheres,
 					...timed,
 					...given
 				]
