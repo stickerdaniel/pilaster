@@ -58,6 +58,24 @@ test('a job offers the packs of its drive, and all of them once it has another m
 	await expect(main(page)).toContainText('Electric');
 });
 
+test('a new pack takes the drive of the job until the job has another machine', async ({
+	page
+}) => {
+	await openWorkshop(page, '/jobs/belt');
+	await button(page, 'Edit').click();
+	const drive = page
+		.getByRole('dialog')
+		.last()
+		.getByRole('combobox', { name: /^Drive/ });
+	await pick(page, /^Pack/, 'New pack');
+	await expect(drive).toHaveText('Fuel');
+	await page.keyboard.press('Escape');
+	await expect(drive).toHaveCount(0);
+	await pick(page, /^Machine/, 'Drill');
+	await pick(page, /^Pack/, 'New pack');
+	await expect(drive).toHaveText('Choose a drive');
+});
+
 const rename = async (page: Page) => {
 	await openWorkshop(page, '/jobs/belt');
 	await button(page, 'Edit').click();
