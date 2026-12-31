@@ -14,6 +14,7 @@ export interface RowTrend {
 	readonly title: string;
 	readonly metric: AnyMetric;
 	readonly through: string;
+	readonly as: 'boolean' | undefined;
 	readonly measured: AnyBoundField | undefined;
 }
 

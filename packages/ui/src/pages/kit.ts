@@ -100,6 +100,7 @@ export interface NumberCard {
 	readonly metric: AnyMetric;
 	readonly through?: string;
 	readonly startsWith?: Period;
+	readonly as?: 'boolean';
 }
 
 export interface TypedAhead {
@@ -435,11 +436,12 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				? card.metrics.map((metric): NumberCard => ({ ...card, metric }))
 				: [];
 		});
-	const trends = cardsOn('inRowsOf').map(({ metric, through = '' }): RowTrend => ({
+	const trends = cardsOn('inRowsOf').map(({ metric, through = '', as }): RowTrend => ({
 		id: `card ${metric.metricName}`,
 		title: metric.period === undefined ? metric.title : `${metric.title}, last 7 days`,
 		metric,
 		through,
+		as,
 		measured: measuredIn(metric)
 	}));
 	const numbers = { list: cardsOn('besideListOf'), record: cardsOn('onRecordsOf') };

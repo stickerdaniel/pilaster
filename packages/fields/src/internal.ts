@@ -10,6 +10,7 @@ export { valueAt } from './entry-draft.ts';
 export { initialsOf } from './initials.ts';
 export { narrowedText } from './narrowed.ts';
 export { pageLanguage } from './page-language.ts';
+export { YesOrNo } from './boolean.ts';
 export { chooseOne } from './parts.ts';
 export { nameAt, PREVIEW, relatedBy } from './previewed.ts';
 export { entriesIn, idsIn } from './relations.ts';

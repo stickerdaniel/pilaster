@@ -43,7 +43,7 @@ const few = {
 };
 const OFFICE = '1';
 const RECEPTION = '10';
-const [COUNT, COST] = ['Open repairs', 'Coins for repairs'];
+const [COUNT, COST, HAS] = ['Open repairs', 'Coins for repairs', 'Repairs of the office'];
 
 const { access } = Repairs;
 afterEach(() => void Object.assign(Object.getPrototypeOf(Repairs), { access }));
@@ -57,10 +57,18 @@ class Places extends Records.Resource('Locations', {
 	title: 'name',
 	lists: [{ of: () => Rooms, through: 'locationId' }]
 }) {}
+class Internal extends Admin.Metric('Internal', {
+	of: Repairs,
+	title: 'Repairs of the office',
+	filters: { internal: [true] }
+}) {}
 class PlacesAdmin extends Admin.Panel('PlacesAdmin', {
 	serves: DemoApi,
 	resources: [Bookings, Rooms, Repairs, Parts, Checklists, Firms, Quotes, Places],
-	cards: [{ inRowsOf: Rooms, through: 'roomId', metrics: [OpenRepairs, RepairCost] }]
+	cards: [
+		{ inRowsOf: Rooms, through: 'roomId', metrics: [OpenRepairs, RepairCost] },
+		{ inRowsOf: Rooms, through: 'roomId', metrics: [Internal], as: 'boolean' }
+	]
 }) {}
 const views = pagesOf(PlacesAdmin, {
 	title: 'Places',
@@ -88,21 +96,21 @@ const headers = (session: Session) => textsOf(session, 'columnheader');
 const cellsOf = (session: Session, { name }: Room) => {
 	const [titles, cells] = [headers(session), textsOf(session, 'cell')];
 	const start = cells.indexOf(name) - titles.indexOf('Name');
-	return [COUNT, COST].map((title) => cells[start + titles.indexOf(title)]);
+	return [COUNT, COST, HAS].map((title) => cells[start + titles.indexOf(title)]);
 };
 
-test('a row has the number and the cost of the repairs that this person sees in it', () =>
+test('a row has the number, the cost and yes or no for the repairs that this person sees in it', () =>
 	run(
 		Effect.gen(function* () {
 			const demo = yield* startDemo(few);
 			const office = yield* opens(demo, OFFICE);
-			expect(headers(office).slice(0, 4)).toEqual(['', 'Name', COUNT, COST]);
-			expect(cellsOf(office, red)).toEqual(['4', '101,234']);
-			expect(cellsOf(office, blue)).toEqual(['1', '1,200']);
-			expect(cellsOf(office, green)).toEqual(['0', '0']);
-			expect(office.inputs('RepairTally')).toHaveLength(2);
+			expect(headers(office).slice(0, 5)).toEqual(['', 'Name', COUNT, COST, HAS]);
+			expect(cellsOf(office, red)).toEqual(['4', '101,234', 'Yes']);
+			expect(cellsOf(office, blue)).toEqual(['1', '1,200', 'No']);
+			expect(cellsOf(office, green)).toEqual(['0', '0', 'No']);
+			expect(office.inputs('RepairTally')).toHaveLength(3);
 			const reception = yield* opens(demo, RECEPTION);
-			expect(cellsOf(reception, red)).toEqual(['3', '1,234']);
+			expect(cellsOf(reception, red)).toEqual(['3', '1,234', 'No']);
 			const list = yield* opens(demo, RECEPTION, { url: `/repairs?roomId=${red.id}` });
 			expect(list.rows()).toHaveLength(3);
 		})
@@ -155,7 +163,7 @@ test('a list within a record has the number of its own rows', () =>
 			});
 			expect(cellsOf(session, red)[0]).toBe('4');
 			expect(session.inputs('RepairTally').map(({ each }) => each)).toEqual(
-				Array(2).fill({ through: 'roomId', ids: [red.id] })
+				Array(3).fill({ through: 'roomId', ids: [red.id] })
 			);
 		})
 	));

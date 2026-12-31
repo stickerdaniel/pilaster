@@ -382,6 +382,22 @@ test.each<[string, () => unknown, string]>([
 		'PerStatus has parts, and a row of Rooms shows a count or a sum. Use a metric that counts or has a sum'
 	],
 	[
+		'a sum as yes or no in the rows of a list',
+		() =>
+			withCards({
+				inRowsOf: Rooms,
+				through: 'roomId',
+				as: 'boolean',
+				metrics: [{ ...Ended, period: undefined, sum: 'start' }]
+			}),
+		'Ended has a sum, and a row of Rooms says yes or no when there is a record or none. Use a metric that counts without a period'
+	],
+	[
+		'seven days as yes or no in the rows of a list',
+		() => withCards({ inRowsOf: Rooms, through: 'roomId', as: 'boolean', metrics: [Ended] }),
+		'Ended has a period, and a row of Rooms says yes or no when there is a record or none. Use a metric that counts without a period'
+	],
+	[
 		'a last value without a time that says which one is the last',
 		() => Admin.Metric('Newest', { of: Repairs, last: 'cost' }),
 		'Newest has the last cost, and no time says which one is the last. Give it a period, or name the time in trend to draw each reading.'

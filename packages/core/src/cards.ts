@@ -17,6 +17,7 @@ export interface CardInRows {
 	readonly inRowsOf: AnyResource;
 	readonly through: string;
 	readonly metrics: readonly AnyMetric[];
+	readonly as?: 'boolean';
 }
 
 export interface CardBesideList {
@@ -47,12 +48,22 @@ const strangerMistake = <Name extends string, Of extends string, List extends st
 const NOT_IN_A_ROW = { average: 'an average', last: 'a last value', by: 'parts' } as const;
 type NotInARow = typeof NOT_IN_A_ROW;
 
+const NO_YES_OR_NO = { ...NOT_IN_A_ROW, sum: 'a sum', period: 'a period' } as const;
+type NoYesOrNo = typeof NO_YES_OR_NO;
+
 const rowMistake = <Name extends string, Has extends string, List extends string>(
 	name: Name,
 	has: Has,
 	list: List
 ) =>
 	`${name} has ${has}, and a row of ${list} shows a count or a sum. Use a metric that counts or has a sum` as const;
+
+const booleanMistake = <Name extends string, Has extends string, List extends string>(
+	name: Name,
+	has: Has,
+	list: List
+) =>
+	`${name} has ${has}, and a row of ${list} says yes or no when there is a record or none. Use a metric that counts without a period` as const;
 
 type Refers<Field extends string, Of extends AnyResource, To extends AnyResource> =
 	Field extends ReferenceOf<Of['schema'], To['schema']>
@@ -81,8 +92,12 @@ type InRow<M extends AnyMetric, List extends string> = [HasIn<M, NotInARow>] ext
 	? AnswersEach<M>
 	: Mistake<ReturnType<typeof rowMistake<M['metricName'], HasIn<M, NotInARow> & string, List>>>;
 
-type EachInRow<Ms extends readonly AnyMetric[], List extends string> = {
-	readonly [I in keyof Ms]: InRow<Ms[I], List>;
+type AsBoolean<M extends AnyMetric, List extends string> = [HasIn<M, NoYesOrNo>] extends [never]
+	? AnswersEach<M>
+	: Mistake<ReturnType<typeof booleanMistake<M['metricName'], HasIn<M, NoYesOrNo> & string, List>>>;
+
+type EachInRow<Ms extends readonly AnyMetric[], List extends string, As> = {
+	readonly [I in keyof Ms]: As extends 'boolean' ? AsBoolean<Ms[I], List> : InRow<Ms[I], List>;
 };
 
 type OfTheList<Ms extends readonly AnyMetric[], List extends AnyResource> = {
@@ -103,7 +118,8 @@ type Fits<C extends AnyCard> = C extends CardInRows
 	? {
 			readonly inRowsOf: unknown;
 			readonly through: Through<C, C['metrics'][number]['of']>;
-			readonly metrics: EachInRow<C['metrics'], C['inRowsOf']['resourceName']>;
+			readonly metrics: EachInRow<C['metrics'], C['inRowsOf']['resourceName'], C['as']>;
+			readonly as?: unknown;
 		}
 	: C extends CardOnRecord
 		? {
@@ -131,9 +147,14 @@ const hasIn = <Options extends Partial<Record<keyof AnyMetric, string>>>(
 	options: Options
 ) => Struct.keys(options).find((option) => metric[option as keyof AnyMetric] !== undefined);
 
-const checkInRows = (metric: AnyMetric, through: string, resourceName: string) => {
+const checkInRows = (
+	metric: AnyMetric,
+	{ through, as, inRowsOf: { resourceName } }: CardInRows
+) => {
 	const { metricName, of } = metric;
 	const unfit = hasIn(metric, NOT_IN_A_ROW);
+	const unasked = as && hasIn(metric, NO_YES_OR_NO);
+	if (unasked) refuse(booleanMistake(metricName, NO_YES_OR_NO[unasked], resourceName));
 	if (unfit) refuse(rowMistake(metricName, NOT_IN_A_ROW[unfit], resourceName));
 	const field = of.schema.fields[through];
 	if (field && holdsReferences(field)) refuse(severalMistake(through, of.resourceName));
@@ -164,7 +185,7 @@ export const checkCards = ({
 		checkMetrics(place, card.metrics, resources);
 		return card.metrics.map((metric) => {
 			const { metricName, of, by } = metric;
-			if ('inRowsOf' in card) checkInRows(metric, card.through, resourceName);
+			if ('inRowsOf' in card) checkInRows(metric, card);
 			else if (by !== undefined)
 				refuse(
 					`${metricName} has parts by ${by}, and a card ${place} shows one number. Put it on a dashboard`

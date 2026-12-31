@@ -1,14 +1,17 @@
+import type { Html } from 'effect/ui/html';
 import { Checkbox, CLASHES, cn, FieldNotes } from '#repo/components/internal';
 import { FilterSelect } from './filter-select.ts';
 import { controlOf, SelectInput, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
 
-const wordOf = (value: boolean) => (value ? 'Yes' : 'No');
+const yesOrNo = (value: boolean) => (value ? 'Yes' : 'No');
 
-const WORDS = [true, false].map((value) => ({ value: String(value), label: wordOf(value) }));
+const WORDS = [true, false].map((value) => ({ value: String(value), label: yesOrNo(value) }));
 
-const draw: FieldType<boolean>['cell'] = (h, { value }) =>
-	h.span.class(value ? '' : 'text-muted-foreground').children(wordOf(value));
+export const YesOrNo = <Msg>(h: Html.H<Msg>, value: boolean) =>
+	h.span.class(value ? '' : 'text-muted-foreground').children(yesOrNo(value));
+
+const draw: FieldType<boolean>['cell'] = (h, { value }) => YesOrNo(h, value);
 
 export const boolean: FieldType<boolean> = {
 	size: 'short',
@@ -17,7 +20,7 @@ export const boolean: FieldType<boolean> = {
 	skeleton: (h) => TextSkeleton(h, '2rem'),
 	cell: draw,
 	display: draw,
-	text: ({ value }) => wordOf(value),
+	text: ({ value }) => yesOrNo(value),
 	input: (h, entered) => {
 		const { nullable, madeOnSave } = entered.field;
 		if (nullable || madeOnSave) return SelectInput(h, entered, WORDS);
@@ -30,7 +33,7 @@ export const boolean: FieldType<boolean> = {
 				Checkbox(h, {
 					id: options.id,
 					label: options.label,
-					word: options.bare ? wordOf(checked) : undefined,
+					word: options.bare ? yesOrNo(checked) : undefined,
 					checked,
 					readonly: entered.readOnly || entered.busy,
 					invalid,
@@ -45,7 +48,7 @@ export const boolean: FieldType<boolean> = {
 			any: `${filtered.field.title}: any`,
 			items: [true, false].map((value) => ({
 				value,
-				label: `${filtered.field.title}: ${wordOf(value).toLowerCase()}`
+				label: `${filtered.field.title}: ${yesOrNo(value).toLowerCase()}`
 			}))
 		}),
 	draft: String,
