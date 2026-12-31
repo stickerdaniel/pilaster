@@ -143,9 +143,7 @@ for (const [width, height] of [
 		expect((await stored(demo)).title).toBe('Newer title');
 	});
 
-test('a value typed in the list goes back in its cell', async ({ page, start }) => {
-	const demo = await start(few);
-	await open(page, demo, { path: '/repairs' });
+const typeInList = async (page: Page) => {
 	const cell = page.locator('tbody tr').first().locator('[data-cell="cost"]');
 	await expect(cell).toBeVisible();
 	const before = (await cell.textContent()) ?? '';
@@ -155,9 +153,70 @@ test('a value typed in the list goes back in its cell', async ({ page, start }) 
 	await page.keyboard.press('Enter');
 	await expect(cell).toContainText('4,321');
 	await page.keyboard.press('Escape');
+	return { cell, before };
+};
+
+test('a value typed in the list goes back in its cell', async ({ page, start }) => {
+	const demo = await start(few);
+	await open(page, demo, { path: '/repairs' });
+	const { cell, before } = await typeInList(page);
 	await undo(page).click();
 	await expect(cell).toHaveText(before);
 	await expect(message(page)).toContainText(/again|former value is back/);
+});
+
+const holdSlide = (page: Page) =>
+	page.evaluate(() =>
+		document.addEventListener('transitionrun', ({ target }) => {
+			if (!(target instanceof Element) || !target.matches('[data-slot=toast]')) return;
+			for (const slide of target.getAnimations()) {
+				slide.pause();
+				slide.currentTime = 0;
+				target.setAttribute('data-held', '');
+			}
+		})
+	);
+const heldMessage = (page: Page) => page.locator('[data-slot=toast][data-held]');
+const endSlide = (page: Page) =>
+	message(page).evaluate((toast) => {
+		for (const slide of toast.getAnimations()) slide.finish();
+	});
+const placeOf = async (page: Page) => {
+	const box = await undo(page).boundingBox();
+	if (!box) throw new Error('The message shows no Undo');
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2, height: box.height };
+};
+
+test('Undo counts when the message slides away under the press', async ({ page, start }) => {
+	const demo = await start(few);
+	await open(page, demo, { path: '/repairs' });
+	await holdSlide(page);
+	const { cell, before } = await typeInList(page);
+	await expect(heldMessage(page)).toBeVisible();
+	const pressed = await placeOf(page);
+	await page.mouse.move(pressed.x, pressed.y);
+	await page.mouse.down();
+	await endSlide(page);
+	expect(pressed.y - (await placeOf(page)).y).toBeGreaterThan(pressed.height);
+	await page.mouse.up();
+	await expect(cell).toHaveText(before);
+});
+
+test('a press that leaves Undo before the release changes nothing', async ({ page, start }) => {
+	const demo = await start(few);
+	await open(page, demo, { path: '/repairs' });
+	await holdSlide(page);
+	const { cell } = await typeInList(page);
+	await expect(heldMessage(page)).toBeVisible();
+	await endSlide(page);
+	const { x, y } = await placeOf(page);
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x - 120, y);
+	await page.mouse.up();
+	await cell.hover();
+	await expect(message(page)).toHaveCount(0);
+	await expect(cell).toContainText('4,321');
 });
 
 test('a tab that closes after the save sends nothing else, and the change stays', async ({
