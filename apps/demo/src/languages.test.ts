@@ -169,7 +169,7 @@ test('an own action changes the texts of the languages it names, and suggests a 
 	Effect.gen(function* () {
 		const { visit, stored } = yield* opened;
 		const session = yield* visit('/exhibits/lantern');
-		yield* session.press('Lend');
+		yield* session.pressButton('Lend');
 		yield* session.type(within(HtmlLocator.label('Pieces')), '1');
 		yield* session.expect(input('Teaser (English, optional)')).toHaveValue('We show 1 of them.');
 		yield* session.type(input('Teaser (English, optional)'), 'We show one.');

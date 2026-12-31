@@ -12,7 +12,6 @@ import * as HttpEffect from 'effect/http/HttpEffect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as References from 'effect/References';
-import * as SchemaIssue from 'effect/SchemaIssue';
 import * as Tracer from 'effect/Tracer';
 import type { Notice, RecordStore } from '#repo/source-domain';
 import { FileStore, FolderFiles } from '#repo/source-domain/files';
@@ -23,6 +22,8 @@ import type { FixtureSet } from '../fixtures.ts';
 import { Records } from '../records.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
 import { DIST } from './dist.ts';
+import { checkKeys } from './known-keys.ts';
+import { naming, readable } from './readable.ts';
 import { withRows } from './rows.ts';
 
 const LOOPBACK = '127.0.0.1';
@@ -171,15 +172,8 @@ const observeReads = () => {
 	};
 };
 
-const readable = (defect: unknown) =>
-	defect instanceof Error && SchemaIssue.isIssue(defect.cause)
-		? Object.assign(defect, {
-				message: SchemaIssue.makeFormatterDefault()(defect.cause),
-				cause: undefined
-			})
-		: defect;
-
 export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Layer<RecordStore>) {
+	yield* checkKeys(set);
 	const services = yield* Layer.build(layerDemo(set, store)).pipe(
 		Effect.catchDefect((defect) => Effect.die(readable(defect))),
 		Effect.provideService(References.MinimumLogLevel, 'Warn')
@@ -196,7 +190,7 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 	const clientOf = (person: string) =>
 		DemoApi.clientHttp(connection.url).pipe(
 			Effect.provide([FetchHttpClient.layer, actAs(person)]),
-			Effect.map((client) => withRows(client, DemoApi, services))
+			Effect.map((client) => naming(withRows(client, DemoApi, services)))
 		);
 	return {
 		...connection,

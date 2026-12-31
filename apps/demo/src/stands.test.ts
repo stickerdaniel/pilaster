@@ -66,7 +66,7 @@ test('an own action takes each kind, and refuses what does not fit', () =>
 	Effect.gen(function* () {
 		const { record, visit } = yield* stored;
 		const session = yield* visit('/stands/one');
-		yield* session.press('Move');
+		yield* session.pressButton('Move');
 		yield* session.expect(readOnly('Slug')).toHaveValue('harbour-stand');
 		yield* session.expect(country).toHaveText('Japan');
 		yield* session.type(input('Page (optional)'), 'javascript:alert(1)');
@@ -99,7 +99,7 @@ test('a guest moves a stand without its fee, and reads the contact', () =>
 	Effect.gen(function* () {
 		const { record, visit } = yield* stored;
 		const session = yield* visit('/stands/one', GUEST);
-		yield* session.press('Move');
+		yield* session.pressButton('Move');
 		yield* session.expect(readOnly('Contact')).toHaveValue('ada@stands.example');
 		yield* session.expect(input('Fee')).toBeAbsent();
 		yield* session.pick('Country', 'Germany');

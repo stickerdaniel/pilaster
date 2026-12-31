@@ -260,7 +260,7 @@ test('the days that a person picks begin and end in their zone', () =>
 			yield* client.LoanCount({ search: '', filters: {} }, { atLeast });
 			const list = yield* visit('/loans');
 			const museums = () => list.rows().map((row) => /^[A-Z][a-z]+/.exec(row)?.[0]);
-			yield* list.press('Due back: any');
+			yield* list.pressButton('Due back: any');
 			yield* type(list, 'From', '2026-03-29');
 			expect(museums()).toEqual(['First', 'Last', 'Tomorrow']);
 			yield* type(list, 'To', '2026-03-28');
@@ -328,12 +328,12 @@ test('a country is chosen by its name in the language of the page', () =>
 			yield* client.StandCount({ search: '', filters: {} }, { atLeast });
 			const list = yield* visit('/stands');
 			expect(list.rows()).toHaveLength(2);
-			yield* list.press('All countries');
+			yield* list.pressButton('All countries');
 			yield* list.type(HtmlLocator.role('combobox', { name: 'Country' }), 'japan');
 			yield* press(list, option('Japan'));
 			expect(addressOf(list)).toBe('/stands?country=JP');
 			expect(list.rows()).toHaveLength(1);
-			yield* list.press('Remove the filter Country: Japan');
+			yield* list.pressButton('Remove the filter Country: Japan');
 			expect(list.rows()).toHaveLength(2);
 		})
 	));

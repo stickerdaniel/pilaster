@@ -165,11 +165,11 @@ test('a picture that uploads arrives in its part while the line moves', () =>
 			const release = yield* hall.uploads.hold;
 			yield* session.drop(placeFor('File (optional)'), { files: [png('front.png')] });
 			yield* eventually(() => count(onItsWay) === 1);
-			yield* session.press('Move drawing 1');
-			yield* session.press('Move drawing 2');
+			yield* session.pressButton('Move drawing 1');
+			yield* session.pressButton('Move drawing 2');
 			expect(count(onItsWay)).toBe(1);
 			yield* release;
-			yield* session.press('Save');
+			yield* session.pressButton('Save');
 			yield* eventually(() => count(surface) === 0);
 			const found = yield* hall.client.MachineDetails({ id: 'saw' });
 			expect(found?.record.drawings).toMatchObject([

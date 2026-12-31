@@ -41,12 +41,12 @@ const arrive = (session: Session) =>
 	eventually(session, () => session.root.all(within(HtmlLocator.role('progressbar'))).length === 0);
 const save = (session: Session, name = 'Save') =>
 	Effect.andThen(
-		session.press(name),
+		session.pressButton(name),
 		eventually(session, () => session.root.all(surface).length === 0)
 	);
 const pick = (session: Session, row: string, item: string) =>
 	session
-		.press(`Actions for ${row}`)
+		.pressButton(`Actions for ${row}`)
 		.pipe(
 			Effect.andThen(session.click(HtmlLocator.role('menuitem', { name: item }))),
 			Effect.andThen(session.answered)
@@ -118,7 +118,7 @@ test('the thirteenth picture is refused with the number, and the twelve go on', 
 			]);
 			yield* add(session, pngs(1, 14));
 			expect(textsIn(session, alert)).toEqual(['14.png: Only 12 files fit here.']);
-			yield* session.press('Dismiss 14.png');
+			yield* session.pressButton('Dismiss 14.png');
 			expect(textsIn(session, alert)).toEqual([]);
 			yield* save(session, 'Create machine');
 			expect(yield* storedIn(hall)).toEqual(namesOf(pngs(12)));
@@ -148,12 +148,12 @@ test('a failed picture keeps the save back until a person tries again or removes
 			yield* hall.uploads.fail();
 			yield* session.drop(pictures, { files: pngs(2, 2) });
 			yield* eventually(session, () => textsIn(session, alert).length === 2);
-			yield* session.press('Save');
+			yield* session.pressButton('Save');
 			expect(textsIn(session, alert).join()).toContain('Try this file again, or remove it.');
 			expect(yield* storedIn(hall)).toEqual(['1.png']);
 			yield* hall.uploads.recover;
-			yield* session.press('Try again: 2.png');
-			yield* session.press('Remove 3.png');
+			yield* session.pressButton('Try again: 2.png');
+			yield* session.pressButton('Remove 3.png');
 			yield* arrive(session);
 			expect(textsIn(session, alert)).toEqual([]);
 			yield* save(session);
@@ -169,7 +169,7 @@ test('a canceled picture leaves no trace, and the others keep their places', () 
 			yield* hall.uploads.hold;
 			yield* session.drop(pictures, { files: pngs(1, 2) });
 			yield* eventually(session, () => hall.uploads.sent.includes('2.png'));
-			yield* session.press('Cancel 2.png');
+			yield* session.pressButton('Cancel 2.png');
 			expect(hall.uploads.cut).toHaveLength(1);
 			expect(rowsIn(session)).toEqual(['1.png']);
 			yield* session.expect(within(Locator.text('No unsaved changes'))).toExist();
@@ -184,8 +184,8 @@ test('a picture arrives in its row while a person moves it', () =>
 			const release = yield* hall.uploads.hold;
 			yield* session.drop(pictures, { files: pngs(1, 3) });
 			yield* eventually(session, () => hall.uploads.sent.includes('3.png'));
-			yield* session.press('Move picture 3');
-			yield* session.press('Move picture 1');
+			yield* session.pressButton('Move picture 3');
+			yield* session.pressButton('Move picture 1');
 			expect(rowsIn(session)).toEqual(['3.png', '1.png', '2.png']);
 			expect(hall.uploads.cut).toEqual([]);
 			yield* release;
@@ -202,7 +202,7 @@ test('a removed picture comes back before the save and is gone after it', () =>
 			const session = yield* edit;
 			yield* pick(session, 'picture 2', 'Remove');
 			yield* session.expect(within(Locator.text('Removed on save'))).toExist();
-			yield* session.press('Undo: 2.png');
+			yield* session.pressButton('Undo: 2.png');
 			yield* session.expect(within(Locator.text('No unsaved changes'))).toExist();
 			yield* pick(session, 'picture 2', 'Remove');
 			expect(yield* storedIn(hall)).toEqual(['1.png', '2.png', '3.png']);
@@ -249,11 +249,11 @@ test('each closed row says how many of its hidden fields are refused', () =>
 			const { hall, edit } = yield* withPictures(3);
 			const session = yield* edit;
 			for (const number of [2, 3]) {
-				yield* session.press(`Details of picture ${number}`);
+				yield* session.pressButton(`Details of picture ${number}`);
 				yield* session.type(input('Year (optional)'), 'abc');
 			}
-			yield* session.press('Details of picture 3');
-			yield* session.press('Save');
+			yield* session.pressButton('Details of picture 3');
+			yield* session.pressButton('Save');
 			const [first, second, third] = [1, 2, 3].map((number) =>
 				textsIn(
 					session,
@@ -288,7 +288,7 @@ test('two people who go over the limit together: the second one reads it and los
 			yield* add(one, pngs(2, 11));
 			yield* add(other, pngs(2, 13));
 			yield* save(one);
-			yield* other.press('Save');
+			yield* other.pressButton('Save');
 			yield* other.expect(within(Locator.text('This list holds at most 12 entries.'))).toExist();
 			expect(rowsIn(other)).toEqual(expect.arrayContaining(['13.png', '14.png']));
 			expect(yield* storedIn(hall)).toEqual(namesOf(pngs(12)));
@@ -329,14 +329,14 @@ test.each(['Cancel', 'Remove'] as const)(
 				const session = yield* edit;
 				yield* session.expect(within(Locator.text('No picture'))).toExist();
 				const goOn = yield* ENDINGS[ending](hall);
-				yield* session.press('Actions for picture 2');
+				yield* session.pressButton('Actions for picture 2');
 				yield* session.click(HtmlLocator.role('menuitem', { name: 'Choose a picture' }));
 				yield* session.choose([png('new.png')]);
 				yield* eventually(
 					session,
 					() => session.root.all(within(button(`${ending} new.png`))).length > 0
 				);
-				yield* session.press(`${ending} new.png`);
+				yield* session.pressButton(`${ending} new.png`);
 				yield* session.expect(within(Locator.text('No picture'))).toExist();
 				yield* session.expect(within(Locator.text('No unsaved changes'))).toExist();
 				yield* goOn;
