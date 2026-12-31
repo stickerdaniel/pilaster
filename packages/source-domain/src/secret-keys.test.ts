@@ -21,6 +21,7 @@ import {
 	SignContract,
 	type OpenAccounts
 } from './testing/accounts.ts';
+import { DELETIONS_NAME } from './postgres-deletions.ts';
 import { databaseOf, eventually, openPlaces } from './testing/erasing.ts';
 import { startPostgres } from './testing/postgres.ts';
 
@@ -320,6 +321,24 @@ test('the keys under a lost root key go, and those under one that opens stay', (
 		})
 	));
 
+test('keys stay while their database does not answer at once', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, rows, vaultOf, seal } = yield* openKeys;
+			yield* seal(yield* vaultOf(OLD), 'post', 'under 2026');
+			const before = yield* rows;
+			let calls = 0;
+			const waking = Layer.unwrap(
+				Effect.suspend(() => (calls++ === 0 ? Effect.fail('away') : Effect.succeed(client)))
+			);
+			const kept = yield* Effect.exit(
+				forgetSecrets('2026', { root: NEW, former: [OLD], client: waking })
+			);
+			expect(yield* rows).toEqual(before);
+			expect(String(Exit.isFailure(kept) && kept.cause)).toContain('does not answer');
+		})
+	));
+
 test('servers that start at once make one table', () =>
 	run(
 		Effect.gen(function* () {
@@ -341,42 +360,87 @@ test.each([
 	expect(() => layerSecrets(setup)).toThrow(says);
 });
 
+const deleteOf = ({ ada }: OpenAccounts) =>
+	Effect.andThen(
+		ada.ArchiveAccount({ id: 'post' } as never),
+		ada.DeleteAccount({ id: 'post' } as never)
+	);
+const deleted = ({ ada }: OpenAccounts) =>
+	eventually(
+		ada.AccountDetails({ id: 'post' }),
+		(found) => found?.deletion?.state === 'finished',
+		'30 seconds'
+	);
+const openEvents = Effect.gen(function* () {
+	const database = yield* databaseOf(openAccounts as never)(postgres);
+	const { sql } = database;
+	const serve = (vault: ReturnType<typeof layerSecrets>) =>
+		Effect.map(
+			database.serve({ vault } as never),
+			(served) => served as unknown as OpenAccounts & { readonly stop: Effect.Effect<void> }
+		);
+	const stop = (served: { readonly stop: Effect.Effect<void> }) =>
+		Effect.andThen(database.quiet(), served.stop);
+	const backup = Effect.gen(function* () {
+		const names = yield* database.tables;
+		for (const name of names) yield* sql`CREATE TABLE ${sql(`b_${name}`)} AS TABLE ${sql(name)}`;
+		return (...kept: readonly string[]) =>
+			Effect.gen(function* () {
+				const goes = (name: string) => !name.startsWith('b_') && !kept.includes(name);
+				for (const name of (yield* database.tables).filter(goes)) yield* sql`TRUNCATE ${sql(name)}`;
+				for (const name of names.filter(goes))
+					yield* sql`INSERT INTO ${sql(name)} OVERRIDING SYSTEM VALUE SELECT * FROM ${sql(`b_${name}`)}`;
+			});
+	});
+	return { serve, stop, backup };
+});
+
+test(
+	'a record that a backup brings back keeps the password that a person types then',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { client, subjects, vaultOf, opens } = yield* openKeys;
+				const { serve, stop, backup } = yield* openEvents;
+				const vault = layerSecrets({ root: OLD, client });
+				const first = yield* serve(vault);
+				yield* create(first, 'post');
+				yield* stop(first);
+				const restore = yield* backup;
+				const second = yield* serve(vault);
+				yield* deleteOf(second);
+				yield* deleted(second);
+				yield* stop(second);
+				expect(yield* subjects).toEqual([]);
+
+				yield* restore(DELETIONS_NAME);
+				const third = yield* serve(vault);
+				yield* change(third, 'post', 1, { password: plain('post', 'typed again') });
+				yield* stop(third);
+				const looking = yield* serve(vault);
+				yield* Effect.sleep('3 seconds');
+				const { password } = yield* passwordOf(looking, 'post');
+				expect(yield* opens(yield* vaultOf(OLD), password)).toBe('typed again');
+			})
+		),
+	90_000
+);
+
 test(
 	'a record that was deleted for good leaves no key, also one that a backup brings back',
 	() =>
 		run(
 			Effect.gen(function* () {
 				const { sql: keys, client, subjects, vaultOf, opens } = yield* openKeys;
-				const database = yield* databaseOf(openAccounts as never)(postgres);
-				const { sql } = database;
-				const vault = layerSecrets({ root: OLD, client });
-				const serveWith = (keys: typeof vault) =>
-					Effect.map(
-						database.serve({ vault: keys } as never),
-						(served) => served as unknown as OpenAccounts & { readonly stop: Effect.Effect<void> }
-					);
-				const serve = serveWith(vault);
-				const deleteOf = ({ ada }: OpenAccounts) =>
-					Effect.andThen(
-						ada.ArchiveAccount({ id: 'post' } as never),
-						ada.DeleteAccount({ id: 'post' } as never)
-					);
+				const { serve: serveWith, stop, backup } = yield* openEvents;
+				const serve = serveWith(layerSecrets({ root: OLD, client }));
 				const accounts = yield* serve;
 				yield* create(accounts, 'post');
 				yield* create(accounts, 'bank');
 				const box = (yield* passwordOf(accounts, 'post')).password;
-				yield* database.quiet();
-				yield* accounts.stop;
+				yield* stop(accounts);
 				yield* keys`CREATE TABLE keys_backup AS TABLE vault_keys`;
-				const names = yield* database.tables;
-				for (const name of names)
-					yield* sql`CREATE TABLE ${sql(`b_${name}`)} AS TABLE ${sql(name)}`;
-				const restoreEvents = Effect.gen(function* () {
-					for (const name of yield* database.tables)
-						if (!name.startsWith('b_')) yield* sql`TRUNCATE ${sql(name)}`;
-					for (const name of names)
-						yield* sql`INSERT INTO ${sql(name)} OVERRIDING SYSTEM VALUE SELECT * FROM ${sql(`b_${name}`)}`;
-				});
+				const restoreEvents = yield* backup;
 				const restoreKeys = keys`INSERT INTO vault_keys SELECT * FROM keys_backup
 				ON CONFLICT DO NOTHING`;
 				const only = (count: number) =>
@@ -387,19 +451,14 @@ test(
 				yield* deleteOf(again);
 				expect(yield* only(1)).toEqual(['Account/bank']);
 				expect(yield* opens(opened, box)).toBeNull();
-				yield* eventually(
-					again.ada.AccountDetails({ id: 'post' }),
-					(found) => found?.deletion?.state === 'finished'
-				);
-				yield* database.quiet();
-				yield* again.stop;
+				yield* deleted(again);
+				yield* stop(again);
 
 				yield* restoreKeys;
 				expect(yield* opens(opened, box)).toBe('first of post');
 				const looking = yield* serve;
 				expect(yield* only(1)).toEqual(['Account/bank']);
-				yield* database.quiet();
-				yield* looking.stop;
+				yield* stop(looking);
 
 				const away = yield* serveWith(
 					layerSecrets({ root: OLD, client: Layer.effect(SqlClient, Effect.fail('away')) }) as never
@@ -409,15 +468,13 @@ test(
 					(said) => said.includes('The keys of deleted records of Accounts may still be there')
 				);
 				yield* create(away, 'plain', null);
-				yield* database.quiet();
-				yield* away.stop;
+				yield* stop(away);
 
-				yield* restoreEvents;
+				yield* restoreEvents();
 				const restored = yield* serve;
 				expect((yield* passwordOf(restored, 'post')).password).toEqual(box);
 				expect(yield* opens(opened, box)).toBeNull();
-				yield* database.quiet();
-				yield* restored.stop;
+				yield* stop(restored);
 
 				yield* restoreKeys;
 				const both = yield* serve;

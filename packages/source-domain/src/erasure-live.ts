@@ -1,4 +1,4 @@
-import type * as Domain from '@alchemy.run/domain';
+import * as Domain from '@alchemy.run/domain';
 import type { Receipt } from '@alchemy.run/domain/Rewrite';
 import * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
@@ -141,9 +141,20 @@ export const erasureLive = (
 		const rows = yield* openDeletions;
 		const keys = yield* secretKeysOf(origin.sighted.schema);
 		const removeKeys = keys
-			? Effect.flatMap(rows.among(aggregateName), (deleted) =>
-					keys.removeFor(deleted.map(({ id }) => `${aggregateName}/${id}`))
-				).pipe(
+			? Effect.gen(function* () {
+					const vault = yield* Domain.Vault as unknown as Effect.Effect<Domain.Vault['Service']>;
+					const entered = yield* rows.among(aggregateName);
+					const subjectOf = (id: string) => `${aggregateName}/${id}`;
+					const left = new Set(yield* keys.among(entered.map(({ id }) => subjectOf(id))));
+					yield* Effect.forEach(
+						entered.filter(({ id }) => left.has(subjectOf(id))),
+						({ id }) =>
+							Effect.gen(function* () {
+								if (deletedIn(yield* records.get(id))) yield* vault.shred(subjectOf(id));
+							}),
+						{ concurrency: 4, discard: true }
+					);
+				}).pipe(
 					Effect.catchCause((cause) =>
 						Effect.logWarning(
 							`The keys of deleted records of ${resourceName} may still be there`,

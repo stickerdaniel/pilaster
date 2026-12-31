@@ -180,14 +180,17 @@ const openKeys = Effect.fnUntraced(function* <E, R>({
 			Layer.provide(ofRecords)
 		)
 	);
-	const isKept = Effect.fnUntraced(function* (each: RootKey) {
+	const heldBy = Effect.fnUntraced(function* (each: RootKey) {
 		const { wrap } = yield* openedWith(each);
 		const row = yield* store.get(rootOf(each.name));
-		if (Option.isNone(row)) return false;
-		yield* wrap.unwrap(rootOf(each.name), row.value);
-		return true;
+		return Option.map(row, (held) => wrap.unwrap(rootOf(each.name), held));
 	});
-	return { rows, roots, vault, wrapped, unwrap, readOf, isKept };
+	const isKept = Effect.fnUntraced(function* (each: RootKey) {
+		const held = yield* heldBy(each);
+		if (Option.isSome(held)) yield* held.value;
+		return Option.isSome(held);
+	});
+	return { rows, roots, vault, wrapped, unwrap, heldBy, isKept };
 });
 
 const failedOn = (subject: string) => () =>
@@ -206,16 +209,17 @@ export const layerSecrets = <E, R>(setup: KeysSetup<E, R>) => {
 				),
 				Effect.cachedWithTTL('30 seconds')
 			);
-			const removeFor = (subjects: readonly string[]) =>
+			const among = (subjects: readonly string[]) =>
 				subjects.length === 0
-					? Effect.void
+					? Effect.succeed([])
 					: Effect.flatMap(rows, ({ sql }) =>
-							sql`DELETE FROM ${sql(TABLE)} WHERE subject = ANY (${subjects}::text[])`.pipe(
-								Effect.asVoid,
+							sql<{ readonly subject: string }>`
+								SELECT subject FROM ${sql(TABLE)} WHERE subject = ANY (${subjects}::text[])`.pipe(
+								Effect.map((found) => found.map(({ subject }) => subject)),
 								Effect.mapError(failedOn(subjects[0] ?? ''))
 							)
 						);
-			return Context.make(Domain.Vault, vault).pipe(Context.add(SecretKeys, { closed, removeFor }));
+			return Context.make(Domain.Vault, vault).pipe(Context.add(SecretKeys, { closed, among }));
 		})
 	);
 };
@@ -263,12 +267,11 @@ export const rewrapSecrets = <E, R>(setup: KeysSetup<E, R>) => {
 export const forgetSecrets = <E, R>(name: string, setup: KeysSetup<E, R>) => {
 	checkNames(setup);
 	return Effect.gen(function* () {
-		const { rows, roots, readOf, isKept } = yield* openKeys(setup);
+		const { rows, roots, heldBy } = yield* openKeys(setup);
 		const known = roots.find((each) => each.name === name);
 		if (known) {
-			yield* readOf(known);
-			const isOpen = yield* Effect.catch(isKept(known), () => Effect.succeed(false));
-			if (isOpen)
+			const held = yield* heldBy(known);
+			if (Option.isSome(held) && (yield* Effect.isSuccess(held.value)))
 				return yield* failed(rootOf(name), `the root key ${name} opens its secrets, so they stay`);
 		}
 		const { sql } = yield* rows;

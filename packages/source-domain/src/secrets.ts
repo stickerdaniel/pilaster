@@ -24,7 +24,7 @@ export class SecretKeys extends Context.Service<
 	SecretKeys,
 	{
 		readonly closed: Effect.Effect<boolean>;
-		readonly removeFor: (subjects: readonly string[]) => Effect.Effect<void, VaultError>;
+		readonly among: (subjects: readonly string[]) => Effect.Effect<readonly string[], VaultError>;
 	}
 >()(`${PRODUCT_NAME}/SecretKeys`) {}
 
@@ -37,14 +37,18 @@ const isBox = Schema.is(SecretBox);
 
 const [PLAIN] = plainSecret('', '', '').box.split('""') as [string];
 const SEALED = /^v\d+$/;
+const MARK = 'sealed.';
 
 const markOf = (value: unknown) => {
-	if (!isBox(value)) return value;
+	if (value === null || value === undefined) return value;
+	if (!isBox(value)) return '';
 	const [version = '', mark = ''] = value.box.split('.');
-	return SEALED.test(version) ? mark : '';
+	return SEALED.test(version) ? MARK + mark : '';
 };
+const keptMark = (value: unknown) =>
+	value === null || value === undefined || String(value).startsWith(MARK) ? value : '';
 
-export const markedBy = (fields: Fields) => {
+const eachSecret = (change: (value: unknown) => unknown) => (fields: Fields) => {
 	const secrets = secretsIn(fields);
 	return <R extends AnyRecord | null>(record: R): R =>
 		record === null || secrets.length === 0
@@ -52,10 +56,12 @@ export const markedBy = (fields: Fields) => {
 			: {
 					...record,
 					...Object.fromEntries(
-						secrets.flatMap((field) => (field in record ? [[field, markOf(record[field])]] : []))
+						secrets.flatMap((field) => (field in record ? [[field, change(record[field])]] : []))
 					)
 				};
 };
+export const markedBy = eachSecret(markOf);
+export const onlyMarks = eachSecret(keptMark);
 
 const withSecrets = (
 	fields: Fields,

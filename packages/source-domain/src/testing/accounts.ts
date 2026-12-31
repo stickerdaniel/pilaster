@@ -210,7 +210,7 @@ const plainVault = Domain.VaultLive.pipe(
 	Layer.provide(Domain.NoKeyWrap),
 	Layer.provide(Domain.MemoryKeyStore),
 	Layer.merge(
-		Layer.succeed(SecretKeys, { closed: Effect.succeed(false), removeFor: () => Effect.void })
+		Layer.succeed(SecretKeys, { closed: Effect.succeed(false), among: () => Effect.succeed([]) })
 	)
 );
 
