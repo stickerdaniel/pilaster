@@ -8,6 +8,7 @@ import {
 	failureSchema,
 	MINUTE,
 	queriesOf,
+	rereadByConditions,
 	rereadWith,
 	rowFields,
 	timed,
@@ -96,6 +97,7 @@ const buildWeeks = <R extends Admin.AnyResource>(resource: R) => {
 		}
 	);
 	rereadWith(resource, ReadWeek);
+	rereadByConditions(resource, [ReadWeek]);
 	const { Source } = queriesOf(resource);
 	const layer = ReadWeek.toLayer(
 		Effect.gen(function* () {

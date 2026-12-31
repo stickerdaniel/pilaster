@@ -497,8 +497,10 @@ const REPAIR_PARTS = [
 	['Tap cartridge', 'Rubber seal', 'Wood screws']
 ].map((names) => names.map((name) => parts.find((part) => part.name === name)?.id ?? ''));
 
+const ROOMS_WITH_REPAIRS = 31;
+
 const repairAt = (reference: number, index: number): Repair => {
-	const room = cycle(rooms, index * 4);
+	const room = cycle(rooms, ((index * 4) % rooms.length) % ROOMS_WITH_REPAIRS);
 	const archived = index % 15 === 14;
 	return {
 		id: String(index + 1),

@@ -110,6 +110,7 @@ class Reopen extends Admin.Action('Reopen', {
 const Late = {
 	kind: 'Lens' as const,
 	lensId: 'Late',
+	has: {},
 	title: 'Late',
 	help: undefined,
 	right: undefined,

@@ -21,7 +21,7 @@ import {
 	type RecordSchema
 } from '#repo/core/internal';
 import { layerPostgres } from './postgres.ts';
-import { RecordStore, type TableShape } from './store.ts';
+import { RecordStore, type Selection, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { openWorkshop, CratesPerShelf } from './testing/workshop.ts';
 
@@ -169,6 +169,69 @@ test('a table with a reference and without a sort opens and finds its rows', asy
 	const row = { ...write(3, 1).row, shelfId: '7' };
 	await run(table.write([{ ...write(3, 1), row }]));
 	expect(await run(table.all({ where: { shelfId: '7' } }))).toEqual([row]);
+});
+
+test('a panel on an older table gets the new index of a link, loses the old one, and goes back when the link is gone', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const sql = Context.get(await run(Layer.build(client)), SqlClient);
+	const refers = Schema.String.pipe(refersTo(() => Part));
+	const schema = Schema.Struct({ id: Schema.String, roomId: refers, personId: refers });
+	const row = { id: 'k', roomId: 'attic', personId: 'ann' };
+	const rows: Array<typeof row> = [];
+	const open = async (more: Partial<TableShape<typeof schema>>) => {
+		const of = { name: 'Keys', schema, search: [], sorts: ['id'], ...more };
+		const table = await openTable(layerPostgres(Layer.fresh(client)), of);
+		expect(await run(table.all({ where: { roomId: 'attic' } }))).toEqual(rows);
+		const found = await run(
+			sql<{ readonly made: string }>`SELECT indexdef AS made FROM pg_indexes
+				WHERE tablename = 'Keys' AND indexdef LIKE '%value.%'`
+		);
+		const columns = found.map(({ made }) => made.replace(/^.*USING btree /su, ''));
+		return { table, columns };
+	};
+	const old = await open({});
+	const [byRoom, byPerson] = ['roomId', 'personId'].map(
+		(field) => `("value.${field}", "sort.id", id)`
+	);
+	const kept = 'WHERE ("row" IS NOT NULL)';
+	expect(old.columns.toSorted()).toEqual([`${byPerson} ${kept}`, `${byRoom} ${kept}`]);
+	await run(old.table.write([{ id: 'k', row, stream: 'Key/k', seq: 1 }]));
+	rows.push(row);
+	const { columns } = await open({ ends: ['roomId', 'personId'] });
+	expect(columns.toSorted()).toEqual([
+		`${byPerson} INCLUDE ("value.roomId") ${kept}`,
+		`${byRoom} INCLUDE ("value.personId") ${kept}`
+	]);
+	expect((await open({})).columns.toSorted()).toEqual(old.columns.toSorted());
+});
+
+test('an older table gets the archived mark into the index of its reference, and loses the old index', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const sql = Context.get(await run(Layer.build(client)), SqlClient);
+	const roomId = Schema.String.pipe(refersTo(() => Part));
+	const schema = Schema.Struct({ id: Schema.String, roomId, archived: Schema.Boolean });
+	const of = { name: 'Bookings', schema, search: [], sorts: ['id'] };
+	const row = { id: 'b', roomId: 'attic', archived: false };
+	const byRoom = sql<{ readonly name: string; readonly made: string }>`
+		SELECT indexname AS name, indexdef AS made FROM pg_indexes
+		WHERE schemaname = current_schema() AND indexdef LIKE '%btree ("value.roomId"%'`;
+	const table = await openTable(layerPostgres(client), of);
+	await run(table.write([{ id: 'b', row, stream: 'Booking/b', seq: 1 }]));
+	for (const { name } of await run(byRoom)) await run(sql`DROP INDEX ${sql(name)}`);
+	await run(sql`CREATE INDEX "3523662922 Bookings roomId id" ON "Bookings" ("value.roomId", "sort.id", id)
+		WHERE "row" IS NOT NULL`);
+	for (const sorts of [
+		['id', 'archived'],
+		['archived', 'id'],
+		['id', 'archived']
+	]) {
+		const later = await openTable(layerPostgres(Layer.fresh(client)), { ...of, sorts });
+		expect(await run(later.all({ where: { roomId: 'attic' } }))).toEqual([row]);
+		const found = await run(byRoom);
+		expect(found.map(({ made }) => made.replace(/^.*USING btree /su, ''))).toEqual([
+			`("value.roomId", "sort.${sorts[0]}", id) INCLUDE ("value.archived") WHERE ("row" IS NOT NULL)`
+		]);
+	}
 });
 
 test('the store opens no connection before the first call, and finds a database that comes later', async () => {
@@ -757,6 +820,110 @@ test('two servers that start at once on an older table both answer, and the new 
 	const { kinds, start } = await olderStock();
 	expect(await run(Effect.all([start, start], { concurrency: 2 }))).toEqual([98, 98]);
 	expect(await run(kinds)).toEqual(['new']);
+});
+
+const openAsking = async (store: Layer.Layer<RecordStore, unknown>) => {
+	const records = Context.get(await run(Layer.build(store)), RecordStore);
+	const open = <S extends RecordSchema>(of: Partial<TableShape<S>>) =>
+		run(records.table({ ...shape, ...of } as unknown as TableShape<S>));
+	const table = await open<typeof Stock>({ ...stocked, asks: true });
+	await open<typeof Part>({});
+	const unused = {
+		where: {},
+		asked: [
+			{ where: { used: false }, has: { used: { table: 'Parts', through: 'name', where: {} } } }
+		]
+	} as unknown as Selection<typeof Stock.Type>;
+	return { table, unused };
+};
+
+test('a refused cursor as the first question over other records leaves the table in place', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const { table, unused } = await openAsking(layerPostgres(client));
+	const refused = await run(Effect.flip(table.page(unused, BY_NAME, 'no cursor', 5)));
+	expect(refused).toMatchObject({ _tag: 'CursorRefused' });
+	expect(await run(table.count(unused))).toBe(0);
+	await run(table.write(stock(3)));
+	expect(await run(table.count(unused))).toBe(3);
+});
+
+test('a question over other records is planned by itself and without JIT, and leaves the connection as it was', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const one = PgClient.layer({ url: postgres.url, maxConnections: 1 });
+	const sql = await run(Effect.provide(SqlClient, await run(Layer.build(one))));
+	const [here] = await run(
+		Effect.flatMap(
+			Effect.map(Layer.build(client), (context) => Context.get(context, SqlClient)),
+			(sql) => sql<{ readonly at: string }>`SELECT current_schema() AS at`
+		)
+	);
+	await run(sql`SELECT set_config('search_path', ${here!.at}, false)`);
+	const { table, unused } = await openAsking(layerPostgres(Layer.succeed(SqlClient, sql)));
+	const settings = `SELECT current_setting('jit') AS jit, current_setting('plan_cache_mode') AS plans`;
+	const before = await run(sql.unsafe(settings));
+	const during: unknown[] = [];
+	const counted = Effect.provideService(table.count(unused), CurrentTransformer, (statement, sql) =>
+		Effect.gen(function* () {
+			if (/count\(/iu.test(statement.compile()[0]))
+				during.push(...(yield* Effect.orDie(sql.unsafe(settings))));
+			return statement;
+		})
+	);
+	expect(await run(counted)).toBe(0);
+	expect(during).toEqual([{ jit: 'off', plans: 'force_custom_plan' }]);
+	expect(await run(sql.unsafe(settings))).toEqual(before);
+	expect(before).toEqual([{ jit: 'on', plans: 'auto' }]);
+});
+
+test('lists over other records that come while a save opens an older table all answer', async () => {
+	const { sql } = await olderStock();
+	const [here] = await run(sql<{ readonly at: string }>`SELECT current_schema() AS at`);
+	const few = PgClient.layer({
+		url: postgres.url,
+		startupParameters: { search_path: here!.at },
+		maxConnections: 2
+	});
+	const { table, unused } = await openAsking(layerPostgres(few));
+	const answered = await run(
+		Effect.gen(function* () {
+			const locked = yield* Deferred.make<void>();
+			const free = yield* Deferred.make<void>();
+			const holder = sql.withTransaction(
+				Effect.gen(function* () {
+					yield* sql`SELECT pg_advisory_xact_lock(hashtextextended('"Stock"', 0))`;
+					yield* Deferred.succeed(locked, undefined);
+					yield* Deferred.await(free);
+				})
+			);
+			yield* Effect.forkScoped(holder);
+			yield* Deferred.await(locked);
+			const save = yield* Effect.forkScoped(table.write(stock(100)));
+			yield* Effect.sleep('200 millis');
+			const lists = Array.from({ length: 4 }, () => table.count(unused));
+			const counts = yield* Effect.forkScoped(Effect.all(lists, { concurrency: 'unbounded' }));
+			yield* Effect.sleep('300 millis');
+			yield* Deferred.succeed(free, undefined);
+			yield* Fiber.join(save);
+			return yield* Fiber.join(counts);
+		}).pipe(Effect.timeout('5 seconds'))
+	);
+	expect(answered).toEqual([100, 100, 100, 100]);
+});
+
+test('a list whose filters begin to ask other records gets an index for it, and loses it with the last one', async () => {
+	const { sql, client } = await olderStock();
+	const besideOf = async (asks: boolean) => {
+		const table = await openTable(layerPostgres(Layer.fresh(client)), { ...stocked, asks });
+		expect(await run(table.count(inStock))).toBe(98);
+		const found = await run(
+			sql<{ readonly made: string }>`SELECT indexdef AS made FROM pg_indexes
+				WHERE schemaname = current_schema() AND indexdef LIKE '%btree ("sort.name"%'`
+		);
+		return found.map(({ made }) => /INCLUDE \(([^)]*)\)/u.exec(made)?.[1]);
+	};
+	expect(await besideOf(false)).toEqual(['"value.archived"']);
+	expect(await besideOf(true)).toEqual(['"value.archived", "value.id"']);
+	expect(await besideOf(false)).toEqual(['"value.archived"']);
 });
 
 test('a first start leaves the index of another deployment whose schema stands behind its own', async () => {

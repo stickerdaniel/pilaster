@@ -25,6 +25,7 @@ import { kindOf } from './flat.ts';
 import { cellOf, cursorIn, parse, positionOf, print, type Cell, type Position } from './paging.ts';
 import { deletedWith } from './past-rows.ts';
 import { CursorRefused } from './refusals.ts';
+import { asksOthers } from './held.ts';
 import { DELETIONS_NAME, enterTable, openDeletions } from './postgres-deletions.ts';
 import { orLeftOut } from './pulse-part.ts';
 import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
@@ -50,6 +51,7 @@ import {
 	RecordStore,
 	type Amount,
 	type Group,
+	type Held,
 	type InRow,
 	type Measure,
 	type Order,
@@ -165,13 +167,31 @@ const LONGEST_HOLD = '1s';
 interface Index {
 	readonly name: string;
 	readonly columns: readonly string[];
-	readonly beside?: readonly string[];
+	readonly beside: readonly string[];
 }
+
+const besideName = (name: string, beside: readonly string[]) =>
+	beside.length > 0 ? `${name} beside ${beside.join(' ')}` : name;
+
+const indexWith = (
+	name: string,
+	columns: readonly string[],
+	beside: readonly string[] = []
+): Index => ({
+	name: besideName(name, beside),
+	columns,
+	beside: beside.map((field) => `value.${field}`)
+});
+
+const PLANNED_EACH_TIME =
+	"SELECT set_config('jit', 'off', true), set_config('plan_cache_mode', 'force_custom_plan', true)";
+
+type Alias = 'related' | 'far';
 
 const openTable = Effect.fnUntraced(function* (
 	sql: SqlClient,
-	{ name, schema, sorts, of, by: key, placedWithin }: TableShape,
-	among: (related: Related) => Fragment
+	{ name, schema, sorts, of, by: key, placedWithin, ends = ['', ''], asks = false }: TableShape,
+	among: (related: Related | Held, alias: Alias) => Fragment
 ) {
 	const raw = (text: string) => sql.literal(text);
 	const named = (column: string) => raw(quoted(column));
@@ -214,37 +234,45 @@ const openTable = Effect.fnUntraced(function* (
 			if (unfit) return yield* new PartUnfit({ table: name, list, field });
 		}
 		const first = sorts.slice(0, 1);
-		const isArchivable = kindOf(schema.fields['archived'] ?? Schema.Never) === 'boolean';
-		const orders: readonly Index[] = [
-			...sorts.map((by, place) => ({
-				name: by,
-				columns: [sortNameOf(schema, by)],
-				...(isArchivable &&
-					place === 0 && {
-						name: besideArchived(by),
-						beside: ['value.archived']
-					})
-			})),
-			...referencesIn(schema)
-				.filter((field) => !holdsList(field))
-				.map((field) => {
-					const inside = field === placedWithin ? [LIST_PLACE] : first;
-					return {
-						name: [field, ...inside].join(' '),
-						columns: [`value.${field}`, ...inside.map((by) => sortNameOf(schema, by))]
-					};
-				})
+		const archived =
+			kindOf(schema.fields['archived'] ?? Schema.Never) === 'boolean' ? ['archived'] : [];
+		const besideFirst = [...archived, ...(asks ? ['id'] : [])];
+		const references = referencesIn(schema).filter((field) => !holdsList(field));
+		const orders = [
+			...sorts.map((by, place) =>
+				indexWith(by, [sortNameOf(schema, by)], place === 0 ? besideFirst : [])
+			),
+			...references.map((field) => {
+				const inside = field === placedWithin ? [LIST_PLACE] : first;
+				const other = ends.includes(field) ? ends.filter((end) => end !== field) : [];
+				return indexWith(
+					[field, ...inside].join(' '),
+					[`value.${field}`, ...inside.map((by) => sortNameOf(schema, by))],
+					[...archived, ...other]
+				);
+			})
 		];
 		for (const { name: by, columns, beside } of orders)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, by))}
 				ON ${table} (${sql.csv([...columns.map(named), id])})
-				${beside ? sql`INCLUDE (${sql.csv(beside.map(named))})` : sql``} WHERE ${row} IS NOT NULL`;
+				${beside.length > 0 ? sql`INCLUDE (${sql.csv(beside.map(named))})` : sql``}
+				WHERE ${row} IS NOT NULL`;
 		if (key !== undefined)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${key} exactly`))}
 				ON ${table} USING hash (${named(`value.${key}`)}) WHERE ${row} IS NOT NULL`;
 		const kept = orders.map((order) => order.name);
-		const replaced = (isArchivable ? sorts : [])
-			.flatMap((by) => [by, besideArchived(by)])
+		const besides = [[], ['id'], ...references.map((field) => [field])].flatMap((last) => [
+			last,
+			['archived', ...last]
+		]);
+		const replaced = [
+			...sorts,
+			...references.flatMap((field) => [
+				field,
+				...[LIST_PLACE, ...sorts].map((by) => `${field} ${by}`)
+			])
+		]
+			.flatMap((by) => besides.map((beside) => besideName(by, beside)))
 			.filter((by) => !kept.includes(by))
 			.map((by) => wholeName(name, by));
 		return yield* sql<{ readonly index: string }>`
@@ -287,18 +315,31 @@ const openTable = Effect.fnUntraced(function* (
 	const listed = (at: Fragment) =>
 		sql`jsonb_array_elements_text(CASE WHEN jsonb_typeof(${at}) = 'array' THEN ${at} ELSE '[]' END)`;
 
-	const standsIn = (related: Related, held: Fragment, from: Fragment = sql``) =>
-		sql`EXISTS (SELECT 1 FROM ${from}${named(related.table)} AS related
-			WHERE related.${id} = ${orderedIn(sql, held)} AND ${among(related)})`;
+	const placeFor = (alias?: Alias) => ({
+		at: alias ? raw(alias) : table,
+		next: alias ? ('far' as const) : ('related' as const)
+	});
 
-	const sought = ({ term, fields, refers, begins }: Sought) => {
+	const standsIn = (related: Related, held: Fragment, next: Alias, from: Fragment = sql``) =>
+		sql`EXISTS (SELECT 1 FROM ${from}${named(related.table)} AS ${raw(next)}
+			WHERE ${raw(next)}.${id} = ${orderedIn(sql, held)} AND ${among(related, next)})`;
+
+	const isHeldBy = (held: Held) => {
+		const { at, next } = placeFor();
+		return sql`EXISTS (SELECT 1 FROM ${named(held.table)} AS ${raw(next)}
+			WHERE ${raw(next)}.${named(`value.${held.through}`)} = ${at}.${named('value.id')}
+				AND ${among(held, next)})`;
+	};
+
+	const sought = ({ term, fields, refers, begins }: Sought, alias?: Alias) => {
+		const { at: rows, next } = placeFor(alias);
 		const matches = begins ? textBegins : textHolds;
 		return some([
 			...fields
 				.flatMap((field) => searchPartsOf(schema, field))
 				.map(({ name }) => matches(name, term)),
 			...Object.entries(refers).map(([field, related]) => {
-				const at = sql`${table}.${named(`value.${field}`)}`;
+				const at = sql`${rows}.${named(`value.${field}`)}`;
 				if (!('table' in related)) {
 					const ids = sql`${related.map(storable)}::text[]`;
 					return sql`COALESCE(${holdsList(field) ? sql`${at} ?| ${ids}` : sql`${at}::text = ANY(${ids})`}, FALSE)`;
@@ -306,26 +347,41 @@ const openTable = Effect.fnUntraced(function* (
 				const [from, held] = holdsList(field)
 					? [sql`${listed(at)} AS held(word), `, sql`held.word`]
 					: [sql``, sql`${at}::text`];
-				return standsIn(related, held, from);
+				return standsIn(related, held, next, from);
 			})
 		]);
 	};
 
-	const allWithin = (within: Within = {}) =>
-		Object.entries(within).map(([field, related]) =>
-			standsIn(related, sql`${table}.${named(`value.${field}`)}::text`)
+	const allWithin = (within: Within = {}, alias?: Alias) => {
+		const { at, next } = placeFor(alias);
+		return Object.entries(within).map(([field, related]) =>
+			standsIn(related, sql`${at}.${named(`value.${field}`)}::text`, next)
 		);
+	};
 
-	const chosen = ({ where, within, either, search, contains }: Selection<AnyRow>) =>
+	const chosen = (
+		{ where, within, either, asked = [], search, contains }: Selection<AnyRow>,
+		alias?: Alias
+	) =>
 		sql.and([
 			sql`${row} IS NOT NULL`,
 			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
 			matching(where),
-			...allWithin(within),
+			...allWithin(within, alias),
+			...asked.map(({ where, has }) =>
+				matching(
+					where,
+					Object.fromEntries(Object.entries(has).map(([name, held]) => [name, isHeldBy(held)]))
+				)
+			),
 			...(either
-				? [some(either.map((each) => every([matching(each.where), ...allWithin(each.within)])))]
+				? [
+						some(
+							either.map((each) => every([matching(each.where), ...allWithin(each.within, alias)]))
+						)
+					]
 				: []),
-			...(search ? [sought(search)] : []),
+			...(search ? [sought(search, alias)] : []),
 			...termsIn({ contains }).map(({ field, terms }) => {
 				const names = searchPartsOf(schema, field).map(({ name }) => name);
 				return some(
@@ -630,8 +686,6 @@ const wholeName = (table: string, by: string) =>
 
 const indexName = (table: string, by: string) => `"${wholeName(table, by).replaceAll('"', '""')}"`;
 
-const besideArchived = (by: string) => `${by} beside archived`;
-
 const onceDone = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	Effect.cachedWithTTL(effect, (exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0));
 
@@ -673,21 +727,40 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 			const ready = new Map<string, Opened>();
 			const openingOf = (name: string) =>
 				openings.get(name) ?? Effect.die(new Error(`The table ${name} was never opened`));
-			const among = ({ table, where, search }: Related) => {
+			const among = (asked: Related | Held, alias: Alias) => {
+				const { table, where } = asked;
 				const related = ready.get(table) ?? refuse(`The table ${table} was not opened in time`);
-				return related.chosen({ where, ...(search && { search: { ...search, refers: {} } }) });
+				if ('through' in asked) return related.chosen({ where, within: asked.within ?? {} }, alias);
+				const { search } = asked;
+				return related.chosen(
+					{ where, ...(search && { search: { ...search, refers: {} } }) },
+					alias
+				);
 			};
 			const openFor = (
-				{ within, either = [], search }: Partial<Selection<AnyRow>>,
+				{ within, either = [], asked = [], search }: Partial<Selection<AnyRow>>,
 				beginning?: Sought
 			) =>
 				Effect.forEach(
-					[within, ...either.map((each) => each.within), search?.refers, beginning?.refers].flatMap(
-						(each) => Object.values(each ?? {})
-					),
+					[
+						within,
+						...either.map((each) => each.within),
+						...asked.flatMap(({ has }) => [has, ...Object.values(has).map((held) => held.within)]),
+						search?.refers,
+						beginning?.refers
+					].flatMap((each) => Object.values<Related | Held | readonly string[]>(each ?? {})),
 					(each) => ('table' in each ? openingOf(each.table) : Effect.void),
 					{ discard: true }
 				);
+			const plannedWell = <A, E, R>(
+				ask: Effect.Effect<A, E, R>,
+				...selections: ReadonlyArray<Partial<Selection<AnyRow>>>
+			) =>
+				selections.some(asksOthers)
+					? Effect.flatMap(withDeletions, ({ sql }) =>
+							sql.withTransaction(Effect.andThen(sql.unsafe(PLANNED_EACH_TIME), ask))
+						)
+					: ask;
 			const here = yield* rowsIn<PostgresHere>(
 				Effect.flatMap(connected, (sql) => openHere(sql, scope))
 			);
@@ -718,8 +791,11 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 					);
 					const open = parts.filter((part) => part !== undefined);
 					if (open.length === 0) return [];
-					const found = yield* sql<{ readonly at: number; readonly count: number }>`
-						${sql.join(' UNION ALL ', false)(open)}`;
+					const found = yield* plannedWell(
+						sql<{ readonly at: number; readonly count: number }>`
+							${sql.join(' UNION ALL ', false)(open)}`,
+						...asked.map(({ selection }) => selection)
+					);
 					const counts = new Map(found.map(({ at, count }) => [at, count]));
 					return asked.map((_, at) => counts.get(at));
 				}, Effect.orDie),
@@ -737,7 +813,10 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							beginning?: Sought
 						) =>
 							Effect.catch(
-								Effect.andThen(openFor(selection, beginning), Effect.flatMap(opened, ask)),
+								Effect.andThen(
+									openFor(selection, beginning),
+									Effect.flatMap(opened, (table) => plannedWell(ask(table), selection))
+								),
 								(failure) =>
 									failure instanceof CursorRefused ? Effect.fail(failure) : Effect.die(failure)
 							) as Effect.Effect<A, Extract<Failure, CursorRefused>>;

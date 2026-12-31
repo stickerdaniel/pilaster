@@ -490,7 +490,6 @@ test('a person from whom a field is hidden meets no filter by it and no name of 
 			const office = yield* opened(url, '/rooms');
 			yield* office.expect(button('Filter')).toExist();
 			yield* office.expect(button('Intercom: any')).toExist();
-			Object.assign(Object.getPrototypeOf(Rooms), { access: { icom: closed } });
 			const three = yield* opened(url, '/rooms', { person: RECEPTION });
 			yield* three.expect(button('Filter')).toBeAbsent();
 			const bare = yield* startDemo({ ...few, rooms: [], bookings: [], repairs: [] });
