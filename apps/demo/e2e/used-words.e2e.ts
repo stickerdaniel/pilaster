@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
 import { openBoard, tabTo, test } from './demo.ts';
+import { catchPickers } from './picker.ts';
 
 const FILE = 'e2e/lodge.html';
 const PHONE = { width: 390, height: 844 };
@@ -157,7 +158,8 @@ test('in a row of the list, Enter saves the text as typed or the offer that is m
 	await expect.poll(() => cityOf(page, 'cleo')).toBe('Bern');
 });
 
-test('an import offers nothing', async ({ page }) => {
+test('an import offers nothing', async ({ page, browserName }) => {
+	await catchPickers(page, browserName);
 	await openBoard(page, '/guests/import', FILE);
 	const [chooser] = await Promise.all([
 		page.waitForEvent('filechooser'),
