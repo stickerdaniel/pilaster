@@ -16,7 +16,13 @@ export interface Move {
 	readonly name: string;
 	readonly after: string | null;
 	readonly before: string | null;
+	readonly leaves: boolean;
 }
+
+export const isAway = (
+	rows: ReadonlyArray<{ readonly id: string }>,
+	{ after, before }: Pick<Move, 'after' | 'before'>
+) => !rows.some(({ id }) => id === after || id === before);
 
 type Tr<Msg> = ReturnType<typeof TableRow<Msg>>;
 
@@ -33,15 +39,15 @@ export interface OrderDrawing<Msg, R, Row> {
 
 export const inOrder = <Row extends { readonly id: string }>(
 	rows: readonly Row[],
-	moves: ReadonlyArray<Pick<Move, 'id' | 'after' | 'before'>>
+	moves: readonly Move[]
 ): readonly Row[] =>
-	moves.reduce((rows, { id, after, before }) => {
+	moves.reduce((rows, { id, after, before, leaves }) => {
 		const row = rows.find((row) => row.id === id);
 		if (!row) return rows;
 		const others = rows.filter((other) => other !== row);
 		const above = others.findIndex((other) => other.id === after);
 		const below = others.findIndex((other) => other.id === before);
-		if (above < 0 && below < 0) return others;
+		if (above < 0 && below < 0) return leaves ? others : rows;
 		return others.toSpliced(above < 0 ? below : above + 1, 0, row);
 	}, rows);
 
@@ -58,7 +64,7 @@ export const orderedRows = <Msg, R, Row extends { readonly id: string }>(
 		readonly first: number;
 		readonly total: number;
 		readonly nameOf: (row: Row) => string;
-		readonly onMoved: (move: Pick<Move, 'id' | 'name' | 'after' | 'before'>) => Msg;
+		readonly onMoved: (move: Move) => Msg;
 	},
 	{ body, around, row: draw }: OrderDrawing<Msg, R, Row>
 ) => {
@@ -73,6 +79,7 @@ export const orderedRows = <Msg, R, Row extends { readonly id: string }>(
 			const row = rows[from];
 			const others = rows.filter((other) => other !== row);
 			return onMoved({
+				leaves: false,
 				id: row?.id ?? '',
 				name: row ? nameOf(row) : '',
 				after: others[to - 1]?.id ?? null,
