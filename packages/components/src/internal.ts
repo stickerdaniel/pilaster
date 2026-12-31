@@ -35,7 +35,7 @@ export {
 	spokenDayOn,
 	wholeSpanText
 } from './calendar/times.ts';
-export { Anchor, anchorLabel, anchorNote, Destination } from './anchor.ts';
+export { Anchor, anchorLabel, anchorName, anchorNote, Destination } from './anchor.ts';
 export { ArchivedBadge } from './archived-badge.ts';
 export { ClippedText, RevealClippedText } from './clipped-text.ts';
 export { FileName } from './file-name.ts';

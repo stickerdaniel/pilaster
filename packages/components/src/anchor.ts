@@ -17,6 +17,8 @@ export const Anchor = <Msg>(h: Html.H<Msg>, { href, opens }: Destination) =>
 		rel: opens === 'newTab' ? 'noopener noreferrer' : undefined
 	});
 
+export const anchorName = (title: string, { opens }: Destination) => `${title}${NOTES[opens]}`;
+
 export const anchorNote = <Msg>(h: Html.H<Msg>, { opens }: Destination) =>
 	opens !== 'here' && h.span.class('sr-only').children(NOTES[opens]);
 
