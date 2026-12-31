@@ -111,6 +111,7 @@ bun add --dev vite@8.4.4 tailwindcss@4.3.5 @tailwindcss/vite@4.3.5 typescript@6.
 - [Fields](docs/fields.md): schemas, annotations, languages and field types of your own
 - [Actions](docs/actions.md): commands of your own, rules and one-time answers
 - [Import a file](docs/import.md): the rows of a CSV file, checked and corrected on a page
+- [Bring the old data over](docs/moving.md): a script that moves an existing database, with its IDs, times, links and files
 - [Dashboards](docs/dashboards.md): counts, sums, trends, goals and splits over your lists
 - [Pages of your own](docs/pages.md): a page beside your lists, drawn by you
 - [Notices](docs/notices.md): one sentence to a person, or to everybody with a right

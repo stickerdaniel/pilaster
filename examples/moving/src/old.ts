@@ -3,7 +3,7 @@ import { SqlClient } from 'effect/sql/SqlClient';
 
 const ROWS = 500;
 
-interface OldTeam {
+export interface OldTeam {
 	readonly id: number;
 	readonly name: string;
 	readonly lead: number | null;
@@ -12,7 +12,7 @@ interface OldTeam {
 	readonly changed: number | null;
 }
 
-interface OldMember {
+export interface OldMember {
 	readonly id: number;
 	readonly name: string;
 	readonly team: number;

@@ -198,6 +198,7 @@ Open the address that Vite prints, and sign in as `ada@example.com` with the pas
 - [Fields](fields.md): which schema gives which input
 - [Actions](actions.md): commands of your own
 - [Import a file](import.md): the rows of a CSV file, checked and corrected on a page
+- [Bring the old data over](moving.md): a script that moves an existing database
 - [Notices](notices.md): one sentence to a person, or to everybody with a right
 - [Rights](rights.md): who sees and changes what
 - [Storage](storage.md): Postgres in place of the memory

@@ -2,7 +2,7 @@
 
 A resource with `imports` takes the rows of a CSV file. The button "Import" stands above its list and opens a page such as `/products/import`. The server creates or changes one record for each row and goes on after the person has closed the page, like an [action on many records](actions.md#run-it-on-many-records).
 
-A [script](#import-from-a-script) or an agent can send the rows too.
+A [script](#import-from-a-script) or an agent can send the rows too. To move the rows of an existing database with their IDs and old times, [bring them](moving.md) from your server.
 
 ## Declare it
 
