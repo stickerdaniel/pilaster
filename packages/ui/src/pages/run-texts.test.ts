@@ -4,7 +4,8 @@ import { answerOfRun, leftOutOf, savesOf, titleOfRun, type RunKit } from './run-
 
 const kit = {
 	noun: { one: 'product', other: 'products' },
-	actionNamed: () => undefined
+	actionNamed: () => undefined,
+	filterTitle: (name: string) => (name === 'Late' ? 'Due' : name)
 } as unknown as RunKit;
 
 const ended = (how: 'done' | 'stopped', rest: Partial<OwnRun> = {}, reason: unknown = null) =>
@@ -30,6 +31,13 @@ test('an import names what it brings, and never the server as the one who ended 
 	);
 	expect(missing(0, 1)).toBe(
 		'The file did not arrive. 0 of 1 part came, and nothing was imported.'
+	);
+});
+
+test('a run that lost a filter names it by its title', () => {
+	const lost = { _tag: 'FieldUnseen', field: 'Late' };
+	expect(answerOfRun(ended('stopped', { done: 0 }, lost), kit)).toContain(
+		'the filter "Due" is closed to you'
 	);
 });
 

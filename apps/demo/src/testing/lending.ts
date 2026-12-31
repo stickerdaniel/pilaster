@@ -101,14 +101,12 @@ export const openLending = Effect.gen(function* () {
 		{ id: RECEPTION, name: 'Bea Birch', role: 'reception', teamIds: [] }
 	] as const;
 	yield* persons.write(people.map((row) => ({ id: row.id, row, stream: 'script', seq: 1 })));
-	const client = withRows(
-		yield* Effect.provide(
+	const clientOf = (person: string) =>
+		Effect.provide(
 			LendingApi.clientInProcess,
-			Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${OFFICE}:script`)))
-		),
-		LendingApi,
-		services
-	);
+			Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${person}:script`)))
+		);
+	const client = withRows(yield* clientOf(OFFICE), LendingApi, services);
 	const now = Date.now();
 	const loan = { state: 'out', holder: 'Cleo Crane', due: now + 2 * DAY, fee: 0 } as const;
 	for (const each of [
@@ -132,6 +130,16 @@ export const openLending = Effect.gen(function* () {
 	});
 	return {
 		client,
+		keeps: Effect.fnUntraced(function* (
+			person: string,
+			filters: { readonly [name in string]: readonly string[] }
+		) {
+			const view = { id: 'kept', name: 'Kept', resource: 'Loans', search: '', filters, sort: null };
+			yield* (yield* clientOf(person)).PilasterArrange({
+				id: person,
+				changes: [{ _tag: 'KeepView', view }]
+			});
+		}),
 		open: (url: string, options: { readonly person?: string } = {}) =>
 			Effect.tap(
 				visit('', { url, person: OFFICE, views, measured: true, ...options }),
