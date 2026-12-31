@@ -1,16 +1,23 @@
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { describe, expect, test } from 'vitest';
+import * as Admin from '#repo/core';
 import { PanelSource, type SearchAnswer } from '#repo/core/internal';
+import { fieldTypes } from '#repo/fields';
+import { pagesOf, queriesOf } from '#repo/ui';
+import { holds, MayOpenRooms } from './acting.ts';
+import { personWith } from './ChoosePerson.ts';
 import { generateFixtures } from './fixtures.ts';
 import { DemoSources, pagesWith } from './pages.ts';
 import { persons } from './persons.ts';
 import { button, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
+import { readsWith, sourceOf } from './testing/street.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 const [first] = set.repairs as [(typeof set.repairs)[number]];
@@ -345,6 +352,58 @@ describe('what a person finds', () => {
 				yield* porter.session.expect(Locator.text(`No match for "${name}"`)).toExist();
 				expect(porter.heard()).not.toMatch(/Bookings|Rooms|Repairs/);
 				expect(porter.session.inputs('BookingPage')).toEqual([]);
+			})
+		));
+
+	test('a list that opens with the newest shows its newest records', () =>
+		run(
+			Effect.gen(function* () {
+				const Call = Schema.Struct({ id: Schema.String, name: Schema.String, day: Schema.Int });
+				class Calls extends Admin.Resource('Calls', {
+					schema: Call,
+					right: MayOpenRooms,
+					reads: readsWith(MayOpenRooms),
+					title: 'name',
+					search: ['name'],
+					sorts: ['name', 'day'],
+					sort: { by: 'day', descending: true }
+				}) {}
+				class CallAdmin extends Admin.Panel('CallAdmin', {
+					serves: { commands: [] },
+					resources: [Calls]
+				}) {}
+				const calls = Array.from({ length: 9 }, (_, index) => ({
+					id: `call-${index}`,
+					name: `Call of day ${index + 1}`,
+					day: index + 1
+				}));
+				const views = pagesOf(CallAdmin, {
+					title: 'Calls',
+					fieldTypes,
+					sources: Layer.succeed(queriesOf(Calls).Source, {
+						...sourceOf('Calls', calls, []),
+						list: ({ sort, take }) =>
+							Effect.succeed({
+								entries: calls
+									.toSorted((a, b) => (sort.descending ? b.day - a.day : a.day - b.day))
+									.slice(0, take)
+									.map((record) => ({ record, labels: {}, available: {} })),
+								previous: null,
+								next: null
+							})
+					}),
+					person: personWith,
+					holds,
+					account: ({ name }) => ({ name, detail: '' })
+				});
+				const session = yield* visit('', { url: '/calls', measured: true, views });
+				yield* openSearch(session);
+				yield* search(session, 'call');
+				expect(inGroup(session, 'Calls').slice(0, 3)).toEqual([
+					expect.stringContaining('Call of day 9'),
+					expect.stringContaining('Call of day 8'),
+					expect.stringContaining('Call of day 7')
+				]);
 			})
 		));
 

@@ -58,7 +58,7 @@ Each record also has these fields. The start stops when a field of your own has 
 
 ## When a record was created and changed
 
-The page of a record shows "Created" and "Updated". A person adds both to a list with the button "Columns", and sorts by them. You declare nothing for it. A list of tickets that opens with the newest on top and shows its time from the start is `tickets.ts`:
+The page of a record shows "Created" and "Updated". A person adds both to a list with the button "Columns", and sorts by them. You declare nothing for it. In a [lens](lenses.md), the times sort when its `list` or its `sort` names them. A list of tickets that opens with the newest on top and shows its time from the start is `tickets.ts`:
 
 ```ts tickets.ts
 import * as Schema from 'effect/Schema';
@@ -85,7 +85,7 @@ export class Tickets extends Records.Resource('Tickets', {
 }) {}
 ```
 
-`sort` takes each field that can sort, also one that `sorts` leaves out. A [lens](lenses.md) without a `sort` of its own starts in the same order.
+`sort` takes each field that can sort, also one that `sorts` leaves out. A lens without a `sort` of its own starts in the same order.
 
 - "Updated" is the time of the newest entry in the history. A save, an archive, a restore, "Undo" and an [action of your own](actions.md) move it.
 - A [link](#link-two-records) has both times. A link that was removed and made again was created on the day it was made again.
