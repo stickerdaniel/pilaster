@@ -41,6 +41,7 @@ const takes: Takes = {
 		...targetsOf(Object.entries(FIELDS).map(([name, schema]) => Admin.fieldOf(name, schema)))
 	],
 	closed: [],
+	secrets: [],
 	counted: [],
 	required: [],
 	field,
@@ -375,7 +376,8 @@ test('nothing of a secret leaves the browser, also in a row that is left out or 
 	const password = Admin.fieldOf('password', Admin.Secret(Schema.String));
 	const closing: Takes = {
 		...takes,
-		closed: targetsOf([password]).map((target) => ({ ...target, why: 'It holds a secret.' }))
+		closed: targetsOf([password]).map((target) => ({ ...target, why: 'It holds a secret.' })),
+		secrets: targetsOf([password])
 	};
 	const book = await bookWith(
 		[
@@ -396,4 +398,23 @@ test('nothing of a secret leaves the browser, also in a row that is left out or 
 	expect((await savedBy(saveWrong(book))).join()).not.toContain(PASSWORD);
 	matchWith(book, 3, undefined);
 	expect(sentNow()).not.toContain(PASSWORD);
+});
+
+test.each([
+	['two columns with the name of a secret', ['Password', 'password'], true],
+	['a secret that is hidden from the person', ['PASSWORD', 'Colour'], false]
+])('nothing leaves the browser from %s', async (_, heads, isShown) => {
+	const PASSWORD = 'Quagmire';
+	const secrets = targetsOf([Admin.fieldOf('password', Admin.Secret(Schema.String))]);
+	const closed = isShown ? secrets.map((target) => ({ ...target, why: 'It holds a secret.' })) : [];
+	const book = await bookWith(
+		[['Mug 1', 'M-1', '1', PASSWORD, heads[1] === 'Colour' ? 'green' : PASSWORD]],
+		['Name', 'SKU', 'Price', ...heads],
+		{ ...takes, closed, secrets }
+	);
+	answers(book);
+	const sent = JSON.stringify(sentIn(book));
+	expect(sent).toContain('Mug 1');
+	expect(sent).not.toContain(PASSWORD);
+	expect(sent.includes('green')).toBe(!isShown);
 });

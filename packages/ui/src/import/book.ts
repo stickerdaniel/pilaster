@@ -5,7 +5,7 @@ import * as Struct from 'effect/Struct';
 import type { ImportAsked, ImportChecked, ImportRow } from '#repo/core/internal';
 import { MOST_COLUMNS, type Opened } from './opened.ts';
 import type { Line } from './read.ts';
-import type { Target, Way } from './columns.ts';
+import { isNamedIn, type Target, type Way } from './columns.ts';
 import { paced } from './pace.ts';
 import {
 	ID,
@@ -106,7 +106,7 @@ export const bookOf = Effect.fnUntraced(function* (
 		const column = { at, head: heads[at] ?? '', target, way: undefined };
 		columns.push(standing(takes, column, own));
 	}
-	const secret = columns.flatMap(({ at, target }) => (target?.field.kind === 'secret' ? [at] : []));
+	const secret = columns.flatMap(({ at, head }) => (isNamedIn(head, takes.secrets) ? [at] : []));
 	const asks = columns.flatMap(({ at, stands: { _tag } }) =>
 		_tag === 'Unknown' || _tag === 'Undecided' ? [at] : []
 	);

@@ -15,6 +15,7 @@ export interface Takes {
 	readonly by: string | undefined;
 	readonly targets: readonly Target[];
 	readonly closed: ReadonlyArray<Target & { readonly why: string }>;
+	readonly secrets: readonly Target[];
 	readonly counted: readonly string[];
 	readonly required: readonly Needed[];
 	readonly field: (id: string) => AnyBoundField;
@@ -56,6 +57,7 @@ export const takesOf = (kit: Kit, person: string): Takes => {
 					? 'You may see it, but not set it. The import will leave it out.'
 					: 'Nobody fills it in. The import will leave it out.'
 		})),
+		secrets: targetsOf(Object.keys(fields).filter(isSecret).map(kit.field)),
 		counted: kit
 			.trendsFor(person)
 			.flatMap(({ title, metric }) => (metric.period === undefined ? [title.trim()] : [])),
