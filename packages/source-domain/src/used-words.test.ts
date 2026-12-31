@@ -143,6 +143,11 @@ describe.each(['memory', 'Postgres'] as const)('from %s', (kind) => {
 				expect(yield* offered(gil, 'HI', 'street')).toEqual(['Hill Road', 'High Street']);
 				const asked = (search: string) => gil.GuestChoices({ field: 'street', search });
 				expect(yield* asked('hidden')).toEqual(yield* asked('nobody has it'));
+				const { gil: later } = yield* openWith([
+					{ street: 'Hidden Lane' },
+					{ street: 'Hidden Lane', host: 'gil' }
+				]);
+				expect(yield* offered(later, 'hidden', 'street')).toEqual(['Hidden Lane']);
 			})
 		));
 

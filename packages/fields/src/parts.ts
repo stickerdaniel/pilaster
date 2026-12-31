@@ -124,37 +124,34 @@ export const placeholderOf = ({ madeOnSave }: Field, otherwise?: string) =>
 
 export const LOCKED = 'border-transparent bg-muted shadow-none dark:bg-muted/60';
 
-export const LineInput = <Msg>(
-	h: Html.H<Msg>,
-	entered: Entered<Msg>,
-	attrs: Readonly<Record<string, string>> = {}
-) => {
+type Attrs = Readonly<Record<string, string>>;
+
+export const LineControl = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>, attrs: Attrs = {}) => {
 	const { field, id, lang, draft, readOnly, busy, autofocus, onChange } = entered;
-	const { options, invalid, describedBy } = controlOf(entered);
-	return FieldBox(
-		h,
-		options,
-		Input(h, {
-			class: cn(
-				draft === '' && 'text-muted-foreground',
-				readOnly && LOCKED,
-				readOnly && !busy && 'read-only:opacity-100'
-			),
-			props: { value: draft },
-			onUpdate: ({ value }) => onChange(value)
-		}).attrs({
-			id,
-			lang,
-			placeholder: placeholderOf(field, entered.placeholder),
-			autofocus: autofocus ? '' : undefined,
-			readonly: readOnly || busy ? '' : undefined,
-			'aria-invalid': invalid ? 'true' : undefined,
-			'aria-describedby': describedBy,
-			autocomplete: field.autofill,
-			...attrs
-		})
-	);
+	const { invalid, describedBy } = controlOf(entered);
+	return Input(h, {
+		class: cn(
+			draft === '' && 'text-muted-foreground',
+			readOnly && LOCKED,
+			readOnly && !busy && 'read-only:opacity-100'
+		),
+		props: { value: draft },
+		onUpdate: ({ value }) => onChange(value)
+	}).attrs({
+		id,
+		lang,
+		placeholder: placeholderOf(field, entered.placeholder),
+		autofocus: autofocus ? '' : undefined,
+		readonly: readOnly || busy ? '' : undefined,
+		'aria-invalid': invalid ? 'true' : undefined,
+		'aria-describedby': describedBy,
+		autocomplete: field.autofill,
+		...attrs
+	});
 };
+
+export const LineInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>, attrs?: Attrs) =>
+	FieldBox(h, controlOf(entered).options, LineControl(h, entered, attrs));
 
 export const LockedInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) =>
 	LineInput(h, { ...entered, draft: entered.text });

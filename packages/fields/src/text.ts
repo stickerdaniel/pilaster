@@ -1,6 +1,15 @@
-import { ClippedText } from '#repo/components/internal';
-import { LineInput, TextSkeleton } from './parts.ts';
+import { Component } from 'effect/ui';
+import { ClippedText, Field } from '#repo/components/internal';
+import { controlOf, LineControl, LineInput, placeholderOf, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
+
+const UsedWords = Component.lazy('UsedWords', async () => {
+	const { keepCaret, UsedWords } = await import('./used-words.ts');
+	keepCaret();
+	return UsedWords;
+});
+
+const LINE = { type: 'text' };
 
 export const text: FieldType<string> = {
 	size: 'short',
@@ -8,7 +17,35 @@ export const text: FieldType<string> = {
 	cell: (h, { value }) => ClippedText(h, value),
 	display: (h, { value }) => h.span.children(value),
 	text: ({ value }) => value,
-	input: (h, entered) => LineInput(h, entered, { type: 'text' }),
+	preload: async ({ offersUsed }) => (offersUsed ? UsedWords.preload() : undefined),
+	input: (h, entered) => {
+		const { field, resource, form, id, draft, readOnly, busy, autofocus, onChange } = entered;
+		if (!field.offersUsed || readOnly) return LineInput(h, entered, LINE);
+		const { options, invalid, describedBy } = controlOf(entered);
+		return Field(
+			h,
+			options,
+			UsedWords(h, {
+				key: field.id,
+				props: {
+					id,
+					resource,
+					form,
+					field: field.id,
+					title: field.title,
+					draft,
+					busy,
+					autofocus,
+					invalid,
+					describedBy,
+					placeholder: placeholderOf(field, entered.placeholder),
+					autofill: field.autofill
+				},
+				onEmit: { Changed: ({ text }) => onChange(text) },
+				fallback: () => LineControl(h, entered, { ...LINE, 'data-offers': '' })
+			})
+		);
+	},
 	draft: (value) => value,
 	parse: (draft) => draft.trim()
 };

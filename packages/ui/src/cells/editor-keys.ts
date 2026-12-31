@@ -18,10 +18,12 @@ interface Keys<Msg> {
 }
 
 const VALUE = '[data-cell-value]';
+const PICKS =
+	'[aria-expanded=true]:not([data-slot=input]), [data-slot=input][aria-activedescendant]';
 
 const takesText = (value: HTMLElement | null): value is HTMLInputElement =>
 	value instanceof HTMLInputElement &&
-	value.role !== 'combobox' &&
+	(value.role !== 'combobox' || value.matches('[data-slot=input]')) &&
 	(value.type === 'text' || value.type === 'number');
 
 const typeAhead = (value: HTMLElement | null): { readonly to: To | null } => {
@@ -84,7 +86,7 @@ export const editorKeys = <Msg>(id: string, inDrawer: boolean, keys: Keys<Msg>) 
 				}
 				const isInValue = event.target instanceof Element && event.target.closest(VALUE) !== null;
 				if ((key !== 'Enter' && key !== 'Tab') || !isInValue || (inDrawer && key === 'Tab')) return;
-				const isPicking = box.querySelector('[aria-expanded=true]') !== null;
+				const isPicking = box.querySelector(PICKS) !== null;
 				searched = isPicking && Boolean(inputIn(box)?.value);
 				if (isPicking && key === 'Enter') {
 					after = tabbed ?? directionOf(event);

@@ -49,7 +49,9 @@ export { Button, buttonClass } from './shadcn/button.ts';
 export { Calendar } from './shadcn/calendar.ts';
 export { Checkbox, TickBox } from './shadcn/checkbox.ts';
 export { Autocomplete } from './shadcn/autocomplete.ts';
-export { Combobox, ItemDetail, NEW } from './shadcn/combobox.ts';
+export { Combobox, ItemDetail, NEW, ROW } from './shadcn/combobox.ts';
+export { ComboboxPopup } from './shadcn/whole-combobox.ts';
+export { PassEscapeOn } from './shadcn/whole-multi-combobox.ts';
 export {
 	AlertDialog,
 	Dialog,

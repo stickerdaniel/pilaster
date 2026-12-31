@@ -27,7 +27,7 @@ const ComboboxMessage = UiSchema.TaggedEnum({
 
 export const ComboboxPopup = <Msg>(
 	h: Html.H<Msg>,
-	combobox: ComboboxParts,
+	combobox: Pick<ComboboxParts, 'positioner' | 'popup' | 'list' | 'items'>,
 	{ label, empty }: { readonly label: string; readonly empty: string },
 	search: View.Children<Msg, never>[number],
 	items: ReadonlyArray<View.Content<Msg>>
