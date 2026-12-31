@@ -128,6 +128,15 @@ const Price = Admin.Action('PriceEvent', {
 	titleOfMany: (count) => `Price ${count} events`,
 	given: { id: 'id' }
 });
+const Free = Admin.Action('FreeEvent', {
+	command: FreeEvent,
+	right: MayPlan,
+	on: EventRecord.schema,
+	title: 'Free',
+	many: true,
+	titleOfMany: (count) => `Free ${count} events`,
+	given: { id: 'id' }
+});
 export class Events extends Records.Resource('Events', {
 	from: EventRecord,
 	right: opens,
@@ -136,7 +145,7 @@ export class Events extends Records.Resource('Events', {
 	search: ['name', 'account'],
 	filters: ['tickets', 'price'],
 	sorts: ['id', 'price'],
-	actions: [Price],
+	actions: [Price, Free],
 	exports: SignedIn,
 	imports: { right: MayPlan, by: 'name' }
 }) {}

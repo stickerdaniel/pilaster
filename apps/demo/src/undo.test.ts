@@ -627,6 +627,25 @@ describe.each<{ role: Role; discount: number | null; hasUndo: boolean }>([
 	);
 });
 
+test('the history brings back the discount that an action emptied', () =>
+	run(
+		Effect.gen(function* () {
+			const stall = yield* openStall();
+			yield* stall.change({ status: 'on', discount: 4 }, 'office');
+			const session = yield* open(stall, '/goods/hinge');
+			yield* session.press(button('Take off sale'));
+			yield* session.press(within(button('Take off sale')));
+			expect(yield* valuesOf(stall)).toMatchObject({ status: 'off', discount: null });
+			const back = HtmlLocator.role('button', { name: /^Go back to this/ });
+			yield* session.press(
+				Locator.make('the newest way back', (root) => back.all(root).slice(0, 1))
+			);
+			yield* session.press(within(HtmlLocator.role('button', { name: 'Bring back 2 values' })));
+			yield* session.expect(surface).toBeAbsent();
+			expect(yield* valuesOf(stall)).toMatchObject({ status: 'on', discount: 4 });
+		})
+	));
+
 test('a refused undo leads to the record from another page', () =>
 	run(
 		Effect.gen(function* () {

@@ -221,6 +221,22 @@ test('an own command is held to the same rule, and a run leaves out each event t
 		})
 	));
 
+test('a run that frees many events empties the price of each', () =>
+	plan(({ ada, ended }) =>
+		Effect.gen(function* () {
+			yield* ada.CreateEvent(sold);
+			const show = yield* ada.CreateEvent({ ...sold, id: 'show', name: 'Show' });
+			yield* eventOf(ada, show, 'show');
+			yield* ada.FreeEventOnMany({ id: 'run', chosen: { ids: ['fair', 'show'] } });
+			expect(yield* ended('run')).toMatchObject({ done: 2, leftOut: [] });
+			for (const id of ['fair', 'show'])
+				expect((yield* ada.EventDetails({ id }))?.record).toMatchObject({
+					...nothing,
+					tickets: 'free'
+				});
+		})
+	));
+
 test('a command empties a locked reason when it starts a coupon again', () =>
 	plan(({ ada }) =>
 		Effect.gen(function* () {
