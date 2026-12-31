@@ -205,7 +205,7 @@ const FormModel = Schema.Struct({
 	told: Names,
 	suggested: Names,
 	waiting: Names,
-	fallen: Schema.Record(Schema.String, Schema.String),
+	fallen: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
 	submits: Schema.Boolean,
 	stopped: Schema.Boolean,
 	leftOut: Names,
@@ -475,7 +475,7 @@ export const recordFormOf = (
 			if (!relation || waitsFor !== undefined || id === ownEnd(model)) return [];
 			const other = otherAt(model, id);
 			const asked = { resource: resourceName, form, field: id, follows, search: '', ...other };
-			const held = model.waiting.includes(id) ? [model.drafts[id], model.fallen[id]] : [];
+			const held = model.waiting.includes(id) ? [model.drafts[id], model.fallen[id]?.id] : [];
 			return [asked, ...held.flatMap((chosen) => (chosen ? [{ ...asked, chosen }] : []))];
 		});
 

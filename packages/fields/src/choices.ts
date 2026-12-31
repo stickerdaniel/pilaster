@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import { Command, Component, Query } from 'effect/ui';
 
 export const Choice = Schema.Struct({
@@ -52,24 +53,21 @@ export const ReadAgain = Command.make(
 
 export const UNTOLD: Choices = { entries: [], complete: false };
 
-const fitting = (
-	draft: string,
-	label: string,
-	fallen: string,
-	ask: (chosen?: string) => Choices | undefined
-) => {
-	for (const chosen of new Set([draft, fallen])) {
-		if (chosen === '') continue;
-		const answer = ask(chosen);
+type Named = Pick<typeof Choice.Type, 'id' | 'label'>;
+const NOTHING: Named = { id: '', label: '' };
+
+const fitting = (own: Named, draft: Named, ask: (chosen?: string) => Choices | undefined) => {
+	for (const each of [own, draft]) {
+		if (each.id === '') continue;
+		const answer = ask(each.id);
 		if (!answer) return undefined;
-		const held = answer.entries.find(({ id }) => id === chosen);
+		const held = answer.entries.find(({ id }) => id === each.id);
 		if (held) return held;
-		if (chosen === draft && !answer.complete) return { id: draft, label };
+		if (each === own && !answer.complete) return own;
 	}
 	const rest = ask();
 	const [only, ...others] = rest?.entries ?? [];
-	const nothing = { id: '', label: '' };
-	return rest && (only && rest.complete && others.length === 0 ? only : nothing);
+	return rest && (only && rest.complete && others.length === 0 ? only : NOTHING);
 };
 
 interface Followers {
@@ -91,7 +89,7 @@ interface Fitting {
 	readonly drafts: Readonly<Record<string, string>>;
 	readonly labels: Readonly<Record<string, string>>;
 	readonly waiting: readonly string[];
-	readonly fallen: Readonly<Record<string, string>>;
+	readonly fallen: Readonly<Record<string, Named>>;
 }
 
 export const fitted = (
@@ -100,20 +98,19 @@ export const fitted = (
 	choicesOf: (id: string, drafts: Fitting['drafts'], chosen?: string) => Choices | undefined
 ): Fitting => {
 	for (const id of waiting) {
-		const draft = drafts[id] ?? '';
-		const fits = fitting(draft, labels[id] ?? '', fallen[id] ?? '', (chosen) =>
-			choicesOf(id, drafts, chosen)
-		);
+		const draft = { id: drafts[id] ?? '', label: labels[id] ?? '' };
+		const own = fallen[id] ?? draft;
+		const fits = fitting(own, draft, (chosen) => choicesOf(id, drafts, chosen));
 		if (!fits) continue;
 		const others = waiting.filter((other) => other !== id);
-		const isSame = fits.id === draft;
+		const isSame = fits.id === draft.id;
 		return fitted(
 			fields,
 			{
 				drafts: { ...drafts, [id]: fits.id },
 				labels: { ...labels, [id]: fits.label },
 				waiting: isSame ? others : [...others, ...followersOf(fields, id)],
-				fallen: isSame || draft === '' ? fallen : { [id]: draft, ...fallen }
+				fallen: fits.id === own.id ? Struct.omit(fallen, [id]) : { ...fallen, [id]: own }
 			},
 			choicesOf
 		);

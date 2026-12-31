@@ -120,16 +120,19 @@ class Halls extends Records.Resource('Halls', {
 	title: 'name',
 	inMenu: false
 }) {}
+const hallId = Schema.String.pipe(Admin.refersTo(() => HallRecord.schema));
 class TalkRecord extends Records.Aggregate('Talk', {
 	schema: Schema.Struct({
 		id: Schema.String,
 		name: Schema.String,
 		people: Schema.Int,
-		hallId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => HallRecord.schema)))
+		hallId: Schema.NullOr(hallId),
+		sideId: Schema.NullOr(hallId.annotate({ title: 'Side' }))
 	}),
 	right,
 	offers: {
-		hallId: { follows: ['people'], where: ({ record }) => ({ seats: { gte: record.people } }) }
+		hallId: { follows: ['people'], where: ({ record }) => ({ seats: { gte: record.people } }) },
+		sideId: { follows: ['hallId'], where: ({ record }) => ({ id: record.hallId ?? '' }) }
 	}
 }) {}
 class Talks extends Records.Resource('Talks', {
@@ -222,9 +225,13 @@ export const openCampus = Effect.gen(function* () {
 			client.UpdateRoom({ id, revision: 1, changes: { state: 'closed' } }),
 			({ commits }) => client.RoomDetails({ id }, { atLeast: commits })
 		);
-	const talkIn = Effect.fn(function* (hall: string, halls: readonly string[]) {
-		yield* Effect.forEach(halls, (name) => client.CreateHall({ id: name, name, seats: 100 }));
-		const talk = { id: 'talk', name: 'Talk', people: 10, hallId: hall };
+	const talkIn = Effect.fn(function* (
+		hallId: string,
+		halls: ReadonlyArray<readonly [name: string, seats: number]>,
+		sideId: string | null = null
+	) {
+		yield* Effect.forEach(halls, ([name, seats]) => client.CreateHall({ id: name, name, seats }));
+		const talk = { id: 'talk', name: 'Talk', people: 10, hallId, sideId };
 		const { commits } = yield* client.CreateTalk(talk);
 		yield* client.TalkDetails({ id: 'talk' }, { atLeast: commits });
 	});

@@ -47,25 +47,38 @@ test('a form offers the open rooms of the chosen building, and another building 
 		})
 	));
 
-const talkWith = (halls: number) =>
+const alike = (count: number) =>
+	Array.from({ length: count }, (_, at) => [`Hall ${100 + at}`, 100] as const);
+const HALLS = [
+	['Large', 500],
+	['Middle', 200],
+	['Small', 50]
+] as const;
+
+const talkWith = (halls: ReadonlyArray<readonly [string, number]>, side = false) =>
 	Effect.gen(function* () {
 		const page = yield* start('/talks');
-		const names = Array.from({ length: halls }, (_, at) => `Hall ${100 + at}`);
-		const last = names.at(-1) ?? '';
-		yield* page.talkIn(last, names);
+		const [last = ''] = halls.at(-1) ?? [];
+		yield* page.talkIn(last, halls, side ? last : null);
 		const talk = yield* page.open('/talks/talk/edit');
 		const hall = talk.expect(picker('Hall (optional)'));
 		const type = (people: string) =>
 			Effect.andThen(talk.type(HtmlLocator.label('People'), people), talk.answered);
 		const save = Effect.andThen(talk.click(within(button('Save'))), talk.answered);
 		const kept = Effect.map(page.client.TalkDetails({ id: 'talk' }), (found) => found?.record);
-		return { last, hall, type, save, kept };
+		const pick = Effect.fn(function* (field: string, choice: string) {
+			yield* talk.click(picker(field));
+			yield* talk.answered;
+			yield* talk.click(option(choice));
+			yield* talk.answered;
+		});
+		return { last, hall, side: talk.expect(picker('Side (optional)')), type, pick, save, kept };
 	});
 
 test('a hall that still fits stays among more halls than the form reads at once', () =>
 	run(
 		Effect.gen(function* () {
-			const { last, hall, type, save, kept } = yield* talkWith(60);
+			const { last, hall, type, save, kept } = yield* talkWith(alike(60));
 			yield* type('12');
 			yield* hall.toHaveText(last);
 			yield* save;
@@ -76,7 +89,7 @@ test('a hall that still fits stays among more halls than the form reads at once'
 test('a hall stays while its number is empty, leaves at one that is too large, and comes back', () =>
 	run(
 		Effect.gen(function* () {
-			const { last, hall, type, save, kept } = yield* talkWith(3);
+			const { last, hall, type, save, kept } = yield* talkWith(alike(3));
 			yield* type('');
 			yield* hall.toHaveText(last);
 			yield* type('12');
@@ -88,6 +101,33 @@ test('a hall stays while its number is empty, leaves at one that is too large, a
 			yield* type('200');
 			yield* save;
 			expect(yield* kept).toMatchObject({ people: 200, hallId: null });
+		})
+	));
+
+test('a typing slip brings the hall and the side hall back that the person chose', () =>
+	run(
+		Effect.gen(function* () {
+			const { hall, side, type, save, kept } = yield* talkWith(HALLS, true);
+			yield* type('455');
+			yield* hall.toHaveText('Large');
+			yield* side.toHaveText('Large');
+			yield* type('45');
+			yield* hall.toHaveText('Small');
+			yield* side.toHaveText('Small');
+			yield* save;
+			expect(yield* kept).toMatchObject({ people: 45, hallId: 'Small', sideId: 'Small' });
+		})
+	));
+
+test('a hall that a person picks after another one fell stays', () =>
+	run(
+		Effect.gen(function* () {
+			const { hall, type, pick } = yield* talkWith(HALLS);
+			yield* type('100');
+			yield* hall.toHaveText('Choose a hall');
+			yield* pick('Hall (optional)', 'Middle');
+			yield* type('45');
+			yield* hall.toHaveText('Middle');
 		})
 	));
 
