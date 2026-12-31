@@ -7,7 +7,7 @@ import * as Stream from 'effect/Stream';
 import { Command, Component, Head, Mount, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html, HtmlHead, HtmlSubscription } from 'effect/ui/html';
 import { Toaster, ToastProvider } from '#repo/components/internal';
-import { linksOf, NOBODY, SAVED_VIEW, type AnyAction } from '#repo/core/internal';
+import { linksOf, NOBODY, Opens, SAVED_VIEW, type AnyAction } from '#repo/core/internal';
 import { initialsOf } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import { MOVED, MOVING, REMOVED, SAVED } from '../cells/cells.ts';
@@ -27,6 +27,7 @@ import type { DashboardPage } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
 import { StartedExport } from './exporting.ts';
 import { formFallback } from './fallbacks.ts';
+import { FindPlace } from './find-place.ts';
 import {
 	AnyRow,
 	Before,
@@ -227,8 +228,10 @@ export const appOf = (
 			turn: Schema.Int,
 			change: Schema.NullOr(SavedChange),
 			stays: Schema.Boolean,
-			before: Schema.optional(Before)
+			before: Schema.optional(Before),
+			opens: Schema.optional(Opens)
 		},
+		FoundPlace: { route: Schema.NullOr(RouteValue), from: RouteValue },
 		UndoIsOver: { turn: Schema.Int },
 		OpenedRecord: { resource: Schema.String, id: Schema.String },
 		Started: { turn: Schema.Int, id: Schema.String },
@@ -356,17 +359,9 @@ export const appOf = (
 		model: AppModel,
 		opener: string
 	) => {
-		const { place, page, lists, listAt, saved, landings } = model;
+		const { place, page, lists, listAt, landings } = model;
 		const shown = recordIn(page);
-		const gone =
-			shown &&
-			samePage(place.route, page) &&
-			(isGone(model, page) ||
-				saved.some(
-					({ resource, id, record }) =>
-						record === null && resource === shown.resource && id === shown.id
-				));
-		if (!gone)
+		if (!shown || !samePage(place.route, page) || !isOver(model, page))
 			return $.set({
 				...model,
 				landings: { ...landings, [opener]: (landings[opener] ?? 0) + 1 }
@@ -375,6 +370,12 @@ export const appOf = (
 			? $.set(model).run(Router.Back.make({}).pipe(Command.asNoop))
 			: $.set(model).run(replaceWith(listBefore(shown.resource, lists)));
 	};
+
+	const isOver = (model: AppModel, route: RouteValue) =>
+		isGone(model, route) ||
+		model.saved.some(
+			({ resource, id, record }) => record === null && isAt({ resource, id }, route)
+		);
 
 	const isAt = (
 		{ resource, id }: { readonly resource: string; readonly id: string },
@@ -826,7 +827,11 @@ export const appOf = (
 						);
 			},
 			FollowedLink: ($, { route }) =>
-				$.set({ ...$.model, wanted: null }).run(Router.push(routes, route).pipe(Command.asNoop)),
+				$.set({ ...$.model, wanted: null }).run(
+					isOver($.model, $.model.page)
+						? replaceWith(route)
+						: Router.push(routes, route).pipe(Command.asNoop)
+				),
 			ToggledList: ($, { list }) => {
 				const { folded, place } = $.model;
 				const lists = folded.includes(list)
@@ -844,7 +849,7 @@ export const appOf = (
 			ReadKept: ($, { kept }) => $.evolve({ stored: (stored) => keptWith(stored, kept) }),
 			AskedForKeys: ($) => $.evolve({ asksForKeys: (count) => count + 1 }),
 			RefusedForm: ($) => $.run(replaceWith($.model.page)),
-			Saved: ($, { turn, change, stays, before }) => {
+			Saved: ($, { turn, change, stays, before, opens }) => {
 				const saved = {
 					...$.model,
 					saved: [...$.model.saved, ...(change ? [change] : [])],
@@ -854,8 +859,26 @@ export const appOf = (
 					]
 				};
 				const model = before && change ? withBack(saved, change, before) : saved;
-				const next = $.set(stays ? model : shut(model, turn));
+				const after = $.set(stays ? model : shut(model, turn));
+				const from = model.page;
+				const next = opens
+					? after.run(
+							FindPlace.make({ opens, person: $.props.person }).pipe(
+								Command.map((route) => AppMessage.FoundPlace({ route, from }))
+							)
+						)
+					: after;
 				return turn === MOVING ? next : next.run(RefreshWaiting.make().pipe(Command.asNoop));
+			},
+			FoundPlace: ($, { route, from }) => {
+				const { model } = $;
+				const { resource = '' } = recordIn(from) ?? {};
+				const isHere =
+					samePage(from, model.page) ||
+					(isOver(model, from) && samePage(listBefore(resource, model.lists), model.page));
+				return route && isHere && !model.next
+					? { ...model, wanted: AppMessage.FollowedLink({ route }) }
+					: model;
 			},
 			UndoIsOver: ($, { turn }) =>
 				$.model.back?.turn === turn

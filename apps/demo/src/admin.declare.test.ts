@@ -22,6 +22,7 @@ import {
 import { Demo } from './demo.ts';
 import { Room } from './room.ts';
 import { BookingApi as DemoApi } from './testing/booking-api.ts';
+import { Repairs } from './repairs/Repairs.ts';
 
 class MayManage extends RpcMiddleware.Service<MayManage>()('Demo/MayManage') {}
 class MayList extends RpcMiddleware.Service<MayList>()('Demo/MayList') {}
@@ -384,6 +385,26 @@ test.each<[string, () => unknown, string]>([
 		'a metric without a period in the rows of a list',
 		() => inRows(All),
 		'All has no period, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
+	],
+	[
+		'a last value without a time that says which one is the last',
+		() => Admin.Metric('Newest', { of: Repairs, last: 'cost' }),
+		'Newest has the last cost, and no time says which one is the last. Give it a period, or name the time in trend to draw each reading.'
+	],
+	[
+		'the last value in the rows of a list',
+		() => inRows({ ...Ended, last: 'start' }),
+		'Ended has the last start, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
+	],
+	[
+		'each reading on a dashboard',
+		() => showing(Admin.Dashboard('Overview', { metrics: [{ ...Ended, readings: 'end' }] })),
+		'Ended draws each reading by end, and only a card on a record shows that. Give it a period on Overview, or put it into cards with onRecordsOf.'
+	],
+	[
+		'each reading beside a list',
+		() => withCards({ besideListOf: Bookings, metrics: [{ ...Ended, readings: 'end' }] }),
+		'Ended draws each reading by end, and only a card on a record shows that. Give it a period beside the list of Bookings, or put it into cards with onRecordsOf.'
 	],
 	[
 		'a number in rows through a field whose type is lost and that refers to nothing',

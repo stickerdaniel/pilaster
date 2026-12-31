@@ -177,6 +177,42 @@ describe('an action on many records', () => {
 			})
 		));
 
+	test('the wrong rows of an import are offered only to a person who may read them', () =>
+		run(
+			Effect.gen(function* () {
+				const own: OwnRun = {
+					id: 'import-a',
+					resource: 'Parts',
+					action: 'Import',
+					began: 0,
+					count: 3,
+					done: 1,
+					left: 0,
+					leftOut: 2,
+					stands: { _tag: 'Ended', how: 'done', reason: null }
+				};
+				const save = button('Save the 2 wrong rows');
+				const openWith = (input: RunAnswer['input'], text: string | null) =>
+					openStates(
+						following(
+							() => [own],
+							() => ({
+								input,
+								done: 1,
+								leftOut: [{ outcome: 'refused', text, rejection: null, count: 2, records: [] }]
+							})
+						)
+					);
+				const reads = yield* openWith({ file: 'parts.csv' }, 'Price: Write a number.');
+				yield* reads.expect(save).toExist();
+				expect(rowsOf(reads).join()).toContain('From parts.csv');
+				const counts = yield* openWith(null, null);
+				yield* counts.expect(save).toBeAbsent();
+				expect(rowsOf(counts).join()).toContain('1 done, 2 left out');
+				expect(rowsOf(counts).join()).not.toContain('From');
+			})
+		));
+
 	test('the time left follows the pace, and other actions in the line are named', () =>
 		run(
 			Effect.gen(function* () {

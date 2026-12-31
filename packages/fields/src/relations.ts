@@ -49,8 +49,20 @@ export const relations: FieldType<List> = {
 		),
 	input: (h, entered) => {
 		if (entered.readOnly) return LockedInput(h, entered);
-		const { field, id, draft, label, languages, resource, form, other, busy, autofocus, onChange } =
-			entered;
+		const {
+			field,
+			id,
+			draft,
+			label,
+			languages,
+			resource,
+			form,
+			other,
+			busy,
+			autofocus,
+			onChange,
+			onOpen
+		} = entered;
 		const { options, invalid, describedBy } = controlOf(entered);
 		return Field(
 			h,
@@ -76,7 +88,10 @@ export const relations: FieldType<List> = {
 					autofocus,
 					offer: entered.offer
 				},
-				onEmit: { Picked: ({ ids, label }) => onChange(draftOf(ids), label) }
+				onEmit: {
+					Opened: () => onOpen?.(),
+					Picked: ({ ids, label }) => onChange(draftOf(ids), label)
+				}
 			})
 		);
 	},
