@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
 import { inspect } from 'node:util';
 import * as Domain from '@alchemy.run/domain';
+import { toToolkit } from '@alchemy.run/domain/Ai';
 import { SqlKeyStore } from '@alchemy.run/domain/SqlKeyStore';
 import { PgClient } from '@effect/sql-pg';
 import * as Config from 'effect/Config';
@@ -15,6 +16,7 @@ import * as Option from 'effect/Option';
 import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
+import * as Stream from 'effect/Stream';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { PRODUCT_NAME } from '#repo/core/internal';
@@ -591,6 +593,74 @@ test(
 			})
 		),
 	90_000
+);
+
+const TEXT = 'made up at first';
+test.each<
+	readonly [string, (server: OpenAccounts) => Effect.Effect<unknown, unknown, Scope.Scope>]
+>([
+	['a script', (server) => create(server, 'post', TEXT)],
+	[
+		'an agent',
+		({ SafeApi, here }) => {
+			const { toolkit, layer } = toToolkit(SafeApi, {
+				expose: ['CreateAccount'],
+				headers: Effect.succeed({ person: 'ada' })
+			});
+			const input = { id: 'post', name: 'Mail', password: plain('post', TEXT) };
+			return Effect.gen(function* () {
+				const { handle } = yield* toolkit;
+				const answers = yield* handle('SafeApi_CreateAccount_send', { input } as never);
+				return yield* Stream.runCollect(answers);
+			}).pipe(Effect.provide(layer), here);
+		}
+	],
+	[
+		'an import',
+		({ ada }) =>
+			Effect.gen(function* () {
+				const values = { name: 'Mail', password: plain('post', TEXT) };
+				const row = {
+					line: 1,
+					id: 'post',
+					revision: null,
+					met: [],
+					values,
+					cells: [],
+					reason: null
+				};
+				yield* ada.AccountImport({
+					id: 'import-move',
+					file: 'mail.csv',
+					columns: [],
+					rows: 1,
+					parts: 1,
+					existing: 'leaveOut'
+				} as never);
+				yield* ada.PilasterImportRows({ id: 'import-move', part: 0, rows: [row] } as never);
+			})
+	],
+	[
+		'bring',
+		({ AccountRecord, here }) =>
+			here(
+				AccountRecord.bring([{ id: 'post', name: 'Mail', password: TEXT, createdAt: 1 }] as never, {
+					commandId: 'move'
+				})
+			)
+	]
+])('the first password of a new project comes by %s before anybody opens a page', (_, save) =>
+	run(
+		Effect.gen(function* () {
+			const { rows, serveWith } = yield* serveKeys;
+			const server = yield* serveWith(OLD);
+			expect(yield* rows).toEqual([]);
+			yield* save(server);
+			const text = yield* eventually(shown(server, 'post'), (found) => found.includes(TEXT));
+			expect(text).toBe(TEXT);
+			expect((yield* rows).map(({ subject }) => subject)).toEqual(['Account/post', `${ROOT}2026`]);
+		})
+	)
 );
 
 const sign = ({ here }: OpenAccounts, id: string) =>
