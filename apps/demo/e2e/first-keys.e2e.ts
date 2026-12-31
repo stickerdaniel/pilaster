@@ -279,7 +279,10 @@ const AWAY: ReadonlyArray<readonly [string, (row: Locator) => Promise<void>]> = 
 		async (row) => {
 			await row.focus();
 			await drawn(row.page());
-			await row.evaluate((node) => node.closest('[data-scroll=table]')?.scrollTo({ left: 0 }));
+			await row
+				.page()
+				.locator('[data-scroll=table]')
+				.evaluate((table) => table.scrollTo({ left: 0 }));
 			await row.page().keyboard.press('Control');
 			await drawn(row.page());
 			await expect(row).not.toBeInViewport();
