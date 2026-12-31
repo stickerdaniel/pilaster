@@ -4,7 +4,7 @@ import type { AnyAction } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
 import { loadCells } from '../cells/late-cells.ts';
 import { weighs, type Kit } from './kit.ts';
-import { loadUseFor } from './late-use.ts';
+import { loadUseFor, loadUseInForm } from './late-use.ts';
 import { linkKindsAt } from './link-kinds.ts';
 import type { AnyRoutes } from './routes.ts';
 
@@ -57,7 +57,7 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 				leaving && import('./hanging.ts').then(({ hangingOf }) => hangingOf(kit, leaving)),
 				loadLinks(),
 				copies ? import('./copied.ts') : undefined,
-				loadUseFor(resource.schema)
+				loadUseInForm(resource)
 			]).then(([{ recordFormOf }, lines, held, rows, hangs, links, copied]) => {
 				const files = held?.filesFor(kit);
 				const linesFor = lines?.linesFor(kit, files, rows?.severalFilesOf(kit));

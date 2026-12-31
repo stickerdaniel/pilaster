@@ -95,7 +95,51 @@ class LoanRecord extends Records.Link('Loan', {
 }) {}
 class Loans extends Records.Resource('Loans', { from: LoanRecord, right }) {}
 
-const made = [Jobs, Packs, Machines, Turns, Shops, Loans] as const;
+class KindRecord extends Records.Aggregate('Kind', {
+	schema: Schema.Struct({
+		...Named,
+		longest: Schema.NullOr(Schema.Int),
+		price: Schema.Int
+	}),
+	right
+}) {}
+class Kinds extends Records.Resource('Kinds', {
+	from: KindRecord,
+	right,
+	title: 'name',
+	lists: [{ of: () => Rentals, through: 'kindId' }]
+}) {}
+
+class RentalRecord extends Records.Aggregate('Rental', {
+	schema: Schema.Struct({
+		...Named,
+		kindId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => KindRecord.schema))),
+		longest: Schema.NullOr(Schema.Int),
+		price: Schema.NullOr(Schema.Int),
+		hours: Schema.NullOr(Schema.Int),
+		total: Schema.NullOr(Schema.Int),
+		start: Schema.NullOr(time),
+		end: Schema.NullOr(time),
+		isLimited: Schema.Boolean,
+		limit: Schema.NullOr(Schema.Int)
+	}),
+	right,
+	when: { limit: { while: { isLimited: [true] } } }
+}) {}
+class Rentals extends Records.Resource('Rentals', {
+	from: RentalRecord,
+	right,
+	title: 'name',
+	suggests: {
+		longest: 'kindId.longest',
+		price: 'kindId.price',
+		limit: 'kindId.longest',
+		total: ({ price, hours }) => (price == null || hours == null ? undefined : price * hours),
+		end: ({ start }) => (start == null ? undefined : start + 3_600_000)
+	}
+}) {}
+
+const made = [Jobs, Packs, Machines, Turns, Shops, Loans, Kinds, Rentals] as const;
 const resources = Records.all(...made);
 class Workshop extends Domain.Model('Workshop', resources) {}
 class WorkshopApi extends Domain.Api('WorkshopApi', { model: Workshop }) {}
@@ -137,25 +181,31 @@ export const openWorkshop = Effect.gen(function* () {
 	const answers = Latch.makeUnsafe(true);
 	const line = { isDown: false };
 	const sent: unknown[] = [];
-	const { Source } = queriesOf(Jobs);
+	const asked: string[] = [];
 	const sources = workshop
 		.sources(...made)
 		.pipe(Layer.provide(workshop.layer), Layer.provide(asCaller));
-	const gated = Layer.effect(
-		Source,
-		Effect.map(Source, (source) => ({
-			...source,
-			choices: ((...given) => {
-				if (given[1].chosen === undefined) return source.choices(...given);
-				if (line.isDown) return Effect.fail({ _tag: 'Unknown' });
-				return Effect.andThen(Latch.await(answers), source.choices(...given));
-			}) as typeof source.choices,
-			run: ((...given) => {
-				sent.push(given[1]);
-				return source.run(...given);
-			}) as typeof source.run
-		}))
-	);
+	const gatedOf = <R extends typeof Jobs | typeof Rentals>(resource: R) => {
+		const { Source } = queriesOf(resource as typeof Jobs);
+		return Layer.effect(
+			Source,
+			Effect.map(Source, (source) => ({
+				...source,
+				choices: ((...given) => {
+					const { chosen } = given[1];
+					if (chosen === undefined) return source.choices(...given);
+					asked.push(chosen);
+					if (line.isDown) return Effect.fail({ _tag: 'Unknown' });
+					return Effect.andThen(Latch.await(answers), source.choices(...given));
+				}) as typeof source.choices,
+				run: ((...given) => {
+					sent.push(given[1]);
+					return source.run(...given);
+				}) as typeof source.run
+			}))
+		);
+	};
+	const gated = Layer.merge(gatedOf(Jobs), gatedOf(Rentals));
 	const views = pagesOf(WorkshopAdmin, {
 		title: 'Workshop',
 		fieldTypes,
@@ -191,6 +241,20 @@ export const openWorkshop = Effect.gen(function* () {
 		packId: null
 	});
 	yield* client.JobDetails({ id: 'belt' });
+	const kinds = [
+		{ id: 'bike', name: 'Bike', longest: 240, price: 5 },
+		{ id: 'boat', name: 'Boat', longest: 90, price: 20 },
+		{ id: 'cart', name: 'Cart', longest: null, price: 3 }
+	];
+	yield* Effect.forEach(kinds, (kind) => client.CreateKind(kind));
+	yield* client.CreateRental({
+		id: 'tour',
+		name: 'City tour',
+		kindId: 'bike',
+		longest: 60,
+		isLimited: false
+	});
+	yield* client.RentalDetails({ id: 'tour' });
 	const changeJob = Effect.fn(function* (changes: {
 		readonly machineId?: string | null;
 		readonly battery?: 'full' | 'half' | null;
@@ -203,5 +267,5 @@ export const openWorkshop = Effect.gen(function* () {
 	});
 	const storedJob = Effect.map(client.JobDetails({ id: 'belt' }), (found) => found?.record);
 	const archiveMachine = (id: string) => client.ArchiveMachine({ id });
-	return { views, changeJob, storedJob, archiveMachine, answers, line, sent };
+	return { views, changeJob, storedJob, archiveMachine, answers, line, sent, asked };
 });

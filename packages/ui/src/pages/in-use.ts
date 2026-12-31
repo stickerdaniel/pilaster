@@ -1,4 +1,5 @@
 import * as Equal from 'effect/Equal';
+import * as Record from 'effect/Record';
 import * as Struct from 'effect/Struct';
 import type { Html } from 'effect/ui/html';
 import {
@@ -31,6 +32,7 @@ import {
 	ownerOf,
 	sentIn,
 	storedIn,
+	valueIn,
 	type Drafts,
 	type Entry,
 	type Found,
@@ -202,57 +204,117 @@ export const draftsFor = (
 ): Drafts =>
 	asked && used ? { ...Struct.omit(drafts, Object.keys(used.copies)), ...used.waits } : drafts;
 
+export interface Carried {
+	readonly brought: Brought;
+	readonly from: Drafts;
+	readonly awaited: readonly string[];
+}
+
 interface Carrying {
 	readonly drafts: Drafts;
 	readonly base: { readonly drafts: Drafts };
 	readonly newest: AnyRow | null;
-	readonly carried: { readonly brought: Brought };
+	readonly suggested: readonly string[];
+	readonly carried: Carried;
 }
+
+const pathsOf = (action: AnyAction | undefined) =>
+	Object.entries(action?.suggests ?? {}).flatMap(([field, path]) =>
+		typeof path === 'string' ? [{ field, reference: path.split('.')[0] ?? '' }] : []
+	);
 
 const hasMoved = ({ drafts, base, newest }: Carrying, id: string) =>
 	!isBlank(drafts[id]) && (newest === null || drafts[id] !== base.drafts[id]);
 
-export const carriedAmong = (schema: RecordSchema, open: readonly Entry[], model: Carrying) =>
-	open.flatMap(({ field: { id, kind } }) =>
+export const carriedAmong = (
+	{ resource: { schema } }: Kit,
+	action: AnyAction | undefined,
+	open: readonly Entry[],
+	model: Carrying
+) => {
+	const { drafts, newest, suggested } = model;
+	const paths = pathsOf(action);
+	const sources = [...copiesIn(schema), ...paths].map(({ reference }) => reference);
+	const unused = newest && unusedIn(schema, valuesOf(newest.record));
+	const wanted = open.flatMap((entry) => {
+		const { id } = entry.field;
+		const owner = ownerOf(entry);
+		const isWanted = suggested.includes(id) || (drafts[id] === '' && unused?.has(owner));
+		return isWanted ? paths.filter(({ field }) => field === owner) : [];
+	});
+	return open.flatMap(({ field: { id, kind } }) =>
 		kind === 'relation' &&
-		hasMoved(model, id) &&
-		copiesIn(schema).some(({ reference }) => reference === id)
+		!isBlank(drafts[id]) &&
+		(hasMoved(model, id) ? sources.includes(id) : wanted.some(({ reference }) => reference === id))
 			? [id]
 			: []
 	);
+};
 
 export const broughtTo = (
-	{ resource }: Kit,
+	kit: Kit,
+	action: AnyAction | undefined,
 	model: Carrying,
 	openOf: () => readonly Entry[],
 	answerTo: (reference: string, chosen: string) => Choices | undefined
-) => {
+): Carried => {
+	const { resource } = kit;
 	const { schema } = resource;
-	const copies = Map.groupBy(copiesIn(schema), ({ reference }) => reference);
-	const carried = copies.size === 0 ? [] : carriedAmong(schema, openOf(), model);
-	const awaited: string[] = [];
-	const valuesFor = (reference: string, own: ReturnType<typeof copiesIn>): Values => {
-		const { drafts, newest } = model;
+	const { drafts, newest, carried } = model;
+	const copies = copiesIn(schema);
+	const references = [
+		...new Set([...copies, ...pathsOf(action)].map(({ reference }) => reference))
+	];
+	const asked = references.length === 0 ? [] : carriedAmong(kit, action, openOf(), model);
+	const sources = references.map((reference) => {
 		const id = drafts[reference] ?? '';
-		const former = Object.fromEntries(
+		const own = copies.filter((copy) => copy.reference === reference);
+		const former: Values = Object.fromEntries(
 			own.map(({ copy }) => [copy, id && newest ? valuesOf(newest.record)[copy] : null])
 		);
-		if (!hasMoved(model, reference)) return former;
-		if (!carried.includes(reference)) return {};
+		const hasOwn = hasMoved(model, reference);
+		const before = { ...carried.brought[reference], ...(hasOwn ? {} : former) };
+		const from = isBlank(id) ? '' : (carried.from[reference] ?? '');
+		if (!asked.includes(reference))
+			return { reference, from, values: hasOwn ? {} : before, awaits: false };
 		const answer = answerTo(reference, id);
-		if (!answer) {
-			awaited.push(reference);
-			return model.carried.brought[reference] ?? former;
-		}
+		if (!answer) return { reference, from, values: { ...former, ...before }, awaits: true };
 		const { brings = {} } = answer.entries.find((each) => each.id === id) ?? {};
-		return Object.fromEntries(
-			Object.entries(brings).map(([copy, value]) => [copy, decodedIn(resource, copy, value)])
-		);
+		const values = Record.map(brings, (value, field) => decodedIn(resource, field, value));
+		return {
+			reference,
+			from: id,
+			values: hasOwn ? values : { ...values, ...former },
+			awaits: false
+		};
+	});
+	return {
+		brought: Object.fromEntries(sources.map(({ reference, values }) => [reference, values])),
+		from: Object.fromEntries(sources.map(({ reference, from }) => [reference, from])),
+		awaited: sources.flatMap(({ reference, awaits }) => (awaits ? [reference] : []))
 	};
-	const brought: Brought = Object.fromEntries(
-		[...copies].map(([reference, own]) => [reference, valuesFor(reference, own)])
+};
+
+export const filledIn = (
+	action: AnyAction,
+	free: readonly Entry[],
+	came: readonly string[],
+	before: Carried,
+	{ drafts, carried: { brought, from } }: Pick<Carrying, 'drafts' | 'carried'>
+): Drafts => {
+	const paths = new Map(pathsOf(action).map(({ field, reference }) => [field, reference]));
+	return Object.fromEntries(
+		free.flatMap((entry) => {
+			const { field } = entry;
+			const owner = ownerOf(entry);
+			const reference = paths.get(owner) ?? '';
+			const id = from[reference];
+			const isNew = id !== before.from[reference] || came.includes(field.id);
+			if (!id || id !== drafts[reference] || !isNew) return [];
+			const value = valueIn({ [owner]: brought[reference]?.[owner] }, field);
+			return [[field.id, value === undefined ? '' : field.draft(value as never)]];
+		})
 	);
-	return { brought, awaited };
 };
 
 export const usedAmong = (

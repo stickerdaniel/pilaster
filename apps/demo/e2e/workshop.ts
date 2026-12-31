@@ -4,7 +4,15 @@ import { openWorkshop } from '../src/testing/workshop.ts';
 import { launch, type Late } from './launch.ts';
 
 type Opened = Effect.Success<typeof openWorkshop>;
-const handleOn = ({ changeJob, storedJob, archiveMachine, answers, line, sent }: Opened) => ({
+const handleOn = ({
+	changeJob,
+	storedJob,
+	archiveMachine,
+	answers,
+	line,
+	sent,
+	asked
+}: Opened) => ({
 	change: (changes: Parameters<typeof changeJob>[0]) => Effect.runPromise(changeJob(changes)),
 	archive: (id: string) => Effect.runPromise(Effect.asVoid(archiveMachine(id))),
 	stored: () => Effect.runPromise(storedJob),
@@ -13,7 +21,8 @@ const handleOn = ({ changeJob, storedJob, archiveMachine, answers, line, sent }:
 	lose: () => {
 		line.isDown = true;
 	},
-	sent: () => [...sent]
+	sent: () => [...sent],
+	asked: () => [...asked]
 });
 
 declare global {

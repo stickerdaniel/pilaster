@@ -392,6 +392,7 @@ export const suggestedIn = (
 	action: AnyAction,
 	free: readonly Entry[],
 	open: readonly Entry[],
+	came: readonly string[],
 	before: Drafts,
 	drafts: Drafts
 ): Drafts => {
@@ -403,7 +404,7 @@ export const suggestedIn = (
 			const [value, former] = [typed, earlier].map((values = {}) =>
 				valueIn({ [owner]: suggestedFor(action, owner, values, field) }, field)
 			);
-			return value === undefined || value === former
+			return value === undefined || (value === former && !came.includes(field.id))
 				? []
 				: [[field.id, field.draft(value as never)]];
 		})

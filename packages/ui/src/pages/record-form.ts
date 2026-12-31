@@ -103,7 +103,7 @@ import {
 	type Problem
 } from './entries.ts';
 import type { Hangs } from './hanging.ts';
-import { ruleOf } from './late-use.ts';
+import { formRuleOf } from './late-use.ts';
 import {
 	AnyRow,
 	Before,
@@ -208,7 +208,11 @@ const FormModel = Schema.Struct({
 	shown: Names,
 	appeared: Names,
 	waiting: Names,
-	carried: Schema.Struct({ brought: Schema.Record(Schema.String, Held), awaited: Names }),
+	carried: Schema.Struct({
+		brought: Schema.Record(Schema.String, Held),
+		from: Texts,
+		awaited: Names
+	}),
 	fallen: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
 	submits: Schema.Boolean,
 	stopped: Schema.Boolean,
@@ -369,7 +373,7 @@ export const recordFormOf = (
 ) => {
 	const { resource, queries, noun } = kit;
 	const { schema } = resource;
-	const rule = ruleOf(schema);
+	const rule = formRuleOf(resource);
 	const { resourceName } = resource;
 	const { Answer } = queries;
 	const Fields = Html.ref(`${resourceName}Fields`, 'div');
@@ -455,7 +459,7 @@ export const recordFormOf = (
 		const open = openIn(entries, access);
 		const before: Readonly<Record<string, string | undefined>> = model.base.drafts;
 		const changed = changedIn(open, model.drafts, before);
-		const told = [...changed, ...Object.keys(model.seen.given)];
+		const told = [...changed, ...Object.keys(model.seen.given), ...(row ? [] : model.suggested)];
 		const sent = sentIn(entries, told, record);
 		const locked = lockedIn(sent, found, model.newest?.record ?? null);
 		return {
@@ -496,7 +500,7 @@ export const recordFormOf = (
 
 	const choicesAsked = (model: FormModel, view: Viewed = viewOf(model)) => {
 		const { open, used } = view;
-		const carried = rule?.carriedAmong(schema, open, model);
+		const carried = rule?.carriedAmong(kit, actionIn(model), open, model);
 		return open.flatMap(({ field: { id, relation, followed } }) => {
 			const { follows, waitsFor } = followed(
 				{ ...model.drafts, ...used?.waits },
@@ -574,16 +578,57 @@ export const recordFormOf = (
 		};
 	};
 
+	const withSuggested = (
+		before: FormModel,
+		model: FormModel,
+		changed: readonly string[] = [],
+		done = changed
+	): FormModel => {
+		const action = actionIn(model);
+		if (!action) return model;
+		const { open, changed: edited, lost } = viewOf(model);
+		const were = rule && viewOf(before).open.map(({ field: { id } }) => id);
+		const came = were ? open.map(({ field: { id } }) => id).filter((id) => !were.includes(id)) : [];
+		const free = open.filter(
+			({ field: { id } }) =>
+				!done.includes(id) && (model.drafts[id] === '' || model.suggested.includes(id))
+		);
+		const filled = rule?.filledIn(action, free, came, before.carried, model) ?? {};
+		const drafts = { ...model.drafts, ...filled };
+		const suggested = {
+			...filled,
+			...suggestedIn(action, free, open, came, before.drafts, drafts)
+		};
+		const fresh = Object.keys(suggested);
+		const moved = [...changed, ...fresh.filter((id) => suggested[id] !== model.drafts[id])];
+		const touched = [...moved, ...moved.flatMap((id) => followersOf(kit.inputs(action), id))];
+		const isUntouched = !model.row && edited.length + lost.length === 0;
+		const next = {
+			...model,
+			drafts: { ...drafts, ...suggested },
+			base: isUntouched
+				? { ...model.base, drafts: { ...model.base.drafts, ...suggested } }
+				: model.base,
+			suggested: [...new Set([...model.suggested, ...fresh])],
+			waiting: [...new Set([...model.waiting, ...touched.slice(moved.length)])],
+			problems: model.problems.filter((problem) =>
+				stillTold(problem, open, touched, before.drafts, model.drafts)
+			)
+		};
+		return fresh.length === 0 ? next : withSuggested(model, next, [], [...done, ...fresh]);
+	};
+
 	const carry = (model: FormModel, results: ReadSoFar): FormModel => {
 		const carried = rule?.broughtTo(
 			kit,
+			actionIn(model),
 			model,
 			() => viewOf(model).open,
 			(id, chosen) => choicesIn(model, results, id, chosen, true)
 		);
 		return !carried || Equal.equals(carried, model.carried)
 			? model
-			: turned(model, { ...model, carried });
+			: turned(model, withSuggested(model, { ...model, carried }));
 	};
 
 	const withHelp = (given: FormModel, results: ReadSoFar): FormModel => {
@@ -687,7 +732,7 @@ export const recordFormOf = (
 			waiting: entries.flatMap(({ field: { id, kind } }) =>
 				id in given && kind === 'relation' && id !== ownEnd({ seen }) ? [id] : []
 			),
-			carried: { brought: {}, awaited: [] },
+			carried: { brought: {}, from: {}, awaited: [] },
 			fallen: {},
 			submits: false,
 			stopped: false,
@@ -825,37 +870,22 @@ export const recordFormOf = (
 		results: ReadSoFar,
 		{ input, draft, label, upload }: Draft & { readonly upload?: Starts | undefined }
 	) => {
-		const action = actionIn(model);
-		const drafts = { ...model.drafts, [input]: draft };
-		const mine = model.suggested.filter((id) => id !== input);
-		const shown = model.shown.filter((field) => !rule?.isLedBy(schema, field, input));
-		const { open } = viewOf({ ...model, drafts, shown });
-		const free = open.filter(
-			({ field: { id } }) => id !== input && (drafts[id] === '' || mine.includes(id))
-		);
-		const suggested = action ? suggestedIn(action, free, open, model.drafts, drafts) : {};
-		const changed = [input, ...Object.keys(suggested)];
-		const followers = action ? changed.flatMap((id) => followersOf(kit.inputs(action), id)) : [];
-		const touched = [...changed, ...followers];
 		const submits = model.submits && upload !== undefined && model.files.asks.includes(input);
 		const typed = {
 			...model,
-			drafts: { ...drafts, ...suggested },
+			drafts: { ...model.drafts, [input]: draft },
 			labels: { ...model.labels, [input]: label },
-			suggested: [...new Set([...mine, ...Object.keys(suggested)])],
-			shown,
-			waiting: [...new Set([...model.waiting.filter((id) => id !== input), ...followers])],
+			suggested: model.suggested.filter((id) => id !== input),
+			shown: model.shown.filter((field) => !rule?.isLedBy(schema, field, input)),
+			waiting: model.waiting.filter((id) => id !== input),
 			fallen: Struct.omit(model.fallen, [input]),
-			problems: model.problems.filter((problem) =>
-				stillTold(problem, open, touched, model.drafts, drafts)
-			),
 			submits,
 			stopped: !submits && (model.submits || model.stopped),
 			attempt: null,
 			files: (upload && files?.started(model, input, upload)) ?? model.files,
 			run: Run.Idle()
 		};
-		return settle(turned(model, typed), results);
+		return settle(turned(model, withSuggested(model, typed, [input])), results);
 	};
 
 	const takeTheirs = (model: FormModel, results: ReadSoFar, taken: readonly string[]) => {
