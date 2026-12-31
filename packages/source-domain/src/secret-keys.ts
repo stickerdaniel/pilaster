@@ -104,6 +104,16 @@ const openKeys = Effect.fnUntraced(function* <E, R>({
 		delete: (subject) => Effect.flatMap(rows, ({ store }) => store.delete(subject))
 	};
 	const stored = Layer.succeed(KeyStore, store);
+	const notRoot = (subject: string) =>
+		subject.startsWith(ROOT)
+			? Effect.fail(failed(subject, 'its name is kept for the root keys'))
+			: Effect.void;
+	const ofRecords = Layer.succeed(KeyStore, {
+		get: (subject: string) => Effect.andThen(notRoot(subject), store.get(subject)),
+		create: (subject: string, key: string) =>
+			Effect.andThen(notRoot(subject), store.create(subject, key)),
+		delete: (subject: string) => Effect.andThen(notRoot(subject), store.delete(subject))
+	});
 
 	const readOf = ({ name, key }: RootKey): Asking<Secret> =>
 		(Redacted.isRedacted(key)
@@ -167,7 +177,7 @@ const openKeys = Effect.fnUntraced(function* <E, R>({
 		Domain.Vault,
 		Domain.VaultLive.pipe(
 			Layer.provide(Layer.succeed(Domain.KeyWrap, wrap as unknown as Domain.KeyWrap['Service'])),
-			Layer.provide(stored)
+			Layer.provide(ofRecords)
 		)
 	);
 	const isKept = Effect.fnUntraced(function* (each: RootKey) {

@@ -431,3 +431,22 @@ test(
 		),
 	90_000
 );
+
+test('no record can take the name of a root key', () =>
+	run(
+		Effect.gen(function* () {
+			const { rows, vaultOf, seal, opens } = yield* openKeys;
+			const vault = yield* vaultOf(OLD);
+			const { box, subject } = yield* seal(vault, 'post', 'first of post');
+			const before = yield* rows;
+			const taken = `${ROOT}2026`;
+			for (const call of [
+				vault.seal(Password, taken, 'x'),
+				vault.open(Password, { subject: taken, box }),
+				vault.shred(taken)
+			])
+				expect(String(yield* Effect.flip(call))).toContain('kept for the root keys');
+			expect(yield* rows).toEqual(before);
+			expect(yield* opens(yield* vaultOf(OLD), { subject, box })).toBe('first of post');
+		})
+	));
