@@ -45,7 +45,7 @@ export const isUnfinished = (id: string) =>
 export const FocusValue = Mount.make('FocusValue', {}, (box: HTMLElement) =>
 	Effect.sync(() => {
 		if (box.querySelector('[aria-expanded=true]')) return typeAhead(null);
-		const value = box.querySelector<HTMLElement>(`${VALUE} :is(input, button)`);
+		const value = box.querySelector<HTMLElement>(`${VALUE} :is(input, button), [data-cell-note]`);
 		const before = document.activeElement;
 		value?.setAttribute('autofocus', '');
 		value?.focus();

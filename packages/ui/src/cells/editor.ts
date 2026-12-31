@@ -9,8 +9,8 @@ import { AnyRow, labelsOf, valuesOf, type Kit } from '../pages/kit.ts';
 import { Cell, CellsMessage, isRefused, Place, To, Told, TypedCells } from './cells.ts';
 import { drawerContent } from './drawer-content.ts';
 import { editorKeys, FocusValue, isUnfinished, type Pressed } from './editor-keys.ts';
-import { baseOf, filledWith, inputAt, storedDraft, textIn } from './filled.ts';
-import { NoteBox, noteText } from './note.ts';
+import { baseOf, filledWith, inputAt, storedDraft, textIn, unusedText } from './filled.ts';
+import { NoteBox, noteText, PlainNote } from './note.ts';
 import { ForgetKeys } from './typed-ahead.ts';
 
 export const EditorProps = Schema.Struct({
@@ -83,20 +83,23 @@ const valueOf = (
 ) => {
 	const id = `${box}-value`;
 	const input = inputAt(kit, field);
+	const unused = cell ? null : unusedText(kit, row, field);
 	const told = toldIn(model, cell);
 	const entries = kit.update ? entriesOf(kit, kit.update, row.record) : [];
-	const drawn = input?.input(h, {
-		id,
-		form: box,
-		drafts: { ...draftsOf(entries, row), [field]: model.draft },
-		record: valuesOf(row.record),
-		label: model.label,
-		bare: true,
-		opens: drawer === null,
-		invalid: told !== null && told.theirs === null,
-		...(told && { help: kit.field(field).title }),
-		onChange: (draft, label = '') => EditorMessage.Typed({ draft, label })
-	});
+	const drawn =
+		unused === null &&
+		input?.input(h, {
+			id,
+			form: box,
+			drafts: { ...draftsOf(entries, row), [field]: model.draft },
+			record: valuesOf(row.record),
+			label: model.label,
+			bare: true,
+			opens: drawer === null,
+			invalid: told !== null && told.theirs === null,
+			...(told && { help: kit.field(field).title }),
+			onChange: (draft, label = '') => EditorMessage.Typed({ draft, label })
+		});
 	const value = h.div
 		.class(
 			cn(
@@ -131,8 +134,19 @@ const valueOf = (
 			form: EditorMessage.ClickedForm()
 		}
 	};
-	return { value, note, noteId: noteOf(id) };
+	return { value, note, unused, noteId: noteOf(id) };
 };
+
+const unusedValue = <Msg>(h: Html.H<Msg>, text: string) =>
+	h.p
+		.class(
+			'flex h-9 items-center rounded-md border border-ring bg-background px-[7px] text-muted-foreground ring-3 ring-ring/50 outline-hidden'
+		)
+		.attrs({ 'data-cell-value': '', 'data-cell-note': '', tabindex: '-1' })
+		.children(
+			h.span.attr('aria-hidden', 'true').children('-'),
+			h.span.class('sr-only').children(text)
+		);
 
 export const cellEditorOf = (kit: Kit) => {
 	const { resourceName } = kit.resource;
@@ -258,7 +272,7 @@ export const cellEditorOf = (kit: Kit) => {
 		},
 		view: (h, model) => {
 			const { row, field, box, person, drawer } = h.props;
-			const { value, note, noteId } = valueOf(kit, h, model, h.props);
+			const { value, note, unused, noteId } = valueOf(kit, h, model, h.props);
 			const [title, name] = [kit.field(field).title, kit.titleOf(row, person)];
 			const group = h.div
 				.id(box)
@@ -269,14 +283,18 @@ export const cellEditorOf = (kit: Kit) => {
 					.class(
 						'-my-0.5 -ml-2 w-[calc(100%+0.5rem)] [&_[data-slot=combobox-content]]:min-w-64 [&_[data-slot=select-content]]:min-w-50 [&_[data-slot=input]]:px-[7px] [&_[data-slot$=trigger]]:pl-[7px]'
 					)
-					.children(value, note && NoteBox(h, { ...note, id: noteId, anchor: box }));
+					.children(
+						unused === null ? value : unusedValue(h, unused),
+						unused !== null && PlainNote(h, { anchor: box, text: unused }),
+						note && NoteBox(h, { ...note, id: noteId, anchor: box })
+					);
 			return group.class('flex min-h-0 flex-col').children(
 				drawerContent(h, {
 					kit,
 					title,
 					name,
 					about: drawer.about,
-					locked: drawer.locked,
+					locked: drawer.locked ?? unused,
 					stored: textIn(kit, row, field),
 					value,
 					note: note && h.div.id(noteId).children(noteText(h, note)),

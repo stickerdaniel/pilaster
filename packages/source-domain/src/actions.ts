@@ -369,6 +369,21 @@ const saves = (
 	sent: Readonly<Record<string, unknown>>
 ) => record && { ...sent, ...record };
 
+const savesOn = (schema: Admin.RecordSchema) => {
+	const { fields } = schema;
+	const { when } = Admin.useIn(schema);
+	return (
+		reply: Parameters<typeof saves>[0] & Partial<ChangedFields>,
+		sent: Parameters<typeof saves>[1]
+	) => {
+		const followed = (reply.changed ?? [])
+			.map((path) => Admin.ownerOf(fields, path))
+			.filter((field) => field in when && !(field in sent))
+			.map((field) => [field, Admin.unusedValueOf(schema, field)]);
+		return saves(reply, { ...sent, ...Object.fromEntries(followed) });
+	};
+};
+
 const changed = ({ changed }: ChangedFields) => changed;
 
 const createWith = (
@@ -401,7 +416,7 @@ const updateWith = (
 			submit: 'Save',
 			when: { archived: [false] },
 			given: { id: 'id', revision: 'revision' },
-			saves,
+			saves: savesOn(on),
 			refusals: refusalsOf(command, noun, on.fields)
 		} as never),
 		{ changed }
@@ -588,7 +603,7 @@ const editWith = (
 		title: `Edit ${noun.one}`,
 		submit: 'Save',
 		given: { id: 'id', revision: 'revision' },
-		saves,
+		saves: savesOn(on),
 		refusals: refusalsOf(command, noun, on.fields)
 	} as never);
 
