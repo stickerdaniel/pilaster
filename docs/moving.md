@@ -31,9 +31,11 @@ A row has the fields of the schema and these:
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`         | a text of 1 to 400 characters                                                                                                           |
 | `createdAt`  | when the old system made the row, in milliseconds since 1970                                                                            |
-| `changedAt`  | when it last changed the row. Leave it out, or give `null`, when the row never changed                                                  |
-| `archivedAt` | when it put the row away. The record is then archived. An aggregate with `archives: false` takes none                                   |
+| `changedAt`  | when it last changed the row, at `createdAt` or later. Leave it out, or give `null`, when the row never changed                         |
+| `archivedAt` | when it put the row away, at `changedAt` or later. The record is then archived. An aggregate with `archives: false` takes none          |
 | `listPlace`  | the place in the order, a whole number from 0. An [`ordered`](resources.md#an-order-that-people-make) aggregate asks for it in each row |
+
+A row stays out when its three times are in another order, or lie ahead of the clock of the server. When the old system touched a row after it put the row away, leave `changedAt` out.
 
 A field with a default may stay out. `bring` reads the values as the schema has them after decoding.
 
@@ -75,11 +77,11 @@ export const move = Effect.gen(function* () {
 
 Hand the last answer of one table to the first call of the next one too. The last answer says how the whole move went:
 
-| Part      | What it has                                                                          |
-| --------- | ------------------------------------------------------------------------------------ |
-| `brought` | how many records this run wrote                                                      |
-| `left`    | each row that stayed out, with the aggregate, the ID, the fields and the reason      |
-| `differs` | each record that was there already with other values, with the names of these fields |
+| Part      | What it has                                                                                                                                             |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `brought` | how many records this run wrote                                                                                                                         |
+| `left`    | each row that stayed out, with the aggregate, the ID, the fields and the reason                                                                         |
+| `differs` | each record that was there already with other values, with the names of these fields. Of two rows with one ID the first goes in, and the second is here |
 
 A row that stays out stops no other row. Correct it in the old database, or in the script, and start the script again.
 
@@ -91,7 +93,7 @@ A row that names a record that is still to come waits. It is in `left` until a l
 
 With the tables in the other order the move ends the same, and every row of the first table waits in the memory of the script until its team comes.
 
-After the last call, the rows that still wait name a record that is nowhere, that stayed out itself, or that was [deleted for good](storage.md#delete-a-record-for-good). A row may name an archived record.
+After the last call, the rows that still wait name a record that is nowhere, that stayed out itself, or that was [deleted for good](storage.md#delete-a-record-for-good). A row may name an archived record. A row also waits when a person made its target in the admin during the move, and the next run brings it.
 
 ## Keep the ID
 
@@ -119,7 +121,7 @@ const badgeOf = Effect.fn(function* (id: string, content: Uint8Array | null) {
 - `get` answers `null` while the record is new. Ask it before you write: a record that was deleted for good has no files any more, and a file that you write there stays.
 - The first word of `folderOf` is the name of the aggregate.
 - `bring` looks for each file in the storage. A row stays out when the file is missing, has another type or size, or does not fit the field.
-- A picture with a small copy needs the copy under the same key with the ending `.small`, as `image/jpeg`.
+- A picture with a small copy needs the copy under the same key with the ending `.small`, as `image/jpeg` of up to 200 kB.
 - A field that takes several files holds each one in a part. Give each a key of its own, such as `badge-1`.
 - The file of a row that stays out waits in the storage for the next run. When you give the row up, remove its file with `remove` of `FileWriter`.
 
@@ -197,7 +199,7 @@ const setup = Effect.gen(function* () {
 - Alchemy runs the setup of a service at the deploy too, in your terminal. `host.run` starts the move in the deployed server alone.
 - The setup reads `OLD_DATABASE_URL`, so Alchemy hands the value of your terminal on to the server.
 - When the server ends in the middle, the next start of the server starts the move again. Restart the server after "The move broke off".
-- Two servers may run the move at once: each record goes in once.
+- Two servers may run the move at once: each record goes in once, and both may count it in `brought`.
 - Take the move out with the next release.
 
 3,000 new rows took 130 seconds on a machine with four cores, with Postgres and one process beside each other. The second run took 1.2 seconds. Almost all of the first run is the host that saves the events, so measure with your own.
