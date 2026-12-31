@@ -236,10 +236,16 @@ export const holdTasks = async (page: Page, from?: string, { framesRun = false }
 		const frame = window.requestAnimationFrame.bind(window);
 		if (!framesRun)
 			window.requestAnimationFrame = (run) => frame((time) => orHold(() => run(time)));
+		const raised = new Set<EventTarget | null>();
 		addEventListener(
 			'beforetoggle',
-			(event) =>
-				event instanceof ToggleEvent && event.newState === 'open' && opens(event.target, POPUPS),
+			(event) => {
+				if (!(event instanceof ToggleEvent)) return;
+				const { newState, target } = event;
+				if (newState === 'open') return raised.has(target) || opens(target, POPUPS);
+				raised.add(target);
+				queueMicrotask(() => raised.delete(target));
+			},
 			true
 		);
 		new MutationObserver((changes) => {
