@@ -8,7 +8,11 @@ import { afterEach, expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { PanelSource, type PanelSources } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
+import { bindFields } from '#repo/fields/internal';
 import { pagesOf } from '#repo/ui';
+import { entryOf, kitOf } from '#repo/ui/internal';
+import { bookOf } from '../../../packages/ui/src/import/book.ts';
+import { takesOf } from '../../../packages/ui/src/import/takes.ts';
 import { holds } from './acting.ts';
 import { Bookings } from './bookings/Bookings.ts';
 import { Checklists } from './checklists/Checklists.ts';
@@ -529,6 +533,38 @@ const hidePrices = Effect.sync(
 			access: { price: { hidden: () => true } }
 		})
 );
+
+const setup = {
+	panel: QuotedAdmin,
+	fieldTypes,
+	bound: bindFields(QuotedAdmin, fieldTypes),
+	routes: {},
+	personOf: personWith,
+	holds: (id: string) => holds(personWith(id)),
+	cellsOf: () => ({})
+} as unknown as Parameters<typeof kitOf>[0];
+
+test('a file with the numbers from other records goes back in as it is', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(withQuotes(3));
+			const session = yield* openAt(url, '/repairs', { views: quoted });
+			yield* exportIn(session);
+			const [heads = [], ...lines] = yield* linesOf;
+			yield* Effect.promise(() => setup.bound.load(Repairs));
+			const takes = takesOf(kitOf(setup, entryOf(setup, Repairs)), '1');
+			const file = { name: 'repairs.csv', size: 1, key: 'file', text: '', signs: [','] };
+			const rows = lines.map((cells, at) => ({ line: at + 2, cells }));
+			const { columns } = yield* bookOf(file, takes, { heads, rows });
+			const why = 'Counted from other records. The import will leave it out.';
+			expect(columns.slice(1, 4).map(({ head, stands }) => [head, stands])).toEqual([
+				['Quotes asked', { _tag: 'Passed', why }],
+				['Offered in total', { _tag: 'Passed', why }],
+				['Has a dear quote', { _tag: 'Passed', why }]
+			]);
+			expect(columns.filter(({ stands }) => stands._tag === 'Unknown')).toEqual([]);
+		})
+	));
 
 test('a file has no sum of a field that is hidden from the person', () =>
 	run(

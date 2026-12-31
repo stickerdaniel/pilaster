@@ -41,6 +41,7 @@ const takes: Takes = {
 		...targetsOf(Object.entries(FIELDS).map(([name, schema]) => Admin.fieldOf(name, schema)))
 	],
 	closed: [],
+	counted: [],
 	required: [],
 	field,
 	fits: () => true,
