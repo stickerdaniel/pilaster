@@ -34,6 +34,8 @@ test('a chosen machine shows its drive, and the battery appears and is needed', 
 	await form(page).getByLabel('Name').fill('New chuck');
 	await expect(form(page).getByText('Drive', { exact: true })).toHaveCount(0);
 	await expect(battery(page)).toHaveCount(0);
+	await expect(inForm(page, /^Pack/)).toBeDisabled();
+	await expect(inForm(page, /^Pack/)).toHaveText('Choose a machine first');
 	await pick(page, /^Machine/, 'Drill');
 	await driveIs(page, 'Electric');
 	await expect(form(page).getByText('Follows from Machine.')).toHaveCount(2);
@@ -123,10 +125,6 @@ test('a list that follows the drive offers what fits the chosen machine', async 
 	await pick(page, /^Pack/, 'Can');
 	await pick(page, /^Machine/, 'Drill');
 	await expect(packs).toHaveText('Choose a pack');
-	await pick(page, /^Machine/, 'None');
-	await expect(packs).toBeDisabled();
-	await expect(packs).toHaveText('Choose a machine first');
-	await pick(page, /^Machine/, 'Drill');
 	await pick(page, /^Pack/, 'Cell');
 	await pick(page, /^Battery/, 'Full');
 	await button(page, 'Save').click();
