@@ -13,7 +13,6 @@ import {
 	type RecordSchema,
 	type TargetOf
 } from '#repo/core/internal';
-import { ownIn } from './fitting.ts';
 import { kindOf } from './flat.ts';
 
 type Stamp = 'createdAt' | 'changedAt' | 'archivedAt' | 'archivedBy';
@@ -46,6 +45,9 @@ export type OffersOn<S extends RecordSchema, Followed, Ends = never> = {
 		}) => Fitting<TargetAt<S, Path>>;
 	};
 };
+
+export const ownIn = <A>(fields: Readonly<Record<string, A>>, field: string) =>
+	Object.hasOwn(fields, field) ? fields[field] : undefined;
 
 const relatedAt = (schema: RecordSchema, path: string) => {
 	const [list = '', inner] = path.split('.');

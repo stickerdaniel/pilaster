@@ -21,6 +21,7 @@ import {
 } from '#repo/core/internal';
 import type { Actor } from './flat.ts';
 import type { Holds } from './named.ts';
+import { ownIn } from './offers.ts';
 import { listedOf, type Listed } from './origin.ts';
 import { shownTo } from './references.ts';
 import { ReferenceRefused } from './refusals.ts';
@@ -46,9 +47,6 @@ export const fittingFor = (
 	const where = closedWhere(asked);
 	return mayNarrow(target.resource(), person, fieldsOfWhere(where)) ? where : nothing;
 };
-
-export const ownIn = <A>(fields: Readonly<Record<string, A>>, field: string) =>
-	Object.hasOwn(fields, field) ? fields[field] : undefined;
 
 export const followedFrom = (schema: RecordSchema, path: string, sent: Values): Values => {
 	const [list = '', inner] = path.split('.');
