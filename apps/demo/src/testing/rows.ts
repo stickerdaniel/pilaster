@@ -14,7 +14,7 @@ type Command = (
 ) => Effect.Effect<{ readonly commits: readonly Receipt[] }, unknown, unknown>;
 type Question = (
 	input?: unknown,
-	options?: { readonly atLeast?: readonly Receipt[] }
+	options?: { readonly atLeast?: Receipt | readonly Receipt[] }
 ) => Effect.Effect<unknown, unknown, unknown>;
 
 const written = new WeakMap<Context.Context<never>, Map<string, Receipt>>();
@@ -53,7 +53,7 @@ export const withRows = <Client extends object, R>(
 				call(
 					input,
 					served.definition.waitsFor?.length
-						? { ...options, atLeast: [...receipts.values(), ...atLeast] }
+						? { ...options, atLeast: [...receipts.values(), ...[atLeast].flat()] }
 						: options
 				)
 			);
