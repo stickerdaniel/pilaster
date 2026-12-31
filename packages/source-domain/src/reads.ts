@@ -260,6 +260,15 @@ const usedText = ({ fields }: RecordSchema) => {
 		: ` For ${used.join(', ')}, it is up to eight texts in use that contain the search, the most used first, and none for an empty search.`;
 };
 
+const copiesOf = (schema: RecordSchema) => Object.keys(useIn(schema).derives);
+
+const copiedText = (schema: RecordSchema) => {
+	const copies = copiesOf(schema);
+	return copies.length === 0
+		? ''
+		: ` For a chosen record, brings has its values for ${copies.join(' and ')}. The server copies them at the save, and nobody sends them.`;
+};
+
 const OTHER = { other: Schema.optionalKey(Schema.String) };
 export type OtherSide = typeof OTHER;
 
@@ -484,7 +493,7 @@ export const queriesOf = <
 								note: Schema.optionalKey(Schema.String),
 								detail: Schema.optionalKey(Schema.Json),
 								...(origin.link && { taken: Schema.optionalKey(Schema.Literal(true)) }),
-								...(Object.keys(useIn(origin.sighted.schema).derives).length > 0 && {
+								...(copiesOf(origin.sighted.schema).length > 0 && {
 									brings: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json))
 								})
 							})
@@ -497,7 +506,7 @@ export const queriesOf = <
 			),
 			{
 				description: FOR_TOOLS
-					? `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use. Send the id of one record as chosen to ask whether the field can keep it.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}${usedText(origin.sighted.schema)}`
+					? `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use. Send the id of one record as chosen to ask whether the field can keep it.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}${usedText(origin.sighted.schema)}${copiedText(origin.sighted.schema)}`
 					: ''
 			}
 		)
