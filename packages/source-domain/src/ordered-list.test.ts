@@ -366,6 +366,21 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 			})
 		));
 
+	test('a record moves although its reference no longer fits', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, courses, createCourses } = yield* opened;
+				yield* createCourses(['a', 'x'], ['b', 'x']);
+				yield* ada.UpdateBuilding({ id: 'x', revision: 1, changes: { name: 'closed' } });
+				const late = { id: 'c', name: 'c', buildingId: 'x' };
+				expect(yield* Effect.flip(ada.CreateCourse(late))).toMatchObject({
+					_tag: 'ReferenceRefused'
+				});
+				const { commits } = yield* ada.ReorderCourse({ id: 'b', after: null, before: 'a' });
+				expect(yield* courses(commits, 'x')).toEqual(['b', 'a']);
+			})
+		));
+
 	test('a gap that is full says so and moves nothing', () =>
 		run(
 			Effect.gen(function* () {

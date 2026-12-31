@@ -192,9 +192,18 @@ export {
 } from './reference-list.ts';
 export { keyHashOf } from './key.ts';
 export {
+	conditionOf,
+	equalsIn,
+	keepOffers,
+	offersIn,
+	type Offer,
+	type OffersIn
+} from './offers.ts';
+export {
 	actingOn,
 	fieldsOfWhere,
 	lensOn,
+	mayNarrow,
 	mayUse,
 	narrowedOf,
 	ownListsOf,
@@ -252,7 +261,7 @@ export {
 	OwnRun,
 	WhoIsHere
 } from './panel-source.ts';
-export type { ListedIn } from './record.ts';
+export type { ListedIn, TargetOf } from './record.ts';
 export { midnight } from './day.ts';
 export { daysAfter, daysDuring, monthsAfter, samePointBefore, weekdayOf } from './days.ts';
 export { isDay, isSpan, narrowingOf } from './filter.ts';

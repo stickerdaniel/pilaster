@@ -70,6 +70,7 @@ interface Entry<Msg> extends Note {
 	readonly id: string;
 	readonly form?: string;
 	readonly drafts: Drafts;
+	readonly record?: Stored;
 	readonly label?: string | undefined;
 	readonly optional?: boolean;
 	readonly missing?: boolean;
@@ -87,6 +88,7 @@ interface Entry<Msg> extends Note {
 }
 
 type Drafts = Readonly<Record<string, string>>;
+type Stored = Readonly<Record<string, unknown>> | undefined;
 
 interface BoundField<Value> extends Field {
 	readonly size: Size;
@@ -97,8 +99,11 @@ interface BoundField<Value> extends Field {
 	readonly langOf: (text: string) => string | undefined;
 	readonly empty: string;
 	readonly invalid: string;
-	readonly followed: (drafts: Drafts) => {
-		readonly follows: Readonly<Record<string, Schema.Json>>;
+	readonly followed: (
+		drafts: Drafts,
+		record?: Stored
+	) => {
+		readonly follows: Readonly<Record<string, Schema.Json>> | undefined;
 		readonly waitsFor: string | undefined;
 	};
 	readonly changeOf: (before: unknown, after: unknown) => readonly [before: string, after: string];
@@ -280,15 +285,21 @@ export const bindField = <Value>(
 		const value = type.parse(draft, field);
 		return isEmpty(value) ? '' : type.text(shownOf({ value: value as Plain<Value>, label }));
 	};
-	const followed: BoundField<Value>['followed'] = (drafts) => {
-		const missing = field.follows.find((id) => !drafts[id]);
+	const followed: BoundField<Value>['followed'] = (drafts, record = {}) => {
+		const { offered = false } = field;
+		const isAsked = (id: string) => !offered || id in drafts;
+		if (field.follows.some((id) => !isAsked(id) && record[id] === undefined))
+			return { follows: undefined, waitsFor: undefined };
+		const missing = field.follows.find((id) => isAsked(id) && !drafts[id]);
+		const valueOf = (id: string) => {
+			const draft = drafts[id] ?? '';
+			return isAsked(id) ? (others[id]?.parse(draft) ?? draft) : record[id];
+		};
 		return {
-			follows: Object.fromEntries(
-				field.follows.map((id) => {
-					const draft = drafts[id] ?? '';
-					return [id, (others[id]?.parse(draft) ?? draft) as Schema.Json];
-				})
-			),
+			follows: Object.fromEntries([
+				...field.follows.map((id) => [id, valueOf(id) as Schema.Json] as const),
+				...(offered && typeof record.id === 'string' ? [['id', record.id] as const] : [])
+			]),
 			waitsFor: missing === undefined ? undefined : (others[missing]?.title ?? missing)
 		};
 	};
@@ -335,6 +346,7 @@ export const bindField = <Value>(
 			h,
 			{
 				drafts,
+				record,
 				label = '',
 				optional = field.optional,
 				missing = false,
@@ -350,7 +362,7 @@ export const bindField = <Value>(
 			const id = list === undefined ? field.id : pathOf(list, field.id);
 			return type.input(h, {
 				...entry,
-				...followed(drafts),
+				...followed(drafts, record),
 				field: { ...field, id, optional },
 				lang: langOf(label),
 				languages: named.map(({ code, name }) => ({ code, name })),

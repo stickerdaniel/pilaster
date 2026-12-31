@@ -34,12 +34,13 @@ import { checkChosen, seesDeletion, type Chosen } from './references.ts';
 import { initialsOf, type Actor } from './flat.ts';
 import { filingOf, type Announced } from './files/filing.ts';
 import { fitOf } from './fit.ts';
+import { fitsWith, sentAlong } from './fitting.ts';
 import { guardOf } from './guard.ts';
 import { touchedMeanwhile } from './meanwhile.ts';
 import type { Ordering } from './ordering.ts';
 import { listedFor, mayOpenWith, type Listed } from './origin.ts';
 import { LONGEST_PLACE, placeBetween } from './place-between.ts';
-import { addedIn, namedIn, type Holds } from './named.ts';
+import { addedIn, namedIn, nameOfRead, type Holds } from './named.ts';
 import {
 	FileRefused,
 	FieldClosed,
@@ -97,6 +98,11 @@ export interface Choices {
 		fields: readonly string[],
 		stored?: AnyRecord
 	) => Effect.Effect<void, ReferenceRefused | RecordUnfit>;
+	readonly fit: (
+		person: Actor,
+		edited: AnyRecord,
+		stored?: AnyRecord
+	) => Effect.Effect<void, ReferenceRefused>;
 	readonly files: readonly HeldFile[];
 }
 
@@ -261,6 +267,7 @@ export const decidingWith = ({
 		(person, stored) => stored === null || mayOpen(person as Actor)
 	);
 	const checkStored = fitOf(guarded, checks, mayOpen);
+	const fits = fitsWith({ guarded, shown, holds, mayOpen });
 
 	const refusalOf = (id: string) => {
 		if (id === '') return 'Expected a text that is not empty';
@@ -300,6 +307,7 @@ export const decidingWith = ({
 		const person = yield* asking;
 		const { record, chosen } = yield* begin(person, input, { revision: 1, archived: false });
 		yield* choices.check(person, chosen);
+		yield* choices.fit(person, record);
 		yield* checkValues(person, record);
 		if (held) return yield* new RecordExists();
 		yield* checkFiles(choices.files, record);
@@ -323,7 +331,18 @@ export const decidingWith = ({
 		const sent = Object.keys(input.changes);
 		yield* checkLists(person, found.record, input.changes, choices);
 		const edited = next(found, withoutGone(settled(found.record, input.changes), yield* goneNow));
-		yield* guard.changes(person, found.record, edited, sent);
+		const unseen = [found.record, edited].flatMap((record) =>
+			withheldFrom(guarded, person, record)
+		);
+		const along = mayOpen(person)
+			? sentAlong(shown, sent, found.record, edited).filter((field) => !unseen.includes(field))
+			: [];
+		yield* guard.changes(
+			person,
+			found.record,
+			edited,
+			sent.filter((field) => !along.includes(field))
+		);
 		const compared = Struct.pick(edits, sent);
 		const meanwhile = touchedMeanwhile(compared, {
 			stored: found.record,
@@ -351,6 +370,7 @@ export const decidingWith = ({
 			[...fields].filter((field) => !isList(field)),
 			found.record
 		);
+		yield* choices.fit(person, edited, found.record);
 		yield* checkFiles(choices.files, edited, found.record);
 		yield* checkLength(edited, found.record);
 		yield* checkFit(person, edited, found.record, input.changes);
@@ -481,6 +501,14 @@ export const decidingWith = ({
 			if (command.rejects.some((rejection) => Schema.is(rejection)(changed)))
 				return yield* Effect.fail(changed);
 			const edited = next(found, settled(found.record, changed));
+			const unfit = choices.fit(person, edited, found.record);
+			yield* command.rejects.includes(ReferenceRefused as never)
+				? unfit
+				: Effect.catch(unfit, ({ chosen: [first] }) =>
+						refuse(
+							`${command.tag} leaves a record in ${first?.field} that offers of ${name} does not allow. Add the rejection ReferenceRefused to the command, and take the field as an input`
+						)
+					);
 			const unknown = checkFiles(choices.files, edited, found.record);
 			yield* command.rejects.includes(FileRefused as never)
 				? unknown
@@ -507,6 +535,13 @@ export const decidingWith = ({
 			reads[name]?.find((read) => read.id === id)?.state ?? null;
 		return {
 			files,
+			fit: (person, edited, stored) =>
+				fits(person, edited, stored, (path, id) =>
+					Option.map(
+						Option.fromUndefinedOr(reads[nameOfRead(path)]?.find((read) => read.id === id)),
+						({ state }) => state
+					)
+				),
 			check: (person, fields, stored) => {
 				const among = fields.flatMap(chosen);
 				const long = among.find(({ field }) => addedIn(values.get(field)).length > MOST_REFERENCES);

@@ -11,6 +11,7 @@ import {
 	LIST_PLACE,
 	narrowedOf,
 	nounOf,
+	offersIn,
 	pictureFieldsOf,
 	refuse,
 	Resource,
@@ -19,6 +20,7 @@ import {
 	type AnyAction,
 	type AnyCalendarOptions,
 	type AnyResource,
+	type Asking,
 	type CalendarChecked,
 	type CalendarIn,
 	type CalendarOptions,
@@ -419,7 +421,7 @@ export const resourceWith =
 		);
 		if (following !== undefined)
 			refuse(
-				`The field ${following} of ${resourceName} has follows, and a generated resource offers every record for each value. Leave follows out, or declare ${resourceName} with Admin.Resource and queries of your own`
+				`The field ${following} of ${resourceName} has follows in its annotation, and nobody would say which records fit. Name it in offers of the aggregate, with follows and where`
 			);
 		for (const action of [update, ...own.filter(({ on }) => on)])
 			if (action) checkWhole(action.command, schema);
@@ -599,10 +601,13 @@ export const resourceWith =
 			},
 			available: (available: object) => available,
 			choices: {
-				input: (
-					field: string,
-					{ search, other }: { readonly search: string; readonly other?: string }
-				) => ({ field, search, ...(link && other !== undefined && { other }) }),
+				input: (field: string, { search, values, fits, other, chosen }: Asking<AnyResource>) => ({
+					field,
+					search,
+					...(fits && field in offersIn(schema) && { follows: values }),
+					...(link && other !== undefined && { other }),
+					...(chosen !== undefined && { chosen })
+				}),
 				entries: (choices: object) => choices
 			},
 			...(origin.attaching &&

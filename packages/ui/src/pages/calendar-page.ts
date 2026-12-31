@@ -341,9 +341,7 @@ export const calendarPageOf = (
 		Option.getOrElse(AsyncResult.value(result), () => NO_CHOICES);
 
 	const choicesOf = (search: string) =>
-		beside === undefined
-			? undefined
-			: { resource: resourceName, field: beside, search, follows: {} };
+		beside === undefined ? undefined : { resource: resourceName, field: beside, search };
 
 	interface Queries {
 		readonly offered: AsyncResult.AsyncResult<Offered, unknown>;

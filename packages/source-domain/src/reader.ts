@@ -30,6 +30,7 @@ import {
 	mayShow,
 	mayUse,
 	narrowedOf,
+	offersIn,
 	narrowingIn,
 	ownerOf,
 	partsIn,
@@ -73,6 +74,7 @@ import { pastReaderOf } from './past-reader.ts';
 import { pastShapeOf } from './past-rows.ts';
 import { cursorIn, parse, positionOf, print, type Cell } from './paging.ts';
 import { orLeftOut } from './pulse-part.ts';
+import { fittingFor, followedFrom } from './fitting.ts';
 import { offeredTo, seesDeletion, shownTo } from './references.ts';
 import { CursorRefused, FieldUnseen } from './refusals.ts';
 import {
@@ -1247,8 +1249,16 @@ export const readerOf = <N extends string>(
 			{
 				field,
 				search,
-				other
-			}: { readonly field: string; readonly search: string; readonly other?: string }
+				follows,
+				other,
+				chosen
+			}: {
+				readonly field: string;
+				readonly search: string;
+				readonly follows?: Readonly<Record<string, unknown>>;
+				readonly other?: string;
+				readonly chosen?: string;
+			}
 		) {
 			const reference = offers.find((each) => each.field === field);
 			const isTagged = !reference && tagged.includes(field);
@@ -1261,13 +1271,22 @@ export const readerOf = <N extends string>(
 			const now = yield* Clock.currentTimeMillis;
 			const viewer = { person: asker, holds: holds(asker as never), now };
 			if (!mayChoose(viewer, field, target)) return { entries: [], complete: term === '' };
+			const offer = follows && offersIn(sighted.schema)[field];
+			const fitting = offer
+				? [fittingFor(asker, target, offer, followedFrom(sighted.schema, field, follows))]
+				: [];
+			const isStored = chosen !== undefined && typeof follows?.['id'] === 'string';
+			const among = [
+				(isStored ? shownTo : offeredTo)(holds, asker, target),
+				...(chosen === undefined ? [] : [{ id: chosen }])
+			];
 			const named = isNamed(target, asker);
 			const noteOn = noteFor(target, asker);
 			const detailOn = detailFor(target, asker);
 			const { entries, next } = yield* Effect.orDie(
 				table.page(
 					{
-						where: offeredTo(holds, asker, target),
+						where: { AND: [...among, ...fitting] },
 						...byTitle(named ? target.title : 'id', term)
 					},
 					{ by: named ? target.title : 'id', descending: false },

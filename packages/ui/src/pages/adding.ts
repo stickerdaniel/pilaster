@@ -2,17 +2,20 @@ import * as Effect from 'effect/Effect';
 import { Component, Mount, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { NEW, newRow } from '#repo/components/internal';
-import { labelOfList, namesIn, pathOf, withArticle, type AnyAction } from '#repo/core/internal';
 import {
-	entriesIn,
-	followersOf,
-	idsIn,
-	type AnyBoundField,
-	type Offer
-} from '#repo/fields/internal';
+	conditionOf,
+	equalsIn,
+	labelOfList,
+	namesIn,
+	offersIn,
+	pathOf,
+	withArticle,
+	type AnyAction
+} from '#repo/core/internal';
+import { entriesIn, emptiedBy, idsIn, type AnyBoundField, type Offer } from '#repo/fields/internal';
 import type { Pages } from './desk.ts';
 import type { Drafts } from './entries.ts';
-import type { Kit } from './kit.ts';
+import { valuesOf, type AnyRow, type Kit, type Values } from './kit.ts';
 import { labelWith, nameIn, rowsIn } from './part-drafts.ts';
 import type { InputNeeds } from './record-form.ts';
 import type { News } from './saved.ts';
@@ -45,6 +48,7 @@ interface Place {
 	readonly field: AnyBoundField;
 	readonly fields: Readonly<Record<string, AnyBoundField>>;
 	readonly text: string;
+	readonly nameOf: (field: string) => string;
 	readonly asks: {
 		readonly resource: string;
 		readonly form: string;
@@ -53,7 +57,10 @@ interface Place {
 	};
 }
 
+type Given = Readonly<Record<string, Chosen>>;
+
 export interface Layer extends Place {
+	readonly given: Given;
 	readonly pages: Pages;
 	readonly draft: string;
 }
@@ -101,6 +108,7 @@ export interface Adding {
 		form: string,
 		model: Filled & {
 			readonly seen: { readonly action: string | null };
+			readonly row: AnyRow | null;
 			readonly submits: boolean;
 			readonly stopped: boolean;
 		},
@@ -163,7 +171,7 @@ const withChoice = (place: Place, filled: Filled, choice: Chosen): Typed => {
 	const label = filled.labels[input] ?? '';
 	if (part === undefined) return { input, ...chosenIn(field, held, label, choice) };
 	const next = chosenIn(field, held, nameIn(label, field.id, held) ?? '', choice);
-	const emptied = Object.fromEntries(followersOf(fields, field.id).map((id) => [id, '']));
+	const emptied = emptiedBy(fields, field.id);
 	const rows = rowsIn(filled.drafts[input] ?? '').map((row) =>
 		row.id === part
 			? { ...row, drafts: { ...row.drafts, ...emptied, [field.id]: next.draft } }
@@ -201,7 +209,8 @@ export const addingOf = (
 		action: AnyAction,
 		form: string,
 		{ input, draft, label }: Typed,
-		drafts: Drafts
+		{ drafts, labels }: Filled,
+		record: Values | undefined
 	): Place | undefined => {
 		const fields = kit.inputs(action);
 		const owner = fields[input];
@@ -209,17 +218,30 @@ export const addingOf = (
 			field: AnyBoundField,
 			path: string,
 			name: string,
-			among: Drafts
+			among: Drafts,
+			stored: Values | undefined,
+			nameOf: Place['nameOf']
 		): Omit<Place, 'key' | 'fields'> => ({
 			input,
 			field,
 			text: field.kind === 'relations' ? (namesIn(name).get(NEW) ?? '') : name,
-			asks: { resource: resourceName, form, field: path, follows: field.followed(among).follows }
+			nameOf,
+			asks: {
+				resource: resourceName,
+				form,
+				field: path,
+				follows: field.followed(among, stored).follows
+			}
 		});
 		if (owner && asks(owner, draft))
-			return { ...placeAt(owner, input, label, drafts), key: input, fields };
-		for (const { id: part, drafts } of owner?.parts ? rowsIn(draft) : [])
+			return {
+				...placeAt(owner, input, label, drafts, record, (id) => labels[id] ?? ''),
+				key: input,
+				fields
+			};
+		for (const row of owner?.parts ? rowsIn(draft) : [])
 			for (const column of owner?.columns ?? []) {
+				const { id: part, drafts } = row;
 				const held = drafts[column.id] ?? '';
 				if (asks(column, held))
 					return {
@@ -227,7 +249,9 @@ export const addingOf = (
 							column,
 							pathOf(input, column.id),
 							nameIn(label, column.id, held) ?? '',
-							drafts
+							drafts,
+							{ id: part },
+							(id) => nameIn(label, id, drafts[id] ?? '') ?? ''
 						),
 						key: `${input} ${part} ${column.id}`,
 						part,
@@ -235,6 +259,20 @@ export const addingOf = (
 					};
 			}
 		return undefined;
+	};
+
+	const givenFor = ({ asks: { field, follows }, nameOf }: Place, { kit: made }: Pages): Given => {
+		const offer = offersIn(kit.resource.schema)[field];
+		const inputs = made.create ? made.inputs(made.create) : {};
+		const where = offer && follows ? conditionOf(offer, follows) : undefined;
+		return Object.fromEntries(
+			Object.entries(equalsIn(where ?? {})).flatMap(([id, value]) => {
+				const input = id === 'id' ? undefined : inputs[id];
+				const from = Object.entries(follows ?? {}).find((each) => each[1] === value)?.[0];
+				const label = input?.relation && from !== undefined ? nameOf(from) : '';
+				return input ? [[id, { id: input.draft(value as never), label }]] : [];
+			})
+		);
 	};
 
 	const withState = (state: State): Adding => ({
@@ -246,14 +284,20 @@ export const addingOf = (
 		},
 		asked: (form, model, typed) => {
 			const action = kit.actionNamed(model.seen.action ?? '');
-			const { drafts } = model;
-			const place = action && placeOf(action, form, typed, drafts);
+			const { drafts, labels, row } = model;
+			const place =
+				action &&
+				placeOf(action, form, typed, { drafts, labels }, row ? valuesOf(row.record) : undefined);
 			const pages = place && kit.setup.pagesOf(targetOf(place.field)?.resourceName ?? '');
 			if (!pages) return undefined;
 			const draft = heldAt(place, { drafts, labels: {} });
 			const notes = lasting(state.notes);
 			return {
-				adding: withState({ turn: state.turn + 1, layer: { ...place, pages, draft }, notes }),
+				adding: withState({
+					turn: state.turn + 1,
+					layer: { ...place, pages, draft, given: givenFor(place, pages) },
+					notes
+				}),
 				submits: false,
 				stopped: model.submits || model.stopped
 			};

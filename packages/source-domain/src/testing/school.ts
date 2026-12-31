@@ -57,6 +57,7 @@ const schoolAt = ({ version = 0, isOrdered = true }: Release) => {
 		schema: Course,
 		right: MaySeeShelves,
 		deletes: MaySeeShelves,
+		offers: { buildingId: { where: () => ({ name: { notIn: ['closed'] } }) } },
 		access: { buildingId: { hidden: ({ person }) => person.role === 'guest' } },
 		...within
 	}) {}

@@ -119,6 +119,7 @@ interface Chosen {
 		readonly id: string;
 		readonly isRemoved?: boolean;
 		readonly isGone?: boolean;
+		readonly unfit?: { readonly follows: readonly string[]; readonly sent: boolean };
 	}>;
 }
 
@@ -169,6 +170,29 @@ const changedText = (
 		.join(' ');
 };
 
+export const misfitText = (
+	fields: Schema.Struct.Fields,
+	field: string,
+	name: string,
+	{ follows, sent }: NonNullable<Chosen['chosen'][number]['unfit']>
+) => {
+	const heldAt = (path: string) => {
+		const { field: held, within, title = held.title } = fieldAt(fields, path);
+		return { title: title.toLowerCase(), isReference: (within ?? held).relation !== undefined };
+	};
+	const { title } = heldAt(field);
+	const followed = follows.map(heldAt);
+	const others = followed.map((each) => each.title).join(' and ');
+	if (field === '')
+		return `A value that you may not see depends on the ${others}. Ask somebody who may change it.`;
+	if (!sent) return `Choose the ${title} again, because it depends on the ${others}.`;
+	if (follows.length === 0) return `${name} cannot be chosen here. Choose another one.`;
+	const wanted = followed.every(({ isReference }) => isReference)
+		? `of this ${others}`
+		: `that fits the ${others}`;
+	return `${name} does not fit the ${others}. Choose ${Admin.withArticle(title)} ${wanted}.`;
+};
+
 const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusals => ({
 	RecordExists: {
 		at: ['id'],
@@ -212,11 +236,12 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 		at: ({ chosen }: Chosen) => chosen.map(({ field }) => field),
 		text: ({ chosen }: Chosen, { label }: Admin.About) =>
 			chosen
-				.map(({ field, id, isRemoved }) =>
-					isRemoved
+				.map(({ field, id, isRemoved, unfit }) => {
+					if (unfit) return misfitText(fields, field, label(field, id), unfit);
+					return isRemoved
 						? `You can no longer remove ${label(field, id)}. You can still save the rest.`
-						: `${label(field, id)} can no longer be chosen. Choose another one.`
-				)
+						: `${label(field, id)} can no longer be chosen. Choose another one.`;
+				})
 				.join(' ')
 	},
 	LinkExists: {
@@ -335,7 +360,7 @@ export const withTexts = <A extends Admin.AnyAction | undefined>(
 	if (!action) return action;
 	const { command, refusals } = action;
 	const rejects = command.rejects.filter((rejection) => OURS.includes(rejection));
-	const texts = { ...refusalsOf({ ...command, rejects }, noun), ...refusals };
+	const texts = { ...refusalsOf({ ...command, rejects }, noun, action.on?.fields), ...refusals };
 	return Object.assign(Object.create(action), { refusals: texts });
 };
 
@@ -346,14 +371,19 @@ const saves = (
 
 const changed = ({ changed }: ChangedFields) => changed;
 
-const createWith = (command: Admin.Command, right: Admin.Right, noun: Admin.Noun) =>
+const createWith = (
+	command: Admin.Command,
+	right: Admin.Right,
+	noun: Admin.Noun,
+	fields: Schema.Struct.Fields
+) =>
 	Admin.Action('Create', {
 		command,
 		right,
 		title: `Create ${noun.one}`,
 		given: { id: Admin.NewId },
 		saves,
-		refusals: refusalsOf(command, noun)
+		refusals: refusalsOf(command, noun, fields)
 	} as never);
 
 const updateWith = (
@@ -465,7 +495,7 @@ export const actionsFor = <const O extends Written, M extends OnMany = never>(
 ) => {
 	const isOnMany = (name: OnMany) => onMany.some((each) => each === name);
 	return {
-		create: createWith(Create, writes, noun),
+		create: createWith(Create, writes, noun, schema.fields),
 		update: updateWith(Update, writes, schema, noun),
 		archive:
 			Archive &&
@@ -528,7 +558,8 @@ const addWith = (
 	command: Admin.Command,
 	right: Admin.Right,
 	noun: Admin.Noun,
-	[first, second]: WrittenLink['between']
+	[first, second]: WrittenLink['between'],
+	fields: Schema.Struct.Fields
 ) =>
 	Admin.Action('Add', {
 		command,
@@ -541,7 +572,7 @@ const addWith = (
 			return pair ? { id, [first]: pair[0], [second]: pair[1] } : null;
 		},
 		done: 'added',
-		refusals: refusalsOf(command, noun)
+		refusals: refusalsOf(command, noun, fields)
 	} as never);
 
 const editWith = (
@@ -589,7 +620,7 @@ export const linkActionsFor = <const O extends WrittenLink>(
 	noun: Admin.Noun
 ) =>
 	({
-		create: addWith(Add, writes, noun, between),
+		create: addWith(Add, writes, noun, between, schema.fields),
 		update: editable.length > 0 ? editWith(Update, writes, schema, noun) : undefined,
 		archive: undefined,
 		restore: undefined,

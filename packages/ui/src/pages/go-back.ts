@@ -385,6 +385,7 @@ export const goBackOf = (kit: Kit) => {
 			id: h.id(line.id),
 			form,
 			drafts: { ...plan.drafts, [line.id]: line.draft },
+			record: plan.record,
 			label: line.label,
 			optional: line.entry.optional,
 			bare: true,
