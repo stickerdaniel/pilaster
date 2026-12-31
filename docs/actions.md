@@ -622,6 +622,8 @@ The list then has a box in front of each row and the button "Actions". The box i
 
 A button in the header shows how far the run is, on every page, after a reload and on another device. It opens "Your actions" with the runs of this person from the last 7 days. The person stops a run there, reads why a record was left out, tries these again or shows them in the list. A run of more than 40 records opens "Your actions" by itself, and so does a run that left records out while the person is still on its page. A person without a run has no button.
 
+A person reads why a record was left out only with the [rights that the run needs](rights.md#who-a-run-works-for), and on a lens with rows of its own with the rights of this lens too. Without one of them, or when a new version no longer has the action, they read how the run stands and its numbers, without the reasons, the records and what they typed.
+
 ```ts parcels.ts
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';

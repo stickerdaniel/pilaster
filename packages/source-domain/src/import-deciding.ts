@@ -1,19 +1,21 @@
 import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import type { Right } from '#repo/core/internal';
 import type { Actor } from './flat.ts';
 import type { Holds } from './named.ts';
 import { rightsIn } from './standing.ts';
 import {
+	ImportInput,
 	PilasterImportOpened,
 	PilasterImportRefused,
 	PilasterRowsGiven,
 	PilasterRunOver,
 	rightsOf,
 	type Importing,
-	type ImportInput,
 	type ImportRow
 } from './import.ts';
 import {
@@ -24,6 +26,7 @@ import {
 	PilasterRunMissing,
 	PilasterRunNotYours,
 	PilasterRunStarted,
+	type KnownRun,
 	type RunState
 } from './run.ts';
 
@@ -49,8 +52,14 @@ export const mayImport = (
 	holds: Holds,
 	person: Actor,
 	importing: Importing,
-	existing: ImportInput['existing'] = 'leaveOut'
+	existing: ImportInput['existing']
 ) => rightsFor(importing, existing).every(holds(person as never));
+
+export const existingIn = ({ input }: KnownRun): ImportInput['existing'] =>
+	Option.match(Schema.decodeUnknownOption(ImportInput)(input), {
+		onNone: () => 'change',
+		onSome: ({ existing }) => existing
+	});
 
 export const importDecidingWith = ({ asking, holds }: Asking) => ({
 	start: Effect.fn(function* (
