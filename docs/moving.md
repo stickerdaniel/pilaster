@@ -39,7 +39,7 @@ A row stays out when its three times are in another order, or lie ahead of the c
 
 A field with a default may stay out. `bring` reads the values as the schema has them after decoding.
 
-When the aggregate has [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use), a row stays out with its reason while it has a value for a field out of use, or lacks one that is needed.
+When the aggregate has [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use), a row stays out with its reason while it has a value for a field out of use other than its fixed one, or lacks one that is needed.
 
 `commandId` names the move, and `by` is the name that the history shows:
 

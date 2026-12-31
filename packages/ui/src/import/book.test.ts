@@ -66,7 +66,7 @@ const NEW = {
 	how: null,
 	record: null,
 	labels: {},
-	emptied: [],
+	followed: {},
 	archived: false,
 	refusals: [],
 	reason: null

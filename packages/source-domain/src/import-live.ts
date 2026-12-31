@@ -11,13 +11,14 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
-	emptyValueOf,
 	followedIn,
+	isUnusedValue,
 	leadingTo,
 	offersIn,
 	refuse,
 	spread,
 	textsOf,
+	unusedIn,
 	useIn,
 	type ImportAsked,
 	type ImportChecked,
@@ -241,7 +242,7 @@ export const importerOf = (
 				values: {},
 				record: null,
 				labels: {},
-				emptied: [],
+				followed: {},
 				archived: false
 			}) as const;
 
@@ -423,7 +424,7 @@ export const importerOf = (
 								shown.includes(field) &&
 								!locked.includes(field) &&
 								!(field in changes) &&
-								!Equal.equals(record[field], emptyValueOf(fields[field] ?? Schema.Never)) &&
+								!isUnusedValue(sighted, field, record[field]) &&
 								leadingTo(sighted, field, Object.keys(changes)).length > 0
 						)
 						.flatMap((field) => {
@@ -446,12 +447,13 @@ export const importerOf = (
 							closed
 						)
 					: [];
-				const followed = followedIn(sighted, { ...record, ...changes }, record);
-				const emptied = Object.keys(useIn(sighted).when).filter(
+				const after = followedIn(sighted, { ...record, ...changes }, record);
+				const unused = unusedIn(sighted, after);
+				const followed = Object.keys(useIn(sighted).when).filter(
 					(field) =>
 						!withheld.includes(field) &&
-						!(field in changes) &&
-						!Equal.equals(followed[field], record[field])
+						(!(field in changes) || unused.has(field)) &&
+						!Equal.equals(after[field], record[field])
 				);
 				return {
 					line,
@@ -460,9 +462,9 @@ export const importerOf = (
 					met,
 					how,
 					values: { ...alongside, ...changes },
-					record: Struct.pick(record as ImportRow['values'], [...shown, ...emptied]),
-					labels: Struct.pick(labels as Record<string, string>, [...shown, ...emptied]),
-					emptied,
+					record: Struct.pick(record as ImportRow['values'], [...shown, ...followed]),
+					labels: Struct.pick(labels as Record<string, string>, [...shown, ...followed]),
+					followed: Struct.pick(after as ImportRow['values'], followed),
 					archived: record['archived'] === true,
 					...told(refusals)
 				} satisfies ImportChecked;

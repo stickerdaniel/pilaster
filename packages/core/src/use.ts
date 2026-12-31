@@ -1,8 +1,11 @@
+import * as Schema from 'effect/Schema';
+import { emptyValueOf } from './field.ts';
 import type { RecordSchema } from './record.ts';
 
 export interface Condition {
 	readonly while: Readonly<Record<string, readonly unknown[]>>;
 	readonly needed?: true;
+	readonly else?: unknown;
 }
 export type Conditions = Readonly<Record<string, Condition>>;
 
@@ -19,3 +22,10 @@ export const keepUse = <S extends RecordSchema>(record: S, use: Use): S => {
 };
 
 export const useIn = (record: RecordSchema): Use => kept.get(record) ?? NOTHING;
+
+export const unusedValueOf = (record: RecordSchema, field: string): unknown => {
+	const condition = useIn(record).when[field];
+	return condition && 'else' in condition
+		? condition.else
+		: emptyValueOf(record.fields[field] ?? Schema.Never);
+};
