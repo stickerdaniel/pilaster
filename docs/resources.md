@@ -352,12 +352,13 @@ export class Supplies extends Records.Resource('Supplies', {
 
 On the page of a product, the list has the title "Suppliers", and each name in it leads to the supplier. "Add suppliers" opens a panel beside the page. The person chooses up to 50 suppliers there and gives the other values once, for all of them. A supplier that is linked already stands in the choice with the words "Linked already". The menu of a row changes or removes the link. The page of an archived product has no "Add suppliers". When two kinds of links lead from a product to suppliers, the lists, the buttons and the panels have the names of the links in place of "Suppliers".
 
-| Option           | What it sets                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------ |
-| `schema`         | the fields of the link, without an `id`                                              |
-| `between`        | the two fields that name the records. Each refers to one record, never null          |
-| `right`          | the right to link, change and remove. It is apart from the rights of the two records |
-| `sees`, `access` | the rules of a record, as in [Rights](rights.md)                                     |
+| Option           | What it sets                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| `schema`         | the fields of the link, without an `id`                                                    |
+| `between`        | the two fields that name the records. Each refers to one record, never null                |
+| `right`          | the right to link, change and remove. It is apart from the rights of the two records       |
+| `sees`, `access` | the rules of a record, as in [Rights](rights.md)                                           |
+| `offers`         | which records a reference takes, as in [Fields](fields.md#offer-only-the-records-that-fit) |
 
 - A pair has one link. A second one is refused with `LinkExists`, which names the record that is linked already.
 - The ID is made from both, such as `mug:acme`. A `:` or a `%` in an ID is written as `%3A` or `%25`.

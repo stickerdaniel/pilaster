@@ -21,9 +21,8 @@ import { GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
-import { visit } from './app.ts';
 import { withRows } from './rows.ts';
-import { PEOPLE, type Role } from './yard.ts';
+import { PEOPLE } from './stall.ts';
 
 const right = MayOpenRooms;
 
@@ -135,7 +134,7 @@ const ROOMS = [
 	['studio', 'Studio', 'south', 'open'],
 	['cellar', 'Cellar', 'south', 'closed']
 ] as const;
-export const LOGIC = {
+const LOGIC = {
 	id: 'logic',
 	name: 'Logic',
 	buildingId: 'north',
@@ -186,11 +185,6 @@ export const openCampus = Effect.gen(function* () {
 	const { commits } = yield* client.CreateCourse(LOGIC);
 	const atLeast = [...made.flatMap((each) => each.commits), ...commits];
 	yield* client.CourseDetails({ id: LOGIC.id }, { atLeast });
-	const open = Effect.fn(function* (url: string, role: Role = 'office') {
-		const session = yield* visit('', { url, person: PEOPLE[role].id, views, measured: true });
-		yield* session.answered;
-		return session;
-	});
 	const edit = (changes: Parameters<typeof client.UpdateCourse>[0]['changes'], revision: number) =>
 		Effect.andThen(client.UpdateCourse({ id: LOGIC.id, revision, changes }), ({ commits }) =>
 			client.CourseDetails({ id: LOGIC.id }, { atLeast: commits })
@@ -201,5 +195,5 @@ export const openCampus = Effect.gen(function* () {
 			({ commits }) => client.RoomDetails({ id }, { atLeast: commits })
 		);
 	const found = Effect.map(client.CourseDetails({ id: LOGIC.id }), (details) => details);
-	return { client, open, edit, close, found };
+	return { client, views, edit, close, found };
 });

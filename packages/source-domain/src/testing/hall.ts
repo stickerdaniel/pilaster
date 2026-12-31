@@ -166,7 +166,6 @@ const resources = Records.all(Buildings, Rooms, Bookings, Keyholders);
 class Hall extends Domain.Model('Hall', resources) {}
 export class HallApi extends Domain.Api('HallApi', { model: Hall }) {}
 const hall = connect(HallApi);
-export { Bookings };
 
 export const openRooms = Effect.fn(function* (
 	store: Layer.Layer<RecordStore> = RecordStore.layerMemory

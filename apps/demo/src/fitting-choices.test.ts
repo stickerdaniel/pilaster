@@ -3,7 +3,7 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
-import { button, surface } from './testing/app.ts';
+import { button, surface, visit } from './testing/app.ts';
 import { openCampus } from './testing/campus.ts';
 import { alert, picker, within } from './testing/forms.ts';
 
@@ -19,13 +19,18 @@ const toast = Locator.and(
 const start = (url: string) =>
 	Effect.gen(function* () {
 		const campus = yield* openCampus;
-		const session = yield* campus.open(url);
+		const open = Effect.fn(function* (url: string) {
+			const session = yield* visit('', { url, views: campus.views, person: '1', measured: true });
+			yield* session.answered;
+			return session;
+		});
+		const session = yield* open(url);
 		const press = (at: Locator.Locator) => Effect.andThen(session.click(at), session.answered);
 		const offered = () => session.root.all(HtmlLocator.role('option')).map(Locator.textOf);
 		const pick = (field: string, choice: string) =>
 			Effect.andThen(press(picker(field)), press(option(choice)));
 		const stored = Effect.map(campus.found, (details) => details?.record);
-		return { ...campus, ...session, press, pick, offered, stored };
+		return { ...campus, ...session, open, press, pick, offered, stored };
 	});
 
 test('a form offers the open rooms of the chosen building, and another building offers its own', () =>
