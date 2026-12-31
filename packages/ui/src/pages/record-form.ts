@@ -7,7 +7,7 @@ import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Struct from 'effect/Struct';
 import * as Stream from 'effect/Stream';
-import { Command, Subscription, UiSchema, type Component, type View } from 'effect/ui';
+import { Command, Component, Subscription, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Badge,
@@ -362,6 +362,7 @@ export const recordFormOf = (
 	const FormMessage = UiSchema.TaggedEnum({
 		ChangedProps: {},
 		LoadedChoices: {},
+		OpenedChoices: {},
 		Typed: { ...Draft.fields, upload: MayStart, also: Schema.optional(Draft) },
 		Moved: { id: Schema.String, state: UploadState },
 		TookTheirs: { inputs: Names, focus: Schema.String },
@@ -386,6 +387,11 @@ export const recordFormOf = (
 		Settled: {}
 	});
 	type FormMessage = typeof FormMessage.Type;
+	const ReadRecordAgain = Command.make(
+		'ReadRecordAgain',
+		{ args: { id: Schema.String } },
+		({ id }) => Effect.as(queries.ReadRecord.invalidate({ id }), Component.noop)
+	);
 	type Step = Component.Update<
 		FormModel,
 		FormMessage,
@@ -1147,6 +1153,10 @@ export const recordFormOf = (
 				const model = settle($.model, $.queries.choices);
 				return model.submits && model.waiting.length === 0 ? submit($, model) : told($, model);
 			},
+			OpenedChoices: ($) => {
+				const { row } = $.model.seen;
+				return row ? $.run(ReadRecordAgain.make({ id: row.record.id })) : $.model;
+			},
 			Moved: ($, { id, state }) => moved($, id, state),
 			Typed: ($, { also, ...typed }) => {
 				const { model } = $;
@@ -1469,6 +1479,7 @@ export const recordFormOf = (
 								onKept: keptAt(id),
 								...otherAt(model, id),
 								onChange: typedFrom(id),
+								onOpen: () => FormMessage.OpenedChoices(),
 								...adding?.at(id, field, drafts[id])
 							});
 				return look || !inGrid
