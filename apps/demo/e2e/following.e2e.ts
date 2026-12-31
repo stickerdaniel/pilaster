@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { atNow, block } from './calendar.ts';
 import { openBoard, test } from './demo.ts';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -196,6 +197,22 @@ test('a removed loan has no Undo, because a new one takes the price of today', a
 	await page.getByRole('dialog').getByRole('button', { name: 'Remove loan' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Loans' })).toBeVisible();
 	await expect(toast(page)).toHaveText('North shop, Table saw removed');
+});
+
+test('a turn that moves to another machine in the calendar has no Undo', async ({ page }) => {
+	await atNow(page);
+	await openWorkshop(page, '/turns/calendar?view=day&day=2026-12-28');
+	const cut = block(page, /^First cut/);
+	await cut.focus();
+	for (const key of ['Space', 'ArrowDown', 'Enter']) await page.keyboard.press(key);
+	await expect(toast(page)).toContainText('Moved to');
+	await expect(undo(page)).toBeVisible();
+	await expect(cut).toHaveAccessibleName(/^First cut, Table saw, /);
+	await cut.focus();
+	for (const key of ['Space', 'ArrowLeft', 'Enter']) await page.keyboard.press(key);
+	await expect(cut).toHaveAccessibleName(/^First cut, Mower, /);
+	await expect(toast(page)).toContainText('Moved to');
+	await expect(undo(page)).toHaveCount(0);
 });
 
 const FOLLOWS = 'Drive and Hourly will follow Machine, with the values of today.';

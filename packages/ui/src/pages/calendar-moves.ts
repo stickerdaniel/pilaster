@@ -1,5 +1,5 @@
 import { movedText, type Moved } from '#repo/components/internal';
-import type { AnyAction, Calendar } from '#repo/core/internal';
+import { copiedFrom, useIn, type AnyAction, type Calendar } from '#repo/core/internal';
 import {
 	isOpen,
 	isRefused,
@@ -25,6 +25,10 @@ export const calendarMovesOf = (
 	const { resourceName, schema } = kit.resource;
 	const asked = kit.update ? Object.entries(kit.inputs(kit.update as AnyAction)) : [];
 	const asksMore = asked.some(([id, { optional }]) => !optional && !(id in schema.fields));
+
+	const isCopied =
+		beside !== undefined &&
+		Object.keys(useIn(schema).derives).some((copy) => copiedFrom(schema, copy)?.[0] === beside);
 
 	const movesOf = (row: AnyRow, person: string): Moves => {
 		const offer = kit.updateOffer(row.available);
@@ -93,7 +97,7 @@ export const calendarMovesOf = (
 			values: { [start]: from, [end]: to, ...room },
 			labels: isAside && after ? { [beside]: after.id === NO_ROOM ? '' : after.name } : {},
 			says: `Moved to ${textAt({ from, to }, after)}`,
-			undone: `Moved back to ${textAt(earlier, before)}`
+			undone: isAside && isCopied ? null : `Moved back to ${textAt(earlier, before)}`
 		};
 		const cell: TypedCell = {
 			resource: resourceName,

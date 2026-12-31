@@ -580,7 +580,7 @@ export class RepairRecord extends Records.Aggregate('Repair', {
 - A list that [follows](#offer-only-the-records-that-fit) the drive offers what fits the chosen machine. It says "Choose a machine first" until the form knows the drive.
 - A form that cannot read the drive shows the battery and offers the whole list. The server decides at the save.
 - The new repair is refused at the machine when the schema of the repair does not take the value: "Longest does not take the value of this Machine. Choose another one."
-- A change of the machine has no "Undo", because the former machine can have another drive by now. ["Go back to this"](resources.md#go-back-to-an-earlier-state) brings the former machine back with its drive of today, and says so.
+- A change of the machine, such as a move in the [calendar](calendars.md), has no "Undo", because the former machine can have another drive by now. ["Go back to this"](resources.md#go-back-to-an-earlier-state) brings the former machine back with its drive of today, and says so.
 - A command of your own that changes the machine takes `machineId` as an input, and its `decide` leaves the drive as it is. It needs `RecordUnfit` in `rejects`. The server stops any other one with an error for you. A command that empties the reference needs no input for it.
 - A [link](resources.md#link-two-records) takes `derives` too, over each of its two ends.
 
