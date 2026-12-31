@@ -164,6 +164,48 @@ test('a needed file that a rule closes while it is out of use is announced and s
 		})
 	));
 
+test('an own command that takes the tickets and the price sells a show and frees it', () =>
+	plan(({ ada }) =>
+		Effect.gen(function* () {
+			yield* ada.CreateShow({ id: 'gig', name: 'Gig', tickets: 'free' });
+			const offer = (tickets: 'free' | 'sold', price: number | null) =>
+				ada.OfferShow({ id: 'gig', tickets, price });
+			const showOf = ({ commits: atLeast }: Effect.Success<ReturnType<typeof offer>>) =>
+				Effect.map(ada.ShowDetails({ id: 'gig' }, { atLeast }), (found) => found?.record);
+			expect(yield* refusal(offer('sold', null))).toEqual(unfit([['price'], 'Enter a price.']));
+			expect(yield* showOf(yield* offer('sold', 9))).toMatchObject({ tickets: 'sold', price: 9 });
+			expect(yield* showOf(yield* offer('free', null))).toMatchObject({
+				tickets: 'free',
+				price: null
+			});
+		})
+	));
+
+test('the same price beside free tickets is refused as out of use, and not as closed', () =>
+	plan(({ ada }) =>
+		Effect.gen(function* () {
+			yield* ada.CreateShow({ id: 'gig', name: 'Gig', tickets: 'sold', price: 12 });
+			const changes = { tickets: 'free', price: 12 } as const;
+			expect(yield* refusal(ada.UpdateShow({ id: 'gig', revision: 1, changes }))).toEqual(
+				unfit([['price'], 'Leave this empty. It is only used while Tickets is For sale.'])
+			);
+		})
+	));
+
+test('a person from whom it is hidden that a stand is paid sees no fee either', () =>
+	plan(({ ada, as }) =>
+		Effect.gen(function* () {
+			const bo = yield* as('bo', 'see paid');
+			yield* ada.CreateEvent(sold);
+			yield* ada.CreateMaker({ id: 'acme', name: 'ACME', secret: false });
+			const stand = { event: ['fair'], maker: ['acme'], paid: true, fee: 9 };
+			const { commits: atLeast } = yield* ada.AddStand(stand);
+			const found = yield* bo.StandDetails({ id: 'fair:acme' }, { atLeast });
+			expect(found?.withheld).toEqual(['paid', 'fee']);
+			expect(found?.record).not.toHaveProperty('fee');
+		})
+	));
+
 test('a price that a rule closes while the tickets are free is not emptied over a newer one', () =>
 	plan(({ ada, as }) =>
 		Effect.gen(function* () {

@@ -4,6 +4,7 @@ import * as Schedule from 'effect/Schedule';
 import { describe, expect, test } from 'vitest';
 import { PlanningApi } from './testing/events.ts';
 import { eventOf, importRow, planned, refusal, sold, unfit, walk } from './testing/planning.ts';
+import { NOTHING } from './testing/tools.ts';
 
 const plan = <A, E>(scenario: Parameters<typeof planned<A, E>>[0]) =>
 	Effect.runPromise(planned(scenario));
@@ -275,6 +276,54 @@ test('an import refuses a free event that keeps its price, also when the price i
 				left: [`Price: ${EMPTY}`]
 			});
 			expect((yield* eventOf(ada, made))?.price).toBe(12);
+		})
+	));
+
+test('an import refuses an unchanged account that two steps lead to', () =>
+	plan((planning) =>
+		Effect.gen(function* () {
+			const { ada } = planning;
+			const made = yield* ada.CreateEvent({ ...sold, pay: 'card', account: 'DE12' });
+			yield* ada.EventCount({ search: '', filters: {} }, { atLeast: made.commits });
+			const row = { name: 'Fair', tickets: 'free', account: 'DE12' };
+			expect(yield* importRow(planning, ada, row)).toMatchObject({
+				id: 'fair',
+				reason: 'Account: Leave this empty. It is only used while Pay is By card.',
+				answer: { done: 0 }
+			});
+		})
+	));
+
+test('a national tour loses its guide in each language and its stops', () =>
+	plan(({ ada }) =>
+		Effect.gen(function* () {
+			const guide = { en: 'By bus', de: 'Mit dem Bus' };
+			const stops = [{ id: 'bonn', name: 'Bonn', price: 4 }];
+			const regional = { scope: 'regional', region: 'north' } as const;
+			yield* ada.CreateTour({ ...walk, ...regional, guide, stops });
+			const { commits: atLeast } = yield* ada.UpdateTour({
+				id: 'walk',
+				revision: 1,
+				changes: { scope: 'national' }
+			});
+			const found = yield* ada.TourDetails({ id: 'walk' }, { atLeast });
+			expect(found?.record).toMatchObject({ region: null, guide: { en: '', de: '' }, stops: [] });
+		})
+	));
+
+test('a stop that somebody changed meanwhile is not emptied without a question', () =>
+	plan(({ ada, as }) =>
+		Effect.gen(function* () {
+			const bo = yield* as('bo');
+			const stops = [{ id: 'bonn', name: 'Bonn', price: 4 }];
+			yield* ada.CreateTour({ ...walk, scope: 'regional', region: 'north', stops });
+			const change = { ...NOTHING, changed: { bonn: { price: 5 } } };
+			yield* ada.UpdateTour({ id: 'walk', revision: 1, changes: { stops: change } });
+			const national = { id: 'walk', revision: 1, changes: { scope: 'national' } } as const;
+			expect(yield* refusal(bo.UpdateTour(national))).toMatchObject({
+				_tag: 'ChangedMeanwhile',
+				changes: [{ field: 'stops.bonn.price', by: 'Ada', revision: 2 }]
+			});
 		})
 	));
 

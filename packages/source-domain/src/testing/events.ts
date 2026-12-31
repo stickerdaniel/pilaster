@@ -180,11 +180,21 @@ class Coupons extends Records.Resource('Coupons', {
 	title: 'name'
 }) {}
 
+const Show = Schema.Struct({ ...Named, tickets: Tickets, price: Schema.NullOr(Schema.Int) });
+class ShowOffered extends Domain.Event('ShowOffered', snapshotOf(Show)) {}
+class OfferShow extends Domain.Command('OfferShow', {
+	middleware: guards,
+	input: { id: Schema.String, tickets: Tickets, price: Show.fields.price },
+	events: [ShowOffered],
+	rejects
+}) {}
 class ShowRecord extends Records.Aggregate('Show', {
-	schema: Schema.Struct({ ...Named, tickets: Tickets, price: Schema.NullOr(Schema.Int) }),
+	schema: Show,
 	right: MayPlan,
 	access: { price: { readOnly: ({ values }) => values.tickets === 'free' } },
-	when: { price: { while: { tickets: ['sold'] }, needed: true } }
+	when: { price: { while: { tickets: ['sold'] }, needed: true } },
+	commands: [OfferShow],
+	decide: { OfferShow: (_, { tickets, price }) => ({ tickets, price }) }
 }) {}
 class Shows extends Records.Resource('Shows', {
 	from: ShowRecord,
@@ -246,7 +256,7 @@ class StandRecord extends Records.Link('Stand', {
 	}),
 	between: ['event', 'maker'],
 	right: MayPlan,
-	access: { fee: { readOnly: ({ person }) => person.lacks.includes('write fee') } },
+	access: { paid: seldom('paid'), fee: seldom('fee') },
 	when: { fee: { while: { paid: [true] }, needed: true } }
 }) {}
 class Stands extends Records.Resource('Stands', { from: StandRecord, right: opens }) {}

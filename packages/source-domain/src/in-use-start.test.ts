@@ -122,6 +122,27 @@ test('the start asks for a rule hidden on a field whose deciding field can be hi
 	expect(() => declare({ price: sold }, { access: { ...access, price: hidden } })).not.toThrow();
 });
 
+test('the start asks for the rule hidden on a field of a link too', () => {
+	const hidden = { hidden: () => true };
+	const declarePair = (access: object) => () =>
+		Records.Link('Pair', {
+			schema: Schema.Struct({
+				makerId,
+				otherId: makerId,
+				paid: Schema.Boolean,
+				fee: Schema.NullOr(Schema.Int)
+			}),
+			between: ['makerId', 'otherId'],
+			right: MayPlan,
+			access,
+			when: { fee: { while: { paid: [true] } } }
+		});
+	expect(declarePair({ paid: hidden })).toThrow(
+		'when of Pair has fee, which depends on paid, and access can hide paid. Give fee the rule hidden too, because its presence tells paid'
+	);
+	expect(declarePair({ paid: hidden, fee: hidden })).not.toThrow();
+});
+
 describe('a command of its own on an aggregate with when', () => {
 	class FairFreed extends Domain.Event('FairFreed', snapshotOf(Fair)) {}
 	const freeing = (rejects: readonly unknown[]) => () =>
