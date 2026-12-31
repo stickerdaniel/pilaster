@@ -1,5 +1,5 @@
 import type { Html } from 'effect/ui/html';
-import type { AnyResource, Waiting as Counted, WhoIsHere } from '#repo/core/internal';
+import type { AnyResource, Opens, Waiting as Counted, WhoIsHere } from '#repo/core/internal';
 import type { DashboardPage } from './dashboard.ts';
 import type { StartedExport } from './exporting.ts';
 import type { Desk } from './desk.ts';
@@ -74,9 +74,10 @@ interface Shown<Msg> {
 		readonly Repeated: (started: { readonly run: GoingRun }) => Msg;
 		readonly Saved: (saved: {
 			readonly turn: number;
-			readonly change: SavedChange;
+			readonly change: SavedChange | null;
 			readonly stays: boolean;
 			readonly before: Before | undefined;
+			readonly opens: Opens | undefined;
 		}) => Msg;
 	};
 }
@@ -121,8 +122,8 @@ export const contentOf =
 				on.Chose({ key, choice }),
 			Exported: ({ asked }: Extract<PageEvents, { readonly _tag: 'Exported' }>) =>
 				on.SetExport({ exporting: { ...asked, resource, runs: true } }),
-			Saved: ({ change, before }: Extract<PageEvents, { readonly _tag: 'Saved' }>) =>
-				on.Saved({ turn: EDITING, change, stays: true, before })
+			Saved: ({ change, before, opens }: Extract<PageEvents, { readonly _tag: 'Saved' }>) =>
+				on.Saved({ turn: EDITING, change, stays: true, before, opens })
 		});
 
 		const titleOf = ({ resource, through }: ListOnPage) => {

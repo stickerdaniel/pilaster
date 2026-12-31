@@ -11,8 +11,12 @@ import { Command, Subscription, UiSchema, type Component, type View } from 'effe
 import { Html } from 'effect/ui/html';
 import {
 	Badge,
+	Anchor,
+	anchorLabel,
+	buttonClass,
 	Checkbox,
 	clashChoices,
+	Destination,
 	cn,
 	CopyButton,
 	successToast,
@@ -28,10 +32,12 @@ import {
 	inLanguage,
 	isInUse,
 	mergedInto,
+	Opens,
 	pluralOf,
 	sectionsOn,
 	submitOf,
 	submitOfMany,
+	targetOf,
 	titleOfMany,
 	WhoIsHere,
 	withArticle,
@@ -146,7 +152,8 @@ const FormEvents = UiSchema.TaggedEnum({
 	Saved: {
 		change: Schema.NullOr(SavedChange),
 		stays: Schema.Boolean,
-		before: Schema.optional(Before)
+		before: Schema.optional(Before),
+		opens: Schema.optional(Opens)
 	},
 	Started: { id: Schema.String },
 	Unanswered: {},
@@ -163,7 +170,8 @@ type Draft = typeof Draft.Type;
 const Answered = Schema.Struct({
 	title: Schema.String,
 	text: Schema.String,
-	values: Schema.Array(Schema.Struct({ label: Schema.String, value: Schema.String }))
+	values: Schema.Array(Schema.Struct({ label: Schema.String, value: Schema.String })),
+	link: Schema.NullOr(Schema.Struct({ title: Schema.String, ...Destination.fields }))
 });
 
 const FormModel = Schema.Struct({
@@ -788,13 +796,14 @@ export const recordFormOf = (
 	const toldAtOnce = <R>(
 		$: Step,
 		step: Component.Step<FormModel, FormMessage, typeof FormEvents.Type, R>,
-		answer: (typeof Answer.Type | typeof StartAnswer.Type)['_tag']
+		answer: (typeof Answer.Type | typeof StartAnswer.Type)['_tag'],
+		shows = false
 	) => {
 		const { tries, turn } = $.model.seen;
 		if (tries === 0) return step;
 		if (answer === 'Unanswered')
 			return tell(step, $.model, UNANSWERED).emit(FormEvents.Unanswered());
-		if (answer === 'Saved') return step.emit(FormEvents.Settled());
+		if (answer === 'Saved' && !shows) return step.emit(FormEvents.Settled());
 		const known = step.send(ToastProvider, { _tag: 'RequestedClose', id: String(turn) });
 		return answer === 'Started' ? known.emit(FormEvents.Settled()) : known;
 	};
@@ -941,21 +950,31 @@ export const recordFormOf = (
 				const says = action.ask ? done : `is ${done}`;
 				const change = id === undefined ? null : { resource: resourceName, id, at, record, labels };
 				const current = newest && change && applySaved(resource, newest, [change]);
+				const told = linking(model)?.toldOf(model) ?? `${title} ${says}`;
+				const { leftOut } = model;
+				const goesOn = (model.keeps || leftOut.length > 0) && reported && current;
+				const stays = model.again && action === kit.create;
+				const isAside = goesOn || stays || model.seen.nested || model.seen.undoes;
+				const opens = isAside ? undefined : action.opens?.(reply as never);
+				const target = opens?.href !== undefined && targetOf(opens.title, opens.href);
+				const link = target && target.opens !== 'here' ? target : null;
 				const shown = action.answer?.(reply as never, attempt.key as never);
-				if (shown)
+				if (shown || link)
 					return $.set({
 						...model,
 						attempt: null,
 						saved: true,
 						answer: {
-							title: shown.title ?? titleOf(model),
-							text: shown.text ?? '',
-							values: Object.entries(shown.values).map(([label, value]) => ({ label, value }))
+							title: shown?.title ?? (link ? told : titleOf(model)),
+							text: shown?.text ?? (link ? action.tells?.(reply as never) : undefined) ?? '',
+							values: Object.entries(shown?.values ?? {}).map(([label, value]) => ({
+								label,
+								value
+							})),
+							link
 						},
 						run: Run.Idle()
 					}).emit(FormEvents.Saved({ change, stays: true }));
-				const { leftOut } = model;
-				const told = linking(model)?.toldOf(model) ?? `${title} ${says}`;
 				const isUnlinked =
 					action.removes === true &&
 					resource.between !== undefined &&
@@ -969,7 +988,7 @@ export const recordFormOf = (
 						...(isUnlinked && { isUnlinked })
 					};
 				const event = { change, ...(before && { before }) };
-				if ((model.keeps || leftOut.length > 0) && reported && current) {
+				if (goesOn) {
 					const row = stillLocked(current, model);
 					const fresh = startWith({ ...idle.seen, row }, idle.language, idle.round + 1);
 					return $.set(
@@ -991,7 +1010,6 @@ export const recordFormOf = (
 						)
 					).emit(FormEvents.Saved({ ...event, stays: true }));
 				}
-				const stays = model.again && action === kit.create;
 				const { tries, turn, person, many, undoes } = model.seen;
 				const isLive = tries > 0 || action.restores || action.undoneBy !== undefined;
 				const live = before ? String(SAVED) : isLive ? String(turn) : `${resourceName} ${id}`;
@@ -1015,7 +1033,7 @@ export const recordFormOf = (
 						: { ...model, saved: true }
 				)
 					.send(ToastProvider, toast)
-					.emit(FormEvents.Saved({ ...event, stays }));
+					.emit(FormEvents.Saved({ ...event, stays, opens }));
 				return stays ? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop)) : next;
 			},
 			Refused: ({ rejection, labels }) => {
@@ -1185,7 +1203,8 @@ export const recordFormOf = (
 							went: { turn: $.model.went.turn + 1, key: null }
 						}),
 			Answered: ($, { answer }) => {
-				const step = toldAtOnce($, answered($, answer), answer._tag).emit(
+				const shown = answered($, answer);
+				const step = toldAtOnce($, shown, answer._tag, shown.model.answer !== null).emit(
 					FormEvents.Told({ news: { answer, drafts: $.model.drafts } })
 				);
 				const file =
@@ -1621,7 +1640,12 @@ export const recordFormOf = (
 			const only = answer?.values.length === 1 ? answer.values[0] : undefined;
 			const surface = (look?.Frame ?? Surface)(h, {
 				props: {
-					open: open && (seen.tries === 0 || run._tag === 'Refused' || run._tag === 'Lacking'),
+					open:
+						open &&
+						(seen.tries === 0 ||
+							answer !== null ||
+							run._tag === 'Refused' ||
+							run._tag === 'Lacking'),
 					shape,
 					docks: seen.docks && languages.length === 0,
 					wide: languages.length > 0,
@@ -1664,7 +1688,15 @@ export const recordFormOf = (
 							status: [],
 							bar: [],
 							aside: [],
-							body: [answerOf(h, answer.values, paged)],
+							body: [
+								answer.values.length > 0 && answerOf(h, answer.values, paged),
+								answer.link &&
+									h.div.class('flex').children(
+										Anchor(h, answer.link)
+											.class(buttonClass({ variant: 'outline', size: 'default', class: 'flex-1' }))
+											.children(anchorLabel(h, answer.link.title, answer.link))
+									)
+							],
 							copy: [
 								only &&
 									CopyButton(h, {
