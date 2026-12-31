@@ -216,6 +216,52 @@ test('a run on a lens with rows of its own that a release removed says that its 
 		})
 	));
 
+test('a run on all that a filter by a condition shows takes its records, and ends when the person loses a field of it', () =>
+	run(
+		Effect.gen(function* () {
+			const { as, people, stock, ended } = yield* openMarket();
+			yield* stock(some(4).map((each, at) => ({ ...each, label: at < 2 ? 'sale' : 'new' })));
+			const asBo = yield* as('bo');
+			const tagged = { ...everything, filters: { Tag: ['sale'] } };
+			yield* asBo.PutOnSaleOnMany(chosenBy('all', { ...tagged, except: [at(2)] }));
+			expect(yield* ended('all', asBo)).toMatchObject({ stands: { how: 'done' }, done: 1 });
+			expect(rule.asked).toEqual([at(1)]);
+
+			yield* stock([{ id: 'slow', label: 'sale' }]);
+			rule.hangs = ({ id }) => id === 'slow';
+			yield* asBo.PutOnSaleOnMany(chosenBy('first', { ids: ['slow'] }));
+			yield* eventually(() => rule.asked.includes('slow'));
+			yield* asBo.PutOnSaleOnMany(chosenBy('waits', tagged));
+			people.set('bo', bo('label'));
+			yield* asBo.PilasterCancelRun({ id: 'first' });
+			expect((yield* ended('waits', asBo)).stands).toMatchObject({
+				how: 'refused',
+				reason: { _tag: 'FieldUnseen', field: 'Tag' }
+			});
+			expect(rule.asked).toEqual([at(1), 'slow']);
+		})
+	));
+
+test.each([
+	['whose choice a release dropped', { filters: { Tag: ['sale', 'gone'] } }],
+	['whose choice of a field a release dropped', { filters: { state: ['gone'] } }],
+	['whose filter a release dropped', { filters: { Gone: ['sale'] } }],
+	['of a lens that dropped the filter', { filters: { Tag: ['sale'] }, lens: 'Unsold' }]
+])('a waiting run %s says that its list is gone', (_, asked) =>
+	run(
+		Effect.gen(function* () {
+			const { stock, ended, startedEarlier } = yield* openMarket();
+			yield* stock([{ id: at(1), label: 'sale' }]);
+			yield* startedEarlier({ id: 'old', chosen: { search: '', ...asked } });
+			expect(yield* ended('old')).toMatchObject({
+				stands: { how: 'stopped', reason: { _tag: 'ListGone' } },
+				done: 0
+			});
+			expect(rule.asked).toEqual([]);
+		})
+	)
+);
+
 test('a server whose runs cannot ask the query of a lens stops at its start and says what to do', () =>
 	run(
 		Effect.gen(function* () {

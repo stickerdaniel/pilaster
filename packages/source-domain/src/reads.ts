@@ -178,7 +178,7 @@ export const filteredBy = <R extends AnyResource>({
 	};
 };
 
-const filteredByOwn = ({ lensId, schema, search, filters }: OwnLens) => ({
+export const filteredByOwn = ({ lensId, schema, search, filters }: OwnLens) => ({
 	lens: Schema.Literal(lensId),
 	search: search ? Schema.String : Schema.Literal(''),
 	filters: filtersOf(schema, filters) as unknown as Schema.Codec<Filtered<AnyResource>['filters']>
