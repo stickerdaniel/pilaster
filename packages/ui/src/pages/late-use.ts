@@ -14,8 +14,8 @@ export const loadUseFor = (schema: RecordSchema) => (isRuled(schema) ? loadUse()
 
 const isRuledInForm = ({ schema, create, update }: AnyResource) =>
 	isRuled(schema) ||
-	[create, update].some((action) =>
-		Object.values(action?.suggests ?? {}).some((suggest) => typeof suggest === 'string')
+	Object.values({ ...create?.suggests, ...update?.suggests }).some(
+		(suggest) => typeof suggest === 'string'
 	);
 
 export const loadUseInForm = (resource: AnyResource) =>

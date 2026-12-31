@@ -32,7 +32,7 @@ import type { LinkParts } from './link.ts';
 import type { Holds } from './named.ts';
 import type { Ordering } from './ordering.ts';
 import type { TableShape } from './store.ts';
-import type { Paths } from './suggests.ts';
+import type { Suggests } from './suggests.ts';
 import type { AnyRecord, AnySighted, Checked, Rules, RulesOn, Where } from './sight.ts';
 
 export interface ByHand<
@@ -240,7 +240,7 @@ export interface Listed {
 	readonly title: string;
 	readonly shape: TableShape;
 	readonly takesLens: boolean;
-	readonly suggested: Paths;
+	readonly suggests: Suggests;
 	readonly ownFilters: AnyResource['ownFilters'];
 	readonly rows: Domain.Projection.Any;
 	readonly past?: { readonly rows: Domain.Projection.Any; readonly table: string } | undefined;
@@ -304,7 +304,7 @@ export const chosenFrom = (relation: RecordSchema, field: string) => {
 const known = new WeakMap<Listed, readonly Reference[]>();
 
 export const referencesOf = (resource: Listed): readonly Reference[] => {
-	const { origin, resourceName, shape, suggested } = resource;
+	const { origin, resourceName, shape, suggests } = resource;
 	const found = known.get(resource);
 	if (found) return found;
 	const { schema } = origin.sighted;
@@ -323,8 +323,9 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 			);
 		return { ...reference, target };
 	});
-	const checkPaths = (word: PathWord, owner: string, paths: Paths) => {
+	const checkPaths = (word: PathWord, owner: string, paths: Suggests) => {
 		for (const [field, path] of Object.entries(paths)) {
+			if (typeof path !== 'string') continue;
 			const chosen = references.find((each) => each.field === referenceIn(path))?.target.origin;
 			if (!chosen) continue;
 			const { sighted, aggregate } = chosen;
@@ -337,7 +338,7 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 		}
 	};
 	checkPaths('derives', origin.aggregate.aggregateName, useIn(schema).derives);
-	checkPaths('suggests', resourceName, suggested);
+	checkPaths('suggests', resourceName, suggests);
 	known.set(resource, references);
 	return references;
 };

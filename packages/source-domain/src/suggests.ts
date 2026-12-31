@@ -1,3 +1,4 @@
+import * as Record from 'effect/Record';
 import * as Struct from 'effect/Struct';
 import {
 	emptyValueOf,
@@ -12,23 +13,12 @@ import { checkReference, referenceIn } from './path.ts';
 import { ownFieldAt } from './use.ts';
 
 export type Suggests = AnyAction['suggests'];
-export type Paths = Readonly<Record<string, string>>;
-
-export const pathsIn = (suggests: Suggests): Paths =>
-	Object.fromEntries(
-		Object.entries(suggests).flatMap(([field, suggest]) =>
-			typeof suggest === 'string' ? [[field, suggest]] : []
-		)
-	);
 
 export const suggestsBeside = (suggests: Suggests, between: readonly string[]): Suggests =>
-	Object.fromEntries(
-		Object.entries(suggests).map(([field, suggest]) => [
-			field,
-			typeof suggest === 'function'
-				? (typed: never) => suggest(Struct.omit(typed as object, between as never) as never)
-				: suggest
-		])
+	Record.map(suggests as Required<Suggests>, (suggest) =>
+		typeof suggest === 'function'
+			? (typed: never) => suggest(Struct.omit(typed as object, between as never) as never)
+			: suggest
 	);
 
 interface Suggesting {

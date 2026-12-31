@@ -266,7 +266,7 @@ export const readerOf = <N extends string>(
 	listed: Listed,
 	log: Log<N>
 ) => {
-	const { origin, resourceName, suggested } = listed;
+	const { origin, resourceName, suggests } = listed;
 	const { recordOf } = origin;
 	const { isFirst, needsPast, newestIn } = stampsOf(origin);
 	const { aggregateName } = origin.aggregate;
@@ -305,9 +305,11 @@ export const readerOf = <N extends string>(
 		const { schema } = sighted;
 		const mayHideFrom = mayHide(resource, person);
 		const isKept = (field: string) => mayHideFrom(field) || staysClosed(resource, person, field);
-		const copies = Object.entries({ ...useIn(schema).derives, ...suggested }).flatMap(
+		const copies = Object.entries({ ...useIn(schema).derives, ...suggests }).flatMap(
 			([copy, path]) =>
-				referenceIn(path) === reference && !isKept(copy) ? [[copy, otherIn(path)] as const] : []
+				typeof path === 'string' && referenceIn(path) === reference && !isKept(copy)
+					? [[copy, otherIn(path)] as const]
+					: []
 		);
 		if (copies.length === 0) return () => ({});
 		return (record: AnyRecord) => ({

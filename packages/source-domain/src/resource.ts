@@ -113,7 +113,7 @@ import type { Runs, StartsOf } from './run.ts';
 import type { Searched } from './search.ts';
 import type { MappingOf } from './source.ts';
 import type { Suggestable } from './path.ts';
-import { checkSuggests, pathsIn, type Suggests } from './suggests.ts';
+import { checkSuggests, type Suggests } from './suggests.ts';
 import { isWork } from './work.ts';
 
 const filteredOf = ({ search, filters, lens }: Filtered<AnyResource>) => ({
@@ -526,7 +526,7 @@ export const resourceWith =
 			resource: () => resource as unknown as AnyResource,
 			title,
 			takesLens: lenses.length > 0,
-			suggested: pathsIn(suggests),
+			suggests,
 			ownFilters,
 			shape: {
 				name: version === 0 ? resourceName : `${resourceName}.${version}`,
