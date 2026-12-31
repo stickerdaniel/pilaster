@@ -15,6 +15,7 @@ import {
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import type { Actor } from './flat.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import { onlyThese, StrictCommand } from './strict.ts';
 
 export const MOST_VIEWS = 200;
@@ -165,7 +166,11 @@ export const deskOf = <Session extends Right, Person extends Actor>({
 				events: [events.Arranged],
 				rejects: [OfAnother, Full]
 			},
-			{ description: 'Change your own pins and saved views. The id is your own id as a person.' }
+			{
+				description: FOR_TOOLS
+					? 'Change your own pins and saved views. The id is your own id as a person.'
+					: ''
+			}
 		),
 		{ servesPanel: true as const }
 	);

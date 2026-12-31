@@ -5,6 +5,7 @@ import * as Schema from 'effect/Schema';
 import { Route } from 'effect/ui';
 import {
 	addressFields,
+	CHECKED,
 	filterValueOf,
 	lensOn,
 	listsOf,
@@ -179,6 +180,31 @@ const dashboardRoute = ({ dashboardName, metrics, periods, startsWith }: AnyDash
 export const parseRoute = (routes: AnyRoutes, url: string) =>
 	Option.getOrElse(routes.parse(url), () => NOT_FOUND) as RouteValue;
 
+const checkAddresses = (
+	{ resources, dashboards, pages }: Pick<AnyPanel, 'resources' | 'dashboards' | 'pages'>,
+	frame: object
+) => {
+	const taken = new Map([[SIGN_OUT, 'sign-out']]);
+	const claim = (path: string, name: string) => {
+		const other = taken.get(path);
+		if (other) refuse(`The ${name} and the ${other} have the address ${path}. Rename one.`);
+		taken.set(path, name);
+	};
+	for (const { dashboardName } of dashboards)
+		claim(pathOf(dashboardName), `dashboard ${dashboardName}`);
+	for (const { pageName } of pages) claim(pathOf(pageName), `page ${pageName}`);
+	for (const resource of resources) {
+		const { resourceName, lenses } = resource;
+		for (const list of [resource, ...lenses.map((lens) => lensOn(resource, lens))])
+			for (const field of list.filters)
+				Schema.toCodecStringTree(filterValueOf(list, field, 'written'));
+		if (resourceName in frame || resourceName === 'then')
+			refuse(`The routes have a member ${resourceName}, so give the resource another name`);
+		claim(Route.make(pathOf(resourceName)).path, `resource ${resourceName}`);
+		for (const { lensId } of lenses) claim(pathOf(lensId), `lens ${lensId}`);
+	}
+};
+
 export const routesOf = <P extends AnyPanel>({ resources, dashboards, pages }: P) => {
 	const frame = unionOf({
 		[HOME]: Route.make('/'),
@@ -200,32 +226,15 @@ export const routesOf = <P extends AnyPanel>({ resources, dashboards, pages }: P
 	};
 	const unionFor = memoize((resource: AnyResource) => build(routesIn(resource)));
 
-	const taken = new Map([[SIGN_OUT, 'sign-out']]);
-	const claim = (path: string, name: string) => {
-		const other = taken.get(path);
-		if (other) refuse(`The ${name} and the ${other} have the address ${path}. Rename one.`);
-		taken.set(path, name);
-	};
-	for (const { dashboardName } of dashboards)
-		claim(pathOf(dashboardName), `dashboard ${dashboardName}`);
-	for (const { pageName } of pages) claim(pathOf(pageName), `page ${pageName}`);
+	if (CHECKED) checkAddresses({ resources, dashboards, pages }, frame);
 	const byPath = new Map<string, AnyResource>();
 	const byTag = new Map<PropertyKey, AnyResource>();
 	const routes: AnyRoutes['routes'] = { ...frame.routes };
 	for (const resource of resources) {
 		const { resourceName, lenses } = resource;
-		for (const list of [resource, ...lenses.map((lens) => lensOn(resource, lens))])
-			for (const field of list.filters)
-				Schema.toCodecStringTree(filterValueOf(list, field, 'written'));
-		if (resourceName in frame || resourceName === 'then')
-			refuse(`The routes have a member ${resourceName}, so give the resource another name`);
 		const { path } = Route.make(pathOf(resourceName));
-		claim(path, `resource ${resourceName}`);
 		byPath.set(path, resource);
-		for (const { lensId } of lenses) {
-			claim(pathOf(lensId), `lens ${lensId}`);
-			byPath.set(pathOf(lensId), resource);
-		}
+		for (const { lensId } of lenses) byPath.set(pathOf(lensId), resource);
 		for (const tag of tagsIn(resource)) {
 			byTag.set(tag, resource);
 			Object.defineProperty(routes, tag, {

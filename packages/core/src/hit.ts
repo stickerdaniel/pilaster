@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import { outlineOf } from './field.ts';
 import type { SearchAnswer } from './panel-source.ts';
 import type { AnyResource } from './resource.ts';
+import { decodedIn, encodedIn } from './stored.ts';
 import { fitsInLine } from './subtitle.ts';
 
 const IN_LINE = 3;
@@ -21,17 +22,6 @@ export const lineOf = memoize((resource: AnyResource) => {
 	const searched = others(search).filter((id) => isShort(id) && !line.includes(id));
 	return { badge, line, searched };
 });
-
-const UNCHECKED = { disableChecks: true };
-const codecOf = memoize((schema: Schema.Constraint) =>
-	Schema.toCodecJson(schema as unknown as Schema.Codec<unknown>)
-);
-
-export const encodedIn = ({ schema }: AnyResource, id: string, value: unknown) =>
-	Schema.encodeUnknownSync(codecOf(schema.fields[id] ?? Schema.Never), UNCHECKED)(value);
-
-export const decodedIn = ({ schema }: AnyResource, id: string, stored: unknown) =>
-	Schema.decodeUnknownSync(codecOf(schema.fields[id] ?? Schema.Never), UNCHECKED)(stored);
 
 export type Hit = SearchAnswer['groups'][number]['hits'][number];
 
