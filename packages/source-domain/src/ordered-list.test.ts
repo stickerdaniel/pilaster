@@ -167,8 +167,12 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 	test('under a filter a record stands directly behind the visible one above it', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, gil, createTasks, tasks } = yield* opened;
+				const { ada, gil, createTasks, placed, tasks } = yield* opened;
 				yield* createTasks('a', 'h', 'b', 'c');
+				yield* placed('a', '1');
+				yield* placed('h', '2');
+				yield* placed('b', '9');
+				yield* placed('c', 'c');
 				const { commits } = yield* ada.UpdateTask({
 					id: 'h',
 					revision: 1,
