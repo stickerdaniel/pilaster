@@ -75,6 +75,7 @@ import {
 	type Recorded
 } from './flat.ts';
 import { late } from './late.ts';
+import type { OffersOn } from './offers.ts';
 import { chosenFrom, mayOpenWith } from './origin.ts';
 import { checkWhole, namedIn, type Holds } from './named.ts';
 import {
@@ -243,6 +244,7 @@ export interface Options<
 	readonly deletes?: Deletes;
 	readonly sees?: (person: Person) => Domain.Filter<S['Type'] & Schema.Struct.Type<Kept>>;
 	readonly access?: RulesOn<Ruled<S>, Person, Recorded<S>['Type']>;
+	readonly offers?: object;
 	readonly commands?: Cs & EachFits<N, S, Session, W, Cs, Archives, Restores, Deletes>;
 	readonly decide?: Decide<S, Cs>;
 }
@@ -400,6 +402,7 @@ const OPTIONS: Record<
 	deletes: true,
 	sees: true,
 	access: true,
+	offers: true,
 	commands: true,
 	decide: true
 };
@@ -772,12 +775,13 @@ export const aggregateWith =
 		const Archives extends boolean = true,
 		const Restores extends boolean = true,
 		Deletes extends Right = never,
-		const Ac extends RulesOn<Ruled<S>, Person, Recorded<S>['Type']> = Record<never, never>
+		const Ac extends RulesOn<Ruled<S>, Person, Recorded<S>['Type']> = Record<never, never>,
+		const Of = unknown
 	>(
 		name: N,
 		options: Options<N, S, Session, W, Person, Cs, Archives, Restores, Deletes> &
 			WithDecide<S, Cs> &
-			WithAccess<S, Person, Ac>
+			WithAccess<S, Person, Ac> & { readonly offers?: OffersOn<S, Of> }
 	) =>
 		buildAggregate<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Ac>(
 			setup,

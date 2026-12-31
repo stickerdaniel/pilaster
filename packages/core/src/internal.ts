@@ -251,7 +251,7 @@ export {
 	OwnRun,
 	WhoIsHere
 } from './panel-source.ts';
-export type { ListedIn } from './record.ts';
+export type { ListedIn, TargetOf } from './record.ts';
 export { isDay, isSpan, midnight, narrowingOf } from './filter.ts';
 export { isWhen } from './period.ts';
 export { orderOf, type SortPlace, type PlaceValue } from './place.ts';
