@@ -468,6 +468,95 @@ const openEvents = Effect.gen(function* () {
 	return { serve, stop, backup };
 });
 
+const serveKeys = Effect.gen(function* () {
+	const keys = yield* openKeys;
+	const { serve, stop } = yield* openEvents;
+	const serveWith = (root: RootKey, former: readonly RootKey[] = []) =>
+		serve(layerSecrets({ root, former, client: keys.client }));
+	return { ...keys, serveWith, stop };
+});
+const closedOf = ({ ada }: OpenAccounts, id: string) =>
+	Effect.map(
+		eventually(ada.AccountDetails({ id }), (found) => found !== null && found !== undefined),
+		(found) => found?.secrets?.closed
+	);
+const shown = ({ ada }: OpenAccounts, id: string) =>
+	Effect.map(Effect.exit(ada.AccountSecret({ id, field: 'password' } as never)), (exit) =>
+		Exit.isSuccess(exit) && exit.value ? Redacted.value(exit.value) : JSON.stringify(exit)
+	);
+const CLOSED = 'The server cannot open this value now';
+const GONE = 'Save a new one';
+
+test(
+	'an emptied table closes each record that has a secret, and the restored table opens it',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { sql, rows, serveWith, stop } = yield* serveKeys;
+				const first = yield* serveWith(OLD);
+				yield* create(first, 'none', null);
+				expect(yield* closedOf(first, 'none')).toBe(false);
+				expect(yield* rows).toEqual([]);
+				yield* create(first, 'post');
+				expect(yield* closedOf(first, 'post')).toBe(false);
+				yield* sql`CREATE TABLE kept AS TABLE vault_keys`;
+				yield* sql`TRUNCATE vault_keys`;
+				expect(yield* shown(first, 'post')).toContain(CLOSED);
+				yield* stop(first);
+
+				const emptied = yield* serveWith(OLD);
+				expect(yield* closedOf(emptied, 'post')).toBe(true);
+				expect(yield* closedOf(emptied, 'none')).toBe(false);
+				expect(yield* shown(emptied, 'post')).toContain(CLOSED);
+				expect(emptied.heard.join('\n')).toContain('their table has no root key');
+				expect(yield* rows).toEqual([]);
+				yield* stop(emptied);
+
+				yield* sql`INSERT INTO vault_keys SELECT * FROM kept`;
+				const restored = yield* serveWith(OLD);
+				expect(yield* closedOf(restored, 'post')).toBe(false);
+				expect(yield* shown(restored, 'post')).toContain('first of post');
+				yield* sql`DELETE FROM vault_keys WHERE subject = 'Account/post'`;
+				expect(yield* shown(restored, 'post')).toContain(GONE);
+				yield* stop(restored);
+			})
+		),
+	90_000
+);
+
+test(
+	'the page of a record with a secret makes a new root key ready, and a slip in it moves nothing',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { client, rows, serveWith, stop, vaultOf, opens } = yield* serveKeys;
+				const first = yield* serveWith(OLD);
+				yield* create(first, 'post');
+				const box = (yield* passwordOf(first, 'post')).password;
+				yield* stop(first);
+
+				const slip = root('2027', 'made up with a slip');
+				const wrong = yield* serveWith(slip, [OLD]);
+				expect(yield* closedOf(wrong, 'post')).toBe(false);
+				yield* stop(wrong);
+				const before = yield* rows;
+				expect(before.map(({ subject }) => subject)).toContain(`${ROOT}2027`);
+				const refused = yield* Effect.exit(rewrapSecrets({ root: NEW, former: [OLD], client }));
+				expect(Exit.isFailure(refused)).toBe(true);
+				expect(yield* rows).toEqual(before);
+
+				const third = root('2028');
+				const right = yield* serveWith(third, [slip, OLD]);
+				expect(yield* closedOf(right, 'post')).toBe(false);
+				yield* stop(right);
+				const told = yield* rewrapSecrets({ root: third, former: [slip, OLD], client });
+				expect(told).toEqual({ moved: 1, left: 0, one: null });
+				expect(yield* opens(yield* vaultOf(third), box)).toBe('first of post');
+			})
+		),
+	90_000
+);
+
 test(
 	'a record that a backup brings back keeps the password that a person types then',
 	() =>

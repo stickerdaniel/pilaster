@@ -220,8 +220,18 @@ const openKeys = Effect.fnUntraced(function* <E, R>({
 			),
 		{ discard: true }
 	);
-	return { settings, rows, roots, vault, wrapped, unwrap, heldBy, isKept };
+	const begun = Effect.gen(function* () {
+		const { sql } = yield* rows;
+		const [held] = yield* sql<{ readonly others: boolean | null }>`
+			SELECT bool_and(NOT starts_with(key, ${`${root.name}/`})) AS others FROM ${sql(TABLE)}`;
+		if (held?.others !== true) return false;
+		yield* wrapped(rootOf(root.name), '');
+		return true;
+	});
+	return { settings, begun, rows, roots, vault, wrapped, unwrap, heldBy, isKept };
 });
+
+const warn = (cause: unknown) => Effect.logWarning('Nobody can open or save a secret', cause);
 
 const failedOn = (subject: string) => () =>
 	failed(subject, 'the database of the keys does not answer');
@@ -230,15 +240,35 @@ export const layerSecrets = <E, R>(setup: KeysSetup<E, R>) => {
 	checkNames(setup);
 	return Layer.effectContext(
 		Effect.gen(function* () {
-			const { settings, rows, vault, isKept } = yield* openKeys(setup);
+			const { settings, rows, vault, isKept, begun } = yield* openKeys(setup);
 			yield* settings;
-			const closed = yield* isKept(setup.root).pipe(
-				Effect.timeout('2 seconds'),
-				Effect.as(false),
-				Effect.catchCause((cause) =>
-					Effect.as(Effect.logWarning('Nobody can open or save a secret', cause), true)
+			const look = isKept(setup.root).pipe(
+				Effect.flatMap((kept) => (kept ? Effect.succeed(true) : begun)),
+				Effect.timeout('2 seconds')
+			);
+			const state = yield* look.pipe(
+				Effect.map((ready) => (ready ? 'open' : 'empty')),
+				Effect.catchCause((cause) => Effect.as(warn(cause), 'closed' as const)),
+				Effect.cachedWithTTL((exit) =>
+					Exit.isSuccess(exit) && exit.value === 'empty' ? 0 : '30 seconds'
+				)
+			);
+			const lost = yield* Effect.cachedWithTTL(
+				warn(
+					failed(
+						ROOT,
+						'their table has no root key. Restore it, or set the address of the right one'
+					)
 				),
-				Effect.cachedWithTTL('30 seconds')
+				'30 seconds'
+			);
+			const closed = (holdsSecret: boolean) =>
+				Effect.flatMap(state, (now) =>
+					now === 'empty' && holdsSecret ? Effect.as(lost, true) : Effect.succeed(now === 'closed')
+				);
+			const hasRoot = look.pipe(
+				Effect.catchCause((cause) => Effect.as(warn(cause), false)),
+				Effect.tap((ready) => (ready ? Effect.void : lost))
 			);
 			const among = (subjects: readonly string[]) =>
 				subjects.length === 0
@@ -250,7 +280,9 @@ export const layerSecrets = <E, R>(setup: KeysSetup<E, R>) => {
 								Effect.mapError(failedOn(subjects[0] ?? ''))
 							)
 						);
-			return Context.make(Domain.Vault, vault).pipe(Context.add(SecretKeys, { closed, among }));
+			return Context.make(Domain.Vault, vault).pipe(
+				Context.add(SecretKeys, { closed, hasRoot, among })
+			);
 		})
 	);
 };

@@ -10,7 +10,7 @@ import { decisionOn, type Listed } from './origin.ts';
 import { sightedOf, type Person } from './reader.ts';
 import { FieldUnseen, RecordMissing, SecretClosed } from './refusals.ts';
 import type { Revealing } from './secret-parts.ts';
-import type { SecretKeys } from './secret-service.ts';
+import { SecretKeys } from './secret-service.ts';
 import { isInSight, withheldFrom, type AnyRecord } from './sight.ts';
 import type { RecordStore } from './store.ts';
 
@@ -54,6 +54,7 @@ export const secretsLive = (
 				Sender
 			>;
 			const vault = yield* Domain.Vault;
+			const { hasRoot } = yield* SecretKeys;
 			return Effect.fn(function* ({ id, field }: Asked) {
 				const person = yield* asking as unknown as Effect.Effect<Person>;
 				const record = (yield* records.get(id))?.record;
@@ -68,7 +69,8 @@ export const secretsLive = (
 					),
 					Effect.mapError(() => new SecretClosed({ text: CLOSED }))
 				);
-				if (Option.isNone(text)) return yield* new SecretClosed({ text: GONE });
+				if (Option.isNone(text))
+					return yield* new SecretClosed({ text: (yield* hasRoot) ? GONE : CLOSED });
 				yield* showing.send(
 					new (ShowSecret as unknown as new (input: Asked) => object)({ id, field })
 				);

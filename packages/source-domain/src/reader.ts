@@ -1250,7 +1250,13 @@ export const readerOf = <N extends string>(
 				...row,
 				removed: origin.removedBy.includes(latest.event._tag),
 				archivedReferences: names.archivedIn(record, withheldNow),
-				...(secretKeys && { secrets: { closed: yield* secretKeys.closed } }),
+				...(secretKeys && {
+					secrets: {
+						closed: yield* secretKeys.closed(
+							[...secrets].some((field) => !withheldNow.includes(field) && record[field])
+						)
+					}
+				}),
 				history: heard.flatMap(({ event, envelope }): HistoryEntry | readonly HistoryEntry[] =>
 					isReading(event)
 						? readingOf(event, DateTime.toEpochMillis(envelope.at), withheldNow)

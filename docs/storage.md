@@ -236,6 +236,7 @@ Make the root key once with `openssl rand -base64 32`, and give it a name of let
 - **Whoever loses the root key loses every secret.** Keep it apart from the backups of both databases.
 - Back the keys up every day. The password of a record made after the last backup is lost with them.
 - Remove each backup of the keys after 7 days. Events and keys restored together bring a deleted password back. Delete such a record again.
+- To restore the keys, stop the servers, restore the whole table `vault_keys`, and start the servers. While the table is empty, the page of each record with a secret says that the server cannot open it. Save no new secret before the restore: the server would begin a new table with it.
 - After a restore of the events alone, the record is back and its password is gone. Type a new one.
 - Without the root key or its database the server starts, and all other fields save. The page and the form say that the server cannot open or save the secret now, and the log names the setting that is missing.
 - Keys in another place, such as `HostKeyStore` of Domain, do not work with `Admin.Secret` yet.
@@ -257,7 +258,7 @@ export const changeRootKey = rewrapSecrets(both);
 ```
 
 1. Deploy `NextVaultLive` on every server. Until all have it, the older ones cannot open what a newer one has saved.
-2. Save one secret, then run `changeRootKey`. It answers `moved`, how many keys are `left`, and `one` of them.
+2. Open the page of a record with a secret once, then run `changeRootKey`. It answers `moved`, how many keys are `left`, and `one` of them.
 3. Run it again after 7 days, when no backup needs the former key. With 0 `left`, take the former key out of `former`.
 
 For a lost root key, `forgetSecrets('2027', setup)` removes the keys under it, so that people can type new passwords. It refuses a name whose key still opens, and it changes nothing while the database does not answer.

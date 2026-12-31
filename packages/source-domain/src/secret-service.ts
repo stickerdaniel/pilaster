@@ -9,7 +9,8 @@ type Fields = Schema.Struct.Fields;
 export class SecretKeys extends Context.Service<
 	SecretKeys,
 	{
-		readonly closed: Effect.Effect<boolean>;
+		readonly closed: (holdsSecret: boolean) => Effect.Effect<boolean>;
+		readonly hasRoot: Effect.Effect<boolean>;
 		readonly among: (subjects: readonly string[]) => Effect.Effect<readonly string[], VaultError>;
 	}
 >()(`${PRODUCT_NAME}/SecretKeys`) {}
