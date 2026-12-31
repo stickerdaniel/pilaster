@@ -374,7 +374,17 @@ const WHEN = [
 		`{ prize: { while: { stage: ['live'] } } }`,
 		`'prize' does not exist`
 	],
-	['the id', `{ id: { while: { stage: ['live'] } } }`, `'id' does not exist`]
+	['the id', `{ id: { while: { stage: ['live'] } } }`, `'id' does not exist`],
+	[
+		'fixed values of the fields',
+		`{ price: { while: { wide: [true] }, else: 0 }, stage: { while: { wide: [true] }, else: 'gone' } }`,
+		undefined
+	],
+	[
+		'a fixed value that the choice lacks',
+		`{ stage: { while: { wide: [true] }, else: 'lost' } }`,
+		`'"lost"' is not assignable`
+	]
 ] as const;
 const using = (when: string) => `${HEAD}export const Declared = Records.Aggregate('Thing', {
 	schema: Schema.Struct({

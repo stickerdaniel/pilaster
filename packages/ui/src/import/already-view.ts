@@ -46,6 +46,9 @@ export const changeIn = (
 	return [today, isFollowing ? followingText(book, field, checked) : written];
 };
 
+export const fateOf = ({ isFollowing, rows }: Change, next: string) =>
+	`will ${!isFollowing ? 'change' : next === '' ? 'be emptied' : 'be set'} in ${counted(rows, 'row')}`;
+
 export const alreadySection = <Msg>(
 	h: Html.H<Msg>,
 	{
@@ -127,10 +130,9 @@ export const alreadySection = <Msg>(
 								.attr('aria-label', 'Fields that will change')
 								.children(
 									[...changes, ...following].map((change) => {
-										const { field, isFollowing, rows } = change;
+										const { field, isFollowing } = change;
 										const texts = changeIn(book, change);
 										const [today, next] = texts.map((text) => text || 'empty');
-										const follows = texts[1] === '' ? 'be emptied' : 'be set';
 										const title = book.takes.titleOf(field);
 										return h.li
 											.key(isFollowing ? `following ${field}` : field)
@@ -151,9 +153,7 @@ export const alreadySection = <Msg>(
 														}),
 												h.span
 													.class('text-muted-foreground tabular-nums')
-													.children(
-														`will ${isFollowing ? follows : 'change'} in ${counted(rows, 'row')}`
-													),
+													.children(fateOf(change, texts[1])),
 												h.span
 													.class(
 														'min-w-0 flex-1 truncate pl-6 tabular-nums max-md:basis-full max-md:pb-1 md:text-right'
