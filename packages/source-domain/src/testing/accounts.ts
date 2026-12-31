@@ -220,7 +220,7 @@ const watching = () => {
 	};
 };
 
-const plainVault = Domain.VaultLive.pipe(
+export const plainVault = Domain.VaultLive.pipe(
 	Layer.provide(Domain.NoKeyWrap),
 	Layer.provide(Domain.MemoryKeyStore),
 	Layer.merge(
