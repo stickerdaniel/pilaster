@@ -11,6 +11,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import {
+	CHECKED,
 	isOwn,
 	PanelSource,
 	refuse,
@@ -387,7 +388,7 @@ type MappingFor<R extends AnyResource> = R extends Bound
 	: readonly [mapping: MappingOf<R>];
 
 export const connect = <A extends Domain.Api.Any>(api: A) => {
-	checkOwnParts(api);
+	if (CHECKED) checkOwnParts(api);
 	checkDeletions(api);
 	checkLinks(api);
 	checkFileParts(api);
@@ -400,14 +401,14 @@ export const connect = <A extends Domain.Api.Any>(api: A) => {
 		A['Client']['Identifier']
 	>;
 	const read = <R extends AnyResource>(resource: R, mapping: MappingOf<R>) => {
-		checkServed(api, resource);
+		if (CHECKED) checkServed(api, resource);
 		return Effect.map(Connected, (connection) => sourceOf<R>(connection, resource, mapping));
 	};
 	const lensesOf = <R extends AnyResource>({ lenses }: R) =>
 		lenses
 			.filter(isOwn)
 			.reduce<Layer.Layer<never, never, ConnectionTo<A['apiName']>>>((all, { Source, reads }) => {
-				checkServed(api, { reads });
+				if (CHECKED) checkServed(api, { reads });
 				const source = Effect.map(Connected, (connection) => lensSourceOf(connection, reads));
 				return Layer.merge(all, Layer.effect(Source, source)) as never;
 			}, Layer.empty) as unknown as Layer.Layer<

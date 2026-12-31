@@ -95,7 +95,8 @@ export {
 	type AvailableOn
 } from './availability.ts';
 export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
-export { decodedIn, encodedIn, hitOf, lineOf, valueIn, type Hit } from './hit.ts';
+export { hitOf, lineOf, valueIn, type Hit } from './hit.ts';
+export { decodedIn, encodedIn } from './stored.ts';
 export { leavesOut } from './count-input.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export {

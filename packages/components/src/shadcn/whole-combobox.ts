@@ -3,7 +3,6 @@ import { Command, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
 import { Avatar } from './avatar.ts';
-import { TRIGGER } from './choosing-classes.ts';
 import {
 	comboboxFace,
 	ComboboxEvents,
@@ -15,6 +14,7 @@ import {
 } from './combobox.ts';
 import { CheckIcon, Icon, SearchIcon } from './icon.ts';
 import { PressAgain, TakeOver } from './take-over.ts';
+import { TRIGGER } from './trigger-classes.ts';
 import { Kept } from './waiting.ts';
 
 const ComboboxMessage = UiSchema.TaggedEnum({
