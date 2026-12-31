@@ -293,6 +293,15 @@ The [search over all resources](resources.md#search-over-all-resources) follows 
 - A record outside of `sees` is in no hit and in no number.
 - A field with a rule `hidden` that can apply to this person is not searched. A title with such a rule sorts nothing. A hit whose title is hidden has `null` in its place.
 
+## What the offers of a field tell
+
+A field with [`offersUsed`](fields.md#offer-the-texts-in-use) offers the texts of other records. A person gets the same empty answer for a text that nobody has and for one that only hidden records have.
+
+- The answer has at most eight texts and no number.
+- A record outside of `sees` and an archived record count for nothing, also in the order of the offers.
+- A field that is `hidden` from the person asks nothing, and the server refuses the question with `FieldUnseen`.
+- A rule `hidden` that depends on the record leaves out the records it applies to. For such a rule the server reads every row that the person sees, whatever was typed.
+
 ## Who a run works for
 
 An [action on many records](actions.md#run-it-on-many-records) goes on after its caller has left. `Records.People` tells the server who this person is now.
