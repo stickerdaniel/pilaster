@@ -316,14 +316,15 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		return { filtered: Struct.omit(listingIn(props), ['sort', 'take']) };
 	};
 
-	const isSided = (person: string) => hasSides(kit, person);
-
-	const sideIn = (props: RowsProps) =>
-		isSided(props.person) ? sideOf(listingIn(props).filters) : undefined;
+	const sideIn = (props: RowsProps) => {
+		const { filters } = listingIn(props);
+		return hasSides(kit, props.person, valuesOf(filters)) ? sideOf(filters) : undefined;
+	};
 
 	const sideAsked = (props: RowsProps, side: Side, isRead: boolean) => {
-		const asked = isSided(props.person) ? filteredIn(props) : undefined;
-		if (!asked || sideIn(props) === side) return asked;
+		const shown = sideIn(props);
+		const asked = shown === undefined ? undefined : filteredIn(props);
+		if (!asked || shown === side) return asked;
 		const others = Struct.omit(valuesOf(asked.filtered.filters), [ARCHIVED]);
 		return isRead
 			? {
@@ -354,7 +355,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	const isOpenIn = (props: RowsProps) => {
 		const { person, within } = props;
-		const [isClosed, sided] = [kit.closedTo(person), isSided(person)];
+		const [isClosed, sided] = [kit.closedTo(person), hasSides(kit, person)];
 		return (field: string) =>
 			field !== within?.through && !(sided && field === ARCHIVED) && !isClosed(field);
 	};

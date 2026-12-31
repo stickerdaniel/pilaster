@@ -221,6 +221,9 @@ describe.each(KINDS)('a filter by a condition over rows in %s', (kind) => {
 				const both = asking({ Place: ['away', 'out'] });
 				expect(yield* itemsIn(ada, both)).toEqual(['awl', 'bow', 'cap', 'egg', 'fan', 'gem']);
 				expect(yield* ada.LoanCount(both)).toBe(6);
+				expect(yield* itemsIn(ada, asking({ Place: ['away'], Late: ['overdue'] }))).toEqual([
+					'fan'
+				]);
 				const archived = [true] as const;
 				expect(yield* itemsIn(ada, asking({ Place: ['out'], archived }))).toEqual(['fan', 'hat']);
 			})

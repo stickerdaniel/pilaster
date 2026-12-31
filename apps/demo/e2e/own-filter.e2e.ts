@@ -61,3 +61,15 @@ for (const [width, height] of [
 		await expect(rows(page)).toHaveCount(4);
 	});
 }
+
+test('a loan that an edit takes out of the filter stays, and the list says that it no longer fits', async ({
+	page
+}) => {
+	await openBoard(page, '/loans?Keeper=mine', FILE);
+	await rows(page).first().locator('[data-cell="holder"]').focus();
+	await page.keyboard.press('Enter');
+	await page.locator('[data-cell-value] input').fill('Cleo Crane');
+	await page.keyboard.press('Enter');
+	await expect(page.getByText('1 loan no longer fits.')).toBeVisible();
+	await expect(rows(page)).toHaveCount(1);
+});

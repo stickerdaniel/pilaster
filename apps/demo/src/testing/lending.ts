@@ -52,6 +52,14 @@ class Keeper extends Records.Filter('Keeper', {
 	}
 }) {}
 
+class Place extends Records.Filter('Place', {
+	from: LoanRecord,
+	choices: {
+		away: { title: 'Put away', where: () => ({ archived: true }) },
+		out: { title: 'With somebody', where: () => ({ state: 'out' }) }
+	}
+}) {}
+
 class Lent extends Records.Lens('Lent', {
 	from: LoanRecord,
 	title: 'Lent out',
@@ -64,7 +72,9 @@ class Loans extends Records.Resource('Loans', {
 	right: MayListBookings,
 	title: 'item',
 	list: ['item', 'holder', 'state'],
-	filters: ['state', 'fee', Late, Keeper],
+	filters: ['state', Late, Keeper, Place],
+	editInList: ['holder'],
+	onMany: ['Archive', 'Restore'],
 	sorts: ['item'],
 	lenses: [Lent],
 	sharesViews: MayListBookings

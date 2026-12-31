@@ -797,9 +797,9 @@ export class Loans extends Records.Resource('Loans', {
 The name of the filter and the name of the choice stand in the address, such as `/loans?Return=overdue`. The list, the count, an export, a run on everything, a saved view, a [metric](dashboards.md#options-of-a-metric) and a lens take the filter as they take a field. Two choices find the records of either, and a second filter narrows them.
 
 - A person has the filter when they may open the records and `access` hides no field of any of its conditions from them. One hidden field closes the whole filter, and the server refuses its name with `FieldUnseen`.
-- Archived records are left out. A choice whose `where` names `archived` decides for itself, and a choice beside it still finds none of them. A [lens](lenses.md#options) keeps its own rule.
+- Archived records are left out. A choice whose `where` names `archived` decides for itself, and a choice beside it still finds none of them. The list shows no "Active" and "Archived" while such a choice is set. A [lens](lenses.md#options) keeps its own rule.
 - `open` and `filterGroups` take fields alone.
-- A new title changes the words. A choice that you remove opens an address without the filter, and a saved view keeps its other choices and says that one is gone. A waiting run on this choice stops and says that its list is gone.
+- A new title changes the words. A choice that you remove opens an address without the filter, and a saved view keeps its other choices and says that one is gone. A waiting run on this choice stops and says that its list or one of its filters is no longer there for you.
 - A new condition under an old name changes saved views and waiting runs with it. Give it a new name when it means something else.
 
 The start stops when a filter has no choice or the name of a field, of a group or of a part of the address, such as `page`.

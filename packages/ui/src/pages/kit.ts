@@ -184,10 +184,26 @@ export const viewerOf = ({ personOf, holds }: Setup, person: string) => ({
 	now: Date.now()
 });
 
+const namesArchive = (wheres: readonly object[]) =>
+	wheres.flatMap(fieldsOfWhere).includes('archived');
+
 const listOf = (setup: Setup, whole: AnyResource, lens?: AnyLens) => {
 	const { panel, personOf, holds } = setup;
 	const resource = lens ? lensOn(whole, lens) : whole;
+	const chosenIn = (person: string, filters: Values) =>
+		Object.entries(filters).flatMap(([name, values]) => {
+			const own = ownFilterIn(resource, name);
+			return own
+				? [wheresOf(own, viewerOf(setup, person), Array.isArray(values) ? values : [])]
+				: [];
+		});
+	const deciding = (person: string, filters: Values) =>
+		(lens ? [[whereOf(lens, viewerOf(setup, person))]] : chosenIn(person, filters)).filter(
+			namesArchive
+		);
 	return {
+		chosenIn,
+		deciding,
 		whole,
 		resource,
 		acts: lens && isOwn(lens) ? actingOn(whole, lens) : resource,
@@ -513,12 +529,16 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		entry.mayOpen(person, 'list') ? onMany.filter(({ right }) => holds(person)(right)) : [];
 
 	const isKept = marksArchived(whole) || whole.actions.some(({ archives }) => archives);
-	const taskFor = (person: string) => (lens ? whereOf(lens, viewerOf(setup, person)) : {});
-	const namesArchived = (person: string) => fieldsOfWhere(taskFor(person)).includes('archived');
-	const archivedFor = (person: string): readonly unknown[] => {
-		const own = valuesOf(taskFor(person))['archived'];
-		if (typeof own === 'boolean') return [own];
-		return isKept && !namesArchived(person) ? [false] : [false, true];
+	const archivedFor = (person: string, filters: Values): readonly unknown[] => {
+		const deciding = entry.deciding(person, filters);
+		if (deciding.length === 0) return isKept ? [false] : [false, true];
+		const takes = (where: object, side: boolean) => {
+			const own = valuesOf(where)['archived'];
+			return typeof own === 'boolean' ? own === side : !side || namesArchive([where]);
+		};
+		return [false, true].filter((side) =>
+			deciding.every((wheres) => wheres.some((where) => takes(where, side)))
+		);
 	};
 
 	const draws = bound.draws(resource);
@@ -527,13 +547,11 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		...entry,
 		types: fieldTypes,
 		narrowedBy: (person: string, filters: Values) => {
-			const viewer = viewerOf(setup, person);
-			const behind = Object.entries(filters).flatMap(([name, values]) => {
-				const own = ownFilterIn(resource, name);
-				if (!own) return [name];
-				return wheresOf(own, viewer, Array.isArray(values) ? values : []).flatMap(fieldsOfWhere);
-			});
-			return [...(lens ? fieldsOfWhere(whereOf(lens, viewer)) : []), ...behind];
+			const wheres = lens ? [whereOf(lens, viewerOf(setup, person))] : [];
+			return [
+				...Object.keys(filters).filter((name) => !ownFilterIn(resource, name)),
+				...[...wheres, ...entry.chosenIn(person, filters).flat()].flatMap(fieldsOfWhere)
+			];
 		},
 		noun,
 		one: capital(noun.one),
@@ -679,11 +697,10 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		manyFor,
 		manyUnder: (person: string, filters: Values) => {
 			if (opens !== undefined) return manyFor(person);
-			const { archived = archivedFor(person) } = filters;
+			const { archived = archivedFor(person, filters) } = filters;
 			const isShown = (value: unknown) => Array.isArray(archived) && archived.includes(value);
 			return manyFor(person).filter(({ when }) => when['archived']?.some(isShown) ?? true);
 		},
-		namesArchived,
 		isPlain,
 		undoOf,
 		runsAtOnce: (action: AnyAction, { row, many }: Aim, person: string) =>

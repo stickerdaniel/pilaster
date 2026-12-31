@@ -23,13 +23,16 @@ export const askedFor = (
 		const own = ownFilterIn(resource, name);
 		return own ? [wheresOf(own, viewer, values)] : [];
 	});
-	const opensArchive = keepsArchived && !resource.lens && asked.flat().some(namesArchived);
-	const each = (where: object): Where =>
-		opensArchive && !namesArchived(where)
-			? { AND: [closedWhere(where), IN_USE] }
-			: closedWhere(where);
+	const decides = (wheres: readonly object[]) =>
+		keepsArchived && !resource.lens && wheres.some(namesArchived);
 	return {
-		wheres: asked.map((wheres): Where => ({ OR: wheres.map(each) })),
-		keepsArchived: keepsArchived && !opensArchive
+		wheres: asked.map((wheres): Where => ({
+			OR: wheres.map((where) =>
+				decides(wheres) && !namesArchived(where)
+					? { AND: [closedWhere(where), IN_USE] }
+					: closedWhere(where)
+			)
+		})),
+		keepsArchived: keepsArchived && !asked.some(decides)
 	};
 };
