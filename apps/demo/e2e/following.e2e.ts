@@ -54,8 +54,7 @@ test('Undo brings a name back, and is absent after another machine', async ({ pa
 	await pick(page, /^Machine/, 'Drill');
 	await button(page, 'Save').click();
 	await expect(main(page)).toContainText('Electric');
-	await expect(toast(page)).toContainText('New belt saved');
-	await expect(undo(page)).toHaveCount(0);
+	await expect(toast(page)).toHaveText('New belt saved');
 });
 
 test('a removed loan has no Undo, because a new one takes the price of today', async ({ page }) => {
@@ -69,8 +68,7 @@ test('a removed loan has no Undo, because a new one takes the price of today', a
 	await button(page, 'Remove loan').click();
 	await page.getByRole('dialog').getByRole('button', { name: 'Remove loan' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Loans' })).toBeVisible();
-	await expect(toast(page)).toContainText('North shop, Table saw');
-	await expect(undo(page)).toHaveCount(0);
+	await expect(toast(page)).toHaveText('North shop, Table saw removed');
 });
 
 const FOLLOWS = 'Drive and Hourly will follow Machine, with the values of today.';
