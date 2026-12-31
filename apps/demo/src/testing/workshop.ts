@@ -275,7 +275,17 @@ export const openWorkshop = Effect.gen(function* () {
 		yield* client.UpdateJob({ id: 'belt', revision, changes });
 		yield* client.JobDetails({ id: 'belt' });
 	});
+	const changeRental = Effect.fn(function* (changes: {
+		readonly name?: string;
+		readonly kindId?: string;
+		readonly price?: number;
+	}) {
+		const found = yield* client.RentalDetails({ id: 'tour' });
+		const revision = found?.record.revision ?? 0;
+		yield* client.UpdateRental({ id: 'tour', revision, changes });
+		yield* client.RentalDetails({ id: 'tour' });
+	});
 	const storedJob = Effect.map(client.JobDetails({ id: 'belt' }), (found) => found?.record);
 	const archiveMachine = (id: string) => client.ArchiveMachine({ id });
-	return { views, changeJob, storedJob, archiveMachine, answers, line, sent, asked };
+	return { views, changeJob, changeRental, storedJob, archiveMachine, answers, line, sent, asked };
 });

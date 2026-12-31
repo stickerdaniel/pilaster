@@ -593,7 +593,7 @@ export const recordFormOf = (
 			({ field: { id } }) =>
 				!done.includes(id) && (model.drafts[id] === '' || model.suggested.includes(id))
 		);
-		const filled = rule?.filledIn(action, free, came, before.carried, model) ?? {};
+		const filled = rule?.filledIn(kit, action, free, came, before.carried, model) ?? {};
 		const drafts = { ...model.drafts, ...filled };
 		const suggested = {
 			...filled,
@@ -805,18 +805,21 @@ export const recordFormOf = (
 		const { all: entries, before, changed } = viewOf(model);
 		const stored = draftsOf(entries, newest);
 		const inLines = entries.flatMap(({ field: { id }, lines }) => (lines ? [id] : []));
-		const settled = entries.flatMap(({ field: { id }, lines }) =>
-			!lines && !model.waiting.includes(id) && [before[id], stored[id]].includes(model.drafts[id])
-				? [id]
-				: []
-		);
+		const suggested = model.suggested.filter((id) => stored[id] === before[id]);
+		const settled = entries.flatMap(({ field: { id }, lines }) => {
+			const isTheirs = model.suggested.includes(id) && !suggested.includes(id);
+			const isSettled = isTheirs || [before[id], stored[id]].includes(model.drafts[id]);
+			return !lines && !model.waiting.includes(id) && isSettled ? [id] : [];
+		});
 		const former = model.former && readSince(resource, model.former, newest);
-		const next = { ...model, newest, former };
+		const next = { ...model, newest, former, suggested };
 		const compared = Object.keys(stored).filter(
 			(id) => !inLines.includes(id) && (before[id] !== undefined || settled.includes(id))
 		);
 		const taken = { ...next, ...storedFor(next, settled), base: storedFor(next, compared).base };
-		return withReturned(withShown(taken, changed), entries);
+		const others = Object.keys(stored).filter((id) => !suggested.includes(id));
+		const counted = withSuggested(model, taken, [], others);
+		return withReturned(withShown(counted, changed), entries);
 	};
 
 	const follow = (model: FormModel, given: FormProps): FormModel => {
@@ -896,6 +899,7 @@ export const recordFormOf = (
 			...storedFor(model, taken),
 			waiting: [...new Set([...model.waiting, ...followers])].filter((id) => !taken.includes(id)),
 			fallen: Struct.omit(model.fallen, taken),
+			suggested: model.suggested.filter((id) => !taken.includes(id)),
 			shown: model.shown.filter((field) => !taken.includes(field)),
 			problems: model.problems.filter(({ inputs }) => !inputs.some((id) => taken.includes(id)))
 		};
@@ -1273,7 +1277,7 @@ export const recordFormOf = (
 					seen: idle.seen,
 					writable: idle.writable,
 					told: idle.told,
-					suggested: idle.suggested,
+					suggested: idle.suggested.filter((id) => kept.has(id)),
 					carried: idle.carried,
 					files: idle.files,
 					weighed: idle.weighed,

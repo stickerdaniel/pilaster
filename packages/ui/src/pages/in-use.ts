@@ -226,22 +226,25 @@ const pathsOf = (action: AnyAction | undefined) =>
 const hasMoved = ({ drafts, base, newest }: Carrying, id: string) =>
 	!isBlank(drafts[id]) && (newest === null || drafts[id] !== base.drafts[id]);
 
+const wantedIn = (schema: RecordSchema, { drafts, newest, suggested }: Carrying) => {
+	const unused = newest && unusedIn(schema, valuesOf(newest.record));
+	return (entry: Entry) => {
+		const { id } = entry.field;
+		return suggested.includes(id) || (drafts[id] === '' && !!unused?.has(ownerOf(entry)));
+	};
+};
+
 export const carriedAmong = (
 	{ resource: { schema } }: Kit,
 	action: AnyAction | undefined,
 	open: readonly Entry[],
 	model: Carrying
 ) => {
-	const { drafts, newest, suggested } = model;
+	const { drafts } = model;
 	const paths = pathsOf(action);
 	const sources = [...copiesIn(schema), ...paths].map(({ reference }) => reference);
-	const unused = newest && unusedIn(schema, valuesOf(newest.record));
-	const wanted = open.flatMap((entry) => {
-		const { id } = entry.field;
-		const owner = ownerOf(entry);
-		const isWanted = suggested.includes(id) || (drafts[id] === '' && unused?.has(owner));
-		return isWanted ? paths.filter(({ field }) => field === owner) : [];
-	});
+	const owners = open.filter(wantedIn(schema, model)).map(ownerOf);
+	const wanted = paths.filter(({ field }) => owners.includes(field));
 	return open.flatMap(({ field: { id, kind } }) =>
 		kind === 'relation' &&
 		!isBlank(drafts[id]) &&
@@ -296,12 +299,18 @@ export const broughtTo = (
 };
 
 export const filledIn = (
+	{ resource: { schema } }: Kit,
 	action: AnyAction,
 	free: readonly Entry[],
 	came: readonly string[],
 	before: Carried,
-	{ drafts, carried: { brought, from } }: Pick<Carrying, 'drafts' | 'carried'>
+	model: Carrying
 ): Drafts => {
+	const {
+		drafts,
+		carried: { brought, from }
+	} = model;
+	const isWanted = wantedIn(schema, model);
 	const paths = new Map(pathsOf(action).map(({ field, reference }) => [field, reference]));
 	return Object.fromEntries(
 		free.flatMap((entry) => {
@@ -311,6 +320,7 @@ export const filledIn = (
 			const id = from[reference];
 			const isNew = id !== before.from[reference] || came.includes(field.id);
 			if (!id || id !== drafts[reference] || !isNew) return [];
+			if (!hasMoved(model, reference) && !isWanted(entry)) return [];
 			const value = valueIn({ [owner]: brought[reference]?.[owner] }, field);
 			return [[field.id, value === undefined ? '' : field.draft(value as never)]];
 		})

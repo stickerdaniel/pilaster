@@ -182,5 +182,57 @@ test('a stored time stays in "Edit" when the kind changes', async ({ page }) => 
 	await expect(input(page, 'Price')).toHaveValue('5');
 	await button(page, 'Save').click();
 	await expect(toast(page)).toContainText('City tour saved');
-	expect(await lastSent(page)).toEqual({ id: 'tour', revision: 1, changes: { price: 5 } });
+	expect(await lastSent(page)).toEqual({
+		id: 'tour',
+		revision: 1,
+		changes: { price: 5, paid: 'now' }
+	});
+});
+
+test('a price that somebody else saves meanwhile takes the place of a suggestion', async ({
+	page
+}) => {
+	await open(page, '/rentals/tour/edit');
+	await pick(page, 'Boat');
+	await input(page, 'Hours').fill('3');
+	await expect(input(page, 'Total')).toHaveValue('60');
+	await page.evaluate(() => window.workshop.changeRental({ price: 99, name: 'Night tour' }));
+	await expect(input(page, 'Name')).toHaveValue('Night tour');
+	await expect(input(page, 'Price')).toHaveValue('99');
+	await expect(input(page, 'Hours')).toHaveValue('3');
+	await expect(input(page, 'Total')).toHaveValue('297');
+	await pick(page, 'Cart');
+	await expect(form(page).getByRole('combobox', { name: /^Paid/ })).toHaveText('Now');
+	await expect(input(page, 'Price')).toHaveValue('99');
+	await button(page, 'Save').click();
+	await expect(toast(page)).toContainText('saved');
+	expect(await lastSent(page)).toEqual({
+		id: 'tour',
+		revision: 1,
+		changes: { kindId: 'cart', hours: 3, total: 297, paid: 'now' }
+	});
+});
+
+test('a kind that somebody else saves meanwhile gives the suggestion', async ({ page }) => {
+	await open(page, '/rentals/tour/edit');
+	await form(page).getByRole('checkbox', { name: 'Is limited' }).click();
+	await expect(input(page, 'Limit')).toHaveValue('240');
+	await page.evaluate(() => window.workshop.changeRental({ kindId: 'boat' }));
+	await expect(kind(page)).toHaveText('Boat');
+	await expect(input(page, 'Limit')).toHaveValue('90');
+	await expect(input(page, 'Longest')).toHaveValue('60');
+	await expect(input(page, 'Price')).toHaveValue('');
+});
+
+test('no kind leaves a value as it is, and brings none back', async ({ page }) => {
+	await open(page, '/rentals/new');
+	await pick(page, 'Bike');
+	await pick(page, 'Boat');
+	await expect(input(page, 'Longest')).toHaveValue('90');
+	await input(page, 'Price').fill('');
+	await clear(page);
+	await expect(input(page, 'Longest')).toHaveValue('90');
+	await input(page, 'Hours').fill('2');
+	await expect(input(page, 'Price')).toHaveValue('');
+	await expect(input(page, 'Total')).toHaveValue('');
 });
