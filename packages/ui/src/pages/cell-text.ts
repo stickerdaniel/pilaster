@@ -23,7 +23,9 @@ interface Given {
 	readonly label: string | undefined;
 }
 
-const textIn = (field: AnyBoundField, given: Given): string => {
+export type Written = Pick<AnyBoundField, 'id' | 'title' | 'kind' | 'texts' | 'text'>;
+
+const textIn = (field: Written, given: Given): string => {
 	const { value } = given;
 	const { kind, texts } = field;
 	if (kind === 'dateTime' && typeof value === 'number') return toInput(value).replace('T', ' ');
@@ -36,7 +38,7 @@ const textIn = (field: AnyBoundField, given: Given): string => {
 		: field.text(given);
 };
 
-const linesIn = ({ kind, texts }: AnyBoundField) =>
+const linesIn = ({ kind, texts }: Written) =>
 	kind === 'address'
 		? postalOrder().flatMap((line) => {
 				const field = texts.find(({ id }) => id.endsWith(`.${line}`));
@@ -44,18 +46,14 @@ const linesIn = ({ kind, texts }: AnyBoundField) =>
 			})
 		: [];
 
-export const titlesIn = (field: AnyBoundField): readonly string[] => {
+export const titlesIn = (field: Written): readonly string[] => {
 	const lines = linesIn(field);
 	return lines.length > 0
 		? lines.map((line) => `${field.title}, ${line.field.title}`)
 		: [field.title];
 };
 
-export const cellsIn = (
-	field: AnyBoundField,
-	given: Given,
-	hasComma: boolean
-): readonly string[] => {
+export const cellsIn = (field: Written, given: Given, hasComma: boolean): readonly string[] => {
 	const { value } = given;
 	if (NUMBERS.includes(field.kind) && typeof value === 'number') {
 		const digits = digitsOf(value);

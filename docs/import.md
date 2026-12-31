@@ -62,7 +62,7 @@ A person corrects that file and imports it. The column "Why this row stayed out"
 
 A row whose record is there stays out until the person chooses "Change them". The page then lists each field that would change, with a tick. A spreadsheet rewrites cells that nobody touched: `0012` becomes `12`, and `3/4` becomes a day. A person who takes the tick away from such a field keeps its values.
 
-An exported file fits as it is. It has the column "ID", and a cell that still says what the list says changes nothing.
+An exported file fits as it is. It has the column "ID", and a cell that still says what the list says changes nothing. A [number from other records](dashboards.md#show-numbers-in-each-row) is passed over.
 
 "Your actions" can take an import back. It archives the records that the import made, also those that somebody changed since. The button is there with `onMany: ['Archive']`, or with `many: true` on [your own action that archives](actions.md#archive-with-a-rule-of-your-own):
 

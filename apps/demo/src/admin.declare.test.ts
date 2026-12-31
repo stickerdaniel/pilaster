@@ -374,17 +374,28 @@ test.each<[string, () => unknown, string]>([
 	[
 		'an average in the rows of a list',
 		() => inRows({ ...Ended, average: 'start' }),
-		'Ended has an average of start, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
+		'Ended has an average, and a row of Rooms shows a count or a sum. Use a metric that counts or has a sum'
 	],
 	[
 		'a metric in parts in the rows of a list',
 		() => inRows(Admin.Metric('PerStatus', { of: Bookings, period: 'end', by: 'status' })),
-		'PerStatus has parts by status, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
+		'PerStatus has parts, and a row of Rooms shows a count or a sum. Use a metric that counts or has a sum'
 	],
 	[
-		'a metric without a period in the rows of a list',
-		() => inRows(All),
-		'All has no period, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
+		'a sum as yes or no in the rows of a list',
+		() =>
+			withCards({
+				inRowsOf: Rooms,
+				through: 'roomId',
+				as: 'boolean',
+				metrics: [{ ...Ended, period: undefined, sum: 'start' }]
+			}),
+		'Ended has a sum, and a row of Rooms says yes or no when there is a record or none. Use a metric that counts without a period'
+	],
+	[
+		'seven days as yes or no in the rows of a list',
+		() => withCards({ inRowsOf: Rooms, through: 'roomId', as: 'boolean', metrics: [Ended] }),
+		'Ended has a period, and a row of Rooms says yes or no when there is a record or none. Use a metric that counts without a period'
 	],
 	[
 		'a last value without a time that says which one is the last',
@@ -394,7 +405,7 @@ test.each<[string, () => unknown, string]>([
 	[
 		'the last value in the rows of a list',
 		() => inRows({ ...Ended, last: 'start' }),
-		'Ended has the last start, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
+		'Ended has a last value, and a row of Rooms shows a count or a sum. Use a metric that counts or has a sum'
 	],
 	[
 		'each reading on a dashboard',
@@ -415,6 +426,19 @@ test.each<[string, () => unknown, string]>([
 		'one number twice in the rows of a list',
 		() => inRows(Ended, 'roomId', [Ended, Ended]),
 		'Ended stands in the rows of Rooms twice'
+	],
+	[
+		'one yes or no twice in the rows of a list',
+		() => {
+			const entry = {
+				inRowsOf: Rooms,
+				through: 'roomId',
+				as: 'boolean',
+				metrics: [{ ...Ended, period: undefined }]
+			} as const;
+			return withCards(entry, entry);
+		},
+		'Ended stands in the rows of Rooms as yes or no twice'
 	],
 	[
 		'a number beside the list of another resource',

@@ -294,6 +294,13 @@ export const panel = Admin.Panel('Shop', {
 });
 `;
 
+const COUNTS = "of: ByHand, filters: { state: ['open'] }";
+
+const AS_BOOLEAN = IN_ROWS.replace(
+	"of: ByHand, sum: 'price', period: 'at', trend: true",
+	COUNTS
+).replace("through: 'buyerId',", "through: 'buyerId',\n			as: 'boolean',");
+
 const BESIDE = IN_ROWS.replace(
 	`{
 			inRowsOf: Buyers,
@@ -1044,6 +1051,44 @@ const CASES: readonly Case[] = [
 		line: 'metrics: [Hand]',
 		message:
 			'The query tally of SalesByHand gives no numbers for each row. Answer it with Admin.TallyWithEach'
+	},
+	...[
+		['an average', "of: ByHand, average: 'price'"],
+		['a last value', "of: ByHand, last: 'price', period: 'at'"],
+		['parts', "of: ByHand, by: 'state'"]
+	].map(([has, options]) => ({
+		name: `${has} in rows`,
+		valid: IN_ROWS.replace("of: ByHand, sum: 'price', period: 'at', trend: true", COUNTS),
+		change: [COUNTS, String(options)] as const,
+		line: 'metrics: [Hand]',
+		message: `Hand has ${has}, and a row of Buyers shows a count or a sum. Use a metric that counts or has a sum`
+	})),
+	...[
+		['a sum', "of: ByHand, sum: 'price'"],
+		['a period', "of: ByHand, period: 'at'"]
+	].map(([has, options]) => ({
+		name: `${has} in rows as yes or no`,
+		valid: AS_BOOLEAN,
+		change: [COUNTS, String(options)] as const,
+		line: 'metrics: [Hand]',
+		message: `Hand has ${has}, and a row of Buyers says yes or no when there is a record or none. Use a metric that counts without a period`
+	})),
+	{
+		name: 'a metric with an option that it does not know',
+		valid: FIGURES,
+		change: ["average: 'price', goal: 100 }", "average: 'price', goal: 100, titel: 'Aim' }"],
+		message: 'A metric has no option titel'
+	},
+	{
+		name: 'a metric that a type names without its options',
+		valid: `${FIGURES}
+export const named: Admin.MetricClass<'Named', typeof ByHand> = Admin.Metric('Named', { of: ByHand, sum: 'price' });
+const options: Parameters<typeof Admin.Metric<'Summed', typeof ByHand>>[1] = { of: ByHand, sum: 'price' };
+export const summed = Admin.Metric('Summed', options);
+`,
+		change: ["MetricClass<'Named'", "MetricClass<'Other'"],
+		line: 'export const named',
+		message: 'is not assignable'
 	},
 	{
 		name: 'a number in rows through a field that refers to nothing',

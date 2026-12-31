@@ -87,7 +87,7 @@ The lens then says `where: ({ now }) => ({ dueOn: { lt: dayOf(now) } })`.
 | `actions` | some of the [actions](actions.md) of the resource            | every action on a record       |
 | `waits`   | `true` shows [how many records wait](#how-many-records-wait) | no number                      |
 
-A column with [seven days of a metric](dashboards.md#show-seven-days-in-each-row) stands in the lenses of a resource too. A person hides it in each list with the button "Columns".
+A column with a [number of a metric](dashboards.md#show-numbers-in-each-row) stands in the lenses of a resource too. A person hides it in each list with the button "Columns".
 
 The search, the page of a record and its form are those of the resource. A lens has no button for a new record.
 
