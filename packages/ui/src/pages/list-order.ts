@@ -6,7 +6,13 @@ import { refusalText, type AnyAction } from '#repo/core/internal';
 import { changesAfter } from '../action/changes.ts';
 import { MOVE } from '../resource/in-line.ts';
 import { RefreshRows } from '../resource/panel-queries.ts';
-import { inOrder, orderedRows, type Move, type OrderDrawing } from '../table/ordered-rows.ts';
+import {
+	inOrder,
+	isAway,
+	orderedRows,
+	type Move,
+	type OrderDrawing
+} from '../table/ordered-rows.ts';
 import { popupFallback } from './fallbacks.ts';
 import { withoutRefusal } from './late-order.ts';
 import type { AnyRow, Kit } from './kit.ts';
@@ -180,7 +186,13 @@ export const listOrderOf = (kit: Kit) => {
 						Chosen: ({ number, after, before }) =>
 							on({
 								_tag: 'Moved',
-								move: { id: moveTo.id, name: moveTo.name, after, before },
+								move: {
+									id: moveTo.id,
+									name: moveTo.name,
+									after,
+									before,
+									leaves: isAway(placed, { after, before })
+								},
 								says: `${moveTo.name} is now number ${number.toLocaleString('en')}`
 							}),
 						Closed: () => on({ _tag: 'Closed' }),

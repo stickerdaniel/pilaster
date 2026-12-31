@@ -12,6 +12,7 @@ import * as HttpEffect from 'effect/http/HttpEffect';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as References from 'effect/References';
+import * as Schema from 'effect/Schema';
 import * as Tracer from 'effect/Tracer';
 import type { Notice, RecordStore } from '#repo/source-domain';
 import { FileStore, FolderFiles } from '#repo/source-domain/files';
@@ -24,7 +25,7 @@ import { BookingIndexGate, Tables } from '../tables.ts';
 import { DIST } from './dist.ts';
 import { checkKeys } from './known-keys.ts';
 import { naming, readable } from './readable.ts';
-import { withRows } from './rows.ts';
+import { noteCommits, withRows } from './rows.ts';
 
 const LOOPBACK = '127.0.0.1';
 const MILLIS_UNTIL_LOST = 50;
@@ -39,8 +40,35 @@ const TYPES: Readonly<Record<string, string>> = {
 };
 
 type Handle = (request: Request) => Promise<Response>;
+interface Exchange {
+	readonly asked: string;
+	answered: string;
+}
 
-const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, filesAt: string) {
+const Written = Schema.fromJsonString(
+	Schema.Struct({
+		exit: Schema.Struct({
+			value: Schema.Struct({
+				commits: Schema.Array(Schema.Struct({ stream: Schema.String, version: Schema.Int }))
+			})
+		})
+	})
+);
+const COMMANDS = DemoApi.commands.map(({ tag }) => `"tag":"${tag}"`);
+const commitsIn = ({ asked, answered }: Exchange) =>
+	COMMANDS.some((tag) => asked.includes(tag))
+		? answered
+				.split('\n')
+				.flatMap((line) => Option.toArray(Schema.decodeUnknownOption(Written)(line)))
+				.flatMap(({ exit }) => exit.value.commits)
+		: [];
+
+const listenOnLoopback = Effect.fn(function* (
+	handle: Handle,
+	files: Handle,
+	filesAt: string,
+	heardBy: (exchange: Exchange) => void
+) {
 	let droppedCommand: string | undefined;
 	let uploadStopsAt = Infinity;
 	const arriving = async function* (chunks: IncomingMessage) {
@@ -55,7 +83,7 @@ const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, fil
 		}
 	};
 	const served = new Map<string, RequestListener>();
-	const traffic: Array<{ readonly asked: string; answered: string }> = [];
+	const traffic: Exchange[] = [];
 	const server = createServer(async (incoming, outgoing) => {
 		try {
 			const path = incoming.url ?? '/';
@@ -98,6 +126,7 @@ const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, fil
 			if (droppedCommand && body.includes(`"tag":"${droppedCommand}"`)) {
 				droppedCommand = undefined;
 				exchange.answered = await response.text();
+				heardBy(exchange);
 				await pause(MILLIS_UNTIL_LOST);
 				incoming.socket.destroy();
 				return;
@@ -107,6 +136,7 @@ const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, fil
 			const heard = async function* (chunks: AsyncIterable<Uint8Array>) {
 				for await (const chunk of chunks) {
 					exchange.answered += decoder.decode(chunk, { stream: true });
+					heardBy(exchange);
 					yield chunk;
 				}
 			};
@@ -184,7 +214,8 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 	const connection = yield* listenOnLoopback(
 		HttpEffect.toWebHandler(Effect.provideService(fetch, Tracer.Tracer, tracer)),
 		HttpEffect.toWebHandler(answer),
-		at
+		at,
+		(exchange) => noteCommits(services, commitsIn(exchange))
 	);
 	const bookingIndex = yield* Effect.provide(BookingIndexGate, services);
 	const clientOf = (person: string) =>
