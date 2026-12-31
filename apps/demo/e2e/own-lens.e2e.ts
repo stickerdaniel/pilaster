@@ -298,7 +298,7 @@ const moveTo = (button: Locator, top: number) =>
 
 for (const width of [1440, 390])
 	for (const [side, top, height] of [
-		['below', 290, 486],
+		['below', 330, 540],
 		['above', 180, 330]
 	] as const)
 		test(`a menu that opened ${side} its button keeps its items in place when a long reason arrives at ${width} px`, async ({
@@ -332,7 +332,7 @@ for (const width of [1440, 390])
 			await page.keyboard.press('End');
 			await expect(reason).toBeFocused();
 			await expect(reason).toBeInViewport({ ratio: 1 });
-			await page.setViewportSize({ width, height: side === 'below' ? 400 : 700 });
+			await page.setViewportSize({ width, height: side === 'below' ? 440 : 700 });
 			await expect(items.first()).toBeInViewport({ ratio: 1 });
 			await expect(reason).toBeInViewport({ ratio: 1 });
 		});

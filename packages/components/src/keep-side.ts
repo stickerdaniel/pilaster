@@ -26,12 +26,15 @@ export const KeepSide = Mount.makeStream(
 			Effect.gen(function* () {
 				let current = first;
 				let hidden = 0;
+				let stoodAt: number | undefined;
 				let frame = 0;
 				const look = () => {
 					cancelAnimationFrame(frame);
 					frame = requestAnimationFrame(() => {
+						const before = stoodAt;
+						stoodAt = popup.getBoundingClientRect().top;
 						const side = sideOf(popup, popup.ownerDocument.getElementById(current.trigger));
-						if (side === null) return look();
+						if (side === null || stoodAt !== before) return look();
 						hidden = hiddenIn(popup);
 						Queue.offerUnsafe(queue, side);
 					});
@@ -60,7 +63,9 @@ export const KeepSide = Mount.makeStream(
 				yield* Stream.runForEach(changes, (next) =>
 					Effect.sync(() => {
 						current = next;
-						if (next.side === null) look();
+						if (next.side !== null) return;
+						stoodAt = undefined;
+						look();
 					})
 				);
 			})
