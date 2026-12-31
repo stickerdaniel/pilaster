@@ -75,9 +75,31 @@ export const Product = Schema.Struct({
 - A list shows its small copies after one more request, `ProductPictures`. The original travels when a person opens the full size or presses "Download original".
 - The list needs the right `list`, and the full size needs the right `record`. [`access`](rights.md) and `sees` hold for both.
 - A picture that the storage no longer has leaves a mark with its name. So does one that a person may see on the page alone. A [lens](lenses.md#rows-of-your-own-queries) with own rows shows the name alone.
-- The server checks neither the bytes of the picture nor those of the small copy. A person who may change the record can send two different pictures with a client of their own. Look at the full size when it counts.
+- The server checks neither the bytes of the picture nor those of the small copy, and no [shape](#a-picture-in-one-shape). A person who may change the record can send two different pictures with a client of their own. Look at the full size when it counts.
 - The browser keeps a picture for 15 minutes, also after the person signs out.
 - A picture field takes the files of a former `Admin.Attachment`. They have no small copy, so the list shows the mark, and the full size still opens.
+
+### A picture in one shape
+
+`shape` gives a picture the sides that your page needs, as two whole numbers. `leastWidth` is the smallest width in pixels, and the height follows from the shape.
+
+```ts banner.ts
+import * as Admin from 'pilaster';
+
+export const Banner = Admin.Picture({
+	most: '5 MB',
+	shape: { width: 3, height: 2 },
+	leastWidth: 600
+});
+```
+
+- A person chooses the part that shows before the upload, with the mouse, a finger or the keys. Several pictures share one dialog. A picture that has the shape within one pixel goes up without a question.
+- The storage gets the part alone. "Change part" opens the whole photo again until the save.
+- `most` is the limit for the photo that a person chooses, and for the part. The browser writes a part above it in a lower quality. A part that is still too large is refused with its size.
+- A photo with too few pixels is refused with the least that fits. So is one that the browser cannot open or cut.
+- A part keeps the type of its picture when the browser can write it. Every browser writes PNG and JPEG, and some write WebP. Any other part is a JPEG with the ending `.jpg`: a moving GIF becomes its first picture, and clear places become white.
+- A part has at most 16.7 million pixels, and neither the place nor the camera of the photo.
+- The browser alone checks the shape and the smallest width. The server takes other pictures from a script, an agent or a client of somebody's own.
 
 ## Several files
 

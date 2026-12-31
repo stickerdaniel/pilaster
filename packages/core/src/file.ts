@@ -7,10 +7,17 @@ import { refuse } from './declare.ts';
 import { fieldsOfPart, partsIn, partsOf, type PartHeldIn } from './part-list.ts';
 import { pathOf } from './paths.ts';
 
+export interface PictureShape {
+	readonly width: number;
+	readonly height: number;
+}
+
 export interface FileSetup {
 	readonly accept: readonly string[];
 	readonly most: number;
 	readonly small?: true;
+	readonly shape?: PictureShape;
+	readonly leastWidth?: number;
 }
 
 declare module 'effect/Schema' {
@@ -25,6 +32,7 @@ const LONGEST_NAME = 255;
 const LONGEST_KEY = 700;
 const LONGEST_TYPE = 255;
 const LARGEST = 5_000_000_000;
+export const MOST_PIXELS = 16_777_216;
 
 const Bytes = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
@@ -88,14 +96,40 @@ const checkTypes = (accept: readonly string[]) => {
 		);
 };
 
+const isWhole = (side: number) => Number.isInteger(side) && side > 0;
+
+const checkShape = ({ width, height }: PictureShape, leastWidth: number | undefined) => {
+	if (!isWhole(width) || !isWhole(height))
+		refuse(
+			`The shape of a picture has whole numbers above 0, and ${width} to ${height} is none. Write it as { width: 3, height: 2 }`
+		);
+	if (leastWidth === undefined) return;
+	const pixels = (leastWidth * leastWidth * height) / width;
+	if (!isWhole(leastWidth) || pixels > MOST_PIXELS)
+		refuse(
+			`The smallest part of a picture has a whole number of pixels as its width and at most 16 megapixels, and leastWidth: ${leastWidth} is none`
+		);
+};
+
+const checkUnshaped = (options: object) => {
+	if ('shape' in options || 'leastWidth' in options)
+		refuse(
+			'Admin.Attachment takes no shape and no leastWidth, because it takes files that are no pictures. Write Admin.Picture for a picture that a person cuts'
+		);
+};
+
 export const Attachment = ({
 	accept = [],
-	most
+	most,
+	...others
 }: {
 	readonly accept?: readonly string[];
 	readonly most: ByteSize.Input;
 }): AttachmentField => {
-	if (CHECKED) checkTypes(accept);
+	if (CHECKED) {
+		checkTypes(accept);
+		checkUnshaped(others);
+	}
 	return StoredFile.annotate({
 		admin: { kind: 'file' },
 		file: { accept, most: bytesOf(most) }
@@ -110,11 +144,27 @@ export const PICTURE_TYPES: readonly string[] = [
 	'image/avif'
 ];
 
-export const Picture = ({ most }: { readonly most: ByteSize.Input }): PictureField =>
-	StoredFile.annotate({
+type Shaped =
+	| { readonly shape: PictureShape; readonly leastWidth?: number }
+	| { readonly shape?: undefined; readonly leastWidth?: undefined };
+
+export const Picture = ({
+	most,
+	shape,
+	leastWidth
+}: { readonly most: ByteSize.Input } & Shaped): PictureField => {
+	if (CHECKED && shape) checkShape(shape, leastWidth);
+	return StoredFile.annotate({
 		admin: { kind: 'file', as: 'picture' },
-		file: { accept: PICTURE_TYPES, most: bytesOf(most), small: true }
+		file: {
+			accept: PICTURE_TYPES,
+			most: bytesOf(most),
+			small: true,
+			...(shape && { shape }),
+			...(leastWidth !== undefined && { leastWidth })
+		}
 	}) as unknown as PictureField;
+};
 
 export const fileIn = (schema: Schema.Constraint | undefined) =>
 	schema && present(schema.ast).annotations?.file;

@@ -1,5 +1,5 @@
 import type { Html } from 'effect/ui/html';
-import { Anchor, anchorNote, cn } from '#repo/components/internal';
+import { Anchor, anchorName, anchorNote, cn } from '#repo/components/internal';
 
 type Destination = Parameters<typeof Anchor>[1];
 
@@ -18,5 +18,8 @@ export const OutLink = <Msg>(
 					: 'rounded-sm wrap-anywhere'
 			)
 		)
-		.attr('data-slot', where === 'cell' ? 'clipped-text' : undefined)
-		.children(text, anchorNote(h, destination));
+		.attrs({
+			'data-slot': where === 'cell' ? 'clipped-text' : undefined,
+			'aria-label': where === 'page' ? anchorName(text, destination) : undefined
+		})
+		.children(text, where === 'cell' && anchorNote(h, destination));
