@@ -3,6 +3,7 @@ import {
 	emptyValueOf,
 	everyValueOf,
 	fieldOf,
+	fileIn,
 	holdsReferences,
 	partsIn,
 	refuse,
@@ -11,6 +12,7 @@ import {
 	type Conditions,
 	type RecordSchema
 } from '#repo/core/internal';
+import { isNeededInUse } from './flat.ts';
 import { ownIn } from './offers.ts';
 
 type IsDeciding<Value> = [Value] extends [never]
@@ -37,6 +39,7 @@ export type WhenOn<S extends RecordSchema> = {
 			readonly [D in Exclude<DecidingIn<S>, F>]?: ReadonlyArray<S['Type'][D & keyof S['Type']]>;
 		};
 		readonly needed?: true;
+		readonly else?: S['Type'][F];
 	};
 };
 
@@ -46,7 +49,7 @@ interface Rule {
 }
 type Access = { readonly [field in string]?: Rule };
 
-const OPTIONS = ['while', 'needed'];
+const OPTIONS = ['while', 'needed', 'else'];
 
 const holdsAnyReference = (schema: Schema.Constraint) =>
 	holdsReferences(schema) ||
@@ -67,13 +70,27 @@ const circleIn = (when: Conditions): readonly string[] | undefined => {
 		.find((found) => found !== undefined);
 };
 
-const checkUsed = (
-	at: string,
-	schema: Schema.Constraint,
-	{ needed, ...others }: Conditions[string]
-) => {
-	const [unknown] = Object.keys(others).filter((option) => !OPTIONS.includes(option));
-	if (unknown !== undefined) refuse(`${at} with ${unknown}. It takes while and needed`);
+const alwaysEmptied = (schema: Schema.Constraint) => {
+	if (secretIn(schema)) return 'a secret';
+	if (relationOf(schema)) return 'a reference';
+	if (fileIn(schema)) return 'a file';
+	return partsIn(schema) ? 'a list of parts' : undefined;
+};
+
+const checkElse = (at: string, schema: Schema.Constraint, value: unknown) => {
+	const kind = alwaysEmptied(schema);
+	if (kind)
+		refuse(`${at} with else, and it is ${kind}. Leave else out, and it is empty while out of use`);
+	if (!Schema.is(Schema.toType(schema))(value))
+		refuse(
+			`${at} with else: ${JSON.stringify(value)}, and its schema refuses this value. Take one that a person may enter there`
+		);
+};
+
+const checkUsed = (at: string, schema: Schema.Constraint, condition: Conditions[string]) => {
+	const { needed } = condition;
+	const [unknown] = Object.keys(condition).filter((option) => !OPTIONS.includes(option));
+	if (unknown !== undefined) refuse(`${at} with ${unknown}. It takes while, needed and else`);
 	if (holdsReferences(schema))
 		refuse(
 			`${at}, a list of references. Emptying it would drop the records that a person may not see, so leave it out`
@@ -83,9 +100,10 @@ const checkUsed = (
 			`${at}, a list whose parts refer to other records. Emptying it would drop the records that a person may not see, so leave it out`
 		);
 	const empty = emptyValueOf(schema);
-	if (!Schema.is(Schema.toType(schema))(empty))
+	if ('else' in condition) checkElse(at, schema, condition.else);
+	else if (!Schema.is(Schema.toType(schema))(empty))
 		refuse(
-			`${at}, and its schema takes no empty value. Make it Schema.NullOr(...), so that it can be out of use`
+			`${at}, and its schema takes no empty value. Make it Schema.NullOr(...)${alwaysEmptied(schema) ? '' : ' or name a value with else'}, so that it can be out of use`
 		);
 	if (needed && empty === false)
 		refuse(
@@ -175,12 +193,13 @@ export const withHiddenUse = <Ac extends object>(access: Ac, when: Conditions): 
 
 const wordFor = (value: unknown) => (value === null ? 'empty' : String(value));
 
-export const linesOfUse = (when: Conditions) =>
+export const linesOfUse = ({ fields }: RecordSchema, when: Conditions) =>
 	Object.entries(when)
-		.map(([field, { while: conditions, needed }]) => {
+		.map(([field, { while: conditions, needed, ...others }]) => {
 			const among = Object.entries(conditions).map(
 				([deciding, values]) => `${deciding} is ${values.map(wordFor).join(' or ')}`
 			);
-			return ` ${field} is only used while ${among.join(' and ')}${needed ? ', and is needed then' : ''}.`;
+			const isAsked = needed || isNeededInUse(fields[field] ?? Schema.Never, when[field]);
+			return ` ${field} is only used while ${among.join(' and ')}${isAsked ? ', and is needed then' : ''}.${'else' in others ? ` Otherwise it is ${JSON.stringify(others.else)}.` : ''}`;
 		})
 		.join('');

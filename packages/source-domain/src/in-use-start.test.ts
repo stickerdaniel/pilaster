@@ -16,9 +16,10 @@ const Fair = Schema.Struct({
 	pay: Schema.NullOr(Admin.Choice({ cash: 'Cash', card: 'By card' })),
 	code: Schema.NullOr(Admin.Secret(Schema.String)),
 	pin: Admin.Secret(Schema.String),
-	places: Schema.Int,
+	places: Schema.Int.check(Schema.isGreaterThan(0)),
 	makerId: Schema.NullOr(makerId),
 	makerIds: Schema.Array(makerId),
+	poster: Schema.NullOr(Admin.Attachment({ accept: ['image/png'], most: '1 MB' })),
 	visits: Admin.Parts(Schema.Struct({ ...Named, price: Schema.Int }), { title: 'name' }),
 	stands: Admin.Parts(Schema.Struct({ ...Named, makerId }), { title: 'name' })
 });
@@ -30,7 +31,7 @@ test.each([
 	[
 		'a field without an empty value',
 		{ places: sold },
-		'has places, and its schema takes no empty value. Make it Schema.NullOr(...), so that it can be out of use'
+		'has places, and its schema takes no empty value. Make it Schema.NullOr(...) or name a value with else, so that it can be out of use'
 	],
 	[
 		'a needed yes or no',
@@ -92,10 +93,47 @@ test.each([
 	[
 		'another option',
 		{ price: { ...sold, need: true } },
-		'has price with need. It takes while and needed'
+		'has price with need. It takes while, needed and else'
+	],
+	[
+		'a fixed value that a check of the field refuses',
+		{ places: { ...sold, else: 0 } },
+		'has places with else: 0, and its schema refuses this value. Take one that a person may enter there'
+	],
+	[
+		'a fixed value that the choice lacks',
+		{ pay: { ...sold, else: 'coins' } },
+		'has pay with else: "coins", and its schema refuses this value. Take one that a person may enter there'
+	],
+	[
+		'a fixed reference',
+		{ makerId: { ...sold, else: 'acme' } },
+		'has makerId with else, and it is a reference. Leave else out, and it is empty while out of use'
+	],
+	[
+		'a fixed file',
+		{ poster: { ...sold, else: null } },
+		'has poster with else, and it is a file. Leave else out, and it is empty while out of use'
+	],
+	[
+		'a fixed list of parts',
+		{ visits: { ...sold, else: [] } },
+		'has visits with else, and it is a list of parts. Leave else out, and it is empty while out of use'
 	]
 ])('the start refuses %s in when', (_, when, reason) => {
 	expect(() => declare(when)).toThrow(`when of Fair ${reason}`);
+});
+
+test.each([
+	['a text', 'made-up text'],
+	['a box', { subject: 'Fair/1', box: 'plain."made-up text"' }],
+	['null', null]
+])('the start refuses a fixed secret, and %s stands in no sentence', (_, fixed) => {
+	const starting = () => declare({ code: { ...sold, else: fixed } });
+	expect(starting).toThrow(
+		'when of Fair has code with else, and it is a secret. Leave else out, and it is empty while out of use'
+	);
+	expect(starting).not.toThrow('made-up');
 });
 
 test('the start refuses fields that wait for each other, and names the circle', () => {
@@ -119,6 +157,12 @@ test('the start takes a list of parts, a single reference and a chain', () => {
 			code: sold,
 			price: { while: { pay: ['card', null] } }
 		})
+	).not.toThrow();
+});
+
+test('the start takes a field without an empty value when else names one', () => {
+	expect(() =>
+		declare({ places: { ...sold, else: 1 }, loud: { ...sold, else: true } })
 	).not.toThrow();
 });
 

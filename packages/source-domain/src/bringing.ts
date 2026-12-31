@@ -20,6 +20,7 @@ import {
 	relationsOf,
 	secretsIn,
 	unfitIn,
+	useIn,
 	useProblemsIn,
 	type RecordChecks,
 	type RecordSchema,
@@ -30,7 +31,7 @@ import type { Held } from './deciding.ts';
 import { deletedIn } from './deletion.ts';
 import { unfitFile, unfitSmall } from './files/filing.ts';
 import { FileStore, folderOf, isKey, SMALL_TYPE, smallOf } from './files/store.ts';
-import { initialsOf, inputsOf, type Actor, type Inputs } from './flat.ts';
+import { inputsOf, unsentIn, type Actor, type Inputs } from './flat.ts';
 import { isUsableId } from './import.ts';
 import type { Bringing } from './link.ts';
 import type { Ordering } from './ordering.ts';
@@ -204,7 +205,7 @@ export const bringWith = ({
 }: Rules) => {
 	const inputs = Schema.Struct({
 		id: schema.fields['id'] ?? Schema.String,
-		...withTexts(inputsOf(name, schema), name)
+		...withTexts(inputsOf(name, schema, useIn(shown).when), name)
 	});
 	const decode = Schema.decodeUnknownEffect(Schema.toType(inputs) as Schema.Codec<Values>);
 	const own = new Set<string>([...TIMES, ...(ordering ? ['listPlace'] : [])]);
@@ -270,7 +271,7 @@ export const bringWith = ({
 		);
 
 	const askedIn = (values: Values): Recorded => ({
-		...initialsOf(schema),
+		...unsentIn(schema, useIn(shown).when),
 		...values,
 		...Object.fromEntries(
 			lists.flatMap((field) =>
@@ -313,10 +314,10 @@ export const bringWith = ({
 		Effect.gen(function* () {
 			const wrong = yield* misfits(values);
 			if (wrong.length > 0) return wrong;
-			const found = [
-				...useProblemsIn(shown, asked, null, Object.keys(values)),
-				...unfitIn({ fields: stored.fields, filters: checks.filters }, record)
-			];
+			const used = useProblemsIn(shown, asked, null, Object.keys(values));
+			const found = Object.values(record).includes(undefined)
+				? used
+				: [...used, ...unfitIn({ fields: stored.fields, filters: checks.filters }, record)];
 			yield* checkLength(record);
 			return found.map(({ at, text }): Problem => ({ fields: at, text }));
 		}).pipe(

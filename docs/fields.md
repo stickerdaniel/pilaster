@@ -575,7 +575,7 @@ The server needs the [layer with the keys](storage.md#the-keys-of-secrets) besid
 
 - The form has an empty password input. An empty input keeps the value, and with `Schema.NullOr` a button removes it.
 - An empty text or nothing but spaces is refused. Send `null` to remove a value.
-- [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use) can ask for a secret or empty it, as for each other field. The emptied value stays encrypted in the events until somebody chooses ["Delete for good"](storage.md#delete-a-record-for-good). The other secrets of the record still open. The start refuses a secret as the field that decides.
+- [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use) can ask for a secret or empty it, as for each other field. The emptied value stays encrypted in the events until somebody chooses ["Delete for good"](storage.md#delete-a-record-for-good). The other secrets of the record still open. The start refuses a secret as the field that decides, and an `else` for a secret, because a fixed value would stand in the code.
 - `reveals` names the right to read a value. It brings the query `MailboxSecret({ id, field })`, which answers a `Redacted` text or `null`, and each answer leaves an entry in the history of the record. Without `reveals` nobody reads a value through the admin.
 - The page has no button for this query yet. Call it from code of yours.
 - The start refuses a secret as a title, in `search`, `filters`, `sorts` and `offersUsed`, inside a [part](#parts-of-a-record) and with a default other than `null`.

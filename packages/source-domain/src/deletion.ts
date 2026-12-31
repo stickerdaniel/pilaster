@@ -3,6 +3,7 @@ import * as DateTime from 'effect/DateTime';
 import * as Schema from 'effect/Schema';
 import { withArticle, wordsOf, type Right } from '#repo/core/internal';
 import { Actor } from './flat.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import { RecordMissing, RecordNotArchived } from './refusals.ts';
 import { StrictCommand } from './strict.ts';
 
@@ -45,7 +46,9 @@ export const deletionOf = <const N extends string, Session extends Right, D exte
 			rejects: [RecordMissing, RecordNotArchived]
 		},
 		{
-			description: `Delete ${one} for good, with its history. Archive it first. Nobody will be able to bring it back.`
+			description: FOR_TOOLS
+				? `Delete ${one} for good, with its history. Archive it first. Nobody will be able to bring it back.`
+				: ''
 		}
 	);
 	return { deletes, Delete, Deleted, ErasureDue, Emptied, Erased };

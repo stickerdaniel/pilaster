@@ -46,6 +46,7 @@ import {
 import { FILE_PASTS } from './attaching.ts';
 import { except } from './chosen-ids.ts';
 import { KEPT, kindOf, partOf } from './flat.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import { CursorRefused, FieldUnseen, LensMissing, RecordHidden } from './refusals.ts';
 import { onlyThese, StrictQuery } from './strict.ts';
 import type { AnyEvent, Listed, Origin } from './origin.ts';
@@ -360,7 +361,9 @@ export const queriesOf = <
 				listWaits
 			),
 			{
-				description: `The ${other} that match the search and the filters, a page at a time.${searched} Send null as after for the first page, and next of a page for the one behind it. A number skips that many ${other}, and { before } with before of a page gives the one in front of it.`
+				description: FOR_TOOLS
+					? `The ${other} that match the search and the filters, a page at a time.${searched} Send null as after for the first page, and next of a page for the one behind it. A number skips that many ${other}, and { before } with before of a page gives the one in front of it.`
+					: ''
 			}
 		),
 		total: StrictQuery(
@@ -375,7 +378,9 @@ export const queriesOf = <
 				listWaits
 			),
 			{
-				description: `The number of ${other} that match the search and the filters.${searched} except takes the ids of up to 1,000 ${other} that will not count.`
+				description: FOR_TOOLS
+					? `The number of ${other} that match the search and the filters.${searched} except takes the ids of up to 1,000 ${other} that will not count.`
+					: ''
 			}
 		),
 		tally: StrictQuery(
@@ -394,7 +399,9 @@ export const queriesOf = <
 				listWaits
 			),
 			{
-				description: `The number of ${other} that match the search and the filters, for each value of the field that by names.${searched}${figured}`
+				description: FOR_TOOLS
+					? `The number of ${other} that match the search and the filters, for each value of the field that by names.${searched}${figured}`
+					: ''
 			}
 		),
 		lastPage: StrictQuery(
@@ -408,7 +415,7 @@ export const queriesOf = <
 				},
 				listWaits
 			),
-			{ description: `The value of after for the last page of ${other}.` }
+			{ description: FOR_TOOLS ? `The value of after for the last page of ${other}.` : '' }
 		),
 		record: StrictQuery(
 			`${name}Details` as `${N}Details`,
@@ -441,7 +448,9 @@ export const queriesOf = <
 				waitingFor(references, views.Log)
 			),
 			{
-				description: `One ${one} with its history, or null if there is none with this id. Send the revision of an entry that opens as past, and past of the answer has the values of that day that this person can bring back, and in stays what keeps its value of today.`
+				description: FOR_TOOLS
+					? `One ${one} with its history, or null if there is none with this id. Send the revision of an entry that opens as past, and past of the answer has the values of that day that this person can bring back, and in stays what keeps its value of today.`
+					: ''
 			}
 		),
 		available: Domain.Query(
@@ -452,7 +461,11 @@ export const queriesOf = <
 					actions.filter(({ on }) => !on).map(({ actionName }) => actionName)
 				) as unknown as Schema.Codec<AvailableAlone<R>, unknown>
 			},
-			{ description: `The actions that need no chosen ${one}, and whether they are open.` }
+			{
+				description: FOR_TOOLS
+					? `The actions that need no chosen ${one}, and whether they are open.`
+					: ''
+			}
 		),
 		choices: StrictQuery(
 			`${name}Choices` as `${N}Choices`,
@@ -483,7 +496,9 @@ export const queriesOf = <
 				waitingFor(offers)
 			),
 			{
-				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use. Send the id of one record as chosen to ask whether the field can keep it.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}${usedText(origin.sighted.schema)}`
+				description: FOR_TOOLS
+					? `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use. Send the id of one record as chosen to ask whether the field can keep it.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}${usedText(origin.sighted.schema)}`
+					: ''
 			}
 		)
 	};

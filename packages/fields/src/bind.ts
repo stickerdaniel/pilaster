@@ -4,6 +4,7 @@ import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import {
 	actionsOf,
+	CHECKED,
 	chosenFrom,
 	fieldOf,
 	inLanguage,
@@ -424,6 +425,26 @@ const checkAll = (
 	}
 };
 
+const checkPanel = (panel: AnyPanel, types: FieldTypes) => {
+	for (const resource of panel.resources.flatMap((each) => [each, ...ownListsOf(each)])) {
+		checkAll(
+			types,
+			resource,
+			outlinesOf(resource).map((field) => outlineOf(...field))
+		);
+		checkAll(
+			types,
+			resource,
+			[resource, ...narrowedOf(resource).map((lens) => lensOn(resource, lens))]
+				.flatMap(filtersIn)
+				.map((filter) => outlineOf(...filter)),
+			true
+		);
+		for (const action of actionsOf(resource))
+			checkAll(types, resource, inputOutlinesOf(action, resource.schema));
+	}
+};
+
 const entryAt = ({ title }: Field, path: string): Field => ({
 	...fieldOf(path, Schema.String),
 	title: `${title}, ${partAt(path)}`
@@ -456,23 +477,7 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 	panel: P,
 	types: T & DrawsAll<P, T>
 ) => {
-	for (const resource of panel.resources.flatMap((each) => [each, ...ownListsOf(each)])) {
-		checkAll(
-			types,
-			resource,
-			outlinesOf(resource).map((field) => outlineOf(...field))
-		);
-		checkAll(
-			types,
-			resource,
-			[resource, ...narrowedOf(resource).map((lens) => lensOn(resource, lens))]
-				.flatMap(filtersIn)
-				.map((filter) => outlineOf(...filter)),
-			true
-		);
-		for (const action of actionsOf(resource))
-			checkAll(types, resource, inputOutlinesOf(action, resource.schema));
-	}
+	if (CHECKED) checkPanel(panel, types);
 	const bind = (resource: AnyResource, field: Field, others?: Bound): AnyBoundField => {
 		const { resourceName } = resource;
 		const target = targetIn(panel, field);

@@ -72,7 +72,7 @@ const NEW = {
 	how: null,
 	record: null,
 	labels: {},
-	emptied: [],
+	followed: {},
 	archived: false,
 	refusals: [],
 	reason: null
@@ -237,12 +237,12 @@ test('a secret that goes out of use is told as set and emptied, without its mark
 		revision: 4,
 		how: 'key',
 		record: { door: 'code', doorCode: 'sealed.mark' },
-		emptied: ['doorCode']
+		followed: { doorCode: null }
 	}));
 	treat(book, 'change');
-	const { emptied } = summaryOf(book).already;
-	expect(emptied.map((change) => [change.field, ...changeIn(book, change)])).toEqual([
-		['doorCode', 'Set', 'empty']
+	const { following } = summaryOf(book).already;
+	expect(following.map((change) => [change.field, ...changeIn(book, change)])).toEqual([
+		['doorCode', 'Set', '']
 	]);
 });
 

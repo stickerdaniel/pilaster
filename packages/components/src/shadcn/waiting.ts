@@ -2,9 +2,10 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { Mount, UiSchema, type Component } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
-import { BOX, MULTI_INPUT, TRIGGER } from './choosing-classes.ts';
+import { BOX, MULTI_INPUT } from './choosing-classes.ts';
 import { LateChoosing } from './late-choosing.ts';
 import { LateMenus } from './late-menus.ts';
+import { TRIGGER } from './trigger-classes.ts';
 import { cn } from './utils.ts';
 
 export const Kept = Schema.Struct({

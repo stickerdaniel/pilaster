@@ -4,6 +4,7 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import { acceptsNull, hasDefault, isList, itemsOf, present } from './ast.ts';
+import { CHECKED } from './checked.ts';
 import type { Labels } from './choice.ts';
 import { refuse } from './declare.ts';
 import {
@@ -222,7 +223,7 @@ export const withDecimals = (decimals: number, annotations?: { readonly whenEnte
 	});
 
 export const isDecimal = (decimals: number) => {
-	if (!Number.isInteger(decimals) || decimals < 1 || decimals > MOST_DECIMALS)
+	if (CHECKED && (!Number.isInteger(decimals) || decimals < 1 || decimals > MOST_DECIMALS))
 		refuse(
 			`A decimal number has 1 to ${MOST_DECIMALS} decimals, and ${decimals} is none of them. Use Schema.Int for a whole number`
 		);

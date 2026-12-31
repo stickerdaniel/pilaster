@@ -6,6 +6,7 @@ import type { Right } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { eventsOf, storeOf } from './desk.ts';
 import type { Actor } from './flat.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import { DAY, firstKeyAt, isFor, isKey, SHOWN_DAYS, type Audience } from './notice-keys.ts';
 import { StrictCommand } from './strict.ts';
 
@@ -78,8 +79,9 @@ export const marksOf = <Session extends Right, Person extends Actor>({
 				rejects: [OfAnother]
 			},
 			{
-				description:
-					'Mark your notices as read, or remove them for yourself, by the keys that PilasterPulse gives. The id is your own id as a person.'
+				description: FOR_TOOLS
+					? 'Mark your notices as read, or remove them for yourself, by the keys that PilasterPulse gives. The id is your own id as a person.'
+					: ''
 			}
 		),
 		{ servesPanel: true as const }

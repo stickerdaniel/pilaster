@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import { LinkPage, type Right } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import type { Actor } from './flat.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import { referencesOf } from './origin.ts';
 import { CursorRefused } from './refusals.ts';
 import type { Searched } from './search.ts';
@@ -36,8 +37,9 @@ export const linkedPastOf =
 				}
 			},
 			{
-				description:
-					'What happened to the links of one record, the newest first. resource is the name of the resource that shows the record. Pass next as after.'
+				description: FOR_TOOLS
+					? 'What happened to the links of one record, the newest first. resource is the name of the resource that shows the record. Pass next as after.'
+					: ''
 			}
 		);
 

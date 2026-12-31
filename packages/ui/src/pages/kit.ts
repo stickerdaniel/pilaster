@@ -12,7 +12,6 @@ import {
 	answersAfter,
 	calendarFor,
 	closedTo,
-	emptyValueOf,
 	fieldsOfWhere,
 	filterableIn,
 	hasRecordLinks,
@@ -47,6 +46,7 @@ import {
 	shapeFor,
 	stateAvailability,
 	takesHere,
+	unusedValueOf,
 	useIn,
 	whereOf,
 	wheresOf,
@@ -514,8 +514,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const mayLose = ({ record, withheld }: AnyRow, person: string) => {
 		const values = valuesOf(record);
 		return Object.keys(useIn(schema).when).some((id) => {
-			const isEmpty = Equal.equals(values[id], emptyValueOf(schema.fields[id] ?? Schema.Never));
-			return !isEmpty || isHidden(id, person, values, withheld);
+			const isKept = Equal.equals(values[id], unusedValueOf(schema, id));
+			return !isKept || isHidden(id, person, values, withheld);
 		});
 	};
 

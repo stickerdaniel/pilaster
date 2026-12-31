@@ -21,6 +21,7 @@ import {
 	type Right
 } from '#repo/core/internal';
 import type { FileWriter } from './files/writer.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import type { From } from './origin.ts';
 import { beginsWith } from './run.ts';
 import type { MayHide } from './sight.ts';
@@ -152,7 +153,9 @@ export const workWith =
 			[session, right],
 			input,
 			[],
-			`${title}, in the background. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it until it has ended, then PilasterResult for its ${gives}.`
+			FOR_TOOLS
+				? `${title}, in the background. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it until it has ended, then PilasterResult for its ${gives}.`
+				: ''
 		);
 		if (CHECKED) {
 			const file = fileTakenIn(command);

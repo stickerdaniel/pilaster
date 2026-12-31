@@ -13,8 +13,9 @@ import { labelOf, unguarded } from '#repo/core/internal';
 import { Picker, type ReadChoices } from '#repo/fields/internal';
 import type { Kit } from '../pages/kit.ts';
 import {
-	emptiedIn,
 	fateIn,
+	followingIn,
+	followingText,
 	movedIn,
 	type Book,
 	type ChoiceForAll,
@@ -152,10 +153,16 @@ export const happensTo = (book: Book, row: Row) => {
 	const fate = fateIn(book, row);
 	if (fate === 'new') return 'New';
 	if (fate !== 'change' || !checked) return 'Will stay as it is';
-	const [moved, emptied] = [movedIn(book, checked), emptiedIn(book, checked)].map((fields) =>
-		named(fields.map(book.takes.titleOf))
-	);
-	return `Will change ${moved}${emptied && `, and empty ${emptied}`}`;
+	const { titleOf } = book.takes;
+	const following = followingIn(book, checked).map((field) => ({
+		title: titleOf(field),
+		text: followingText(book, field, checked)
+	}));
+	const emptied = named(following.flatMap(({ title, text }) => (text === '' ? title : [])));
+	const set = named(following.flatMap(({ title, text }) => (text ? `${title} to ${text}` : [])));
+	const others = [emptied && `empty ${emptied}`, set && `set ${set}`].filter((each) => each !== '');
+	const rest = others.map((each, at) => `, ${at === others.length - 1 ? 'and ' : ''}${each}`);
+	return `Will change ${named(movedIn(book, checked).map(titleOf))}${rest.join('')}`;
 };
 
 export const goodRows = <Msg>(
