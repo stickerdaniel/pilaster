@@ -37,11 +37,12 @@ class JobRecord extends Records.Aggregate('Job', {
 		...Named,
 		machineId: toMachine,
 		drive: Drive,
+		hourly: Schema.Int,
 		battery: Schema.NullOr(Admin.Choice({ full: 'Full', half: 'Half full' }))
 	}),
 	right,
 	when: { battery: { while: { drive: ['electric'] } } },
-	derives: { drive: 'machineId.drive' }
+	derives: { drive: 'machineId.drive', hourly: 'machineId.hourly' }
 }) {}
 class Jobs extends Records.Resource('Jobs', { from: JobRecord, right, title: 'name' }) {}
 

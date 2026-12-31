@@ -73,7 +73,7 @@ test('a removed loan has no Undo, because a new one takes the price of today', a
 	await expect(undo(page)).toHaveCount(0);
 });
 
-const FOLLOWS = 'Drive will follow Machine, with the value of today.';
+const FOLLOWS = 'Drive and Hourly will follow Machine, with the values of today.';
 
 test('"Go back to this" says that the drive will follow while the machine has its tick', async ({
 	page

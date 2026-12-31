@@ -385,6 +385,23 @@ test('the history names the drive beside the machine', () =>
 		})
 	));
 
+test('an earlier state names the drive that follows its machine, and an archived machine takes it out', () =>
+	plan(({ ada }) =>
+		Effect.gen(function* () {
+			yield* make(ada, { machineId: 'city', battery: 'half' });
+			const { commits: atLeast } = yield* change(ada, { machineId: 'road' });
+			const earlier = (after: Commits) =>
+				Effect.map(ada.RepairDetails({ id: 'one', past: 1 }, { atLeast: after }), (found) =>
+					found?.past?.stays.map(({ field, why }) => `${field} ${why}`)
+				);
+			expect(yield* earlier(atLeast)).toEqual(
+				['drive', 'insured', 'longest', 'area'].map((field) => `${field} copied`)
+			);
+			const archived = yield* ada.ArchiveMachine({ id: 'city' });
+			expect(yield* earlier([...atLeast, ...archived.commits])).toEqual(['machineId gone']);
+		})
+	));
+
 test('a script brings a repair with the drive of its row', () =>
 	plan(({ ada, bringRepairs }) =>
 		Effect.gen(function* () {
