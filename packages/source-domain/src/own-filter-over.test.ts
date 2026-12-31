@@ -554,6 +554,25 @@ describe.each(KINDS)('a filter over other records in %s', (kind) => {
 			})
 		));
 
+	test('a person at the other end of a link counts in the next answer after their change', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, bo } = yield* furnished(kind, { attic: 'open' });
+				yield* settled(ada, [yield* ada.CreatePerson({ id: 'di', secret: true })]);
+				yield* settled(ada, [yield* ada.AddKey({ roomId: ['attic'], personId: ['di'] })]);
+				const asked = asking({ Keys: ['somebody'] });
+				for (let revision = 1; revision <= 6; revision += 1) {
+					const secret = revision % 2 === 0;
+					const { commits: atLeast } = yield* ada.UpdatePerson({
+						id: 'di',
+						revision,
+						changes: { secret }
+					});
+					expect(yield* bo.RoomCount(asked, { atLeast })).toBe(secret ? 0 : 1);
+				}
+			})
+		));
+
 	test('a lens with a condition over another table counts in the menu by the sight of the person', () =>
 		run(
 			Effect.gen(function* () {
