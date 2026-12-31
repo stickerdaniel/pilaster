@@ -266,12 +266,6 @@ const NotInUse = <Msg>(h: Html.H<Msg>, text: string, used: boolean) =>
 			h.p.attr('role', 'status').children(!used && text)
 		);
 
-const NoneInUse = <Msg>(h: Html.H<Msg>, text: string, used: boolean) =>
-	h.p
-		.class('text-xs text-pretty text-muted-foreground xl:text-sm')
-		.attr('role', 'status')
-		.children(!used && text);
-
 const WITHOUT_SHORT_TEXT: readonly string[] = ['markdown', 'code', 'file', 'relations'];
 
 const copyLabel = (label: string) => `Copy ${label.toLowerCase()}`;
@@ -711,6 +705,11 @@ export const recordFormOf = (
 		};
 	};
 
+	const withShown = (model: FormModel, among: readonly string[]): FormModel => ({
+		...model,
+		shown: rule?.shownWith(model.shown, viewOf(model).absent, among) ?? []
+	});
+
 	const withNewest = (model: FormModel, newest: AnyRow): FormModel => {
 		const { all: entries, before, changed } = viewOf(model);
 		const stored = draftsOf(entries, newest);
@@ -726,9 +725,7 @@ export const recordFormOf = (
 			(id) => !inLines.includes(id) && (before[id] !== undefined || settled.includes(id))
 		);
 		const taken = { ...next, ...storedFor(next, settled), base: storedFor(next, compared).base };
-		const { absent } = viewOf(taken);
-		const mine = absent.filter(({ field: { id } }) => changed.includes(id)).map(ownerOf);
-		return withReturned({ ...taken, shown: [...new Set([...model.shown, ...mine])] }, entries);
+		return withReturned(withShown(taken, changed), entries);
 	};
 
 	const follow = (model: FormModel, given: FormProps): FormModel => {
@@ -1160,22 +1157,21 @@ export const recordFormOf = (
 					const known = { ...idle, now: current === undefined ? { ...newest?.record } : now };
 					return $.set(refuse(known, reasons));
 				}
-				const withShown = (refused: FormModel): FormModel => {
-					const at = refused.problems.flatMap(({ inputs }) => inputs);
-					const named = viewOf(refused).absent.filter(({ field: { id } }) => at.includes(id));
-					return { ...refused, shown: [...new Set([...refused.shown, ...named.map(ownerOf)])] };
-				};
+				const inputsAt = (among: readonly Problem[]) => among.flatMap(({ inputs }) => inputs);
 				if (!now || !newest || !after)
 					return $.set(
-						withShown({
-							...idle,
-							problems: problems.map(({ inputs, keys, message }) => ({
-								inputs,
-								keys,
-								message,
-								missed: missedIn(rejection, inputs)
-							}))
-						})
+						withShown(
+							{
+								...idle,
+								problems: problems.map(({ inputs, keys, message }) => ({
+									inputs,
+									keys,
+									message,
+									missed: missedIn(rejection, inputs)
+								}))
+							},
+							inputsAt(problems)
+						)
 					);
 				const { atInputs, waiting, atCauses } = rule?.refusedIn(kit, absent, found, problems) ?? {
 					atInputs: problems,
@@ -1185,7 +1181,7 @@ export const recordFormOf = (
 					...changed,
 					...lost,
 					...changedIn(waiting, idle.drafts, opening),
-					...atInputs.flatMap(({ inputs }) => inputs)
+					...inputsAt(atInputs)
 				]);
 				const stillNamed = Object.entries(labelsOf(newest)).filter(([id]) =>
 					Equal.equals(valuesOf(now)[id], valuesOf(newest.record)[id])
@@ -1217,7 +1213,8 @@ export const recordFormOf = (
 					})
 				};
 				const causes = atCauses?.(viewOf(next).found) ?? [];
-				const settled = withShown({ ...next, problems: [...causes, ...next.problems] });
+				const listed = [...causes, ...next.problems];
+				const settled = withShown({ ...next, problems: listed }, inputsAt(listed));
 				const reasons = [
 					...locked.map(({ message }) => message),
 					'Save again to keep your changes.'
@@ -1408,9 +1405,7 @@ export const recordFormOf = (
 			const visible = entries.filter(
 				(entry) => entry.field.id !== hidden && (lost.includes(entry.field.id) || isSeen(entry))
 			);
-			const waiting = absent.filter(isSeen).map(ownerOf);
-			const staysEmpty = ({ otherwise, fields }: Section) =>
-				otherwise !== '' && fields.some((field) => waiting.includes(field));
+			const staysEmpty = rule?.emptiedBy(absent.filter(isSeen));
 			const sections = action ? sectionsOn(resource, action) : [];
 			const shown = paged ? sections : sections.filter(hasCondition);
 			const groups = grouped(shown, visible, ownerOf, staysEmpty).flatMap((group) =>
@@ -1641,7 +1636,7 @@ export const recordFormOf = (
 				section !== undefined &&
 				section.otherwise !== '' &&
 				(Object.keys(section.when).length === 0
-					? NoneInUse(h, section.otherwise, items.length > 0)
+					? rule?.NoneInUse(h, section.otherwise, items.length > 0)
 					: NotInUse(h, section.otherwise, isInUse(section, found.values)));
 
 			const bodyOf = (): View.Children<FormMessage, ReadChoices | Scope.Scope | AsksSource> => [
@@ -1701,12 +1696,7 @@ export const recordFormOf = (
 													);
 									})
 								)),
-				rule &&
-					h.p
-						.key('appeared')
-						.class('sr-only')
-						.attr('role', 'status')
-						.children(rule.canBeFilled(kit, model.appeared))
+				rule?.Appeared(h, kit, model.appeared)
 			];
 			const removed = model.run._tag === 'Refused' && now === null && row !== null;
 			const status: View.Children<FormMessage, never> = [

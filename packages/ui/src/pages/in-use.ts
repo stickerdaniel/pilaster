@@ -1,6 +1,7 @@
 import * as Equal from 'effect/Equal';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
+import type { Html } from 'effect/ui/html';
 import {
 	conditionTextOf,
 	emptyValueOf,
@@ -13,7 +14,8 @@ import {
 	useIn,
 	useProblemsIn,
 	withUnfilled,
-	type RecordSchema
+	type RecordSchema,
+	type Section
 } from '#repo/core/internal';
 import { ownerOf, sentIn, storedIn, type Entry, type Found, type Problem } from './entries.ts';
 import { valuesOf, type Kit, type State, type Values } from './kit.ts';
@@ -158,8 +160,32 @@ export const willEmpty = (what: string, titles: readonly string[]) =>
 const titlesOf = (kit: Kit, fields: readonly string[]) =>
 	fields.map((field) => kit.field(field).title);
 
-export const canBeFilled = (kit: Kit, fields: readonly string[]) =>
-	fields.length > 0 && `${joined(titlesOf(kit, fields))} can be filled in now.`;
+export const Appeared = <Msg>(h: Html.H<Msg>, kit: Kit, fields: readonly string[]) =>
+	h.p
+		.key('appeared')
+		.class('sr-only')
+		.attr('role', 'status')
+		.children(fields.length > 0 && `${joined(titlesOf(kit, fields))} can be filled in now.`);
+
+export const NoneInUse = <Msg>(h: Html.H<Msg>, text: string, used: boolean) =>
+	h.p
+		.class('text-xs text-pretty text-muted-foreground xl:text-sm')
+		.attr('role', 'status')
+		.children(!used && text);
+
+export const emptiedBy = (absent: readonly Entry[]) => {
+	const owners = absent.map(ownerOf);
+	return ({ otherwise, fields }: Section) =>
+		otherwise !== '' && fields.some((field) => owners.includes(field));
+};
+
+export const shownWith = (
+	shown: readonly string[],
+	absent: readonly Entry[],
+	among: readonly string[]
+) => [
+	...new Set([...shown, ...absent.filter(({ field: { id } }) => among.includes(id)).map(ownerOf)])
+];
 
 type Losing = Pick<Found, 'emptied' | 'barred' | 'typedOver'>;
 
