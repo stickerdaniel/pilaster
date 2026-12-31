@@ -2,6 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
+import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -176,6 +177,7 @@ class Rooms extends Records.Resource('Rooms', {
 	sorts: ['id'],
 	filters: ['state', Bookings, Used, Repairs, Keys, Shifts],
 	lenses: [Free],
+	onMany: ['Archive'],
 	exports: MayBorrow
 }) {}
 class AllPeople extends Records.Resource('AllPeople', {
@@ -451,6 +453,30 @@ describe.each(KINDS)('a filter over other records in %s', (kind) => {
 				expect(yield* roomsIn(ada, filters)).toEqual(['attic', 'blue']);
 				expect(yield* roomsIn(bo, filters)).toEqual(['blue']);
 				expect(yield* roomsIn(bo, filters, { lens: 'Free' })).toEqual(['blue']);
+			})
+		));
+
+	test('a run on all rooms without a booking takes those that its person finds, and leaves the others', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, bo, book } = yield* furnished(kind, {
+					attic: 'open',
+					blue: 'open',
+					cellar: 'open'
+				});
+				yield* settled(ada, [yield* book('b1', 'attic'), yield* book('b2', 'blue', true)]);
+				const chosen = asking({ Bookings: ['none'] });
+				yield* bo.ArchiveRoomOnMany({ id: 'clear', chosen });
+				const ended = yield* bo.PilasterRunAnswer({ id: 'clear' }).pipe(
+					Effect.repeat({
+						until: ({ stands }) => stands._tag === 'Ended',
+						schedule: Schedule.spaced('20 millis')
+					}),
+					Effect.timeout('30 seconds')
+				);
+				expect(ended).toMatchObject({ stands: { how: 'done' }, done: 2, leftOut: [] });
+				expect(yield* roomsIn(ada, { archived: [true] })).toEqual(['blue', 'cellar']);
+				expect(yield* roomsIn(ada, {})).toEqual(['attic']);
 			})
 		));
 
