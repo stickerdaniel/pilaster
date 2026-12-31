@@ -95,11 +95,13 @@ class LoanRecord extends Records.Link('Loan', {
 }) {}
 class Loans extends Records.Resource('Loans', { from: LoanRecord, right }) {}
 
+const Paid = Admin.Choice({ now: 'Now', later: 'Later' });
 class KindRecord extends Records.Aggregate('Kind', {
 	schema: Schema.Struct({
 		...Named,
 		longest: Schema.NullOr(Schema.Int),
-		price: Schema.Int
+		price: Schema.Int,
+		paid: Paid
 	}),
 	right
 }) {}
@@ -114,17 +116,22 @@ class RentalRecord extends Records.Aggregate('Rental', {
 	schema: Schema.Struct({
 		...Named,
 		kindId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => KindRecord.schema))),
-		longest: Schema.NullOr(Schema.Int),
+		longest: Schema.NullOr(Schema.Int.check(Schema.isLessThanOrEqualTo(500))),
 		price: Schema.NullOr(Schema.Int),
 		hours: Schema.NullOr(Schema.Int),
 		total: Schema.NullOr(Schema.Int),
 		start: Schema.NullOr(time),
 		end: Schema.NullOr(time),
 		isLimited: Schema.Boolean,
-		limit: Schema.NullOr(Schema.Int)
+		limit: Schema.NullOr(Schema.Int),
+		paid: Schema.NullOr(Paid),
+		deposit: Schema.NullOr(Schema.Int)
 	}),
 	right,
-	when: { limit: { while: { isLimited: [true] } } }
+	when: {
+		limit: { while: { isLimited: [true] } },
+		deposit: { while: { paid: ['later'] } }
+	}
 }) {}
 class Rentals extends Records.Resource('Rentals', {
 	from: RentalRecord,
@@ -134,6 +141,8 @@ class Rentals extends Records.Resource('Rentals', {
 		longest: 'kindId.longest',
 		price: 'kindId.price',
 		limit: 'kindId.longest',
+		paid: 'kindId.paid',
+		deposit: 'kindId.price',
 		total: ({ price, hours }) => (price == null || hours == null ? undefined : price * hours),
 		end: ({ start }) => (start == null ? undefined : start + 3_600_000)
 	}
@@ -242,10 +251,11 @@ export const openWorkshop = Effect.gen(function* () {
 	});
 	yield* client.JobDetails({ id: 'belt' });
 	const kinds = [
-		{ id: 'bike', name: 'Bike', longest: 240, price: 5 },
-		{ id: 'boat', name: 'Boat', longest: 90, price: 20 },
-		{ id: 'cart', name: 'Cart', longest: null, price: 3 }
-	];
+		{ id: 'bike', name: 'Bike', longest: 240, price: 5, paid: 'now' },
+		{ id: 'boat', name: 'Boat', longest: 90, price: 20, paid: 'later' },
+		{ id: 'cart', name: 'Cart', longest: null, price: 3, paid: 'now' },
+		{ id: 'ship', name: 'Ship', longest: 900, price: 80, paid: 'now' }
+	] as const;
 	yield* Effect.forEach(kinds, (kind) => client.CreateKind(kind));
 	yield* client.CreateRental({
 		id: 'tour',

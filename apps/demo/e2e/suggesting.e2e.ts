@@ -14,6 +14,11 @@ const pick = async (page: Page, name: string) => {
 	await page.getByRole('option', { name, exact: true }).click();
 	await expect(kind(page)).toHaveText(name);
 };
+const clear = async (page: Page) => {
+	await kind(page).click();
+	await page.getByRole('option', { name: 'None', exact: true }).click();
+	await expect(kind(page)).toHaveText('Choose a kind');
+};
 const asked = (page: Page) => page.evaluate(() => window.workshop.asked());
 const lastSent = (page: Page) => page.evaluate(async () => (await window.workshop.sent()).at(-1));
 const toast = (page: Page) => page.locator('[data-slot=toast]:not([data-ending-style])');
@@ -41,9 +46,7 @@ test('another kind replaces the time that the first one brought, and leaves a ty
 	await pick(page, 'Bike');
 	await expect(input(page, 'Longest')).toHaveValue('240');
 	await input(page, 'Price').fill('7');
-	await kind(page).click();
-	await page.getByRole('option', { name: 'None', exact: true }).click();
-	await expect(kind(page)).toHaveText('Choose a kind');
+	await clear(page);
 	await expect(input(page, 'Longest')).toHaveValue('240');
 	await pick(page, 'Boat');
 	await expect(input(page, 'Longest')).toHaveValue('90');
@@ -51,6 +54,10 @@ test('another kind replaces the time that the first one brought, and leaves a ty
 	await pick(page, 'Cart');
 	await expect(input(page, 'Longest')).toHaveValue('');
 	await expect(input(page, 'Price')).toHaveValue('7');
+	await pick(page, 'Boat');
+	await expect(input(page, 'Longest')).toHaveValue('90');
+	await pick(page, 'Ship');
+	await expect(input(page, 'Longest')).toHaveValue('');
 });
 
 test('the answer for the first kind is dropped after a second choice', async ({ page }) => {
@@ -71,10 +78,17 @@ test('the answer for the first kind is dropped after a second choice', async ({ 
 	});
 	await page.evaluate(() => window.workshop.answer());
 	await expect(input(page, 'Longest')).toHaveValue('90');
-	expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([
-		'',
-		'90'
-	]);
+	await expect
+		.poll(() => page.evaluate(() => (window as unknown as { seen: string[] }).seen))
+		.toEqual(['', '90']);
+});
+
+test('a kind that decides about another field fills in both', async ({ page }) => {
+	await open(page, '/rentals/new');
+	await expect(input(page, 'Deposit')).toHaveCount(0);
+	await pick(page, 'Boat');
+	await expect(form(page).getByRole('combobox', { name: /^Paid/ })).toHaveText('Later');
+	await expect(input(page, 'Deposit')).toHaveValue('20');
 });
 
 test('the end follows the start until somebody types an end', async ({ page }) => {
@@ -148,6 +162,12 @@ test('a time that comes into use gets its suggestion', async ({ page }) => {
 	await expect(input(page, 'Limit')).toHaveCount(0);
 	await limited.click();
 	await expect(input(page, 'Limit')).toHaveValue('240');
+	await open(page, '/rentals/new');
+	await pick(page, 'Bike');
+	await expect(input(page, 'Longest')).toHaveValue('240');
+	await clear(page);
+	await limited.click();
+	await expect(input(page, 'Limit')).toHaveValue('');
 	await open(page, '/rentals/tour/edit');
 	await limited.click();
 	await expect(input(page, 'Limit')).toHaveValue('240');
