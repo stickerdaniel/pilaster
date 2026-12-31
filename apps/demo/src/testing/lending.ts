@@ -7,7 +7,7 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { connect, RecordStore } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
-import { carry, holds, MayListBookings } from '../acting.ts';
+import { carry, holds, MayListBookings, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
@@ -18,6 +18,7 @@ import { withRows } from './rows.ts';
 
 export const OFFICE = '1';
 export const RECEPTION = '10';
+export const MEMBER = '20';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -52,13 +53,21 @@ class Keeper extends Records.Filter('Keeper', {
 	}
 }) {}
 
+class Lent extends Records.Lens('Lent', {
+	from: LoanRecord,
+	title: 'Lent out',
+	where: () => ({ state: 'out' }),
+	filters: [Late, Keeper]
+}) {}
+
 export class Loans extends Records.Resource('Loans', {
 	from: LoanRecord,
-	right: MayListBookings,
+	right: { list: MayListBookings, record: MayOpenRooms },
 	title: 'item',
 	list: ['item', 'holder', 'state'],
-	filters: ['state', Late, Keeper],
+	filters: ['state', 'fee', Late, Keeper],
 	sorts: ['item'],
+	lenses: [Lent],
 	sharesViews: MayListBookings
 }) {}
 
@@ -67,8 +76,10 @@ export class OverdueLoans extends Admin.Metric('OverdueLoans', {
 	filters: { Late: ['overdue'] }
 }) {}
 
+class AllLoans extends Admin.Metric('AllLoans', { of: Loans }) {}
+
 export class Desk extends Admin.Dashboard('Desk', {
-	metrics: [OverdueLoans],
+	metrics: [OverdueLoans, AllLoans],
 	startsWith: 'last 30 days'
 }) {}
 
@@ -98,7 +109,8 @@ export const openLending = Effect.gen(function* () {
 	const { persons } = yield* Effect.provide(Tables, services);
 	const people = [
 		{ id: OFFICE, name: 'Arlo Ashdown', role: 'office', teamIds: [] },
-		{ id: RECEPTION, name: 'Bea Birch', role: 'reception', teamIds: [] }
+		{ id: RECEPTION, name: 'Bea Birch', role: 'reception', teamIds: [] },
+		{ id: MEMBER, name: 'Cyd Cole', role: 'member', teamIds: [] }
 	] as const;
 	yield* persons.write(people.map((row) => ({ id: row.id, row, stream: 'script', seq: 1 })));
 	const clientOf = (person: string) =>
@@ -130,6 +142,7 @@ export const openLending = Effect.gen(function* () {
 	});
 	return {
 		client,
+		views,
 		keeps: Effect.fnUntraced(function* (
 			person: string,
 			filters: { readonly [name in string]: readonly string[] }

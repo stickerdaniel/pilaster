@@ -4,7 +4,7 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { button } from './testing/app.ts';
-import { OFFICE, openLending, RECEPTION } from './testing/lending.ts';
+import { MEMBER, OFFICE, openLending, RECEPTION } from './testing/lending.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -14,6 +14,7 @@ const press = (session: Session, target: Parameters<Session['click']>[0]) =>
 	Effect.andThen(session.click(target), session.answered);
 const itemsIn = (session: Session) => session.rows().map((row) => /^[A-Z][a-z]{2}/.exec(row)?.[0]);
 const option = (name: string) => HtmlLocator.role('option', { name });
+const due = HtmlLocator.role('combobox', { name: 'Due' });
 const addressOf = ({ history }: Session) => history.current().url;
 
 test('a filter by a condition stands in the bar, in its words, in the address and in a view', () =>
@@ -38,7 +39,6 @@ test('a filter by a condition stands in the bar, in its words, in the address an
 			yield* session.follow('/loans');
 			yield* session.answered;
 			expect(itemsIn(session)).toEqual(['Awl', 'Bow', 'Cap', 'Dye']);
-			yield* session.expect(HtmlLocator.role('combobox', { name: 'Due' })).toHaveText('Due: any');
 			const [saved] = session.root.all(HtmlLocator.role('link', { name: 'Late ones' }));
 			const href = saved && 'attrs' in saved ? saved.attrs?.['href'] : undefined;
 			expect(href).toContain('Late=overdue');
@@ -52,10 +52,11 @@ test('an address keeps the name of the choice, and one that is gone opens the li
 	run(
 		Effect.gen(function* () {
 			const { open } = yield* openLending;
-			const session = yield* open('/loans');
-			yield* press(session, HtmlLocator.role('combobox', { name: 'Due' }));
+			const session = yield* open('/lent');
+			yield* session.expect(due).toHaveText('Due: any');
+			yield* press(session, due);
 			yield* press(session, option('Overdue'));
-			expect(addressOf(session)).toBe('/loans?Late=overdue');
+			expect(addressOf(session)).toBe('/lent?Late=overdue');
 			expect(itemsIn(session)).toEqual(['Awl', 'Cap']);
 			for (const gone of ['?Late=gone', '?Late=overdue&Late=gone', '?Gone=overdue'])
 				expect(itemsIn(yield* open(`/loans${gone}`))).toEqual(['Awl', 'Bow', 'Cap', 'Dye']);
@@ -76,8 +77,11 @@ test('a card counts by a filter with a condition, and is absent for a person wit
 			expect(session.root.all(Locator.tag('main')).map(Locator.textOf).join()).toMatch(
 				/Overdue loans\s*2/
 			);
-			const reception = yield* open('/desk', { person: RECEPTION });
-			yield* reception.expect(card).toBeAbsent();
+			for (const person of [RECEPTION, MEMBER]) {
+				const other = yield* open('/desk', { person });
+				yield* other.expect(Locator.text('All loans')).toExist();
+				yield* other.expect(card).toBeAbsent();
+			}
 		})
 	));
 
@@ -112,6 +116,11 @@ test('a view with a closed filter of its own opens and names it', () =>
 			yield* session.answered;
 			expect(itemsIn(session)).toEqual(['Awl', 'Cap', 'Dye']);
 			expect(notices(session)).toContain('This view also filters by Due, which is closed to you.');
-			yield* session.expect(HtmlLocator.role('combobox', { name: 'Due' })).toBeAbsent();
+			yield* press(session, button('Filter'));
+			yield* session.expect(HtmlLocator.role('option', { name: /^Kept by/ })).toExist();
+			yield* session.expect(HtmlLocator.role('option', { name: /^Due/ })).toBeAbsent();
+			const lens = yield* open('/lent', { person: RECEPTION });
+			yield* lens.expect(due).toBeAbsent();
+			expect(itemsIn(lens)).toEqual([]);
 		})
 	));

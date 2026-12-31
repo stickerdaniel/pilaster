@@ -739,6 +739,65 @@ export const count = (orders: Table<typeof OrderRecord.schema.Type>, asked: type
 
 `count` with `{ productId: ['p1', 'p2'], pieces: [{ from: 10 }] }` counts the orders of both products with 10 pieces or more. With the time of now as its second argument, `oneOf(asked, now)` also reads `last 7 days`, `{ during: 'today', zone }` and the like. For a sum or a trend over a query of your own, see [Dashboards](dashboards.md#a-resource-with-queries-of-your-own).
 
+## A filter with a condition of your own
+
+`Records.Filter` declares a filter whose choices are conditions, such as the loans that are overdue. This is `loans.ts`:
+
+```ts loans.ts
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Loan = Schema.Struct({
+	id: Schema.String,
+	item: Schema.String,
+	holder: Schema.String,
+	returned: Schema.Boolean,
+	due: Schema.Number.annotate({ title: 'Due at', admin: { kind: 'dateTime' } })
+});
+
+export class LoanRecord extends Records.Aggregate('Loan', { schema: Loan, right: SignedIn }) {}
+
+class Return extends Records.Filter('Return', {
+	from: LoanRecord,
+	choices: {
+		overdue: {
+			title: 'Overdue',
+			where: ({ now }) => ({ returned: false, due: { lt: now } })
+		},
+		soon: {
+			title: 'Due within a day',
+			where: ({ now }) => ({ returned: false, due: { gte: now, lt: now + 86_400_000 } })
+		}
+	}
+}) {}
+
+class Holder extends Records.Filter('Holder', {
+	from: LoanRecord,
+	title: 'Lent to',
+	choices: { me: { title: 'You', where: ({ person }) => ({ holder: person.name }) } }
+}) {}
+
+export class Loans extends Records.Resource('Loans', {
+	from: LoanRecord,
+	right: SignedIn,
+	title: 'item',
+	filters: ['returned', Return, Holder]
+}) {}
+```
+
+`where` gets the person who asks and the time of the server in milliseconds, as in a [lens](lenses.md). The types check it against the schema. `title` is the word above the choices, and without it the name of the filter stands there.
+
+The name of the filter and the name of the choice stand in the address, such as `/loans?Return=overdue`. The list, the count, an export, a run on everything, a saved view, a [metric](dashboards.md#options-of-a-metric) and a lens take the filter as they take a field. Two choices find the records of either, and a second filter narrows them.
+
+- A person has the filter when they may open the records and `access` hides no field of any of its conditions from them. One hidden field closes the whole filter, and the server refuses its name with `FieldUnseen`.
+- Archived records are left out. A choice whose `where` names `archived` decides for itself, and a choice beside it still finds none of them. A [lens](lenses.md#options) keeps its own rule.
+- `open` and `filterGroups` take fields alone.
+- A new title changes the words. A choice that you remove opens an address without the filter, and a saved view keeps its other choices and says that one is gone. A waiting run on this choice stops and says that its list is gone.
+- A new condition under an old name changes saved views and waiting runs with it. Give it a new name when it means something else.
+
+The start stops when a filter has no choice or the name of a field, of a group or of a part of the address, such as `page`.
+
 ## How many records wait
 
 `waits` names the records that ask for work. The menu then says how many there are, such as "Lost items 7". This is `lost-items.ts`:
