@@ -7,6 +7,7 @@ import * as Layer from 'effect/Layer';
 import type * as Schema from 'effect/Schema';
 import {
 	CHECKED,
+	choiceOf,
 	followingIn,
 	inputNamesOf,
 	LIST_PLACE,
@@ -84,6 +85,13 @@ import {
 	type Origin
 } from './origin.ts';
 import {
+	nameOfFilter,
+	ownAmong,
+	type ChoicesIn,
+	type FilterIn,
+	type NameOfFilter
+} from './own-filter.ts';
+import {
 	askedOf,
 	queriesOf,
 	viewsOf,
@@ -91,6 +99,12 @@ import {
 	type OtherSide,
 	type QueriesFor
 } from './reads.ts';
+import {
+	checkOwnFilters,
+	type FiltersFit,
+	type FiltersHeld,
+	type OpenByFields
+} from './own-filter-checks.ts';
 import { checkWhole } from './named.ts';
 import { RecordUnfit, unfitMistake } from './refusals.ts';
 import type { DeclaredImport, ImportOf, ImportParts } from './import.ts';
@@ -165,7 +179,7 @@ export interface Shown<
 	Name extends string,
 	O extends From,
 	R,
-	F extends string,
+	F,
 	B extends string,
 	C extends AnyAction | undefined,
 	U extends AnyAction | undefined,
@@ -181,7 +195,7 @@ export interface Shown<
 		O['schema'],
 		R,
 		AnyResource['reads'],
-		FiltersIn<O, F>,
+		FiltersIn<O, NameOfFilter<F>>,
 		SortsIn<O, B>,
 		C,
 		U,
@@ -189,7 +203,7 @@ export interface Shown<
 		Asker,
 		L,
 		D,
-		Record<never, never>,
+		ChoicesIn<F>,
 		CalendarIn<K>
 	>,
 	keyof AnyResource
@@ -204,7 +218,7 @@ type Titled<O extends From> = O extends WrittenLink
 export interface Options<
 	O extends From,
 	R extends Right | RightPair,
-	F extends FieldOf<O['schema']>,
+	F extends FilterIn<O['schema']>,
 	B extends FieldOf<O['schema']>,
 	C extends AnyAction | undefined,
 	U extends AnyAction | undefined,
@@ -224,7 +238,7 @@ export interface Options<
 	readonly subtitle?: FieldOf<O['schema']>;
 	readonly search?: ReadonlyArray<FieldOf<O['schema']>>;
 	readonly filters?: readonly F[];
-	readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
+	readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<Extract<F, string>>> };
 	readonly sorts?: readonly B[];
 	readonly sort?: { readonly by: FieldOf<O['schema']>; readonly descending?: boolean };
 	readonly list?: readonly L[];
@@ -255,7 +269,7 @@ export interface Options<
 	readonly sharesViews?: Right | false;
 	readonly lenses?: Ns;
 	readonly waits?: Domain.Filter<Omit<O['schema']['Type'], ListOf<O['schema']>>>;
-	readonly open?: Open<O['schema'], NoInfer<F>>;
+	readonly open?: Open<O['schema'], NoInfer<Extract<F, string>>>;
 	readonly version?: number;
 }
 
@@ -388,7 +402,7 @@ export const resourceWith =
 		const Name extends string,
 		const O extends From,
 		R extends Right | RightPair,
-		F extends FieldOf<O['schema']> = never,
+		F extends FilterIn<O['schema']> = never,
 		B extends FieldOf<O['schema']> = never,
 		C extends AnyAction | undefined = Made<O, 'create'>,
 		U extends AnyAction | undefined = Made<O, 'update'>,
@@ -405,10 +419,13 @@ export const resourceWith =
 		resourceName: Name,
 		options: Options<O, R, F, B, C, U, A, L, D, Ls, M, I, K, Ns, E> &
 			Titled<O> & {
+				readonly filters?: FiltersFit<F, O['schema'], Name>;
+				readonly open?: OpenByFields<F, Name>;
 				readonly update?: RunsAlone<U, Id>;
 				readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
 				readonly lenses?: {
-					readonly [I in keyof Ns]: ReadAlone<Ns[I], U | A[number] | MadeOnMany<M>, Id>;
+					readonly [I in keyof Ns]: ReadAlone<Ns[I], U | A[number] | MadeOnMany<M>, Id> &
+						FiltersHeld<Ns[I], F, Name>;
 				};
 			}
 	) => {
@@ -430,6 +447,7 @@ export const resourceWith =
 		const create = withTexts(options.create, noun) ?? made?.create;
 		const update = withTexts(options.update, noun) ?? made?.update;
 		const own = (options.actions ?? []).map((action) => withTexts(action, noun));
+		if (CHECKED) checkOwnFilters(resourceName, { ...options, lenses });
 		if (CHECKED && made?.restore) checkOneWayBack(resourceName, origin, own);
 		const actions = [
 			...own,
@@ -449,9 +467,14 @@ export const resourceWith =
 			for (const action of [update, ...own.filter(({ on }) => on)])
 				if (action) checkWhole(action.command, schema);
 		}
+		const declaredFilters = ownAmong(options.filters ?? []);
+		const ownFilters = Object.fromEntries(declaredFilters.map((each) => [each.filterName, each]));
+		const filterAs = Object.fromEntries(
+			declaredFilters.map((each) => [each.filterName, choiceOf(each)])
+		);
 		const filters = [
 			...new Set([
-				...(options.filters ?? []),
+				...(options.filters ?? []).map(nameOfFilter),
 				...(written ? ['archived'] : []),
 				...(link?.between ?? [])
 			])
@@ -510,6 +533,7 @@ export const resourceWith =
 			resource: () => resource as unknown as AnyResource,
 			title,
 			takesLens: lenses.length > 0,
+			ownFilters,
 			shape: {
 				name: version === 0 ? resourceName : `${resourceName}.${version}`,
 				of: { aggregate: name, resource: resourceName },
@@ -517,8 +541,9 @@ export const resourceWith =
 				search,
 				filters: [
 					...new Set([
-						...filters,
-						...lenses.flatMap((lens) => lens.filters),
+						...[...filters, ...lenses.flatMap((lens) => lens.filters)].filter(
+							(name) => !(name in ownFilters)
+						),
 						...(calendar
 							? [calendar.start, calendar.end, ...Object.keys(calendar.where ?? {})]
 							: [])
@@ -578,6 +603,8 @@ export const resourceWith =
 			schema,
 			reads,
 			filters,
+			filterAs,
+			ownFilters,
 			sorts,
 			...(ordering && move && { ordered: { within: ordering.within, move } }),
 			list: options.list ?? shown?.list,
@@ -594,7 +621,7 @@ export const resourceWith =
 			S,
 			R,
 			typeof reads,
-			FiltersIn<O, F>,
+			FiltersIn<O, NameOfFilter<F>>,
 			SortsIn<O, B>,
 			C,
 			U,
@@ -602,7 +629,7 @@ export const resourceWith =
 			Asker,
 			L,
 			D,
-			Record<never, never>,
+			ChoicesIn<F>,
 			CalendarIn<K>,
 			Ns,
 			Ls

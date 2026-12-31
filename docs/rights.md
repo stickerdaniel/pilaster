@@ -255,7 +255,7 @@ export class Pickups extends Admin.Resource('Pickups', {
 
 `access` has a rule for a field, asked with the person and the values of the record.
 
-- `hidden` keeps the value on the server. The browser gets the name of the field and no value. The list has no filter, search or sort by a field that is hidden from this person. An action whose `when`, `during` or `blockedBy` reads such a field is not offered to them.
+- `hidden` keeps the value on the server. The browser gets the name of the field and no value. The list has no filter, search or sort by a field that is hidden from this person, and no [filter with a condition](resources.md#a-filter-with-a-condition-of-your-own) that names it. An action whose `when`, `during` or `blockedBy` reads such a field is not offered to them.
 - `readOnly` shows the value without an input. A command that changes it anyway is refused with `FieldClosed`.
 
 A command of your own that takes such a field needs `FieldClosed` in its `rejects`. The definition says so at the start of the server.

@@ -7,7 +7,9 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	askableIn,
 	isOwn,
+	lensOn,
 	MOST_AT_A_TIME,
 	refuse,
 	type Mistake,
@@ -16,6 +18,7 @@ import {
 } from '#repo/core/internal';
 import type { Listed } from './origin.ts';
 import type { Filtered } from './reader.ts';
+import { filteredBy, filteredByOwn } from './reads.ts';
 import { rightsIn } from './standing.ts';
 
 interface PageOfOwn {
@@ -73,6 +76,18 @@ export const ownLensIn = (listed: Pick<Listed, 'resource'>, chosen: unknown) => 
 
 export const lacksLens = (listed: Pick<Listed, 'resource'>, chosen: unknown) =>
 	lensNamedIn(chosen) !== undefined && !lensIn(listed, chosen);
+
+export const lacksFilter = (listed: Listed, chosen: unknown) => {
+	if (typeof chosen !== 'object' || chosen === null || !('filters' in chosen)) return false;
+	const [whole, lens] = [listed.resource(), lensIn(listed, chosen)];
+	const filterable = askableIn(lens ? lensOn(whole, lens) : whole);
+	const { filters } = lens && isOwn(lens) ? filteredByOwn(lens) : filteredBy(listed);
+	const read = Schema.decodeUnknownOption(Schema.toCodecJson(filters));
+	return (
+		Object.keys(Object(chosen.filters)).some((name) => !filterable.includes(name)) ||
+		Option.isNone(read(chosen.filters))
+	);
+};
 
 export const rightsOfOwn = ({ right, reads }: OwnLens): readonly Right[] =>
 	rightsIn([

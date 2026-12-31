@@ -10,8 +10,8 @@ import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
 import type { AnyResource } from './resource.ts';
 import { secretIn } from './secret.ts';
 
-const ADDRESS_PARTS = ['view', 'day', 'without'] as const;
-type AddressPart = (typeof ADDRESS_PARTS)[number];
+export const CALENDAR_PARTS = ['view', 'day', 'without'] as const;
+type AddressPart = (typeof CALENDAR_PARTS)[number];
 
 const TITLE = 'Calendar';
 
@@ -130,7 +130,7 @@ export const checkCalendar = ({
 		refuse(
 			`${whose} puts the records of ${beside} side by side, and this field refers to no single record. Declare it with Admin.refersTo`
 		);
-	const taken = ADDRESS_PARTS.find((part) => part === beside);
+	const taken = CALENDAR_PARTS.find((part) => part === beside);
 	if (taken) refuse(besideMistake(taken));
 	const unknown = [...name, ...Object.keys(outlined), ...Object.keys(where)].find(
 		(field) => !(field in fields)

@@ -61,6 +61,7 @@ export type {
 	CalendarIn,
 	CalendarOptions
 } from './calendar.ts';
+export { CALENDAR_PARTS } from './calendar.ts';
 export { unguarded } from './cell.ts';
 export { labelOf } from './choice.ts';
 export {
@@ -235,9 +236,7 @@ export {
 } from './offers.ts';
 export {
 	actingOn,
-	fieldsOfWhere,
 	lensOn,
-	mayNarrow,
 	mayUse,
 	narrowedOf,
 	ownListsOf,
@@ -248,6 +247,15 @@ export {
 	type Viewer
 } from './lens.ts';
 export type { Open } from './open.ts';
+export {
+	choiceOf,
+	closedTo,
+	fieldsOfWhere,
+	mayNarrow,
+	wheresOf,
+	type OwnChoice,
+	type OwnFilter
+} from './own-filter.ts';
 export {
 	checkOffered,
 	isOwn,
@@ -316,7 +324,9 @@ export {
 	mayRead,
 	mayShareViews,
 	narrowingIn,
+	ownFilterIn,
 	SAVED_VIEW,
+	ADDRESS_PARTS,
 	ARCHIVED_AT,
 	LIST_PLACE,
 	marksArchived,

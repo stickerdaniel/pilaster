@@ -153,6 +153,8 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 
 A metric has one of `sum`, `average` and `last`, and one of `by`, `trend` and `goal`. The TypeScript types refuse the rest.
 
+A [filter with a condition of your own](resources.md#a-filter-with-a-condition-of-your-own) stands in `filters` by its name, such as `{ Return: ['overdue'] }`. The card is absent for a person without this filter.
+
 ## Add up a field
 
 - `sum`, `average` and `last` take any field with a number, except a time. A record without a value counts for none of them.

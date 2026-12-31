@@ -1,7 +1,7 @@
 import { memoize } from 'effect/Function';
 import { mayHide } from './access.ts';
 import type { AnyAction } from './action.ts';
-import { holdsReferences } from './field.ts';
+import { closedTo, readsHidden } from './own-filter.ts';
 import { isOwn, rowsOf, type OwnLens } from './own-lens.ts';
 import { ARCHIVED_AT, LIST_PLACE, type AnyResource } from './resource.ts';
 import type { Right } from './right.ts';
@@ -36,19 +36,8 @@ export interface Viewer {
 	readonly now: number;
 }
 
-interface Where {
-	readonly AND?: readonly Where[];
-	readonly OR?: readonly Where[];
-	readonly NOT?: Where;
-}
-
 export const whereOf = (lens: AnyLens, { person, now }: Pick<Viewer, 'person' | 'now'>) =>
 	isOwn(lens) ? {} : lens.where({ person: person as never, now });
-
-export const fieldsOfWhere = ({ AND = [], OR = [], NOT, ...fields }: Where): readonly string[] => [
-	...Object.keys(fields),
-	...[...AND, ...OR, ...(NOT ? [NOT] : [])].flatMap(fieldsOfWhere)
-];
 
 export const narrowedOf = ({ lenses }: Pick<AnyResource, 'lenses'>): readonly NarrowedLens[] =>
 	lenses.filter((lens): lens is NarrowedLens => !isOwn(lens));
@@ -90,20 +79,14 @@ export const lensOn = (resource: AnyResource, lens: AnyLens) => lensesOn(resourc
 export const ownListsOf = (resource: AnyResource) =>
 	resource.lenses.filter(isOwn).map((lens) => lensOn(resource, lens));
 
-export const mayNarrow = (resource: AnyResource, person: unknown, fields: readonly string[]) => {
-	const tellsMore = (field: string) => {
-		const held = resource.schema.fields[field];
-		return held !== undefined && holdsReferences(held);
-	};
-	return !fields.some(tellsMore) && !fields.some(mayHide(resource, person));
-};
-
 export const mayUse = (resource: AnyResource, lens: AnyLens, viewer: Viewer) => {
 	const rights = [resource.right.record, ...(lens.right ? [lens.right] : [])];
 	if (!rights.every(viewer.holds)) return false;
 	if (isOwn(lens)) return true;
+	const isSortHidden = lens.sort !== undefined && mayHide(resource, viewer.person)(lens.sort.by);
 	return (
-		mayNarrow(resource, viewer.person, fieldsOfWhere(whereOf(lens, viewer))) &&
-		![...lens.filters, ...(lens.sort ? [lens.sort.by] : [])].some(mayHide(resource, viewer.person))
+		!isSortHidden &&
+		!readsHidden(resource, viewer, whereOf(lens, viewer)) &&
+		!lens.filters.some(closedTo(resource, viewer))
 	);
 };

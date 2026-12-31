@@ -76,21 +76,21 @@ export const savedOf = (view: AnyView): SavedView => {
 	return { ...placeOf(view), name, search, filters, sort, ...(columns && { columns }) };
 };
 
-type Readable = Pick<Kit, 'resource' | 'seenBy' | 'mayHide'>;
+type Readable = Pick<Kit, 'resource' | 'seenBy' | 'closedTo'>;
 
 export const listed = (names: readonly string[]) =>
 	names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
 export const partsOf = (
-	{ resource, seenBy, mayHide }: Readable,
+	{ resource, seenBy, closedTo }: Readable,
 	person: string,
 	view: Content & Partial<TeamView>
 ) => {
-	const [seen, isHidden] = [seenBy(person), mayHide(person)];
+	const [seen, isClosed] = [seenBy(person), closedTo(person)];
 	const known = filterableIn(resource);
 	const { closedFilters = [], hasGoneParts = false } = view;
 	const closed = [...new Set([...closedFilters, ...Object.keys(view.filters)])].filter(
-		(field) => known.includes(field) && isHidden(field)
+		(field) => known.includes(field) && isClosed(field)
 	);
 	const search = view.search.trim();
 	let hasGone = hasGoneParts || (search !== '' && resource.search.length === 0);

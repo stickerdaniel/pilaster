@@ -14,6 +14,7 @@ import { labelOf } from './choice.ts';
 import type { AnyDashboard } from './dashboard.ts';
 import { fieldOf, type Field } from './field.ts';
 import { linksOf, linksOn, type Target } from './link.ts';
+import { closedTo } from './own-filter.ts';
 import type { AnyPanel } from './panel.ts';
 import type { RecordOf } from './record.ts';
 import { actionsOf, type AnyResource } from './resource.ts';
@@ -157,7 +158,8 @@ export const screenOf = <R extends AnyResource>(
 		locked
 	}: ScreenCase<R>
 ): Description => {
-	const seen = seenBy(resource, person);
+	const viewer = { person, holds: () => true, now: Date.now() };
+	const seen = seenBy(resource, person, closedTo(resource, viewer));
 	const read = (id: string) => fieldOf(id, resource.schema.fields[id] ?? Schema.Never);
 
 	const show = (field: Field, placement: string, open: boolean) => {

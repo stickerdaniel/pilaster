@@ -55,6 +55,7 @@ declare module 'effect/Schema' {
 						readonly syntax?: string;
 						readonly currency?: string;
 						readonly lasting?: string;
+						readonly any?: 'title';
 				  }
 				| undefined;
 			readonly decimals?: number | undefined;
@@ -76,6 +77,7 @@ export interface FieldOutline {
 	readonly offered?: boolean;
 	readonly offersUsed?: true | undefined;
 	readonly from: string | undefined;
+	readonly any?: 'title' | undefined;
 	readonly schema: Schema.Constraint;
 }
 
@@ -508,8 +510,8 @@ export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]):
 			: text && kindOf(present(text.ast)));
 	if (!schema || !kind) throw new KindUnknown({ field: id });
 	if (kind === 'duration' && !admin.unit) throw new UnitMissing({ field: id });
-	const { as, from, follows = [], creates, offersUsed } = admin;
-	return { id, kind, as, relation, creates, follows, offersUsed, from, schema };
+	const { as, from, follows = [], creates, offersUsed, any } = admin;
+	return { id, kind, as, relation, creates, follows, offersUsed, from, any, schema };
 };
 
 export const offersUsedIn = (fields: Schema.Struct.Fields): readonly string[] =>
