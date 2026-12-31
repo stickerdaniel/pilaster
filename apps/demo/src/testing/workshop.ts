@@ -82,11 +82,31 @@ class Turns extends Records.Resource('Turns', {
 
 class ShopRecord extends Records.Aggregate('Shop', { schema: Schema.Struct(Named), right }) {}
 class Shops extends Records.Resource('Shops', { from: ShopRecord, right, title: 'name' }) {}
+const toShop = Schema.String.pipe(Admin.refersTo(() => ShopRecord.schema));
+
+class DisplayRecord extends Records.Aggregate('Display', {
+	schema: Schema.Struct({ ...Named, machineId: toMachine, drive: Drive, shopId: toShop }),
+	right,
+	derives: { drive: 'machineId.drive' },
+	offers: {
+		shopId: {
+			follows: ['drive'],
+			has: { taken: { through: 'shopId', where: ({ record }) => ({ drive: record.drive }) } },
+			where: () => ({ taken: false })
+		}
+	}
+}) {}
+class Displays extends Records.Resource('Displays', {
+	from: DisplayRecord,
+	right,
+	title: 'name',
+	inMenu: false
+}) {}
 
 class LoanRecord extends Records.Link('Loan', {
 	schema: Schema.Struct({
 		machine: toMachine,
-		shop: Schema.String.pipe(Admin.refersTo(() => ShopRecord.schema)),
+		shop: toShop,
 		hourly: Schema.Int
 	}),
 	between: ['machine', 'shop'],
@@ -95,7 +115,7 @@ class LoanRecord extends Records.Link('Loan', {
 }) {}
 class Loans extends Records.Resource('Loans', { from: LoanRecord, right }) {}
 
-const made = [Jobs, Packs, Machines, Turns, Shops, Loans] as const;
+const made = [Jobs, Packs, Machines, Turns, Shops, Loans, Displays] as const;
 const resources = Records.all(...made);
 class Workshop extends Domain.Model('Workshop', resources) {}
 class WorkshopApi extends Domain.Api('WorkshopApi', { model: Workshop }) {}
@@ -182,6 +202,14 @@ export const openWorkshop = Effect.gen(function* () {
 		end: NOON + 3_600_000
 	});
 	yield* client.CreateShop({ id: 'north', name: 'North shop' });
+	yield* client.CreateShop({ id: 'south', name: 'South shop' });
+	yield* client.CreateShop({ id: 'west', name: 'West shop' });
+	yield* client.CreateDisplay({
+		id: 'window',
+		name: 'Window',
+		machineId: 'saw',
+		shopId: 'north'
+	});
 	yield* client.AddLoan({ machine: ['saw'], shop: ['north'] });
 	yield* client.CreateJob({
 		id: 'belt',
