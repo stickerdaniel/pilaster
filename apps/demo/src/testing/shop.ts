@@ -101,6 +101,7 @@ class Products extends Records.Resource('Products', {
 	right: MayOpenRooms,
 	title: 'name',
 	search: ['name', 'sku'],
+	filters: ['soldAt'],
 	sorts: ['name'],
 	list: ['name', 'sku', 'price', 'supplierId', 'size', 'addedOn', 'soldAt', 'state'],
 	onMany: ['Archive'],
