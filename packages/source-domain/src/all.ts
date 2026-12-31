@@ -11,6 +11,7 @@ import {
 	CHECKED,
 	refuse,
 	repeatedIn,
+	secretsIn,
 	type Mistake,
 	type Right,
 	type RightPair
@@ -230,6 +231,7 @@ export interface All<
 		Layer.Error<Rs[number]['layer']>,
 		Layer.Services<Rs[number]['layer'] | OwnLayer<Rs, Person>>
 	>;
+	readonly sealed: Effect.Effect<number, never, RecordStore>;
 	readonly guards: Layer.Layer<
 		Standings | ServerOnly | Notices,
 		never,
@@ -249,6 +251,9 @@ export const allWith =
 		const searched = resources.map(({ searched }) => searched);
 		const links = resources.flatMap(({ from, searched }) => ('between' in from ? [searched] : []));
 		const linkedPast = pastFor(links);
+		const withSecrets = searched
+			.map(({ listed }) => listed)
+			.filter(({ origin }) => secretsIn(origin.sighted.schema.fields).length > 0);
 		if (CHECKED) {
 			const twice = repeatedIn(many.map(({ start }) => start.command.tag));
 			if (twice)
@@ -280,6 +285,7 @@ export const allWith =
 					oldNoticesLive,
 					pulseLive,
 					runsLive,
+					sealedLive,
 					searchLive,
 					teamLive
 				}) =>
@@ -303,7 +309,8 @@ export const allWith =
 							searched
 						}),
 						searchLive(setup as never, search as never, searched),
-						linkedPastLive(setup as never, linkedPast as never, links)
+						linkedPastLive(setup as never, linkedPast as never, links),
+						withSecrets.length > 0 ? sealedLive(withSecrets) : Layer.empty
 					)
 			)
 		);
@@ -361,6 +368,10 @@ export const allWith =
 				...resources.flatMap(({ rewrites }) => rewrites)
 			],
 			compactions: [desk.Keep, marks.Keep, PilasterKeepTeam],
+			sealed: Effect.flatMap(
+				Effect.promise(() => import('./server.ts')),
+				({ sealedIn }) => sealedIn(withSecrets)
+			),
 			guards: Layer.mergeAll(guardsWith(setup.person), ServerOnlyLive, notices),
 			layer: resources
 				.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)

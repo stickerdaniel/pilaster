@@ -1205,6 +1205,7 @@ export const readerOf = <N extends string>(
 				entries.map(({ event }) => recordOf(event))
 			);
 			const withheldNow = withheldFrom(sighted, asker, record);
+			const seenSecrets = [...secrets].filter((field) => !withheldNow.includes(field));
 			const changesOf = changesFor(asker, names, record);
 			const row = rowFor(asker, record, names, yield* Clock.currentTimeMillis);
 			const available: Readonly<Record<string, Availability>> = row.available;
@@ -1254,7 +1255,12 @@ export const readerOf = <N extends string>(
 				...(secretKeys && {
 					secrets: {
 						closed: yield* secretKeys.closed(
-							[...secrets].some((field) => !withheldNow.includes(field) && record[field])
+							seenSecrets.length === 0
+								? undefined
+								: {
+										subject: `${origin.aggregate.aggregateName}/${id}`,
+										holdsSecret: seenSecrets.some((field) => record[field])
+									}
 						)
 					}
 				}),

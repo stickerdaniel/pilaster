@@ -18,7 +18,13 @@ import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { PRODUCT_NAME } from '#repo/core/internal';
-import { forgetSecrets, layerSecrets, rewrapSecrets, type RootKey } from './secret-keys.ts';
+import {
+	forgetSecrets,
+	layerSecrets,
+	restartSecrets,
+	rewrapSecrets,
+	type RootKey
+} from './secret-keys.ts';
 import {
 	Contract,
 	openAccounts,
@@ -27,6 +33,7 @@ import {
 	type OpenAccounts
 } from './testing/accounts.ts';
 import { DELETIONS_NAME } from './postgres-deletions.ts';
+import { layerPostgres } from './postgres.ts';
 import { databaseOf, eventually, openPlaces } from './testing/erasing.ts';
 import { writingTo } from './testing/log.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -496,15 +503,15 @@ const openEvents = Effect.gen(function* () {
 					yield* sql`INSERT INTO ${sql(name)} OVERRIDING SYSTEM VALUE SELECT * FROM ${sql(`b_${name}`)}`;
 			});
 	});
-	return { serve, stop, backup };
+	return { serve, stop, backup, store: layerPostgres(database.database) };
 });
 
 const serveKeys = Effect.gen(function* () {
 	const keys = yield* openKeys;
-	const { serve, stop } = yield* openEvents;
+	const { serve, stop, store } = yield* openEvents;
 	const serveWith = (root: RootKey, former: readonly RootKey[] = []) =>
 		serve(layerSecrets({ root, former, client: keys.client }));
-	return { ...keys, serveWith, stop };
+	return { ...keys, serveWith, stop, store };
 });
 const closedOf = ({ ada }: OpenAccounts, id: string) =>
 	Effect.map(
@@ -517,6 +524,88 @@ const shown = ({ ada }: OpenAccounts, id: string) =>
 	);
 const CLOSED = 'The server cannot open this value now';
 const GONE = 'Save a new one';
+const newOf = ({ ada }: OpenAccounts) =>
+	Effect.map(
+		ada.AccountActions({}),
+		(answer) => (answer as { readonly Create?: { readonly secrets?: object } }).Create?.secrets
+	);
+
+test(
+	'an emptied table begins again only after a person gives up each secret by its number',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { client, rows, serveWith, stop, store } = yield* serveKeys;
+				const setup = { root: OLD, client };
+				const first = yield* serveWith(OLD);
+				const restart = (loses?: number) =>
+					restartSecrets(first.resources, setup, loses === undefined ? {} : { loses }).pipe(
+						Effect.provide(store)
+					);
+				const refusal = (loses?: number) => Effect.map(Effect.flip(restart(loses)), String);
+				yield* create(first, 'none', null);
+				yield* first.ada.AccountDetails({ id: 'none' });
+				expect(yield* refusal(0)).toContain('no record has a secret');
+				yield* create(first, 'post');
+				yield* create(first, 'away');
+				yield* first.ada.ArchiveAccount({ id: 'away' } as never);
+				expect(yield* refusal(2)).toContain('their table has keys');
+				yield* stop(first);
+				yield* client.pipe(
+					Layer.build,
+					Effect.flatMap((built) => Context.get(built, SqlClient)`TRUNCATE vault_keys`)
+				);
+				for (const loses of [undefined, 1, 3])
+					expect(yield* refusal(loses)).toContain(
+						'2 records have a secret, and beginning again without the former keys loses them for good. To do so, call it again with { loses: 2 }'
+					);
+				expect(yield* rows).toEqual([]);
+				expect(yield* restart(2)).toEqual({ lost: 2 });
+
+				const after = yield* serveWith(OLD);
+				expect(yield* newOf(after)).toEqual({ closed: false });
+				expect(yield* closedOf(after, 'post')).toBe(false);
+				expect(yield* shown(after, 'post')).toContain(GONE);
+				yield* change(after, 'post', 1, { password: plain('post', 'typed again') });
+				expect(yield* shown(after, 'post')).toContain('typed again');
+				yield* stop(after);
+			})
+		),
+	90_000
+);
+
+test(
+	'a record under a root key that the server does not have is closed, and the others are open',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { serveWith, stop, sql } = yield* serveKeys;
+				const first = yield* serveWith(OLD);
+				yield* create(first, 'post');
+				yield* create(first, 'none', null);
+				yield* stop(first);
+				const alone = yield* serveWith(NEW);
+				expect(yield* closedOf(alone, 'post')).toBe(true);
+				expect(alone.heard.join('\n')).toContain('no root key of this server opens its key');
+				expect(yield* closedOf(alone, 'none')).toBe(false);
+				expect(yield* newOf(alone)).toEqual({ closed: false });
+				yield* change(alone, 'none', 1, { password: plain('none', 'under 2027') });
+				yield* change(alone, 'post', 1, { password: null });
+				expect(yield* closedOf(alone, 'post')).toBe(true);
+				yield* stop(alone);
+				const both = yield* serveWith(NEW, [OLD]);
+				for (const id of ['post', 'none']) expect(yield* closedOf(both, id)).toBe(false);
+				yield* stop(both);
+
+				yield* sql`DELETE FROM vault_keys WHERE subject = ${`${ROOT}2027`}`;
+				const partly = yield* serveWith(NEW, [OLD]);
+				expect(yield* closedOf(partly, 'post')).toBe(true);
+				yield* Effect.flip(Effect.sandbox(create(partly, 'late')));
+				yield* stop(partly);
+			})
+		),
+	90_000
+);
 
 test(
 	'an emptied table closes each record that has a secret, and the restored table opens it',
@@ -536,8 +625,13 @@ test(
 				yield* stop(first);
 
 				const emptied = yield* serveWith(OLD);
-				expect(yield* closedOf(emptied, 'post')).toBe(true);
-				expect(yield* closedOf(emptied, 'none')).toBe(false);
+				for (const id of ['post', 'none']) {
+					expect(yield* closedOf(emptied, id)).toBe(true);
+					const password = plain(id, 'typed meanwhile');
+					yield* Effect.flip(Effect.sandbox(change(emptied, id, 1, { password })));
+				}
+				yield* Effect.flip(Effect.sandbox(create(emptied, 'new')));
+				expect(yield* newOf(emptied)).toEqual({ closed: true });
 				expect(yield* shown(emptied, 'post')).toContain(CLOSED);
 				expect(emptied.heard.join('\n')).toContain('their table has no root key');
 				expect(yield* rows).toEqual([]);
@@ -546,6 +640,7 @@ test(
 				yield* sql`INSERT INTO vault_keys SELECT * FROM kept`;
 				const restored = yield* serveWith(OLD);
 				expect(yield* closedOf(restored, 'post')).toBe(false);
+				expect(yield* newOf(restored)).toEqual({ closed: false });
 				expect(yield* shown(restored, 'post')).toContain('first of post');
 				yield* sql`DELETE FROM vault_keys WHERE subject = 'Account/post'`;
 				expect(yield* shown(restored, 'post')).toContain(GONE);

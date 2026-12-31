@@ -419,6 +419,11 @@ export const recordFormOf = (
 
 	const actionIn = ({ seen }: Pick<FormModel, 'seen'>): AnyAction | undefined =>
 		(seen.action === null ? undefined : kit.actionNamed(seen.action)) ?? fallback;
+	const asksForSecret = (model: FormModel) => {
+		const action = actionIn(model);
+		const inputs = model.open && action ? Object.values(kit.inputs(action)) : [];
+		return inputs.some(({ kind }) => kind === 'secret');
+	};
 	const isForm = (action: AnyAction | undefined) => action === kit.create || action === kit.update;
 	const linking = (model: Pick<FormModel, 'seen'>) =>
 		links?.adds(actionIn(model)) ? links : undefined;
@@ -1240,6 +1245,17 @@ export const recordFormOf = (
 				queryMany: ReadChoices,
 				args: ({ model }) => (model.open ? choicesAsked(model, viewOf(model).open) : []),
 				onChange: () => FormMessage.LoadedChoices()
+			},
+			available: {
+				query: queries.ReadAvailable,
+				args: ({ model }) => (asksForSecret(model) && !model.row ? {} : undefined)
+			},
+			found: {
+				query: queries.ReadRecord,
+				args: ({ model }) =>
+					asksForSecret(model) && model.row && !model.row.secrets
+						? { id: model.row.record.id }
+						: undefined
 			}
 		}
 	}).make({
@@ -1390,6 +1406,13 @@ export const recordFormOf = (
 			const view = viewOf(model);
 			const { action, entries, absent, found, access, open: openEntries, changed, lost } = view;
 			const problems: readonly Problem[] = [...view.losses, ...model.problems];
+			const alone = valuesOf(Option.getOrUndefined(AsyncResult.value(h.queries.available)) ?? {});
+			const { secrets } =
+				[
+					newest,
+					Option.getOrUndefined(AsyncResult.value(h.queries.found)),
+					alone[action?.actionName ?? ''] as Pick<AnyRow, 'secrets'> | undefined
+				].find((each) => each?.secrets) ?? {};
 			const run = runOf(model);
 			const busy = run._tag !== 'Idle' && run._tag !== 'Lacking';
 			const framed = isForm(action);
@@ -1552,7 +1575,7 @@ export const recordFormOf = (
 				const { field, optional } = entry;
 				const { id, language, size } = field;
 				const isLost = lost.includes(id);
-				const isShut = field.kind === 'secret' && newest?.secrets?.closed === true;
+				const isShut = field.kind === 'secret' && secrets?.closed === true;
 				const isLocked = access.get(id) !== 'open' || isUnused(entry, section) || isShut;
 				const lines = linesOf(entry, isAlone, isLocked);
 				if (lines) return h.div.key(id).class('grid min-w-0 xl:col-span-full').children(lines);

@@ -9,5 +9,6 @@ export { memoryStore } from './memory-store.ts';
 export { noticesLive, oldNoticesLive } from './notices-live.ts';
 export { pulseLive } from './pulse-live.ts';
 export { runsLive } from './run-live.ts';
+export { sealedIn, sealedLive } from './sealed-live.ts';
 export { secretsLive } from './secrets-live.ts';
 export { searchLive } from './search-live.ts';

@@ -176,6 +176,7 @@ const accountsAt = ({ reveals = true, closed = false }: Release) => {
 		SafeApi,
 		AccountRecord,
 		Accounts,
+		resources,
 		live: resources.guards.pipe(Layer.provideMerge(Safe.layer(resources.layer)))
 	};
 };
@@ -226,6 +227,7 @@ export const plainVault = Domain.VaultLive.pipe(
 	Layer.merge(
 		Layer.succeed(SecretKeys, {
 			closed: () => Effect.succeed(false),
+			counts: () => Effect.void,
 			hasRoot: Effect.succeed(true),
 			among: () => Effect.succeed([])
 		})

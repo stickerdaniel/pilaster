@@ -245,6 +245,28 @@ test('page and form close a secret that the server cannot open, and say why', ()
 		})
 	));
 
+test.each([
+	['a new record', '/mailboxes/new', 2],
+	['the action of a row', '/mailboxes', 1]
+])('%s closes each secret while the server cannot save one', (_, url, secrets) =>
+	run(
+		Effect.gen(function* () {
+			for (const closed of [true, false]) {
+				const { open } = yield* openPost({ closed });
+				const session = yield* open(url);
+				if (url === '/mailboxes') {
+					yield* session.press(HtmlLocator.role('button', { name: 'Actions for Info' }));
+					yield* session.press(HtmlLocator.role('menuitem', { name: 'Set password' }));
+				}
+				const said = textsOf(session, surface).join().split(CLOSED).length - 1;
+				expect(said).toBe(closed ? secrets : 0);
+				const typed = session.root.all(within(Locator.attr('type', 'password')));
+				expect(typed).toHaveLength(closed ? 0 : secrets);
+			}
+		})
+	)
+);
+
 test('going back brings the name back and keeps the secret of today', () =>
 	run(
 		Effect.gen(function* () {

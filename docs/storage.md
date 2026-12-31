@@ -238,8 +238,9 @@ Make the root key once with `openssl rand -base64 32`, and give it a name of let
 - **Whoever loses the root key loses every secret.** Keep it apart from the backups of both databases.
 - Back the keys up every day. The password of a record made after the last backup is lost with them.
 - Remove each backup of the keys after 7 days. Events and keys restored together bring a deleted password back. Delete such a record again.
-- To restore the keys, stop the servers, restore the whole table `vault_keys`, and start the servers. While the table is empty, the page of each record with a secret says that the server cannot open it. Save no new secret before the restore: the server would begin a new table with it.
+- To restore the keys, stop the servers, restore the whole table `vault_keys`, and start the servers. While the table is empty and a record of the project has a secret, each secret field is closed, of a new record too. So no save begins a new table before the restore.
 - After a restore of the events alone, the record is back and its password is gone. Type a new one.
+- A record whose key lies under a root key that the server does not have is closed too, and the other records stay open. The log names the record. Put the missing root key into `former`.
 - Without the root key or its database the server starts, and all other fields save. The page and the form say that the server cannot open or save the secret now, and the log names the setting that is missing.
 - Keys in another place, such as `HostKeyStore` of Domain, do not work with `Admin.Secret` yet.
 
@@ -266,6 +267,20 @@ export const changeRootKey = rewrapSecrets(both);
 For a lost root key, `forgetSecrets('2027', setup)` removes the keys under it, so that people can type new passwords. The first call removes nothing and fails with the number of records whose secrets will be lost for good. `forgetSecrets('2027', setup, { removes: 3 })` removes the keys of exactly 3 records and refuses every other number.
 
 It refuses a name whose key in `setup` still opens. It can check the keys of `setup` alone, so make sure that no other server has the key. While the database does not answer, it changes nothing.
+
+For a lost table without a backup, `restartSecrets` begins a new one, so that people can type new passwords. It counts the records in the tables of the resources, so it needs `StoreLive` too:
+
+```ts restart-secrets.ts
+import * as Effect from 'effect/Effect';
+import { restartSecrets } from 'pilaster/domain/secrets';
+import { resources } from './shop.ts';
+import { StoreLive } from './store.ts';
+import { keys } from './vault.ts';
+
+export const restart = restartSecrets(resources, keys).pipe(Effect.provide(StoreLive));
+```
+
+This call changes nothing and fails with the number of records that have a secret. `restartSecrets(resources, keys, { loses: 3 })` gives up the secrets of exactly 3 records for good. It refuses every other number, and a table that has a key.
 
 ## Where a run stands
 
