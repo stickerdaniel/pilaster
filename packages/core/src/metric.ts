@@ -1,5 +1,6 @@
 import { mayHide } from './access.ts';
 import { sentAs, type AskedFilters, type PartOf, type PeriodIn } from './address.ts';
+import { CHECKED } from './checked.ts';
 import { declare, refuse, type Mistake } from './declare.ts';
 import { fieldOf } from './field.ts';
 import type { Viewer } from './lens.ts';
@@ -126,6 +127,47 @@ type Drawn<R extends AnyResource> =
 
 const DAYS_OF_A_SPAN = [{ from: '2026-01-01', to: '2026-01-02' }];
 
+const checkMetric = (
+	metric: AnyMetric,
+	helpLink: Pick<Link<never>, 'title' | 'href'> | undefined
+) => {
+	const { metricName, of, filters, period, help, last, trend, readings, goal } = metric;
+	if (period !== undefined && filters[period] !== undefined)
+		refuse(
+			`${metricName} has ${period} in filters and as its period, and a person chooses the period. Keep one of the two.`
+		);
+	if (period !== undefined && (narrowingIn(of, period) ?? 'time') !== 'time')
+		refuse(
+			`${metricName} has the period ${period}, which is a number and no time. Annotate it with admin: { kind: 'dateTime' }.`
+		);
+	const unfit = Object.entries(filters).find(([field, values = []]) => !takes(of, field, values));
+	if (unfit)
+		refuse(
+			`${metricName} has filters: { ${unfit[0]}: ${JSON.stringify(unfit[1])} }, and this filter of ${of.resourceName} takes other values.`
+		);
+	if (helpLink && help === undefined)
+		refuse(`${metricName} has a helpLink and no help. Say in help what the number counts.`);
+	checkLinks(metricName, { links: helpLink ? [helpLink] : [] });
+	if (last !== undefined && period === undefined && readings === undefined)
+		refuse(
+			`${metricName} has the last ${last}, and no time says which one is the last. Give it a period, or name the time in trend to draw each reading.`
+		);
+	if (readings !== undefined && !filterableIn(of).includes(readings))
+		refuse(
+			`${metricName} draws each reading by ${readings}, which is no filter of ${of.resourceName}. Add it to its filters.`
+		);
+	if (trend && period !== undefined && !takes(of, period, DAYS_OF_A_SPAN))
+		refuse(
+			`${metricName} has a trend over ${period}, and filterAs gives this filter values of its own. A trend asks for a span of days, so leave ${period} out of filterAs.`
+		);
+	const measured = measuredBy(metric);
+	const held = measured === undefined ? undefined : of.schema.fields[measured];
+	if (measured !== undefined && held && fieldOf(measured, held).kind === 'dateTime')
+		refuse(`${metricName} measures ${measured}, which is a time. Use a field with an amount.`);
+	if (goal !== undefined && !(goal > 0 && Number.isFinite(goal)))
+		refuse(`${metricName} has the goal ${goal}, and a goal is a number above 0.`);
+};
+
 export const Metric = <
 	const Name extends string,
 	R extends AnyResource,
@@ -145,48 +187,12 @@ export const Metric = <
 ): MetricClass<Name, R, keyof Given & Option> => {
 	const filters: AnyMetric['filters'] = options.filters ?? {};
 	const period = options.period as PeriodIn<R> | undefined;
-	if (period !== undefined && filters[period] !== undefined)
-		refuse(
-			`${metricName} has ${period} in filters and as its period, and a person chooses the period. Keep one of the two.`
-		);
-	if (period !== undefined && (narrowingIn(options.of, period) ?? 'time') !== 'time')
-		refuse(
-			`${metricName} has the period ${period}, which is a number and no time. Annotate it with admin: { kind: 'dateTime' }.`
-		);
-	const unfit = Object.entries(filters).find(
-		([field, values = []]) => !takes(options.of, field, values)
-	);
-	if (unfit)
-		refuse(
-			`${metricName} has filters: { ${unfit[0]}: ${JSON.stringify(unfit[1])} }, and this filter of ${options.of.resourceName} takes other values.`
-		);
 	const { help, helpLink } = options;
 	const links = helpLink ? [helpLink] : [];
-	if (helpLink && help === undefined)
-		refuse(`${metricName} has a helpLink and no help. Say in help what the number counts.`);
-	checkLinks(metricName, { links });
 	const { goal, last } = options as { readonly goal?: number; readonly last?: string };
 	const readings = typeof options.trend === 'string' ? options.trend : undefined;
 	const trend = readings !== undefined || options.trend === true;
-	if (last !== undefined && period === undefined && readings === undefined)
-		refuse(
-			`${metricName} has the last ${last}, and no time says which one is the last. Give it a period, or name the time in trend to draw each reading.`
-		);
-	if (readings !== undefined && !filterableIn(options.of).includes(readings))
-		refuse(
-			`${metricName} draws each reading by ${readings}, which is no filter of ${options.of.resourceName}. Add it to its filters.`
-		);
-	if (trend && period !== undefined && !takes(options.of, period, DAYS_OF_A_SPAN))
-		refuse(
-			`${metricName} has a trend over ${period}, and filterAs gives this filter values of its own. A trend asks for a span of days, so leave ${period} out of filterAs.`
-		);
 	const [sum, average] = [options.sum, options.average] as ReadonlyArray<string | undefined>;
-	const measured = sum ?? average ?? last;
-	const held = measured === undefined ? undefined : options.of.schema.fields[measured];
-	if (measured !== undefined && held && fieldOf(measured, held).kind === 'dateTime')
-		refuse(`${metricName} measures ${measured}, which is a time. Use a field with an amount.`);
-	if (goal !== undefined && !(goal > 0 && Number.isFinite(goal)))
-		refuse(`${metricName} has the goal ${goal}, and a goal is a number above 0.`);
 	const metric: Omit<AnyMetric, 'of' | 'filters'> &
 		Pick<MetricClass<Name, R, never>, 'of' | 'filters' | 'metricName'> = {
 		kind: 'Metric' as const,
@@ -206,6 +212,7 @@ export const Metric = <
 		readings,
 		goal
 	};
+	if (CHECKED) checkMetric(metric, helpLink);
 	return declare(metric) as never;
 };
 

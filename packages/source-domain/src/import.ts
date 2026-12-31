@@ -14,6 +14,7 @@ import {
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import type { Actor } from './flat.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import { late } from './late.ts';
 import {
 	PilasterPartGiven,
@@ -145,7 +146,9 @@ const importCommand = <
 			rejects: [PilasterRunIdTaken, PilasterRunNotYours, PilasterImportRefused]
 		},
 		{
-			description: `Import a file with ${many}, under a new id that begins with import-. Send its parts with PilasterImportRows, and ask PilasterRunAnswer for the result.`
+			description: FOR_TOOLS
+				? `Import a file with ${many}, under a new id that begins with import-. Send its parts with PilasterImportRows, and ask PilasterRunAnswer for the result.`
+				: ''
 		}
 	);
 	return Object.assign(Start, { servesPanel: true as const, startsRun: true as const });
@@ -192,7 +195,9 @@ export const importsOf = <Session extends Right, Person extends Actor>(
 				rejects: [PilasterRunMissing, PilasterRunOver, PilasterImportRefused]
 			},
 			{
-				description: `A part of an import of your own, with at most ${MOST_ROWS} rows. The first part is 0.`
+				description: FOR_TOOLS
+					? `A part of an import of your own, with at most ${MOST_ROWS} rows. The first part is 0.`
+					: ''
 			}
 		),
 		{ servesPanel: true as const }
@@ -206,7 +211,9 @@ export const importsOf = <Session extends Right, Person extends Actor>(
 			rejects: [PilasterImportRefused]
 		},
 		{
-			description: `What an import would do with up to ${MOST_ROWS} rows. Nothing will be written.`
+			description: FOR_TOOLS
+				? `What an import would do with up to ${MOST_ROWS} rows. Nothing will be written.`
+				: ''
 		}
 	);
 	const PilasterImportLeft = StrictQuery(
@@ -218,8 +225,9 @@ export const importsOf = <Session extends Right, Person extends Actor>(
 			rejects: [PilasterRunMissing, PilasterImportRefused]
 		},
 		{
-			description:
-				'The rows that stayed out of an import of your own. Send next as after for the page that follows.'
+			description: FOR_TOOLS
+				? 'The rows that stayed out of an import of your own. Send next as after for the page that follows.'
+				: ''
 		}
 	);
 

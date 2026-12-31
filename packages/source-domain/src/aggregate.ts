@@ -82,6 +82,7 @@ import {
 	type Kept,
 	type Recorded
 } from './flat.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import { late } from './late.ts';
 import { checkOffers, checkTold, type OffersOn } from './offers.ts';
 import { chosenFrom, mayOpenWith } from './origin.ts';
@@ -555,7 +556,9 @@ const buildAggregate = <
 			reply
 		},
 		{
-			description: `Create ${one}. Give it an id that is not in use, such as a new UUID.${linesOfUse(schema, when)}`
+			description: FOR_TOOLS
+				? `Create ${one}. Give it an id that is not in use, such as a new UUID.${linesOfUse(schema, when)}`
+				: ''
 		}
 	);
 	const listing = Object.values(schema.fields).some(holdsReferences)
@@ -584,7 +587,9 @@ const buildAggregate = <
 			reply: { ...reply, changed }
 		},
 		{
-			description: `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.${linesOfUse(schema, when)}`
+			description: FOR_TOOLS
+				? `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.${linesOfUse(schema, when)}`
+				: ''
 		}
 	);
 	const Update = listing === middleware ? Updating : needsStanding(Updating, goneFor(asked));
@@ -597,7 +602,9 @@ const buildAggregate = <
 			rejects: [RecordMissing, RecordArchived]
 		},
 		{
-			description: `Archive ${one}. It will leave the list, and nobody can change it while it is archived.`
+			description: FOR_TOOLS
+				? `Archive ${one}. It will leave the list, and nobody can change it while it is archived.`
+				: ''
 		}
 	);
 	const Restore = needsStanding(
@@ -609,7 +616,11 @@ const buildAggregate = <
 				events: [Restored],
 				rejects: [RecordMissing, RecordNotArchived, ReferenceRefused, RecordUnfit]
 			},
-			{ description: `Bring back ${one} from the archive, with each value that it had.` }
+			{
+				description: FOR_TOOLS
+					? `Bring back ${one} from the archive, with each value that it had.`
+					: ''
+			}
 		),
 		standingFor(asked)
 	);
@@ -626,7 +637,9 @@ const buildAggregate = <
 			rejects: [RecordMissing, RecordArchived, OrderChanged, GapFull]
 		},
 		{
-			description: `Move ${one} in the order of its list. after is the id of the record above its new place, or null at the top. before is the id of the one below, or null at the end.`
+			description: FOR_TOOLS
+				? `Move ${one} in the order of its list. after is the id of the record above its new place, or null at the top. before is the id of the one below, or null at the end.`
+				: ''
 		}
 	);
 	const Reorder = ordering
