@@ -19,12 +19,12 @@ import { oneProcessWith } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
 
 const EXAMPLE = join(import.meta.dirname, '../../../examples/moving/src');
-const TEAMS = 100;
-const MEMBERS = 600;
+const TEAMS = 40;
+const MEMBERS = 520;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const START = Date.UTC(2015, 0, 1);
-const MIDDLE = 10_000;
+const MIDDLE = 5000;
 
 interface Listed {
 	readonly id: string;
@@ -75,14 +75,15 @@ const fillOldClub = Effect.gen(function* () {
 	yield* sql`CREATE TABLE members (id integer PRIMARY KEY, name text, team_id integer,
 		badge bytea, created_at timestamptz, updated_at timestamptz, left_at timestamptz)`;
 	yield* sql`INSERT INTO teams
-		SELECT id, 'Team ' || id, CASE WHEN id % 4 > 0 THEN id * 6 END, ${TEAMS} - id, made,
+		SELECT id, 'Team ' || id, CASE WHEN id % 4 > 0 THEN id * 13 END, ${TEAMS} - id, made,
 			CASE WHEN id % 3 = 0 THEN made + interval '1 day' END
 		FROM generate_series(1, ${TEAMS}::int) id,
 			LATERAL (SELECT timestamptz '2015-01-01 00:00Z' + id * interval '1 hour' AS made) times`;
 	yield* sql`INSERT INTO members
 		SELECT id, 'Member ' || id, 1 + id * 7 % ${TEAMS},
 			CASE WHEN id % 10 = 0 THEN convert_to('<svg id="m' || id || '"/>', 'UTF8') END,
-			made, made + interval '1 day', CASE WHEN id % 6 = 0 THEN made + interval '2 days' END
+			made, CASE WHEN id % 5 = 0 THEN made + interval '1 day' END,
+			CASE WHEN id % 6 = 0 THEN made + interval '2 days' END
 		FROM generate_series(1, ${MEMBERS}::int) id,
 			LATERAL (SELECT timestamptz '2015-01-01 00:00Z' + id * interval '1 hour' AS made) times`;
 	yield* sql`INSERT INTO members (id, name, team_id, created_at) VALUES
@@ -95,7 +96,7 @@ const oldTeams = Array.from({ length: TEAMS }, (_, index) => {
 	return {
 		id: String(id),
 		name: `Team ${id}`,
-		leadId: id % 4 > 0 ? String(id * 6) : null,
+		leadId: id % 4 > 0 ? String(id * 13) : null,
 		createdAt,
 		changedAt: id % 3 === 0 ? createdAt + DAY : createdAt,
 		revision: id % 3 === 0 ? 2 : 1
@@ -111,7 +112,7 @@ const oldMembers = Array.from({ length: MEMBERS }, (_, index) => {
 		teamId: String(1 + ((id * 7) % TEAMS)),
 		badge: id % 10 === 0 ? { key: `Member/${id}/badge`, name: 'badge.svg' } : null,
 		createdAt,
-		revision: archived ? 3 : 2,
+		revision: 1 + Number(id % 5 === 0) + Number(archived),
 		archived,
 		...(archived && { archivedAt: createdAt + 2 * DAY })
 	};
