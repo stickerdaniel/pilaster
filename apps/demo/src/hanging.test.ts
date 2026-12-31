@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
@@ -676,6 +677,10 @@ test('the question before a deletion says that the links will go too, and the de
 			]);
 			yield* confirm(session, 'Delete courier');
 			yield* session.expect(surface).toBeAbsent();
+			yield* Effect.repeat(trade.client.TourCount({ search: '', filters: {} }), {
+				until: (count) => count === 1,
+				schedule: Schedule.spaced('5 millis')
+			});
 			const list = yield* trade.open('/tours');
 			expect(list.rows()).toHaveLength(1);
 		})
