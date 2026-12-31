@@ -158,9 +158,6 @@ export const UsedWords = Html.component({
 				h.div
 					.class('contents')
 					.onMount(TakeCaret())
-					.on('keydown', ({ key, composing }) =>
-						key === 'Enter' && !composing ? WordMessage.Closed() : undefined
-					)
 					.children(
 						parts
 							.input(
@@ -184,7 +181,7 @@ export const UsedWords = Html.component({
 						ComboboxPopup(
 							h,
 							parts,
-							{ label: title, empty: '' },
+							{ label: `Suggestions for ${title}`, empty: '' },
 							null,
 							parts.items.map(({ value, label }) =>
 								parts

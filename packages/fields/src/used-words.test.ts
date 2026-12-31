@@ -23,31 +23,33 @@ beforeAll(() => city.preload?.());
 
 const FormMessage = UiSchema.TaggedEnum({
 	Typed: { draft: Schema.String },
-	Submitted: {},
+	Saved: {},
 	Replaced: {}
 });
 
 const Form = Html.component({
 	name: 'Form',
 	props: Schema.Struct({ draft: Schema.String, readOnly: Schema.Boolean }),
-	model: Schema.Struct({ draft: Schema.String, sent: Schema.Array(Schema.String) }),
+	model: Schema.Struct({ draft: Schema.String, busy: Schema.Boolean }),
 	message: FormMessage
 }).make({
-	init: ({ props: { draft } }) => ({ draft, sent: [] }),
+	init: ({ props: { draft } }) => ({ draft, busy: false }),
 	update: {
 		Typed: ($, { draft }) => $.evolve({ draft }),
-		Submitted: ($) => $.evolve({ sent: [...$.model.sent, $.model.draft] }),
+		Saved: ($) => $.evolve({ busy: true }),
 		Replaced: ($) => $.evolve({ draft: 'Paris' })
 	},
-	view: (h, { draft }) =>
-		h.form.on('submit', FormMessage.Submitted()).children(
+	view: (h, { draft, busy }) =>
+		h.div.children(
 			city.input(h, {
 				id: h.id('city'),
 				drafts: { city: draft },
 				readOnly: h.props.readOnly,
+				busy,
 				onChange: (typed) => FormMessage.Typed({ draft: typed })
 			}),
-			h.button.attr('type', 'button').on('click', FormMessage.Replaced()).children('Replace')
+			h.button.attr('type', 'button').on('click', FormMessage.Replaced()).children('Replace'),
+			h.button.attr('type', 'button').on('click', FormMessage.Saved()).children('Save')
 		)
 });
 
@@ -56,7 +58,8 @@ const CITIES = ['Berlin', 'Bern', 'Bergen', 'Oberberg', 'Paris'];
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 
-const input = HtmlLocator.label('City');
+const input = HtmlLocator.label('City (optional)');
+const button = (name: string) => HtmlLocator.role('button', { name });
 const option = (name: string) => HtmlLocator.role('option', { name });
 
 const fill = Effect.fn(function* (
@@ -155,13 +158,14 @@ test('the text of the person is the value while an answer is on its way and when
 			yield* form.wait('1 second');
 			yield* form.expect(input).toHaveValue('berge');
 			expect(form.draft()).toBe('berge');
+			yield* form.wait('300 millis');
 			expect(form.offered()).toEqual(['Bergen']);
 		})
 	));
 
 for (const [name, close] of Object.entries({
 	Escape: (form) => form.press('Escape'),
-	Enter: (form) => form.press('Enter'),
+	'a save': (form) => form.click(button('Save')),
 	'the way to the next field': (form) => form.blur(input)
 } satisfies Record<
 	string,
@@ -211,7 +215,7 @@ test('a text that comes from elsewhere closes the offers', () =>
 			yield* form.type(input, 'ber');
 			yield* form.wait('300 millis');
 			expect(form.offered()).toHaveLength(4);
-			yield* form.click(HtmlLocator.role('button', { name: 'Replace' }));
+			yield* form.click(button('Replace'));
 			yield* form.expect(input).toHaveValue('Paris');
 			expect(form.offered()).toEqual([]);
 		})
@@ -237,6 +241,6 @@ test('a field that is locked offers nothing', () =>
 		Effect.gen(function* () {
 			const form = yield* fill({ draft: 'Bern', readOnly: true });
 			expect(form.root.all(HtmlLocator.role('combobox'))).toEqual([]);
-			yield* form.expect(input).toHaveValue('Bern');
+			yield* form.expect(HtmlLocator.label('City')).toHaveValue('Bern');
 		})
 	));

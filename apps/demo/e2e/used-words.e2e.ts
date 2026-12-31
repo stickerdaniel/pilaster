@@ -8,7 +8,8 @@ const FILE = 'e2e/lodge.html';
 const PHONE = { width: 390, height: 844 };
 
 const form = (page: Page) => page.getByRole('dialog', { name: 'New guest' });
-const field = (within: Page | Locator, name: string) => within.getByLabel(name, { exact: true });
+const field = (within: Page | Locator, name: string) =>
+	within.getByLabel(new RegExp(`^${name}( \\(optional\\))?$`));
 const offers = (page: Page) => page.getByRole('option');
 const discard = (page: Page) => page.getByRole('alertdialog', { name: 'Discard what you typed?' });
 const cell = (page: Page, row: string) => page.locator(`[data-cell=city][data-row=${row}]`);
