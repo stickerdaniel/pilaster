@@ -13,6 +13,13 @@ const Depot = Schema.Struct({
 	address: Admin.Address(),
 	billing: Schema.NullOr(Admin.Address()).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	labels: Admin.Entries({ most: 4 }),
+	stores: Admin.Choices({ grain: 'Grain', steel: 'Steel', wood: 'Wood' }).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed([]))
+	),
+	tags: Admin.Tags({ most: 4 }).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	needs: Schema.NullOr(Admin.Choices({ paint: 'Paint', roof: 'Roof' })).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null))
+	),
 	gates: Admin.Parts(
 		Schema.Struct({ id: Schema.String, name: Schema.String, address: Admin.Address() }),
 		{ title: 'name' }
@@ -31,7 +38,8 @@ class DepotRecord extends Records.Aggregate('Depot', {
 	right: MayBorrow,
 	access: {
 		address: { hidden: ({ person }) => person.role === 'guest' },
-		labels: { hidden: ({ person }) => person.role === 'guest' }
+		labels: { hidden: ({ person }) => person.role === 'guest' },
+		tags: { hidden: ({ person }) => person.role === 'guest' }
 	}
 }) {}
 class Depots extends Records.Resource('Depots', {
@@ -39,7 +47,7 @@ class Depots extends Records.Resource('Depots', {
 	right: MayBorrow,
 	title: 'name',
 	search: ['name', 'address', 'labels'],
-	filters: ['address', 'labels']
+	filters: ['address', 'labels', 'stores', 'tags', 'needs']
 }) {}
 
 const resources = Records.all(Depots);

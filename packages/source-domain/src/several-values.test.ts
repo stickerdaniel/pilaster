@@ -30,6 +30,7 @@ const HOME = {
 	city: 'Hamburg',
 	country: 'DE'
 };
+const PRESENT = { not: null } as const;
 const BLANK = { street: '', line2: '', postalCode: '', city: '', country: '' };
 
 const pairs = (texts: Readonly<Record<string, string>>) =>
@@ -107,6 +108,55 @@ describe.each(Object.entries(STORES))('several values in one field in %s', (_, s
 				expect(yield* found('', { address: [{ contains: 'ulm' }] })).toEqual(['south']);
 				expect(yield* found('', { labels: [{ contains: 'size' }] })).toEqual(['north']);
 				expect(yield* found('', { labels: [null] })).toEqual(['south']);
+				expect(yield* found('', { labels: [PRESENT] })).toEqual(['north']);
+			})
+		));
+
+	test('a filter by several choices or by tags finds each record that has one of them, and those that have none', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil } = yield* openDepots(yield* store);
+				const saved = yield* Effect.forEach(
+					[
+						{ id: 'a', stores: ['grain', 'steel'], tags: ['new', 'Old oak'], needs: ['roof'] },
+						{ id: 'b', stores: ['steel'], tags: ['old oak'], needs: [] },
+						{ id: 'c', stores: ['wood'], tags: ['a "b" \\c'] },
+						{ id: 'd' }
+					] as const,
+					(depot) => ada.client.CreateDepot({ ...north, ...depot })
+				);
+				const atLeast = saved.flatMap(({ commits }) => commits);
+				const found = (filters: object) =>
+					Effect.gen(function* () {
+						const filtered = { search: '', filters };
+						const sort = { by: 'id', descending: false } as const;
+						const { entries } = yield* ada.client.DepotPage(
+							{ ...filtered, sort, take: 5, after: null },
+							{ atLeast }
+						);
+						const ids = entries.map(({ record }) => record.id).join('');
+						expect(yield* ada.client.DepotCount(filtered)).toBe(ids.length);
+						return ids;
+					});
+				expect(yield* found({ stores: ['steel'] })).toBe('ab');
+				expect(yield* found({ stores: ['grain', 'wood'] })).toBe('ac');
+				expect(yield* found({ stores: [null] })).toBe('d');
+				expect(yield* found({ stores: ['wood', null] })).toBe('cd');
+				expect(yield* found({ stores: [PRESENT] })).toBe('abc');
+				expect(yield* found({ stores: ['steel'], tags: ['new'] })).toBe('a');
+				expect(yield* found({ stores: [] })).toBe('');
+				expect(yield* found({ tags: ['old oak'] })).toBe('b');
+				expect(yield* found({ tags: ['old'] })).toBe('');
+				expect(yield* found({ tags: ['a "b" \\c', 'new'] })).toBe('ac');
+				expect(yield* found({ tags: [null] })).toBe('d');
+				expect(yield* found({ tags: [PRESENT] })).toBe('abc');
+				expect(yield* found({ tags: [PRESENT, null] })).toBe('abcd');
+				expect(yield* found({ tags: [PRESENT, 'new'] })).toBe('abc');
+				expect(yield* found({ needs: [null] })).toBe('bcd');
+				expect(yield* found({ needs: [PRESENT] })).toBe('a');
+				expect(
+					yield* refusalOf(gil.client.DepotCount({ search: '', filters: { tags: [PRESENT] } }))
+				).toMatchObject({ _tag: 'FieldUnseen', field: 'tags' });
 			})
 		));
 });

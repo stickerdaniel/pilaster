@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { oneOf } from './one-of.ts';
 import { RecordStore } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
+import { openSigns } from './testing/signs.ts';
 import { carry, guardsLive, MayBorrow, Records } from './testing/workshop.ts';
 
 const scope = Scope.makeUnsafe();
@@ -82,6 +83,7 @@ const openPlans = Effect.fn(function* (store: Layer.Layer<RecordStore> = RecordS
 	return { ada: yield* as('ada'), gil: yield* as('gil') };
 });
 
+const PRESENT = { not: null } as const;
 const PLANS = [
 	['1', 10, null, null, '50 % off'],
 	['2', 20, -5, '2026-11-30', '50 off'],
@@ -117,6 +119,9 @@ const CASES = [
 		'865'
 	],
 	['no text of two', { code: [] }, ''],
+	['a number, and a span beside it', { offer: [PRESENT, { from: 110 }] }, '8765432'],
+	['a text, and one beside it', { code: [{ contains: 'back' }, PRESENT] }, '8754321'],
+	['a number and no text', { offer: [PRESENT], code: [null] }, '6'],
 	['two filters', { offer: [{ from: 100 }], code: [{ contains: 'o' }], budget: [{ to: 60 }] }, '54']
 ] as const;
 
@@ -233,6 +238,78 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 			})
 		));
 
+	test('"has a value" finds the records that "no value" leaves out, in each answer', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* opened;
+				const sent = yield* Effect.forEach(PLANS, ([id, budget, offer, due, code]) =>
+					ada.CreatePlan({ id, cost: 1, stage: 'draft', budget, offer, due, code })
+				);
+				const atLeast = sent.flatMap(({ commits }) => commits);
+				yield* ada.PlanCount({ search: '', filters: {} }, { atLeast });
+				const answersTo = Effect.fn(function* (filters: object) {
+					const filtered = { search: '', filters };
+					const sort = { by: 'id', descending: false } as const;
+					const listing = { ...filtered, sort, take: 25 } as const;
+					const { entries } = yield* ada.PlanPage({ ...listing, after: null });
+					const last = yield* ada.PlanPage({ ...listing, after: yield* ada.PlanLastPage(listing) });
+					const ids = entries.map(({ record }) => record.id);
+					expect(last.entries.map(({ record }) => record.id)).toEqual(ids);
+					expect(yield* ada.PlanCount(filtered)).toBe(ids.length);
+					expect(yield* ada.PlanTally({ ...filtered, by: 'stage' })).toMatchObject({
+						count: ids.length
+					});
+					return ids.join('');
+				});
+				for (const [field, without, having] of [
+					['offer', '1', '2345678'],
+					['due', '16', '234578'],
+					['code', '6', '1234578']
+				] as const) {
+					expect(yield* answersTo({ [field]: [null] }), field).toBe(without);
+					expect(yield* answersTo({ [field]: [PRESENT] }), field).toBe(having);
+				}
+			})
+		));
+
+	test('"has a value" beside "no value" finds every record', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* opened;
+				const sent = yield* Effect.forEach(PLANS, ([id, budget, offer, due, code]) =>
+					ada.CreatePlan({ id, cost: 1, stage: 'draft', budget, offer, due, code })
+				);
+				const atLeast = sent.flatMap(({ commits }) => commits);
+				for (const filters of [
+					{ offer: [PRESENT, null] },
+					{ due: [null, PRESENT, { from: '2027-01-01' }] },
+					{ code: [PRESENT, null, { contains: 'back' }] }
+				])
+					expect(yield* ada.PlanCount({ search: '', filters }, { atLeast })).toBe(PLANS.length);
+			})
+		));
+
+	test('a text in two languages has a value when one of them is filled in', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* Effect.flatMap(STORES[kind], openSigns);
+				const none = { en: '', de: '', fr: '' };
+				const sent = yield* Effect.forEach(
+					[
+						{ id: 'both', title: { ...none, en: 'Saw', de: 'Säge' } },
+						{ id: 'german', title: { ...none, de: 'Säge' } },
+						{ id: 'none', title: none }
+					],
+					(sign) => ada.client.CreateSign({ ...sign, body: none })
+				);
+				const atLeast = sent.flatMap(({ commits }) => commits);
+				const count = (title: ReadonlyArray<null | typeof PRESENT>) =>
+					ada.client.SignCount({ search: '', filters: { title } }, { atLeast });
+				expect(yield* count([PRESENT])).toBe(2);
+				expect(yield* count([null])).toBe(1);
+			})
+		));
+
 	test('a query by hand finds them with the same values', () =>
 		run(
 			Effect.gen(function* () {
@@ -261,6 +338,9 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 				expect(yield* found({ note: [{ contains: '50 % off' }] })).toEqual(['a', 'b']);
 				expect(yield* found({ note: [{ contains: 'now' }, null], price: [null] })).toEqual(['c']);
 				expect(yield* found({ note: [null] })).toEqual(['c']);
+				expect(yield* found({ note: [PRESENT] })).toEqual(['a', 'b']);
+				expect(yield* found({ price: [PRESENT] })).toEqual(['a', 'b']);
+				expect(yield* found({ price: [PRESENT, null] })).toEqual(['a', 'b', 'c']);
 				expect(yield* found({ came: ['upcoming', { to: now - 5 }] }, now)).toEqual(['b', 'c']);
 				expect(yield* found({ state: ['past'] })).toEqual(['a']);
 				expect(yield* found({})).toEqual(['a', 'b', 'c']);
@@ -289,7 +369,9 @@ test('a request with a filter that the list lacks, or with a broken one, is refu
 				['due', { from: 5 }],
 				['code', { contains: ' ' }],
 				['code', 'heron'],
-				['budget', null]
+				['budget', null],
+				['budget', PRESENT],
+				['offer', { not: 1 }]
 			] as const) {
 				const filters = { [field]: [value] } as object;
 				expect(yield* refusalOf(ada.PlanCount({ search: '', filters }))).toContain(
