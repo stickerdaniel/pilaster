@@ -129,7 +129,7 @@ const sides = Locator.inside(
 );
 const offeredForAll = Effect.fn(function* (session: Session) {
 	yield* press(session, HtmlLocator.role('checkbox', { name: 'Select all rows' }));
-	yield* press(session, button(/ selected loans?$/));
+	yield* press(session, HtmlLocator.role('button', { name: / selected loans?$/ }));
 	return session.root.all(HtmlLocator.role('menuitem')).map(Locator.textOf);
 });
 
@@ -177,7 +177,8 @@ test('an open list takes in a loan that falls due within a minute', () =>
 			const { commits } = yield* client.CreateLoan({ ...loan, id: 'eel', item: 'Eel', due });
 			yield* client.LoanCount({ search: '', filters: {} }, { atLeast: commits });
 			expect(itemsIn(session)).toEqual(['Awl', 'Cap']);
-			yield* session.wait('61 seconds');
+			yield* session.wait('1 minute');
+			yield* session.wait('1 second');
 			yield* session.answered;
 			expect(itemsIn(session)).toEqual(['Awl', 'Cap', 'Eel']);
 		})
