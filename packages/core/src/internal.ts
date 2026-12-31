@@ -170,6 +170,8 @@ export {
 } from './file.ts';
 export {
 	inPlaceOf,
+	isMark,
+	MARK,
 	PLAIN_BOX,
 	plainSecret,
 	secretIn,

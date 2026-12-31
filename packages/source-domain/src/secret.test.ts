@@ -349,6 +349,71 @@ test('a script brings a password that lies sealed, and a row that does not fit i
 		})
 	));
 
+const MARKED = 'sealed.D+mR/QQRtkJ1jbzQ';
+
+test('a text that looks like a mark becomes no password on any way in', () =>
+	run(
+		Effect.gen(function* () {
+			const database = yield* databaseOf(openAccounts as never)(postgres);
+			const accounts = (yield* database.serve()) as unknown as OpenAccounts;
+			const { ada, here, AccountRecord } = accounts;
+			yield* create(ada, 'post');
+			const marked = { password: plain('post', MARKED) };
+			for (const sent of [
+				create(ada, 'bank', { password: plain('bank', MARKED) }),
+				change(ada, 'post', 1, marked),
+				ada.SetPassword({ id: 'post', ...marked } as never)
+			]) {
+				const told = textOf(yield* Effect.exit(sent as Effect.Effect<unknown, unknown>));
+				expect(told).toContain('password holds a value that its schema refuses');
+				expect(told).not.toContain(MARKED);
+			}
+			const brought = yield* here(
+				AccountRecord.bring([{ id: 'move', name: 'Mail', password: MARKED, createdAt: 1 }], {
+					commandId: 'move'
+				} as never)
+			);
+			expect(brought).toMatchObject({
+				brought: 0,
+				left: [{ problems: [{ fields: ['password'] }] }]
+			});
+
+			const id = 'import-marks';
+			const row = (id: string, line: number, text: string) => ({
+				line,
+				id,
+				revision: null,
+				met: [],
+				values: { name: `Mail ${id}`, password: plain(id, text) },
+				cells: [`Mail ${id}`, ''],
+				reason: null
+			});
+			const input = {
+				id,
+				file: 'a.csv',
+				columns: ['Name'],
+				rows: 3,
+				parts: 1,
+				existing: 'leaveOut'
+			};
+			yield* ada.AccountImport(input as never);
+			const rows = [row('one', 1, MARKED), row('two', 2, 'short'), row('three', 3, SECOND)];
+			yield* ada.PilasterImportRows({ id, part: 0, rows } as never);
+			const left = yield* eventually(
+				ada.PilasterImportLeft({ id, after: null } as never),
+				(found) => found.rows.length > 1
+			);
+			expect(left.rows).toMatchObject([
+				{ line: 1, reason: 'Password: Enter a valid password.' },
+				{ line: 2, reason: 'Password: Enter a valid password.' }
+			]);
+			const read = (id: string) =>
+				Effect.map(ada.AccountSecret({ id, field: 'password' }), (text) => Redacted.value(text!));
+			expect(yield* read('post')).toBe(FIRST);
+			expect(yield* read('three')).toBe(SECOND);
+		})
+	));
+
 test('a file that a script sends with a password leaves its text nowhere', () =>
 	run(
 		Effect.gen(function* () {

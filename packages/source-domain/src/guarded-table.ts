@@ -1,11 +1,11 @@
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
-import type { RecordSchema } from '#repo/core/internal';
-import { eachSecret, MARK } from './secret-marks.ts';
+import { isMark, type RecordSchema } from '#repo/core/internal';
+import { eachSecret } from './secret-marks.ts';
 import type { Table, TableShape } from './store.ts';
 
 const keptMark = (value: unknown) =>
-	value === null || value === undefined || String(value).startsWith(MARK) ? value : '';
+	value === null || value === undefined || isMark(String(value)) ? value : '';
 
 const WRITE_AGAIN = {
 	schedule: Schedule.min([Schedule.exponential('100 millis'), Schedule.spaced('2 seconds')]).pipe(

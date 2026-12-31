@@ -1,11 +1,10 @@
 import type * as Schema from 'effect/Schema';
-import { secretsIn } from '#repo/core/internal';
+import { MARK, secretsIn } from '#repo/core/internal';
 import { isBox } from './secrets.ts';
 
 type Fields = Schema.Struct.Fields;
 
 const SEALED = /^v\d+$/;
-export const MARK = 'sealed.';
 
 const markOf = (value: unknown) => {
 	if (value === null || value === undefined) return value;

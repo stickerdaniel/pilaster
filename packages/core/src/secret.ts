@@ -38,6 +38,13 @@ const notBlank = Schema.makeFilter((text: string) => text.trim() !== '', {
 	expected: 'more than spaces'
 });
 
+export const MARK = 'sealed.';
+const LIKE_A_MARK = /^sealed\.[A-Za-z0-9+/_-]{16}$/;
+export const isMark = (text: string) => LIKE_A_MARK.test(text);
+const noMark = Schema.makeFilter((text: string) => !isMark(text), {
+	expected: 'the secret itself. This text only says that one is set'
+});
+
 export const Secret = (value: Schema.Codec<string>): SecretField => {
 	if (CHECKED && (!SchemaAST.isString(value.ast) || value.ast.encoding))
 		refuse(
@@ -45,7 +52,7 @@ export const Secret = (value: Schema.Codec<string>): SecretField => {
 		);
 	return SecretBox.annotate({
 		admin: { kind: 'secret' },
-		secret: { value: value.check(notBlank) }
+		secret: { value: value.check(notBlank, noMark) }
 	}) as unknown as SecretField;
 };
 

@@ -9,7 +9,7 @@ import { entryOf, kitOf } from '#repo/ui/internal';
 import { takesOf } from '../../../packages/ui/src/import/takes.ts';
 import { holds } from './acting.ts';
 import { personWith } from './ChoosePerson.ts';
-import { surface } from './testing/app.ts';
+import { button, surface } from './testing/app.ts';
 import { alert, input, within } from './testing/forms.ts';
 import { CODE, FIRST, Mailboxes, openPost, PostAdmin } from './testing/mailboxes.ts';
 import { linesSaved, savedFiles } from './testing/saved.ts';
@@ -26,6 +26,56 @@ const remove = within(HtmlLocator.role('button', { name: 'Remove the recovery co
 const NEW = ' a second word ';
 const CLOSED = 'The server cannot open or save it now.';
 const saved = savedFiles();
+
+const LASTS = 'Its former value cannot come back.';
+
+test('a changed or removed secret has no Undo, and its value stays', () =>
+	run(
+		Effect.gen(function* () {
+			const { open, read, records } = yield* openPost();
+			const undo = button('Undo');
+			const saves = Effect.fn(function* (
+				change: (session: Session) => ReturnType<Session['press']>
+			) {
+				const session = yield* open('/mailboxes/info/edit');
+				yield* change(session);
+				yield* session.submit('Save');
+				yield* session.expect(undo).toBeAbsent();
+				expect(session.root.text()).toContain(LASTS);
+			});
+			yield* saves((session) => session.type(input('Password'), NEW));
+			expect(yield* read('password')).toBe(NEW);
+			yield* saves((session) => session.press(remove));
+			expect(yield* read('recovery')).toBeNull();
+			yield* saves((session) =>
+				Effect.andThen(
+					session.type(input('Name (optional)'), 'Post'),
+					session.type(input('Password'), FIRST)
+				)
+			);
+			expect(yield* read('password')).toBe(FIRST);
+			expect((yield* records).map(({ name }) => name)).toEqual(['Post']);
+
+			const session = yield* open('/mailboxes/info/edit');
+			yield* session.type(input('Name (optional)'), 'Info');
+			yield* session.submit('Save');
+			yield* session.press(undo);
+			expect((yield* records).map(({ name }) => name)).toEqual(['Post']);
+			expect(yield* read('password')).toBe(FIRST);
+		})
+	));
+
+test('a text that looks like a mark is refused at its field', () =>
+	run(
+		Effect.gen(function* () {
+			const { open, read } = yield* openPost();
+			const session = yield* open('/mailboxes/info/edit');
+			yield* session.type(input('Password'), 'sealed.D+mR/QQRtkJ1jbzQ');
+			yield* session.submit('Save');
+			expect(session.root.text()).toContain('This text only says that one is set.');
+			expect(yield* read('password')).toBe(FIRST);
+		})
+	));
 
 test('a person sees whether a secret is set, types a new one, and removes one that may be empty', () =>
 	run(

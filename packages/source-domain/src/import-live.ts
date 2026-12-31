@@ -1,3 +1,4 @@
+import * as Domain from '@alchemy.run/domain';
 import type { AnyDefinition } from '@alchemy.run/domain/Decision';
 import type { Progress } from '@alchemy.run/domain/Projection';
 import * as Clock from 'effect/Clock';
@@ -7,6 +8,7 @@ import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
@@ -16,6 +18,8 @@ import {
 	leadingTo,
 	offersIn,
 	refuse,
+	secretIn,
+	secretsIn,
 	spread,
 	textsOf,
 	unusedIn,
@@ -73,6 +77,8 @@ const senderIn = ({ listed: { origin } }: Importing, { command }: AnyAction) =>
 	decisionOn(origin.aggregate, command) ??
 	refuse(`${origin.aggregate.aggregateName} does not take ${command.tag}`);
 
+const TEXT = Domain.Sealed(Schema.String);
+
 export const importerOf = (
 	setup: Pick<Setup<never, never>, 'holds'> & { readonly person: unknown },
 	importing: Importing
@@ -93,6 +99,22 @@ export const importerOf = (
 			update: updates.definition
 		};
 		const { fields } = looks;
+		const secrets = secretsIn(fields);
+		const vault = yield* Effect.serviceOption(Domain.Vault);
+		const secretsUnfit = Effect.fnUntraced(function* (values: ImportRow['values']) {
+			const found = yield* Effect.forEach(secrets, (field) =>
+				Effect.gen(function* () {
+					const box = values[field];
+					const secret = secretIn(fields[field]);
+					if (!box || !secret || Option.isNone(vault)) return [];
+					const text = yield* vault.value.open(TEXT, box as never);
+					return Option.exists(text, Schema.is(secret.value))
+						? []
+						: [{ fields: [field], text: texts.unfitText(field, false) }];
+				})
+			);
+			return found.flat();
+		});
 
 		const refusedBy = (refusals: Refusals): Settled => ({
 			outcome: 'refused',
@@ -148,7 +170,7 @@ export const importerOf = (
 						met.length === 1
 							? { outcome: 'notNow', reason: saying(texts.there) }
 							: refusedBy(texts.severalWith(keyIn(by, line.values), met.length));
-					return [line.id, Result.fail({ ...settled, met })] as const;
+					return Result.fail({ ...settled, met });
 				}
 				const made = yield* read(`the row of ${line.id}`, () =>
 					Result.mapBoth(builtFrom(line, today.get(line.id)), {
@@ -159,9 +181,21 @@ export const importerOf = (
 						})
 					})
 				);
-				return [line.id, made ?? Result.fail({ ...UNREAD, met })] as const;
+				const judged = made ?? Result.fail({ ...UNREAD, met });
+				if (Result.isFailure(judged)) return judged;
+				const wrong: Settled | undefined = yield* secretsUnfit(line.values).pipe(
+					Effect.map((refusals) => (refusals.length > 0 ? refusedBy(refusals) : undefined)),
+					Effect.catch((failure) =>
+						Effect.as(
+							Effect.logError(`The server could not read the row of ${line.id}`, failure),
+							UNREAD
+						)
+					)
+				);
+				return wrong ? Result.fail({ ...wrong, met }) : judged;
 			});
-			return new Map(yield* Effect.forEach(open, lineOf));
+			const settled = yield* Effect.forEach(open, lineOf);
+			return new Map(open.map((line, at) => [line.id, settled[at]!] as const));
 		});
 
 		const settledBy = Effect.fnUntraced(function* (
