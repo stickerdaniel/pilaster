@@ -102,6 +102,8 @@ test('a person adds and hides columns, and the next visit opens with them', () =
 				'Internal',
 				'Revision',
 				'Archived',
+				'Created',
+				'Updated',
 				'Archived at',
 				'Archived by'
 			]);

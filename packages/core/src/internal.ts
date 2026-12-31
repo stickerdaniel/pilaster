@@ -118,7 +118,9 @@ export {
 	isMadeAtEachCall,
 	outlineOf,
 	referencesIn,
+	followingIn,
 	relationOf,
+	seenIn,
 	storedIn,
 	typeFor,
 	unsetOf,
@@ -287,5 +289,6 @@ export { readSeen } from './seen.ts';
 export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { ROWS_AT_ONCE, sourceServiceOf, type SourceOf } from './source.ts';
+export { keepsTimes, TIMES, type Times } from './times.ts';
 export { countriesIn, countryIn, isEmailAddress, isWebAddress } from './texts.ts';
 export { isPlural, nounOf, pluralOf, withArticle, wordsOf } from './words.ts';

@@ -217,9 +217,13 @@ const EVERY = {
 		'craft locationId priceFactor title description equipment notes bookable shortestBooking slot',
 		'notice pause opensAt closesAt needsConfirmation id'
 	],
-	'/repairs': ['description affects tags internal id revision archived archivedAt archivedBy'],
-	'/locations': ['slug doorSign oldText id revision archived archivedAt archivedBy'],
-	'/parts': ['madeIn shopPage id revision archived archivedAt archivedBy']
+	'/repairs': [
+		'description affects tags internal id revision archived archivedAt archivedBy createdAt changedAt'
+	],
+	'/locations': [
+		'slug doorSign oldText id revision archived archivedAt archivedBy createdAt changedAt'
+	],
+	'/parts': ['madeIn shopPage id revision archived archivedAt archivedBy createdAt changedAt']
 };
 
 for (const viewport of VIEWPORTS)

@@ -99,7 +99,7 @@ test('a restored record has its texts in every language', () =>
 			const { commits: atLeast } = yield* ada.client.RestoreSign({ id: 'saw' });
 			yield* ada.client.SignDetails({ id: 'saw' }, { atLeast });
 			const { record } = Option.getOrThrow(yield* ada.signs.get('saw'));
-			expect(record).toEqual({ ...saw, revision: 3, archived: false });
+			expect(record).toMatchObject({ ...saw, revision: 3, archived: false });
 		})
 	));
 

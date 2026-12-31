@@ -21,6 +21,7 @@ import { personWith } from '../ChoosePerson.ts';
 import { FilesLive } from '../files.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { besideThePage } from './beside-the-page.ts';
 import { button, visit } from './app.ts';
 import { within } from './forms.ts';
 import { withRows } from './rows.ts';
@@ -131,9 +132,7 @@ export const openHall = Effect.gen(function* () {
 	const uploads = yield* stubUploads((request) =>
 		HttpEffect.toWebHandler(answer)(request).then(({ status }) => status)
 	);
-	const inProcess = HallApi.layerClientInProcess.pipe(
-		Layer.provide(Layer.succeedContext(services))
-	);
+	const inProcess = besideThePage(HallApi, services);
 	const client = withRows(
 		yield* Effect.provide(
 			HallApi.clientInProcess,

@@ -422,7 +422,7 @@ The rules of today decide, not those of the day when the record was made:
 
 `resources.guards` in the server reads the records that it refers to. The type of the server names it when it is missing.
 
-A list can show and sort by `archivedAt` and `archivedBy`, the time of the archive and the name of the person. A record in use has neither.
+A list can show and sort by `archivedAt` and `archivedBy`, the time of the archive and the name of the person. A record in use has neither. Archive and restore also move `changedAt`, the [time of the last change](resources.md#when-a-record-was-created-and-changed).
 
 A rule of your own takes two lines. `restores: false` on the aggregate leaves `RestoreRepair` out of the Api, so nobody can go around your rule. `restores: true` on your action puts it where Restore stands. It is offered on an archived record and on no other. "Undo" runs it too. A person who holds the right to archive and not the right of your action reads a question before the archive. So does everyone when your action has `during` or `blockedBy`. In this shop, a repair of a scrapped machine stays archived:
 
@@ -621,6 +621,8 @@ The number forbids nothing. A visit can come in between the question and the cli
 The list then has a box in front of each row and the button "Actions". The box in the head takes everything that the search and the filters show, on all pages, and a second press takes nothing. A person ticks up to 1,000 rows on any pages, or takes everything and then unticks up to 1,000 rows that will stay as they are. Shift and a press on another box take the rows between as far as they are loaded. When the first row is no longer loaded, such as on the next page or after a long way in "All", the press takes its own row alone, and the list says that Shift starts there. The boxes stand there for a person who has the right of one such action. A record that did not take part stays selected, so the person can start again with these alone.
 
 A button in the header shows how far the run is, on every page, after a reload and on another device. It opens "Your actions" with the runs of this person from the last 7 days. The person stops a run there, reads why a record was left out, tries these again or shows them in the list. A run of more than 40 records opens "Your actions" by itself, and so does a run that left records out while the person is still on its page. A person without a run has no button.
+
+A person reads why a record was left out only with the [rights that the run needs](rights.md#who-a-run-works-for), and on a lens with rows of its own with the rights of this lens too. Without one of them, or when a new version no longer has the action, they read how the run stands and its numbers, without the reasons, the records and what they typed.
 
 ```ts parcels.ts
 import * as Domain from '@alchemy.run/domain';

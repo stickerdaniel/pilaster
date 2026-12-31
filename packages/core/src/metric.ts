@@ -2,6 +2,7 @@ import { mayHide } from './access.ts';
 import { sentAs, type AskedFilters, type PartOf, type PeriodIn } from './address.ts';
 import { declare, refuse, type Mistake } from './declare.ts';
 import { fieldOf } from './field.ts';
+import { checkLinks, linksOf, type Link, type Target } from './link.ts';
 import { isNamed, type Period } from './period.ts';
 import type { RecordOf } from './record.ts';
 import { filterableIn, mayRead, narrowingIn, takes, type AnyResource } from './resource.ts';
@@ -14,6 +15,7 @@ export interface AnyMetric {
 	readonly metricName: string;
 	readonly title: string;
 	readonly help: string | undefined;
+	readonly helpLink: Target | undefined;
 	readonly of: AnyResource;
 	readonly filters: { readonly [field in string]?: readonly unknown[] };
 	readonly period: string | undefined;
@@ -122,6 +124,7 @@ export const Metric = <const Name extends string, R extends AnyResource, Given>(
 		readonly of: R & Tallies<R>;
 		readonly title?: string;
 		readonly help?: string;
+		readonly helpLink?: Pick<Link<never>, 'title'> & { readonly href: string };
 		readonly filters?: AskedFilters<R>;
 		readonly better?: 'more' | 'less';
 	} & Drawn<R> &
@@ -145,6 +148,11 @@ export const Metric = <const Name extends string, R extends AnyResource, Given>(
 		refuse(
 			`${metricName} has filters: { ${unfit[0]}: ${JSON.stringify(unfit[1])} }, and this filter of ${options.of.resourceName} takes other values.`
 		);
+	const { help, helpLink } = options;
+	const links = helpLink ? [helpLink] : [];
+	if (helpLink && help === undefined)
+		refuse(`${metricName} has a helpLink and no help. Say in help what the number counts.`);
+	checkLinks(metricName, { links });
 	const { goal, last } = options as { readonly goal?: number; readonly last?: string };
 	const readings = typeof options.trend === 'string' ? options.trend : undefined;
 	const trend = readings !== undefined || options.trend === true;
@@ -172,7 +180,8 @@ export const Metric = <const Name extends string, R extends AnyResource, Given>(
 		kind: 'Metric' as const,
 		metricName,
 		title: options.title ?? wordsOf(metricName),
-		help: options.help,
+		help,
+		helpLink: linksOf({ links })[0],
 		of: options.of,
 		filters: filters as AskedFilters<R>,
 		period,

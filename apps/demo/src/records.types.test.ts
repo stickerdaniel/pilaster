@@ -697,5 +697,8 @@ test.each([
 
 test('the editor offers each field for sorts', () => {
 	const sorting = running('MayOpenRooms, MayChangeRooms', false, "sorts: ['|']");
-	expect(offered(sorting)).toEqual(expect.arrayContaining(['id', 'name', 'archivedAt']));
+	const fields = expect.arrayContaining(['id', 'name', 'archivedAt', 'createdAt', 'changedAt']);
+	expect(offered(sorting)).toEqual(fields);
+	const starting = running('MayOpenRooms, MayChangeRooms', false, "sort: { by: '|' }");
+	expect(offered(starting)).toEqual(fields);
 });

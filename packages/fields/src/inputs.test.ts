@@ -11,6 +11,7 @@ import { fieldOf } from '#repo/core/internal';
 import { bindField } from './bind.ts';
 import { fieldTypes } from './registry.ts';
 import { AUTHORS, bookChoices, BookFilter, BookForm, fields } from './testing/books.ts';
+import { zoneHere } from './time.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -20,7 +21,7 @@ const fill = Effect.fn(function* (
 	options: {
 		readonly drafts?: Readonly<Record<string, string>>;
 		readonly label?: string;
-		readonly look?: 'open' | 'readOnly' | 'busy' | 'help' | 'error';
+		readonly look?: 'open' | 'readOnly' | 'busy' | 'help' | 'error' | 'bare';
 		readonly fails?: () => boolean;
 		readonly slow?: boolean;
 		readonly refused?: boolean;
@@ -508,6 +509,22 @@ test('a help text stands below its input, and a screen reader reads it with the 
 					order.indexOf(form.root.get(input).attrs?.['id'])
 				);
 			}
+		})
+	));
+
+test('a date with a time names its zone at the input, and a locked one names none', () =>
+	run(
+		Effect.gen(function* () {
+			const zone = String(zoneHere());
+			const input = Locator.tag('input');
+			const open = yield* fill('dueAt');
+			const read = open.root.get(Locator.and(Locator.tag('span'), shown(zone)));
+			yield* open.expect(input).toHaveAttribute('aria-describedby', String(read.attrs?.['id']));
+			const bare = yield* fill('dueAt', { look: 'bare' });
+			yield* bare.expect(input).toHaveAttribute('title', zone);
+			yield* bare.expect(input).toHaveAttribute('aria-describedby', false);
+			const locked = yield* fill('dueAt', { look: 'readOnly' });
+			yield* locked.expect(shown(zone)).toBeAbsent();
 		})
 	));
 

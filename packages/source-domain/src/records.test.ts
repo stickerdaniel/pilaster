@@ -314,7 +314,17 @@ test('a hidden field leaves the server on no way', () =>
 			);
 			const { entries } = yield* client.ToolPage({ ...listing, after: null });
 			expect(entries.map(({ record }) => Object.keys(record))).toEqual(
-				entries.map(() => ['id', 'name', 'shelfId', 'note', 'secret', 'revision', 'archived'])
+				entries.map(() => [
+					'id',
+					'name',
+					'shelfId',
+					'note',
+					'secret',
+					'revision',
+					'archived',
+					'createdAt',
+					'changedAt'
+				])
 			);
 			expect(entries.map(({ withheld }) => withheld)).toEqual(
 				entries.map(() => ['price', 'supplier'])

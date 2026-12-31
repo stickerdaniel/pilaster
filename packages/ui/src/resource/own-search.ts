@@ -3,6 +3,7 @@ import {
 	hitOf,
 	labelIn,
 	sourceServiceOf,
+	startOrder,
 	textsOf,
 	type AnyResource,
 	type Row,
@@ -28,13 +29,13 @@ export const beginsWith = (title: string | null, term: string) =>
 	title?.toLowerCase().startsWith(term.toLowerCase()) === true;
 
 export const findIn = Effect.fnUntraced(function* (resource: AnyResource) {
-	const { resourceName, sorts } = resource;
+	const { resourceName } = resource;
+	const sort = startOrder(resource) as { readonly by: 'id'; readonly descending: boolean };
 	const source = yield* sourceServiceOf<AnyResource>(resource);
 	const { whileSignedIn } = yield* Caller;
 	const none: SearchAnswer = { groups: [], unanswered: [] };
 	return ({ term, only }: { readonly term: string; readonly only: string | null }) => {
 		const filtered = { search: term, filters: {} };
-		const sort = { by: (sorts[0] ?? 'id') as 'id', descending: false };
 		const asked = Effect.all(
 			[source.list({ ...filtered, sort, take: READ }, null), source.total(filtered)],
 			{ concurrency: 2 }

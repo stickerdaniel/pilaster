@@ -10,5 +10,7 @@ export class Firms extends Records.Resource('Firms', {
 	subtitle: 'city',
 	search: ['name', 'city'],
 	sorts: ['name', 'city'],
+	sort: { by: 'createdAt', descending: true },
+	list: ['name', 'city', 'contact', 'createdAt'],
 	lists: [{ of: () => Quotes, through: 'firm' }]
 }) {}

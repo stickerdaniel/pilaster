@@ -3,7 +3,7 @@
 A resource is one kind of record in the admin, such as the products of the shop. You describe it once with `Records.Resource`, and a person gets:
 
 - a list with columns, a search, filters, sorts and pages of 25, 50, 100 or [all rows](#all-rows-on-one-page), where they [choose the columns](#columns-and-page-size)
-- a form to create a record and to edit it
+- a form to create a record and to edit it, which the key `C` opens from the list for a new record
 - a page for each record, with its fields and its history
 - an action to archive a record, and a list of the [archived ones](actions.md#restore-an-archived-record)
 
@@ -23,6 +23,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `open`             | the values of filters that count as open in the [question before an archive](actions.md#what-still-names-a-record) | the question has one number                 |
 | `filterGroups`     | filters by yes or no that [stand together](#filter-a-list)                                                         | each filter stands alone                    |
 | `sorts`            | the columns that sort the list, the first one at the start                                                         | the list has the order of the `id`          |
+| `sort`             | the [order at the start](#when-a-record-was-created-and-changed), such as the newest first                         | the first of `sorts`, upwards               |
 | `list`             | the columns a list starts with                                                                                     | every field but the `id`                    |
 | `editInList`       | the columns that a person [changes in the list](#change-a-value-in-the-list)                                       | the form alone changes a record             |
 | `exports`          | the right to [save the list as a file](#export-a-list)                                                             | the list has no export                      |
@@ -46,7 +47,49 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `actions`          | [actions](actions.md) of your own                                                                                  | archive alone                               |
 | `version`          | a number to raise after a [change of the schema](storage.md)                                                       | 0                                           |
 
-Each record also has `archived`, yes or no, `revision`, a number that grows with each change, and `archivedAt` and `archivedBy`, which say [when it was archived and by whom](actions.md#restore-an-archived-record). A field of your own needs another name.
+Each record also has these fields. The start stops when a field of your own has one of the names:
+
+| Field                      | What it says                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------ |
+| `archived`                 | yes or no                                                                      |
+| `revision`                 | a number that grows with each change                                           |
+| `archivedAt`, `archivedBy` | [when it was archived and by whom](actions.md#restore-an-archived-record)      |
+| `createdAt`, `changedAt`   | [when it was created and last changed](#when-a-record-was-created-and-changed) |
+
+## When a record was created and changed
+
+The page of a record shows "Created" and "Updated". A person adds both to a list with the button "Columns", and sorts by them. You declare nothing for it. In a [lens](lenses.md), the times sort when its `list` or its `sort` names them. A list of tickets that opens with the newest on top and shows its time from the start is `tickets.ts`:
+
+```ts tickets.ts
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Ticket = Schema.Struct({
+	id: Schema.String,
+	subject: Schema.String.check(Schema.isNonEmpty())
+});
+
+export class TicketRecord extends Records.Aggregate('Ticket', {
+	schema: Ticket,
+	right: SignedIn
+}) {}
+
+export class Tickets extends Records.Resource('Tickets', {
+	from: TicketRecord,
+	right: SignedIn,
+	title: 'subject',
+	sorts: ['subject'],
+	sort: { by: 'createdAt', descending: true },
+	list: ['subject', 'createdAt']
+}) {}
+```
+
+`sort` takes each field that can sort, also one that `sorts` leaves out. A lens without a `sort` of its own starts in the same order.
+
+- "Updated" is the time of the newest entry in the history. A save, an archive, a restore, "Undo" and an [action of your own](actions.md) move it.
+- A [link](#link-two-records) has both times. A link that was removed and made again was created on the day it was made again.
+- A resource over `Records.ByHand` has neither field, and its page reads both times from the history.
 
 ## Refer to another record
 
@@ -436,7 +479,7 @@ In a [saved view](#views-that-a-person-saves) a change of the columns belongs to
 
 ### All rows on one page
 
-"Rows per page" below the list has "All" as its last entry. The person then scrolls through every row, and the arrows between the pages are gone. The foot says which rows are in view and how many there are, such as "Rows 501 to 510 of 1,000".
+"Rows per page" stands below the list, on a phone too, and has "All" as its last entry. The person then scrolls through every row, and the arrows between the pages are gone. The foot says which rows are in view and how many there are, such as "Rows 501 to 510 of 1,000".
 
 - The list reads 100 rows at a time, where the person scrolls to. Each refresh reads the first 100 rows and up to 400 rows around the ones in view.
 - A row that somebody adds or removes further up moves nothing on the screen.
@@ -728,7 +771,7 @@ Beside the title a row shows three short fields, such as a name, a number or a d
 | `Esc`                      | closes the search, and the page is as it was             |
 | `?`                        | shows all keys                                           |
 
-The list behind `?` has a switch that turns off `/`, `?`, `F` and every other key with one letter. A person also finds this list as "Keys" in the menu under their name.
+The list behind `?` has a switch that turns off `/`, `?`, `F`, `C` and every other key with one letter. A person also finds this list as "Keys" in the menu under their name.
 
 The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too, and [Run a script](import.md#run-a-script) shows how it connects. This is `find-lamp.ts`:
 

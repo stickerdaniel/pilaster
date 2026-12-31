@@ -23,5 +23,6 @@ export {
 	daySpan,
 	pastDay,
 	timeOrDay,
-	timeSince
+	timeSince,
+	zoneHere
 } from './time.ts';

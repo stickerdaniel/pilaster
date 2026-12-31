@@ -222,6 +222,11 @@ test('total, pages and last page of a list count only the rows of this room that
 		})
 	));
 
+const withoutTimes = (answers: object) =>
+	JSON.stringify(answers, (key, value: unknown) =>
+		key === 'createdAt' || key === 'changedAt' ? undefined : value
+	);
+
 test('a list of a room answers as if the rows that it leaves out did not exist', () =>
 	run(
 		Effect.gen(function* () {
@@ -258,7 +263,8 @@ test('a list of a room answers as if the rows that it leaves out did not exist',
 				};
 			});
 			const among = yield* answers(set);
-			expect(among).toEqual(yield* answers({ ...set, bookings: mine, repairs: open }));
+			const alone = yield* answers({ ...set, bookings: mine, repairs: open });
+			expect(withoutTimes(among)).toBe(withoutTimes(alone));
 			expect(among.bookings[2]).toBe(mine.length);
 			expect(among.repairs[1]).toBe(open.length);
 		})

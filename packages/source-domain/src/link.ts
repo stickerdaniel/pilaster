@@ -37,6 +37,7 @@ import {
 	Actor,
 	changesOf,
 	inputsOf,
+	linkedAtOf,
 	linkedOf,
 	reservedMistake,
 	type Changes,
@@ -284,7 +285,8 @@ const buildLink = <
 	const schema = Schema.Struct({ id: Schema.String, ...own }) as unknown as WithId<F>;
 	const [file] = fileFieldsOf(schema.fields);
 	if (file) refuse(fileMistake(name, file[0]));
-	const shown = linkedOf<F>(schema);
+	const record = linkedOf<F>(schema);
+	const shown = linkedAtOf<F>(record);
 	checkEnds(name, schema, between);
 	const rest = Struct.omit(schema.fields, between as never) as unknown as Fields;
 	const editing = Schema.Struct(rest) as unknown as RestWithId<F, B>;
@@ -294,7 +296,7 @@ const buildLink = <
 		if (!(field in own)) refuse(ruleMistake(field));
 	}
 
-	const events = partsOf<N, F>(name, shown, between);
+	const events = partsOf<N, F>(name, record, between);
 	const { Added, Updated, Removed, Deleted, Emptied, End, Grew } = events;
 	const parts: LinkParts = { between, ...(events as unknown as Omit<LinkParts, 'between'>) };
 	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
@@ -309,7 +311,7 @@ const buildLink = <
 			)
 		])
 	) as unknown as Ends<F, B>;
-	const ChangedMeanwhile = changedMeanwhileOf(shown as never) as unknown as ChangedMeanwhile<
+	const ChangedMeanwhile = changedMeanwhileOf(record as never) as unknown as ChangedMeanwhile<
 		Linked<F>
 	>;
 
@@ -383,7 +385,7 @@ const buildLink = <
 		}
 	);
 
-	const held = Schema.Struct({ record: shown, touched: Schema.Array(Touch) });
+	const held = Schema.Struct({ record, touched: Schema.Array(Touch) });
 	const state = Schema.NullOr(Schema.Union([LinkEnded, held]));
 	const aggregate = Domain.Aggregate<
 		N,
@@ -407,7 +409,7 @@ const buildLink = <
 				parts,
 				schema,
 				shown,
-				guarded: { schema: shown, sees, access: access ?? {} } as never,
+				guarded: { schema: record, sees, access: access ?? {} } as never,
 				checks,
 				edits: Struct.omit(schema.fields, ['id'] as never),
 				asking: asker as Context.Key<never, Person>,

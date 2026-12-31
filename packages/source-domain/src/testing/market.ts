@@ -80,11 +80,12 @@ const Loose = Schema.Struct(Product.fields);
 class ProductOnSale extends Domain.Event('ProductOnSale', snapshotOf(Loose)) {}
 class ProductLocked extends Domain.Rejection('ProductLocked') {}
 class ProductSoldOut extends Domain.Rejection('ProductSoldOut') {}
+class PriceBelowCost extends Domain.Rejection('PriceBelowCost', { cost: Schema.Int }) {}
 class PutOnSale extends Domain.Command('PutOnSale', {
 	middleware: [SignedIn, MaySell],
 	input: { id: Schema.String, campaign: Schema.String },
 	events: [ProductOnSale],
-	rejects: [RecordMissing, RecordArchived, ProductLocked, ProductSoldOut]
+	rejects: [RecordMissing, RecordArchived, ProductLocked, ProductSoldOut, PriceBelowCost]
 }) {}
 
 class ProductLabelled extends Domain.Event('ProductLabelled', snapshotOf(Loose)) {}
@@ -125,6 +126,7 @@ class ProductRecord extends Records.Aggregate('Product', {
 			if (rule.hangs(product)) return yield* Effect.never;
 			yield* Effect.sleep(rule.takes);
 			if (product.locked) return yield* new ProductLocked();
+			if (campaign === 'half price') return yield* new PriceBelowCost({ cost: 7 });
 			return { state: 'onSale' as const, campaign };
 		})
 	}
@@ -141,7 +143,8 @@ export const Sell = Admin.Action('PutOnSale', {
 	given: { id: 'id' },
 	refusals: {
 		ProductLocked: { text: () => 'It is locked.' },
-		ProductSoldOut: { text: () => 'It is sold out.' }
+		ProductSoldOut: { text: () => 'It is sold out.' },
+		PriceBelowCost: { text: ({ cost }) => `It costs us ${cost}.` }
 	}
 });
 
