@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { open, set, tabTo, test } from './demo.ts';
+import { open, sendAtOnce, set, tabTo, test } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
 const [target] = set.repairs.filter(({ archived }) => !archived) as [(typeof set.repairs)[number]];
@@ -9,6 +9,8 @@ const PAGE = `/repairs/${target.id}`;
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const way = (page: Page, name: string) =>
 	page.getByRole('navigation', { name: 'Repairs' }).getByRole('link', { name });
+const archive = (page: Page) =>
+	sendAtOnce(page, 'ArchiveRepair', () => button(page, 'Archive').click());
 const undo = (page: Page) => page.getByRole('button', { name: 'Undo' });
 const restored = (page: Page) => page.getByText(`${target.title} is restored`);
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
@@ -50,13 +52,13 @@ test('the keys for undo bring a repair back from its page, and a field keeps the
 }) => {
 	const { settled } = await open(page, await start(few), { path: PAGE });
 	await settled();
-	await button(page, 'Archive').click();
+	await archive(page);
 	await expect(undo(page)).toBeVisible();
 	await page.keyboard.press('ControlOrMeta+z');
 	await expect(restored(page)).toBeVisible();
 	await expect(button(page, 'Archive')).toBeVisible();
 
-	await button(page, 'Archive').click();
+	await archive(page);
 	await expect(undo(page)).toBeVisible();
 	await page.getByRole('link', { name: 'Repairs' }).last().click();
 	const search = page.getByRole('searchbox');
@@ -75,7 +77,7 @@ test('the message waits while it has the pointer or the focus, and leaves 10 sec
 	await page.clock.install();
 	const { settled } = await open(page, await start(few), { path: PAGE });
 	await settled();
-	await button(page, 'Archive').click();
+	await archive(page);
 	await undo(page).hover();
 	await expect(held(page)).toHaveCount(1);
 	await page.clock.runFor(30_000);
