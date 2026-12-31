@@ -174,6 +174,14 @@ test('a code that is sent again stands in the history of the booking', () =>
 
 const LIST = '/bookings?status=confirmed';
 
+interface Asked {
+	readonly tag: string;
+	readonly payload: {
+		readonly input?: { readonly bookingId?: string };
+		readonly atLeast?: ReadonlyArray<{ readonly stream: string }>;
+	};
+}
+
 for (const loses of [false, true])
 	test(`a person who repeats a booking once stands on the new one${loses ? ' also when the first answer gets lost' : ''}`, () =>
 		run(
@@ -213,5 +221,27 @@ test('a person who makes several bookings stays in the list', () =>
 			yield* session.answered;
 			yield* session.expect(toast).toHaveText(/New bookings on Feb 7 and Feb 14/);
 			expect(session.history.entries()).toEqual([LIST]);
+		})
+	));
+
+test('the page of the new booking waits until the booking can be read', () =>
+	run(
+		Effect.gen(function* () {
+			const demo = yield* demoWith(booking);
+			const session = yield* visit(demo.url, { url: LIST });
+			yield* session.answered;
+			yield* session.pick(booking.id, 'Repeat');
+			yield* session.type(HtmlLocator.label('New bookings'), '1');
+			yield* session.click(button('Repeat booking'));
+			yield* session.answered;
+			const id = session.history.current().url.replace('/bookings/', '');
+			const reads = demo.traffic
+				.map(({ asked }) => JSON.parse(asked) as Asked)
+				.filter(({ tag, payload }) => tag === 'BookingRecord' && payload.input?.bookingId === id);
+			expect(reads.length).toBeGreaterThan(0);
+			for (const { payload } of reads)
+				expect(payload.atLeast?.map(({ stream }) => stream)).toContain(
+					`RoomCalendar/${booking.roomId}`
+				);
 		})
 	));

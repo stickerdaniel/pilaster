@@ -223,6 +223,27 @@ test('a removed record leads to the place, and "Back" to the list', () =>
 		})
 	));
 
+test('the list that follows a removed record leads to the place too', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, press, holdElm, address, back } = yield* openOrders(LIST, { to: ELM });
+			yield* session.follow('/orders/oak');
+			yield* session.answered;
+			yield* press(button('Merge'));
+			const read = holdElm();
+			yield* session.click(Locator.inside(surface, button('Merge order')));
+			yield* session.until(read.caught);
+			session.history.go(-1);
+			yield* session.settled;
+			expect(address()).toBe(LIST);
+			yield* read.release;
+			yield* session.answered;
+			expect(address()).toBe('/orders/elm');
+			yield* back;
+			expect(address()).toBe(LIST);
+		})
+	));
+
 test('an undo changes the old record, and the person stays where they are', () =>
 	run(
 		Effect.gen(function* () {
