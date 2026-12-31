@@ -5,6 +5,7 @@ import { Html } from 'effect/ui/html';
 import { failedToast, ToastProvider } from '#repo/components/internal';
 import { nameAt } from '#repo/fields/internal';
 import type { Desk } from './desk.ts';
+import { loadUse } from './late-use.ts';
 import { SavedChange } from './saved.ts';
 
 export const PreviewProps = Schema.Struct({
@@ -31,7 +32,9 @@ const PreviewMessage = UiSchema.TaggedEnum({ Neared: {}, Failed: {} });
 
 export const previewsOf = (desks: ReadonlyMap<string, Desk>) => {
 	const Cards = Component.lazy('PreviewCards', () =>
-		import('./preview-cards.ts').then(({ previewCardsOf }) => previewCardsOf(desks))
+		Promise.all([import('./preview-cards.ts'), loadUse()]).then(([{ previewCardsOf }]) =>
+			previewCardsOf(desks)
+		)
 	);
 	return Html.component({
 		name: 'Previews',

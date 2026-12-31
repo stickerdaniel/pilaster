@@ -13,6 +13,8 @@ import {
 	defaultMistake,
 	fileIn,
 	hasDefault,
+	isFilledIn,
+	isNeededInUse,
 	holdsEntries,
 	holdsReferences,
 	initialOf,
@@ -349,13 +351,6 @@ const mapFields = <A>(
 			field === 'id' ? [] : [[field, change(schema, field)]]
 		)
 	);
-
-const isFilledIn = (field: Schema.Constraint) => acceptsNull(field) || hasDefault(field);
-
-export const isNeededInUse = (
-	field: Schema.Constraint,
-	condition: Conditions[string] | undefined
-) => !isFilledIn(field) && condition !== undefined && 'else' in condition;
 
 export const inputsOf = <S extends RecordSchema, Copied = never>(
 	schema: S,

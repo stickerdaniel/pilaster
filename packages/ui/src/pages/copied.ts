@@ -30,11 +30,14 @@ export const copiedFrom = (kit: Kit, entries: readonly Entry[], from: AnyRow, pe
 			})
 		)
 	};
-	const { now } = accessIn(kit, entries, drafts, person, null, null);
+	const { now, out = [] } = accessIn(kit, entries, drafts, person, null, null);
 	const labels = labelsOf(from);
 	return Object.fromEntries(
-		openIn(taken, now).flatMap(({ field: { id } }) =>
-			drafts[id] === blank[id] ? [] : [[id, { id: drafts[id] ?? '', label: labels[id] ?? '' }]]
-		)
+		openIn(taken, now).flatMap((entry) => {
+			const { id } = entry.field;
+			return out.includes(ownerOf(entry)) || drafts[id] === blank[id]
+				? []
+				: [[id, { id: drafts[id] ?? '', label: labels[id] ?? '' }]];
+		})
 	);
 };

@@ -29,6 +29,8 @@ import {
 	type Input
 } from '#repo/core/internal';
 import { postalOrder, valueAt, type AnyBoundField } from '#repo/fields/internal';
+import type { Judged } from './in-use.ts';
+import { ruleOf } from './late-use.ts';
 import type { PartLines } from './part-lines.ts';
 import {
 	eachText,
@@ -311,47 +313,63 @@ export const accessIn = (
 	drafts: Drafts,
 	person: string,
 	row: State | null,
-	newest: State | null
+	newest: State | null,
+	shown: readonly string[] = [],
+	sets: object = {}
 ) => {
+	const { schema } = kit.resource;
 	const stored = [newest, row].flatMap((state) => state ?? []);
 	const known = stored.map((state) => [state.record, state] as const);
 	const typed = valuesIn(kit, entries, drafts, stored);
 	const state = newest ?? row ?? undefined;
 	const kept = state ? valuesOf(state.record) : valuesIn(kit, entries, draftsOf(entries, null));
 	const own = state ? kept : unsetFor(kit);
-	const accessWithout = (dropped: readonly string[], among = entries) => {
+	const inputs = [...new Set(entries.flatMap((entry) => (entry.asked ? [ownerOf(entry)] : [])))];
+	const rule = ruleOf(schema);
+	const asks = { person, held: state && kept, state, known, inputs, sets, shown };
+	const usedWithout = (dropped: readonly string[]) => {
 		const values = { ...typed, ...Object.fromEntries(dropped.map((id) => [id, kept[id]])) };
+		const used: Judged = rule?.usedIn(kit, values, asks) ?? { values };
+		const isTyped = (id: string) => !used.out?.includes(id) && !Equal.equals(values[id], kept[id]);
+		return { ...used, typedOver: inputs.filter(isTyped) };
+	};
+	const accessWithout = (dropped: readonly string[], among = entries) => {
+		const { values, statesOf } = usedWithout(dropped);
 		return accessTo(kit, among, person, (entry) => {
 			const owner = ownerOf(entry);
-			return [...known, [{ ...values, [owner]: own[owner] }, state]];
+			const next = { ...values, [owner]: own[owner] };
+			return statesOf?.(owner, next) ?? [...known, [next, state]];
 		});
 	};
-	const askedFor = entries.flatMap((entry) => (entry.asked ? [ownerOf(entry)] : []));
-	const typedOver = [...new Set(askedFor)].filter((id) => !Equal.equals(typed[id], kept[id]));
 	const closedAmong = (access: Access, among: readonly string[]) =>
 		among.filter((id) => access.get(id) !== 'open');
 	const droppedAfter = (dropped: readonly string[]): readonly string[] => {
-		const next = [...new Set([...dropped, ...closedAmong(accessWithout(dropped), typedOver)])];
+		const next = [
+			...new Set([
+				...dropped,
+				...closedAmong(accessWithout(dropped), usedWithout(dropped).typedOver)
+			])
+		];
 		return next.length === dropped.length ? dropped : droppedAfter(next);
 	};
 	const closing = droppedAfter([]);
 	const dropped = closing.reduce((left, id) => {
 		const fewer = left.filter((each) => each !== id);
-		const sent = typedOver.filter((each) => !fewer.includes(each));
-		return closedAmong(accessWithout(fewer), sent).length === 0 ? fewer : left;
+		const { typedOver } = usedWithout(fewer);
+		return closedAmong(accessWithout(fewer), typedOver).length === 0 ? fewer : left;
 	}, closing);
 	const now = accessWithout(
 		dropped,
 		entries.map((entry) => ({ ...entry, asked: entry.asked && !dropped.includes(ownerOf(entry)) }))
 	);
 	return {
-		values: { ...typed, ...Object.fromEntries(dropped.map((id) => [id, kept[id]])) },
+		...usedWithout(dropped),
 		newest: newest ? accessTo(kit, entries, person, () => [[newest.record, newest]]) : now,
 		now
 	};
 };
 
-type Found = ReturnType<typeof accessIn>;
+export type Found = ReturnType<typeof accessIn>;
 
 export const openIn = (entries: readonly Entry[], access: Access) =>
 	entries.filter(({ field: { id } }) => access.get(id) === 'open');
@@ -467,18 +485,20 @@ export const misfitsIn = (
 	kit: Kit,
 	entries: readonly Entry[],
 	drafts: Drafts,
-	{ values, now }: Found,
+	found: Found,
 	stored: object | null
 ): readonly Problem[] => {
+	const { values, now, typedOver, misusedBy } = found;
 	const made = entries.flatMap((entry) =>
 		entry.field.madeOnSave && isEmpty(entry, drafts) ? [entry.field.id] : []
 	);
 	const isKnown = (id: string) =>
 		!made.includes(id) && now.get(id) !== 'hidden' && kit.fits(id, values[id]);
 	const open = openIn(entries, now);
-	return unfitIn(kit.resource.checks, values, stored && valuesOf(stored), isKnown).map(
-		({ at, text }) => ({ ...placeOf(open, at), message: text })
-	);
+	return [
+		...(misusedBy?.(typedOver, isKnown) ?? []),
+		...unfitIn(kit.resource.checks, values, stored && valuesOf(stored), isKnown)
+	].map(({ at, text }) => ({ ...placeOf(open, at), message: text }));
 };
 
 export const stillTold = (
@@ -510,7 +530,7 @@ export const sentIn = (
 	);
 };
 
-const storedIn = (entry: Entry, access: AccessTo | undefined, record: object | null) => {
+export const storedIn = (entry: Entry, access: AccessTo | undefined, record: object | null) => {
 	const { empty } = entry.field;
 	if (access === 'hidden' && record !== null) return undefined;
 	const value = orNull(

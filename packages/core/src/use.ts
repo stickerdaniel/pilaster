@@ -1,4 +1,5 @@
 import * as Schema from 'effect/Schema';
+import { acceptsNull, hasDefault } from './ast.ts';
 import { emptyValueOf } from './field.ts';
 import type { RecordSchema } from './record.ts';
 
@@ -24,6 +25,11 @@ export const keepUse = <S extends RecordSchema>(record: S, use: Use): S => {
 };
 
 export const useIn = (record: RecordSchema): Use => kept.get(record) ?? NOTHING;
+
+export const isFilledIn = (field: Schema.Constraint) => acceptsNull(field) || hasDefault(field);
+
+export const isNeededInUse = (field: Schema.Constraint, condition: Condition | undefined) =>
+	!isFilledIn(field) && condition !== undefined && 'else' in condition;
 
 export const unusedValueOf = (record: RecordSchema, field: string): unknown => {
 	const condition = useIn(record).when[field];

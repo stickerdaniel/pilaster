@@ -6,6 +6,7 @@ import {
 	fieldOf,
 	fileIn,
 	holdsReferences,
+	isNeededInUse,
 	partsIn,
 	refuse,
 	relationOf,
@@ -13,7 +14,6 @@ import {
 	type RecordSchema,
 	type Use
 } from '#repo/core/internal';
-import { isNeededInUse } from './flat.ts';
 import { ownIn } from './offers.ts';
 import { checkReference, referenceIn, type PathFits } from './path.ts';
 

@@ -51,6 +51,7 @@ const Job = Schema.Struct({
 type Job = typeof Job.Type;
 
 const SHORT = 40;
+const undoing = ({ says }: Before) => `Undo of: ${says.replace(/\.$/, '')}.`;
 const STAYS = 'The change stays';
 const own = (turn: number) => SAVED - turn;
 const heldToast = (id: string) => ({ _tag: 'RequestedUpdate' as const, id, timeout: 0 });
@@ -312,7 +313,7 @@ export const undoesWith = (kitOf: (resource: string) => Kit | undefined) => {
 
 	const waiting = ({ toast, before }: Job) => {
 		const [title, text] = NO_ANSWER_YET;
-		return waitingToast(String(toast), title, `Undo of: ${before.says}. ${text}`, true);
+		return waitingToast(String(toast), title, `${undoing(before)} ${text}`, true);
 	};
 
 	const follow = ($: Step) => {
@@ -378,7 +379,7 @@ export const undoesWith = (kitOf: (resource: string) => Kit | undefined) => {
 			const [title, text] = UNANSWERED;
 			return moved.send(
 				ToastProvider,
-				waitingToast(String(own(turn)), title, `Undo of: ${before.says}. ${text}`, false)
+				waitingToast(String(own(turn)), title, `${undoing(before)} ${text}`, false)
 			);
 		}
 		const [title, text] = refusedText(kit, props.person, job, answer);

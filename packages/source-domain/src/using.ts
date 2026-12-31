@@ -8,12 +8,12 @@ import {
 	type CopyOf,
 	isUnusedValue,
 	leadingTo,
+	lossTextOf,
 	ownerOf,
 	partsChange,
 	partsHeldIn,
 	partsIn,
 	unusedIn,
-	unusedWordsOf,
 	useIn,
 	useProblemsIn,
 	type RecordSchema,
@@ -83,12 +83,8 @@ export const usesWith = ({
 	const lossOf =
 		(moved: readonly string[]) =>
 		(field: string): Unfit => {
-			const title = titleOf(field);
 			const at = causeIn(field, moved);
-			const words = unusedWordsOf(shown, field);
-			const change = words === undefined ? `empty ${title}` : `set ${title} to ${words}`;
-			const text = `This would ${change}, and you may not change it.`;
-			return { at, text, reads: [...at, field] };
+			return { at, text: lossTextOf(shown, field), reads: [...at, field] };
 		};
 
 	return (
