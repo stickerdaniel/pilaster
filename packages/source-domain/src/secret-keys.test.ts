@@ -761,6 +761,33 @@ test('a vault without the tables of the records begins no table', () =>
 		})
 	));
 
+test('a save goes through when another server saves the first secret in the middle of it', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, seal } = yield* openKeys;
+			const note = noteOf();
+			const other = yield* vaultWith(note, layerSecrets({ root: OLD, client }));
+			const between = {
+				...note,
+				stands: () => Effect.andThen(Effect.orDie(seal(other, 'bank', 'x')), note.stands())
+			};
+			const slow = yield* vaultWith(between, layerSecrets({ root: OLD, client }));
+			expect(yield* seal(slow, 'post', 'x')).toMatchObject({ subject: 'Account/post' });
+		})
+	));
+
+test('keys without their root key begin no second one, also when no note stands', () =>
+	run(
+		Effect.gen(function* () {
+			const { sql, client, rows, vaultOf, seal } = yield* openKeys;
+			yield* seal(yield* vaultOf(OLD), 'post', 'x');
+			yield* sql`DELETE FROM vault_keys WHERE starts_with(subject, ${ROOT})`;
+			const unnoted = yield* vaultWith(noteOf(), layerSecrets({ root: OLD, client }));
+			expect(String(yield* Effect.flip(seal(unnoted, 'late', 'x')))).toContain('no root key');
+			expect((yield* rows).map(({ subject }) => subject)).toEqual(['Account/post']);
+		})
+	));
+
 test('the first saves of a new project succeed at the same moment', () =>
 	run(
 		Effect.gen(function* () {
