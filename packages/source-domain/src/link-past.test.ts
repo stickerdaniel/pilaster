@@ -4,6 +4,7 @@ import * as Exit from 'effect/Exit';
 import * as Scopes from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { startPostgres } from './testing/postgres.ts';
+import { receiptsOf } from './testing/receipts.ts';
 import { openSupplying, type OpenSupplying } from './testing/supplies.ts';
 
 const scope = Scopes.makeUnsafe();
@@ -130,14 +131,15 @@ describe.each(['memory', 'Postgres'] as const)('in %s', (kept) => {
 				yield* fill(ada);
 				const mia = yield* as('mia');
 				const ids = Array.from({ length: 60 }, (_, at) => `s${String(at).padStart(2, '0')}`);
-				yield* Effect.forEach(
+				const suppliers = yield* Effect.forEach(
 					ids,
 					(id, at) => ada.CreateSupplier({ id, name: id, secret: at % 2 === 1 }),
 					{ concurrency: 8 }
 				);
-				let atLeast: AtLeast;
-				for (const id of ids)
-					atLeast = (yield* ada.AddSupply({ product: ['mug'], supplier: [id], cost: 4 })).commits;
+				const links = yield* Effect.forEach(ids, (id) =>
+					ada.AddSupply({ product: ['mug'], supplier: [id], cost: 4 })
+				);
+				const atLeast = receiptsOf([...suppliers, ...links]);
 				const pagesOf = Effect.fn(function* (client: Client) {
 					const pages: Page[] = [];
 					let after: string | null = null;

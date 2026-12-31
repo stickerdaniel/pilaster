@@ -120,10 +120,12 @@ const readsAgain = async (page: Page, demo: Demo, ask: (page: Page) => Promise<u
 };
 const round = (page: Page) => page.clock.runFor(ROUND);
 const closeIn = (page: Page) => page.getByRole('menuitem', { name: 'Close room', exact: true });
+const pressEnterAt = async (button: Locator) => {
+	await expect(button).toBeEnabled();
+	await button.press('Enter');
+};
 const openByKey = async (page: Page, name: string) => {
-	await expect(menuOf(page, name)).toHaveAttribute('aria-expanded', 'false');
-	await menuOf(page, name).focus();
-	await page.keyboard.press('Enter');
+	await pressEnterAt(menuOf(page, name));
 	await expect(closeIn(page)).not.toHaveAttribute('aria-disabled', 'true');
 	await page.keyboard.press('ArrowDown');
 	await expect(page.locator('[role=menuitem]:focus')).toHaveCount(1);
@@ -205,7 +207,7 @@ test('a press ahead of the code of the menus opens nothing once its row names an
 	});
 	await open(page, demo, { path: '/requests' });
 	const [before, button] = [menuOf(page, 'Room 1'), menuOf(page, 'Room 3')];
-	await before.press('Enter');
+	await pressEnterAt(before);
 	await expect(before).toHaveAttribute('aria-expanded', 'true');
 	await Effect.runPromise(
 		demo.client.ChangeBooking({
@@ -221,7 +223,7 @@ test('a press ahead of the code of the menus opens nothing once its row names an
 	await expect(button).toHaveAttribute('data-slot', 'button');
 	await expect(page.getByRole('menuitem')).toHaveCount(0);
 	await expect(button).toBeFocused();
-	await button.press('Enter');
+	await pressEnterAt(button);
 	await expect(page.getByRole('menuitem', { name: 'Close room' })).toBeVisible();
 });
 

@@ -165,6 +165,6 @@ test('an own form for a new record that asks for the id gets none from the old r
 	Effect.gen(function* () {
 		const { session } = yield* open('/shelves/new?copy-of=oak');
 		yield* session.expect(input('Name (optional)')).toHaveValue('Oak');
-		yield* session.expect(input('Id (optional)')).toHaveValue('');
+		yield* session.expect(input('ID (optional)')).toHaveValue('');
 		yield* session.expect(surface).toExist();
 	}).pipe(Effect.scoped, Effect.runPromise));

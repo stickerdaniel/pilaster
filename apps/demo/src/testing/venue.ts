@@ -115,10 +115,7 @@ class Rooms extends Records.Resource('Rooms', {
 }) {}
 
 const Sponsor = Schema.Struct({
-	id: Schema.String.check(Schema.isPattern(/^[a-z]+$/)).annotate({
-		title: 'ID',
-		admin: { as: 'id' }
-	}),
+	id: Schema.String.check(Schema.isPattern(/^[a-z]+$/)).annotate({ admin: { as: 'id' } }),
 	name: Filled,
 	roomId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema))),
 	partnerId: Schema.NullOr(

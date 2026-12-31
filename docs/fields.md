@@ -69,7 +69,7 @@ import * as Admin from 'pilaster';
 const Languages = Admin.Languages({ en: 'English', de: 'German' });
 
 export const Room = Schema.Struct({
-	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),
+	id: Schema.String.annotate({ admin: { as: 'id' } }),
 	name: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(60)),
 	status: Schema.Literals(['open', 'closed']).annotate({
 		admin: { as: 'badge', variants: { open: 'success' } }
