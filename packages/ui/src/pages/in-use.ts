@@ -3,6 +3,8 @@ import * as Struct from 'effect/Struct';
 import type { Html } from 'effect/ui/html';
 import {
 	conditionTextOf,
+	copiedFrom,
+	decodedIn,
 	isEmptyAt,
 	isUnusedValue,
 	leadingTo,
@@ -17,12 +19,15 @@ import {
 	useProblemsIn,
 	withUnfilled,
 	type AnyAction,
+	type CopyOf,
 	type RecordSchema,
 	type Section,
 	type Unfit
 } from '#repo/core/internal';
+import { followersOf, type Choices } from '#repo/fields/internal';
 import {
 	changedIn,
+	draftsOf,
 	ownerOf,
 	sentIn,
 	storedIn,
@@ -31,13 +36,33 @@ import {
 	type Found,
 	type Problem
 } from './entries.ts';
-import { valuesOf, type Kit, type State, type Values } from './kit.ts';
+import { eachText, valuesOf, type AnyRow, type Kit, type State, type Values } from './kit.ts';
 
 const and = new Intl.ListFormat('en');
 
 export const joined = (titles: readonly string[]) => and.format(titles);
 
 type Known = readonly [record: object, state: State | undefined];
+
+export type Brought = Readonly<Record<string, Values>>;
+
+const copiesIn = (schema: RecordSchema) =>
+	Object.keys(useIn(schema).derives).map((copy) => {
+		const [reference = ''] = copiedFrom(schema, copy) ?? [];
+		return { copy, reference };
+	});
+
+const isBlank = (value: unknown) => value === undefined || value === null || value === '';
+
+const copyOver =
+	(schema: RecordSchema, held: Values | undefined, brought: Brought): CopyOf =>
+	(copy, finished) => {
+		const [reference = ''] = copiedFrom(schema, copy) ?? [];
+		const id = finished[reference];
+		if (held && Equal.equals(id, held[reference])) return held[copy];
+		if (isBlank(id)) return unusedValueOf(schema, copy) ?? null;
+		return typeof id === 'string' ? brought[reference]?.[copy] : undefined;
+	};
 
 interface Asks {
 	readonly person: string;
@@ -47,6 +72,7 @@ interface Asks {
 	readonly inputs: readonly string[];
 	readonly sets: object;
 	readonly shown: readonly string[];
+	readonly brought: Brought;
 }
 
 export interface Used {
@@ -84,11 +110,14 @@ export type Judged = Pick<Used, 'values'> & Partial<Used>;
 export const usedIn = (
 	kit: Kit,
 	typed: Values,
-	{ person, held, state, known, inputs, sets, shown }: Asks
+	{ person, held, state, known, inputs, sets, shown, brought }: Asks
 ): Used => {
 	const { schema } = kit.resource;
 	const ruled = Object.keys(useIn(schema).when);
-	const chosen: Values = { ...withUnfilled(schema, typed, inputs), ...sets };
+	const copies = Object.keys(useIn(schema).derives);
+	const given: Values = { ...withUnfilled(schema, typed, inputs), ...sets };
+	const { finished } = passedIn(schema, given, held ?? null, copyOver(schema, held, brought));
+	const chosen: Values = { ...given, ...Struct.pick(finished, copies) };
 	const unused = unusedIn(schema, chosen);
 	const before = held && unusedIn(schema, held);
 	const out = ruled.filter((field) => unused.has(field) && !shown.includes(field));
@@ -113,7 +142,7 @@ export const usedIn = (
 		known.some(([values, each]) => kit.accessOf(field, person, valuesOf(values), each) !== 'open');
 	return {
 		unused,
-		values: { ...typed, ...Struct.pick(followed, read) },
+		values: { ...typed, ...Struct.pick(followed, [...read, ...copies]) },
 		out,
 		emptied,
 		barred: emptied.filter(isClosed),
@@ -140,11 +169,95 @@ export const usedIn = (
 	};
 };
 
+const isCopied = (schema: RecordSchema, entries: readonly Entry[], copy: string) =>
+	entries.some(
+		({ asked, field: { id, kind } }) =>
+			asked && kind === 'relation' && id === copiedFrom(schema, copy)?.[0]
+	);
+
+export const withCopies = (kit: Kit, entries: readonly Entry[]): readonly Entry[] => {
+	const { schema } = kit.resource;
+	const order = Object.keys(schema.fields);
+	return Object.keys(useIn(schema).derives).reduce<readonly Entry[]>((all, copy) => {
+		if (!isCopied(schema, all, copy) || all.some((entry) => ownerOf(entry) === copy)) return all;
+		const drawn = eachText([kit.field(copy)]).map((field) => ({
+			field,
+			asked: false,
+			optional: false,
+			mayBeLeftOut: true,
+			group: undefined
+		}));
+		const at = all.findIndex((entry) => order.indexOf(ownerOf(entry)) > order.indexOf(copy));
+		const place = at === -1 ? all.length : at;
+		return [...all.slice(0, place), ...drawn, ...all.slice(place)];
+	}, entries);
+};
+
+export const draftsFor = (
+	{ asked }: Entry,
+	drafts: Drafts,
+	{ copies, waits }: { readonly copies: Values; readonly waits: Drafts }
+): Drafts => (asked ? { ...Struct.omit(drafts, Object.keys(copies)), ...waits } : drafts);
+
+interface Carrying {
+	readonly drafts: Drafts;
+	readonly base: { readonly drafts: Drafts };
+	readonly newest: AnyRow | null;
+	readonly brought: Brought;
+}
+
+const hasMoved = ({ drafts, base, newest }: Carrying, id: string) =>
+	!isBlank(drafts[id]) && (newest === null || drafts[id] !== base.drafts[id]);
+
+export const carriedAmong = (schema: RecordSchema, open: readonly Entry[], model: Carrying) =>
+	open.flatMap(({ field: { id, kind } }) =>
+		kind === 'relation' &&
+		hasMoved(model, id) &&
+		copiesIn(schema).some(({ reference }) => reference === id)
+			? [id]
+			: []
+	);
+
+export const broughtTo = (
+	{ resource }: Kit,
+	model: Carrying,
+	openOf: () => readonly Entry[],
+	answerTo: (reference: string, chosen: string) => Choices | undefined
+) => {
+	const { schema } = resource;
+	const copies = Map.groupBy(copiesIn(schema), ({ reference }) => reference);
+	const carried = copies.size === 0 ? [] : carriedAmong(schema, openOf(), model);
+	const awaited: string[] = [];
+	const valuesFor = (reference: string, own: ReturnType<typeof copiesIn>): Values => {
+		const { drafts, newest } = model;
+		const id = drafts[reference] ?? '';
+		const former = Object.fromEntries(
+			own.map(({ copy }) => [copy, id && newest ? valuesOf(newest.record)[copy] : null])
+		);
+		if (!hasMoved(model, reference)) return former;
+		if (!carried.includes(reference)) return {};
+		const answer = answerTo(reference, id);
+		if (!answer) {
+			awaited.push(reference);
+			return model.brought[reference] ?? former;
+		}
+		const { brings = {} } = answer.entries.find((each) => each.id === id) ?? {};
+		return Object.fromEntries(
+			Object.entries(brings).map(([copy, value]) => [copy, decodedIn(resource, copy, value)])
+		);
+	};
+	const brought: Brought = Object.fromEntries(
+		[...copies].map(([reference, own]) => [reference, valuesFor(reference, own)])
+	);
+	return { brought, awaited };
+};
+
 export const usedAmong = (
 	kit: Kit,
 	all: readonly Entry[],
-	{ out = [], needed = [], asked = [] }: Found,
-	record: object | null
+	{ out = [], needed = [], asked = [], values }: Found,
+	record: object | null,
+	awaited: readonly string[]
 ) => {
 	const { schema } = kit.resource;
 	const restOf = (entry: Entry) => {
@@ -154,6 +267,11 @@ export const usedAmong = (
 	const isAbsent = (entry: Entry) =>
 		out.includes(ownerOf(entry)) && (entry.mayBeLeftOut || restOf(entry) !== undefined);
 	const absent = all.filter(isAbsent);
+	const copied = all.filter((entry) => !entry.asked && isCopied(schema, all, ownerOf(entry)));
+	const waits = copiesIn(schema).flatMap(({ copy, reference }) =>
+		isBlank(values[reference]) || awaited.includes(reference) ? [copy] : []
+	);
+	const isEmpty = (entry: Entry) => copied.includes(entry) && isBlank(values[ownerOf(entry)]);
 	const isNeeded = ({ field: { id }, lines }: Entry) => !lines && needed.includes(id);
 	const inUse = (entry: Entry): Entry => {
 		const { id } = entry.field;
@@ -165,7 +283,12 @@ export const usedAmong = (
 	};
 	return {
 		absent,
-		entries: all.filter((entry) => !absent.includes(entry)).map(inUse),
+		entries: all.filter((entry) => !absent.includes(entry) && !isEmpty(entry)).map(inUse),
+		copies: Object.fromEntries(
+			copiesIn(schema).map(({ copy }) => [copy, waits.includes(copy) ? undefined : values[copy]])
+		) as Values,
+		waits: Object.fromEntries(waits.map((copy) => [copy, ''])),
+		copied: draftsOf(copied, { record: values }),
 		blanks: Object.fromEntries(
 			sentIn(absent, [], record).flatMap((entry) =>
 				entry.asked && !entry.mayBeLeftOut ? [[entry.field.id, restOf(entry)]] : []
@@ -282,6 +405,8 @@ export const helpWith = (
 	input: string,
 	help: string | undefined
 ) => {
+	const [reference] = copiedFrom(kit.resource.schema, input) ?? [];
+	if (reference !== undefined) return `Follows from ${kit.field(reference).title}.`;
 	const isEdit = action === kit.update && changed.includes(input);
 	const empties = emptiesAt(kit, found, input, isEdit ? 'Saving' : 'This');
 	if (empties === '') return help;
@@ -299,26 +424,32 @@ export const lossesIn = (
 	}));
 
 interface Drawn {
+	readonly action: AnyAction | undefined;
 	readonly entries: readonly Entry[];
 	readonly open: readonly Entry[];
+	readonly copies: Values;
 }
 
 export const turnedIn = <P extends Problem>(
-	schema: RecordSchema,
+	kit: Kit,
 	before: Drawn,
-	{ entries, open }: Drawn,
+	{ action, entries, open, copies }: Drawn,
 	appeared: readonly string[],
-	problems: readonly P[]
+	{ problems, waiting }: { readonly problems: readonly P[]; readonly waiting: readonly string[] }
 ) => {
 	const [were, now] = [before.open, open].map((among) => among.map(ownerOf)) as [
 		string[],
 		string[]
 	];
-	const came = Object.keys(useIn(schema).when).filter(
+	const came = Object.keys(useIn(kit.resource.schema).when).filter(
 		(field) => now.includes(field) && !were.includes(field)
 	);
 	const drawn = entries.map(({ field: { id } }) => id);
+	const followers = Object.keys(copies)
+		.filter((copy) => !Equal.equals(copies[copy], before.copies[copy]))
+		.flatMap((copy) => (action ? followersOf(kit.inputs(action), copy) : []));
 	return {
+		waiting: [...new Set([...waiting, ...followers])],
 		appeared: came.length > 0 ? came : appeared.filter((field) => now.includes(field)),
 		problems: problems.filter(
 			({ inputs }) => inputs.length === 0 || inputs.some((id) => drawn.includes(id))

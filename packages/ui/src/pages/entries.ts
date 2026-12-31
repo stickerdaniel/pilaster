@@ -1,12 +1,11 @@
 import * as Equal from 'effect/Equal';
 import * as Schema from 'effect/Schema';
-import * as Struct from 'effect/Struct';
 import {
 	acceptsNull,
 	changeBetween,
 	changedList,
-	copiedFrom,
 	chosenIn,
+	copiedFrom,
 	entriesChange,
 	foreseenIn,
 	gathered,
@@ -23,13 +22,12 @@ import {
 	suggestedFor,
 	unfitIn,
 	unsetOf,
-	useIn,
 	type AnyAction,
 	type Access as AccessTo,
 	type Input
 } from '#repo/core/internal';
 import { postalOrder, valueAt, type AnyBoundField } from '#repo/fields/internal';
-import type { Judged } from './in-use.ts';
+import type { Brought, Judged } from './in-use.ts';
 import { ruleOf } from './late-use.ts';
 import type { PartLines } from './part-lines.ts';
 import {
@@ -60,19 +58,6 @@ export interface Entry {
 	readonly lines?: PartLines | undefined;
 }
 export type LinesFor = (field: AnyBoundField) => PartLines;
-
-export const storedBeside = (
-	{ resource: { schema } }: Kit,
-	record: object,
-	drafts: Drafts
-): Values => {
-	const values = valuesOf(record);
-	const isOutdated = (copy: string) => {
-		const [reference = ''] = copiedFrom(schema, copy) ?? [];
-		return reference in drafts && drafts[reference] !== String(values[reference] ?? '');
-	};
-	return Struct.omit(values, Object.keys(useIn(schema).derives).filter(isOutdated));
-};
 
 export const ownerOf = ({ field: { id, within } }: Entry) => within?.of ?? id;
 
@@ -315,7 +300,8 @@ export const accessIn = (
 	row: State | null,
 	newest: State | null,
 	shown: readonly string[] = [],
-	sets: object = {}
+	sets: object = {},
+	brought: Brought = {}
 ) => {
 	const { schema } = kit.resource;
 	const stored = [newest, row].flatMap((state) => state ?? []);
@@ -326,7 +312,7 @@ export const accessIn = (
 	const own = state ? kept : unsetFor(kit);
 	const inputs = [...new Set(entries.flatMap((entry) => (entry.asked ? [ownerOf(entry)] : [])))];
 	const rule = ruleOf(schema);
-	const asks = { person, held: state && kept, state, known, inputs, sets, shown };
+	const asks = { person, held: state && kept, state, known, inputs, sets, shown, brought };
 	const usedWithout = (dropped: readonly string[]) => {
 		const values = { ...typed, ...Object.fromEntries(dropped.map((id) => [id, kept[id]])) };
 		const used: Judged = rule?.usedIn(kit, values, asks) ?? { values };
@@ -489,6 +475,7 @@ export const misfitsIn = (
 	stored: object | null
 ): readonly Problem[] => {
 	const { values, now, typedOver, misusedBy } = found;
+	const { schema, checks } = kit.resource;
 	const made = entries.flatMap((entry) =>
 		entry.field.madeOnSave && isEmpty(entry, drafts) ? [entry.field.id] : []
 	);
@@ -497,8 +484,11 @@ export const misfitsIn = (
 	const open = openIn(entries, now);
 	return [
 		...(misusedBy?.(typedOver, isKnown) ?? []),
-		...unfitIn(kit.resource.checks, values, stored && valuesOf(stored), isKnown)
-	].map(({ at, text }) => ({ ...placeOf(open, at), message: text }));
+		...unfitIn(checks, values, stored && valuesOf(stored), isKnown)
+	].map(({ at, text }) => {
+		const inputs = at.map((path) => copiedFrom(schema, path)?.[0] ?? path);
+		return { ...placeOf(open, inputs), message: text };
+	});
 };
 
 export const stillTold = (

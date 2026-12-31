@@ -14,8 +14,8 @@ import {
 } from '#repo/core/internal';
 import { entriesIn, emptiedBy, idsIn, type AnyBoundField, type Offer } from '#repo/fields/internal';
 import type { Pages } from './desk.ts';
-import { storedBeside, type Drafts } from './entries.ts';
-import type { AnyRow, Kit, Values } from './kit.ts';
+import type { Drafts } from './entries.ts';
+import type { Kit, Values } from './kit.ts';
 import { labelWith, nameIn, rowsIn } from './part-drafts.ts';
 import type { InputNeeds } from './record-form.ts';
 import type { News } from './saved.ts';
@@ -108,7 +108,7 @@ export interface Adding {
 		form: string,
 		model: Filled & {
 			readonly seen: { readonly action: string | null };
-			readonly row: AnyRow | null;
+			readonly record: Values;
 			readonly submits: boolean;
 			readonly stopped: boolean;
 		},
@@ -284,16 +284,8 @@ export const addingOf = (
 		},
 		asked: (form, model, typed) => {
 			const action = kit.actionNamed(model.seen.action ?? '');
-			const { drafts, labels, row } = model;
-			const place =
-				action &&
-				placeOf(
-					action,
-					form,
-					typed,
-					{ drafts, labels },
-					row ? storedBeside(kit, row.record, drafts) : undefined
-				);
+			const { drafts, labels, record } = model;
+			const place = action && placeOf(action, form, typed, { drafts, labels }, record);
 			const pages = place && kit.setup.pagesOf(targetOf(place.field)?.resourceName ?? '');
 			if (!pages) return undefined;
 			const draft = heldAt(place, { drafts, labels: {} });

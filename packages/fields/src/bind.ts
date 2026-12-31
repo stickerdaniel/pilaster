@@ -6,6 +6,7 @@ import {
 	actionsOf,
 	CHECKED,
 	chosenFrom,
+	copiedFrom,
 	fieldOf,
 	inLanguage,
 	inputOutlinesOf,
@@ -240,7 +241,8 @@ export const bindField = <Value>(
 	named: readonly Language[] = [],
 	target?: string,
 	bindColumn = (column: Field, others: Bound): AnyBoundField =>
-		bindField<unknown>(types, column, resource, others)
+		bindField<unknown>(types, column, resource, others),
+	leadOf = (id: string) => id
 ): BoundField<Value> => {
 	const type = typeFor(types, field);
 	const { language, relation, title } = field;
@@ -301,7 +303,7 @@ export const bindField = <Value>(
 				...field.follows.map((id) => [id, valueOf(id) as Schema.Json] as const),
 				...(offered && typeof record.id === 'string' ? [['id', record.id] as const] : [])
 			]),
-			waitsFor: missing === undefined ? undefined : (others[missing]?.title ?? missing)
+			waitsFor: missing === undefined ? undefined : (others[leadOf(missing)]?.title ?? missing)
 		};
 	};
 	const changed = (value: unknown) =>
@@ -484,7 +486,8 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 			others,
 			named,
 			target?.resourceName,
-			(column, others) => bind(resource, column, others)
+			(column, others) => bind(resource, column, others),
+			(id) => copiedFrom(resource.schema, id)?.[0] ?? id
 		);
 	};
 	const bindAll = (resource: AnyResource, fields: readonly Field[]) => {

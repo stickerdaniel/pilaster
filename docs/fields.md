@@ -576,7 +576,9 @@ export class RepairRecord extends Records.Aggregate('Repair', {
 - The server copies the value when a record is made and when its reference changes. A machine that gets another drive later changes no repair.
 - The copy is no input. `CreateRepair` and `UpdateRepair` lack it, so a form, an [import](import.md), an [agent](agents.md) and a script cannot send it. The page shows it, and the list filters and sorts by it.
 - An empty reference has an empty copy. The start asks for `Schema.NullOr(...)` when the reference can be empty.
-- The form learns the drive at the save. An electric machine without a battery is refused then, and the battery says "Choose a battery."
+- The form shows the drive of the chosen machine as a locked field with "Follows from Machine.", and an electric machine brings the battery into the form. The copy itself is made at the save, with the drive that the machine has then.
+- A list that [follows](#offer-only-the-records-that-fit) the drive offers what fits the chosen machine. It says "Choose a machine first" until the form knows the drive.
+- A form that cannot read the drive shows the battery and offers the whole list. The server decides at the save.
 - The new repair is refused at the machine when the schema of the repair does not take the value: "Longest does not take the value of this Machine. Choose another one."
 - A change of the machine has no "Undo", because the former machine can have another drive by now. ["Go back to this"](resources.md#go-back-to-an-earlier-state) brings the former machine back with its drive of today, and says so.
 - A command of your own that changes the machine takes `machineId` as an input, and its `decide` leaves the drive as it is. It needs `RecordUnfit` in `rejects`. The server stops any other one with an error for you. A command that empties the reference needs no input for it.
