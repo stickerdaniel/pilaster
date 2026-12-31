@@ -1,5 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
+import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
@@ -150,7 +151,18 @@ export const openEvents = Effect.gen(function* () {
 	yield* persons.write(
 		Object.values(PEOPLE).map((row) => ({ id: row.id, row, stream: 'script', seq: 1 }))
 	);
-	const inProcess = besideThePage(CalendarApi, services);
+	const saving = yield* Latch.make(true);
+	const inProcess = Layer.effect(
+		CalendarApi.Client,
+		Effect.map(CalendarApi.Client, (client) => ({
+			...client,
+			UpdateEvent: Object.assign(
+				(...sent: Parameters<typeof client.UpdateEvent>) =>
+					saving.whenOpen(client.UpdateEvent(...sent)),
+				client.UpdateEvent
+			)
+		}))
+	).pipe(Layer.provide(besideThePage(CalendarApi, services)));
 	const clientOf = (role: Role) =>
 		Effect.map(
 			Effect.provide(
@@ -199,5 +211,5 @@ export const openEvents = Effect.gen(function* () {
 		const now = yield* detailsOf(id);
 		yield* other.UpdateEvent({ id, revision: now?.revision ?? 0, changes });
 	}, Effect.scoped);
-	return { views, change, stored: detailsOf };
+	return { views, change, stored: detailsOf, saving };
 });

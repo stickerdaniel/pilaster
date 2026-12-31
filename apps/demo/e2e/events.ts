@@ -13,16 +13,20 @@ declare global {
 		events: {
 			change: (...change: Parameters<Opened['change']>) => Promise<void>;
 			stored: (id: string) => Promise<object | undefined>;
+			holdSaves: () => void;
+			releaseSaves: () => void;
 		};
 	}
 }
 
 const app = Layer.unwrap(
 	Effect.gen(function* () {
-		const { views, change, stored } = yield* openEvents;
+		const { views, change, stored, saving } = yield* openEvents;
 		window.events = {
 			change: (...sent) => Effect.runPromise(change(...sent)),
-			stored: (id) => Effect.runPromise(stored(id))
+			stored: (id) => Effect.runPromise(stored(id)),
+			holdSaves: () => void saving.closeUnsafe(),
+			releaseSaves: () => void saving.openUnsafe()
 		};
 		return mountAdmin(views, {
 			root: document.getElementById('app') ?? document.body,

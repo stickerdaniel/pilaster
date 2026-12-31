@@ -267,18 +267,19 @@ test('"Free" in a cell stays unsaved when somebody filled in the seats meanwhile
 	await expect(button(page, 'Open form')).toBeVisible();
 });
 
-test('"Free" in a cell stays unsaved after another cell of the row was saved over new seats', async ({
+test('"Free" that waits for another cell of the row stays unsaved over new seats', async ({
 	page
 }) => {
 	await openList(page);
-	await page.evaluate(() => window.events.change('lanterns', { seats: 90 }, 'reception'));
+	await page.evaluate(() => window.events.holdSaves());
 	await cell(page, 'lanterns', 'price').focus();
 	await page.keyboard.press('Enter');
 	await page.keyboard.press('ControlOrMeta+a');
 	await page.keyboard.type('14');
 	await page.keyboard.press('Enter');
-	await expect.poll(() => stored(page, 'lanterns')).toMatchObject({ price: 14 });
 	await freeInCell(page, 'lanterns');
+	await page.evaluate(() => window.events.change('lanterns', { seats: 90 }, 'reception'));
+	await page.evaluate(() => window.events.releaseSaves());
 	await expect(page.getByText('Bea Birch changed Seats to 90.').first()).toBeVisible();
 	expect(await stored(page, 'lanterns')).toMatchObject({ tickets: 'sold', price: 14, seats: 90 });
 });
