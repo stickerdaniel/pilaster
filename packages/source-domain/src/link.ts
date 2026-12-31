@@ -52,7 +52,7 @@ import { late } from './late.ts';
 import type { LinkStep } from './link-deciding.ts';
 import { endIdOf, isTwice, linkIdOf, pairIn, type Between, type Pair } from './link-ids.ts';
 import { nameOfRead, type Holds } from './named.ts';
-import { checkOffers, type OffersOn } from './offers.ts';
+import { checkOffers, checkTold, type OffersOn } from './offers.ts';
 import { chosenFrom } from './origin.ts';
 import {
 	changedMeanwhileOf,
@@ -298,17 +298,17 @@ const buildLink = <
 	const record = linkedOf<F>(schema);
 	const shown = keepOffers(linkedAtOf<F>(record), offers);
 	if (CHECKED) {
-		checkOffers(name, shown, access, between as never);
+		checkOffers(name, shown, between as never);
 		checkEnds(name, schema, between);
 	}
+	checkTold(name, shown, access);
 	const rest = Struct.omit(schema.fields, between as never) as unknown as Fields;
 	const editing = Schema.Struct(rest) as unknown as RestWithId<F, B>;
 	const edits = Struct.omit(rest, ['id']);
-	if (CHECKED)
-		for (const field of Object.keys(access ?? {})) {
-			if (between.includes(field)) refuse(ruledEndMistake(name, field));
-			if (!(field in own)) refuse(ruleMistake(field));
-		}
+	for (const field of Object.keys(access ?? {})) {
+		if (between.includes(field)) refuse(ruledEndMistake(name, field));
+		if (!(field in own)) refuse(ruleMistake(field));
+	}
 
 	const events = partsOf<N, F>(name, record, between);
 	const { Added, Updated, Removed, Deleted, Emptied, End, Grew } = events;

@@ -70,10 +70,22 @@ const inCircle = (offers: OffersIn, start: string) => {
 	return reached(start, []);
 };
 
+export const checkTold = (
+	name: string,
+	schema: RecordSchema,
+	access: { readonly [field in string]?: { readonly hidden?: unknown } } = {}
+) => {
+	for (const [path, offer] of Object.entries(offersIn(schema)))
+		for (const field of offer?.follows ?? [])
+			if (ownIn(access, field)?.hidden && !path.includes('.'))
+				refuse(
+					`offers of ${name} has ${path}, which follows ${field}, and ${field} has the rule hidden. The offered records would tell its value, so leave one of the two out`
+				);
+};
+
 export const checkOffers = (
 	name: string,
 	schema: RecordSchema,
-	access: { readonly [field in string]?: { readonly hidden?: unknown } } = {},
 	between: readonly string[] = []
 ) => {
 	const offers = offersIn(schema);
@@ -98,10 +110,6 @@ export const checkOffers = (
 			if (field === 'id' || !isFollowable(ownIn(related.fields, field)))
 				refuse(
 					`${at}, which follows ${field}. It can follow a text, a number, a yes or no, a choice or one reference beside it`
-				);
-			if (ownIn(access, field)?.hidden && !path.includes('.'))
-				refuse(
-					`${at}, which follows ${field}, and ${field} has the rule hidden. The offered records would tell its value, so leave one of the two out`
 				);
 		}
 		if (inCircle(offers, path))
