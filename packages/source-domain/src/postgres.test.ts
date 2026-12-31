@@ -21,7 +21,7 @@ import {
 	type RecordSchema
 } from '#repo/core/internal';
 import { layerPostgres } from './postgres.ts';
-import { RecordStore, type TableShape } from './store.ts';
+import { RecordStore, type Selection, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { openWorkshop, CratesPerShelf } from './testing/workshop.ts';
 
@@ -820,6 +820,66 @@ test('two servers that start at once on an older table both answer, and the new 
 	const { kinds, start } = await olderStock();
 	expect(await run(Effect.all([start, start], { concurrency: 2 }))).toEqual([98, 98]);
 	expect(await run(kinds)).toEqual(['new']);
+});
+
+const openAsking = async (store: Layer.Layer<RecordStore, unknown>) => {
+	const records = Context.get(await run(Layer.build(store)), RecordStore);
+	const open = <S extends RecordSchema>(of: Partial<TableShape<S>>) =>
+		run(records.table({ ...shape, ...of } as unknown as TableShape<S>));
+	const table = await open<typeof Stock>({ ...stocked, asks: true });
+	await open<typeof Part>({});
+	const unused = {
+		where: {},
+		asked: [
+			{ where: { used: false }, has: { used: { table: 'Parts', through: 'name', where: {} } } }
+		]
+	} as unknown as Selection<typeof Stock.Type>;
+	return { table, unused };
+};
+
+test('a refused cursor as the first question over other records leaves the table in place', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const { table, unused } = await openAsking(layerPostgres(client));
+	const refused = await run(Effect.flip(table.page(unused, BY_NAME, 'no cursor', 5)));
+	expect(refused).toMatchObject({ _tag: 'CursorRefused' });
+	expect(await run(table.count(unused))).toBe(0);
+	await run(table.write(stock(3)));
+	expect(await run(table.count(unused))).toBe(3);
+});
+
+test('lists over other records that come while a save opens an older table all answer', async () => {
+	const { sql } = await olderStock();
+	const [here] = await run(sql<{ readonly at: string }>`SELECT current_schema() AS at`);
+	const few = PgClient.layer({
+		url: postgres.url,
+		startupParameters: { search_path: here!.at },
+		maxConnections: 2
+	});
+	const { table, unused } = await openAsking(layerPostgres(few));
+	const answered = await run(
+		Effect.gen(function* () {
+			const locked = yield* Deferred.make<void>();
+			const free = yield* Deferred.make<void>();
+			const holder = sql.withTransaction(
+				Effect.gen(function* () {
+					yield* sql`SELECT pg_advisory_xact_lock(hashtextextended('"Stock"', 0))`;
+					yield* Deferred.succeed(locked, undefined);
+					yield* Deferred.await(free);
+				})
+			);
+			yield* Effect.forkScoped(holder);
+			yield* Deferred.await(locked);
+			const save = yield* Effect.forkScoped(table.write(stock(100)));
+			yield* Effect.sleep('200 millis');
+			const lists = Array.from({ length: 4 }, () => table.count(unused));
+			const counts = yield* Effect.forkScoped(Effect.all(lists, { concurrency: 'unbounded' }));
+			yield* Effect.sleep('300 millis');
+			yield* Deferred.succeed(free, undefined);
+			yield* Fiber.join(save);
+			return yield* Fiber.join(counts);
+		}).pipe(Effect.timeout('5 seconds'))
+	);
+	expect(answered).toEqual([100, 100, 100, 100]);
 });
 
 test('a list whose filters begin to ask other records gets an index for it, and loses it with the last one', async () => {

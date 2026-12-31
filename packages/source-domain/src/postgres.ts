@@ -815,7 +815,7 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							Effect.catch(
 								Effect.andThen(
 									openFor(selection, beginning),
-									plannedWell(Effect.flatMap(opened, ask), selection)
+									Effect.flatMap(opened, (table) => plannedWell(ask(table), selection))
 								),
 								(failure) =>
 									failure instanceof CursorRefused ? Effect.fail(failure) : Effect.die(failure)
