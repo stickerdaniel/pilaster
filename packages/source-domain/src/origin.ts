@@ -17,7 +17,6 @@ import {
 	relationsOf,
 	type AnyResource,
 	type ListedIn,
-	type Other,
 	type RecordChecks,
 	type RecordSchema,
 	type ReferenceOf,
@@ -329,10 +328,8 @@ export const endsBeside = (link: Listed, through: string) =>
 		({ field }) => field !== through && link.origin.link?.between.includes(field)
 	);
 
-export const listedBy = (other: Other) => {
-	const { schema } = other.of();
-	return listed.get(schema) ?? refuse('Nobody lists the records of a condition');
-};
+export const listedBy = ({ of }: { readonly of: () => { readonly schema: RecordSchema } }) =>
+	listed.get(of().schema) ?? refuse('Nobody lists it');
 
 export const listedByConditions = ({ resource }: Listed) =>
 	othersOf(resource()).flatMap((other) => {
