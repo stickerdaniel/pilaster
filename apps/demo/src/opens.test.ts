@@ -231,3 +231,27 @@ test('a press on the calendar leads back to its days', () =>
 			yield* session.expect(surface).toBeAbsent();
 		})
 	));
+
+test('a new order in the small form of the calendar leads to the place and back to the days', () =>
+	run(
+		Effect.gen(function* () {
+			yield* Effect.acquireRelease(
+				Effect.sync(() => {
+					vi.stubGlobal('document', { querySelector: () => null, getElementById: () => null });
+					vi.stubGlobal('requestAnimationFrame', (draw: () => void) => setTimeout(draw));
+				}),
+				() => Effect.sync(() => vi.unstubAllGlobals())
+			);
+			const days = '/orders/calendar?view=week&day=2027-01-06';
+			const { session, ran, press, address, back } = yield* openOrders(days, { to: ELM });
+			yield* press(button('New order'));
+			yield* session.expect(HtmlLocator.role('button', { name: 'More options' })).toExist();
+			yield* session.type(input('Name'), 'Ash');
+			yield* press(button('Create order'));
+			expect(ran).toEqual(['Create']);
+			expect(address()).toBe('/orders/elm');
+			yield* back;
+			expect(address()).toBe(days);
+			yield* session.expect(surface).toBeAbsent();
+		})
+	));
