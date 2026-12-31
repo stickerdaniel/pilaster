@@ -211,6 +211,21 @@ describe('the answer to a chosen machine tells the form what it brings', () => {
 			})
 		));
 
+	test('and nobody who may only read repairs, or never change their machine', () =>
+		plan(({ ada, as }) =>
+			Effect.gen(function* () {
+				const rita = yield* as('rita', 'MayPlan');
+				const cleo = yield* as('cleo', 'write machine');
+				const { commits: atLeast } = yield* make(ada);
+				yield* ada.RepairDetails({ id: 'one' }, { atLeast });
+				for (const reader of [rita, cleo]) {
+					expect(yield* broughtBy(reader, { chosen: 'city' })).toEqual({ city: undefined });
+					const { record } = (yield* reader.RepairDetails({ id: 'one' })) ?? {};
+					expect(record).toMatchObject({ machineId: 'road', drive: 'fuel' });
+				}
+			})
+		));
+
 	test('and never a hidden machine or a copy that the person may not read', () =>
 		plan(({ ada, as }) =>
 			Effect.gen(function* () {

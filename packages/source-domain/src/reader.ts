@@ -20,6 +20,7 @@ import {
 	holdsSeveral,
 	inOrder,
 	copiedFrom,
+	staysClosed,
 	useIn,
 	inputOutlinesOf,
 	isPresent,
@@ -1280,19 +1281,19 @@ export const readerOf = <N extends string>(
 					(lens) => lens.filters.includes(field) && mayUse(resource, lens, viewer)
 				));
 
-		const mayChoose = (viewer: Viewer, field: string, target: Listed) => {
-			const { holds: holdsIt } = viewer;
-			const { fields } = sighted.schema;
-			return (
-				holdsIt(target.resource().right.list) ||
-				mayFilterBy(field, viewer) ||
-				actionsOf(resource).some(
-					(action) =>
-						holdsIt(action.right) &&
-						inputOutlinesOf(action, sighted.schema).some(({ id }) => id === ownerOf(fields, field))
-				)
+		const maySend = (viewer: Viewer, field: string) =>
+			actionsOf(resource).some(
+				(action) =>
+					viewer.holds(action.right) &&
+					inputOutlinesOf(action, sighted.schema).some(
+						({ id }) => id === ownerOf(sighted.schema.fields, field)
+					)
 			);
-		};
+
+		const mayChoose = (viewer: Viewer, field: string, target: Listed) =>
+			viewer.holds(target.resource().right.list) ||
+			mayFilterBy(field, viewer) ||
+			maySend(viewer, field);
 
 		const takenAmong = Effect.fn(function* (
 			asker: Person,
@@ -1354,7 +1355,8 @@ export const readerOf = <N extends string>(
 			const named = isNamed(target, asker);
 			const noteOn = noteFor(target, asker);
 			const detailOn = detailFor(target, asker);
-			const bringsOn = chosen === undefined ? () => ({}) : bringsFor(field, asker);
+			const isSendable = maySend(viewer, field) && !staysClosed(resource, asker, owner);
+			const bringsOn = chosen !== undefined && isSendable ? bringsFor(field, asker) : () => ({});
 			const { entries, next } = yield* Effect.orDie(
 				table.page(
 					{
