@@ -7,12 +7,14 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
+import { PanelSource } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
 import { holds, MayOpenRooms } from '../acting.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { visit } from '../testing/app.ts';
+import { linesSaved, savedFiles } from '../testing/saved.ts';
 import { sourceOf } from '../testing/street.ts';
 
 const right = MayOpenRooms;
@@ -40,7 +42,8 @@ class Shelves extends Records.Resource('Shelves', {
 	from: ShelfRecord,
 	right,
 	title: 'name',
-	lenses: [Upstairs]
+	lenses: [Upstairs],
+	exports: right
 }) {}
 class Due extends Admin.Metric('Due', { of: Loans, title: 'Loans due', period: 'due' }) {}
 class All extends Admin.Metric('All', { of: Loans, title: 'All loans' }) {}
@@ -60,6 +63,13 @@ const views = pagesOf(ShelfAdmin, {
 	title: 'Shelves',
 	fieldTypes,
 	sources: Layer.mergeAll(
+		Layer.succeed(PanelSource, {
+			exported: () =>
+				Effect.succeed({
+					rows: [{ record: { id: 'oak', name: 'Oak' }, labels: {}, place: null }],
+					next: null
+				})
+		}),
 		Layer.succeed(queriesOf(Shelves).Source, {
 			...sourceOf('Shelves', [{ id: 'oak', name: 'Oak' }], [], onRow),
 			available
@@ -107,6 +117,29 @@ test('a lens has the seven days and the number of a metric in its rows, until a 
 				const hidden = yield* tableAt('/upstairs');
 				expect(hidden.headers).not.toContain(COLUMN);
 				expect(hidden.rows).toContain('Oak');
+			})
+		)
+	));
+
+const saved = savedFiles();
+test('the export of a lens has the number of a metric and leaves the seven days out', () =>
+	Effect.runPromise(
+		Effect.scoped(
+			Effect.gen(function* () {
+				const session = yield* visit('', { url: '/upstairs', person: '1', views });
+				yield* session.answered;
+				yield* session.expect(HtmlLocator.role('columnheader', { name: COLUMN })).toExist();
+				yield* session.click(HtmlLocator.role('button', { name: /^Export/ }));
+				yield* session.until(
+					Effect.repeat(session.wait('1 second'), { until: () => saved.length > 0 }).pipe(
+						Effect.asVoid,
+						Effect.orDie
+					)
+				);
+				expect(yield* linesSaved(saved)).toEqual([
+					['Name', 'All loans'],
+					['Oak', '31']
+				]);
 			})
 		)
 	));

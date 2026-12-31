@@ -4,13 +4,26 @@ import type * as Scope from 'effect/Scope';
 import * as Struct from 'effect/Struct';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
+import * as Admin from '#repo/core';
 import { PanelSource, type PanelSources } from '#repo/core/internal';
-import { linesIn } from '../../../packages/ui/src/import/read.ts';
+import { fieldTypes } from '#repo/fields';
+import { pagesOf } from '#repo/ui';
+import { holds } from './acting.ts';
+import { Bookings } from './bookings/Bookings.ts';
+import { Checklists } from './checklists/Checklists.ts';
+import { personWith } from './ChoosePerson.ts';
 import { DemoApi } from './demo.ts';
+import { Firms } from './firms/Firms.ts';
+import { Quotes } from './firms/Quotes.ts';
 import { generateFixtures } from './fixtures.ts';
+import { Locations } from './locations/Locations.ts';
 import { DemoSources, pagesFrom } from './pages.ts';
+import { Parts } from './parts/Parts.ts';
+import { Repairs } from './repairs/Repairs.ts';
+import { Rooms } from './rooms/Rooms.ts';
 import { visit } from './testing/app.ts';
+import { linesSaved, savedFiles } from './testing/saved.ts';
 import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -38,37 +51,8 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 
 type Session = Effect.Success<ReturnType<typeof visit>>;
-const saved: Array<{ readonly name: string; readonly blob: Blob }> = [];
-beforeEach(() => {
-	saved.length = 0;
-	let blob = new Blob();
-	vi.spyOn(URL, 'createObjectURL').mockImplementation((made) => {
-		blob = made as Blob;
-		return 'blob:made';
-	});
-	vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
-	vi.stubGlobal('document', {
-		documentElement: { lang: 'en' },
-		createElement: () => {
-			const link = {
-				href: '',
-				download: '',
-				click: () => saved.push({ name: link.download, blob })
-			};
-			return link;
-		}
-	});
-});
-afterEach(() => {
-	vi.unstubAllGlobals();
-	vi.restoreAllMocks();
-});
-
-const linesOf = Effect.promise(async () => {
-	const [file, ...others] = saved;
-	expect(others).toEqual([]);
-	return linesIn((await file?.blob.text()) ?? '', ',').lines.map(({ cells }) => cells);
-});
+const saved = savedFiles();
+const linesOf = linesSaved(saved);
 
 const named = (name: string | RegExp) => HtmlLocator.role('button', { name });
 const EXPORT = named(/^Export( [\d,]+)? repairs?$/);
@@ -471,3 +455,103 @@ test.each([
 		})
 	)
 );
+
+class Asked extends Admin.Metric('Asked', { of: Quotes, title: 'Quotes asked' }) {}
+class Offered extends Admin.Metric('Offered', {
+	of: Quotes,
+	title: 'Offered in total',
+	sum: 'price'
+}) {}
+class Dear extends Admin.Metric('Dear', {
+	of: Quotes,
+	title: 'Has a dear quote',
+	filters: { firm: ['2'] }
+}) {}
+class QuotedAdmin extends Admin.Panel('QuotedAdmin', {
+	serves: DemoApi,
+	resources: [Bookings, Rooms, Repairs, Parts, Checklists, Firms, Quotes, Locations],
+	cards: [
+		{ inRowsOf: Repairs, through: 'repair', metrics: [Asked, Offered] },
+		{ inRowsOf: Repairs, through: 'repair', metrics: [Dear], as: 'boolean' }
+	]
+}) {}
+const quoted = pagesOf(QuotedAdmin, {
+	title: 'Quoted',
+	fieldTypes,
+	sources: DemoSources,
+	person: personWith,
+	holds,
+	account: ({ name }) => ({ name, detail: '' })
+});
+const withQuotes = (count: number) => ({
+	...many(count),
+	quotes: [
+		{ repair: 'r00001', firm: '1', price: 45.5 },
+		{ repair: 'r00001', firm: '2', price: 1200 },
+		{ repair: 'r01400', firm: '3', price: 7 }
+	]
+		.filter(({ repair }) => Number(repair.slice(1)) < count)
+		.map((quote) => ({ ...quote, day: '2027-01-02' }))
+});
+const quotedLines = Effect.gen(function* () {
+	const [head = [], ...lines] = yield* linesOf;
+	const at = ['Title', 'Quotes asked', 'Offered in total', 'Has a dear quote'].map((title) =>
+		head.indexOf(title)
+	);
+	return { head, rows: new Map(lines.map((cells) => [cells[0], at.map((each) => cells[each])])) };
+});
+
+test('the numbers from other records are in the file, for the rows of each page', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(withQuotes(TWO_PAGES));
+			const session = yield* openAt(url, '/repairs', { views: quoted });
+			yield* exportIn(session);
+			const { head, rows } = yield* quotedLines;
+			expect(head.slice(0, 4)).toEqual([
+				'Title',
+				'Quotes asked',
+				'Offered in total',
+				'Has a dear quote'
+			]);
+			expect(rows.size).toBe(TWO_PAGES);
+			expect(rows.get('Repair 1')).toEqual(['Repair 1', '2', '1245.5', 'Yes']);
+			expect(rows.get('Repair 1400')).toEqual(['Repair 1400', '1', '7', 'No']);
+			expect(rows.get('Repair 2')).toEqual(['Repair 2', '0', '0', 'No']);
+		})
+	));
+
+const { access } = Quotes;
+afterEach(() => void Object.assign(Object.getPrototypeOf(Quotes), { access }));
+const hidePrices = Effect.sync(
+	() =>
+		void Object.assign(Object.getPrototypeOf(Quotes), {
+			access: { price: { hidden: () => true } }
+		})
+);
+
+test('a file has no sum of a field that is hidden from the person', () =>
+	run(
+		Effect.gen(function* () {
+			yield* hidePrices;
+			const { url } = yield* startDemo(withQuotes(3));
+			const session = yield* openAt(url, '/repairs', { views: quoted });
+			yield* exportIn(session);
+			const { head, rows } = yield* quotedLines;
+			expect(head).not.toContain('Offered in total');
+			expect(rows.get('Repair 1')).toEqual(['Repair 1', '2', undefined, 'Yes']);
+		})
+	));
+
+test('a sum whose field closes in the middle leaves no file and is named', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(withQuotes(3));
+			const session = yield* openAt(url, '/repairs', { views: quoted });
+			yield* between(session, hidePrices);
+			expect(saved).toEqual([]);
+			expect(told(session)).toContain(
+				'Stopped, because "Offered in total" is closed to you. No file was saved.'
+			);
+		})
+	));

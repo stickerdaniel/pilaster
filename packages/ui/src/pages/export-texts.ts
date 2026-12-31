@@ -8,7 +8,7 @@ export const Exporting = Schema.Json as unknown as Schema.Codec<Exporting, unkno
 export type ExportStep = Step;
 export const ExportStep = Schema.Json as unknown as Schema.Codec<ExportStep, unknown>;
 
-export type ExportKit = Pick<Kit, 'noun' | 'field'>;
+export type ExportKit = Pick<Kit, 'noun' | 'field' | 'trends'>;
 
 const number = (count: number) => count.toLocaleString('en');
 
@@ -32,12 +32,13 @@ const whyStopped = (
 	{ why, field }: Extract<Exporting['stands'], { readonly _tag: 'Stopped' }>,
 	kit: ExportKit | undefined
 ) => {
+	const column = kit?.trends.find(({ id }) => id === field);
 	switch (why) {
 		case 'right':
 			return `you may no longer export ${nounIn(kit)}`;
 		case 'field':
 			return kit && field !== undefined
-				? `"${kit.field(field).title}" is closed to you`
+				? `"${(column ?? kit.field(field)).title}" is closed to you`
 				: 'a column is closed to you';
 		case 'lens':
 			return 'its list is no longer there for you';

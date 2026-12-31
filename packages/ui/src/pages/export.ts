@@ -7,20 +7,24 @@ import * as Struct from 'effect/Struct';
 import {
 	ARCHIVED_AT,
 	cell,
+	countedForEach,
 	orderOf,
 	showsArchived,
+	sourceServiceOf,
 	type AnyResource,
 	type ExportAsked,
 	type ExportRow,
+	type SourceOf,
 	type SortPlace
 } from '#repo/core/internal';
-import { toInput, type AnyBoundField } from '#repo/fields/internal';
+import { toInput, yesOrNo } from '#repo/fields/internal';
 import { LateCalls } from '../resource/panel-queries.ts';
 import { ARCHIVED_BY } from './archive.ts';
-import { cellsIn, titlesIn, writesComma } from './cell-text.ts';
+import { cellsIn, titlesIn, writesComma, type Written } from './cell-text.ts';
 import { MOST_EXPORTED, type Exporting, type ExportStands, type ExportStep } from './exporting.ts';
 import type { Kit } from './kit.ts';
 import { pathOf } from './routes.ts';
+import type { RowTrend } from './row-trends.ts';
 import { END, MARK, save } from './save-file.ts';
 
 const ID = 'id';
@@ -36,7 +40,7 @@ export interface WriterOptions {
 }
 
 export const writerOf = (
-	columns: readonly AnyBoundField[],
+	columns: readonly Written[],
 	{ hasComma = writesComma(), asksForId = false, descending }: WriterOptions
 ) => {
 	const separator = hasComma ? ';' : ',';
@@ -75,23 +79,83 @@ const whyOf = (failure: { readonly _tag: string }) => {
 	return refusal ? stopped('field', refusal.rejection.field) : stopped('lens');
 };
 
+const patiently = <A>(call: Effect.Effect<A, { readonly _tag: string }>) =>
+	call.pipe(
+		Effect.timeoutOrElse({
+			duration: ANSWERED_WITHIN,
+			orElse: () => Effect.fail({ _tag: 'Unknown' })
+		}),
+		Effect.retry({
+			while: ({ _tag }) => _tag === 'Unknown' || _tag === 'TimedOut',
+			times: 3,
+			schedule: Schedule.exponential('1 second')
+		})
+	);
+
 const asking = Effect.map(LateCalls, ({ exported, whileSignedIn }) =>
 	Effect.fnUntraced(function* ({ exports }: AnyResource, asked: ExportAsked) {
 		if (!exported || !exports) return yield* Effect.fail(stopped('unanswered'));
-		const page = exported(exports, asked).pipe(
-			Effect.timeoutOrElse({
-				duration: ANSWERED_WITHIN,
-				orElse: () => Effect.fail({ _tag: 'Unknown' })
-			}),
-			Effect.retry({
-				while: ({ _tag }) => _tag === 'Unknown' || _tag === 'TimedOut',
-				times: 3,
-				schedule: Schedule.exponential('1 second')
-			})
-		);
-		return yield* Effect.mapError(whileSignedIn(page), whyOf);
+		return yield* Effect.mapError(whileSignedIn(patiently(exported(exports, asked))), whyOf);
 	})
 );
+
+const numberOf = ({ id, title, as }: RowTrend): Written => ({
+	id,
+	title,
+	kind: as ?? 'number',
+	texts: [],
+	text: ({ value }) => (typeof value === 'boolean' ? yesOrNo(value) : '')
+});
+
+const counting = (numbers: readonly RowTrend[]) =>
+	Effect.map(
+		Effect.zip(
+			LateCalls,
+			Effect.forEach(numbers, (number) =>
+				Effect.map(sourceServiceOf<AnyResource>(number.metric.of), (source) => ({
+					...number,
+					source
+				}))
+			)
+		),
+		([{ whileSignedIn }, asked]) =>
+			Effect.fnUntraced(function* (rows: readonly ExportRow[]) {
+				const ids = rows.map(({ record }) => String(record[ID]));
+				if (ids.length === 0) return rows;
+				const found = yield* Effect.forEach(
+					asked,
+					Effect.fnUntraced(function* ({ id, metric, through, as, source }) {
+						const tally = source.tally?.(countedForEach(metric, through, ids));
+						const answer =
+							tally &&
+							(yield* whileSignedIn(patiently(tally)).pipe(
+								Effect.mapError((failure) =>
+									['Denied', 'Rejected'].includes(failure._tag)
+										? stopped('field', id)
+										: stopped('unanswered')
+								)
+							));
+						if (!answer?.each) return yield* Effect.fail(stopped('unanswered'));
+						const numberIn = new Map(answer.each.map((row) => [row.id, row.now]));
+						return (row: string) => {
+							const number = numberIn.get(row) ?? 0;
+							return [id, as ? number > 0 : number] as const;
+						};
+					}),
+					{ concurrency: 'unbounded' }
+				);
+				return rows.map(({ record, ...row }) => ({
+					...row,
+					record: {
+						...record,
+						...Object.fromEntries(found.map((of) => of(String(record[ID]))))
+					}
+				}));
+			})
+	);
+
+const numbersIn = ({ trends }: Kit, columns: readonly string[]) =>
+	trends.filter(({ id, metric }) => metric.period === undefined && columns.includes(id));
 
 const columnsIn = (
 	kit: Kit,
@@ -106,18 +170,19 @@ const columnsIn = (
 		kit.mayShow(person)(ARCHIVED_BY);
 	return shown
 		.toSpliced(2, 0, ...(isStamped ? [ARCHIVED_BY] : []))
-		.filter((id) => id in kit.resource.schema.fields);
+		.filter((id) => id in kit.resource.schema.fields || numbersIn(kit, [id]).length > 0);
 };
 
 export const exportedFrom = (
 	kit: Kit | undefined,
 	{ person, columns: shown, listing }: Exporting
-): Stream.Stream<ExportStep, never, LateCalls> => {
+): Stream.Stream<ExportStep, never, LateCalls | SourceOf<string>> => {
 	if (!kit) return Stream.succeed({ done: 0, stands: stopped('unmade') });
 	const { resource } = kit;
 	const columns = columnsIn(kit, person, shown, listing);
-	const fields = columns.map(kit.field);
-	const asked = { ...Struct.omit(listing, ['take']), fields: columns };
+	const numbers = numbersIn(kit, columns);
+	const fields = columns.flatMap((id) => (id in resource.schema.fields ? [kit.field(id)] : []));
+	const asked = { ...Struct.omit(listing, ['take']), fields: fields.map(({ id }) => id) };
 	const { lens = resource.resourceName } = listing;
 	let done = 0;
 	const step = (tag: 'Working' | 'Saved'): ExportStep => ({ done, stands: { _tag: tag } });
@@ -125,15 +190,18 @@ export const exportedFrom = (
 		try: () => kit.load(fields.flatMap(({ id, texts }) => [id, ...texts.map(({ id }) => id)])),
 		catch: () => stopped('unmade')
 	});
-	const pages = Effect.map(Effect.zip(asking, load), ([ask]) => {
-		const writer = writerOf(fields, {
+	const pages = Effect.map(Effect.all([asking, counting(numbers), load]), ([ask, count]) => {
+		const all: readonly Written[] = [...fields, ...numbers.map(numberOf)];
+		const written = columns.flatMap((id) => all.find((column) => column.id === id) ?? []);
+		const writer = writerOf(written, {
 			asksForId: resource.imports !== undefined,
 			descending: listing.sort.descending
 		});
 		const from = (after: string | null): Stream.Stream<ExportStep, Stopped> =>
 			Stream.unwrap(
 				Effect.gen(function* () {
-					const { rows, next } = yield* ask(resource, { ...asked, after });
+					const { rows: read, next } = yield* ask(resource, { ...asked, after });
+					const rows = yield* count(read);
 					done = yield* Effect.try({ try: () => writer.add(rows), catch: () => stopped('unmade') });
 					if (done > MOST_EXPORTED) return yield* Effect.fail(stopped('most'));
 					if (next !== null)

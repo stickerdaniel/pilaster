@@ -308,7 +308,7 @@ test('the right to the list alone counts all records and none for a row', () =>
 		})
 	));
 
-test('a query takes the rows of one page, through a field with one reference', () =>
+test('a query takes the rows of one page of an export, through a field with one reference', () =>
 	run(
 		Effect.gen(function* () {
 			const { ada } = yield* openShop(RecordStore.layerMemory);
@@ -321,7 +321,7 @@ test('a query takes the rows of one page, through a field with one reference', (
 					),
 					String
 				);
-			const ids = Array.from({ length: 101 }, (_, index) => `s-${index}`);
+			const ids = Array.from({ length: 1001 }, (_, index) => `s-${index}`);
 			expect(yield* refusalOf({ ids })).toContain('at ["input"]["each"]["ids"]');
 			for (const through of ['sellerIds', 'price'])
 				expect(yield* refusalOf({ through })).toContain('at ["input"]["each"]["through"]');

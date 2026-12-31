@@ -4,7 +4,7 @@ import { FilterSelect } from './filter-select.ts';
 import { controlOf, SelectInput, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
 
-const yesOrNo = (value: boolean) => (value ? 'Yes' : 'No');
+export const yesOrNo = (value: boolean) => (value ? 'Yes' : 'No');
 
 const WORDS = [true, false].map((value) => ({ value: String(value), label: yesOrNo(value) }));
 

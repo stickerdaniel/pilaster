@@ -37,6 +37,7 @@ import {
 	tellsWaiting,
 	textsOf,
 	whereOf,
+	ROWS_AT_ONCE,
 	wordsOf,
 	type After,
 	type AnyResource,
@@ -144,7 +145,6 @@ export class RightMissing extends Schema.TaggedError<RightMissing>()('RightMissi
 
 const FIRST_CHOICES = 50;
 const LOOKUPS_AT_ONCE = 10;
-const EXPORTED_AT_ONCE = 1000;
 const DELETED = 'Deleted';
 const BY_ID: Order = { by: 'id', descending: false };
 
@@ -663,7 +663,7 @@ export const readerOf = <N extends string>(
 			const { entries, next } = yield* byIdAfter(
 				yield* select(asker, filtered, { sort }),
 				id,
-				EXPORTED_AT_ONCE
+				ROWS_AT_ONCE
 			);
 			const among = references.filter(({ input }) => fields.includes(input));
 			const names = yield* namesFor(asker, entries, among);

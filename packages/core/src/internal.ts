@@ -286,6 +286,6 @@ export { checkCarries, startTagOf, type RejectionsOf, type RightsOf } from './ri
 export { readSeen } from './seen.ts';
 export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
-export { sourceServiceOf, type SourceOf } from './source.ts';
+export { ROWS_AT_ONCE, sourceServiceOf, type SourceOf } from './source.ts';
 export { countriesIn, countryIn, isEmailAddress, isWebAddress } from './texts.ts';
 export { isPlural, nounOf, pluralOf, withArticle, wordsOf } from './words.ts';

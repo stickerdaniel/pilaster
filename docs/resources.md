@@ -695,17 +695,20 @@ A resource with [`imports`](import.md) also gets the column "ID" in front, which
 
 A value stands in the file as a spreadsheet reads it:
 
-| Value                                                            | In the file                                                              |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| a number, an amount or a length                                  | the number alone: `1234.5`, or `1234,5` where the browser writes a comma |
-| a day, a time, a time of day                                     | `2026-12-27`, `2026-12-27 14:02`, `14:02`, by the clock of the browser   |
-| a Markdown text                                                  | the text as it is stored                                                 |
-| an [address](fields.md#addresses-slugs-code-countries-and-money) | five columns, from "Address, Street and number" to "Address, Country"    |
-| a [file](files.md)                                               | its name                                                                 |
-| every other value                                                | the text of the list                                                     |
+| Value                                                                 | In the file                                                              |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| a number, an amount or a length                                       | the number alone: `1234.5`, or `1234,5` where the browser writes a comma |
+| a [number from other records](dashboards.md#show-numbers-in-each-row) | the number or the sum alone, `Yes` or `No` with `as: 'boolean'`          |
+| a day, a time, a time of day                                          | `2026-12-27`, `2026-12-27 14:02`, `14:02`, by the clock of the browser   |
+| a Markdown text                                                       | the text as it is stored                                                 |
+| an [address](fields.md#addresses-slugs-code-countries-and-money)      | five columns, from "Address, Street and number" to "Address, Country"    |
+| a [file](files.md)                                                    | its name                                                                 |
+| every other value                                                     | the text of the list                                                     |
 
 - A row has the values of the moment that it was read. A record that is added, changed or archived meanwhile moves no other row.
-- A [cell of your own](#change-a-cell-or-a-page) and the [seven days or the number of a metric](dashboards.md#show-numbers-in-each-row) are drawings. The file has the value of the field for the first and leaves the others out.
+- A [cell of your own](#change-a-cell-or-a-page) is a drawing, and the file has the value of its field.
+- A [metric with a `period`](dashboards.md#show-numbers-in-each-row) draws its seven days in the list. The file leaves the column out.
+- A [number from other records](dashboards.md#show-numbers-in-each-row) counts what the person sees, by the same rights as in the list.
 - A text that a spreadsheet would run as a formula gets a `'` in front. The [import](import.md) takes it away again.
 - A lens with [rows of your own queries](lenses.md#rows-of-your-own-queries) has no export.
 
