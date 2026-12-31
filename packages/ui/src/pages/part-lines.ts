@@ -32,7 +32,7 @@ import {
 	type IconData,
 	type Sides
 } from '#repo/components/internal';
-import { inLanguage } from '#repo/core/internal';
+import { inLanguage, RECORD_OF_PART } from '#repo/core/internal';
 import { emptiedBy, type AnyBoundField, type ReadChoices } from '#repo/fields/internal';
 import type { FormFiles } from '../files/late-files.ts';
 import { MayStart, UploadState, Uploads, type AsksSource, type Starts } from '../files/uploads.ts';
@@ -847,7 +847,7 @@ const partLinesOf = (
 						...look,
 						list: drafts.field.id,
 						drafts: row.drafts,
-						record: { id: row.id },
+						record: { id: row.id, [RECORD_OF_PART]: record },
 						label: nameIn(label, field.id, draft ?? ''),
 						missing: lacking.includes(entry),
 						invalid: about.error !== undefined,

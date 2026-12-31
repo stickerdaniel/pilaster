@@ -230,7 +230,9 @@ export {
 	equalsIn,
 	keepOffers,
 	offersIn,
+	RECORD_OF_PART,
 	type Offer,
+	type OfferedOther,
 	type OffersIn
 } from './offers.ts';
 export {
@@ -252,6 +254,7 @@ export {
 	closedTo,
 	fieldsOfWhere,
 	mayNarrow,
+	readsHidden,
 	whereOfOther,
 	wheresOf,
 	type Other,
