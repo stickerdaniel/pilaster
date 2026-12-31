@@ -351,7 +351,8 @@ export class Shop extends Domain.Model('Shop', ${members}) {}
 const WHEN = [
 	[
 		'a value and a boolean of the record',
-		`{ price: { while: { stage: ['live'], wide: [true] }, needed: true } }`
+		`{ price: { while: { stage: ['live'], wide: [true] }, needed: true } }`,
+		undefined
 	],
 	[
 		'a value that the choice lacks',
