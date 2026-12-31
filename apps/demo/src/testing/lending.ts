@@ -8,7 +8,7 @@ import { fieldTypes } from '#repo/fields';
 import { connect, RecordStore } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
 import { carry, holds, MayListBookings } from '../acting.ts';
-import { GuardsLive, Sessions } from '../acting-live.ts';
+import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
@@ -106,7 +106,7 @@ const lending = connect(LendingApi);
 const server = resources.guards.pipe(
 	Layer.provideMerge(Lending.layer(resources.layer)),
 	Layer.provide(Domain.InMemory),
-	Layer.provideMerge(GuardsLive),
+	Layer.provideMerge(Layer.merge(GuardsLive, PeopleLive)),
 	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
 	Layer.provideMerge(RecordStore.layerMemory)
 );
