@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { open, set, standsStill, tabTo, test } from './demo.ts';
+import { open, sendAtOnce, set, standsStill, stopClock, tabTo, test } from './demo.ts';
 
 const [unused, used] = set.locations as [
 	(typeof set.locations)[number],
@@ -25,10 +25,6 @@ const box = (page: Page) => question(page).locator('[data-slot=hanging]');
 const line = (page: Page) => box(page).getByRole('link');
 const standing = (page: Page) =>
 	page.locator('[role=dialog]:not([data-starting-style]) [data-slot=hanging]');
-const stopClock = async (page: Page) => {
-	await page.clock.install();
-	await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-};
 const placeOf = (page: Page) =>
 	question(page).evaluate((shown) => {
 		const { x, y, width, height } = shown.getBoundingClientRect();
@@ -117,13 +113,7 @@ test('a location that no room names is archived by one press, and Undo brings it
 }) => {
 	const { settled } = await open(page, await start(few), { path: `/locations/${unused.id}` });
 	await settled();
-	await stopClock(page);
-	const sent = page.waitForRequest((request) =>
-		(request.postData() ?? '').includes('"tag":"ArchiveLocation"')
-	);
-	await button(page, 'Archive').click();
-	await sent;
-	await page.clock.resume();
+	await sendAtOnce(page, 'ArchiveLocation', () => button(page, 'Archive').click());
 	await expect(page.getByText(`${unused.name} archived`)).toBeVisible();
 	await expect(question(page, unused)).toHaveCount(0);
 	await page.getByRole('button', { name: 'Undo' }).click();
