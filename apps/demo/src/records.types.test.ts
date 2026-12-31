@@ -13,7 +13,7 @@ import {
 import { ActingPerson, MayChangeRooms, MayOpenRooms } from './acting.ts';
 import { ChangeRoom, Room, RoomChanged, RoomRecord, RoomRules } from './room.ts';
 import { Records } from './records.ts';
-import { compile } from './testing/compile.ts';
+import { compile, offered } from './testing/compile.ts';
 
 const nested = (field: string) =>
 	`The field ${field} holds more than Records.Aggregate can keep. It takes texts, numbers, booleans, choices, files, references and lists of texts or references, each also as NullOr. Declare an aggregate with other fields by hand`;
@@ -645,4 +645,9 @@ test('the rules of a record written by hand take its check apart from its schema
 
 test('Records.all takes 70 resources', () => {
 	expect(mistakes.get('joined')).toEqual([]);
+});
+
+test('the editor offers each field for sorts', () => {
+	const sorting = running('MayOpenRooms, MayChangeRooms', false, "sorts: ['|']");
+	expect(offered(sorting)).toEqual(expect.arrayContaining(['id', 'name', 'archivedAt']));
 });
