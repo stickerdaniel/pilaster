@@ -157,25 +157,28 @@ export const openWorkshop = Effect.gen(function* () {
 	const answers = Latch.makeUnsafe(true);
 	const line = { isDown: false };
 	const sent: unknown[] = [];
-	const { Source } = queriesOf(Jobs);
+	const gate = <R extends Admin.AnyResource>(resource: R) => {
+		const { Source } = queriesOf(resource);
+		return Layer.effect(
+			Source,
+			Effect.map(Source, (source) => ({
+				...source,
+				choices: ((...given) => {
+					if (given[1].chosen === undefined) return source.choices(...given);
+					if (line.isDown) return Effect.fail({ _tag: 'Unknown' });
+					return Effect.andThen(Latch.await(answers), source.choices(...given));
+				}) as typeof source.choices,
+				run: ((...given) => {
+					sent.push(given[1]);
+					return source.run(...given);
+				}) as typeof source.run
+			}))
+		);
+	};
 	const sources = workshop
 		.sources(...made)
 		.pipe(Layer.provide(workshop.layer), Layer.provide(asCaller));
-	const gated = Layer.effect(
-		Source,
-		Effect.map(Source, (source) => ({
-			...source,
-			choices: ((...given) => {
-				if (given[1].chosen === undefined) return source.choices(...given);
-				if (line.isDown) return Effect.fail({ _tag: 'Unknown' });
-				return Effect.andThen(Latch.await(answers), source.choices(...given));
-			}) as typeof source.choices,
-			run: ((...given) => {
-				sent.push(given[1]);
-				return source.run(...given);
-			}) as typeof source.run
-		}))
-	);
+	const gated = Layer.merge(gate(Jobs), gate(Turns));
 	const views = pagesOf(WorkshopAdmin, {
 		title: 'Workshop',
 		fieldTypes,
