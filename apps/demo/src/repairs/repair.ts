@@ -13,7 +13,7 @@ const NOTHING = Effect.succeed([]);
 const Day = Schema.String.check(Schema.isPattern(/^\d{4}-\d\d-\d\d$/));
 
 const Repair = Schema.Struct({
-	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),
+	id: Schema.String.annotate({ admin: { as: 'id' } }),
 	title: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
 	roomId: Schema.String.pipe(refersTo(() => Room)),
 	description: Schema.String.check(Schema.isMaxLength(1000)).annotate({

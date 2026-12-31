@@ -27,7 +27,7 @@ export const CONFIRMABLE = ['requested', 'declined', 'canceled'] as const;
 const Reason = Schema.String.check(Schema.isMaxLength(500));
 
 export const Booking = Schema.Struct({
-	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),
+	id: Schema.String.annotate({ admin: { as: 'id' } }),
 	code: Schema.String.annotate({
 		admin: { help: 'Leave empty to get the next free code.' }
 	}),

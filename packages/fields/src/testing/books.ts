@@ -59,7 +59,7 @@ const Book = {
 		admin: { relation: () => Named, follows: ['authorId'] }
 	}),
 	changedAt: Time.annotate({ admin: { as: 'ago' } }),
-	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } })
+	id: Schema.String.annotate({ admin: { as: 'id' } })
 };
 
 type Bound = ReturnType<typeof bindField<unknown>>;
