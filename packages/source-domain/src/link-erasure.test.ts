@@ -38,8 +38,8 @@ const run = <A, E>(scenario: Scenario<A, E>) =>
 	);
 
 const LONG = 90_000;
-const SLOW = 360_000;
 const ROWS = /^Supplying\.SupplyRows\d*Projection\//;
+const HALF = /^Supplying\.SupplyRows1Projection\/.*s[5-9] bfConsumerReady$/;
 const VIEWS = /^Supplying\.Supply(Log|Changes)View\//;
 
 const staysEmpty = ({ places }: Supplies) =>
@@ -352,6 +352,7 @@ test.concurrent(
 				yield* fill(first.ada);
 				yield* imported(first, 'acme');
 				yield* eventually(database.idsIn('Supplies'), (ids) => ids.length === 1);
+				yield* database.atRest;
 				yield* first.stop;
 				const gate = yield* held;
 				const { ada } = yield* database.serve({
@@ -362,45 +363,52 @@ test.concurrent(
 				yield* Effect.sleep('2 seconds');
 				expect(yield* database.idsIn('Supplies.1')).toEqual([]);
 				yield* gate.open;
-				yield* isGone(ada, 'mug', '120 seconds');
+				yield* isGone(ada, 'mug', '60 seconds');
 				yield* staysEmpty(database);
 			})
 		),
-	SLOW
+	LONG
 );
 
-test.concurrent.each([0, 5, 15])(
-	'ten of 300 links go when the deletion starts %i seconds after a server with a higher version',
-	(seconds) =>
+test.concurrent.each([
+	['before the tables of a higher version fill', 'empty'],
+	['while the tables of a higher version fill', 'partly full'],
+	['after the tables of a higher version filled', 'full']
+])(
+	'ten of 30 links go when their product is deleted %s',
+	(_, start) =>
 		run((database) =>
 			Effect.gen(function* () {
 				const first = yield* database.serve();
 				const suppliers = Array.from({ length: 10 }, (_, at) => `s${at}`);
-				const others = Array.from({ length: 29 }, (_, at) => `p${at}`);
+				const products = ['cap', 'cup'];
 				yield* fill(first.ada, suppliers);
-				yield* Effect.forEach(others, (id) => first.ada.CreateProduct({ id, name: id }), {
-					concurrency: 8
-				});
+				yield* first.ada.CreateProduct({ id: 'cup', name: 'Cup' });
 				yield* add(first.ada, 'mug', ...suppliers);
-				for (const at of [0, 5, 10, 15, 20, 25])
-					yield* first.ada.AddSupply({
-						product: others.slice(at, at + 5),
-						supplier: suppliers,
-						cost: 7
-					});
+				yield* first.ada.AddSupply({ product: products, supplier: suppliers, cost: 7 });
 				yield* first.ada.ArchiveProduct({ id: 'mug' });
+				yield* database.atRest;
 				yield* first.stop;
-				const { ada } = yield* database.serve({ version: 1 });
-				yield* Effect.sleep(`${seconds} seconds`);
+				const gate = yield* held;
+				let waits = { empty: ROWS, 'partly full': HALF }[start];
+				const { ada } = yield* database.serve({
+					version: 1,
+					hold: (object, method) => (waits?.test(`${object} ${method}`) ? gate.wait : Effect.void)
+				});
+				const rows = Effect.map(database.idsIn('Supplies.1'), (ids) => ids.length);
+				const wanted = { empty: 0, 'partly full': 15, full: 30 }[start];
+				yield* eventually(rows, (count) => count === wanted, '60 seconds');
+				waits ??= ROWS;
 				yield* ada.DeleteProduct({ id: 'mug' });
-				yield* isGone(ada, 'mug', '240 seconds');
+				yield* Effect.sleep('3 seconds');
+				expect(yield* rows).toBe(wanted);
+				const { deletion } = (yield* ada.ProductDetails({ id: 'mug' })) ?? {};
+				expect(deletion?.state).toBe('running');
+				yield* gate.open;
+				yield* isGone(ada, 'mug', '60 seconds');
 				yield* staysEmpty(database);
-				yield* eventually(
-					ada.SupplyCount({ search: '', filters: {} }),
-					(count) => count === 290,
-					'60 seconds'
-				);
+				yield* eventually(ada.SupplyCount({ search: '', filters: {} }), (count) => count === 20);
 			})
 		),
-	SLOW
+	LONG
 );
