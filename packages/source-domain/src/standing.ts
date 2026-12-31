@@ -1,10 +1,10 @@
 import * as Domain from '@alchemy.run/domain';
-import type * as Context from 'effect/Context';
+import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
-import { type RecordSchema, type Right } from '#repo/core/internal';
+import { CHECKED, refuse, type RecordSchema, type Right } from '#repo/core/internal';
 import type * as GapLive from './gap-live.ts';
 import type * as HeldLive from './held-live.ts';
 import { late } from './late.ts';
@@ -94,6 +94,16 @@ export const gapFor = (placing: Placing) => readLate(gapModule, ({ gapOf }) => g
 export class Standings extends RpcMiddleware.Service<Standings, { provides: Standing }>()(
 	'source-domain/Standings'
 ) {}
+if (CHECKED)
+	Object.assign(
+		Standings,
+		Context.Reference(Standings.key, {
+			defaultValue: () =>
+				refuse(
+					'The server has no resources.guards, and its commands read other records before they save. Provide resources.guards beside the layer of the model'
+				)
+		})
+	);
 
 export const guardsWith = (asking: Context.Key<unknown, unknown>) =>
 	Layer.unwrap(

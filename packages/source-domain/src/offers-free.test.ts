@@ -1,6 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import * as Struct from 'effect/Struct';
@@ -9,7 +10,7 @@ import * as Admin from '#repo/core/internal';
 import { FieldClosed, RecordMissing, RecordStore, ReferenceRefused, snapshotOf } from './index.ts';
 import { openLodge, StayRecord, type LodgeClient } from './testing/lodge.ts';
 import { startPostgres } from './testing/postgres.ts';
-import { MayBorrow, Records, SignedIn } from './testing/workshop.ts';
+import { guardsLive, MayBorrow, Records, SignedIn } from './testing/workshop.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -286,4 +287,40 @@ test('a condition that asks the wrong field stops the start and says what to do'
 		]
 	] as const;
 	for (const [has, refusal] of refusals) expect(start(declared(has))).toThrow(refusal);
+});
+
+test('a server without resources.guards stops at the start and says what to do', () => {
+	class HutRecord extends Records.Aggregate('Hut', {
+		schema: Schema.Struct({ id: Schema.String }),
+		right: MayBorrow,
+		archives: false
+	}) {}
+	class PartyRecord extends Records.Aggregate('Party', {
+		schema: Schema.Struct({
+			id: Schema.String,
+			hutId: Schema.String.pipe(Admin.refersTo(() => HutRecord.schema))
+		}),
+		right: MayBorrow,
+		archives: false,
+		offers: { hutId: { has: { taken: { through: 'hutId' } }, where: () => ({ taken: false }) } }
+	}) {}
+	const right = MayBorrow;
+	class Huts extends Records.Resource('Huts', { from: HutRecord, right, title: 'id' }) {}
+	class Parties extends Records.Resource('Parties', { from: PartyRecord, right, title: 'id' }) {}
+	const resources = Records.all(Huts, Parties);
+	class Camp extends Domain.Model('Camp', resources) {}
+	class CampApi extends Domain.Api('CampApi', { model: Camp }) {}
+	const model = Camp.layer(resources.layer).pipe(
+		Layer.provide(Domain.InMemory),
+		Layer.provideMerge(Layer.merge(RecordStore.layerMemory, guardsLive))
+	);
+	const start = (server: Layer.Layer<never>) =>
+		Effect.runPromise(Effect.scoped(Layer.build(server)));
+	const served = Layer.effectDiscard(CampApi);
+	return Promise.all([
+		start(served.pipe(Layer.provide(resources.guards), Layer.provide(model))),
+		expect(start(served.pipe(Layer.provide(model)) as never)).rejects.toThrow(
+			'The server has no resources.guards, and its commands read other records before they save. Provide resources.guards beside the layer of the model'
+		)
+	]);
 });

@@ -581,6 +581,7 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 - "Restore" does not ask the condition, because a refusal would leave an archived rental that nobody can change or bring back.
 - An [import](import.md#what-the-check-says) gives a locker to the first of its rows, and one "Add" of a [link](resources.md#link-two-records) gives a record to one pair alone.
 - A command of your own cannot take a field with `has` or a field that it follows. Leave both to the form.
+- The server needs `resources.guards` beside the layer of the model. Without it, the start stops and says so.
 
 ## Create a missing record
 
