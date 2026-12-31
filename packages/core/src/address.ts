@@ -1,8 +1,13 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import * as SchemaGetter from 'effect/SchemaGetter';
-import { acceptsNull, present } from './ast.ts';
-import { isSpan, momentsOf, type AskedTime, type NarrowedField } from './filter.ts';
+import {
+	isSpan,
+	momentsOf,
+	type AskedTime,
+	type NarrowedField,
+	type OrPresent,
+	type Present
+} from './filter.ts';
 import { isNamed, ownTimeZone, type During, type Recent } from './period.ts';
 import type { ListedIn, RecordOf, ReferenceOf } from './record.ts';
 import {
@@ -30,11 +35,13 @@ type FilterableOf<R extends AnyResource> = FilterOf<R> | ReferenceOf<R['schema']
 type Held<R extends AnyResource, Field> = RecordOf<R['schema']>[Field &
 	keyof RecordOf<R['schema']>];
 type FilterValue<R extends AnyResource, Filter, Time = During> = Filter extends keyof R['filterAs']
-	? Extract<R['filterAs'][Filter], Schema.Constraint>['Type'] | Extract<Held<R, Filter>, null>
+	? OrPresent<
+			Extract<R['filterAs'][Filter], Schema.Constraint>['Type'] | Extract<Held<R, Filter>, null>
+		>
 	: Filter extends ReferenceOf<R['schema']>
 		? [ListedIn<R['schema'], Filter>] extends [never]
-			? Exclude<Held<R, Filter>, undefined>
-			: ListedIn<R['schema'], Filter>[number] | null
+			? OrPresent<Exclude<Held<R, Filter>, undefined>>
+			: ListedIn<R['schema'], Filter>[number] | null | Present
 		: NarrowedField<R['schema']['fields'][Filter & string], Held<R, Filter>, Time>;
 type CalendarOf<R extends AnyResource> = NonNullable<R['calendar']>;
 type FiltersOf<
@@ -118,18 +125,6 @@ export interface Listing<R extends AnyResource> extends Filtered<R> {
 const defaulted = <S extends Schema.Constraint>(schema: S, value: S['Encoded']) =>
 	Schema.withDecodingDefaultKey<S>(Effect.succeed(value))(schema);
 
-const isGiven = Schema.refine((value: unknown): value is NonNullable<unknown> => value !== null);
-
-const NoValue = Schema.Literal('').pipe(
-	Schema.decodeTo(Schema.Null, {
-		decode: SchemaGetter.transform(() => null),
-		encode: SchemaGetter.transform(() => '' as const)
-	})
-);
-
-const inAddress = (value: Schema.Constraint) =>
-	acceptsNull(value) ? Schema.Union([NoValue, isGiven(Schema.make(present(value.ast)))]) : value;
-
 export const addressFields = <R extends AnyResource>(
 	resource: R,
 	sizes?: readonly PageSize[]
@@ -141,7 +136,7 @@ export const addressFields = <R extends AnyResource>(
 		...Object.fromEntries(
 			filterableIn(resource).map((field) => [
 				field,
-				Schema.optional(Schema.Array(inAddress(filterValueOf(resource, field, 'written'))))
+				Schema.optional(Schema.Array(filterValueOf(resource, field, 'written')))
 			])
 		),
 		sort: Schema.optional(Schema.Literals(orders)),

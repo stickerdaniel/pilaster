@@ -116,6 +116,33 @@ test('the keyboard sets a text, days and a number, and Enter leads back to the c
 	await expect(page.getByRole('button', { name: /^Due on: from/ })).toBeFocused();
 });
 
+test('the keyboard picks "Has a value", and it takes the place of "No ..."', async ({
+	page,
+	start
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	const { settled } = await open(page, await start(few), { path: '/repairs?tags=' });
+	await settled();
+	const chip = page.getByRole('button', { name: /^Tags: / });
+	await chip.focus();
+	await page.keyboard.press('Enter');
+	await expect(option(page, 'No tags')).toHaveAttribute('aria-selected', 'true');
+	await page.keyboard.press('ArrowDown');
+	await expect(option(page, 'No tags')).toHaveAttribute('data-highlighted', '');
+	await page.keyboard.press('ArrowDown');
+	await expect(option(page, 'Has a value')).toHaveAttribute('data-highlighted', '');
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/repairs\?tags=\.\.$/);
+	await expect(option(page, 'No tags')).toHaveAttribute('aria-selected', 'false');
+	await expect(option(page, 'Has a value')).toHaveAttribute('aria-selected', 'true');
+	await page.keyboard.press('Escape');
+	await expect(chip).toBeFocused();
+	await expect(chip).toHaveText('Tags: has a value');
+	await expect(rows(page).first()).toBeVisible();
+	await page.reload();
+	await expect(chip).toHaveText('Tags: has a value');
+});
+
 test('a slash leads from a filter to the search of the list, and a list from the search has the filters of its address', async ({
 	page,
 	start

@@ -69,16 +69,17 @@ const fill = Effect.fn(function* (
 		readonly readOnly?: boolean;
 		readonly takes?: '1 second';
 		readonly refused?: boolean;
+		readonly cities?: readonly string[];
 	} = {}
 ) {
-	const { draft = '', readOnly = false, takes, refused = false } = options;
+	const { draft = '', readOnly = false, takes, refused = false, cities = CITIES } = options;
 	const asked: string[] = [];
 	const answers = ReadChoices.toLayer(({ search }) =>
 		Effect.gen(function* () {
 			asked.push(search);
 			if (takes) yield* Effect.sleep(takes);
 			if (refused) return yield* new ChoicesUnread({ refused });
-			const found = CITIES.filter((each) => each.toLowerCase().includes(search.toLowerCase()));
+			const found = cities.filter((each) => each.toLowerCase().includes(search.toLowerCase()));
 			return { entries: found.map((label) => ({ id: label, label })), complete: false };
 		})
 	);
@@ -126,6 +127,24 @@ test('a person who pauses is offered the texts that others have, and hears how m
 			expect(form.offered()).toEqual([]);
 			yield* form.wait('1 second');
 			expect(form.asked).toEqual(['berl', 'ber']);
+		})
+	));
+
+test('a browser that tells the taken offer once more opens no longer one', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill({ cities: ['Bern', 'Bernau'] });
+			yield* form.focus(input);
+			yield* form.type(input, 'ber');
+			yield* form.wait('300 millis');
+			yield* form.click(option('Bern'));
+			yield* form.type(input, 'Bern');
+			yield* form.wait('1 second');
+			expect(form.offered()).toEqual([]);
+			expect(form.asked).toEqual(['ber']);
+			yield* form.type(input, 'Berna');
+			yield* form.wait('300 millis');
+			expect(form.offered()).toEqual(['Bernau']);
 		})
 	));
 

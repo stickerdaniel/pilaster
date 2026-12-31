@@ -18,6 +18,7 @@ import {
 	daysDuring,
 	isDay,
 	isNamed,
+	isPresent,
 	isSpan,
 	lengthOf,
 	TimeWord
@@ -59,9 +60,12 @@ const SpanMessage = UiSchema.TaggedEnum({
 	Ended: {},
 	PickedPeriod: { when: TimeWord },
 	PickedDays: { from: Schema.String, to: Schema.String },
-	ToggledNone: { checked: Schema.Boolean }
+	ToggledNone: { checked: Schema.Boolean },
+	ToggledFilled: { checked: Schema.Boolean }
 });
 const SpanEvents = UiSchema.TaggedEnum({ Changed: { values: Values }, Finished: {} });
+
+export const HAS_A_VALUE = 'Has a value';
 
 const LABELS = {
 	number: { from: 'At least', to: 'At most' },
@@ -84,7 +88,8 @@ const Calendar = Component.lazy('Calendar', () =>
 	import('./filter-calendar.ts').then(({ FilterCalendar }) => FilterCalendar)
 );
 
-const givenIn = (values: readonly unknown[]) => values.filter((value) => value !== null);
+const givenIn = (values: readonly unknown[]) =>
+	values.filter((value) => value !== null && !isPresent(value));
 
 const textsIn = ({ kind, values }: SpanProps, { draft }: AnyBoundField) => {
 	const [value] = givenIn(values);
@@ -106,8 +111,10 @@ const readIn = (props: SpanProps, field: AnyBoundField, drafts: Drafts) => {
 	const [from, to] = [drafts.from ?? texts.from, drafts.to ?? texts.to].map((text) => text.trim());
 	const shown = { from: drafts.from ?? texts.from, to: drafts.to ?? texts.to };
 	if (drafts.from === null && drafts.to === null)
-		return { shown, faults: {}, given: givenIn(props.values) };
-	if (props.kind === 'text') return { shown, faults: {}, given: from ? [{ contains: from }] : [] };
+		return { shown, faults: {}, given: props.values.filter((value) => value !== null) };
+	const filled = props.values.filter(isPresent);
+	if (props.kind === 'text')
+		return { shown, faults: {}, given: from ? [{ contains: from }] : filled };
 	const boundOf = (text = '') => {
 		if (text === '') return undefined;
 		if (props.kind === 'number') return (field.parse(text) as number | undefined) ?? null;
@@ -129,7 +136,7 @@ const readIn = (props: SpanProps, field: AnyBoundField, drafts: Drafts) => {
 		...(first !== undefined && { from: first }),
 		...(last !== undefined && { to: last })
 	};
-	return { shown, faults, given: Object.keys(span).length > 0 ? [span] : [] };
+	return { shown, faults, given: Object.keys(span).length > 0 ? [span] : filled };
 };
 
 export const filterSpanOf = (kit: Kit) => {
@@ -185,8 +192,12 @@ export const filterSpanOf = (kit: Kit) => {
 			ToggledNone: ($, { checked }) => {
 				const { faults, given } = read($.props, $.model);
 				const known = Object.keys(faults).length > 0 ? givenIn($.props.values) : given;
-				return $.emit(SpanEvents.Changed({ values: [...known, ...(checked ? [null] : [])] }));
-			}
+				return $.emit(
+					SpanEvents.Changed({ values: [...givenIn(known), ...(checked ? [null] : [])] })
+				);
+			},
+			ToggledFilled: ($, { checked }) =>
+				$.set(START).emit(SpanEvents.Changed({ values: checked ? [{ not: null }] : [] }))
 		},
 		subscriptions: ({ model, props }) => {
 			const values = changedBy(props, model);
@@ -303,6 +314,13 @@ export const filterSpanOf = (kit: Kit) => {
 							checked: values.includes(null),
 							readonly: false,
 							onToggle: ({ checked }) => SpanMessage.ToggledNone({ checked })
+						}),
+						Checkbox(h, {
+							label: HAS_A_VALUE,
+							class: 'w-full font-normal max-md:min-h-11',
+							checked: values.some(isPresent),
+							readonly: false,
+							onToggle: ({ checked }) => SpanMessage.ToggledFilled({ checked })
 						})
 					)
 			);
