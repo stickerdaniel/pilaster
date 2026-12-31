@@ -363,6 +363,7 @@ On the page of a product, the list has the title "Suppliers", and each name in i
 - A pair has one link. A second one is refused with `LinkExists`, which names the record that is linked already.
 - The ID is made from both, such as `mug:acme`. A `:` or a `%` in an ID is written as `%3A` or `%25`.
 - `AddSupply` takes a list of IDs for each side and at most 50 pairs. All of them are saved, or none. `UpdateSupply` changes the other fields, and `RemoveSupply` ends the link. Both records stay.
+- `offers` can follow the other fields of the link. The start refuses `follows` on a field of `between`, because one "Add" takes several records there.
 - A link that was removed can be made again. It keeps its [history](#links-in-the-history).
 - `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.
 - A link holds no [file](files.md) and takes no [import from a file](import.md). It has no [copy](#copy-a-record) either, because a pair has one link. `exports`, `lenses`, `calendar` and `actions` work as for every resource.

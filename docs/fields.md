@@ -464,7 +464,7 @@ A name has a card once its schema belongs to a resource of the panel. A cell of 
 
 ## Offer only the records that fit
 
-`offers` says which records a reference takes. A person who chose a building is then offered its open rooms, and another building empties the room:
+`offers` says which records a reference takes. A person who chose a building is then offered its open rooms, and another building empties a room that does not fit it:
 
 ```ts bookings.ts
 import * as Schema from 'effect/Schema';
@@ -509,10 +509,12 @@ export class BookingRecord extends Records.Aggregate('Booking', {
 - `where` answers with a filter on the other record, as a [lens](lenses.md) has it. `record` has the `id` and the fields of `follows`, and the `id` of a new record is `''`.
 - Without `follows`, the condition is the same for each record. The key `'visits.roomId'` stands for the field of a [part](#parts-of-a-record), and `record` is the part then. A [link](resources.md#link-two-records) takes `offers` too.
 - The condition narrows. A person is offered the records that they may see and that fit.
+- A person fills in the followed field first, also when it may be empty. Until then, an empty room reads "Choose a building first".
+- The form asks the server about the chosen room when the building changes, and the room leaves the field when it does not fit. It comes back with the first building. In a part, the room stays in the field, and the server checks it at the save.
 - The server asks the same condition at each save. A form, an [import](import.md), an [agent](agents.md) and a run on many records are refused with `ReferenceRefused`, and the field says "Aula does not fit the building. Choose a room of this building."
 - A room that a booking has already stays, also after it closed. A new choice has to fit.
-- A command that changes the building sends the room too, also when it stays the same. The forms, "Undo" and "Go back to this" do so. Without it, the command is refused at the room.
-- A room that `decide` sets by itself, without an input for it, is taken as it is.
+- A command that changes the building sends the room too, also when it stays the same. The forms, "Undo" and "Go back to this" do so. Without it, the command is refused at the room. A person who may see the room and not change it can send it like this too.
+- A room that `decide` sets by itself, without an input for it, is taken as it is. So is a room that comes from the default value of its field.
 - A filter, a calendar and the page of an import offer the closed rooms too, because old bookings name them.
 - A person from whom `access` may hide a field that `where` reads is offered nothing. The start refuses `follows` on a field with the rule `hidden`, because the offered rooms would tell its value.
 

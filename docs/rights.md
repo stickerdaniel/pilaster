@@ -393,7 +393,7 @@ The browser keeps the token of a session in its local storage until the person s
 
 ## What to watch
 
-- Write no check that compares a hidden field with one that the person may edit. The refusal tells whether their value is above or below the hidden one, so a few tries find it.
+- Write no check that compares a hidden field with one that the person may edit. The refusal tells whether their value is above or below the hidden one, so a few tries find it. The same holds for [`offers`](fields.md#offer-only-the-records-that-fit): a person who may change a booking and not open it finds its building by sending a few rooms.
 - A `readOnly` rule that reads a hidden field tells something about its value, because the page shows the lock.
 - A person can send the command of an action that they are not offered, and its refusal tells the reason. Give the command a right that they lack.
 - A shared view has the search text that its author typed, and everybody who may open the list reads it. The server removes the filters of hidden fields, and it cannot know that a search text came from a hidden field.
