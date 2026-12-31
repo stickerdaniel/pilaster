@@ -65,6 +65,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		attaching,
 		empties,
 		link,
+		readings,
 		recordOf,
 		sighted,
 		version
@@ -94,6 +95,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		state: Schema.NullOr(sighted.schema as unknown as Schema.Codec<object>),
 		initial: null,
 		evolve: each((held: unknown, event: AnyEvent) => {
+			if (event._tag === readings?.SecretShown.tag) return held;
 			if (!empties || 'record' in event) return recordOf(event);
 			return event._tag === empties.Emptied.tag ? held : null;
 		}) as never,

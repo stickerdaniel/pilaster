@@ -29,6 +29,7 @@ import { late } from './late.ts';
 import type { LinkParts } from './link.ts';
 import type { Holds } from './named.ts';
 import type { Ordering } from './ordering.ts';
+import type { SecretParts } from './secret-parts.ts';
 import { markedBy } from './secrets.ts';
 import type { TableShape } from './store.ts';
 import type { AnyRecord, AnySighted, Checked, Rules, RulesOn, Where } from './sight.ts';
@@ -161,6 +162,7 @@ export interface Origin {
 	readonly link?: LinkParts | undefined;
 	readonly empties?: Pick<Deletion, 'Deleted' | 'Emptied'> | LinkParts | undefined;
 	readonly attaching?: Attaching | undefined;
+	readonly readings?: SecretParts | undefined;
 }
 
 const recordIn = (held: unknown) =>
@@ -211,6 +213,7 @@ export const originOf = (from: From): Origin => {
 			ordering: (from as { readonly ordering?: Ordering }).ordering,
 			empties: deletion,
 			attaching,
+			readings: 'SecretShown' in from ? (from as unknown as SecretParts) : undefined,
 			removedBy: deletion ? DELETION_PASTS.map((past) => deletion[past].tag) : [],
 			recordOf: (event) => marked(recordOrEvent(event)),
 			messageOf: () => null,

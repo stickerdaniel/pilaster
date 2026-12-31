@@ -6,7 +6,14 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { decisionOn } from './origin.ts';
 import { openAccounts, plain, type OpenAccounts } from './testing/accounts.ts';
-import { databaseOf } from './testing/erasing.ts';
+import { layerSecrets } from './secret-keys.ts';
+import { databaseOf, eventually, openPlaces } from './testing/erasing.ts';
+import { TABLE } from '@alchemy.run/effect-cluster/ObjectHost';
+import * as Redacted from 'effect/Redacted';
+import * as Option from 'effect/Option';
+import * as Stream from 'effect/Stream';
+import type { SqlClient } from 'effect/sql/SqlClient';
+import type * as Layer from 'effect/Layer';
 import { startPostgres } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
@@ -69,6 +76,11 @@ test('a password is sealed, and no answer, table, event, log or span holds it', 
 			const made = yield* create(ada, 'post');
 			const changed = yield* change(ada, 'post', 1, { password: plain('post', SECOND) });
 			const own = yield* ada.SetPassword({ id: 'post', password: plain('post', FIRST) } as never);
+			const read = yield* ada.AccountSecret(
+				{ id: 'post', field: 'password' },
+				{ atLeast: own.commits }
+			);
+			expect(read && Redacted.value(read)).toBe(FIRST);
 			const atLeast = own.commits;
 			const answers = yield* Effect.all([
 				Effect.succeed([made, changed, own]),
@@ -91,7 +103,7 @@ test('a password is sealed, and no answer, table, event, log or span holds it', 
 			expect(accounts.heard.join('\n')).not.toContain(MARKER);
 			const spans = accounts.spans();
 			expect(spans.length).toBeGreaterThan(0);
-			expect(spans.join('\n')).not.toContain(MARKER);
+			expect(spans.filter((span) => span.includes(MARKER))).toEqual([]);
 		})
 	));
 
@@ -309,5 +321,205 @@ test('what a person types in the form of the panel arrives sealed', () =>
 			);
 			yield* ada.CreateAccount(made as never);
 			expect((yield* boxPartsOf(accounts, 'shop'))[0]).toBe('v1');
+		})
+	));
+
+const show = (client: Client, id: string, field = 'password') =>
+	Effect.map(client.AccountSecret({ id, field } as never), (text) => text && Redacted.value(text));
+const historyOf = (client: Client, id: string) =>
+	Effect.map(client.AccountDetails({ id }), (found) => found?.history ?? []);
+const afterReadings = (client: Client, id: string, count: number) =>
+	eventually(
+		historyOf(client, id),
+		(history) => history.filter(({ shown }) => shown !== undefined).length === count
+	);
+
+describe('who may read a secret', () => {
+	test('a person with the right does, and the history names them and the field', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, as } = yield* openAccounts();
+				yield* create(ada, 'post', { recovery: plain('post', SECOND) });
+				expect(yield* show(ada, 'post')).toBe(FIRST);
+				expect(yield* show(ada, 'post', 'recovery')).toBe(SECOND);
+				const [recovery, password, created, ...others] = yield* afterReadings(ada, 'post', 2);
+				expect(others).toEqual([]);
+				expect(password).toMatchObject({
+					title: 'Secret shown',
+					person: 'Ada',
+					shown: 'password',
+					changes: []
+				});
+				expect(recovery).toMatchObject({ person: 'Ada', shown: 'recovery' });
+				expect(created).not.toHaveProperty('shown');
+
+				const [hidden, seen] = yield* historyOf(yield* as('max'), 'post');
+				expect([hidden?.shown, seen?.shown]).toEqual([null, 'password']);
+			})
+		));
+
+	test('an empty one is told as empty and leaves no entry', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* openAccounts();
+				yield* create(ada, 'bank', { password: null });
+				expect(yield* show(ada, 'bank')).toBeNull();
+				yield* create(ada, 'post');
+				yield* show(ada, 'post');
+				yield* afterReadings(ada, 'post', 1);
+				expect(yield* historyOf(ada, 'bank')).toHaveLength(1);
+			})
+		));
+
+	test('nobody else does, and no entry is left', () =>
+		run(
+			Effect.gen(function* () {
+				const accounts = yield* openAccounts();
+				const { ada, as, AccountRecord, here, asOf } = accounts;
+				yield* create(ada, 'post', { board: true, recovery: plain('post', SECOND) });
+				const refused = Effect.fn(function* (sent: Effect.Effect<unknown, unknown>, tag: string) {
+					const text = textOf(yield* Effect.exit(sent));
+					expect(text).toContain(tag);
+					expect(text).not.toContain(MARKER);
+				});
+				yield* refused(show(yield* as('bo'), 'post'), 'NotAllowed');
+				yield* refused(show(yield* as('gil'), 'post'), 'NotAllowed');
+				yield* refused(show(yield* as('kim'), 'post'), 'RecordMissing');
+				yield* refused(show(yield* as('max'), 'post', 'recovery'), 'FieldUnseen');
+				yield* refused(show(ada, 'nobody'), 'RecordMissing');
+				yield* refused(show(ada, 'post', 'name'), 'Expected "password" | "recovery"');
+
+				const { ShowSecret } = AccountRecord;
+				const sent = { id: 'post', field: 'recovery' } as const;
+				const client = ada as unknown as Record<
+					'ShowAccountSecret',
+					(input: object) => Effect.Effect<unknown, unknown>
+				>;
+				yield* refused(client.ShowAccountSecret(sent), 'NotAllowed');
+				const showing = decisionOn(AccountRecord, ShowSecret) as unknown as Effect.Effect<{
+					readonly send: (command: object) => Effect.Effect<unknown, unknown>;
+				}>;
+				for (const [person, tag] of [
+					['kim', 'RecordMissing'],
+					['max', 'FieldUnseen']
+				] as const)
+					yield* refused(
+						asOf(
+							person,
+							here(Effect.flatMap(showing, ({ send }) => send(new ShowSecret(sent))))
+						) as never,
+						tag
+					);
+				expect(yield* historyOf(ada, 'post')).toHaveLength(1);
+			})
+		));
+});
+
+const servedWith = (at: Database, client: Layer.Layer<SqlClient, unknown>) => {
+	const vault = layerSecrets({ root: { name: '2026', key: Redacted.make('made up') }, client });
+	return (release: object = {}) =>
+		at.serve({ vault, ...release } as never) as unknown as Effect.Effect<
+			OpenAccounts & { readonly stop: Effect.Effect<void> },
+			never,
+			Scope.Scope
+		>;
+};
+type Database = Effect.Success<ReturnType<ReturnType<typeof databaseOf>>>;
+const openBoth = Effect.gen(function* () {
+	const database = yield* databaseOf(openAccounts as never)(postgres);
+	const keys = yield* openPlaces(postgres);
+	return { database, keys, serve: servedWith(database, keys.database) };
+});
+
+test('with a store that refuses the entry, no password comes back', () =>
+	run(
+		Effect.gen(function* () {
+			const { database, serve } = yield* openBoth;
+			const { ada, heard } = yield* serve();
+			yield* create(ada, 'post');
+			yield* database.quiet();
+			yield* database.sql`CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS
+				$$ BEGIN RAISE EXCEPTION 'the disk is full'; END $$`;
+			yield* database.sql`CREATE TRIGGER full_disk BEFORE INSERT OR UPDATE ON ${database.sql(TABLE)}
+				FOR EACH ROW WHEN (strpos(NEW.value, 'AccountSecretShown') > 0) EXECUTE FUNCTION refuse()`;
+			const text = textOf(yield* show(ada, 'post').pipe(Effect.timeout('3 seconds'), Effect.exit));
+			expect(text).not.toBe('answered');
+			expect(text).not.toContain(MARKER);
+			expect(heard.join('\n')).toContain('the disk is full');
+
+			yield* database.sql`DROP TRIGGER full_disk ON ${database.sql(TABLE)}`;
+			expect(
+				yield* eventually(Effect.option(show(ada, 'post')), (read) => read._tag === 'Some')
+			).toEqual(Option.some(FIRST));
+		})
+	));
+
+test.each([
+	['an active record', false],
+	['an archived record', true]
+])('a reading leaves %s and an open form as they are', (_, archived) =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* openAccounts();
+			yield* create(ada, 'post');
+			let { commits } = yield* change(ada, 'post', 1, { name: 'Letters' });
+			if (archived) ({ commits } = yield* ada.ArchiveAccount({ id: 'post' } as never));
+			const rowOf = Effect.map(ada.AccountPage(LISTING), ({ entries }) => entries[0]?.record);
+			const before = yield* detailsOf(ada, 'post', commits);
+			const row = yield* rowOf;
+			expect(row).toMatchObject({ name: 'Letters', archived });
+
+			yield* show(ada, 'post');
+			yield* afterReadings(ada, 'post', 1);
+			const after = yield* ada.AccountDetails({ id: 'post' });
+			expect(after?.record).toEqual(before?.record);
+			expect(yield* rowOf).toEqual(row);
+			expect(after?.history.slice(1)).toEqual(before?.history);
+
+			const counted = yield* ada.AccountChanges.watch('post').pipe(
+				Stream.take(1),
+				Stream.runCollect
+			);
+			expect(counted.map(({ state }) => state)).toEqual([after?.history.length]);
+
+			if (archived) return;
+			yield* change(ada, 'post', 2, { password: plain('post', SECOND) });
+			expect(yield* show(ada, 'post')).toBe(SECOND);
+		})
+	)
+);
+
+test('a release before the reading opens the record, saves it, and removes its key', () =>
+	run(
+		Effect.gen(function* () {
+			const { database, keys, serve } = yield* openBoth;
+			const newer = yield* serve();
+			yield* create(newer.ada, 'post');
+			expect(yield* show(newer.ada, 'post')).toBe(FIRST);
+			yield* afterReadings(newer.ada, 'post', 1);
+			yield* database.quiet();
+			yield* newer.stop;
+
+			const older = yield* serve({ reveals: false, closed: true });
+			const { ada } = older;
+			expect(ada).not.toHaveProperty('AccountSecret');
+			const found = yield* ada.AccountDetails({ id: 'post' });
+			expect(found?.history.map(({ shown }) => shown)).toEqual(['password', undefined]);
+			const box = yield* boxPartsOf(older, 'post');
+			const refused = yield* Effect.exit(
+				change(ada, 'post', 1, { password: plain('post', SECOND) })
+			);
+			expect(textOf(refused)).toContain('FieldClosed');
+			yield* change(ada, 'post', 1, { name: 'Letters' });
+			expect(yield* boxPartsOf(older, 'post')).toEqual(box);
+			expect(yield* stateOf(older, 'post')).toMatchObject({ name: 'Letters' });
+
+			const subjects = keys.sql<{ readonly subject: string }>`
+				SELECT subject FROM vault_keys WHERE starts_with(subject, 'Account/')`;
+			expect(yield* subjects).toEqual([{ subject: 'Account/post' }]);
+			yield* ada.ArchiveAccount({ id: 'post' } as never);
+			yield* ada.DeleteAccount({ id: 'post' } as never);
+			yield* eventually(subjects, (left) => left.length === 0);
+			yield* database.quiet();
 		})
 	));

@@ -38,6 +38,7 @@ import { fitOf } from './fit.ts';
 import { fitsWith, sentAlong } from './fitting.ts';
 import { guardOf } from './guard.ts';
 import { touchedMeanwhile } from './meanwhile.ts';
+import type { SecretParts } from './secret-parts.ts';
 import type { Ordering } from './ordering.ts';
 import { listedFor, mayOpenWith, type Listed } from './origin.ts';
 import { LONGEST_PLACE, placeBetween } from './place-between.ts';
@@ -45,6 +46,7 @@ import { addedIn, namedIn, nameOfRead, type Holds } from './named.ts';
 import {
 	FileRefused,
 	FieldClosed,
+	FieldUnseen,
 	GapFull,
 	OrderChanged,
 	RecordArchived,
@@ -114,7 +116,16 @@ type Decider = (
 ) => Effect.Effect<readonly unknown[], unknown, unknown>;
 
 export type Step =
-	'create' | 'update' | 'archive' | 'restore' | 'delete' | 'request' | 'sweep' | 'reorder' | 'own';
+	| 'create'
+	| 'update'
+	| 'archive'
+	| 'restore'
+	| 'delete'
+	| 'request'
+	| 'sweep'
+	| 'reorder'
+	| 'show'
+	| 'own';
 
 export interface Sent {
 	readonly held: unknown;
@@ -139,6 +150,7 @@ export interface Rules {
 	readonly deletion: Deletion | undefined;
 	readonly files: Attaching | undefined;
 	readonly ordering?: Ordering | undefined;
+	readonly readings?: SecretParts | undefined;
 	readonly name: string;
 	readonly rejects: Readonly<Record<'update' | 'archive' | 'restore', readonly unknown[]>>;
 	readonly restoring: string;
@@ -183,6 +195,7 @@ export const decidingWith = ({
 	deletion,
 	files,
 	ordering,
+	readings,
 	name,
 	rejects,
 	restoring
@@ -463,6 +476,17 @@ export const decidingWith = ({
 		return [new Moved({ record, by: { id: person.id, name: person.name }, place })];
 	});
 
+	const show = Effect.fn(function* (
+		held: Held | null,
+		{ id, field }: { readonly id: string; readonly field: string }
+	) {
+		const { person, record } = yield* open(held, []);
+		if (withheldFrom(guarded, person, record).includes(field))
+			return yield* new FieldUnseen({ field });
+		const by = { id: person.id, name: person.name };
+		return readings ? [new readings.SecretShown({ id, field, by })] : [];
+	});
+
 	const request = Effect.fn(function* (held: Held | null, asked: Announced) {
 		if (!filing) return [];
 		const owner = ownerOf(schema.fields, asked.field);
@@ -611,7 +635,7 @@ export const decidingWith = ({
 		};
 	};
 
-	const steps = { create, update, archive, restore, delete: remove, request, sweep, reorder };
+	const steps = { create, update, archive, restore, delete: remove, request, sweep, reorder, show };
 
 	const decideStep = (
 		command: Domain.Command.Any,

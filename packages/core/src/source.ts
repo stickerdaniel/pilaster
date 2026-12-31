@@ -40,7 +40,8 @@ export const HistoryEntry = Schema.Struct({
 	),
 	at: Schema.Number,
 	revision: Schema.optionalKey(Schema.Int),
-	opens: Schema.optionalKey(Schema.Boolean)
+	opens: Schema.optionalKey(Schema.Boolean),
+	shown: Schema.optionalKey(Schema.NullOr(Schema.String))
 });
 export type HistoryEntry = typeof HistoryEntry.Type;
 

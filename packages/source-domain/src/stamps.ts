@@ -14,11 +14,14 @@ export const stampsOf = ({
 	archives,
 	begins,
 	ordering,
+	readings,
 	recordOf
-}: Pick<Origin, 'aggregate' | 'archives' | 'begins' | 'ordering' | 'recordOf'>) => {
+}: Pick<Origin, 'aggregate' | 'archives' | 'begins' | 'ordering' | 'readings' | 'recordOf'>) => {
+	const isReading = (event: AnyEvent) => event._tag === readings?.SecretShown.tag;
 	const isMove = (event: AnyEvent) => event._tag === ordering?.Reordered.tag;
 
 	const needsPast = (event: AnyEvent) =>
+		isReading(event) ||
 		isMove(event) ||
 		(archives && recordOf(event)['archived'] === true && event._tag !== `${aggregateName}Archived`);
 
@@ -55,7 +58,9 @@ export const stampsOf = ({
 	};
 
 	const newestIn = (newestFirst: readonly Entry[]) =>
-		newestFirst.reduceRight<AnyRecord | undefined>(stamped, undefined);
+		newestFirst
+			.filter(({ event }) => !isReading(event))
+			.reduceRight<AnyRecord | undefined>(stamped, undefined);
 
-	return { isFirst, needsPast, stamped, newestIn };
+	return { isFirst, isReading, needsPast, stamped, newestIn };
 };

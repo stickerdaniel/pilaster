@@ -2,6 +2,7 @@ import type * as Domain from '@alchemy.run/domain';
 import type { Host, ViewKey } from '@alchemy.run/domain/View';
 import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
+import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -51,6 +52,7 @@ import {
 	type ExportAsked,
 	type ExportPage,
 	type ForEach,
+	type HistoryEntry,
 	type Viewer
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
@@ -157,7 +159,7 @@ const BY_ID: Order = { by: 'id', descending: false };
 
 const textOf = (record: AnyRecord, field: string) => String(record[field] ?? '');
 
-const sightedOf = ({ origin: { sighted }, resource }: Listed): AnySighted => ({
+export const sightedOf = ({ origin: { sighted }, resource }: Listed): AnySighted => ({
 	schema: sighted.schema,
 	sees: sighted.sees,
 	get access() {
@@ -217,12 +219,13 @@ export type Reader = Effect.Success<ReturnType<typeof readerOf<string>>>;
 
 export const writerOf = (listed: Listed) =>
 	Effect.map(openRows(listed), (table) => {
-		const { attaching, begins, deletion, link, recordOf, removedBy } = listed.origin;
+		const { attaching, begins, deletion, link, readings, recordOf, removedBy } = listed.origin;
 		const { isFirst, stamped } = stampsOf(listed.origin);
 		const silent: readonly string[] = [
 			...(deletion ? [deletion.ErasureDue, deletion.Emptied, deletion.Erased] : []),
 			...(link ? [link.Emptied] : []),
-			...(attaching ? [attaching.FileRequested, attaching.FilesReleased] : [])
+			...(attaching ? [attaching.FileRequested, attaching.FilesReleased] : []),
+			...(readings ? [readings.SecretShown] : [])
 		].map(({ tag }) => tag);
 		return Effect.fn(function* (
 			heard: ReadonlyArray<{
@@ -258,7 +261,7 @@ export const readerOf = <N extends string>(
 ) => {
 	const { origin, resourceName } = listed;
 	const { recordOf } = origin;
-	const { isFirst, needsPast, newestIn } = stampsOf(origin);
+	const { isFirst, isReading, needsPast, newestIn } = stampsOf(origin);
 	const { aggregateName } = origin.aggregate;
 	const resource = listed.resource();
 	const sighted = sightedOf(listed);
@@ -1120,6 +1123,18 @@ export const readerOf = <N extends string>(
 					? 'Moved'
 					: wordsOf(_tag.startsWith(aggregateName) ? _tag.slice(aggregateName.length) : _tag);
 
+		const readingOf = (event: AnyEvent, at: number, withheld: readonly string[]) => {
+			const { field } = event as unknown as { readonly field: string };
+			return {
+				title: titleOf(event),
+				person: event.by.name,
+				message: null,
+				changes: [],
+				at,
+				shown: withheld.includes(field) ? null : field
+			};
+		};
+
 		const deletedFor = (
 			asker: Person,
 			id: string,
@@ -1147,7 +1162,8 @@ export const readerOf = <N extends string>(
 			asker: Person,
 			{ id, past }: { readonly id: string; readonly past?: number }
 		) {
-			const { entries } = yield* history.list(id, { order: 'desc' });
+			const { entries: heard } = yield* history.list(id, { order: 'desc' });
+			const entries = heard.filter(({ event }) => !isReading(event));
 			const [latest] = entries;
 			const gone = origin.deletion && deletionIn(entries, origin.deletion);
 			if (gone) {
@@ -1190,25 +1206,30 @@ export const readerOf = <N extends string>(
 			const linkedAt = origin.link
 				? entries.findIndex(({ event }) => event._tag === origin.link?.Added.tag)
 				: entries.length;
+			const written = new Map(
+				entriesOf(entries, { sees, messageOf: origin.messageOf }, (before, after) =>
+					changesOf(recordOf(before), recordOf(after))
+				)
+					.filter(({ event }, at) => (at <= linkedAt || sees(event)) && !isFirstPlace(at))
+					.map(({ event, ...entry }) => [
+						event,
+						{
+							...entry,
+							title: titleOf(event),
+							...(origin.archives && { revision: revisionOf(event), opens: opens(event) })
+						}
+					])
+			);
 			return {
 				...row,
 				removed: origin.removedBy.includes(latest.event._tag),
 				archivedReferences: names.archivedIn(record, withheldNow),
 				...(secretKeys && { secrets: { closed: yield* secretKeys.closed } }),
-				history: entriesOf(
-					entries,
-					{
-						sees,
-						messageOf: origin.messageOf
-					},
-					(before, after) => changesOf(recordOf(before), recordOf(after))
-				)
-					.filter(({ event }, at) => (at <= linkedAt || sees(event)) && !isFirstPlace(at))
-					.map(({ event, ...entry }) => ({
-						...entry,
-						title: titleOf(event),
-						...(origin.archives && { revision: revisionOf(event), opens: opens(event) })
-					})),
+				history: heard.flatMap(({ event, envelope }): HistoryEntry | readonly HistoryEntry[] =>
+					isReading(event)
+						? readingOf(event, DateTime.toEpochMillis(envelope.at), withheldNow)
+						: (written.get(event) ?? [])
+				),
 				...(past !== undefined && {
 					past: asked ? yield* pastOf(asker, asked.event, record, names) : null
 				})

@@ -21,6 +21,7 @@ import {
 	MOST_PARTS,
 	MOST_REFERENCES,
 	heldTakenIn,
+	secretsIn,
 	ownerOf,
 	type HoldsFile,
 	type SecretOf,
@@ -109,6 +110,7 @@ import {
 
 import type { Checked, RulesOn } from './sight.ts';
 import { gapFor, goneFor, needsStanding, standingFor, Standings } from './standing.ts';
+import { secretPartsOf, type SecretParts, type SecretPartsOf } from './secret-parts.ts';
 import { checkSecretsOf, onlyThese, StrictCommand } from './strict.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
@@ -135,10 +137,13 @@ type Decide<S extends RecordSchema, Cs extends readonly OwnCommand[]> = {
 
 const PARTS = ['Create', 'Update'] as const;
 const PASTS = ['Created', 'Updated', 'Archived'] as const;
+type HoldsSecret<S> = [SecretOf<S>] extends [never] ? false : true;
 type TakenName<S, N extends string> =
-	HoldsFile<S> extends true ? `Request${N}File` | `Sweep${N}` : never;
+	| (HoldsFile<S> extends true ? `Request${N}File` | `Sweep${N}` : never)
+	| (HoldsSecret<S> extends true ? `Show${N}Secret` : never);
 type TakenPast<S, N extends string> =
-	HoldsFile<S> extends true ? `${N}${(typeof FILE_PASTS)[number]}` : never;
+	| (HoldsFile<S> extends true ? `${N}${(typeof FILE_PASTS)[number]}` : never)
+	| (HoldsSecret<S> extends true ? `${N}SecretShown` : never);
 type PartOfName<Archives, Restores, Deletes, Orders> =
 	| (typeof PARTS)[number]
 	| ([Orders] extends [never] ? never : 'Reorder')
@@ -184,6 +189,7 @@ const secretMistake = (tag: string, field: string) =>
 	`${tag} takes a secret in ${field}, so it needs the rejection RecordUnfit for one that was sealed for another record`;
 const innerMistake = (tag: string, field: string) =>
 	`${tag} takes a secret inside ${field}, where nobody checks it. Take it as an input of its own or in a plain Schema.Struct`;
+const REVEALS_NOTHING = 'reveals names who may read a secret, and no field here holds one';
 const heldMistake = (tag: string, field: string) =>
 	`${tag} takes ${field}, which holds several values, so it needs the rejection RecordUnfit for a list that is too long or a value that is missing`;
 const repeatedMistake = (tag: string, field: string) =>
@@ -271,6 +277,7 @@ export interface Options<
 	readonly sees?: (person: Person) => Domain.Filter<Readable<S> & Schema.Struct.Type<Kept>>;
 	readonly access?: RulesOn<Ruled<S>, Person, Readable<Recorded<S>>>;
 	readonly offers?: OffersIn;
+	readonly reveals?: Right;
 	readonly commands?: Cs & EachFits<N, S, Session, W, Cs, Archives, Restores, Deletes, Orders>;
 	readonly decide?: Decide<S, Cs>;
 }
@@ -278,6 +285,10 @@ export interface Options<
 type Ruled<S extends RecordSchema> = Exclude<keyof S['fields'], 'id'>;
 type WithAccess<S extends RecordSchema, Person, Ac> = {
 	readonly access?: Checked<Ac, Ruled<S>, Person, Readable<Recorded<S>>>;
+};
+
+type WithReveals<S extends RecordSchema, V extends Right> = {
+	readonly reveals?: HoldsSecret<S> extends true ? V : Mistake<typeof REVEALS_NOTHING>;
 };
 
 type WithDecide<S extends RecordSchema, Cs extends readonly OwnCommand[]> = Cs extends readonly []
@@ -381,11 +392,17 @@ const checkOwn = (
 		...(ordered ? ['Reordered'] : [])
 	];
 	const holdsFiles = fileFieldsOf(schema.fields).length > 0;
+	const holdsSecrets = secretsIn(schema.fields).length > 0;
 	const taken = [
 		...parts.map((part) => `${part}${name}`),
-		...(holdsFiles ? [`Request${name}File`, `Sweep${name}`] : [])
+		...(holdsFiles ? [`Request${name}File`, `Sweep${name}`] : []),
+		...(holdsSecrets ? [`Show${name}Secret`] : [])
 	];
-	const past = [...pasts, ...(holdsFiles ? FILE_PASTS : [])];
+	const past = [
+		...pasts,
+		...(holdsFiles ? FILE_PASTS : []),
+		...(holdsSecrets ? ['SecretShown'] : [])
+	];
 	if (taken.includes(tag)) refuse(takenMistake(tag));
 	if (!('id' in command.fields)) refuse(`${tag} needs the input id`);
 	if (!event || others.length > 0) return refuse(eventMistake(tag));
@@ -456,6 +473,7 @@ const OPTIONS: Record<
 	sees: true,
 	access: true,
 	offers: true,
+	reveals: true,
 	commands: true,
 	decide: true
 };
@@ -471,7 +489,8 @@ const buildAggregate = <
 	const Restores extends boolean,
 	Deletes extends Right,
 	const Orders extends Ordered,
-	const Ac
+	const Ac,
+	V extends Right
 >(
 	{ session, person: asker, holds }: Setup<Session, Person>,
 	name: N,
@@ -489,7 +508,8 @@ const buildAggregate = <
 		restores = true,
 		deletes,
 		ordered,
-		offers = {}
+		offers = {},
+		reveals
 	} = options;
 	const asking = asker as Context.Key<never, Person>;
 	const schema: S = options.schema;
@@ -529,6 +549,9 @@ const buildAggregate = <
 		Deletion | undefined;
 	const holdsFiles = fileFieldsOf(schema.fields).length > 0;
 	const files = (holdsFiles && filesOf(name, schema, middleware, deletion)) as Attaching | false;
+	const holdsSecrets = secretsIn(schema.fields).length > 0;
+	if (CHECKED && reveals && !holdsSecrets) refuse(REVEALS_NOTHING);
+	const readings = holdsSecrets ? secretPartsOf(name, schema, reveals as V | undefined) : undefined;
 	const refusesFiles = (holdsFiles ? [FileRefused] : []) as unknown as Refusing<S>;
 	const asked = {
 		aggregate: () => aggregate as unknown as Domain.Aggregate.Any,
@@ -679,6 +702,7 @@ const buildAggregate = <
 	>;
 	type Files = FilesOf<N, Session, W>;
 	type WithFiles<Part> = HoldsFile<S> extends true ? readonly [Part] : readonly [];
+	type Readings = SecretPartsOf<N, V>;
 	type Gone = DeletionOf<N, Session, Deletes>;
 	type Away<Part> = Archives extends false ? readonly [] : readonly [Part];
 	type Placed<Part> = [Orders] extends [never] ? readonly [] : readonly [Part];
@@ -690,6 +714,7 @@ const buildAggregate = <
 		...([Deletes] extends [never] ? readonly [] : readonly [DecisionFor<N, Gone['Delete']>]),
 		...Placed<DecisionFor<N, typeof Reorder>>,
 		...WithFiles<DecisionFor<N, Files['RequestFile']>>,
+		...([V] extends [never] ? readonly [] : readonly [DecisionFor<N, Readings['ShowSecret']>]),
 		...DecisionsOf<N, Cs>
 	];
 	type OwnRestored = Extract<Cs[number]['events'][number], { readonly tag: `${N}Restored` }>;
@@ -704,6 +729,7 @@ const buildAggregate = <
 		...Placed<typeof Reordered>,
 		...WithFiles<Files['FileRequested']>,
 		...WithFiles<Files['FilesReleased']>,
+		...(HoldsSecret<S> extends true ? readonly [Readings['SecretShown']] : readonly []),
 		...ReadonlyArray<Cs[number]['events'][number]>
 	];
 	const isNamedAgain = events.some(({ tag }) => tag === Restored.tag);
@@ -728,12 +754,14 @@ const buildAggregate = <
 		events: [
 			...recorded,
 			...(deletion ? DELETION_PASTS.map((past) => deletion[past]) : []),
-			...(files ? FILE_PASTS.map((past) => files[past]) : [])
+			...(files ? FILE_PASTS.map((past) => files[past]) : []),
+			...(readings ? [readings.SecretShown] : [])
 		],
 		evolve: {
 			...Object.fromEntries(recorded.map(({ tag }) => [tag, evolve])),
 			...(deletion && evolveDeleted(deletion)),
-			...(files && evolveFiles(files))
+			...(files && evolveFiles(files)),
+			...(readings && { [readings.SecretShown.tag]: (held: unknown) => held })
 		},
 		...(files && {
 			commands: [files.Sweep],
@@ -764,6 +792,7 @@ const buildAggregate = <
 				deletion,
 				files: files || undefined,
 				ordering,
+				readings: readings as SecretParts | undefined,
 				name,
 				rejects: { update: Update.rejects, archive: Archive.rejects, restore: Restore.rejects },
 				restoring: Restore.tag
@@ -788,7 +817,9 @@ const buildAggregate = <
 	const decisionOn = (self: Domain.Aggregate.Any, command: Domain.Command.Any, step: Step) =>
 		Domain.Decision(command, () => {
 			const asked = command as unknown as Command;
-			const relations = (step === 'request' ? [] : relationsIn(asked, schema)).map((relation) => ({
+			const relations = (
+				step === 'request' || step === 'show' ? [] : relationsIn(asked, schema)
+			).map((relation) => ({
 				...relation,
 				name: nameOfRead(relation.field),
 				target: chosenFrom(relation.relation(), `The input ${relation.field} of ${command.tag}`)
@@ -842,6 +873,7 @@ const buildAggregate = <
 		...(deletion ? [decisionOn(self, deletion.Delete, 'delete')] : []),
 		...(ordering ? [decisionOn(self, Reorder, 'reorder')] : []),
 		...(files ? [decisionOn(self, files.RequestFile, 'request')] : []),
+		...(readings && reveals ? [decisionOn(self, readings.ShowSecret, 'show')] : []),
 		...commands.map((command) => decisionOn(self, command, 'own'))
 	]);
 
@@ -883,7 +915,8 @@ const buildAggregate = <
 					readonly Reorder: typeof Reorder;
 				}),
 		...((deletion ?? {}) as [Deletes] extends [never] ? object : Gone),
-		...((files || {}) as HoldsFile<S> extends true ? Files : object)
+		...((files || {}) as HoldsFile<S> extends true ? Files : object),
+		...((readings ?? {}) as HoldsSecret<S> extends true ? Readings : object)
 	});
 	return Object.defineProperty(made, 'decisions', {
 		get(this: Domain.Aggregate.Any) {
@@ -904,14 +937,16 @@ export const aggregateWith =
 		Deletes extends Right = never,
 		const Orders extends Ordered<Exclude<keyof S['fields'], 'id'> & string> = never,
 		const Ac extends RulesOn<Ruled<S>, Person, Readable<Recorded<S>>> = Record<never, never>,
-		const Of = unknown
+		const Of = unknown,
+		V extends Right = never
 	>(
 		name: N,
 		options: Options<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders> &
 			WithDecide<S, Cs> &
-			WithAccess<S, Person, Ac> & { readonly offers?: OffersOn<S, Of> }
+			WithAccess<S, Person, Ac> &
+			WithReveals<S, V> & { readonly offers?: OffersOn<S, Of> }
 	) =>
-		buildAggregate<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders, Ac>(
+		buildAggregate<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders, Ac, V>(
 			setup,
 			name,
 			options

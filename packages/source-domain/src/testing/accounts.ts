@@ -13,6 +13,7 @@ import { WorkflowEngine } from 'effect/workflow';
 import * as Admin from '#repo/core/internal';
 import {
 	connect,
+	FieldClosed,
 	RecordArchived,
 	RecordMissing,
 	recordsOf,
@@ -63,6 +64,10 @@ class MayDelete extends RpcMiddleware.Service<MayDelete, { requires: Asker }>()(
 	'Vault/MayDelete',
 	needs
 ) {}
+class MayReveal extends RpcMiddleware.Service<MayReveal, { requires: Asker }>()(
+	'Vault/MayReveal',
+	needs
+) {}
 
 const holds =
 	({ lacks }: Someone) =>
@@ -89,7 +94,7 @@ class SetPassword extends Domain.Command('SetPassword', {
 	middleware: [SignedIn, MayEdit],
 	input: { id: Schema.String, password: Account.fields.password },
 	events: [PasswordSet],
-	rejects: [RecordMissing, RecordArchived, RecordUnfit]
+	rejects: [RecordMissing, RecordArchived, RecordUnfit, FieldClosed]
 }) {}
 
 const Pin = Domain.Sealed(Schema.String);
@@ -111,13 +116,22 @@ export class Contract extends Domain.Aggregate('Contract', {
 	evolve: { ContractSigned: ({ pins }, { pin }) => ({ pins: [...pins, pin] }) }
 }) {}
 
-const accountsAt = () => {
+interface Release {
+	readonly reveals?: boolean;
+	readonly closed?: boolean;
+}
+
+const accountsAt = ({ reveals = true, closed = false }: Release) => {
 	class AccountRecord extends Records.Aggregate('Account', {
 		schema: Account,
 		right: MayEdit,
 		deletes: MayDelete,
 		sees: ({ lacks }) => (lacks.includes('board') ? { board: false } : {}),
-		access: { recovery: { hidden: ({ person }) => person.lacks.includes('recovery') } },
+		reveals: (reveals ? MayReveal : undefined) as typeof MayReveal,
+		access: {
+			password: { readOnly: () => closed },
+			recovery: { hidden: ({ person }) => person.lacks.includes('recovery') }
+		},
 		commands: [SetPassword],
 		decide: { SetPassword: (_, { password }) => ({ password }) }
 	}) {}
@@ -163,6 +177,7 @@ const guardsLive = Layer.mergeAll(
 	Layer.succeed(MayRead, allow(MayRead)),
 	Layer.succeed(MayEdit, allow(MayEdit)),
 	Layer.succeed(MayDelete, allow(MayDelete)),
+	Layer.succeed(MayReveal, allow(MayReveal)),
 	Layer.succeed(Records.People, {
 		now: (id) => Effect.succeed(PEOPLE[id as PersonId] ?? null)
 	})
@@ -203,8 +218,9 @@ export const openAccounts = Effect.fn(function* ({
 	store = RecordStore.layerMemory,
 	host,
 	vault = plainVault,
-	clock
-}: {
+	clock,
+	...release
+}: Release & {
 	readonly store?: Layer.Layer<RecordStore, unknown>;
 	readonly host?: ReturnType<typeof InMemory.make>['layer'];
 	readonly vault?: Layer.Layer<Domain.Vault | SecretKeys, unknown>;
@@ -212,7 +228,7 @@ export const openAccounts = Effect.fn(function* ({
 } = {}) {
 	const heard: string[] = [];
 	const spans = watching();
-	const made = accountsAt();
+	const made = accountsAt(release);
 	const { SafeApi, Accounts } = made;
 	const context = yield* Layer.build(
 		made.live.pipe(

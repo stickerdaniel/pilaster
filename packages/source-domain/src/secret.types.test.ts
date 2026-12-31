@@ -44,6 +44,18 @@ describe('a secret is refused at the declaration', () => {
 		);
 	});
 
+	test('with a right to reveal where no field is a secret', () => {
+		const schema = Schema.Struct({ id: Schema.String, name: Schema.String });
+		expect(() =>
+			Records.Aggregate('Named', {
+				schema,
+				right,
+				// @ts-expect-error No field holds a secret
+				reveals: MayBorrow
+			})
+		).toThrow('reveals names who may read a secret, and no field here holds one');
+	});
+
 	test('in an aggregate by hand', () => {
 		class AccountOpened extends Domain.Event('AccountOpened', { account: Account }) {}
 		class AccountLog extends Domain.Aggregate('AccountLog', {
@@ -107,6 +119,27 @@ describe('a secret is refused at the declaration', () => {
 				decide: { SetPassword: () => ({}) }
 			} as never);
 	};
+	test.each(['ShowAccountSecret', 'AccountSecretShown'])(
+		'in an own command that takes the name %s',
+		(tag) => {
+			const [command, event] =
+				tag === 'ShowAccountSecret' ? [tag, 'PasswordSet'] : ['SetPassword', tag];
+			class PasswordSet extends Domain.Event(event, snapshotOf(Account)) {}
+			class SetPassword extends Domain.Command(command, {
+				middleware: [SignedIn, MayBorrow],
+				input: { id: Schema.String, password },
+				events: [PasswordSet],
+				rejects: [RecordMissing, RecordArchived, RecordUnfit]
+			}) {}
+			expect(() =>
+				Records.Aggregate('Account', {
+					...kept,
+					commands: [SetPassword],
+					decide: { [command]: () => ({}) }
+				} as never)
+			).toThrow(`The aggregate makes ${tag} itself`);
+		}
+	);
 	test('in an own command that cannot refuse one of another record', () => {
 		expect(Set({ password }, [RecordMissing, RecordArchived])).toThrow(
 			'SetPassword takes a secret in password, so it needs the rejection RecordUnfit'
@@ -136,4 +169,22 @@ test('the layer asks for a vault only where a field is a secret', () => {
 	};
 	vaultOf(Accounts).toEqualTypeOf<Domain.Vault>();
 	vaultOf(Names).toBeNever();
+});
+
+test('nobody can ask for a secret without reveals', () => {
+	class Closed extends Records.Aggregate('Account', kept) {}
+	class Open extends Records.Aggregate('Account', { ...kept, reveals: MayBorrow }) {}
+	const askedIn = (from: typeof Closed | typeof Open) =>
+		Records.Resource('Accounts', { from: from as typeof Closed, right, title: 'name' })
+			.queries.map((query) => query.queryName as string)
+			.filter((tag) => tag === 'AccountSecret');
+	expect(askedIn(Closed)).toEqual([]);
+	expect(askedIn(Open)).toEqual(['AccountSecret']);
+	type Queried<A> = A extends { readonly queries: ReadonlyArray<infer Q> } ? Q : never;
+	class ClosedOnes extends Records.Resource('Accounts', { from: Closed, right, title: 'name' }) {}
+	class OpenOnes extends Records.Resource('Accounts', { from: Open, right, title: 'name' }) {}
+	type Named<A> = Extract<Queried<A>, { readonly queryName: 'AccountSecret' }>;
+	expectTypeOf<Named<typeof ClosedOnes>>().toBeNever();
+	expectTypeOf<Named<typeof OpenOnes>>().not.toBeNever();
+	expect([ClosedOnes, OpenOnes]).toHaveLength(2);
 });
