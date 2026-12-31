@@ -235,10 +235,17 @@ export const decidingWith = ({
 		revision: record.revision + 1
 	});
 
-	const checkSight = (person: Actor, record: AnyRecord) =>
-		isInSight(guarded, person, record)
-			? Effect.void
-			: new RecordOutOfSight({ fields: outOfSightBy(guarded, person, record) });
+	const checkSight = (
+		person: Actor,
+		record: AnyRecord,
+		{ emptied, causeOf }: Pick<ReturnType<typeof uses>, 'emptied' | 'causeOf'>
+	) => {
+		if (isInSight(guarded, person, record)) return Effect.void;
+		const fields = outOfSightBy(guarded, person, record).flatMap((field) =>
+			emptied.includes(field) ? causeOf(field) : [field]
+		);
+		return new RecordOutOfSight({ fields: [...new Set(fields)] });
+	};
 
 	const isList = (field: string) => lists.includes(field);
 
@@ -313,7 +320,7 @@ export const decidingWith = ({
 				withDefault.includes(field) || !Equal.equals((asked as Values)[field], untouched[field])
 		);
 		yield* guard.creates(person, given, filled);
-		yield* checkSight(person, record);
+		yield* checkSight(person, record, used);
 		return {
 			record,
 			beside: { asked, problems: unfit },
@@ -394,7 +401,7 @@ export const decidingWith = ({
 			differencesIn(moved, found.record, edited).map(({ path }) => ownerOf(moved, path))
 		);
 		if (fields.size === 0) return [];
-		yield* checkSight(person, edited);
+		yield* checkSight(person, edited, used);
 		yield* choices.check(
 			person,
 			sent.filter((field) => fields.has(field) && !isList(field)),

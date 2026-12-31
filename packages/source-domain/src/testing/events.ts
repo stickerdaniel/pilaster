@@ -192,6 +192,29 @@ class Shows extends Records.Resource('Shows', {
 	title: 'name'
 }) {}
 
+class TourRecord extends Records.Aggregate('Tour', {
+	schema: Schema.Struct({
+		...Named,
+		scope: Admin.Choice({ regional: 'Regional', national: 'National' }),
+		region: Schema.NullOr(Schema.String),
+		guide: Admin.Languages({ en: 'English', de: 'German' }).text(Schema.String),
+		stops: Admin.Parts(Schema.Struct({ ...Named, price: Schema.Int }), { title: 'name' })
+	}),
+	right: MayPlan,
+	sees: ({ lacks }) => (lacks.includes('everywhere') ? { region: 'north' } : {}),
+	access: { region: seldom('region') },
+	when: {
+		region: { while: { scope: ['regional'] }, needed: true },
+		guide: { while: { scope: ['regional'] } },
+		stops: { while: { scope: ['regional'] } }
+	}
+}) {}
+class Tours extends Records.Resource('Tours', {
+	from: TourRecord,
+	right: opens,
+	title: 'name'
+}) {}
+
 class FilmRecord extends Records.Aggregate('Film', {
 	schema: Schema.Struct({
 		...Named,
@@ -228,7 +251,7 @@ class StandRecord extends Records.Link('Stand', {
 }) {}
 class Stands extends Records.Resource('Stands', { from: StandRecord, right: opens }) {}
 
-const resources = Records.all(Makers, Events, Coupons, Shows, Films, Stands);
+const resources = Records.all(Makers, Events, Coupons, Shows, Films, Tours, Stands);
 class Planning extends Domain.Model('Planning', resources) {}
 export class PlanningApi extends Domain.Api('PlanningApi', { model: Planning }) {}
 connect(PlanningApi);

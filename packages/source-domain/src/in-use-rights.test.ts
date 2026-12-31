@@ -10,6 +10,7 @@ import {
 	refusal,
 	sold,
 	unfit,
+	walk,
 	type Client,
 	type Planning
 } from './testing/planning.ts';
@@ -187,6 +188,24 @@ test('a refusal through a chain stands at the field that the person sent', () =>
 			expect(
 				yield* refusal(bo.UpdateEvent({ id: 'fair', revision: 1, changes: { pay: 'cash' } }))
 			).toEqual(unfit([['pay'], lost]));
+		})
+	));
+
+test('a tour that a person would lose from sight is refused at the field that they sent', () =>
+	plan(({ ada, as }) =>
+		Effect.gen(function* () {
+			const bo = yield* as('bo', 'everywhere');
+			const blind = yield* as('cyd', 'everywhere', 'see region', 'MayOpen');
+			yield* ada.CreateTour({ ...walk, scope: 'regional', region: 'north' });
+			for (const client of [bo, blind])
+				expect(
+					yield* refusal(
+						client.UpdateTour({ id: 'walk', revision: 1, changes: { scope: 'national' } })
+					)
+				).toMatchObject({ _tag: 'RecordOutOfSight', fields: ['scope'] });
+			expect(
+				yield* refusal(bo.UpdateTour({ id: 'walk', revision: 1, changes: { region: 'south' } }))
+			).toMatchObject({ _tag: 'RecordOutOfSight', fields: ['region'] });
 		})
 	));
 

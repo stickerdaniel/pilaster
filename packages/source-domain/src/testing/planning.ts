@@ -47,6 +47,8 @@ export const sold = {
 	seats: 80
 } as const;
 
+export const walk = { id: 'walk', name: 'Walk', guide: { en: '', de: '' } } as const;
+
 type Commits = NonNullable<NonNullable<Parameters<Client['EventDetails']>[1]>['atLeast']>;
 
 export const eventOf = (client: Client, { commits }: { readonly commits: Commits }, id = 'fair') =>
