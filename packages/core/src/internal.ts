@@ -217,6 +217,7 @@ export {
 	type Viewer
 } from './lens.ts';
 export type { Open } from './open.ts';
+export { choiceOf, type OwnChoice, type OwnFilter } from './own-filter.ts';
 export {
 	checkOffered,
 	isOwn,
