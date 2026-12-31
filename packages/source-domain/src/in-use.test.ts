@@ -15,13 +15,17 @@ test('a price for a free event is refused at the price, on a create and on an up
 		Effect.gen(function* () {
 			const priced = { id: 'fair', name: 'Fair', tickets: 'free', price: 12 } as const;
 			expect(yield* refusal(ada.CreateEvent(priced))).toEqual(unfit([['price'], EMPTY]));
-			yield* ada.CreateEvent({ ...priced, price: null });
+			const made = yield* ada.CreateEvent({ ...priced, price: null });
 			const change = (changes: object) => ada.UpdateEvent({ id: 'fair', revision: 1, changes });
 			expect(yield* refusal(change({ price: 12 }))).toEqual(unfit([['price'], EMPTY]));
 			expect(yield* refusal(change({ tickets: 'invited', seats: 5 }))).toEqual(
 				unfit([['seats'], EMPTY])
 			);
-			expect(yield* eventOf(ada)).toMatchObject({ ...nothing, tickets: 'free', revision: 1 });
+			expect(yield* eventOf(ada, made)).toMatchObject({
+				...nothing,
+				tickets: 'free',
+				revision: 1
+			});
 		})
 	));
 
@@ -33,8 +37,8 @@ test('a change to free with an empty price is accepted, and one with a price is 
 				ada.UpdateEvent({ id: 'fair', revision: 1, changes: { tickets: 'free', price } });
 			for (const price of [15, 12])
 				expect(yield* refusal(change(price))).toEqual(unfit([['price'], EMPTY]));
-			yield* change(null);
-			expect(yield* eventOf(ada)).toMatchObject(nothing);
+			const freed = yield* change(null);
+			expect(yield* eventOf(ada, freed)).toMatchObject(nothing);
 		})
 	));
 
@@ -59,29 +63,35 @@ test('a change to free empties the price and the seats in one event, and names a
 	plan(({ ada }) =>
 		Effect.gen(function* () {
 			yield* ada.CreateEvent(sold);
-			const { reply, commits } = yield* ada.UpdateEvent({
+			const freed = yield* ada.UpdateEvent({
 				id: 'fair',
 				revision: 1,
 				changes: { tickets: 'free' }
 			});
-			expect(reply).toEqual({
+			expect(freed.reply).toEqual({
 				record: { id: 'fair', revision: 2 },
 				changed: ['tickets', 'price', 'seats']
 			});
-			expect(yield* eventOf(ada)).toMatchObject({ ...nothing, tickets: 'free', revision: 2 });
-			const history = yield* ada.EventChanges.get('fair', { atLeast: commits });
-			const [latest] = JSON.parse(JSON.stringify(history))?.value ?? [];
-			expect(JSON.stringify(latest)).toContain('price');
+			expect(yield* eventOf(ada, freed)).toMatchObject({
+				...nothing,
+				tickets: 'free',
+				revision: 2
+			});
+			const found = yield* ada.EventDetails({ id: 'fair' });
+			expect(found?.history.map(({ changes }) => changes.map(({ field }) => field))).toEqual([
+				['tickets', 'price', 'seats'],
+				[]
+			]);
 		})
 	));
 
 test('a new event that is free starts without the default of its seats', () =>
 	plan(({ ada }) =>
 		Effect.gen(function* () {
-			yield* ada.CreateEvent({ id: 'fair', name: 'Fair', tickets: 'free' });
-			yield* ada.CreateEvent({ id: 'show', name: 'Show', tickets: 'sold', price: 5 });
-			expect((yield* eventOf(ada))?.seats).toBeNull();
-			expect((yield* eventOf(ada, 'show'))?.seats).toBe(50);
+			const free = yield* ada.CreateEvent({ id: 'fair', name: 'Fair', tickets: 'free' });
+			const show = yield* ada.CreateEvent({ id: 'show', name: 'Show', tickets: 'sold', price: 5 });
+			expect((yield* eventOf(ada, free))?.seats).toBeNull();
+			expect((yield* eventOf(ada, show, 'show'))?.seats).toBe(50);
 		})
 	));
 
@@ -92,13 +102,13 @@ describe('an event from before the word', () => {
 		plan(({ ada, heldBefore }) =>
 			Effect.gen(function* () {
 				yield* heldBefore(leftover);
-				const { reply } = yield* ada.UpdateEvent({
+				const named = yield* ada.UpdateEvent({
 					id: 'fair',
 					revision: 1,
 					changes: { name: 'Market', price: 12 }
 				});
-				expect(reply.changed).toEqual(['name']);
-				expect(yield* eventOf(ada)).toMatchObject({ name: 'Market', price: 12, seats: 80 });
+				expect(named.reply.changed).toEqual(['name']);
+				expect(yield* eventOf(ada, named)).toMatchObject({ name: 'Market', price: 12, seats: 80 });
 			})
 		));
 
@@ -106,8 +116,12 @@ describe('an event from before the word', () => {
 		plan(({ ada, heldBefore }) =>
 			Effect.gen(function* () {
 				yield* heldBefore({ id: 'fair', tickets: 'sold' });
-				yield* ada.UpdateEvent({ id: 'fair', revision: 1, changes: { name: 'Market' } });
-				expect(yield* eventOf(ada)).toMatchObject({ name: 'Market', price: null });
+				const named = yield* ada.UpdateEvent({
+					id: 'fair',
+					revision: 1,
+					changes: { name: 'Market' }
+				});
+				expect(yield* eventOf(ada, named)).toMatchObject({ name: 'Market', price: null });
 			})
 		));
 
@@ -115,8 +129,12 @@ describe('an event from before the word', () => {
 		plan(({ ada, heldBefore }) =>
 			Effect.gen(function* () {
 				yield* heldBefore(leftover);
-				yield* ada.UpdateEvent({ id: 'fair', revision: 1, changes: { tickets: 'invited' } });
-				expect(yield* eventOf(ada)).toMatchObject({ ...nothing, tickets: 'invited' });
+				const invited = yield* ada.UpdateEvent({
+					id: 'fair',
+					revision: 1,
+					changes: { tickets: 'invited' }
+				});
+				expect(yield* eventOf(ada, invited)).toMatchObject({ ...nothing, tickets: 'invited' });
 			})
 		));
 
@@ -125,12 +143,14 @@ describe('an event from before the word', () => {
 			Effect.gen(function* () {
 				yield* heldBefore(leftover);
 				yield* heldBefore({ id: 'show', tickets: 'sold' });
-				for (const id of ['fair', 'show']) {
+				for (const [id, price] of [
+					['fair', 12],
+					['show', null]
+				] as const) {
 					yield* ada.ArchiveEvent({ id });
-					yield* ada.RestoreEvent({ id });
+					const restored = yield* ada.RestoreEvent({ id });
+					expect(yield* eventOf(ada, restored, id)).toMatchObject({ price, archived: false });
 				}
-				expect(yield* eventOf(ada)).toMatchObject({ price: 12, archived: false });
-				expect(yield* eventOf(ada, 'show')).toMatchObject({ price: null, archived: false });
 			})
 		));
 });
@@ -139,13 +159,13 @@ test('a chain empties the field at its end', () =>
 	plan(({ ada }) =>
 		Effect.gen(function* () {
 			yield* ada.CreateEvent({ ...sold, pay: 'card', account: 'DE12' });
-			const { reply } = yield* ada.UpdateEvent({
+			const freed = yield* ada.UpdateEvent({
 				id: 'fair',
 				revision: 1,
 				changes: { tickets: 'free' }
 			});
-			expect(reply.changed).toEqual(['tickets', 'price', 'seats', 'pay', 'account']);
-			expect(yield* eventOf(ada)).toMatchObject(nothing);
+			expect(freed.reply.changed).toEqual(['tickets', 'price', 'seats', 'pay', 'account']);
+			expect(yield* eventOf(ada, freed)).toMatchObject(nothing);
 		})
 	));
 
@@ -153,18 +173,18 @@ test('an own command is held to the same rule, and a run leaves out each event t
 	plan(({ ada, ended }) =>
 		Effect.gen(function* () {
 			yield* ada.CreateEvent(sold);
-			const { commits } = yield* ada.CreateEvent({ id: 'open', name: 'Open', tickets: 'free' });
+			const open = yield* ada.CreateEvent({ id: 'open', name: 'Open', tickets: 'free' });
 			expect(yield* refusal(ada.PriceEvent({ id: 'open', to: 3 }))).toEqual(
 				unfit([['price'], EMPTY])
 			);
-			yield* ada.EventDetails({ id: 'open' }, { atLeast: commits });
+			yield* eventOf(ada, open, 'open');
 			yield* ada.PriceEventOnMany({ id: 'run', chosen: { ids: ['fair', 'open'] }, to: 3 });
 			expect(yield* ended('run')).toMatchObject({
 				done: 1,
 				leftOut: [{ outcome: 'refused', count: 1 }]
 			});
-			expect((yield* eventOf(ada))?.price).toBe(3);
-			expect((yield* eventOf(ada, 'open'))?.price).toBeNull();
+			expect((yield* eventOf(ada, open))?.price).toBe(3);
+			expect((yield* eventOf(ada, open, 'open'))?.price).toBeNull();
 		})
 	));
 
@@ -172,11 +192,18 @@ test('a command empties a locked reason when it starts a coupon again', () =>
 	plan(({ ada }) =>
 		Effect.gen(function* () {
 			yield* ada.CreateCoupon({ id: 'spring', name: 'Spring' });
-			yield* ada.StopCoupon({ id: 'spring', why: 'Over' });
-			const coupon = ada.CouponDetails({ id: 'spring' });
-			expect((yield* coupon)?.record).toMatchObject({ state: 'stopped', reason: 'Over' });
-			yield* ada.StartCoupon({ id: 'spring' });
-			expect((yield* coupon)?.record).toMatchObject({ state: 'active', reason: null });
+			const stopped = yield* ada.StopCoupon({ id: 'spring', why: 'Over' });
+			const coupon = (atLeast: typeof stopped.commits) =>
+				ada.CouponDetails({ id: 'spring' }, { atLeast });
+			expect((yield* coupon(stopped.commits))?.record).toMatchObject({
+				state: 'stopped',
+				reason: 'Over'
+			});
+			const started = yield* ada.StartCoupon({ id: 'spring' });
+			expect((yield* coupon(started.commits))?.record).toMatchObject({
+				state: 'active',
+				reason: null
+			});
 		})
 	));
 
@@ -184,8 +211,8 @@ test('an own command that answers the whole record empties the price', () =>
 	plan(({ ada }) =>
 		Effect.gen(function* () {
 			yield* ada.CreateEvent(sold);
-			yield* ada.FreeEvent({ id: 'fair' });
-			expect(yield* eventOf(ada)).toMatchObject({ ...nothing, tickets: 'free', revision: 2 });
+			const freed = yield* ada.FreeEvent({ id: 'fair' });
+			expect(yield* eventOf(ada, freed)).toMatchObject({ ...nothing, tickets: 'free' });
 		})
 	));
 
@@ -206,15 +233,16 @@ test('an import refuses a free event that keeps its price, also when the price i
 	plan((planning) =>
 		Effect.gen(function* () {
 			const { ada } = planning;
-			const { commits } = yield* ada.CreateEvent({ ...sold, seats: null });
-			yield* ada.EventDetails({ id: 'fair' }, { atLeast: commits });
+			const made = yield* ada.CreateEvent({ ...sold, seats: null });
+			yield* ada.EventCount({ search: '', filters: {} }, { atLeast: made.commits });
 			const row = { name: 'Fair', tickets: 'free', price: 12 };
 			expect(yield* importRow(planning, ada, row)).toMatchObject({
+				id: 'fair',
 				reason: `Price: ${EMPTY}`,
 				answer: { done: 0 },
 				left: [`Price: ${EMPTY}`]
 			});
-			expect((yield* eventOf(ada))?.price).toBe(12);
+			expect((yield* eventOf(ada, made))?.price).toBe(12);
 		})
 	));
 
@@ -223,7 +251,11 @@ test('seats that somebody filled in meanwhile are not emptied without a question
 		Effect.gen(function* () {
 			const bo = yield* as('bo');
 			yield* ada.CreateEvent({ ...sold, seats: null });
-			yield* ada.UpdateEvent({ id: 'fair', revision: 1, changes: { seats: 80 } });
+			const filled = yield* ada.UpdateEvent({
+				id: 'fair',
+				revision: 1,
+				changes: { seats: 80 }
+			});
 			const free = (revision: number) =>
 				bo.UpdateEvent({ id: 'fair', revision, changes: { tickets: 'free' } });
 			expect(yield* refusal(free(1))).toMatchObject({
@@ -231,9 +263,9 @@ test('seats that somebody filled in meanwhile are not emptied without a question
 				record: { seats: 80 },
 				changes: [{ field: 'seats', by: 'Ada', revision: 2 }]
 			});
-			expect((yield* eventOf(ada))?.seats).toBe(80);
-			yield* free(2);
-			expect((yield* eventOf(ada))?.seats).toBeNull();
+			expect((yield* eventOf(ada, filled))?.seats).toBe(80);
+			const freed = yield* free(2);
+			expect((yield* eventOf(ada, freed))?.seats).toBeNull();
 		})
 	));
 
@@ -275,8 +307,15 @@ test('a link holds its fields to the same rule', () =>
 			expect(
 				yield* refusal(ada.UpdateStand({ id, revision: 1, changes: { paid: false, fee: 9 } }))
 			).toEqual(unfit([['fee'], text]));
-			yield* ada.UpdateStand({ id, revision: 1, changes: { paid: false } });
-			expect((yield* ada.StandDetails({ id }))?.record).toMatchObject({ paid: false, fee: null });
+			const { commits: atLeast } = yield* ada.UpdateStand({
+				id,
+				revision: 1,
+				changes: { paid: false }
+			});
+			expect((yield* ada.StandDetails({ id }, { atLeast }))?.record).toMatchObject({
+				paid: false,
+				fee: null
+			});
 		})
 	));
 

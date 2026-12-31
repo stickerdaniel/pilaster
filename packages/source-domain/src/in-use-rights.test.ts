@@ -1,0 +1,238 @@
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Scope from 'effect/Scope';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import {
+	eventOf,
+	planned,
+	plannedOnPostgres,
+	refusal,
+	sold,
+	unfit,
+	type Client
+} from './testing/planning.ts';
+import { startPostgres } from './testing/postgres.ts';
+
+const plan = <A, E>(scenario: Parameters<typeof planned<A, E>>[0]) =>
+	Effect.runPromise(planned(scenario));
+
+const everything = { search: '', filters: {} } as const;
+const byId = { sort: { by: 'id', descending: false } } as const;
+const withAccount = { ...sold, pay: 'card', account: 'DE12' } as const;
+
+const free = (client: Client, revision = 1) =>
+	client.UpdateEvent({ id: 'fair', revision, changes: { tickets: 'free' } });
+const freeShow = (client: Client, revision = 1) =>
+	client.UpdateShow({ id: 'gig', revision, changes: { tickets: 'free' } });
+
+test('a person from whom the tickets are hidden reads no price, in the list, the search, the filter, the export and the history', () =>
+	plan(({ ada, as }) =>
+		Effect.gen(function* () {
+			yield* ada.CreateEvent(withAccount);
+			const { commits: atLeast } = yield* ada.UpdateEvent({
+				id: 'fair',
+				revision: 1,
+				changes: { price: 15 }
+			});
+			const readBy = Effect.fn(function* (client: Client) {
+				const page = yield* client.EventPage(
+					{ ...everything, ...byId, take: 25, after: null },
+					{ atLeast }
+				);
+				const found = yield* client.EventDetails({ id: 'fair' }, { atLeast });
+				return {
+					list: JSON.stringify(page).includes('"price":15'),
+					record: found?.record.price,
+					withheld: found?.withheld,
+					history: found?.history.map(({ changes }) => changes.map(({ field }) => field)),
+					found: yield* client.EventCount({ ...everything, search: 'DE12' })
+				};
+			});
+			const bo = yield* as('bo', 'see tickets');
+			expect(yield* readBy(ada)).toEqual({
+				list: true,
+				record: 15,
+				withheld: [],
+				history: [['price'], []],
+				found: 1
+			});
+			expect(yield* readBy(bo)).toEqual({
+				list: false,
+				record: undefined,
+				withheld: ['tickets', 'price', 'seats', 'pay', 'account', 'makerId'],
+				history: [[], []],
+				found: 0
+			});
+			const unseen = { _tag: 'FieldUnseen', field: 'price' };
+			const byPrice = { search: '', filters: { price: [{ from: 1 }] } };
+			expect(yield* refusal(bo.EventCount(byPrice))).toMatchObject(unseen);
+			const written = { ...everything, ...byId, fields: ['name', 'price'], after: null } as const;
+			expect(JSON.stringify(yield* ada.EventExport(written))).toContain('15');
+			expect(yield* refusal(bo.EventExport(written))).toMatchObject(unseen);
+		})
+	));
+
+test('a person who may not change the price cannot empty it through the tickets', () =>
+	plan(({ ada, as }) =>
+		Effect.gen(function* () {
+			const bo = yield* as('bo', 'write price');
+			const made = yield* ada.CreateEvent(sold);
+			expect(yield* refusal(free(bo))).toEqual(
+				unfit([['tickets'], 'This would empty Price, and you may not change it.'])
+			);
+			expect((yield* eventOf(ada, made))?.price).toBe(12);
+			const freed = yield* bo.FreeEvent({ id: 'fair' });
+			expect((yield* eventOf(ada, freed))?.price).toBeNull();
+		})
+	));
+
+test('a price that a rule closes while the tickets are free leaves with them', () =>
+	plan(({ ada }) =>
+		Effect.gen(function* () {
+			yield* ada.CreateShow({ id: 'gig', name: 'Gig', tickets: 'sold', price: 12 });
+			const { reply, commits } = yield* freeShow(ada);
+			expect(reply.changed).toEqual(['tickets', 'price']);
+			expect(
+				(yield* ada.ShowDetails({ id: 'gig' }, { atLeast: commits }))?.record.price
+			).toBeNull();
+			yield* ada.UpdateShow({ id: 'gig', revision: 2, changes: { tickets: 'sold', price: 12 } });
+			yield* ada.UpdateShow({ id: 'gig', revision: 3, changes: { tickets: 'free', price: null } });
+		})
+	));
+
+test('an event whose rule closes a needed price while it is free is sold again in one command', () =>
+	plan(({ ada }) =>
+		Effect.gen(function* () {
+			yield* ada.CreateShow({ id: 'gig', name: 'Gig', tickets: 'free' });
+			const change = (changes: object) => ada.UpdateShow({ id: 'gig', revision: 1, changes });
+			expect(yield* refusal(change({ price: 9 }))).toMatchObject({ _tag: 'FieldClosed' });
+			expect(yield* refusal(change({ tickets: 'sold' }))).toEqual(
+				unfit([['price'], 'Enter a price.'])
+			);
+			const { commits } = yield* change({ tickets: 'sold', price: 9 });
+			expect((yield* ada.ShowDetails({ id: 'gig' }, { atLeast: commits }))?.record).toMatchObject({
+				tickets: 'sold',
+				price: 9
+			});
+		})
+	));
+
+test('a price that a rule closes while the tickets are free is not emptied over a newer one', () =>
+	plan(({ ada, as }) =>
+		Effect.gen(function* () {
+			const bo = yield* as('bo');
+			yield* ada.CreateShow({ id: 'gig', name: 'Gig', tickets: 'sold', price: 12 });
+			yield* ada.UpdateShow({ id: 'gig', revision: 1, changes: { price: 15 } });
+			expect(yield* refusal(freeShow(bo))).toMatchObject({
+				_tag: 'ChangedMeanwhile',
+				record: { price: 15 },
+				changes: [{ field: 'price', by: 'Ada', revision: 2 }]
+			});
+		})
+	));
+
+test('a refusal through a chain stands at the field that the person sent', () =>
+	plan(({ ada, as }) =>
+		Effect.gen(function* () {
+			const bo = yield* as('bo', 'write account');
+			yield* ada.CreateEvent(withAccount);
+			const lost = 'This would empty Account, and you may not change it.';
+			expect(yield* refusal(free(bo))).toEqual(unfit([['tickets'], lost]));
+			expect(
+				yield* refusal(bo.UpdateEvent({ id: 'fair', revision: 1, changes: { pay: 'cash' } }))
+			).toEqual(unfit([['pay'], lost]));
+		})
+	));
+
+test('a single hidden reference leaves with its deciding field, as it does by hand', () =>
+	plan(({ ada, as }) =>
+		Effect.gen(function* () {
+			const bo = yield* as('bo', 'secrets');
+			yield* ada.CreateMaker({ id: 'acme', name: 'ACME', secret: true });
+			yield* ada.CreateEvent({ ...sold, makerId: 'acme' });
+			const emptied = yield* bo.UpdateEvent({
+				id: 'fair',
+				revision: 1,
+				changes: { makerId: null }
+			});
+			expect((yield* eventOf(ada, emptied))?.makerId).toBeNull();
+			yield* ada.CreateEvent({ ...sold, id: 'show', name: 'Show', makerId: 'acme' });
+			const freed = yield* bo.UpdateEvent({
+				id: 'show',
+				revision: 1,
+				changes: { tickets: 'free' }
+			});
+			expect((yield* eventOf(ada, freed, 'show'))?.makerId).toBeNull();
+			expect(JSON.stringify(freed.reply)).not.toContain('acme');
+		})
+	));
+
+test('a person from whom the price is hidden is told that something does not fit, and no name', () =>
+	plan(({ ada, as }) =>
+		Effect.gen(function* () {
+			const bo = yield* as('bo', 'see price');
+			yield* ada.CreateEvent(sold);
+			expect(yield* refusal(free(bo))).toEqual(unfit([['tickets'], null]));
+			const show = { id: 'show', name: 'Show' };
+			expect(yield* refusal(bo.CreateEvent({ ...show, tickets: 'sold' }))).toEqual(
+				unfit([[], null])
+			);
+			yield* ada.CreateEvent({ ...show, tickets: 'invited' });
+			const freed = yield* bo.UpdateEvent({
+				id: 'show',
+				revision: 1,
+				changes: { tickets: 'free' }
+			});
+			expect(freed.reply.changed).toEqual(['tickets']);
+		})
+	));
+
+test('a person who may write and not open an event is told about their own values alone, in a refusal, in changed and in ChangedMeanwhile', () =>
+	plan(({ ada, as }) =>
+		Effect.gen(function* () {
+			const bo = yield* as('bo', 'MayOpen');
+			const cyd = yield* as('cyd', 'MayOpen', 'write account');
+			yield* ada.CreateEvent(withAccount);
+			yield* ada.UpdateEvent({ id: 'fair', revision: 1, changes: { price: 15, seats: 90 } });
+			expect(yield* refusal(free(bo))).toEqual({
+				_tag: 'ChangedMeanwhile',
+				record: {},
+				changes: [{ field: 'tickets' }]
+			});
+			expect(yield* refusal(free(cyd, 2))).toEqual(unfit([['tickets'], null]));
+			const { reply } = yield* free(bo, 2);
+			expect(reply.changed).toEqual(['tickets']);
+			const price = (changes: object) =>
+				refusal(bo.UpdateEvent({ id: 'fair', revision: 3, changes }));
+			expect(yield* price({ price: 5 })).toEqual(unfit([['price'], null]));
+			expect(yield* price({ tickets: 'invited', price: 5 })).toEqual(
+				unfit([['price'], 'Leave this empty. It is only used while Tickets is For sale.'])
+			);
+			expect(yield* price({ tickets: 'sold' })).toEqual(unfit([[], null]));
+		})
+	));
+
+const scope = Scope.makeUnsafe();
+let postgres: Effect.Success<typeof startPostgres>;
+beforeAll(async () => {
+	postgres = await Effect.runPromise(Effect.provideService(startPostgres, Scope.Scope, scope));
+}, 120_000);
+afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
+
+test('the answer of a change in Postgres names the emptied fields for a person who may open the event', () =>
+	Effect.runPromise(
+		plannedOnPostgres(postgres, ({ ada, as }) =>
+			Effect.gen(function* () {
+				const bo = yield* as('bo', 'MayOpen');
+				yield* ada.CreateEvent(sold);
+				yield* ada.CreateEvent({ ...sold, id: 'show', name: 'Show' });
+				expect((yield* free(ada)).reply.changed).toEqual(['tickets', 'price', 'seats']);
+				const { reply } = yield* bo.UpdateEvent({
+					id: 'show',
+					revision: 1,
+					changes: { tickets: 'free' }
+				});
+				expect(reply.changed).toEqual(['tickets']);
+			})
+		)
+	));

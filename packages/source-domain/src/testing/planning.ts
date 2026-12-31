@@ -46,10 +46,10 @@ export const sold = {
 	seats: 80
 } as const;
 
-export const eventOf = Effect.fn(function* (client: Client, id = 'fair') {
-	const found = yield* client.EventDetails({ id });
-	return found?.record;
-});
+type Commits = NonNullable<NonNullable<Parameters<Client['EventDetails']>[1]>['atLeast']>;
+
+export const eventOf = (client: Client, { commits }: { readonly commits: Commits }, id = 'fair') =>
+	Effect.map(client.EventDetails({ id }, { atLeast: commits }), (found) => found?.record);
 
 export const importRow = Effect.fn(function* (
 	{ ended }: Planning,
@@ -61,7 +61,7 @@ export const importRow = Effect.fn(function* (
 		rows: [{ line: 1, id: null, own: 'row-1', values, names: {}, unread: [] }]
 	});
 	if (!checked) return yield* Effect.die('The server left the row out');
-	const run = 'import';
+	const run = 'import-events';
 	yield* client.EventImport({
 		id: run,
 		file: 'events.csv',
@@ -76,5 +76,11 @@ export const importRow = Effect.fn(function* (
 	yield* client.PilasterImportRows({ id: run, part: 0, rows: [row] });
 	const answer = yield* ended(run, client);
 	const left = yield* client.PilasterImportLeft({ id: run, after: null });
-	return { reason, values: checked.values, answer, left: left.rows.map(({ reason }) => reason) };
+	return {
+		id,
+		reason,
+		values: checked.values,
+		answer,
+		left: left.rows.map(({ reason }) => reason)
+	};
 });
