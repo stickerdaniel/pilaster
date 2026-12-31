@@ -124,6 +124,7 @@ const badgeOf = Effect.fn(function* (id: string, content: Uint8Array | null) {
 - The first word of `folderOf` is the name of the aggregate.
 - `bring` looks for each file in the storage. A row stays out when the file is missing, has another type or size, or does not fit the field.
 - A picture with a small copy needs the copy under the same key with the ending `.small`, as `image/jpeg` of up to 200 kB.
+- A picture comes in as it is, also when its field names another [shape](files.md#a-picture-in-one-shape). The form shows its middle, and a press on the picture shows all of it.
 - A field that takes several files holds each one in a part. Give each a key of its own, such as `badge-1`.
 - The file of a row that stays out waits in the storage for the next run. When you give the row up, remove its file with `remove` of `FileWriter`.
 

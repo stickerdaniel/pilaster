@@ -23,7 +23,7 @@ const onItsSide = (jpeg: Buffer) => {
 	return Buffer.concat([jpeg.subarray(0, 2), head, exif, jpeg.subarray(2)]);
 };
 
-const photoOf = async (page: Page, width = 4000, height = 3000) => {
+const photoOf = async (page: Page, width = 2000, height = 3000) => {
 	const text = await page.evaluate(
 		([width, height]) => {
 			const canvas = document.createElement('canvas');
@@ -127,15 +127,15 @@ test('a photo on its side stands upright, small in the list and whole after one 
 	await isDrawn(page, 'IMG_1.jpg');
 	const small = new URL(await srcOf(page, 'IMG_1.jpg'), page.url()).href;
 	const upright = { left: 'blue', right: 'red' };
-	expect(await looksOf(page, small)).toEqual({ width: 240, height: 320, ...upright });
+	expect(await looksOf(page, small)).toEqual({ width: 320, height: 213, ...upright });
 	const { length } = await (await page.request.get(small)).body();
 	expect(length).toBeLessThan(SMALL_MOST);
 
 	await tileOf(page, 'IMG_1.jpg').click();
-	await expect(view(page)).toContainText('3000 x 4000');
+	await expect(view(page)).toContainText('3000 x 2000');
 	expect(page.url()).toMatch(/\/parts$/);
 	const whole = await view(page).getByRole('img', { name: 'IMG_1.jpg' }).getAttribute('src');
-	expect(await looksOf(page, whole ?? '')).toEqual({ width: 3000, height: 4000, ...upright });
+	expect(await looksOf(page, whole ?? '')).toEqual({ width: 3000, height: 2000, ...upright });
 	const [download] = await Promise.all([
 		page.waitForEvent('download'),
 		view(page).getByRole('button', { name: 'Download original' }).click()

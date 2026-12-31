@@ -36,8 +36,8 @@ export const email: Pick<FieldType<string>, 'cell' | 'display' | 'parse'> = {
 			? h.span
 					.class('wrap-anywhere')
 					.children(
-						OutLink(h, shown.value, to(shown.value), 'page'),
-						CopyButton(h, copyOf(shown, 'ml-1 -my-2 align-middle'))
+						h.span.class('pr-9').children(OutLink(h, shown.value, to(shown.value), 'page')),
+						CopyButton(h, copyOf(shown, '-my-2 -ml-8 align-middle'))
 					)
 			: h.span.class('wrap-anywhere').children(shown.value)
 };
