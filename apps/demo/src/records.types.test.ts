@@ -25,10 +25,14 @@ const reserved = (field: string) =>
 const changing = (field: string) =>
 	`The field ${field} has a schema that changes its value on the way. Use the schema of the value that you keep, such as Schema.Trimmed for Schema.Trim`;
 
+const missing = (field: string) =>
+	`The field ${field} can be missing from the record. Make it Schema.NullOr(...), so that it is empty instead`;
+
 const constructed = (field: string) =>
 	`The field ${field} has a default from Schema.withConstructorDefault, which only code that calls make gets. Use Schema.withDecodingDefaultKey, so that forms and commands get it too`;
 
 const Size = Schema.Struct({ width: Schema.Int, height: Schema.Int });
+const Visit = Schema.Struct({ id: Schema.String, name: Schema.String });
 
 const REFUSED = {
 	constructorDefault: [
@@ -66,7 +70,36 @@ const REFUSED = {
 	optional: [
 		'note: Schema.optionalKey(Schema.String)',
 		{ note: Schema.optionalKey(Schema.String) },
-		nested('note')
+		missing('note')
+	],
+	undefined: [
+		'note: Schema.UndefinedOr(Schema.String)',
+		{ note: Schema.UndefinedOr(Schema.String) },
+		missing('note')
+	],
+	optionalFile: [
+		"photo: Schema.optionalKey(Admin.Attachment({ accept: ['image/png'], most: '1 MB' }))",
+		{ photo: Schema.optionalKey(Admin.Attachment({ accept: ['image/png'], most: '1 MB' })) },
+		missing('photo')
+	],
+	optionalEntries: [
+		'facts: Schema.optionalKey(Admin.Entries({ most: 10 }))',
+		{ facts: Schema.optionalKey(Admin.Entries({ most: 10 })) },
+		missing('facts')
+	],
+	optionalParts: [
+		'visits: Schema.optionalKey(Admin.Parts(Visit, { title: "name" }))',
+		{ visits: Schema.optionalKey(Admin.Parts(Visit, { title: 'name' })) },
+		missing('visits')
+	],
+	optionalLanguages: [
+		"about: Schema.optionalKey(Admin.Languages({ en: 'English', de: 'German' }).text(Schema.String))",
+		{
+			about: Schema.optionalKey(
+				Admin.Languages({ en: 'English', de: 'German' }).text(Schema.String)
+			)
+		},
+		missing('about')
 	],
 	revision: ['revision: Schema.Int', { revision: Schema.Int }, kept('revision')],
 	archived: ['archived: Schema.Boolean', { archived: Schema.Boolean }, kept('archived')],
@@ -103,8 +136,13 @@ import { Room } from './room.ts';
 import { Records } from './records.ts';
 const Size = Schema.Struct({ width: Schema.Int, height: Schema.Int });
 `;
+const VISIT = `import * as Admin from '#repo/core';
+const Visit = Schema.Struct({ id: Schema.String, name: Schema.String });
+`;
 
-const declaring = (field: string) => `${HEAD}export const Declared = Records.Aggregate('Thing', {
+const declaring = (
+	field: string
+) => `${HEAD}${VISIT}export const Declared = Records.Aggregate('Thing', {
 	schema: Schema.Struct({ id: Schema.String, ${field} }),
 	right: MayOpenRooms
 });
