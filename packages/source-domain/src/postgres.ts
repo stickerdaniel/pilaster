@@ -230,7 +230,7 @@ const openTable = Effect.fnUntraced(function* (
 				...(isArchivable &&
 					place === 0 && {
 						name: `${by} beside archived`,
-						beside: ['value.archived', 'value.id'],
+						beside: ['value.archived'],
 						insteadOf: by
 					})
 			})),
