@@ -505,11 +505,14 @@ const touchedIn = ({ dropped = NOTHING }: Row, checked: Checked) => {
 	]);
 };
 
-const emptiedIn = ({ takes, unticked }: Book, { emptied, faults, ...checked }: Checked) => {
-	const moved = changedIn(checked).filter((field) => !unticked.has(field));
-	return faults.length > 0
+export const movedIn = ({ unticked }: Book, checked: Checked) =>
+	changedIn(checked).filter((field) => !unticked.has(field));
+
+export const emptiedIn = (book: Book, checked: Checked) => {
+	const moved = movedIn(book, checked);
+	return checked.faults.length > 0
 		? []
-		: emptied.filter((field) => leadingTo(takes.schema, field, moved).length > 0);
+		: checked.emptied.filter((field) => leadingTo(book.takes.schema, field, moved).length > 0);
 };
 
 const summed = (book: Book): Summary => {

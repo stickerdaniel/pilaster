@@ -16,6 +16,7 @@ import { startPostgres } from '../../../packages/source-domain/src/testing/postg
 import { bookOf, startOf, summaryOf, tick, treat } from '../../../packages/ui/src/import/book.ts';
 import { checked } from '../../../packages/ui/src/import/checking.ts';
 import { targetsOf } from '../../../packages/ui/src/import/columns.ts';
+import { happensTo } from '../../../packages/ui/src/import/rows-view.ts';
 import type { Takes } from '../../../packages/ui/src/import/takes.ts';
 import { boundIn } from '../../../packages/ui/src/testing/written.ts';
 
@@ -37,8 +38,8 @@ const takes: Takes = {
 	titleOf: (id) => field(id).title
 };
 
-const imported = Effect.fn(function* (
-	{ ada, ended }: Planning,
+const checkedIn = Effect.fn(function* (
+	{ ada }: Planning,
 	...rows: ReadonlyArray<readonly string[]>
 ) {
 	const book = yield* bookOf(
@@ -49,7 +50,17 @@ const imported = Effect.fn(function* (
 	treat(book, 'change');
 	const ask = (asked: readonly Admin.ImportAsked[]) =>
 		ada.PilasterImportCheck({ of: 'Events', rows: asked });
-	yield* Stream.runDrain(checked(book, ask as never));
+	const check = Stream.runDrain(checked(book, ask as never));
+	yield* check;
+	return { book, check };
+});
+
+const imported = Effect.fn(function* (
+	planning: Planning,
+	...rows: ReadonlyArray<readonly string[]>
+) {
+	const { ada, ended } = planning;
+	const { book } = yield* checkedIn(planning, ...rows);
 	const emptiedIn = () => summaryOf(book).already.emptied.map(({ field, rows }) => [field, rows]);
 	tick(book, 'tickets', false);
 	const emptiedWithoutTickets = emptiedIn();
@@ -123,6 +134,22 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 				]);
 				expect(emptiedWithoutTickets).toEqual([]);
 				expect(record).toMatchObject({ tickets: 'free', price: null, seats: null });
+			})
+		));
+
+	test('says at the row which fields it changes and which it empties', () =>
+		run((planning) =>
+			Effect.gen(function* () {
+				yield* stocked(planning);
+				const { book } = yield* checkedIn(
+					planning,
+					['Fair', 'Free', '', ''],
+					['Other', 'Free', '', '']
+				);
+				const said = () => book.rows.map((row) => happensTo(book, row));
+				expect(said()).toEqual(['Will change Tickets, and empty Price and Seats', 'New']);
+				tick(book, 'tickets', false);
+				expect(said()).toEqual(['Will stay as it is', 'New']);
 			})
 		));
 
