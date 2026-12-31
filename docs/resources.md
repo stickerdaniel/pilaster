@@ -961,7 +961,7 @@ A panel holds at most 200 shared views, without those of a list or a lens that i
 
 ## Group the fields
 
-A section has a title and its fields. With `when`, its fields are in use only while the record has one of the values. For any other value, the form closes these inputs and shows the text in `otherwise`, and the page folds the values away. A form with such a section, or with two sections, fills a page. With `shape` set to `panel` or `dialog`, the form shows the sections that have a `when`, and the condition works there too.
+A section has a title and its fields. With `when`, its fields are in use only while the record has one of the values. For any other value, the form closes these inputs and shows the text in `otherwise`, and the page folds the values away. A form with such a section, or with two sections, fills a page. With `shape` set to `panel` or `dialog`, the form shows the sections that have a `when`, and the condition works there too. The condition of a section holds in the form and on the page alone. For a rule that the server holds as well, use [`when` on the aggregate](#fill-in-a-field-only-while-it-is-in-use).
 
 ```ts events.ts
 import * as Schema from 'effect/Schema';
