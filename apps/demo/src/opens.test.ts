@@ -204,16 +204,17 @@ test('a removed record leads to the place, and "Back" to the list', () =>
 		})
 	));
 
-test('an undo changes the old record, and the person stays on the new one', () =>
+test('an undo changes the old record, and the person stays where they are', () =>
 	run(
 		Effect.gen(function* () {
 			const { session, ran, press, address } = yield* openOrders('/orders/oak', { to: ELM });
 			yield* press(button('Close it'));
 			expect(address()).toBe('/orders/elm');
+			yield* session.follow('/rules');
+			yield* session.answered;
 			yield* press(Locator.inside(toast, button('Undo')));
 			expect(ran).toEqual(['Close', 'Reopen']);
-			expect(address()).toBe('/orders/elm');
-			yield* session.expect(heading).toHaveText('Elm');
+			expect(address()).toBe('/rules');
 		})
 	));
 
