@@ -211,8 +211,7 @@ test('a turn that moves to another machine in the calendar has no Undo', async (
 	await cut.focus();
 	for (const key of ['Space', 'ArrowLeft', 'Enter']) await page.keyboard.press(key);
 	await expect(cut).toHaveAccessibleName(/^First cut, Mower, /);
-	await expect(toast(page)).toHaveText(/^Moved to .*, Mower/);
-	await expect(undo(page)).toHaveCount(0);
+	await expect(toast(page)).toHaveText(/^Moved to .*, Mower$/);
 });
 
 const FOLLOWS = 'Drive and Hourly will follow Machine, with the values of today.';
