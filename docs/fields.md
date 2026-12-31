@@ -108,7 +108,7 @@ export const Guest = Schema.Struct({
 - The offers come after a short pause in the typing, at most eight, and the most used text stands first. The arrows mark one and Enter takes it. With none marked, Enter sends the form with the text as typed.
 - Capital and small letters are the same, and a match can be anywhere in the text. "Koln" finds no "Köln", as in the search of the list.
 - The offers come from the records that the person may see and that are not archived. [What the offers tell](rights.md#what-the-offers-of-a-field-tell) has the rules for hidden records. A person who may not open the list gets no offers.
-- A person for whom a [rule](rights.md#what-the-offers-of-a-field-tell) may hide the field, in all records or in some, types it without offers.
+- A person for whom a [rule](rights.md#which-fields-a-person-sees) may hide the field, in all records or in some, types it without offers.
 - An [action](actions.md) that asks for the field offers the same texts. A [link](resources.md#link-two-records) offers the texts of its own fields, from the links whose two records the person sees.
 - The start refuses the word on a field of a part, on a text in several languages and on anything but one line of text. A [resource with queries of your own](dashboards.md#a-resource-with-queries-of-your-own) needs `choices` in its reads and answers there with the texts.
 
