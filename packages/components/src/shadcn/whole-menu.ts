@@ -1,8 +1,9 @@
 import * as Schema from 'effect/Schema';
-import { Command, UiSchema } from 'effect/ui';
+import { Command, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 import { Anchor, anchorLabel } from '../anchor.ts';
+import { KeepSide, OpenSide } from '../keep-side.ts';
 import { Button } from './button.ts';
 import { MenuEvents, menuFace, MenuProps } from './dropdown-menu.ts';
 import { ExternalLinkIcon, Icon } from './icon.ts';
@@ -16,7 +17,8 @@ const MenuMessage = UiSchema.TaggedEnum({
 	RequestedOpen: {},
 	RequestedClose: {},
 	Chose: { value: Schema.String },
-	ReturnedFocus: { value: Schema.String }
+	ReturnedFocus: { value: Schema.String },
+	TookSide: { side: OpenSide }
 });
 
 const Box = Html.ref('WholeMenuBox', 'div');
@@ -31,7 +33,7 @@ const placeOfIcon = <Msg>(h: Html.H<Msg>) =>
 export const WholeMenu = Html.component({
 	name: 'WholeMenu',
 	props: Schema.Struct({ ...MenuProps.fields, id: Schema.String, kept: Kept }),
-	model: Schema.Struct({ open: Schema.Boolean }),
+	model: Schema.Struct({ open: Schema.Boolean, side: OpenSide }),
 	message: MenuMessage,
 	events: MenuEvents,
 	restore: false
@@ -39,8 +41,8 @@ export const WholeMenu = Html.component({
 	init: ($) => {
 		const { id, kept } = $.props;
 		const { opens, pressedBy } = kept;
-		if (!opens || pressedBy === null) return $.set({ open: false });
-		return $.set({ open: false }).run(
+		if (!opens || pressedBy === null) return $.set({ open: false, side: null });
+		return $.set({ open: false, side: null }).run(
 			PressAgain.make({ ref: Box, id, by: pressedBy }).pipe(
 				Command.map((isPressed) => MenuMessage.Pressed({ isPressed }))
 			)
@@ -50,8 +52,8 @@ export const WholeMenu = Html.component({
 		subject === previous.subject ? undefined : MenuMessage.RequestedClose(),
 	update: {
 		Pressed: ($, { isPressed }) =>
-			isPressed ? $.model : $.evolve({ open: true }).emit(MenuEvents.Opened()),
-		RequestedOpen: ($) => $.evolve({ open: true }).emit(MenuEvents.Opened()),
+			isPressed ? $.model : $.evolve({ open: true, side: null }).emit(MenuEvents.Opened()),
+		RequestedOpen: ($) => $.evolve({ open: true, side: null }).emit(MenuEvents.Opened()),
 		RequestedClose: ($) => $.evolve({ open: false }),
 		Chose: ($, { value }) =>
 			$.run(
@@ -59,9 +61,10 @@ export const WholeMenu = Html.component({
 					preventScroll: true
 				})
 			),
-		ReturnedFocus: ($, { value }) => $.emit(MenuEvents.Picked({ value }))
+		ReturnedFocus: ($, { value }) => $.emit(MenuEvents.Picked({ value })),
+		TookSide: ($, { side }) => $.evolve({ side })
 	},
-	view: (h, { open }) =>
+	view: (h, { open, side }) =>
 		Menu(h, {
 			props: {
 				open,
@@ -71,7 +74,8 @@ export const WholeMenu = Html.component({
 					...((closed || note !== undefined) && { disabled: true })
 				})),
 				align: h.props.align ?? 'end',
-				sideOffset: 4
+				sideOffset: 4,
+				...(side && { side, collisionAvoidance: { side: 'none', fallbackAxisSide: 'none' } })
 			},
 			onEmit: {
 				RequestedOpen: () => MenuMessage.RequestedOpen(),
@@ -99,8 +103,24 @@ export const WholeMenu = Html.component({
 							.children(...menuFace(h, h.props)),
 						menu.positioner(h.div.class(MENU_POSITIONER)).children(
 							menu
-								.popup(h.div.class(cn(MENU_POPUP, 'flex flex-col text-left')))
+								.popup(
+									h.div.class(
+										cn(
+											MENU_POPUP,
+											'flex max-h-(--available-height) flex-col overflow-y-auto text-left'
+										)
+									)
+								)
 								.attr('data-slot', 'dropdown-menu-content')
+								.forward((popup) =>
+									open
+										? popup.onMount(
+												KeepSide({ trigger: h.props.id, side }).pipe(
+													Mount.map((side) => MenuMessage.TookSide({ side }))
+												)
+											)
+										: popup
+								)
 								.children(
 									h.props.items.flatMap(
 										({
