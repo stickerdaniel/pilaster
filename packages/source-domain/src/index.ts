@@ -29,8 +29,14 @@ export {
 	PilasterRunMissing,
 	PilasterRunNotYours
 } from './run.ts';
-export { openTable } from './open-table.ts';
-export { RecordStore, type Selection, type Table, type TableShape, type Write } from './store.ts';
+export {
+	openTable,
+	RecordStore,
+	type Selection,
+	type Table,
+	type TableShape,
+	type Write
+} from './store.ts';
 export { trendOf } from './steps.ts';
 export { eachOf, tallyOf } from './tally.ts';
 export type { MadeFile, Running, SeenRow } from './work.ts';

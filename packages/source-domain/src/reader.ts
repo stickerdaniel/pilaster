@@ -99,10 +99,10 @@ import {
 } from './sight.ts';
 import { stampsOf } from './stamps.ts';
 import { sortedIn } from './rows-in-order.ts';
-import { openTable } from './open-table.ts';
 import {
 	kindIn,
 	openDeletions,
+	openTable,
 	termIn,
 	type Order,
 	RecordStore,

@@ -10,7 +10,7 @@ const production = {
 };
 
 const TABLES = {
-	regex: '(/(open-table|store|index)\\.ts|/source-domain)$',
+	regex: '(/(store|index)\\.ts|/source-domain)$',
 	importNames: ['openTable', 'RecordStore'],
 	allowTypeImports: true,
 	message:
@@ -102,7 +102,7 @@ export default defineConfig(
 		...guarded(['**/*'], TABLES, RULES, SERVER),
 		ignores: ['**/*.test.ts', '**/testing/**', '**/reader.ts']
 	},
-	guarded(['index', 'open-table', 'postgres'], RULES, SERVER),
+	guarded(['index', 'postgres'], RULES, SERVER),
 	guarded(['references'], TABLES, SERVER),
 	guarded(['import-looks'], TABLES),
 	guarded(['live', '*-live', 'server'], TABLES, RULES),
