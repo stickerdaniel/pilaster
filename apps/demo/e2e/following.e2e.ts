@@ -137,6 +137,31 @@ test('a list that follows the drive offers what fits the chosen machine', async 
 	await expect(main(page)).toContainText('Electric');
 });
 
+test('a list without a machine is closed and empty', async ({ page }) => {
+	await edit(page);
+	const packs = inForm(page, /^Pack/);
+	const isClosed = async () => {
+		await expect(packs).toBeDisabled();
+		await expect(packs).toHaveText('Choose a machine first');
+	};
+	await pick(page, /^Pack/, 'Can');
+	await pick(page, /^Machine/, 'None');
+	await isClosed();
+	await pick(page, /^Machine/, 'Mower');
+	await expect(packs).toHaveText('Can');
+	await pick(page, /^Machine/, 'Drill');
+	await expect(packs).toHaveText('Choose a pack');
+	await pick(page, /^Machine/, 'None');
+	await isClosed();
+	await button(page, 'Save').click();
+	await expect(toast(page)).toContainText('New belt saved');
+	expect(await lastSent(page)).toMatchObject({ changes: { machineId: null } });
+	expect(await page.evaluate(() => window.workshop.stored())).toMatchObject({
+		machineId: null,
+		packId: null
+	});
+});
+
 test('a list of free shops follows the drive of the chosen machine', async ({ page }) => {
 	await openWorkshop(page, '/displays/new');
 	const shops = inForm(page, /^Shop/);

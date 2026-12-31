@@ -107,6 +107,7 @@ interface BoundField<Value> extends Field {
 		record?: Stored
 	) => {
 		readonly follows: Readonly<Record<string, Schema.Json>> | undefined;
+		readonly lead: string | undefined;
 		readonly waitsFor: string | undefined;
 		readonly loads: boolean;
 	};
@@ -294,7 +295,7 @@ export const bindField = <Value>(
 		const { offered = false } = field;
 		const isAsked = (id: string) => !offered || id in drafts;
 		if (field.follows.some((id) => !isAsked(id) && record[id] === undefined))
-			return { follows: undefined, waitsFor: undefined, loads: false };
+			return { follows: undefined, lead: undefined, waitsFor: undefined, loads: false };
 		const missing = field.follows.find((id) => isAsked(id) && !drafts[id]);
 		const lead = missing && leadOf(missing);
 		const valueOf = (id: string) => {
@@ -309,6 +310,7 @@ export const bindField = <Value>(
 					return typeof id === 'string' ? [[key, id] as const] : [];
 				})
 			]),
+			lead,
 			waitsFor: lead && (others[lead]?.title ?? lead),
 			loads: !!lead && !!drafts[lead]
 		};

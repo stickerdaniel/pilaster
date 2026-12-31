@@ -48,6 +48,7 @@ import {
 } from '#repo/core/internal';
 import {
 	fitted,
+	NONE,
 	UNTOLD,
 	followersOf,
 	isRefused as isRefusedRead,
@@ -494,14 +495,15 @@ export const recordFormOf = (
 	type Viewed = Pick<ReturnType<typeof viewOf>, 'open' | 'used'>;
 	const recordOf = ({ row }: FormModel, { used }: Viewed) => ({ ...row?.record, ...used?.copies });
 
+	const followedIn = (model: FormModel, view: Viewed, { followed }: Entry['field']) =>
+		followed({ ...model.drafts, ...view.used?.waits }, recordOf(model, view));
+
 	const choicesAsked = (model: FormModel, view: Viewed = viewOf(model)) => {
-		const { open, used } = view;
+		const { open } = view;
 		const carried = rule?.carriedAmong(schema, open, model);
-		return open.flatMap(({ field: { id, relation, followed } }) => {
-			const { follows, waitsFor } = followed(
-				{ ...model.drafts, ...used?.waits },
-				recordOf(model, view)
-			);
+		return open.flatMap(({ field }) => {
+			const { id, relation } = field;
+			const { follows, waitsFor } = followedIn(model, view, field);
 			const form = formOf(model);
 			if (!relation || waitsFor !== undefined || id === ownEnd(model)) return [];
 			const other = otherAt(model, id);
@@ -517,6 +519,17 @@ export const recordFormOf = (
 	type ReadSoFar = Pick<Component.KeyedResults<typeof ReadChoices>, 'get'>;
 	const NOTHING_YET: ReadSoFar = { get: () => Option.none() };
 
+	const unasked = (model: FormModel, id: string, chosen?: string): Choices | undefined => {
+		const { drafts, base } = model;
+		const view = viewOf(model);
+		const fieldAt = (at: string) => view.open.find(({ field }) => field.id === at)?.field;
+		const field = fieldAt(id);
+		const { lead = '', loads } = field ? followedIn(model, view, field) : {};
+		if (loads) return undefined;
+		const isAsOpened = drafts[lead] === base.drafts[lead] && chosen === base.drafts[id];
+		return fieldAt(lead)?.relation && !isAsOpened ? NONE : UNTOLD;
+	};
+
 	const choicesIn = (
 		model: FormModel,
 		results: ReadSoFar,
@@ -525,7 +538,7 @@ export const recordFormOf = (
 		once = false
 	): Choices | undefined => {
 		const asked = choicesAsked(model).find(({ field }) => field === id);
-		if (!asked) return UNTOLD;
+		if (!asked) return unasked(model, id, chosen);
 		const question = chosen === undefined ? asked : { ...asked, chosen };
 		const answer = Option.map(results.get(question), ({ result }) => result);
 		if (Option.exists(answer, isRefusedRead)) return UNTOLD;
