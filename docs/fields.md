@@ -541,6 +541,47 @@ export class BookingRecord extends Records.Aggregate('Booking', {
 
 A command of your own that takes or changes one of these fields needs `ReferenceRefused` in `rejects`.
 
+### Offer the records that are still free
+
+`has` asks whether another record names the offered one. This form offers the lockers that no rental has yet:
+
+```ts rentals.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+export class LockerRecord extends Records.Aggregate('Locker', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: SignedIn
+}) {}
+
+export class RentalRecord extends Records.Aggregate('Rental', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		tenant: Schema.String,
+		lockerId: Schema.String.pipe(Admin.refersTo(() => LockerRecord.schema))
+	}),
+	right: SignedIn,
+	offers: {
+		lockerId: {
+			has: { taken: { through: 'lockerId' } },
+			where: () => ({ taken: false })
+		}
+	}
+}) {}
+```
+
+`through` is the field that names the locker, here the one of a rental. `of: () => RepairRecord` asks another kind of record. An inner `where` narrows the records that count, and it has the same `record` as the outer one. The answers follow the rules of a [filter over other records](resources.md#ask-the-records-that-name-this-one).
+
+- It helps the person who chooses. It is no lock: two people who save at the same moment can both get the locker.
+- A rental never stands in its own way, so it keeps its locker through each change.
+- A person is offered a locker whose only rental is hidden from them, and the save takes it. A refusal would tell them about the rental.
+- A person who may not list and open the rentals is offered nothing.
+- "Restore" does not ask the condition, because a refusal would leave an archived rental that nobody can change or bring back.
+- An [import](import.md#what-the-check-says) gives a locker to the first of its rows, and one "Add" of a [link](resources.md#link-two-records) gives a record to one pair alone.
+- A command of your own cannot take a field with `has` or a field that it follows. Leave both to the form.
+
 ## Create a missing record
 
 The list of a reference ends with a row such as "New factory" when the person may create one. After a search for "Harbour" the row reads "New factory “Harbour”". It opens the form of the factory over the form that the person is filling in, with "Harbour" as its title. The new factory is saved at once and chosen in the field, and the first form keeps what was typed. When the person cancels the first form, the factory stays.

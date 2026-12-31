@@ -246,6 +246,8 @@ The check answers with what this person may see. A record that is hidden from th
 
 A row stays out when two records share its SKU, or when a name fits two records. Its reason asks for the ID.
 
+The check asks about each row alone. Three rows that name one [free locker](fields.md#offer-the-records-that-are-still-free) all pass it. The import then saves the first and names the other two among the rows that stayed out. [Limits](limits.md#import-a-file) names how long many such rows take.
+
 ## Rows whose record is there
 
 `existing: 'leaveOut'` creates new records alone, and the server refuses a part that has a row with a `revision`. The script above leaves these rows out by itself. `existing: 'change'` also changes the records that a row found. A row changes the fields it sends and keeps the others. For a list of references, send the whole list: a reference that this person may not see stays on the record, and neither the check nor the reason names it. When somebody else changed one of these fields after the check, the row stays out and its reason has their name.

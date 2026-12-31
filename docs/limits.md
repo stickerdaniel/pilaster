@@ -45,6 +45,7 @@ What version 0.1 does not have, and what to do instead.
 - Nothing imports a file again by itself. Let a job of yours call the [script](import.md#import-from-a-script).
 - A record that is hidden from the person leaves no sign, so a row with its SKU makes a second record.
 - Two people who import files with the same new SKU at the same moment can make two records with it.
+- Rows that name one [record that is still free](fields.md#offer-the-records-that-are-still-free) go in one after the other. On a server with 4 processors, 1,000 rows for one locker take about 40 seconds, and 1,000 other rows about 10.
 - A file is known again by its bytes. A file that was sorted or saved again is another one, and rows without a SKU or an ID in it go in once more.
 
 ## Work that takes minutes
