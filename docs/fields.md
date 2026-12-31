@@ -56,7 +56,7 @@ More annotations help a person to fill in the form:
 - `title` is the label. Without it, the label is made from the name of the field. In a relation, it stands before `refersTo`: `Schema.String.annotate({ title: 'Room' }).pipe(Admin.refersTo(() => Room))`.
 - `admin.help` is a sentence below the input.
 - `admin.whenEmpty` is the text in place of an empty value.
-- `admin.follows` names the fields that decide which records a person can choose. It needs a [resource with queries of your own](dashboards.md#a-resource-with-queries-of-your-own), which read their values. A `Records.Resource` offers every record, so the start stops and names the field.
+- `admin.follows` names the fields that decide which records a person can choose. It needs a [resource with queries of your own](dashboards.md#a-resource-with-queries-of-your-own), which read their values. On a `Records.Aggregate`, [`offers`](#offer-only-the-records-that-fit) has these fields and the condition, so the start stops at `admin.follows` and names the field.
 - `Admin.lasting('The guests got a mail with the new day.')` is for a change that no ["Undo"](actions.md#take-back-a-change) can take back. The form shows the sentence below the changed value before the save, and the message after the save has it in place of the button. "Go back to this" in the history still offers the former value.
 
 A person who misses a record in a relation [creates it on the way](#create-a-missing-record).
@@ -275,7 +275,7 @@ export class Tags extends Records.Resource('Tags', {
 - The server checks each tag that is new in the list. An archived tag stays on the products that have it, and nobody can add it to another.
 - A person sees the tags that they may see. The others stay on the record when this person saves, and the answers of the server leave them out.
 - Of two people who change the same list, the second reads who was first. Their next save adds their changes to the list of the other.
-- `admin.follows` works for a single reference and is refused for a list.
+- [`offers`](#offer-only-the-records-that-fit) narrows the tags of a form by a fixed condition. A list that follows another field is refused at the start.
 
 A form sends the tags that a person added and removed. A command of your own takes the same input from `Admin.changesOf`, and its rule answers with it. The server checks each new tag here too, so the command needs `ReferenceRefused` and `RecordUnfit` in `rejects`:
 
@@ -462,6 +462,64 @@ A small card opens beside the name of a related record when the pointer or the f
 
 A name has a card once its schema belongs to a resource of the panel. A cell of your own draws its value alone, and in a list, several names in one cell have no card.
 
+## Offer only the records that fit
+
+`offers` says which records a reference takes. A person who chose a building is then offered its open rooms, and another building empties a room that does not fit it:
+
+```ts bookings.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+export class BuildingRecord extends Records.Aggregate('Building', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: SignedIn
+}) {}
+
+const buildingId = Schema.String.pipe(Admin.refersTo(() => BuildingRecord.schema));
+
+export class RoomRecord extends Records.Aggregate('Room', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String,
+		buildingId,
+		state: Admin.Choice({ open: 'Open', closed: 'Closed' })
+	}),
+	right: SignedIn
+}) {}
+
+export class BookingRecord extends Records.Aggregate('Booking', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		title: Schema.String,
+		buildingId,
+		roomId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)))
+	}),
+	right: SignedIn,
+	offers: {
+		roomId: {
+			follows: ['buildingId'],
+			where: ({ record }) => ({ state: 'open', buildingId: record.buildingId })
+		}
+	}
+}) {}
+```
+
+- `where` answers with a filter on the other record, as a [lens](lenses.md) has it. `record` has the `id` and the fields of `follows`, and the `id` of a new record is `''`.
+- Without `follows`, the condition is the same for each record. The key `'visits.roomId'` stands for the field of a [part](#parts-of-a-record), and `record` is the part then. A [link](resources.md#link-two-records) takes `offers` too.
+- The condition narrows. A person is offered the records that they may see and that fit.
+- A person fills in the followed field first, also when it may be empty. Until then, an empty room reads "Choose a building first". A room that was chosen before stays there without a building, and the person can empty it.
+- The form asks the server about the chosen room when the building changes, and the room leaves the field when it does not fit. The only room that fits is filled in. The room that the person chose comes back as soon as it fits again, also in place of the filled-in one. In a part, the room stays in the field, and the server checks it at the save.
+- The server asks the same condition at each save. A form, an [import](import.md), an [agent](agents.md) and a run on many records are refused with `ReferenceRefused`, and the field says "Aula does not fit the building. Choose a room of this building."
+- A room that a booking has already stays, also after it closed. A new choice has to fit.
+- A command that changes the building sends the room too, also when it stays the same. The forms, "Undo" and "Go back to this" do so. Without it, the command is refused at the room. A person who may see the room and not change it can send it like this too.
+- A room that `decide` sets by itself, without an input for it, is taken as it is. So is a room that comes from the default value of its field.
+- A filter, a calendar and the page of an import offer the closed rooms too, because old bookings name them.
+- A person from whom `access` may hide a field that `where` reads is offered nothing. The start refuses `follows` on a field with the rule `hidden`, because the offered rooms would tell its value.
+
+A command of your own that takes or changes one of these fields needs `ReferenceRefused` in `rejects`.
+
 ## Create a missing record
 
 The list of a reference ends with a row such as "New factory" when the person may create one. After a search for "Harbour" the row reads "New factory “Harbour”". It opens the form of the factory over the form that the person is filling in, with "Harbour" as its title. The new factory is saved at once and chosen in the field, and the first form keeps what was typed. When the person cancels the first form, the factory stays.
@@ -470,7 +528,8 @@ The list of a reference ends with a row such as "New factory" when the person ma
 - A person without the right to create reads "You can choose a factory, but not create one." after a search without a result.
 - An [action](actions.md) of your own in place of the form needs `saves`, or the row is absent.
 - Up to three forms lie on each other. The third has no such row.
-- A new record can be out of reach for the field, because its creator may not see it or because the field follows another one. The field stays empty then and says that the record exists.
+- A new record can be out of reach for the field, because its creator may not see it or because it does not [fit](#offer-only-the-records-that-fit). The field stays empty then and says that the record exists.
+- The new record starts with the values that `offers` asks for as an equal value. With North as the building of the booking, the form of the new room has North and "Open", and the person can change both.
 
 `create: false` takes the row away from one field:
 

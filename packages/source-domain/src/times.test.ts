@@ -250,6 +250,6 @@ test('a field with follows stops the start of a generated resource and is named'
 		['Kit', { boxes: parts }, 'spareId']
 	] as const)
 		expect(opened(name, fields)).toThrow(
-			`The field ${field} of ${name}s has follows, and a generated resource offers every record for each value.`
+			`The field ${field} of ${name}s has follows in its annotation, and nobody would say which records fit.`
 		);
 });

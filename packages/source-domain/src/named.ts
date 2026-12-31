@@ -19,6 +19,8 @@ const removedIn = (value: unknown) => (isListChange(value) ? value.removed : [])
 
 export const namedIn = (value: unknown) => [...new Set([...addedIn(value), ...removedIn(value)])];
 
+export const nameOfRead = (field: string) => `${field} chosen`;
+
 export const checkWhole = (command: Command, schema: RecordSchema) => {
 	const whole = wholeListIn(command, schema);
 	if (whole !== undefined)

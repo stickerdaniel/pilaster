@@ -420,7 +420,8 @@ test('while a field is edited, the fields below move once at most', async ({
 	once(
 		await places(start(page), [
 			{ step: pick('1'), notes: 2 },
-			{ step: pick(grouped.personId), notes: 1 },
+			{ step: pick(grouped.personId), notes: 0 },
+			{ step: () => choose(page, 'Team', nameOf(set.teams, '2')), notes: 1 },
 			{ step: () => choose(page, 'Team', nameOf(set.teams, grouped.teamId)), notes: 0 },
 			{ step: pick('3'), notes: 1 },
 			{ step: pick('1'), notes: 2 }

@@ -15,7 +15,7 @@ import {
 	withArticle,
 	type ImportChecked
 } from '#repo/core/internal';
-import { fieldAt, titlesAt } from './actions.ts';
+import { fieldAt, titlesAt, misfitText } from './actions.ts';
 import { initialsOf } from './flat.ts';
 import type { Importing, ImportRow } from './import.ts';
 import type { ChangedMeanwhile, FieldClosed, ReferenceRefused } from './refusals.ts';
@@ -59,9 +59,11 @@ export const importTextsOf = ({ listed, by, create, update }: Importing) => {
 		RecordExists: () => [{ fields: ['id'], text: 'This ID is taken.' }],
 		FieldClosed: ({ field }: FieldClosed) => [closed(field)],
 		ReferenceRefused: ({ chosen }: ReferenceRefused) =>
-			chosen.map(({ field }) => ({
-				fields: [field],
-				text: 'The record named here can no longer be chosen.'
+			chosen.map(({ field, unfit }) => ({
+				fields: field === '' ? [] : [field],
+				text: unfit
+					? misfitText(fields, field, 'The record named here', unfit)
+					: 'The record named here can no longer be chosen.'
 			})),
 		ChangedMeanwhile: ({ changes }: InstanceType<ChangedMeanwhile<never>>) =>
 			changes.map(({ field, by = 'Somebody' }) => ({

@@ -52,7 +52,7 @@ export const TagPicker = Html.component({
 		resource: Schema.String,
 		form: Schema.String,
 		field: Schema.String,
-		follows: Follows,
+		follows: Schema.UndefinedOr(Follows),
 		title: Schema.String,
 		tags: Schema.Array(Schema.String),
 		most: Schema.UndefinedOr(Schema.Int),

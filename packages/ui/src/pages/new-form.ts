@@ -222,7 +222,7 @@ export const NewForm = Html.component({
 	],
 	view: (h, { ready, open, taken, other }) => {
 		const { layer, depth, person } = h.props;
-		const { pages, text } = layer;
+		const { pages, text, given } = layer;
 		const { create } = pages.kit;
 		const told = (outcome: Outcome) => NewFormMessage.Waited({ outcome });
 		if (!ready || !create) return waiting(h, false, told);
@@ -238,7 +238,7 @@ export const NewForm = Html.component({
 				who: null,
 				docks: false,
 				person,
-				given: {},
+				given,
 				nested: {
 					depth,
 					begins: beginningOf(pages.kit, text),

@@ -20,6 +20,7 @@ import {
 	ownerOf,
 	partsHeldIn,
 	pathOfPart,
+	refusalText,
 	spread,
 	type AnyAction
 } from '#repo/core/internal';
@@ -211,7 +212,8 @@ const refusedText = (
 	}
 	if (refused._tag === 'FieldClosed') return [STAYS, `${titleAt(kit, path)} is closed to you now.`];
 	if (refused._tag === 'ReferenceRefused') {
-		const names = chosenIn(rejection).map(({ field, id, isRemoved }) => {
+		const names = chosenIn(rejection).map(({ field, id, isRemoved, unfit }) => {
+			if (unfit?.sent === false) return refusalText(action, rejection as never).text;
 			const name =
 				told.find(({ at }) => at.includes(field)) && nameOf(kit, field, id, [row, newest]);
 			return `${name ?? id} can no longer be ${isRemoved ? 'removed' : 'chosen'}.`;

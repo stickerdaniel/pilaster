@@ -218,7 +218,8 @@ const choicesOf = ({ takes }: Book, { target }: FileColumn) => {
 };
 
 const picksFrom = (book: Book, column: FileColumn) =>
-	column.target?.field.kind === 'relation' && column.target.field.follows.length === 0
+	column.target?.field.kind === 'relation' &&
+	(column.target.field.offered || column.target.field.follows.length === 0)
 		? 'records'
 		: choicesOf(book, column);
 
@@ -259,7 +260,7 @@ const controlOf = <Msg>(
 					resource: kit.whole.resourceName,
 					form: 'import',
 					field,
-					follows: {},
+					follows: undefined,
 					title: label,
 					placeholder: shown.trim() || `Choose ${target.title.toLowerCase()}`,
 					optional: false,

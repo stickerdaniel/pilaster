@@ -126,7 +126,7 @@ export const bookChoices = (
 			if (options.slow) yield* Effect.sleep('1 second');
 			const { refused = false, fails = () => refused } = options;
 			if (fails()) return yield* new ChoicesUnread({ refused });
-			return choicesIn(field, follows, search);
+			return choicesIn(field, follows ?? {}, search);
 		})
 	);
 
@@ -159,7 +159,8 @@ export const BookForm = Html.component({
 				{
 					drafts: { ...$.model.drafts, [id]: draft },
 					labels: {},
-					waiting: followersOf(fields, id)
+					waiting: followersOf(fields, id),
+					fallen: {}
 				},
 				choicesIn
 			).drafts

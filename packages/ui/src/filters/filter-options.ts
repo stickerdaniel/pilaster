@@ -39,7 +39,6 @@ export const filterOptionsOf = (kit: Kit) =>
 						? {
 								resource: kit.resource.resourceName,
 								field,
-								follows: {},
 								search: ''
 							}
 						: undefined
@@ -51,7 +50,7 @@ export const filterOptionsOf = (kit: Kit) =>
 					const search = model.text.trim();
 					return search !== '' &&
 						Option.exists(AsyncResult.value(first), ({ complete }) => !complete)
-						? { resource: kit.resource.resourceName, field, follows: {}, search }
+						? { resource: kit.resource.resourceName, field, search }
 						: undefined;
 				}
 			}
