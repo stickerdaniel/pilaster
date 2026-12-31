@@ -4,7 +4,7 @@ import * as SchemaAST from 'effect/SchemaAST';
 import * as SchemaGetter from 'effect/SchemaGetter';
 import { acceptsNull, hasDefault, isEmpty, itemsOf, present } from './ast.ts';
 import { holdsEntries, type ListOfEntries } from './entries.ts';
-import { holdsReferences, kindSetFor, relationOf } from './field.ts';
+import { holdsReferences, holdsSeveral, kindSetFor, relationOf } from './field.ts';
 import { fileIn, type IsAttachment } from './file.ts';
 import { midnight } from './day.ts';
 import { textsOf, type TextsOf } from './languages.ts';
@@ -21,9 +21,14 @@ export interface Contains {
 	readonly contains: string;
 }
 
+const HasValue = Schema.Struct({ not: Schema.Null });
+export type Present = typeof HasValue.Type;
+
+export type OrPresent<Value> = Value | (null extends Value ? Present : never);
+
 type IsAnyText<Text extends string> =
 	Record<never, never> extends Readonly<Record<Text, 1>> ? true : false;
-type TextFilter = Contains | Span<string> | null;
+type TextFilter = Contains | Span<string> | null | Present;
 
 export type AskedTime = Named | Span<string>;
 
@@ -33,7 +38,9 @@ type Narrowed<Value, Time = During> = Value extends number
 		? IsAnyText<Value> extends true
 			? TextFilter
 			: Value
-		: Value;
+		: Value extends ReadonlyArray<infer Item extends string>
+			? Item | null | Present
+			: Value;
 
 type HoldsCountry<Field> = Field extends CountryField
 	? true
@@ -47,18 +54,18 @@ type HoldsCountry<Field> = Field extends CountryField
 export type NarrowedField<Field, Value, Time = During> = Field extends ListOfEntries
 	? TextFilter
 	: HoldsCountry<Field> extends true
-		? Exclude<Value, undefined>
+		? OrPresent<Exclude<Value, undefined>>
 		: IsAttachment<Field> extends true
 			? TextFilter
 			: [TextsOf<Field>] extends [never]
-				? Narrowed<Exclude<Value, undefined>, Time>
+				? OrPresent<Narrowed<Exclude<Value, undefined>, Time>>
 				: TextFilter;
 
 type ValueOf<S extends Schema.Constraint> = [TargetOf<S>] extends [never]
 	? NarrowedField<S, S['Type']>
 	: S['Type'] extends ReadonlyArray<infer Id>
-		? Id | null
-		: S['Type'];
+		? Id | null | Present
+		: OrPresent<S['Type']>;
 
 type FilterOf<S extends Schema.Constraint> = Schema.optional<
 	Schema.$Array<Schema.Codec<ValueOf<S>>>
@@ -110,6 +117,29 @@ const spanWritten = <Bound extends number | string>(
 		({ from = '', to = '' }) => `${from}..${to}`
 	);
 
+export const PRESENT = '..';
+
+const NoValueWritten = Schema.Literal('').pipe(
+	Schema.decodeTo(Schema.Null, {
+		decode: SchemaGetter.transform(() => null),
+		encode: SchemaGetter.transform(() => '' as const)
+	})
+);
+
+const HasValueWritten = Schema.Literal(PRESENT).pipe(
+	Schema.decodeTo(HasValue, {
+		decode: SchemaGetter.transform(() => ({ not: null })),
+		encode: SchemaGetter.transform(() => PRESENT)
+	})
+);
+
+const isGiven = Schema.refine((value: unknown): value is NonNullable<unknown> => value !== null);
+
+export const orEmpty = (value: Schema.Constraint, format: Format): Schema.Constraint =>
+	format === 'written'
+		? Schema.Union([NoValueWritten, HasValueWritten, isGiven(Schema.make(present(value.ast)))])
+		: Schema.Union([acceptsNull(value) ? value : Schema.NullOr(value), HasValue]);
+
 const daysWritten = spanWritten(Days, (text) => text);
 
 const sent = {
@@ -127,8 +157,8 @@ const FORMATS = {
 		time: Schema.Union([TimeWord, daysWritten]),
 		text: written(
 			Text,
-			(contains) => ({ contains }),
-			({ contains }) => contains
+			(contains) => ({ contains: contains === ` ${PRESENT}` ? PRESENT : contains }),
+			({ contains }) => (contains === PRESENT ? ` ${PRESENT}` : contains)
 		)
 	}
 } as const;
@@ -163,13 +193,13 @@ const mayBeEmpty = (schema: Schema.Constraint) => {
 };
 
 export const valueOf = (field: Schema.Constraint, format: Format): Schema.Constraint => {
-	const [item] = holdsReferences(field) ? itemsOf(field.ast) : [];
-	if (item) return Schema.NullOr(Schema.make(item));
+	const [item] = holdsReferences(field) || holdsSeveral(field) ? itemsOf(field.ast) : [];
+	if (item) return orEmpty(Schema.make(item), format);
 	const narrowing = narrowingOf(field);
-	if (!narrowing) return hasDefault(field) ? Schema.toType(field) : field;
-	const value: Schema.Constraint = FORMATS[format][narrowing];
+	const plain = hasDefault(field) ? Schema.toType(field) : field;
+	const value: Schema.Constraint = narrowing ? FORMATS[format][narrowing] : plain;
 	return acceptsNull(field) || (narrowing === 'text' && mayBeEmpty(field))
-		? Schema.NullOr(value)
+		? orEmpty(value, format)
 		: value;
 };
 
@@ -179,8 +209,14 @@ export const filterOf = <S extends Schema.Constraint>(field: S) =>
 const startOf = (day: string, later = 0) =>
 	Date.parse(new Date(midnight(day) + later).toISOString().slice(0, 19));
 
+export const isPresent = Schema.is(HasValue);
+
 export const isSpan = (value: unknown): value is Span<never> =>
-	typeof value === 'object' && value !== null && !('contains' in value) && !('during' in value);
+	typeof value === 'object' &&
+	value !== null &&
+	!('contains' in value) &&
+	!('during' in value) &&
+	!('not' in value);
 
 export const momentsOf = ({ from, to }: Span<string>): Span<number> => ({
 	...(from !== undefined && { from: startOf(from) }),
