@@ -175,6 +175,90 @@ test('a span whose end lies before its start stays at its field and out of the a
 		})
 	));
 
+test('a choice that may be empty offers "No ..." and "Has a value"', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, visit } = yield* openForms;
+			const sent = yield* Effect.forEach(
+				[
+					['Louvre', 'ours'],
+					['Prado', 'theirs'],
+					['Uffizi', null]
+				] as const,
+				([museum, insurance]) =>
+					client.CreateLoan({ id: museum, museum, due: null, exhibitId: null, insurance })
+			);
+			const atLeast = sent.flatMap(({ commits }) => commits);
+			yield* client.LoanCount({ search: '', filters: {} }, { atLeast });
+			const list = yield* visit('/loans');
+			yield* list.pressButton('All insurances');
+			expect(textsOf(list, HtmlLocator.role('option'))).toEqual([
+				'No insurance',
+				'Has a value',
+				'Ours',
+				'Theirs'
+			]);
+			yield* press(list, option('Ours'));
+			yield* press(list, option('No insurance'));
+			expect(addressOf(list)).toBe('/loans?insurance=ours&insurance=');
+			yield* press(list, option('Has a value'));
+			expect(addressOf(list)).toBe('/loans?insurance=..');
+			yield* list.expect(button('Insurance: has a value')).toExist();
+			expect(list.rows()).toHaveLength(2);
+			yield* press(list, option('No insurance'));
+			expect(addressOf(list)).toBe('/loans?insurance=');
+			yield* press(list, option('Has a value'));
+			yield* press(list, option('Theirs'));
+			expect(addressOf(list)).toBe('/loans?insurance=theirs');
+			expect(list.rows()).toHaveLength(1);
+		})
+	));
+
+test('"Has a value" of a number takes the place of its span and of "No ..."', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* opened(url, '/rooms?rate=12..15&rate=');
+			const box = (name: string) => HtmlLocator.role('checkbox', { name });
+			yield* press(session, button('Coins per hour: 12 to 15 or none'));
+			yield* press(session, box('Has a value'));
+			expect(addressOf(session)).toBe('/rooms?rate=..');
+			yield* session.expect(field('At least')).toHaveValue('');
+			yield* session.expect(box('No coins per hour')).toHaveAttribute('aria-checked', 'false');
+			yield* press(session, box('No coins per hour'));
+			expect(addressOf(session)).toBe('/rooms?rate=');
+			yield* press(session, box('Has a value'));
+			yield* type(session, 'At least', '12');
+			expect(addressOf(session)).toBe('/rooms?rate=12..');
+			yield* press(session, box('Has a value'));
+			yield* press(session, box('Has a value'));
+			expect(addressOf(session)).toBe('/rooms');
+		})
+	));
+
+test('the filter by tags offers the words in use, and the one by several choices its labels', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			const session = yield* opened(url, '/repairs');
+			const words = [
+				...new Set(few.repairs.flatMap(({ tags, archived }) => (archived ? [] : tags)))
+			];
+			yield* edits(session, 'Tags');
+			const offered = textsOf(session, HtmlLocator.role('option'));
+			expect(offered.slice(0, 2)).toEqual(['No tags', 'Has a value']);
+			expect(words).toEqual(expect.arrayContaining(offered.slice(2)));
+			const [word = ''] = offered.slice(2);
+			yield* press(session, option(word));
+			yield* session.expect(button(`Tags: ${word}`)).toExist();
+			expect(session.inputs('RepairPage').at(-1)).toMatchObject({ filters: { tags: [word] } });
+			yield* edits(session, 'Trades');
+			yield* press(session, option('Locks'));
+			yield* press(session, option('No trades'));
+			yield* session.expect(button('Trades: Locks or none')).toExist();
+		})
+	));
+
 test('a person who picks the last 7 days gets seven days', () =>
 	run(
 		Effect.gen(function* () {

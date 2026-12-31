@@ -417,6 +417,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 			return rows.some(({ record }) => {
 				if (leavesOut && record[field] === undefined) return false;
 				const held = [record[field] ?? []].flat();
+				if (held.length > 0 && values.some(Admin.isPresent)) return false;
 				return !(held.length > 0 ? held : [null]).some((id) => values.includes(id));
 			});
 		});

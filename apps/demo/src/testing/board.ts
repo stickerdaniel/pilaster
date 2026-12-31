@@ -396,7 +396,10 @@ const Loan = Schema.Struct({
 	due: Schema.NullOr(Schema.Int).annotate({ title: 'Due back', admin: { kind: 'dateTime' } }),
 	exhibitId: Schema.NullOr(Schema.String).annotate({
 		admin: { relation: () => ExhibitRecord.schema }
-	})
+	}),
+	insurance: Schema.NullOr(Admin.Choice({ ours: 'Ours', theirs: 'Theirs' })).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null))
+	)
 });
 
 class LoanRecord extends Records.Aggregate('Loan', { schema: Loan, right: MayOpenRooms }) {}
@@ -405,7 +408,8 @@ class Loans extends Records.Resource('Loans', {
 	from: LoanRecord,
 	right: MayOpenRooms,
 	title: 'museum',
-	filters: ['due']
+	list: ['museum', 'due', 'exhibitId'],
+	filters: ['due', 'insurance', 'exhibitId']
 }) {}
 
 const Stand = Schema.Struct({

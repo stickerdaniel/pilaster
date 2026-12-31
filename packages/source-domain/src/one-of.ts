@@ -1,16 +1,16 @@
-import { isSpan, type Contains, type When } from '#repo/core/internal';
+import { isPresent, isSpan, type Contains, type Present, type When } from '#repo/core/internal';
 import { isTimed, rangeOf, type Timed } from './moments.ts';
 import type { Selection } from './store.ts';
 
 type Asked = { readonly [field in string]?: readonly unknown[] | undefined };
 
 type CellOf<Value> = string extends Value
-	? Value
+	? Exclude<Value, Present>
 	: [When] extends [Value]
 		? number | Extract<Value, null>
 		: [Contains] extends [Value]
 			? string
-			: Value;
+			: Exclude<Value, Present>;
 
 type RowOf<A extends Asked> = { readonly [F in keyof A]-?: CellOf<NonNullable<A[F]>[number]> };
 
@@ -29,9 +29,16 @@ export const oneOf = <const A extends Asked>(asked: A, now?: number): Selection<
 			.filter((each) => !isText(each))
 			.map(([field, values]) => ({
 				OR: [
-					{ [field]: { in: values.filter((value) => value !== null && !isRange(value)) } },
+					{
+						[field]: {
+							in: values.filter((value) => value !== null && !isPresent(value) && !isRange(value))
+						}
+					},
 					...values.filter(isRange).map((value) => ({ [field]: rangeOf(value, now ?? 0) })),
-					...(values.includes(null) ? [{ [field]: null }, { [field]: '' }] : [])
+					...(values.includes(null) ? [{ [field]: null }, { [field]: '' }] : []),
+					...(values.some(isPresent)
+						? [{ AND: [{ [field]: { not: null } }, { [field]: { not: '' } }] }]
+						: [])
 				]
 			}))
 	};
