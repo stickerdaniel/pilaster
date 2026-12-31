@@ -32,10 +32,11 @@ export const KeepSide = Mount.makeStream(
 						const grown = new MutationObserver(() => {
 							const before = hidden;
 							hidden = hiddenIn(popup);
+							popup.style.marginInlineEnd = `${popup.clientWidth - popup.offsetWidth}px`;
 							if (current.side === 'top') popup.scrollTop += hidden - before;
 						});
 						const forget = () => Queue.offerUnsafe(queue, null);
-						grown.observe(popup, { childList: true });
+						grown.observe(popup, { childList: true, subtree: true });
 						window.addEventListener('resize', forget);
 						look();
 						return () => {

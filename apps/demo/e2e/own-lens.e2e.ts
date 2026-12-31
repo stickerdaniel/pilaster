@@ -294,7 +294,7 @@ const moveTo = (button: Locator, top: number) =>
 
 for (const width of [1440, 390])
 	for (const [side, top, height] of [
-		['below', 296, 480],
+		['below', 296, 486],
 		['above', 180, 330]
 	] as const)
 		test(`a menu that opened ${side} its button keeps its items in place when a long reason arrives at ${width} px`, async ({
