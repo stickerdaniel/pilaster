@@ -248,7 +248,7 @@ export const ImportChecked = Schema.Struct({
 	values: Cells,
 	record: Schema.NullOr(Cells),
 	labels: Schema.Record(Schema.String, Schema.String),
-	emptied: Schema.Array(Schema.String),
+	followed: Cells,
 	archived: Schema.Boolean,
 	refusals: Schema.Array(
 		Schema.Struct({ fields: Schema.Array(Schema.String), text: Schema.String })

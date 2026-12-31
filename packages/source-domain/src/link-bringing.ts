@@ -1,7 +1,7 @@
 import type * as Domain from '@alchemy.run/domain';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
-import type { RecordSchema } from '#repo/core/internal';
+import { unusedIn, unusedValueOf, type RecordSchema } from '#repo/core/internal';
 import { deletedIn } from './deletion.ts';
 import { initialsOf, type Actor } from './flat.ts';
 import { importOnce, type Imports } from './importing.ts';
@@ -18,7 +18,7 @@ export const bringTo =
 	(
 		aggregate: Host,
 		parts: LinkParts,
-		schema: RecordSchema,
+		{ schema, shown }: { readonly schema: RecordSchema; readonly shown: RecordSchema },
 		recordsOf: (field: string) => Domain.Aggregate.Any
 	) =>
 	(links: readonly Values[], { commandId, by = { id: '', name: 'Import' } }: Bringing) =>
@@ -39,6 +39,14 @@ export const bringTo =
 					lists.get(id),
 					(state) => state as { readonly ids: readonly string[]; readonly closed: boolean }
 				);
+			const filledUp = (values: Values): Values => {
+				const started = { ...initialsOf(schema), ...values };
+				const unused = [...unusedIn(shown, started)].filter((field) => !(field in values));
+				return {
+					...started,
+					...Object.fromEntries(unused.map((field) => [field, unusedValueOf(shown, field)]))
+				};
+			};
 			const bring = (values: Values) =>
 				Effect.gen(function* () {
 					if (yield* isDeleted(values)) return;
@@ -63,7 +71,7 @@ export const bringTo =
 						(version, state) =>
 							state === null
 								? new (Added as unknown as Added)({
-										record: { ...initialsOf(schema), ...values, id, revision: version + 1 },
+										record: { ...filledUp(values), id, revision: version + 1 },
 										by
 									})
 								: undefined,
