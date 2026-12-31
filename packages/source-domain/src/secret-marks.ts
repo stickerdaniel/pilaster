@@ -6,7 +6,7 @@ import type { AnyRecord } from './sight.ts';
 type Fields = Schema.Struct.Fields;
 
 const SEALED = /^v\d+$/;
-const MARK = 'sealed.';
+export const MARK = 'sealed.';
 
 const markOf = (value: unknown) => {
 	if (value === null || value === undefined) return value;
@@ -14,10 +14,8 @@ const markOf = (value: unknown) => {
 	const [version = '', mark = ''] = value.box.split('.');
 	return SEALED.test(version) ? MARK + mark : '';
 };
-const keptMark = (value: unknown) =>
-	value === null || value === undefined || String(value).startsWith(MARK) ? value : '';
 
-const eachSecret = (change: (value: unknown) => unknown) => (fields: Fields) => {
+export const eachSecret = (change: (value: unknown) => unknown) => (fields: Fields) => {
 	const secrets = secretsIn(fields);
 	return <R extends AnyRecord | null>(record: R): R =>
 		record === null || secrets.length === 0
@@ -30,4 +28,3 @@ const eachSecret = (change: (value: unknown) => unknown) => (fields: Fields) => 
 				};
 };
 export const markedBy = eachSecret(markOf);
-export const onlyMarks = eachSecret(keptMark);

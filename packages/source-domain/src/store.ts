@@ -2,7 +2,6 @@ import type * as Domain from '@alchemy.run/domain';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as Schedule from 'effect/Schedule';
 import {
 	languagesOf,
 	type After,
@@ -17,7 +16,6 @@ import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
 import type { NoticeRows } from './notice-rows.ts';
 import type { RunRows } from './run-rows.ts';
-import { onlyMarks } from './secret-marks.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly name: string;
@@ -231,39 +229,3 @@ export const openDeletions = Effect.map(RecordStore, ({ deletions }) => deletion
 export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
 export const openCounts = Effect.map(RecordStore, ({ counts }) => counts);
 export const openNoticeRows = Effect.map(RecordStore, ({ notices }) => notices);
-
-const WRITE_AGAIN = {
-	schedule: Schedule.min([Schedule.exponential('100 millis'), Schedule.spaced('2 seconds')]).pipe(
-		Schedule.upTo({ duration: '30 seconds' })
-	)
-};
-
-const readBy = <Row>(table: Table<Row>, read: (row: Row) => Row): Table<Row> => {
-	const readAll = <Found extends { readonly entries: readonly Row[] }>(found: Found) => ({
-		...found,
-		entries: found.entries.map(read)
-	});
-	return {
-		...table,
-		page: (...asked) => Effect.map(table.page(...asked), readAll),
-		find: (...asked) => Effect.map(table.find(...asked), readAll),
-		all: (selection) => Effect.map(table.all(selection), (rows) => rows.map(read))
-	};
-};
-
-export const openTable = <S extends RecordSchema>(shape: TableShape<S>) =>
-	Effect.map(
-		Effect.flatMap(RecordStore, (store) => store.table(shape)),
-		(table): Table<S['Type']> => ({
-			...readBy(table, onlyMarks(shape.schema.fields)),
-			write: (writes) =>
-				table.write(writes).pipe(
-					Effect.tapCause((cause) =>
-						Effect.logWarning(`The table ${shape.name} took no write`, cause)
-					),
-					Effect.sandbox,
-					Effect.retry(WRITE_AGAIN),
-					Effect.catch(Effect.failCause)
-				)
-		})
-	);
