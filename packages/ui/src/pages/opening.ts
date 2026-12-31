@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { targetOf, type Opens } from '#repo/core/internal';
+import type { Opens } from '#repo/core/internal';
 import { isFinal } from '../resource/resource-queries.ts';
 import type { Places } from '../resource/panel-queries.ts';
 import { lensOf } from './kit.ts';
@@ -53,15 +53,9 @@ const mayStandAt = ({ desks, ownPages }: Places, route: RouteValue, person: stri
 	}[spot.screen]();
 };
 
-const hrefOf = (places: Places, opens: Opens) => {
-	if (!('href' in opens)) return placeNamed(places, opens)?.href;
-	const target = targetOf(opens.title, opens.href);
-	return target?.opens === 'here' ? target.href : undefined;
-};
-
 export const routeAfter = (places: Places, person: string, opens: Opens) =>
 	Effect.gen(function* () {
-		const href = hrefOf(places, opens);
+		const href = 'href' in opens ? opens.href : placeNamed(places, opens)?.href;
 		const route = href === undefined ? NOT_FOUND : parseRoute(places.routes, href);
 		if (route._tag === NOT_FOUND._tag)
 			return yield* Effect.as(

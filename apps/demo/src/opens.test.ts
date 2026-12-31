@@ -9,6 +9,13 @@ import { heading, openOrders, RECEPTION, toast } from './testing/orders.ts';
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 
+const watchLog = Effect.map(
+	Effect.acquireRelease(
+		Effect.sync(() => vi.spyOn(console, 'log').mockImplementation(() => undefined)),
+		(log) => Effect.sync(() => log.mockRestore())
+	),
+	(log) => () => log.mock.calls.flat().join('\n')
+);
 const input = HtmlLocator.label;
 const ELM = { resourceName: 'Orders', id: 'elm' };
 const LIST = '/orders?search=o&state=open';
@@ -69,6 +76,18 @@ test.each([
 		})
 	)
 );
+
+test('the log names a place that the panel lacks', () =>
+	run(
+		Effect.gen(function* () {
+			const to = { resourceName: 'Orders', lens: 'Nothing' };
+			const { press, submit } = yield* openOrders('/orders/oak', { to });
+			const logged = yield* watchLog;
+			yield* press(button('Repeat'));
+			yield* submit('Repeat order');
+			expect(logged()).toContain(JSON.stringify(to));
+		})
+	));
 
 test.each([
 	['Denied', '/orders/oak'],
@@ -143,7 +162,7 @@ for (const [action, submits] of [
 	test(`an address outside is a link after "${action}", and nothing opens by itself`, () =>
 		run(
 			Effect.gen(function* () {
-				const to = { title: 'Pay the order', href: 'https://pay.example.com/oak' };
+				const to = { title: 'Pay the order', href: 'https://pay.example.com/orders/elm' };
 				const { session, press, submit, address } = yield* openOrders('/orders/oak', { to });
 				yield* press(button(action));
 				if (submits) yield* submit(submits);
