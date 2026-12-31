@@ -101,6 +101,7 @@ export const RunPace = Context.Reference('source-domain/RunPace', {
 		turn: 2000,
 		command: 5000,
 		listed: 3000,
+		claimed: 60_000,
 		directory: 5000,
 		reading: 60_000,
 		part: 300_000,
@@ -663,9 +664,12 @@ const workOf = (
 				yield* rows.rest(key, wait);
 				return null;
 			}
-			const waitForList = Effect.map(stillLate(list, holding, pace.listed), (late) =>
-				holding.splice(0, Infinity, ...late.filter(({ holds }) => holds.length > 0))
-			);
+			const waitForList = Effect.gen(function* () {
+				const late = yield* stillLate(list, holding, pace.listed);
+				const now = yield* Clock.currentTimeMillis;
+				const claims = late.filter(({ holds, until }) => holds.length > 0 && now < until);
+				holding.splice(0, Infinity, ...claims);
+			});
 			yield* waitForList;
 			const until = (yield* Clock.currentTimeMillis) + pace.turn;
 			const spent = open.filter(({ tries }) => tries > waits.length);
@@ -729,10 +733,12 @@ const workOf = (
 					: yield* offered.settledBy(line, said.failure, person);
 				known.push({ id, mark, ...settled });
 				if (oneByOne) yield* surely(settle);
-				if (Result.isSuccess(said))
+				if (Result.isSuccess(said)) {
+					const until = (yield* Clock.currentTimeMillis) + pace.claimed;
 					for (const receipt of said.success.commits)
 						if (receipt.stream.startsWith(its))
-							holding.push({ holds: claimed(line).holds, receipt });
+							holding.push({ holds: claimed(line).holds, receipt, until });
+				}
 				return [];
 			});
 			yield* Effect.gen(function* () {

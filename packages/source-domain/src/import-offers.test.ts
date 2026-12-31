@@ -66,21 +66,27 @@ const roomed = Effect.fnUntraced(function* (
 	const atLeast = made.flatMap(({ commits }) => commits);
 	yield* client.RoomCount({ search: '', filters: {} }, { atLeast });
 });
-const brought = Effect.fnUntraced(function* (
+const ended = Effect.fnUntraced(function* (
 	client: LodgeClient,
-	rows: ReadonlyArray<ReturnType<typeof line>>,
-	before = 0
+	rows: ReadonlyArray<ReturnType<typeof line>>
 ) {
 	const file = { file: 'stays.csv', columns: [], rows: rows.length, parts: 1 };
 	yield* client.StayImport({ id: 'import-may', ...file, existing: 'leaveOut' });
 	yield* client.PilasterImportRows({ id: 'import-may', part: 0, rows });
-	const { done, leftOut } = yield* client.PilasterRunAnswer({ id: 'import-may' }).pipe(
+	return yield* client.PilasterRunAnswer({ id: 'import-may' }).pipe(
 		Effect.repeat({
 			until: ({ stands }) => stands._tag === 'Ended',
 			schedule: Schedule.spaced('20 millis')
 		}),
 		Effect.timeout('60 seconds')
 	);
+});
+const brought = Effect.fnUntraced(function* (
+	client: LodgeClient,
+	rows: ReadonlyArray<ReturnType<typeof line>>,
+	before = 0
+) {
+	const { done, leftOut } = yield* ended(client, rows);
 	const { entries } = yield* client
 		.StayPage({
 			search: '',
@@ -200,6 +206,22 @@ test('an import whose list is late still gives a free room to one row alone', ()
 				saved: [['Guest 1', 'attic']],
 				leftOut: [refused(2)]
 			});
+		})
+	));
+
+test('a row that waits for the list is decided when its list never takes the earlier row', () =>
+	run(
+		Effect.gen(function* () {
+			const stuck = watched(RecordStore.layerMemory, {
+				table: (name, opened) =>
+					name === 'Stays'
+						? { ...opened, write: () => Effect.die(new Error('The disk is full')) }
+						: opened
+			});
+			const { ada } = yield* openLodge(stuck, { listed: 100, claimed: 1000 });
+			yield* roomed(ada);
+			const rows = [line(1, 'attic'), line(2, 'attic'), line(3, 'blue')];
+			expect(yield* ended(ada, rows)).toMatchObject({ done: 3, leftOut: [] });
 		})
 	));
 

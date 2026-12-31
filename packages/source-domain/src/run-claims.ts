@@ -12,6 +12,7 @@ export interface Claim {
 export interface Holding {
 	readonly holds: readonly string[];
 	readonly receipt: Parameters<Progress['caughtUp']>[0];
+	readonly until: number;
 }
 
 export const contestedIn = (own: Listed) => {
