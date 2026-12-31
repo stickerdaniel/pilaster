@@ -158,13 +158,13 @@ export const memoryTable = <Row extends AnyRow>(
 				const inStep = Map.groupBy(rows, (row) => stepIn(row, steps));
 				return steps.starts.map((_, step) => amountOf(inStep.get(step) ?? [], field));
 			}),
-		amountsInRows: (selection, through, steps, field) =>
+		amountsInRows: (selection, through, field, steps) =>
 			Effect.sync(() =>
 				Array.from(
 					Map.groupBy(rowsIn(selection), (row) => String(cellOf(row, through))),
 					([id, among]) =>
 						Array.from(
-							Map.groupBy(among, (row) => stepIn(row, steps)),
+							Map.groupBy(among, (row) => (steps ? stepIn(row, steps) : 0)),
 							([step, rows]) => ({ id, step, ...amountOf(rows, field) })
 						)
 				).flat()

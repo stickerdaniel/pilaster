@@ -122,6 +122,8 @@ const stock = Effect.fn(function* (
 const week = { search: '', filters: { at: ['last 7 days'] }, by: null } as const;
 const rows = (...ids: readonly string[]) =>
 	({ ...week, each: { through: 'supplierId', by: 'at', ids } }) as const;
+const always = (...ids: readonly string[]) =>
+	({ search: '', filters: {}, by: null, each: { through: 'supplierId', ids } }) as const;
 const listed = (client: Client, supplier: string) =>
 	client.ProductCount({
 		search: '',
@@ -159,6 +161,52 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 			})
 		)
 	);
+
+	test('without days a row has the number and the sum of its list, also of times long ago', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil } = yield* opened;
+				yield* stock(ada, { oak: OPEN, elm: OPEN, ash: OPEN }, [
+					{ price: 0.1, at: Date.now() - 400 * DAY },
+					{ price: 0.2, at: Date.now() + DAY },
+					{ price: null },
+					{ price: 7, secret: true },
+					{ supplierId: 'elm', price: 5 }
+				]);
+				const asked = always('elm', 'ash', 'oak');
+				const of = (client: Client, sum?: 'price') =>
+					Effect.map(
+						client.ProductTally({ ...asked, ...(sum && { sum }) }),
+						({ each = [] }) => each
+					);
+				expect(yield* of(ada)).toEqual([
+					{ id: 'elm', now: 1, steps: [] },
+					{ id: 'ash', now: 0, steps: [] },
+					{ id: 'oak', now: 4, steps: [] }
+				]);
+				expect((yield* of(ada, 'price')).map(({ now }) => now)).toEqual([5, 0, 7.3]);
+				expect((yield* of(gil)).map(({ now }) => now)).toEqual([1, 0, 3]);
+				expect((yield* of(gil, 'price')).map(({ now }) => now)).toEqual([5, 0, 0.3]);
+			})
+		));
+
+	test('an archived record counts in a row exactly where the card of the metric counts it', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* opened;
+				yield* stock(ada, { oak: OPEN }, [{}, {}, {}]);
+				const { commits } = yield* ada.ArchiveProduct({ id: 'p-0' });
+				yield* ada.ProductCount({ search: '', filters: {} }, { atLeast: commits });
+				const bothWith = Effect.fn(function* (filters: { readonly archived?: boolean[] }) {
+					const card = yield* ada.ProductTally({ search: '', filters, by: null });
+					const { each = [] } = yield* ada.ProductTally({ ...always('oak'), filters });
+					return [card.count, each[0]?.now];
+				});
+				expect(yield* bothWith({})).toEqual([2, 2]);
+				expect(yield* bothWith({ archived: [true] })).toEqual([1, 1]);
+				expect(yield* bothWith({ archived: [false, true] })).toEqual([3, 3]);
+			})
+		));
 
 	test('a sum has the amount of each step and leaves out the empty values', () =>
 		run(
@@ -229,13 +277,15 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 
 test.each([
 	['relation', 'makerId', { through: 'makerId' }],
+	['relation of a number without days', 'makerId', { through: 'makerId', by: undefined }],
 	['time', 'paidAt', { by: 'paidAt' }]
 ] as const)('a %s that is hidden from a person counts nothing for them', (_, field, hidden) =>
 	run(
 		Effect.gen(function* () {
 			const { ada, gil } = yield* openShop(RecordStore.layerMemory);
 			yield* stock(ada, { oak: OPEN }, [{ makerId: 'oak' }]);
-			const asked = { ...week, each: { ...rows('oak').each, ...hidden } };
+			const { by, ...each } = { ...rows('oak').each, ...hidden };
+			const asked = { ...week, each: { ...each, ...(by && { by }) } };
 			expect((yield* ada.ProductTally(asked)).each?.[0]?.now).toBe(1);
 			expect(yield* Effect.flip(Effect.asVoid(gil.ProductTally(asked)))).toMatchObject({
 				_tag: 'FieldUnseen',
@@ -258,7 +308,7 @@ test('the right to the list alone counts all records and none for a row', () =>
 		})
 	));
 
-test('a query takes the rows of one page, through a field with one reference', () =>
+test('a query takes the rows of one page of an export, through a field with one reference', () =>
 	run(
 		Effect.gen(function* () {
 			const { ada } = yield* openShop(RecordStore.layerMemory);
@@ -271,7 +321,7 @@ test('a query takes the rows of one page, through a field with one reference', (
 					),
 					String
 				);
-			const ids = Array.from({ length: 101 }, (_, index) => `s-${index}`);
+			const ids = Array.from({ length: 1001 }, (_, index) => `s-${index}`);
 			expect(yield* refusalOf({ ids })).toContain('at ["input"]["each"]["ids"]');
 			for (const through of ['sellerIds', 'price'])
 				expect(yield* refusalOf({ through })).toContain('at ["input"]["each"]["through"]');
