@@ -21,7 +21,10 @@ const isFreeAWeekLater = (code: string) => {
 	);
 };
 
-const codesIn = (page: Page) => page.locator('tbody tr td:first-child').allTextContents();
+const codesIn = async (page: Page) => {
+	await expect(page.locator('tbody td').first()).toHaveText(/^BK-\d+$/);
+	return page.locator('tbody tr td:first-child').allTextContents();
+};
 
 const repeatOnce = async (page: Page, code: string) => {
 	await page.getByRole('button', { name: `Actions for ${code}`, exact: true }).click();
@@ -81,7 +84,6 @@ test('a lost answer opens the booking once, and a reload runs nothing again', as
 		if (body.includes('"tag":"RepeatBooking"')) sent.push(body);
 	});
 	await open(page, full, { path: LIST });
-	await expect(page.locator('tbody tr').first()).toBeVisible();
 	const code = (await codesIn(page)).find(isFreeAWeekLater) ?? '';
 	const visits = await page.evaluate(() => history.length);
 	const { promise: lost, resolve } = Promise.withResolvers<void>();
