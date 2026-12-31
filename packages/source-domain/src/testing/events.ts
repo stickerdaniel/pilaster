@@ -93,7 +93,7 @@ class PriceEvent extends Domain.Command('PriceEvent', {
 	events: [EventPriced],
 	rejects
 }) {}
-export class EventRecord extends Records.Aggregate('Event', {
+class EventRecord extends Records.Aggregate('Event', {
 	schema: Event,
 	right: MayPlan,
 	access: {
@@ -161,7 +161,7 @@ class StartCoupon extends Domain.Command('StartCoupon', {
 	events: [CouponStarted],
 	rejects
 }) {}
-export class CouponRecord extends Records.Aggregate('Coupon', {
+class CouponRecord extends Records.Aggregate('Coupon', {
 	schema: Coupon,
 	right: MayPlan,
 	access: { state: closed, reason: closed },

@@ -83,7 +83,7 @@ const wordFor = (value: unknown, labels: Readonly<Record<string, string>>) => {
 	return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : labelOf({ labels }, String(value));
 };
 
-export const conditionTextOf = (record: RecordSchema, field: string) =>
+const conditionTextOf = (record: RecordSchema, field: string) =>
 	Object.entries(useIn(record).when[field]?.while ?? {})
 		.map(([deciding, among]) => {
 			const { title, labels } = fieldAt(record, deciding);
