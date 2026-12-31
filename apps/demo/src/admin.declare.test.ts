@@ -721,6 +721,17 @@ test.each<[string, () => unknown, string]>([
 		'The filter roomId of Bookings is chosen from other records, so the reads of Bookings need the query choices'
 	],
 	[
+		'a filter by tags without the query that reads the words in use',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				schema: Schema.Struct({ id: Schema.String, words: Admin.Tags({ most: 3 }) }),
+				title: 'id',
+				filters: ['words']
+			}),
+		'The filter words of Rooms is chosen from other records, so the reads of Rooms need the query choices'
+	],
+	[
 		'a suggestion for an input that a person chooses from other records',
 		() =>
 			Admin.Resource('Bookings', {
