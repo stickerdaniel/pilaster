@@ -8,6 +8,7 @@ import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { startPostgres } from './testing/postgres.ts';
+import { receiptsOf } from './testing/receipts.ts';
 import { carry, guardsLive, MayBorrow, Records } from './testing/workshop.ts';
 
 const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
@@ -74,10 +75,14 @@ test('each kind of field stands in the past of a link: what it held, and what ch
 				const client = yield* Effect.provide(CoastApi.clientInProcess, carry('ada')).pipe(
 					Effect.provideContext(context)
 				);
-				yield* client.CreateHarbour({ id: 'h', name: 'Aarhus' });
-				yield* client.CreateBoat({ id: 'b', name: 'Ada' });
-				yield* client.CreatePilot({ id: 'p', name: 'Finn' });
-				yield* client.CreatePilot({ id: 'q', name: 'Mats' });
+				const made = receiptsOf(
+					yield* Effect.all([
+						client.CreateHarbour({ id: 'h', name: 'Aarhus' }),
+						client.CreateBoat({ id: 'b', name: 'Ada' }),
+						client.CreatePilot({ id: 'p', name: 'Finn' }),
+						client.CreatePilot({ id: 'q', name: 'Mats' })
+					])
+				);
 				yield* client.AddBerth({
 					harbour: ['h'],
 					boat: ['b'],
@@ -108,7 +113,7 @@ test('each kind of field stands in the past of a link: what it held, and what ch
 				});
 				const { entries } = yield* client.PilasterLinkPast(
 					{ resource: HARBOURS, id: 'h', after: null },
-					{ atLeast: commits }
+					{ atLeast: [...made, ...commits] }
 				);
 				const [changed, added] = entries;
 				expect(added).toMatchObject({ what: 'added', other: 'Ada', link: 'h:b', changes: [] });

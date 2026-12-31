@@ -10,6 +10,7 @@ import { expect, expectTypeOf, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { RecordArchived, RecordMissing, RecordStore, snapshotOf } from './index.ts';
 import { rowOf } from './testing/files.ts';
+import { receiptsOf } from './testing/receipts.ts';
 import {
 	carry,
 	guardsLive,
@@ -126,8 +127,9 @@ test('an own action is the only way to archive, and its rule and its right hold'
 				'ArchivePart'
 			]);
 			const pia = yield* as('pia');
-			yield* pia.CreateMachine(press);
-			const { commits: made } = yield* pia.CreateMachine(lathe);
+			const made = receiptsOf(
+				yield* Effect.all([pia.CreateMachine(press), pia.CreateMachine(lathe)])
+			);
 			const offered = Effect.map(
 				pia.MachineDetails({ id: 'press' }, { atLeast: made }),
 				(found) => found?.available
@@ -152,8 +154,9 @@ test('an own action is the only way to archive, and its rule and its right hold'
 				Restore: { _tag: 'Open' },
 				Delete: { _tag: 'Open' }
 			});
-			expect(yield* client.MachineCount(active)).toBe(1);
-			expect(yield* client.MachineCount(archived)).toBe(1);
+			const atLeast = [...made, ...commits];
+			expect(yield* client.MachineCount(active, { atLeast })).toBe(1);
+			expect(yield* client.MachineCount(archived, { atLeast })).toBe(1);
 		})
 	));
 
