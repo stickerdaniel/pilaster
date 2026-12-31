@@ -1,4 +1,14 @@
-import { fieldOf, grouped, isInUse, keepsTimes, sectionsOn, TIMES } from '#repo/core/internal';
+import {
+	fieldOf,
+	grouped,
+	isEmptyAt,
+	isInUse,
+	keepsTimes,
+	sectionsOn,
+	TIMES,
+	unusedIn,
+	type Section
+} from '#repo/core/internal';
 import { bindField, fieldTypes, type AnyBoundField } from '#repo/fields/internal';
 import { valuesOf, type AnyFound, type Kit, type Values } from './kit.ts';
 
@@ -29,19 +39,28 @@ export const recordFieldsOf = (kit: Kit) => {
 	const rows = [...listed];
 	rows.splice(listed.length - lastIds, 0, ...times.filter((time) => !listed.includes(time)));
 
-	const visibleTo = (person: string, values: object, withheld?: readonly string[]) =>
-		rows.filter(({ id }) => !kit.isHidden(id, person, valuesOf(values), withheld));
+	const visibleTo = (person: string, values: Values, withheld?: readonly string[]) =>
+		rows.filter(({ id }) => !kit.isHidden(id, person, values, withheld));
 
+	const { schema } = resource;
 	const sections = sectionsOn(resource);
-	return (person: string, values: object, withheld?: readonly string[]) =>
-		grouped(sections, visibleTo(person, values, withheld), ({ id }) => id);
+	return (person: string, record: object, withheld?: readonly string[]) => {
+		const values = valuesOf(record);
+		const unused = unusedIn(schema, values);
+		const visible = visibleTo(person, values, withheld);
+		const items = visible.filter(({ id }) => !unused.has(id) || !isEmptyAt(schema, id, values[id]));
+		const says = ({ fields, otherwise }: Section) =>
+			otherwise !== '' &&
+			visible.some(({ id }) => fields.includes(id)) &&
+			visible.every(({ id }) => !fields.includes(id) || unused.has(id));
+		return grouped(sections, items, ({ id }) => id, says).map((group) => {
+			const { section } = group;
+			const folds = section !== undefined && (!isInUse(section, values) || says(section));
+			const used = folds ? group.items.filter(({ id }) => id in section.when) : group.items;
+			return { ...group, folds, used };
+		});
+	};
 };
 export type Group = ReturnType<ReturnType<typeof recordFieldsOf>>[number];
 
-export const usedIn = ({ items, section }: Group, values: Values) =>
-	section === undefined || isInUse(section, values)
-		? items
-		: items.filter(({ id }) => id in section.when);
-
-export const shownIn = (groups: readonly Group[], values: Values) =>
-	groups.flatMap((group) => usedIn(group, values));
+export const shownIn = (groups: readonly Group[]) => groups.flatMap(({ used }) => used);

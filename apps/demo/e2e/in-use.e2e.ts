@@ -122,11 +122,12 @@ for (const [width, list, id] of [
 test('a section says why it is empty, and one without a text is absent', async ({ page }) => {
 	await edit(page, 'spring', undefined, 'fairs');
 	const heading = (name: string) => page.getByRole('heading', { level: 2, name });
+	const said = page.getByRole('region', { name: 'Sale' }).getByRole('status');
 	await expect(heading('Sale')).toBeVisible();
-	await expect(page.getByText('The fair is free.')).toBeVisible();
+	await expect(said).toHaveText('The fair is free.');
 	await expect(heading('Stands')).toHaveCount(0);
 	await choose(page, 'For sale');
-	await expect(page.getByText('The fair is free.')).toHaveCount(0);
+	await expect(said).toHaveCount(0);
 	await expect(field(page, 'Price')).toBeVisible();
 	await page.getByRole('checkbox', { name: 'Stands' }).press('Space');
 	await expect(heading('Stands')).toBeVisible();
@@ -172,7 +173,7 @@ test('a price that somebody typed stays in sight when somebody else frees the ev
 	await page.evaluate(() =>
 		window.events.change('lanterns', { tickets: 'free', price: null, seats: null }, 'office')
 	);
-	await button(page, 'Save').click();
+	await expect(tickets(page)).toHaveText('Free');
 	await expect(field(page, 'Price')).toHaveValue('15');
 	await button(page, 'Save').click();
 	await expect(page.getByRole('alert')).toHaveText([
@@ -180,11 +181,14 @@ test('a price that somebody typed stays in sight when somebody else frees the ev
 	]);
 	await choose(page, 'For sale');
 	await button(page, 'Save').click();
+	await expect(page.getByRole('alert').first()).toContainText('Arlo Ashdown');
+	expect(await stored(page, 'lanterns')).toMatchObject({ tickets: 'free', price: null });
+	await button(page, 'Save').click();
 	await expect(page.getByText('Lantern evening saved')).toBeVisible();
 	expect(await stored(page, 'lanterns')).toMatchObject({ tickets: 'sold', price: 15 });
 });
 
-test('a price that a rule closes while the event is free opens with "For sale"', async ({
+test('a price that a rule closes while the event is free opens with "For sale", and "Undo" brings it back', async ({
 	page
 }) => {
 	await edit(page, 'garden', RECEPTION);
@@ -193,4 +197,30 @@ test('a price that a rule closes while the event is free opens with "For sale"',
 	await button(page, 'Save').click();
 	await expect(page.getByText('Garden day saved')).toBeVisible();
 	expect(await stored(page, 'garden')).toMatchObject({ tickets: 'sold', price: 8 });
+	await button(page, 'Undo').click();
+	await expect.poll(() => stored(page, 'garden')).toMatchObject({ tickets: 'free', price: null });
+});
+
+test('the page shows a price from before the word, and hides an empty one', async ({ page }) => {
+	const title = (name: string) => page.locator('dt', { hasText: name });
+	await openBoard(page, '/events/market', PAGE);
+	await expect(title('Price')).toBeVisible();
+	await expect(title('Seats')).toHaveCount(0);
+	await openBoard(page, '/events/garden', PAGE);
+	await expect(title('Tickets')).toBeVisible();
+	await expect(title('Price')).toHaveCount(0);
+	await page.evaluate(() =>
+		window.events.change('garden', { tickets: 'sold', price: 9 }, 'reception')
+	);
+	await expect(title('Price')).toBeVisible();
+	await expect(title('Seats')).toBeVisible();
+});
+
+test('a section of the page says why it is empty, and one without a text is absent', async ({
+	page
+}) => {
+	await openBoard(page, '/fairs/spring', PAGE);
+	await expect(page.getByText('The fair is free.')).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Stands' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^Show the values of/ })).toHaveCount(0);
 });
