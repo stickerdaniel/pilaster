@@ -139,10 +139,10 @@ interface Envelope {
 export const withFiles =
 	<Before, Snapshot extends { readonly record: Readonly<Record<string, unknown>> }, After>(
 		{ fields }: RecordSchema,
-		evolve: (before: Before, event: Snapshot) => After
+		evolve: (before: Before, event: Snapshot, envelope: Envelope) => After
 	) =>
-	(before: Before, event: Snapshot, { at }: Envelope): After & HoldsFiles => {
-		const now = DateTime.toEpochMillis(at);
+	(before: Before, event: Snapshot, envelope: Envelope): After & HoldsFiles => {
+		const now = DateTime.toEpochMillis(envelope.at);
 		const named = new Map(
 			filesIn(fields, event.record).map(({ field, file: { key, type, size } }) => [
 				key,
@@ -152,7 +152,7 @@ export const withFiles =
 		const files = heldFilesIn(before);
 		const known = new Set(files.map(({ key }) => key));
 		return {
-			...evolve(before, event),
+			...evolve(before, event, envelope),
 			files: [
 				...files.map((file) => ({
 					...file,
