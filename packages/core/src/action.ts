@@ -32,6 +32,7 @@ import {
 	type Part,
 	type PartsChange
 } from './part-list.ts';
+import type { OpenedAfter } from './opens.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import { changeBetween, idsIn, listChangedBy, type ListChange } from './reference-list.ts';
@@ -215,6 +216,7 @@ interface ActionOptions<
 	readonly tells?: { tells(reply: ReplyOf<C>): string }['tells'];
 	readonly answer?: { answer(reply: ReplyOf<C>, key: KeyIn<G>): AnswerShown }['answer'];
 	readonly downloads?: { downloads(reply: ReplyOf<C>): Download }['downloads'];
+	readonly opens?: { opens(reply: ReplyOf<C>): OpenedAfter | undefined }['opens'];
 	readonly text?: { text(record: RecordOf<S>, label: Label<S>): string }['text'];
 	readonly undoneBy?: U & Undoes<U>;
 	readonly refusals?: {
@@ -269,6 +271,7 @@ export interface AnyAction {
 	readonly tells: ((reply: never) => string) | undefined;
 	readonly answer: ((reply: never, key: never) => AnswerShown) | undefined;
 	readonly downloads: ((reply: never) => Download) | undefined;
+	readonly opens: ((reply: never) => OpenedAfter | undefined) | undefined;
 	readonly gives?: 'text' | 'file';
 	readonly undoneBy: Command | undefined;
 	readonly changed?: (reply: never) => readonly string[] | undefined;
@@ -350,6 +353,7 @@ export const Action = <
 		tells: options.tells,
 		answer: options.answer,
 		downloads: options.downloads,
+		opens: options.opens,
 		text: options.text,
 		undoneBy: options.undoneBy as Command | undefined,
 		refusals: (options.refusals ?? {}) as AnyAction['refusals']
@@ -588,13 +592,17 @@ export const strayTextIn = (command: Command, { fields }: RecordSchema) =>
 export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
 	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));
 
-const checkMany = ({ actionName, on, many, given, titleOfMany, downloads }: AnyAction) => {
+const checkMany = ({ actionName, on, many, given, titleOfMany, downloads, opens }: AnyAction) => {
 	if (!many && titleOfMany)
 		refuse(`${actionName} has titleOfMany and runs on one record. Add many: true, or remove it`);
 	if (many && !on)
 		refuse(`${actionName} runs on many records, so name the schema of these records with on`);
 	if (many && (downloads || Object.values(given).includes(NewKey)))
 		refuse(`${actionName} runs on many records, and nobody would see the key or file of each`);
+	if (many && opens)
+		refuse(
+			`${actionName} runs on many records, and a person can stand on one page alone. Leave opens out`
+		);
 };
 
 const checkRestores = ({ actionName, on, restores, archives, removes }: AnyAction) => {
@@ -608,7 +616,7 @@ const checkRestores = ({ actionName, on, restores, archives, removes }: AnyActio
 };
 
 export const checkAction = memoize((action: AnyAction) => {
-	const { command, right, on, given, answer, tells } = action;
+	const { command, right, on, given, answer, tells, opens } = action;
 	checkCarries(command, right);
 	checkMany(action);
 	checkRestores(action);
@@ -619,6 +627,10 @@ export const checkAction = memoize((action: AnyAction) => {
 	if (answer && tells)
 		refuse(
 			`${command.tag} has answer and tells, and only answer would be shown. Keep one of the two`
+		);
+	if (answer && opens)
+		refuse(
+			`${command.tag} has answer and opens, and the page would change before anybody has read the answer. Keep one of the two`
 		);
 	const inputs = askedFields(action);
 	const twice = repeatedIn(inputs.map(([id]) => id));

@@ -33,6 +33,7 @@ import {
 	mayRead,
 	mayShow,
 	mayUse,
+	Opens,
 	otherEndOf,
 	partsIn,
 	referencesIn,
@@ -118,7 +119,11 @@ export const PageEvents = UiSchema.TaggedEnum({
 	},
 	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 	Exported: { asked: AskedExport },
-	Saved: { change: SavedChange, before: Schema.optional(Before) }
+	Saved: {
+		change: Schema.NullOr(SavedChange),
+		before: Schema.optional(Before),
+		opens: Schema.optional(Opens)
+	}
 });
 export type PageEvents = typeof PageEvents.Type;
 
