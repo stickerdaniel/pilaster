@@ -589,11 +589,12 @@ export const resourceWith =
 			},
 			available: (available: object) => available,
 			choices: {
-				input: (field: string, { search, values, fits, other }: Asking<AnyResource>) => ({
+				input: (field: string, { search, values, fits, other, chosen }: Asking<AnyResource>) => ({
 					field,
 					search,
 					...(fits && field in offersIn(schema) && { follows: values }),
-					...(link && other !== undefined && { other })
+					...(link && other !== undefined && { other }),
+					...(chosen !== undefined && { chosen })
 				}),
 				entries: (choices: object) => choices
 			},

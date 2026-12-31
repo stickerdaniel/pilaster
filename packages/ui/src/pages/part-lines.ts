@@ -33,7 +33,7 @@ import {
 	type Sides
 } from '#repo/components/internal';
 import { inLanguage } from '#repo/core/internal';
-import { followersOf, type AnyBoundField, type ReadChoices } from '#repo/fields/internal';
+import { emptiedBy, type AnyBoundField, type ReadChoices } from '#repo/fields/internal';
 import type { FormFiles } from '../files/late-files.ts';
 import { MayStart, UploadState, Uploads, type AsksSource, type Starts } from '../files/uploads.ts';
 import { FocusInput, isLost, moveFocus, ShowFocused, unlessLeft } from '../focus.ts';
@@ -577,7 +577,7 @@ const partLinesOf = (
 		$: Update,
 		{ part, input, draft, name, upload }: Extract<LinesMessage, { readonly _tag: 'Typed' }>
 	) => {
-		const emptied = Object.fromEntries(followersOf(byInput, input).map((id) => [id, '']));
+		const emptied = emptiedBy(byInput, input);
 		const rows = $.model.rows.map((row) =>
 			row.id === part ? { ...row, drafts: { ...row.drafts, ...emptied, [input]: draft } } : row
 		);

@@ -34,7 +34,8 @@ export class ReadChoices extends Query.Service<ReadChoices>()('fields/ReadChoice
 		field: Schema.String,
 		search: Schema.String,
 		follows: Schema.optional(Follows),
-		other: Schema.optionalKey(Schema.String)
+		other: Schema.optionalKey(Schema.String),
+		chosen: Schema.optionalKey(Schema.String)
 	},
 	success: Choices,
 	error: ChoicesUnread,
@@ -49,10 +50,26 @@ export const ReadAgain = Command.make(
 	({ asked }) => Effect.as(ReadChoices.invalidate(asked), Component.noop)
 );
 
-const fitting = (draft: string, { entries, complete }: Choices) => {
-	const [first, ...others] = entries;
-	const only = complete && others.length === 0 ? first : undefined;
-	return entries.find(({ id }) => id === draft) ?? only ?? { id: '', label: '' };
+export const UNTOLD: Choices = { entries: [], complete: false };
+
+const fitting = (
+	draft: string,
+	label: string,
+	fallen: string,
+	ask: (chosen?: string) => Choices | undefined
+) => {
+	for (const chosen of new Set([draft, fallen])) {
+		if (chosen === '') continue;
+		const answer = ask(chosen);
+		if (!answer) return undefined;
+		const held = answer.entries.find(({ id }) => id === chosen);
+		if (held) return held;
+		if (chosen === draft && !answer.complete) return { id: draft, label };
+	}
+	const rest = ask();
+	const [only, ...others] = rest?.entries ?? [];
+	const nothing = { id: '', label: '' };
+	return rest && (only && rest.complete && others.length === 0 ? only : nothing);
 };
 
 interface Followers {
@@ -62,32 +79,44 @@ interface Followers {
 export const followersOf = (fields: Followers, changed: string) =>
 	Object.values(fields).flatMap(({ id, follows }) => (follows.includes(changed) ? [id] : []));
 
+export const emptiedBy = (
+	fields: Readonly<Record<string, Followers[string] & { readonly offered?: boolean | undefined }>>,
+	changed: string
+) =>
+	Object.fromEntries(
+		followersOf(fields, changed).flatMap((id) => (fields[id]?.offered ? [] : [[id, '']]))
+	);
+
 interface Fitting {
 	readonly drafts: Readonly<Record<string, string>>;
 	readonly labels: Readonly<Record<string, string>>;
 	readonly waiting: readonly string[];
+	readonly fallen: Readonly<Record<string, string>>;
 }
 
 export const fitted = (
 	fields: Followers,
-	{ drafts, labels, waiting }: Fitting,
-	choicesOf: (id: string, drafts: Fitting['drafts']) => Choices | undefined
+	{ drafts, labels, waiting, fallen }: Fitting,
+	choicesOf: (id: string, drafts: Fitting['drafts'], chosen?: string) => Choices | undefined
 ): Fitting => {
 	for (const id of waiting) {
-		const choices = choicesOf(id, drafts);
-		if (!choices) continue;
-		const fits = fitting(drafts[id] ?? '', choices);
+		const draft = drafts[id] ?? '';
+		const fits = fitting(draft, labels[id] ?? '', fallen[id] ?? '', (chosen) =>
+			choicesOf(id, drafts, chosen)
+		);
+		if (!fits) continue;
 		const others = waiting.filter((other) => other !== id);
-		const isSame = fits.id === drafts[id];
+		const isSame = fits.id === draft;
 		return fitted(
 			fields,
 			{
 				drafts: { ...drafts, [id]: fits.id },
 				labels: { ...labels, [id]: fits.label },
-				waiting: isSame ? others : [...others, ...followersOf(fields, id)]
+				waiting: isSame ? others : [...others, ...followersOf(fields, id)],
+				fallen: isSame || draft === '' ? fallen : { [id]: draft, ...fallen }
 			},
 			choicesOf
 		);
 	}
-	return { drafts, labels, waiting };
+	return { drafts, labels, waiting, fallen };
 };

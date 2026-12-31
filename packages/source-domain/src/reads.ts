@@ -421,6 +421,7 @@ export const queriesOf = <
 						field: Schema.String,
 						search: Schema.String,
 						follows: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
+						chosen: Schema.optionalKey(Schema.String),
 						...((origin.link ? OTHER : {}) as unknown as Other)
 					},
 					success: Schema.Struct({
@@ -440,7 +441,7 @@ export const queriesOf = <
 				waitingFor(offers)
 			),
 			{
-				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}`
+				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use. Send the id of one record as chosen to ask whether the field can keep it.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}`
 			}
 		)
 	};

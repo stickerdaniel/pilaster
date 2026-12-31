@@ -65,6 +65,30 @@ test('a filter offers every room, and a form without a building offers none', ()
 		})
 	));
 
+test('a question about one room tells whether the field can keep it', () =>
+	run(({ ada, gil }) =>
+		Effect.gen(function* () {
+			const keeps = (chosen: string, stored: object = {}, person = ada) =>
+				Effect.map(
+					person.client.BookingChoices({
+						field: 'roomId',
+						search: '',
+						follows: { buildingId: 'north', ...stored },
+						chosen
+					}),
+					({ entries, complete }) => [complete, ...entries.map(({ id }) => id)]
+				);
+			expect(yield* keeps('n4')).toEqual([true, 'n4']);
+			expect(yield* keeps('n4', {}, gil)).toEqual([true]);
+			expect(yield* keeps('n3')).toEqual([true]);
+			expect(yield* keeps('s1')).toEqual([true]);
+			const { commits } = yield* ada.client.ArchiveRoom({ id: 'n1' });
+			yield* ada.client.RoomDetails({ id: 'n1' }, { atLeast: commits });
+			expect(yield* keeps('n1')).toEqual([true]);
+			expect(yield* keeps('n1', { id: 'fair' })).toEqual([true, 'n1']);
+		})
+	));
+
 test('a condition on a value that a person may not see offers nothing and accepts nothing', () =>
 	run(({ ada, gil }) =>
 		Effect.gen(function* () {

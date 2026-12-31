@@ -12,13 +12,7 @@ import {
 	withArticle,
 	type AnyAction
 } from '#repo/core/internal';
-import {
-	entriesIn,
-	followersOf,
-	idsIn,
-	type AnyBoundField,
-	type Offer
-} from '#repo/fields/internal';
+import { entriesIn, emptiedBy, idsIn, type AnyBoundField, type Offer } from '#repo/fields/internal';
 import type { Pages } from './desk.ts';
 import type { Drafts } from './entries.ts';
 import { valuesOf, type AnyRow, type Kit, type Values } from './kit.ts';
@@ -177,7 +171,7 @@ const withChoice = (place: Place, filled: Filled, choice: Chosen): Typed => {
 	const label = filled.labels[input] ?? '';
 	if (part === undefined) return { input, ...chosenIn(field, held, label, choice) };
 	const next = chosenIn(field, held, nameIn(label, field.id, held) ?? '', choice);
-	const emptied = Object.fromEntries(followersOf(fields, field.id).map((id) => [id, '']));
+	const emptied = emptiedBy(fields, field.id);
 	const rows = rowsIn(filled.drafts[input] ?? '').map((row) =>
 		row.id === part
 			? { ...row, drafts: { ...row.drafts, ...emptied, [field.id]: next.draft } }

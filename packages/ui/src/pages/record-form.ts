@@ -46,6 +46,7 @@ import {
 } from '#repo/core/internal';
 import {
 	fitted,
+	UNTOLD,
 	followersOf,
 	isRefused as isRefusedRead,
 	ReadChoices,
@@ -201,6 +202,7 @@ const FormModel = Schema.Struct({
 	told: Names,
 	suggested: Names,
 	waiting: Names,
+	fallen: Schema.Record(Schema.String, Schema.String),
 	submits: Schema.Boolean,
 	stopped: Schema.Boolean,
 	leftOut: Names,
@@ -462,21 +464,28 @@ export const recordFormOf = (
 		open.flatMap(({ field: { id, relation, followed } }) => {
 			const { follows, waitsFor } = followed(model.drafts, recordOf(model));
 			const form = formOf(model);
-			const search = model.waiting.includes(id) ? (model.seen.given[id]?.label ?? '') : '';
-			return relation && waitsFor === undefined && id !== ownEnd(model)
-				? [{ resource: resourceName, form, field: id, follows, search, ...otherAt(model, id) }]
-				: [];
+			if (!relation || waitsFor !== undefined || id === ownEnd(model)) return [];
+			const other = otherAt(model, id);
+			const asked = { resource: resourceName, form, field: id, follows, search: '', ...other };
+			const held = model.waiting.includes(id) ? [model.drafts[id], model.fallen[id]] : [];
+			return [asked, ...held.flatMap((chosen) => (chosen ? [{ ...asked, chosen }] : []))];
 		});
 
 	type ReadSoFar = Pick<Component.KeyedResults<typeof ReadChoices>, 'get'>;
 	const NOTHING_YET: ReadSoFar = { get: () => Option.none() };
 
-	const choicesIn = (model: FormModel, results: ReadSoFar, id: string): Choices | undefined => {
+	const choicesIn = (
+		model: FormModel,
+		results: ReadSoFar,
+		id: string,
+		chosen?: string
+	): Choices | undefined => {
 		const { open } = viewOf(model);
 		const asked = choicesAsked(model, open).find(({ field }) => field === id);
-		if (!asked) return { entries: [], complete: true };
-		const answer = Option.map(results.get(asked), ({ result }) => result);
-		if (Option.exists(answer, isRefusedRead)) return { entries: [], complete: true };
+		if (!asked) return UNTOLD;
+		const question = chosen === undefined ? asked : { ...asked, chosen };
+		const answer = Option.map(results.get(question), ({ result }) => result);
+		if (Option.exists(answer, isRefusedRead)) return UNTOLD;
 		return Option.getOrUndefined(Option.flatMap(answer, AsyncResult.value));
 	};
 
@@ -606,6 +615,7 @@ export const recordFormOf = (
 			waiting: entries.flatMap(({ field: { id, kind } }) =>
 				id in given && kind === 'relation' && id !== ownEnd({ seen }) ? [id] : []
 			),
+			fallen: {},
 			submits: false,
 			stopped: false,
 			leftOut: [],
@@ -691,15 +701,20 @@ export const recordFormOf = (
 	const settle = (model: FormModel, results: ReadSoFar): FormModel => {
 		const action = actionIn(model);
 		if (!action || model.waiting.length === 0) return withHelp(model, results);
-		const { drafts, labels, waiting } = fitted(kit.inputs(action), model, (id, drafts) =>
-			choicesIn({ ...model, drafts }, results, id)
+		const { drafts, labels, waiting, fallen } = fitted(
+			kit.inputs(action),
+			model,
+			(id, drafts, chosen) =>
+				chosen === undefined && id in model.seen.given
+					? UNTOLD
+					: choicesIn({ ...model, drafts }, results, id, chosen)
 		);
 		const given = Object.keys(model.seen.given).filter((id) => model.waiting.includes(id));
 		const base = {
 			...model.base,
 			drafts: { ...model.base.drafts, ...Struct.pick(drafts, given) }
 		};
-		const next = { ...model, base, drafts, labels, waiting };
+		const next = { ...model, base, drafts, labels, waiting, fallen };
 		return withHelp({ ...next, writable: writableIn(next, viewOf(next).lost) }, results);
 	};
 
@@ -725,6 +740,7 @@ export const recordFormOf = (
 			labels: { ...model.labels, [input]: label },
 			suggested: [...new Set([...mine, ...Object.keys(suggested)])],
 			waiting: [...new Set([...model.waiting.filter((id) => id !== input), ...followers])],
+			fallen: Struct.omit(model.fallen, [input]),
 			problems: model.problems.filter((problem) =>
 				stillTold(problem, open, touched, model.drafts, drafts)
 			),
@@ -744,6 +760,7 @@ export const recordFormOf = (
 			...model,
 			...storedFor(model, taken),
 			waiting: [...new Set([...model.waiting, ...followers])].filter((id) => !taken.includes(id)),
+			fallen: Struct.omit(model.fallen, taken),
 			problems: model.problems.filter(({ inputs }) => !inputs.some((id) => taken.includes(id)))
 		};
 		return settle({ ...next, writable: writableIn(next, viewOf(next).lost) }, results);

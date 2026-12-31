@@ -110,6 +110,7 @@ export interface Asking<R extends AnyResource> {
 	readonly fits?: boolean;
 	readonly form?: string;
 	readonly other?: string;
+	readonly chosen?: string;
 }
 
 export interface Counted<R extends AnyResource> extends Filtered<R> {

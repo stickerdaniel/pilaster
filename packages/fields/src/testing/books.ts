@@ -159,7 +159,8 @@ export const BookForm = Html.component({
 				{
 					drafts: { ...$.model.drafts, [id]: draft },
 					labels: {},
-					waiting: followersOf(fields, id)
+					waiting: followersOf(fields, id),
+					fallen: {}
 				},
 				choicesIn
 			).drafts

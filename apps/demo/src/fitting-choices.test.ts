@@ -47,6 +47,61 @@ test('a form offers the open rooms of the chosen building, and another building 
 		})
 	));
 
+const talkWith = (halls: number) =>
+	Effect.gen(function* () {
+		const page = yield* start('/talks');
+		const names = Array.from({ length: halls }, (_, at) => `Hall ${100 + at}`);
+		const last = names.at(-1) ?? '';
+		yield* page.talkIn(last, names);
+		const talk = yield* page.open('/talks/talk/edit');
+		const hall = talk.expect(picker('Hall (optional)'));
+		const type = (people: string) =>
+			Effect.andThen(talk.type(HtmlLocator.label('People'), people), talk.answered);
+		const save = Effect.andThen(talk.click(within(button('Save'))), talk.answered);
+		const kept = Effect.map(page.client.TalkDetails({ id: 'talk' }), (found) => found?.record);
+		return { last, hall, type, save, kept };
+	});
+
+test('a hall that still fits stays among more halls than the form reads at once', () =>
+	run(
+		Effect.gen(function* () {
+			const { last, hall, type, save, kept } = yield* talkWith(60);
+			yield* type('12');
+			yield* hall.toHaveText(last);
+			yield* save;
+			expect(yield* kept).toMatchObject({ people: 12, hallId: last });
+		})
+	));
+
+test('a hall stays while its number is empty, leaves at one that is too large, and comes back', () =>
+	run(
+		Effect.gen(function* () {
+			const { last, hall, type, save, kept } = yield* talkWith(3);
+			yield* type('');
+			yield* hall.toHaveText(last);
+			yield* type('12');
+			yield* hall.toHaveText(last);
+			yield* type('200');
+			yield* hall.toHaveText('Choose a hall');
+			yield* type('10');
+			yield* hall.toHaveText(last);
+			yield* type('200');
+			yield* save;
+			expect(yield* kept).toMatchObject({ people: 200, hallId: null });
+		})
+	));
+
+test('a room that a person emptied stays empty', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses/logic/edit');
+			yield* page.pick('Building', 'South');
+			yield* page.pick('Room (optional)', 'None');
+			yield* page.pick('Building', 'North');
+			yield* page.expect(picker('Room (optional)')).toHaveText('Choose a room');
+		})
+	));
+
 test('the filter offers the closed rooms too', () =>
 	run(
 		Effect.gen(function* () {
@@ -154,5 +209,12 @@ test('a room in a part follows the building of its part', () =>
 			yield* page.press(option('South'));
 			yield* page.press(at('Room (optional)'));
 			expect(page.offered()).toEqual(['Studio', 'New room']);
+			yield* page.press(option('Studio'));
+			yield* page.press(at('Building'));
+			yield* page.press(option('North'));
+			yield* page.expect(at('Room (optional)')).toHaveText('Studio');
+			yield* page.type(Locator.inside(line, HtmlLocator.label('Name (optional)')), 'Oral');
+			yield* page.press(within(button('Save')));
+			yield* page.expect(surface).toHaveText(/Studio does not fit the building\./);
 		})
 	));

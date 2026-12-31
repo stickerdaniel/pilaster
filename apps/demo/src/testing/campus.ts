@@ -110,12 +110,42 @@ class Courses extends Records.Resource('Courses', {
 	copies: true
 }) {}
 
-const resources = Records.all(Courses, Rooms, Buildings);
+class HallRecord extends Records.Aggregate('Hall', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String, seats: Schema.Int }),
+	right
+}) {}
+class Halls extends Records.Resource('Halls', {
+	from: HallRecord,
+	right,
+	title: 'name',
+	inMenu: false
+}) {}
+class TalkRecord extends Records.Aggregate('Talk', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String,
+		people: Schema.Int,
+		hallId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => HallRecord.schema)))
+	}),
+	right,
+	offers: {
+		hallId: { follows: ['people'], where: ({ record }) => ({ seats: { gte: record.people } }) }
+	}
+}) {}
+class Talks extends Records.Resource('Talks', {
+	from: TalkRecord,
+	right,
+	title: 'name',
+	inMenu: false
+}) {}
+
+const made = [Courses, Rooms, Buildings, Talks, Halls] as const;
+const resources = Records.all(...made);
 class Campus extends Domain.Model('Campus', resources) {}
 class CampusApi extends Domain.Api('CampusApi', { model: Campus }) {}
 class CampusAdmin extends Admin.Panel('CampusAdmin', {
 	serves: CampusApi,
-	resources: [Courses, Rooms, Buildings]
+	resources: made
 }) {}
 const campus = connect(CampusApi);
 
@@ -170,20 +200,18 @@ export const openCampus = Effect.gen(function* () {
 	const views = pagesOf(CampusAdmin, {
 		title: 'Campus',
 		fieldTypes,
-		sources: campus
-			.sources(Courses, Rooms, Buildings)
-			.pipe(Layer.provide(campus.layer), Layer.provide(asCaller)),
+		sources: campus.sources(...made).pipe(Layer.provide(campus.layer), Layer.provide(asCaller)),
 		person: personWith,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Campus' })
 	});
 	yield* client.CreateBuilding({ id: 'north', name: 'North' });
 	yield* client.CreateBuilding({ id: 'south', name: 'South' });
-	const made = yield* Effect.forEach(ROOMS, ([id, name, buildingId, state]) =>
+	const rooms = yield* Effect.forEach(ROOMS, ([id, name, buildingId, state]) =>
 		client.CreateRoom({ id, name, buildingId, state })
 	);
 	const { commits } = yield* client.CreateCourse(LOGIC);
-	const atLeast = [...made.flatMap((each) => each.commits), ...commits];
+	const atLeast = [...rooms.flatMap((each) => each.commits), ...commits];
 	yield* client.CourseDetails({ id: LOGIC.id }, { atLeast });
 	const edit = (changes: Parameters<typeof client.UpdateCourse>[0]['changes'], revision: number) =>
 		Effect.andThen(client.UpdateCourse({ id: LOGIC.id, revision, changes }), ({ commits }) =>
@@ -194,6 +222,12 @@ export const openCampus = Effect.gen(function* () {
 			client.UpdateRoom({ id, revision: 1, changes: { state: 'closed' } }),
 			({ commits }) => client.RoomDetails({ id }, { atLeast: commits })
 		);
+	const talkIn = Effect.fn(function* (hall: string, halls: readonly string[]) {
+		yield* Effect.forEach(halls, (name) => client.CreateHall({ id: name, name, seats: 100 }));
+		const talk = { id: 'talk', name: 'Talk', people: 10, hallId: hall };
+		const { commits } = yield* client.CreateTalk(talk);
+		yield* client.TalkDetails({ id: 'talk' }, { atLeast: commits });
+	});
 	const found = Effect.map(client.CourseDetails({ id: LOGIC.id }), (details) => details);
-	return { client, views, edit, close, found };
+	return { client, views, edit, close, found, talkIn };
 });
