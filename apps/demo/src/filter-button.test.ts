@@ -33,6 +33,7 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 
 afterEach(() => {
+	vi.useRealTimers();
 	vi.unstubAllEnvs();
 	Object.assign(Object.getPrototypeOf(Rooms), { access });
 });
@@ -273,6 +274,37 @@ test('the days that a person picks begin and end in their zone', () =>
 			expect(museums()).toEqual(['First', 'Last', 'Never']);
 			yield* press(list, button(`Remove the filter Due back: 29 Mar 2026 or none`));
 			expect(addressOf(list)).toBe('/loans');
+		})
+	));
+
+test('today in a filter ends for each person at the clock on their wall', () =>
+	run(
+		Effect.gen(function* () {
+			vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-03-29T11:00:00Z') });
+			const { client, visit } = yield* openForms;
+			const sent = yield* Effect.forEach(
+				[
+					['Early', '2026-03-28T22:30:00Z'],
+					['Morning', '2026-03-29T09:59:00Z'],
+					['Noon', '2026-03-29T10:30:00Z']
+				] as const,
+				([museum, due]) =>
+					client.CreateLoan({ id: museum, museum, due: Date.parse(due), exhibitId: null })
+			);
+			const atLeast = sent.flatMap(({ commits }) => commits);
+			yield* client.LoanCount({ search: '', filters: {} }, { atLeast });
+			for (const [zone, today] of [
+				['Europe/Berlin', ['Morning', 'Noon']],
+				['Pacific/Kiritimati', ['Noon']]
+			] as const) {
+				vi.stubEnv('TZ', zone);
+				const list = yield* visit('/loans?due=today');
+				yield* list.expect(button('Due back: Today')).toExist();
+				expect(
+					list.rows().map((row) => /^[A-Z][a-z]+/.exec(row)?.[0]),
+					zone
+				).toEqual(today);
+			}
 		})
 	));
 

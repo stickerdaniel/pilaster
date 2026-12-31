@@ -250,8 +250,16 @@ export {
 	WhoIsHere
 } from './panel-source.ts';
 export type { ListedIn } from './record.ts';
-export { isDay, isSpan, midnight, narrowingOf } from './filter.ts';
-export { isWhen } from './period.ts';
+export {
+	daysAfter,
+	daysDuring,
+	midnight,
+	monthsAfter,
+	samePointBefore,
+	weekdayOf
+} from './days.ts';
+export { isDay, isSpan, narrowingOf } from './filter.ts';
+export { isDuring, isNamed, isRecent, isWhen, lengthOf, TimeWord, type Named } from './period.ts';
 export { orderOf, type SortPlace, type PlaceValue } from './place.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {

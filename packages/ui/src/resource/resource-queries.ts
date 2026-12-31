@@ -419,7 +419,9 @@ const buildQueries = <R extends Admin.AnyResource>(
 	const latestFor = ({ filters, lens }: Pick<Admin.Filtered<R>, 'filters' | 'lens'>) =>
 		lens !== undefined ||
 		Object.entries<readonly unknown[] | undefined>(filters).some(
-			([field, values = []]) => values.some(Admin.isWhen) || field in resource.filterAs
+			([field, values = []]) =>
+				values.some((value) => Admin.isWhen(value) || Admin.isDuring(value)) ||
+				field in resource.filterAs
 		)
 			? MINUTE
 			: DAY;

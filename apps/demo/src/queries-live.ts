@@ -2,8 +2,9 @@ import type * as Domain from '@alchemy.run/domain';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import { availableAlone, availableOn, isPeriod, lengthOf, type After } from '#repo/core';
+import { availableAlone, availableOn, type After } from '#repo/core';
 import {
+	agoOf,
 	eachOf,
 	historyOf,
 	oneOf,
@@ -206,16 +207,15 @@ export const QueriesLive = Layer.mergeAll(
 						now: yield* Clock.currentTimeMillis
 					});
 				const { time = [] } = filter;
-				const trend = asked && trendOf(asked, time, yield* Clock.currentTimeMillis);
-				const [period, ...others] = time.filter(isPeriod);
+				const now = yield* Clock.currentTimeMillis;
+				const trend = asked && trendOf(asked, time, now);
 				const earlier = () => {
 					if (trend)
 						return trend.before
 							? matching(tables, asker, { ...filter, time: [trend.before] })
 							: undefined;
-					return period && others.length === 0
-						? matching(tables, asker, filter, lengthOf(period))
-						: undefined;
+					const ago = agoOf(time, now);
+					return ago === undefined ? undefined : matching(tables, asker, filter, ago);
 				};
 				const { parts, ...counted } = yield* tallyOf(tables.bookings, {
 					selection: yield* matching(tables, asker, filter),

@@ -152,11 +152,12 @@ A metric has one of `sum` and `average`, and one of `by`, `trend` and `goal`. Th
 
 The number of the card is the sum of its bars, or the average over all of its records. The steps follow from the period:
 
-| Period                     | One bar is | An example                       |
-| -------------------------- | ---------- | -------------------------------- |
-| the last 7 days or 30 days | a day      | 30 bars                          |
-| the last 90 days           | seven days | 13 bars, the last one ends today |
-| the last 12 months         | a month    | the first month is cut           |
+| Period                     | One bar is                                                     | An example                           |
+| -------------------------- | -------------------------------------------------------------- | ------------------------------------ |
+| the last 7 days or 30 days | a day                                                          | 30 bars                              |
+| the last 90 days           | seven days                                                     | 13 bars, the last one ends today     |
+| the last 12 months         | a month                                                        | the first month is cut               |
+| `today` and the like       | a day, seven days from the 32nd day on, a month from the 183rd | `this month` on the 11th has 11 bars |
 
 - A day begins at midnight where the person is.
 - A step without records is a zero in a count or a sum, and a gap in an average.
@@ -228,18 +229,37 @@ The parts of a choice with [`variants`](fields.md) have the color of their badge
 
 ## Options of a dashboard
 
-| Option       | What it sets                          | Without it                                       |
-| ------------ | ------------------------------------- | ------------------------------------------------ |
-| `metrics`    | the cards in their order              |                                                  |
-| `title`      | the heading and the entry in the menu | made from the name of the dashboard              |
-| `periods`    | the periods to choose from            | the last 7, 30 or 90 days and the last 12 months |
-| `startsWith` | the period at the start               | the first one of `periods`                       |
+| Option       | What it sets                           | Without it                                       |
+| ------------ | -------------------------------------- | ------------------------------------------------ |
+| `metrics`    | the cards in their order               |                                                  |
+| `title`      | the heading and the entry in the menu  | made from the name of the dashboard              |
+| `periods`    | the [periods](#periods) to choose from | the last 7, 30 or 90 days and the last 12 months |
+| `startsWith` | the period at the start                | the first one of `periods`                       |
+
+## Periods
+
+`periods` and `startsWith` take these words:
+
+| Period                                        | Begins                                         | Is compared with                             |
+| --------------------------------------------- | ---------------------------------------------- | -------------------------------------------- |
+| `last 7 days`, `last 30 days`, `last 90 days` | so many days ago at this time of day           | as many days before                          |
+| `last 12 months`                              | 365 days ago at this time of day               | the 365 days before                          |
+| `today`                                       | at midnight                                    | yesterday up to this time of day             |
+| `yesterday`                                   | at midnight of yesterday, and ends at the next | the whole day before it                      |
+| `this week`                                   | on Monday                                      | the week before, up to this weekday and time |
+| `this month`, `this quarter`, `this year`     | on the first day                               | the one before, up to the same day and time  |
+
+- Midnight is the one where the person is.
+- A day that the month before lacks stands for its end. On 31 March, `this month` is compared with the whole of February.
+- A field with values of its own in `filterAs` takes the words with `last` alone. The start stops when a dashboard or a card offers another one for it.
+
+For a tally of your own, `agoOf(filters.at ?? [], now)` gives the milliseconds to the same point of the period before. `oneOf(filters, now - ago)` then selects its records.
 
 ## What a person sees
 
 - The first dashboard is the first page after the sign-in.
 - A card needs both rights of its resource. A person without them has the dashboard without this card, and a person without any card has their first list as the first page.
-- A card with a period also has the number of the days before, and the change in percent. Each period ends now, so an order with a later time is in no period.
+- A card with a period also has the number of the days before, and the change in percent. Each period ends now, or before now, so an order with a later time is in no period.
 - An open page has new numbers within about five seconds, and a trend within about a minute.
 - A card whose sum, average or trend did not arrive says so and has the button "Try again".
 

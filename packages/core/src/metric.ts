@@ -2,6 +2,7 @@ import { mayHide } from './access.ts';
 import { sentAs, type AskedFilters, type PartOf, type PeriodIn } from './address.ts';
 import { declare, refuse, type Mistake } from './declare.ts';
 import { fieldOf } from './field.ts';
+import { isNamed, type Period } from './period.ts';
 import type { RecordOf } from './record.ts';
 import { filterableIn, mayRead, narrowingIn, takes, type AnyResource } from './resource.ts';
 import type { Query, Right } from './right.ts';
@@ -174,6 +175,19 @@ export const takesHere = ({ filters, period }: AnyMetric, resource: AnyResource)
 	return [...Object.keys(filters), ...(period === undefined ? [] : [period])].every((field) =>
 		filterable.includes(field)
 	);
+};
+
+export const checkPeriods = (
+	place: string,
+	{ metricName, of, period }: AnyMetric,
+	periods: readonly Period[]
+) => {
+	const unknown =
+		period !== undefined && periods.find((word) => isNamed(word) && !takes(of, period, [word]));
+	if (unknown)
+		refuse(
+			`${metricName} counts ${place} during "${unknown}", and filterAs gives its period ${period} values of its own. Leave ${period} out of filterAs, or choose another period.`
+		);
 };
 
 export const checkMetrics = (

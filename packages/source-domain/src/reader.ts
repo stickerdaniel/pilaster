@@ -19,10 +19,8 @@ import {
 	holdsReferences,
 	inOrder,
 	inputOutlinesOf,
-	isPeriod,
 	labelIn,
 	labelOfList,
-	lengthOf,
 	lineOf,
 	mayExport,
 	mayHide,
@@ -63,6 +61,7 @@ import {
 	type Listed,
 	type Reference
 } from './origin.ts';
+import { agoOf } from './moments.ts';
 import { oneOf } from './one-of.ts';
 import { listAsked } from './list-asked.ts';
 import { linkIdOf } from './link-ids.ts';
@@ -874,14 +873,12 @@ export const readerOf = <N extends string>(
 			const at = yield* Clock.currentTimeMillis;
 			const trend = asked && trendOf(asked, filters[asked.by] ?? [], at);
 			const selection = yield* select(asker, filtered, { at });
-			const [period, ...others] = Object.values(filtered.filters)
-				.flatMap((values) => values ?? [])
-				.filter(isPeriod);
 			const earlier = (): ReturnType<typeof select> | undefined => {
-				if (!trend)
-					return period && others.length === 0
-						? select(asker, filtered, { at, ago: lengthOf(period) })
-						: undefined;
+				if (!trend) {
+					const asked = Object.values(filters).flatMap((values) => values ?? []);
+					const ago = agoOf(asked, at);
+					return ago === undefined ? undefined : select(asker, filtered, { at, ago });
+				}
 				const { by, before } = trend;
 				return before
 					? select(asker, { ...filtered, filters: { ...filters, [by]: [before] } }, { at })

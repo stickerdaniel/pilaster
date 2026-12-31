@@ -1,7 +1,7 @@
 import type { ListOf } from './address.ts';
 import { refuse, repeatedIn, type Mistake } from './declare.ts';
 import { holdsReferences, targetOf } from './field.ts';
-import { checkMetrics, type AnswerOf, type AnyMetric } from './metric.ts';
+import { checkMetrics, checkPeriods, type AnswerOf, type AnyMetric } from './metric.ts';
 import type { Period } from './period.ts';
 import type { RecordSchema, ReferenceOf } from './record.ts';
 import { listMistake, type AnyResource } from './resource.ts';
@@ -148,6 +148,7 @@ export const checkCards = ({
 				refuse(
 					`${metricName} has parts by ${by}, and a card ${place} shows one number. Put it on a dashboard`
 				);
+			if ('startsWith' in card && card.startsWith) checkPeriods(place, metric, [card.startsWith]);
 			if ('through' in card) {
 				if (targetOf(of.schema.fields[card.through]) !== schema)
 					refuse(listMistake(card.through, of.resourceName, resourceName));

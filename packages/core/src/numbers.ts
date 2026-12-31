@@ -1,7 +1,7 @@
 import { sentAs } from './address.ts';
 import { isSpan, type Span } from './filter.ts';
 import type { AnyMetric } from './metric.ts';
-import { isPeriod, lengthOf, type Period } from './period.ts';
+import { isPeriod, isRecent, lengthOf, zoneHere, type Period } from './period.ts';
 import { narrowingIn, type AnyResource } from './resource.ts';
 import type { Counted } from './source.ts';
 
@@ -20,9 +20,10 @@ export const askedBy = (
 	now = Date.now()
 ): AnyMetric['filters'] => {
 	if (period === undefined) return filters;
+	if (!trend || !isRecent(chosen)) return { ...filters, [period]: [chosen] };
 	const days = Math.round(lengthOf(chosen) / DAY);
 	const span = { from: dayBefore(now, days - 1), to: dayBefore(now, 0) };
-	return { ...filters, [period]: [trend ? span : chosen] };
+	return { ...filters, [period]: [span] };
 };
 
 export const isFigure = ({ sum, average, trend }: AnyMetric) =>
@@ -43,7 +44,6 @@ const countedAs = <M extends AnyMetric>(
 	}
 ): Counted<M['of']> => {
 	const { of, by = null, sum, average } = metric;
-	const { timeZone } = new Intl.DateTimeFormat('en').resolvedOptions();
 	return {
 		search,
 		filters: sentAs(of, asked),
@@ -51,7 +51,7 @@ const countedAs = <M extends AnyMetric>(
 		by,
 		...(sum !== undefined && { sum }),
 		...(average !== undefined && { average }),
-		...(trend !== undefined && { trend: { by: trend, zone: timeZone } })
+		...(trend !== undefined && { trend: { by: trend, zone: zoneHere() } })
 	} as unknown as Counted<M['of']>;
 };
 

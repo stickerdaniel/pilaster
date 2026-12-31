@@ -1,6 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import * as Admin from './internal.ts';
+import { checkDashboards } from './dashboard.ts';
 import { readAddress, writeAddress } from './testing/address.ts';
 import { Asking, Item, Items, Loans, MayEnter, reads } from './testing/loans.ts';
 
@@ -108,6 +109,7 @@ test.each<[string, Partial<Admin.ListAddress<typeof Offers>>]>([
 	['price=..5&price=90..&price=', { price: [{ to: 5 }, { from: 90 }, null] }],
 	['createdAt=2026-12-01..2026-12-24', { createdAt: [{ from: '2026-12-01', to: '2026-12-24' }] }],
 	['createdAt=last+7+days&createdAt=', { createdAt: ['last 7 days', null] }],
+	['createdAt=this+month&createdAt=', { createdAt: ['this month', null] }],
 	['due=2026-12-01..', { due: [{ from: '2026-12-01' }] }],
 	['note=50+%25+off', { note: [{ contains: '50 % off' }] }],
 	['note=1..2', { note: [{ contains: '1..2' }] }],
@@ -132,12 +134,26 @@ test.each([
 	'createdAt=2026-12..',
 	'createdAt=1..2',
 	'createdAt=2026-12-24',
+	'createdAt=this+hour',
 	'due=last+7+days',
+	'due=today',
 	'note=+',
 	'code='
 ])('%s narrows nothing', (query) => {
 	expect(readAddress(Offers, query)).toEqual(readAddress(Offers, ''));
 });
+
+test.each(['Pacific/Kiritimati', 'Europe/Berlin'])(
+	'the server hears that a week of the list is one in %s, and the address does not',
+	(zone) => {
+		vi.stubEnv('TZ', zone);
+		const address = readAddress(Offers, 'createdAt=this+week&createdAt=');
+		expect(Admin.listingOf(Offers, address).filters).toEqual({
+			createdAt: [{ during: 'this week', zone }, null]
+		});
+		vi.unstubAllEnvs();
+	}
+);
 
 describe('in Berlin', () => {
 	afterEach(() => vi.unstubAllEnvs());
@@ -203,6 +219,43 @@ describe('in Berlin', () => {
 			createdAt: [{ from: '2026-03-26', to: '2026-04-01' }]
 		});
 	});
+});
+
+test('a trend over a named period counts up to now, as the number and its link do', () => {
+	const options = { of: Offers, period: 'createdAt' } as const;
+	const Made = Admin.Metric('Made', options);
+	const PerDay = Admin.Metric('PerDay', { ...options, trend: true } as { of: typeof Offers });
+	for (const metric of [Made, PerDay]) {
+		expect(Admin.askedBy(metric, 'this month')).toEqual({ createdAt: ['this month'] });
+		expect(Admin.countedBy(metric, 'this month').filters).toEqual({
+			createdAt: [{ during: 'this month', zone: expect.any(String) }]
+		});
+	}
+});
+
+test('a dashboard offers the four periods that end now, until a developer names others', () => {
+	const Made = Admin.Metric('Made', { of: Offers, period: 'createdAt' });
+	const { periods, startsWith } = Admin.Dashboard('Usual', { metrics: [Made] });
+	expect([periods, startsWith]).toEqual([
+		['last 7 days', 'last 30 days', 'last 90 days', 'last 12 months'],
+		'last 7 days'
+	]);
+	const Named = Admin.Dashboard('Named', { metrics: [Made], periods: ['today', 'this year'] });
+	expect([Named.periods, Named.startsWith]).toEqual([['today', 'this year'], 'today']);
+});
+
+test('a period that the filter of a metric does not know stops the start', () => {
+	const Left = Admin.Metric('Left', { of: Placed, period: 'left' } as never);
+	const check = (periods: readonly [Admin.Period, ...Admin.Period[]]) => () =>
+		checkDashboards({
+			panelName: 'Test',
+			dashboards: [Admin.Dashboard('Day', { metrics: [Left], periods })],
+			resources: [Placed]
+		});
+	expect(check(['last 7 days', 'today'])).toThrow(
+		'Left counts on Day during "today", and filterAs gives its period left values of its own.'
+	);
+	expect(check(['last 7 days'])).not.toThrow();
 });
 
 test('a metric with a value that its filter lacks, or with a number as its period, stops the start', () => {
