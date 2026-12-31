@@ -105,7 +105,7 @@ describe('an action on many records', () => {
 					'Plan 38 repairs You canceled it. Nothing has changed.',
 					'Plan 120 repairs 117 done, 3 left out.Show 3 left out',
 					'Plan 300 repairs Stopped, because you may no longer use "Plan repair". 51 are left.',
-					'Plan 80 repairs Stopped, because its list is no longer there for you.',
+					'Plan 80 repairs Stopped, because its list or one of its filters is no longer there for you.',
 					'Plan repairs Stopped, because the filter "Cost in coins" is closed to you.',
 					'Plan 9,000 repairs Stopped, because it took more than 7 days. 1 is left.',
 					'Print labels Stopped, because "Print labels" is no longer there. 5 are left.',

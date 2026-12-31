@@ -424,6 +424,30 @@ test('a field that is hidden in some records closes a filter and keeps its colum
 		})
 	));
 
+test('a shared view names the choice to a person who may see it, and only the closed filter to another', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, cem } = yield* openBazaar();
+			yield* keep(ada, { filters: { state: ['onSale'], Offer: ['gift'] } });
+			expect(yield* viewFor(ada)).toMatchObject({
+				filters: { state: ['onSale'], Offer: ['gift'] },
+				closedFilters: [],
+				mayChange: true
+			});
+			const answer = yield* viewFor(cem);
+			expect(answer).toMatchObject({
+				filters: { state: ['onSale'] },
+				closedFilters: ['Offer'],
+				mayChange: false
+			});
+			expect(JSON.stringify(answer)).not.toContain('gift');
+			expect(yield* told(keep(cem, { id: 'v2', filters: { Offer: ['stock'] } }))).toEqual({
+				_tag: 'FieldUnseen',
+				field: 'Offer'
+			});
+		})
+	));
+
 const GONE: ReadonlyArray<readonly [string, Partial<SavedView>]> = [
 	['a list that the panel no longer has', { resource: 'Gone' }],
 	['a lens that the list no longer has', { lens: 'Gone' }],

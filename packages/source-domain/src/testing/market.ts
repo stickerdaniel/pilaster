@@ -167,6 +167,12 @@ class Unsold extends Records.Lens('Unsold', {
 	where: (asked) => task.where(asked)
 }) {}
 
+class Tag extends Records.Filter('Tag', {
+	from: ProductRecord,
+	title: 'Price tag',
+	choices: { sale: { title: 'On sale', where: () => ({ label: 'sale' }) } }
+}) {}
+
 const Offer = Schema.Struct({
 	id: Schema.String,
 	productId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => ProductRecord.schema))),
@@ -249,7 +255,7 @@ class Products extends Records.Resource('Products', {
 	right: { list: MayList, record: MayOpen },
 	title: 'name',
 	search: ['name'],
-	filters: ['state', 'locked', 'secret', 'price', 'label'],
+	filters: ['state', 'locked', 'secret', 'price', 'label', Tag],
 	sorts: ['name'],
 	actions: [Sell, Label],
 	onMany: ['Archive', 'Restore'],

@@ -12,7 +12,7 @@ export const wordOf = ({ kind, text }: AnyBoundField, value: unknown) =>
 
 const wordsIn = (kit: Kit, field: string, values: readonly unknown[], names: Names) => {
 	const drawn = kit.filter(field) ?? kit.field(field);
-	return narrowedText(kit.field(field), values, (value) =>
+	return narrowedText(kit.filterField(field), values, (value) =>
 		drawn.relation ? (names[nameKey(field, value)] ?? '') : wordOf(drawn, value)
 	);
 };
@@ -28,7 +28,7 @@ export const membersOf = (kit: Kit, entry: string, fields: readonly string[]) =>
 	fields.filter((field) => entryOf(kit, field) === entry);
 
 export const titleOf = (kit: Kit, entry: string) =>
-	isGroup(kit, entry) ? entry : kit.field(entry).title;
+	isGroup(kit, entry) ? entry : kit.filterTitle(entry);
 
 export const entryWords = (
 	kit: Kit,
@@ -60,8 +60,10 @@ export const mayBeEmpty = ({ resource }: Kit, field: string) =>
 
 export const anyOf = (kit: Kit, field: string) => {
 	if (isGroup(kit, field)) return `${field}: any`;
-	const { title, kind, relation } = kit.field(field);
-	return isListed(kit, field) &&
+	const { kind, relation, any } = kit.filterField(field);
+	const title = kit.filterTitle(field);
+	return any !== 'title' &&
+		isListed(kit, field) &&
 		((relation && kind !== 'relations') || kind === 'choice' || kind === 'country')
 		? `All ${pluralOf(title.toLowerCase())}`
 		: `${title}: any`;

@@ -2,11 +2,13 @@ import { mayHide } from './access.ts';
 import { sentAs, type AskedFilters, type PartOf, type PeriodIn } from './address.ts';
 import { declare, refuse, type Mistake } from './declare.ts';
 import { fieldOf } from './field.ts';
+import type { Viewer } from './lens.ts';
 import { checkLinks, linksOf, type Link, type Target } from './link.ts';
+import { closedTo } from './own-filter.ts';
 import { isNamed, type Period } from './period.ts';
 import type { RecordOf } from './record.ts';
 import { filterableIn, mayRead, narrowingIn, takes, type AnyResource } from './resource.ts';
-import type { Query, Right } from './right.ts';
+import type { Query } from './right.ts';
 import type { Counted, TallyWithEach } from './source.ts';
 import { wordsOf } from './words.ts';
 
@@ -227,14 +229,14 @@ export const countedForEach = <M extends AnyMetric>(
 
 export const mayCount = (
 	{ of, filters, period, by, sum, average, last, readings }: AnyMetric,
-	person: unknown,
-	holds: (right: Right) => boolean
+	viewer: Viewer
 ) => {
-	const isHidden = mayHide(of, person);
-	const read = [...Object.keys(filters), period, by, sum, average, last, readings].filter(
-		(field) => field !== undefined
+	const read = [period, by, sum, average, last, readings].filter((field) => field !== undefined);
+	return (
+		mayRead(of, 'tally', viewer.holds) &&
+		!read.some(mayHide(of, viewer.person)) &&
+		!Object.keys(filters).some(closedTo(of, viewer))
 	);
-	return mayRead(of, 'tally', holds) && !read.some(isHidden);
 };
 
 export const takesHere = ({ filters, period }: AnyMetric, resource: AnyResource) => {

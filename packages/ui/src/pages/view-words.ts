@@ -69,7 +69,7 @@ export const linesOf = (
 		return {
 			key,
 			...sides,
-			title: field === undefined ? capital(key === 'sort' ? 'order' : key) : title(field),
+			title: field === undefined ? capital(key === 'sort' ? 'order' : key) : kit.filterTitle(field),
 			theirs,
 			mine: wordsIn(mine, saved),
 			lost: others[key] ?? (theirs === NOT_SET ? '' : `"${theirs}"`)

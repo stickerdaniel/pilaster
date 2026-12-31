@@ -14,11 +14,13 @@ export const choice: FieldType<string> = {
 	display: (h, { field, value }) => h.span.children(labelOf(field, value)),
 	text: ({ field, value }) => labelOf(field, value),
 	input: (h, entered) => SelectInput(h, entered, itemsOf(entered.field)),
-	filter: (h, filtered) =>
-		FilterSelect(h, filtered, {
-			any: `All ${pluralOf(filtered.field.title.toLowerCase())}`,
+	filter: (h, filtered) => {
+		const { any, title } = filtered.field;
+		return FilterSelect(h, filtered, {
+			any: any === 'title' ? `${title}: any` : `All ${pluralOf(title.toLowerCase())}`,
 			items: itemsOf(filtered.field)
-		}),
+		});
+	},
 	draft: (value) => value,
 	parse: (draft) => draft || undefined
 };
