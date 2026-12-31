@@ -274,10 +274,15 @@ test('"Free" that waits for another cell of the row stays unsaved over new seats
 	await page.evaluate(() => window.events.holdSaves());
 	await cell(page, 'lanterns', 'price').focus();
 	await page.keyboard.press('Enter');
+	await expect(cell(page, 'lanterns', 'price').locator('input')).toBeFocused();
 	await page.keyboard.press('ControlOrMeta+a');
 	await page.keyboard.type('14');
 	await page.keyboard.press('Enter');
+	await expect(cell(page, 'market', 'price').locator('input')).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(cell(page, 'market', 'price')).toBeFocused();
 	await freeInCell(page, 'lanterns');
+	await expect(cell(page, 'lanterns', 'tickets')).toContainText('Free');
 	await page.evaluate(() => window.events.change('lanterns', { seats: 90 }, 'reception'));
 	await page.evaluate(() => window.events.releaseSaves());
 	await expect(page.getByText('Bea Birch changed Seats to 90.').first()).toBeVisible();
