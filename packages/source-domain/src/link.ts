@@ -329,6 +329,7 @@ const buildLink = <
 	const rest = Struct.omit(schema.fields, between as never) as unknown as Fields;
 	const editing = Schema.Struct(rest) as unknown as RestWithId<F, B>;
 	const edits = Struct.omit(rest, ['id']);
+	const editable = Object.keys(edits).filter((field) => !(field in use.derives));
 	for (const field of Object.keys(access ?? {})) {
 		if (between.includes(field)) refuse(ruledEndMistake(name, field));
 		if (!(field in own)) refuse(ruleMistake(field));
@@ -541,7 +542,7 @@ const buildLink = <
 
 	const decisionsOn = memoize((self: Domain.Aggregate.Any) => [
 		decisionOn(self, Add as unknown as Domain.Command.Any, 'add'),
-		...(Object.keys(edits).length > 0
+		...(editable.length > 0
 			? [decisionOn(self, Update as unknown as Domain.Command.Any, 'update')]
 			: []),
 		decisionOn(self, Remove, 'remove')
@@ -563,7 +564,7 @@ const buildLink = <
 		access: (access ?? {}) as Ac,
 		checks,
 		writes: right,
-		editable: Object.keys(edits).filter((field) => !(field in use.derives)),
+		editable,
 		link: parts,
 		between,
 		End,

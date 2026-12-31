@@ -157,6 +157,19 @@ test('the start refuses an end of a link in derives', () => {
 	);
 });
 
+test('a link whose only value is a copy serves no command that changes it', () => {
+	const fields = { modelId, makerId, load: Schema.NullOr(Schema.Int) };
+	const commandsOf = (more: Schema.Struct.Fields) =>
+		Records.Link('Fare', {
+			schema: Schema.Struct({ ...fields, ...more }),
+			between: ['modelId', 'makerId'],
+			right: MayPlan,
+			derives: { load: 'modelId.weight' } as never
+		}).decisions.map(({ command }) => command.tag);
+	expect(commandsOf({})).toEqual(['AddFare', 'RemoveFare']);
+	expect(commandsOf({ note: Schema.String })).toEqual(['AddFare', 'UpdateFare', 'RemoveFare']);
+});
+
 const uncopied = 'and a reference, a file or a list of parts cannot be copied. Take a value';
 
 test.each([
