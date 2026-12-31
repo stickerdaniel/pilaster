@@ -285,3 +285,47 @@ for (const viewport of [
 			await expect(page.getByRole('dialog')).toContainText(name);
 		});
 }
+
+const moveTo = (button: Locator, top: number) =>
+	button.evaluate((node, top) => {
+		for (let box = node.parentElement; box; box = box.parentElement)
+			box.scrollTop += node.getBoundingClientRect().top - top;
+	}, top);
+
+for (const width of [1440, 390])
+	for (const [side, top, height] of [
+		['below', 296, 480],
+		['above', 180, 330]
+	] as const)
+		test(`a menu that opened ${side} its button keeps its items in place when a long reason arrives at ${width} px`, async ({
+			page,
+			start
+		}) => {
+			await page.setViewportSize({ width, height });
+			const held = ['RoomDetails'];
+			const { answer } = await open(page, await start(requests), { path: '/requests', held });
+			await expect(names(page)).toHaveCount(25);
+			const button = menuOf(page, 'Room 23');
+			await expect(async () => {
+				await moveTo(button, top);
+				expect(Math.abs(((await button.boundingBox())?.y ?? 0) - top)).toBeLessThan(8);
+			}).toPass();
+			await button.click();
+			const items = page.getByRole('menuitem');
+			await expect(items).toHaveCount(4);
+			await drawn(page);
+			const waiting = await placesOf(page);
+			const at = (await button.boundingBox())?.y ?? 0;
+			expect(Number(waiting[0]?.[2]) > at).toBe(side === 'below');
+			answer();
+			const reason = items.filter({ hasText: 'The intercom rings in this room.' });
+			await expect(reason).toHaveCount(1);
+			await drawn(page);
+			expect((await placesOf(page)).slice(0, 4)).toEqual(waiting);
+			await page.keyboard.press('End');
+			await expect(reason).toBeFocused();
+			await expect(reason).toBeInViewport({ ratio: 1 });
+			await page.setViewportSize({ width, height: side === 'below' ? 400 : 700 });
+			await expect(items.first()).toBeInViewport({ ratio: 1 });
+			await expect(reason).toBeInViewport({ ratio: 1 });
+		});
