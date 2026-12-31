@@ -579,6 +579,7 @@ The server needs the [layer with the keys](storage.md#the-keys-of-secrets) besid
 - `reveals` names the right to read a value. It brings the query `MailboxSecret({ id, field })`, which answers a `Redacted` text or `null`, and each answer leaves an entry in the history of the record. Without `reveals` nobody reads a value through the admin.
 - The page has no button for this query yet. Call it from code of yours.
 - The start refuses a secret as a title, in `search`, `filters`, `sorts` and `offersUsed`, inside a [part](#parts-of-a-record) and with a default other than `null`.
+- A condition of a [lens](lenses.md) or a [filter of your own](resources.md#a-filter-with-a-condition-of-your-own) on a secret, such as `{ password: { not: null } }`, tells only whether one is set. It is closed to a person from whom the field is hidden.
 - A script writes a value as `Domain.Sealed(Schema.String).plain('Mailbox/7', text)` in the input of `UpdateMailbox`. Give each new password a new `commandId`. Domain compares a repeated command without its secrets, so it answers "accepted" and keeps the first password. A row for `MailboxRecord.bring` has the text itself.
 
 ### What a secret protects
