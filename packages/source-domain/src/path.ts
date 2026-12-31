@@ -71,8 +71,7 @@ export const checkPath = (
 		return refuse(
 			`${at}, and a reference, a file or a list of parts cannot be copied. Take a value`
 		);
-	const rules = target.access as
-		Readonly<Record<string, { readonly hidden?: unknown }>> | undefined;
+	const rules = (target.access ?? {}) as Readonly<Record<string, { readonly hidden?: unknown }>>;
 	if (ownIn(rules, other)?.hidden)
 		refuse(
 			`${at}, and ${other} of ${target.name} has the rule hidden. The copy would tell its value, so leave one of the two out`
