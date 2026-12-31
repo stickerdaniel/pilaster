@@ -9,6 +9,7 @@ import {
 	changesOf as changesIn,
 	type ChangeIn,
 	type Conditions,
+	type Use,
 	type CONSTRUCTED,
 	defaultMistake,
 	fileIn,
@@ -323,14 +324,14 @@ type MayLack<Field extends Schema.Constraint> = null extends Field['Type']
 		? true
 		: false;
 
-export type Inputs<S extends RecordSchema> = {
-	readonly [F in Exclude<keyof S['fields'], 'id'>]: MayLack<S['fields'][F]> extends true
+export type Inputs<S extends RecordSchema, Copied = never> = {
+	readonly [F in Exclude<keyof S['fields'], 'id' | Copied>]: MayLack<S['fields'][F]> extends true
 		? Schema.optionalKey<S['fields'][F]>
 		: S['fields'][F];
 };
 
-export type Changes<S extends RecordSchema> = {
-	readonly [F in Exclude<keyof S['fields'], 'id'>]: ChangeIn<S['fields'][F]>;
+export type Changes<S extends RecordSchema, Copied = never> = {
+	readonly [F in Exclude<keyof S['fields'], 'id' | Copied>]: ChangeIn<S['fields'][F]>;
 };
 
 const withoutDefault = (field: Schema.Constraint) =>
@@ -360,14 +361,17 @@ const mapFields = <A>(
 		)
 	);
 
-export const inputsOf = <S extends RecordSchema>(
+export const inputsOf = <S extends RecordSchema, Copied = never>(
 	name: string,
 	{ fields }: S,
-	when: Conditions = {}
+	{ when, derives }: Use
 ) =>
-	mapFields(ofAggregate(fields, name), (field, id) =>
-		isFilledIn(field) || isNeededInUse(field, when[id]) ? mayLack(field) : field
-	) as unknown as Inputs<S>;
+	Struct.omit(
+		mapFields(ofAggregate(fields, name), (field, id) =>
+			isFilledIn(field) || isNeededInUse(field, when[id]) ? mayLack(field) : field
+		),
+		Object.keys(derives)
+	) as unknown as Inputs<S, Copied>;
 
 export const unsentIn = (
 	schema: RecordSchema,
@@ -383,5 +387,11 @@ export const initialsOf = (schema: RecordSchema): Readonly<Record<string, unknow
 export const unsetIn = (schema: RecordSchema): Readonly<Record<string, unknown>> =>
 	mapFields(schema.fields, unsetOf);
 
-export const changesOf = <S extends RecordSchema>(name: string, { fields }: S) =>
-	changesIn(Struct.omit(ofAggregate(fields, name), ['id'])) as unknown as Changes<S>;
+export const changesOf = <S extends RecordSchema, Copied = never>(
+	name: string,
+	{ fields }: S,
+	copies: Use['derives']
+) =>
+	changesIn(
+		Struct.omit(ofAggregate(fields, name), ['id', ...Object.keys(copies)])
+	) as unknown as Changes<S, Copied>;

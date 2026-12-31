@@ -103,13 +103,15 @@ export { leavesOut } from './count-input.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export {
 	conditionTextOf,
-	followedIn,
+	copiedFrom,
 	isEmptyAt,
 	isUnusedValue,
 	leadingTo,
 	lossTextOf,
 	neededIn,
+	passedIn,
 	requiredIn,
+	type CopyOf,
 	statesInUse,
 	unusedIn,
 	unusedWordsOf,
@@ -365,7 +367,8 @@ export {
 	keepUse,
 	unusedValueOf,
 	useIn,
-	type Conditions
+	type Conditions,
+	type Use
 } from './use.ts';
 export { countriesIn, countryIn, isEmailAddress, isWebAddress } from './texts.ts';
 export { isPlural, nounOf, pluralOf, withArticle, wordsOf } from './words.ts';

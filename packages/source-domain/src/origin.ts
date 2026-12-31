@@ -16,6 +16,7 @@ import {
 	refuseUnknown,
 	relationsOf,
 	secretsIn,
+	useIn,
 	type AnyResource,
 	type ListedIn,
 	type RecordChecks,
@@ -26,6 +27,7 @@ import {
 import { FILE_PASTS, type Attaching } from './attaching.ts';
 import { DELETION_PASTS, type Deletion } from './deletion.ts';
 import type { PartOf } from './flat.ts';
+import { checkOpen, checkPath, referenceIn } from './path.ts';
 import { late } from './late.ts';
 import type { LinkParts } from './link.ts';
 import type { Holds } from './named.ts';
@@ -330,6 +332,18 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 			);
 		return { ...reference, target };
 	});
+	const name = origin.aggregate.aggregateName;
+	for (const [copy, path] of Object.entries(useIn(schema).derives)) {
+		const chosen = references.find(({ field }) => field === referenceIn(path))?.target.origin;
+		if (!chosen) continue;
+		const { sighted, aggregate } = chosen;
+		checkOpen(name, copy, path, sighted.access);
+		if (CHECKED)
+			checkPath({ name, schema }, copy, path, {
+				name: aggregate.aggregateName,
+				schema: sighted.schema
+			});
+	}
 	known.set(resource, references);
 	return references;
 };

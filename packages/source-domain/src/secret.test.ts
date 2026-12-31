@@ -549,6 +549,27 @@ describe('a secret that is in use only for some values of another field', () => 
 			})
 		));
 
+	test('stays out of what an import says when the row changes another field', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* openAccounts();
+				yield* create(ada, 'post', { door: 'code', ...code(FIRST) });
+				const row = { line: 1, id: 'post', own: 'own-1', names: {}, unread: [] };
+				const checked = yield* eventually(
+					ada.PilasterImportCheck({
+						of: 'Accounts',
+						rows: [{ ...row, values: { name: 'Mail again' } }]
+					} as never),
+					(found) =>
+						(found as ReadonlyArray<{ readonly met: readonly string[] }>)[0]?.met.length === 1
+				);
+				expect(checked).toMatchObject([
+					{ values: { name: 'Mail again' }, followed: {}, refusals: [], reason: null }
+				]);
+				expect(JSON.stringify(checked)).not.toMatch(/sealed\.|v1\.|doorCode/);
+			})
+		));
+
 	test('is asked about when somebody else set it meanwhile, without its mark', () =>
 		run(
 			Effect.gen(function* () {

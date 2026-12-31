@@ -17,6 +17,7 @@ What version 0.1 does not have, and what to do instead.
 | a button that shows or copies a [secret](fields.md#a-secret)                                     | the query of the record from code of yours                                                                  |
 | words of the admin in another language than English                                              | none, only the titles and texts of your fields                                                              |
 | a first value from a chosen record, such as the price of a bike in a new rental                  | a person types it                                                                                           |
+| a field in use only while another record with this link exists                                   | a check in an action of your own                                                                            |
 | a field that the server adds up, such as the total of a booking                                  | a [cell of your own](resources.md#change-a-cell-or-a-page) that adds up the parts of the record             |
 | more than 1,000 moves into one gap of an [order](resources.md#an-order-that-people-make)         | "Move both neighbours first.", which makes the gap wide again                                               |
 | handles in a list with [all rows on one page](resources.md#all-rows-on-one-page)                 | "Move to …" in the menu of the row                                                                          |

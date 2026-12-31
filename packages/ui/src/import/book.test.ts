@@ -228,7 +228,8 @@ test('a secret that goes out of use is told as set and emptied, without its mark
 	};
 	const field = await boundIn(fields);
 	const schema = Admin.keepUse(Schema.Struct({ id: Schema.String, ...fields }), {
-		when: { doorCode: { while: { door: ['code'] } } }
+		when: { doorCode: { while: { door: ['code'] } } },
+		derives: {}
 	});
 	const targets = targetsOf([Admin.fieldOf('door', fields.door)]);
 	const book = await bookWith([['Key']], ['Door'], { ...takes, schema, targets, field, by: 'id' });

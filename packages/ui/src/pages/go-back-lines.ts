@@ -2,6 +2,7 @@ import * as Equal from 'effect/Equal';
 import { partsChange } from '#repo/core';
 import {
 	changeBetween,
+	copiedFrom,
 	idsIn,
 	lossTextOf,
 	mergedInto,
@@ -513,10 +514,23 @@ const goneTold = (kit: Kit, newest: AnyRow, { field: path, part, now, ...stay }:
 	return lost(`${about} of ${title} will ${isToday ? 'stay as it is today' : 'be empty'}.`);
 };
 
-export const staysIn = (kit: Kit, { newest, past }: Held, emptied: readonly string[]) => {
+export const staysIn = (kit: Kit, { newest, past }: Held, { lines, emptied }: Plan) => {
 	const gone = past.stays.filter(({ why }) => why === 'gone');
 	const owners = [...new Set(gone.map(({ field }) => field.split('.')[0] ?? field))];
-	const others = past.stays.filter(({ field, why }) => why !== 'gone' && !emptied.includes(field));
+	const others = past.stays.filter(
+		({ field, why }) => why !== 'gone' && why !== 'copied' && !emptied.includes(field)
+	);
+	const copies = Map.groupBy(
+		past.stays.filter(({ why }) => why === 'copied'),
+		({ field }) => copiedFrom(kit.resource.schema, field)?.[0] ?? ''
+	);
+	const follows = [...copies].flatMap(([reference, among]) =>
+		lines.some(({ owner, isTicked }) => owner === reference && isTicked)
+			? [
+					`${joined(among.map(({ field }) => kit.field(field).title))} will follow ${kit.field(reference).title}, with the ${among.length === 1 ? 'value' : 'values'} of today.`
+				]
+			: []
+	);
 	const titles = [...new Set(others.map(({ field }) => kit.field(field).title))];
 	return {
 		gone: owners.map((owner) => ({
@@ -526,10 +540,12 @@ export const staysIn = (kit: Kit, { newest, past }: Held, emptied: readonly stri
 				.filter(({ field }) => (field.split('.')[0] ?? field) === owner)
 				.map((stay) => goneTold(kit, newest, stay))
 		})),
-		words:
-			titles.length === 0
-				? ''
-				: `${joined(titles)} will stay as ${titles.length === 1 ? 'it is' : 'they are'} today.`
+		words: [
+			...(titles.length === 0
+				? []
+				: [`${joined(titles)} will stay as ${titles.length === 1 ? 'it is' : 'they are'} today.`]),
+			...follows
+		].join(' ')
 	};
 };
 

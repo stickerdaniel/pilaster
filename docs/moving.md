@@ -41,6 +41,8 @@ A field with a default may stay out. `bring` reads the values as the schema has 
 
 When the aggregate has [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use), a row stays out with its reason while it has a value for a field out of use other than its fixed one, or lacks one that is needed.
 
+When the aggregate has [`derives`](fields.md#copy-a-field-of-a-chosen-record), `bring` copies nothing. Give the row its copies, because the old system knows what was true then.
+
 `commandId` names the move, and `by` is the name that the history shows:
 
 ```ts src/move.ts

@@ -410,19 +410,23 @@ export class Supplies extends Records.Resource('Supplies', {
 
 On the page of a product, the list has the title "Suppliers", and each name in it leads to the supplier. "Add suppliers" opens a panel beside the page. The person chooses up to 50 suppliers there and gives the other values once, for all of them. A supplier that is linked already stands in the choice with the words "Linked already". The menu of a row changes or removes the link. The page of an archived product has no "Add suppliers". When two kinds of links lead from a product to suppliers, the lists, the buttons and the panels have the names of the links in place of "Suppliers".
 
-| Option           | What it sets                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------ |
-| `schema`         | the fields of the link, without an `id`                                                    |
-| `between`        | the two fields that name the records. Each refers to one record, never null                |
-| `right`          | the right to link, change and remove. It is apart from the rights of the two records       |
-| `sees`, `access` | the rules of a record, as in [Rights](rights.md)                                           |
-| `offers`         | which records a reference takes, as in [Fields](fields.md#offer-only-the-records-that-fit) |
+| Option           | What it sets                                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `schema`         | the fields of the link, without an `id`                                                                        |
+| `between`        | the two fields that name the records. Each refers to one record, never null                                    |
+| `right`          | the right to link, change and remove. It is apart from the rights of the two records                           |
+| `sees`, `access` | the rules of a record, as in [Rights](rights.md)                                                               |
+| `offers`         | which records a reference takes, as in [Fields](fields.md#offer-only-the-records-that-fit)                     |
+| `when`           | while which value a field is used, as in [its section](#fill-in-a-field-only-while-it-is-in-use)               |
+| `derives`        | which fields are copied from one of the two records, as in [Fields](fields.md#copy-a-field-of-a-chosen-record) |
 
 - A pair has one link. A second one is refused with `LinkExists`, which names the record that is linked already.
 - The ID is made from both, such as `mug:acme`. A `:` or a `%` in an ID is written as `%3A` or `%25`.
 - `AddSupply` takes a list of IDs for each side and at most 50 pairs. All of them are saved, or none. `UpdateSupply` changes the other fields, and `RemoveSupply` ends the link. Both records stay.
 - `offers` can follow the other fields of the link. The start refuses `follows` on a field of `between`, because one "Add" takes several records there.
-- A link that was removed can be made again. It keeps its [history](#links-in-the-history).
+- `derives` gives each link its own copy, such as the fee of a course on the day of the enrolment. One "Add" with two courses copies two fees. Records that need different values in another field, because `when` reads the copy, are added one after another. A change of the link leaves the fee as it is.
+- A link from before `derives` has an empty copy. It gets its fee when a script removes it and adds it again.
+- A link that was removed can be made again. It keeps its [history](#links-in-the-history). The removal of a link with `derives` has no "Undo", because the new link would copy the fee of today.
 - `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.
 - A link holds no [file](files.md) and takes no [import from a file](import.md). It has no [copy](#copy-a-record) either, because a pair has one link. `exports`, `lenses`, `calendar` and `actions` work as for every resource.
 - Both fields of `between` can refer to the same resource, such as a product and its spare part. The panel leaves the record of the page out of the choice, and the server takes a link of a record with itself from a script unless your project checks it.
@@ -638,6 +642,7 @@ Each entry in the history of a `Records.Aggregate` has the button "Go back to th
 - One press on "Bring back 4 values" runs the update action of the resource. The rights, the checks and the history are those of the form.
 - When a check of today refuses an old value, nothing changes. The person reads the reason at the value, and corrects it or goes on without it.
 - When somebody else changes another field meanwhile, both changes stay. When it is a field with a tick, the person sees the new value and chooses. An update action of your own needs a refusal with [`current`](actions.md) for this, or the press replaces the other change without a question.
+- A field that is [copied from another record](fields.md#copy-a-field-of-a-chosen-record) has no tick. When its reference comes back, the person reads "Drive will follow Machine, with the value of today."
 - A record that is archived or deleted by now stays out, and so does each value that the person may not read or change. [The rights](rights.md#what-an-earlier-state-tells) say what the person reads about them.
 
 ## Filter a list
