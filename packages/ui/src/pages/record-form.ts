@@ -1691,9 +1691,11 @@ export const recordFormOf = (
 							body: [
 								answer.values.length > 0 && answerOf(h, answer.values, paged),
 								answer.link &&
-									Anchor(h, answer.link)
-										.class(buttonClass({ variant: 'outline', size: 'default', class: 'w-full' }))
-										.children(anchorLabel(h, answer.link.title, answer.link))
+									h.div.class('flex').children(
+										Anchor(h, answer.link)
+											.class(buttonClass({ variant: 'outline', size: 'default', class: 'flex-1' }))
+											.children(anchorLabel(h, answer.link.title, answer.link))
+									)
 							],
 							copy: [
 								only &&
