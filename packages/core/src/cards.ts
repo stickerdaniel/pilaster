@@ -1,7 +1,13 @@
 import type { ListOf } from './address.ts';
 import { refuse, repeatedIn, type Mistake } from './declare.ts';
 import { holdsReferences, targetOf } from './field.ts';
-import { checkMetrics, type AnswerOf, type AnyMetric } from './metric.ts';
+import {
+	checkMetrics,
+	checkPeriods,
+	checkReadings,
+	type AnswerOf,
+	type AnyMetric
+} from './metric.ts';
 import type { Period } from './period.ts';
 import type { RecordSchema, ReferenceOf } from './record.ts';
 import { listMistake, type AnyResource } from './resource.ts';
@@ -101,8 +107,9 @@ export type EachFits<Cs extends readonly AnyCard[]> = {
 	readonly [I in keyof Cs]: Fits<Cs[I]>;
 };
 
-const whyNoRow = ({ average, by, period }: AnyMetric) => {
+const whyNoRow = ({ average, last, by, period }: AnyMetric) => {
 	if (average !== undefined) return `has an average of ${average}`;
+	if (last !== undefined) return `has the last ${last}`;
 	if (by !== undefined) return `has parts by ${by}`;
 	return period === undefined ? 'has no period' : undefined;
 };
@@ -148,6 +155,8 @@ export const checkCards = ({
 				refuse(
 					`${metricName} has parts by ${by}, and a card ${place} shows one number. Put it on a dashboard`
 				);
+			if (!('onRecordsOf' in card)) checkReadings(place, metric);
+			if ('startsWith' in card && card.startsWith) checkPeriods(place, metric, [card.startsWith]);
 			if ('through' in card) {
 				if (targetOf(of.schema.fields[card.through]) !== schema)
 					refuse(listMistake(card.through, of.resourceName, resourceName));

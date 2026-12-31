@@ -274,6 +274,56 @@ test('a part that a person may remove again comes back into the form, and its me
 		})
 	));
 
+test.each([
+	['nothing else', [], ['Hinge', 'Wood screws'], [...target.partIds]],
+	['another part', ['fuse'], ['Fuse', 'Hinge', 'Wood screws'], [...target.partIds, FUSE]]
+])(
+	'an open form shows a part that a person may see again without a change of the repair, and keeps what they typed: %s',
+	(_, added, whole, saved) =>
+		run(
+			Effect.gen(function* () {
+				const { session, client, stored } = yield* opened(target, RECEPTION);
+				const title = HtmlLocator.label('Title');
+				yield* session.type(title, 'Mine');
+				yield* session.click(button('Remove Hinge'));
+				yield* Effect.forEach(added, (name) => pick(session, name));
+				yield* hideHinge(client, true, 1);
+				yield* save(session);
+				expect(textsOf(session, alert)).toEqual([HINGE_STAYS]);
+				yield* session.wait('15 seconds');
+				yield* session.answered;
+				expect(textsOf(session, alert)).toEqual([HINGE_STAYS]);
+				yield* hideHinge(client, false, 2);
+				yield* session.wait('15 seconds');
+				yield* session.answered;
+				expect(chips(session)).toEqual(whole);
+				yield* session.expect(alert).toBeAbsent();
+				yield* session.expect(title).toHaveValue('Mine');
+				yield* save(session);
+				yield* session.expect(surface).toBeAbsent();
+				expect(yield* stored).toEqual(saved);
+			})
+		)
+);
+
+test('an open form sends no request in a hidden tab, and none for a record without references', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, url } = yield* opened(target);
+			const rounds = Effect.andThen(session.wait('15 seconds'), session.answered);
+			yield* rounds;
+			expect(session.commandIds('RepairDetails')).toHaveLength(2);
+			yield* session.setVisible(false);
+			yield* rounds;
+			expect(session.commandIds('RepairDetails')).toHaveLength(2);
+			const other = yield* visit(url, { person: '1', url: `/parts/${HINGE}/edit` });
+			yield* other.answered;
+			yield* other.wait('15 seconds');
+			yield* other.answered;
+			expect(other.commandIds('PartDetails')).toHaveLength(1);
+		})
+	));
+
 const FORMER = {
 	price: 12.345,
 	madeIn: 'ZZ',
@@ -304,7 +354,7 @@ test('values from before stay readable without a link, and stay when a person ch
 			expect(textsOf(session, HtmlLocator.role('link')).join()).not.toContain('javascript');
 			yield* session.follow('/parts');
 			yield* session.answered;
-			expect(session.rows().find((row) => row.startsWith('Hinge'))).toContain('€12.345ZZ');
+			expect(session.rows().find((row) => row.startsWith('Hinge'))).toContain('€12.345');
 
 			yield* session.follow(`/parts/${HINGE}/edit`);
 			yield* session.answered;

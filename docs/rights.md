@@ -56,7 +56,25 @@ export const MayChangeLive = Layer.succeed(MayChange, (effect) =>
 );
 ```
 
-The server needs `MayChangeLive` beside the layer of `SignedIn`.
+The server needs `MayChangeLive` beside the layer of `SignedIn`. Here `SignedInLive` finds a `CurrentEmployee`, `admin.ts` has the [resources of this shop](#who-edits-a-record), and `PeopleLive` is for [actions that go on without their caller](#who-a-run-works-for):
+
+```ts server-layers.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Layer from 'effect/Layer';
+import { RecordStore } from 'pilaster/domain';
+import { resources, Shop } from './admin.ts';
+import { PeopleLive } from './people.ts';
+import { MayChangeLive } from './rights.ts';
+import { SignedInLive } from './sign-in.ts';
+
+export const ShopLive = resources.guards.pipe(
+	Layer.provideMerge(Shop.layer(resources.layer)),
+	Layer.provide([Domain.InMemory, RecordStore.layerMemory, PeopleLive]),
+	Layer.provideMerge([SignedInLive, MayChangeLive])
+);
+```
+
+In the browser, `person` of [`main.ts`](getting-started.md#open-it-in-the-browser) answers with a role for an id that you no longer know. Take the one with the fewest rights: `?? { id, name: id, role: 'clerk' as const, shopId: '' }`.
 
 `Records.Aggregate` takes the right to change a record. `Records.Resource` takes the right to read it.
 
@@ -124,7 +142,24 @@ The second answer still tells something. The person chose a record that the choi
 
 The `revision` of a link counts its whole past. A link that a person makes anew after a hidden one was removed starts above 1, so they can conclude that the pair was linked before. The history leaves out who linked it then, and when: an entry from before the last "Added" stands there only for a person who may see that state of the link.
 
+The [histories of both records](resources.md#links-in-the-history) name a link only to a person who may see it with its values of today, or with its last ones once it was removed. Each entry also has to pass `sees` with the values of its own time. Take a person who sees costs below 100 €:
+
+| The link                         | The histories of the product and the supplier  |
+| -------------------------------- | ---------------------------------------------- |
+| cost 50 €, and costs 500 € today | have no entry about it                         |
+| cost 500 €, and costs 60 € today | have the change with 60 €, and leave 500 € out |
+
+This person can conclude from the second one that the link was hidden from them before.
+
+After one of the two records was deleted for good, its values are gone, and the server can no longer ask `sees` about them. "A link to a deleted supplier ended" goes to a person who may read both resources and the links, and for whom `sees` of the supplier and of the link is missing or answers with an empty filter. The person who deleted the supplier reads it as well, as long as they may read all three. A link that was removed before the deletion has no such entry.
+
 `access` of a link takes its own fields, such as `cost`. The ID of a link names both records, so a rule on a field of `between` would hide nothing, and the declaration refuses it. Hide the whole link with `sees`.
+
+## What the times of a record tell
+
+`createdAt`, `changedAt` and `revision` belong to the whole record. A person who may see the record reads them, also when `access` hides a field from them. When somebody else changes the hidden field, this person reads that the record changed, and when. The value stays on the server. For a change that nobody may notice, keep the field in a record of its own with its own right.
+
+`sees` hides the times with the record. A record that a person sees since today shows the day it was created, also when it was hidden from them on that day. A link shows the day of its last "Added".
 
 ## Who sees that a record was deleted
 
@@ -358,7 +393,7 @@ The browser keeps the token of a session in its local storage until the person s
 
 ## What to watch
 
-- Write no check that compares a hidden field with one that the person may edit. The refusal tells whether their value is above or below the hidden one, so a few tries find it.
+- Write no check that compares a hidden field with one that the person may edit. The refusal tells whether their value is above or below the hidden one, so a few tries find it. The same holds for [`offers`](fields.md#offer-only-the-records-that-fit): a person who may change a booking and not open it finds its building by sending a few rooms.
 - A `readOnly` rule that reads a hidden field tells something about its value, because the page shows the lock.
 - A person can send the command of an action that they are not offered, and its refusal tells the reason. Give the command a right that they lack.
 - A shared view has the search text that its author typed, and everybody who may open the list reads it. The server removes the filters of hidden fields, and it cannot know that a search text came from a hidden field.

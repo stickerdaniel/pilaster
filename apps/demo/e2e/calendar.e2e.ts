@@ -183,7 +183,7 @@ test('the switch turns the keys with one letter off on each page, also after a r
 	await start(page, demo);
 	const keys = card(page, 'Keys');
 	const openKeys = async () => {
-		await page.locator('#sidebar').getByRole('button').click();
+		await page.locator('#sidebar').getByRole('button').last().click();
 		await page.getByRole('menuitem', { name: 'Keys' }).click();
 		await expect(keys).toBeVisible();
 	};
@@ -197,7 +197,7 @@ test('the switch turns the keys with one letter off on each page, also after a r
 	await expect(keys).toHaveCount(0);
 
 	const deaf = async () => {
-		for (const key of ['?', '/', 'd', 'm', 'f']) await page.keyboard.press(key);
+		for (const key of ['?', '/', 'd', 'm', 'f', 'c']) await page.keyboard.press(key);
 		await expect(page.getByRole('dialog')).toHaveCount(0);
 		await expect(page.getByRole('searchbox').and(page.locator(':focus'))).toHaveCount(0);
 	};

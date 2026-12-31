@@ -1,5 +1,6 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
@@ -31,6 +32,14 @@ const recordsOf = ({ client }: Hall) =>
 			after: null
 		}),
 		({ entries }) => entries.map(({ record }) => record)
+	);
+const recordsIn = (hall: Hall, count: number) =>
+	recordsOf(hall).pipe(
+		Effect.repeat({
+			until: ({ length }) => length === count,
+			schedule: Schedule.spaced('5 millis')
+		}),
+		Effect.timeout('10 seconds')
 	);
 const textsIn = (session: Opened, target: Locator.Locator) =>
 	session.root.all(target).map(Locator.textOf);
@@ -83,7 +92,7 @@ const made = Effect.gen(function* () {
 	yield* session.drop(manual, { files: [pdf('first.pdf')] });
 	yield* arrives(session);
 	yield* saves(session, 'Create machine');
-	const [record] = yield* recordsOf(hall);
+	const [record] = yield* recordsIn(hall, 1);
 	if (!record) throw new Error('No machine was made');
 	const kept = Effect.map(hall.client.MachineDetails({ id: record.id }), (found) => found?.record);
 	return { hall, record, kept, edit: hall.open(`/machines/${record.id}/edit`) };
@@ -104,7 +113,7 @@ test('a person makes a record with two files, and the save waits for both', () =
 			expect(yield* recordsOf(hall)).toEqual([]);
 			yield* release;
 			yield* eventually(session, () => !isOpen(session));
-			expect(yield* recordsOf(hall)).toMatchObject([
+			expect(yield* recordsIn(hall, 1)).toMatchObject([
 				{
 					name: 'Drill',
 					manual: { name: 'Rechnung März.pdf', type: 'application/pdf', size: 900 },
@@ -131,7 +140,7 @@ test('a failed file keeps the save back until a person tries again or removes it
 			yield* arrives(session);
 			expect(said(session)).toEqual([]);
 			yield* saves(session, 'Create machine');
-			expect(yield* recordsOf(hall)).toMatchObject([{ manual: { name: 'saw.pdf' } }]);
+			expect(yield* recordsIn(hall, 1)).toMatchObject([{ manual: { name: 'saw.pdf' } }]);
 		})
 	));
 
@@ -200,7 +209,7 @@ test('a part that may have a photo is added without one', () =>
 test('a copy takes a defect along without its photo, and starts without pictures', () =>
 	run(
 		Effect.gen(function* () {
-			const { hall, record, edit } = yield* made;
+			const { hall, kept, record, edit } = yield* made;
 			const session = yield* edit;
 			yield* session.drop(placeFor('Pictures'), { files: [png('front.png')] });
 			yield* session.pressButton('Add defect');
@@ -209,8 +218,8 @@ test('a copy takes a defect along without its photo, and starts without pictures
 			yield* arrives(session);
 			yield* saves(session);
 			yield* saves(yield* hall.open(`/machines/new?copy-of=${record.id}`), 'Create machine');
-			const machines = yield* recordsOf(hall);
-			expect(machines.find(({ id }) => id === record.id)).toMatchObject({
+			const machines = yield* recordsIn(hall, 2);
+			expect(yield* kept).toMatchObject({
 				pictures: [{ file: { name: 'front.png' } }],
 				defects: [{ photo: { name: 'guard.png' } }]
 			});
@@ -745,7 +754,7 @@ test('a refused file is gone in the next form', () =>
 			expect(chosen(session)).toEqual([expect.stringContaining('private.png')]);
 			yield* session.pressButton('Create machine');
 			yield* session.wait('1 second');
-			expect(yield* recordsOf(hall)).toHaveLength(1);
+			expect(yield* recordsIn(hall, 1)).toHaveLength(1);
 			expect(chosen(session)).toEqual([]);
 		})
 	));

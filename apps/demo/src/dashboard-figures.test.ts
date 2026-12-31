@@ -256,7 +256,7 @@ test('the average price has its sign and cents, and is absent for a person from 
 			const mean = prices.reduce((sum, price) => sum + price, 0) / prices.length;
 			const metrics = [RepairCost, PartPrice];
 			const office = yield* opens(demo, metrics);
-			expect(cardOf(office, PartPrice)).toBe(`€${mean.toFixed(2)}NowPrevious -`);
+			expect(cardOf(office, PartPrice)).toBe(`€${mean.toFixed(2)}Now`);
 			const caretaker = set.persons.find(({ role }) => role === 'caretaker')?.id ?? '';
 			const session = yield* opens(demo, metrics, { person: caretaker });
 			expect(cardOf(session, RepairCost)).toMatch(/of 10,000$/);

@@ -279,6 +279,30 @@ test('a request that moves to another room closes the actions until the new room
 		})
 	));
 
+test('a menu stays with the room that the person read, and a faster person refuses its action', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo({ ...three, bookings: requestsOf(1, () => oak.id) });
+			const session = yield* open(url);
+			yield* press(session, button(`Actions for ${oak.name}`));
+			yield* client.ChangeBooking({
+				bookingId: 'r0000',
+				roomId: oak.id,
+				revision: 1,
+				changes: { roomId: elm.id }
+			});
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* session.answered;
+			yield* press(session, item('Close room'));
+			yield* session.expect(HtmlLocator.role('dialog', { name: `Close ${oak.name}` })).toExist();
+			yield* client.CloseRoom({ roomId: oak.id });
+			yield* press(session, Locator.inside(surface, button('Close room')));
+			expect(session.inputs('CloseRoom')).toMatchObject([{ roomId: oak.id }]);
+			yield* session.expect(Locator.inside(surface, shown('Somebody was faster.'))).toExist();
+		})
+	));
+
 test('an action on a room reads the requests again', () =>
 	run(
 		Effect.gen(function* () {

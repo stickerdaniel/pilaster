@@ -27,7 +27,7 @@ export const Agents = toMcp(ShopApi, {
 );
 ```
 
-In `src/server.ts`, the layer stands beside the other routes: `Layer.mergeAll(OpenSession, Api, Agents)`.
+In `src/server.ts`, the layer stands beside the other routes: `Layer.mergeAll(OpenSession, CloseSession, Api, Agents)`.
 
 ## Sign the agent in
 
@@ -49,7 +49,7 @@ For an aggregate `Product` with a resource, these calls exist:
 | Call                                                                 | What it does                                                                                                          |
 | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `ProductPage`                                                        | the list with its search, filters and sort                                                                            |
-| `ProductCount`, `ProductTally`                                       | the number of products, a sum, an average, a trend or seven days for each id                                          |
+| `ProductCount`, `ProductTally`                                       | the number of products, a sum, an average, a last value, a trend or seven days for each id                            |
 | `ProductDetails`                                                     | one product with its history, and with `past` the [values of an earlier state](rights.md#what-an-earlier-state-tells) |
 | `ProductChoices`                                                     | the records that a field can point at, each with its name and its second line, or tags in use                         |
 | `CreateProduct`, `UpdateProduct`, `ArchiveProduct`, `RestoreProduct` | the same commands as in the admin, with the same rules                                                                |

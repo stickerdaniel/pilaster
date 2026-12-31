@@ -543,13 +543,18 @@ test('a request names the last answer about pins and views, so that the server s
 		})
 	));
 
-test('a panel without actions on many records asks who edits twice a minute, and a list asks nothing', () =>
+test('a panel without notices, numbers and actions on many records asks who edits twice a minute, and a list asks nothing', () =>
 	run(
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(few);
 			const alone = Layer.effect(
 				PanelSource,
-				Effect.map(PanelSource, (source) => ({ ...source, runs: undefined }))
+				Effect.map(PanelSource, (source) => ({
+					...source,
+					runs: undefined,
+					mark: undefined,
+					counted: undefined
+				}))
 			).pipe(Layer.provideMerge(DemoSources));
 			const session = yield* visit(url, {
 				person: ADA,

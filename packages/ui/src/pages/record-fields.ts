@@ -1,12 +1,14 @@
-import * as Schema from 'effect/Schema';
-import { fieldOf, grouped, isInUse, sectionsOn } from '#repo/core/internal';
+import { fieldOf, grouped, isInUse, keepsTimes, sectionsOn, TIMES } from '#repo/core/internal';
 import { bindField, fieldTypes, type AnyBoundField } from '#repo/fields/internal';
 import { valuesOf, type AnyFound, type Kit, type Values } from './kit.ts';
 
-const Moment = Schema.Number.annotate({ admin: { kind: 'dateTime', as: 'ago' } });
-const [created, updated] = (['created', 'updated'] as const).map((id) =>
-	bindField<unknown>(fieldTypes, fieldOf(id, Moment))
-) as [AnyBoundField, AnyBoundField];
+const [created, updated] = Object.entries({
+	created: TIMES.createdAt,
+	updated: TIMES.changedAt
+}).map(([id, time]) => bindField<unknown>(fieldTypes, fieldOf(id, time))) as [
+	AnyBoundField,
+	AnyBoundField
+];
 
 export const valuesIn = ({ record, history }: AnyFound): Values => ({
 	...record,
@@ -21,8 +23,11 @@ export const recordFieldsOf = (kit: Kit) => {
 		.filter(({ id, texts }) => id !== resource.title || texts.length > 0);
 	const listed = shown.filter((field) => field !== kit.badge);
 	const lastIds = listed.length - listed.findLastIndex(({ as }) => as !== 'id') - 1;
+	const times = keepsTimes(resource.schema)
+		? Object.keys(TIMES).map(kit.field)
+		: [created, updated];
 	const rows = [...listed];
-	rows.splice(listed.length - lastIds, 0, created, updated);
+	rows.splice(listed.length - lastIds, 0, ...times.filter((time) => !listed.includes(time)));
 
 	const visibleTo = (person: string, values: object, withheld?: readonly string[]) =>
 		rows.filter(({ id }) => !kit.isHidden(id, person, valuesOf(values), withheld));

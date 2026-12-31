@@ -5,6 +5,7 @@ import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { pipeline } from 'node:stream/promises';
+import { setTimeout as pause } from 'node:timers/promises';
 import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpEffect from 'effect/http/HttpEffect';
@@ -12,18 +13,21 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as References from 'effect/References';
 import * as Tracer from 'effect/Tracer';
-import type { RecordStore } from '#repo/source-domain';
+import type { Notice, RecordStore } from '#repo/source-domain';
 import { FileStore, FolderFiles } from '#repo/source-domain/files';
 import { actAs } from '../acting.ts';
 import { endSessionsOf } from '../acting-live.ts';
 import { DemoApi, layerDemo } from '../demo.ts';
 import type { FixtureSet } from '../fixtures.ts';
+import { Records } from '../records.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
 import { DIST } from './dist.ts';
 import { checkKeys } from './known-keys.ts';
 import { naming, readable } from './readable.ts';
+import { withRows } from './rows.ts';
 
 const LOOPBACK = '127.0.0.1';
+const MILLIS_UNTIL_LOST = 50;
 const TYPES: Readonly<Record<string, string>> = {
 	'.css': 'text/css',
 	'.html': 'text/html',
@@ -94,6 +98,7 @@ const listenOnLoopback = Effect.fn(function* (handle: Handle, files: Handle, fil
 			if (droppedCommand && body.includes(`"tag":"${droppedCommand}"`)) {
 				droppedCommand = undefined;
 				exchange.answered = await response.text();
+				await pause(MILLIS_UNTIL_LOST);
 				incoming.socket.destroy();
 				return;
 			}
@@ -181,22 +186,23 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 		HttpEffect.toWebHandler(answer),
 		at
 	);
-	const client = yield* DemoApi.clientHttp(connection.url).pipe(
-		Effect.provide([FetchHttpClient.layer, actAs('1')]),
-		Effect.map(naming)
-	);
 	const bookingIndex = yield* Effect.provide(BookingIndexGate, services);
 	const clientOf = (person: string) =>
 		DemoApi.clientHttp(connection.url).pipe(
 			Effect.provide([FetchHttpClient.layer, actAs(person)]),
-			Effect.map(naming)
+			Effect.map((client) => naming(withRows(client, DemoApi, services)))
 		);
 	return {
 		...connection,
-		client,
+		client: yield* clientOf('1'),
 		stored: (key: string) =>
 			Effect.flatMap(Effect.provide(FileStore, services), ({ head }) => head(key)),
 		clientOf,
+		notify: (notice: Notice) =>
+			Effect.provide(
+				Effect.flatMap(Records.Notices, (notices) => notices.send(notice)),
+				services
+			),
 		bookingIndex,
 		nextRead,
 		endSessionsOf: (person: string) => Effect.provide(endSessionsOf(person), services),

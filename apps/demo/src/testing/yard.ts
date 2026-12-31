@@ -13,6 +13,8 @@ import { GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { besideThePage } from './beside-the-page.ts';
+import { withRows } from './rows.ts';
 
 export const PEOPLE = {
 	office: { id: '1', name: 'Arlo Ashdown', role: 'office', teamIds: [] },
@@ -151,14 +153,16 @@ export const openYard = Effect.gen(function* () {
 	});
 	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
 	const line = yield* Latch.make(true);
-	const inProcess = YardApi.layerClientInProcess.pipe(
-		Layer.provide(Layer.succeedContext(services))
-	);
+	const inProcess = besideThePage(YardApi, services);
 	const sources = yard.sources(Shifts, Bays, Clients).pipe(Layer.provide(yard.layer));
 	const as = (role: Role) => carry(Effect.succeed(`${PEOPLE[role].id}:script`));
-	const client = yield* Effect.provide(
-		YardApi.clientInProcess,
-		Layer.merge(Layer.succeedContext(services), as('office'))
+	const client = withRows(
+		yield* Effect.provide(
+			YardApi.clientInProcess,
+			Layer.merge(Layer.succeedContext(services), as('office'))
+		),
+		YardApi,
+		services
 	);
 	const sourcesFor = (role: Role) =>
 		sources.pipe(Layer.provide(inProcess.pipe(Layer.provide(as(role)))));

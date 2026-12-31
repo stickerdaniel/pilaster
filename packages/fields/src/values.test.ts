@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { afterEach, expect, test, vi } from 'vitest';
 import { BookTable, fields } from './testing/books.ts';
+import { zoneNamed } from './time.ts';
 
 const NOW = Date.UTC(2027, 0, 4, 12);
 const HOUR = 3_600_000;
@@ -63,6 +64,24 @@ test('a time that is shown by its age says how long ago it was', () =>
 			expect(book.display('changedAt')).toMatch(/^Jan 4, .*3 hours ago$/);
 			expect(book.cell('dueAt')).toMatch(/^Jan 4, 2027, /);
 			expect(book.display('dueAt')).toMatch(/^Mon, Jan 4, 2027, /);
+		})
+	));
+
+test('a time that the clock of the server puts just ahead counts as this minute', () =>
+	run(
+		Effect.gen(function* () {
+			const book = yield* show({ changedAt: NOW + 40_000 });
+			expect(book.cell('changedAt')).toBe('this minute');
+			expect(book.display('changedAt')).toMatch(/^Jan 4, .*this minute$/);
+		})
+	));
+
+test('a time that is still to come has its day alone', () =>
+	run(
+		Effect.gen(function* () {
+			const book = yield* show({ changedAt: NOW + 26 * HOUR });
+			expect(book.cell('changedAt')).toMatch(/^Jan 5, 2027, [^a-z]*$/);
+			expect(book.display('changedAt')).toMatch(/^Jan 5, [^a-z]*$/);
 		})
 	));
 
@@ -152,6 +171,16 @@ test('a length reads with its units, a time without a date, and a decimal with a
 			expect(ids.map(book.display)).toEqual(texts);
 		})
 	));
+
+test.each([
+	['Asia/Taipei', 'Taipei time'],
+	['America/Argentina/Buenos_Aires', 'Buenos Aires time'],
+	['America/Port-au-Prince', 'Port-au-Prince time'],
+	['UTC', 'UTC'],
+	['Etc/GMT+5', 'GMT-5']
+])('the time zone %s reads as %s', (zone, name) => {
+	expect(zoneNamed(zone)).toBe(name);
+});
 
 const copy = HtmlLocator.role('button', { name: 'Copy ID' });
 

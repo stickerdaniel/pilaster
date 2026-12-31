@@ -51,7 +51,9 @@ const readerOf = Effect.fnUntraced(function* ({ panel: { resources }, bound }: S
 	const left = yield* timesLeft;
 	const sources = yield* Effect.context<SourceOf<string>>();
 	const earlier = new Map<string, Choices>();
+	const asked = new Map<string, number>();
 	let current = '';
+	let repeats = 0;
 
 	const withDetails = Effect.fnUntraced(function* (
 		asker: AnyResource,
@@ -79,25 +81,42 @@ const readerOf = Effect.fnUntraced(function* ({ panel: { resources }, bound }: S
 		return told;
 	});
 
-	return ({ resource, form, field, search, follows, other }: typeof ReadChoices.args.Type) => {
+	return ({
+		resource,
+		form,
+		field,
+		search,
+		follows,
+		other,
+		chosen
+	}: typeof ReadChoices.args.Type) => {
 		const asker = resources.find(({ resourceName }) => resourceName === resource);
 		if (!asker) return Effect.fail(new ChoicesUnread({ refused: true }));
 		const source = Context.get(sources, queriesOf(asker).Source);
-		if (current !== `${resource} ${form}`) earlier.clear();
+		if (current !== `${resource} ${form}`) {
+			earlier.clear();
+			asked.clear();
+		}
 		current = `${resource} ${form}`;
-		const asked = JSON.stringify([field, follows]);
+		const place = JSON.stringify([field, follows]);
+		const question = JSON.stringify([field, follows, search, other, chosen]);
+		if (asked.get(question) === left()) repeats += 1;
+		asked.set(question, left());
 		const stillOffered = (found: Choices) => {
-			if (search !== '' || Object.keys(follows).length === 0) return found;
-			const offered = found.entries.length === 0 ? (earlier.get(asked) ?? found) : found;
-			earlier.set(asked, offered);
+			if (search !== '' || chosen !== undefined || Object.keys(follows ?? {}).length === 0)
+				return found;
+			const offered = found.entries.length === 0 ? (earlier.get(place) ?? found) : found;
+			earlier.set(place, offered);
 			return offered;
 		};
 		return whileSignedIn(
 			source.choices(field as never, {
 				search,
-				values: follows as never,
-				...(form !== undefined && { form: `${resource} ${form} ${left()}` }),
-				...(other !== undefined && { other })
+				values: (follows ?? {}) as never,
+				fits: follows !== undefined,
+				...(form !== undefined && { form: `${resource} ${form} ${left()} ${repeats}` }),
+				...(other !== undefined && { other }),
+				...(chosen !== undefined && { chosen })
 			})
 		).pipe(
 			Effect.flatMap((offers) => withDetails(asker, field, offers)),

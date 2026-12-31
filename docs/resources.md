@@ -3,7 +3,7 @@
 A resource is one kind of record in the admin, such as the products of the shop. You describe it once with `Records.Resource`, and a person gets:
 
 - a list with columns, a search, filters, sorts and pages of 25, 50, 100 or [all rows](#all-rows-on-one-page), where they [choose the columns](#columns-and-page-size)
-- a form to create a record and to edit it
+- a form to create a record and to edit it, which the key `C` opens from the list for a new record
 - a page for each record, with its fields and its history
 - an action to archive a record, and a list of the [archived ones](actions.md#restore-an-archived-record)
 
@@ -23,6 +23,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `open`             | the values of filters that count as open in the [question before an archive](actions.md#what-still-names-a-record) | the question has one number                 |
 | `filterGroups`     | filters by yes or no that [stand together](#filter-a-list)                                                         | each filter stands alone                    |
 | `sorts`            | the columns that sort the list, the first one at the start                                                         | the list has the order of the `id`          |
+| `sort`             | the [order at the start](#when-a-record-was-created-and-changed), such as the newest first                         | the first of `sorts`, upwards               |
 | `list`             | the columns a list starts with                                                                                     | every field but the `id`                    |
 | `editInList`       | the columns that a person [changes in the list](#change-a-value-in-the-list)                                       | the form alone changes a record             |
 | `exports`          | the right to [save the list as a file](#export-a-list)                                                             | the list has no export                      |
@@ -37,6 +38,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `alsoCalled`       | other words that [find the list](pages.md#a-menu-of-more-than-12-lists)                                            | its name and its group find it              |
 | `links`            | links on the page, in the menu of a row and above the list                                                         | none                                        |
 | `lists`            | the lists of other resources on the page                                                                           | none                                        |
+| `waits`            | a filter for the [records that wait](#how-many-records-wait), such as `{ paid: false }`                            | no number in the menu                       |
 | `lenses`           | [second lists](lenses.md), each for one task                                                                       | none                                        |
 | `calendar`         | the two times of a record that place it in a [calendar](calendars.md)                                              | no calendar                                 |
 | `note`             | a short text beside the name, such as "3 seats", in a [calendar](calendars.md#options)                             | no text                                     |
@@ -45,7 +47,49 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `actions`          | [actions](actions.md) of your own                                                                                  | archive alone                               |
 | `version`          | a number to raise after a [change of the schema](storage.md)                                                       | 0                                           |
 
-Each record also has `archived`, yes or no, `revision`, a number that grows with each change, and `archivedAt` and `archivedBy`, which say [when it was archived and by whom](actions.md#restore-an-archived-record). A field of your own needs another name.
+Each record also has these fields. The start stops when a field of your own has one of the names:
+
+| Field                      | What it says                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------ |
+| `archived`                 | yes or no                                                                      |
+| `revision`                 | a number that grows with each change                                           |
+| `archivedAt`, `archivedBy` | [when it was archived and by whom](actions.md#restore-an-archived-record)      |
+| `createdAt`, `changedAt`   | [when it was created and last changed](#when-a-record-was-created-and-changed) |
+
+## When a record was created and changed
+
+The page of a record shows "Created" and "Updated". A person adds both to a list with the button "Columns", and sorts by them. You declare nothing for it. In a [lens](lenses.md), the times sort when its `list` or its `sort` names them. A list of tickets that opens with the newest on top and shows its time from the start is `tickets.ts`:
+
+```ts tickets.ts
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Ticket = Schema.Struct({
+	id: Schema.String,
+	subject: Schema.String.check(Schema.isNonEmpty())
+});
+
+export class TicketRecord extends Records.Aggregate('Ticket', {
+	schema: Ticket,
+	right: SignedIn
+}) {}
+
+export class Tickets extends Records.Resource('Tickets', {
+	from: TicketRecord,
+	right: SignedIn,
+	title: 'subject',
+	sorts: ['subject'],
+	sort: { by: 'createdAt', descending: true },
+	list: ['subject', 'createdAt']
+}) {}
+```
+
+`sort` takes each field that can sort, also one that `sorts` leaves out. A lens without a `sort` of its own starts in the same order.
+
+- "Updated" is the time of the newest entry in the history. A save, an archive, a restore, "Undo" and an [action of your own](actions.md) move it.
+- A [link](#link-two-records) has both times. A link that was removed and made again was created on the day it was made again.
+- A resource over `Records.ByHand` has neither field, and its page reads both times from the history.
 
 ## Refer to another record
 
@@ -112,6 +156,8 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 	resources: [Products, Orders]
 }) {}
 ```
+
+While the form of a stored record with a relation is open, the page reads this record again every 15 seconds. When somebody lets the person see a related record again, it comes back into the form, and the message that the person can no longer remove it goes. What the person typed stays. A tab in the background asks for nothing.
 
 ## Tell two records of one name apart
 
@@ -308,17 +354,19 @@ export class Supplies extends Records.Resource('Supplies', {
 
 On the page of a product, the list has the title "Suppliers", and each name in it leads to the supplier. "Add suppliers" opens a panel beside the page. The person chooses up to 50 suppliers there and gives the other values once, for all of them. A supplier that is linked already stands in the choice with the words "Linked already". The menu of a row changes or removes the link. The page of an archived product has no "Add suppliers". When two kinds of links lead from a product to suppliers, the lists, the buttons and the panels have the names of the links in place of "Suppliers".
 
-| Option           | What it sets                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------ |
-| `schema`         | the fields of the link, without an `id`                                              |
-| `between`        | the two fields that name the records. Each refers to one record, never null          |
-| `right`          | the right to link, change and remove. It is apart from the rights of the two records |
-| `sees`, `access` | the rules of a record, as in [Rights](rights.md)                                     |
+| Option           | What it sets                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| `schema`         | the fields of the link, without an `id`                                                    |
+| `between`        | the two fields that name the records. Each refers to one record, never null                |
+| `right`          | the right to link, change and remove. It is apart from the rights of the two records       |
+| `sees`, `access` | the rules of a record, as in [Rights](rights.md)                                           |
+| `offers`         | which records a reference takes, as in [Fields](fields.md#offer-only-the-records-that-fit) |
 
 - A pair has one link. A second one is refused with `LinkExists`, which names the record that is linked already.
 - The ID is made from both, such as `mug:acme`. A `:` or a `%` in an ID is written as `%3A` or `%25`.
 - `AddSupply` takes a list of IDs for each side and at most 50 pairs. All of them are saved, or none. `UpdateSupply` changes the other fields, and `RemoveSupply` ends the link. Both records stay.
-- A link that was removed can be made again. It keeps its history.
+- `offers` can follow the other fields of the link. The start refuses `follows` on a field of `between`, because one "Add" takes several records there.
+- A link that was removed can be made again. It keeps its [history](#links-in-the-history).
 - `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.
 - A link holds no [file](files.md) and takes no [import from a file](import.md). It has no [copy](#copy-a-record) either, because a pair has one link. `exports`, `lenses`, `calendar` and `actions` work as for every resource.
 - Both fields of `between` can refer to the same resource, such as a product and its spare part. The panel leaves the record of the page out of the choice, and the server takes a link of a record with itself from a script unless your project checks it.
@@ -327,6 +375,15 @@ On the page of a product, the list has the title "Suppliers", and each name in i
 "At most five suppliers for a product" is a rule over many links, and no stream of one link can check it. Write an aggregate by hand for such a rule.
 
 A link goes with its records: once one of them is [deleted for good](storage.md#delete-a-record-for-good), the values of its links are removed as well. The [question before it](actions.md#what-still-names-a-record) has the number of these links.
+
+### Links in the history
+
+The history of a product and of a supplier says who linked them, changed the link or removed it. These entries stand among those of the record, in the order of time: "Linked ACME", "Changed the link to ACME", "Removed ACME", with the values of the link below. The name leads to the page of the link. When two kinds of links lead to suppliers, each entry has the name of its kind behind it.
+
+- The page has the newest 25 entries about links. "Show earlier entries" will load the ones before them.
+- An entry about a link has no button "Go back to this".
+- Links from before the admin had these entries, and links that a script wrote, stand there too.
+- Once the supplier is [deleted for good](storage.md#delete-a-record-for-good), "A link to a deleted supplier ended" takes the place of all entries about it. [Rights](rights.md#which-links-a-person-sees) says who reads what.
 
 ### Bring links from another system
 
@@ -426,7 +483,7 @@ In a [saved view](#views-that-a-person-saves) a change of the columns belongs to
 
 ### All rows on one page
 
-"Rows per page" below the list has "All" as its last entry. The person then scrolls through every row, and the arrows between the pages are gone. The foot says which rows are in view and how many there are, such as "Rows 501 to 510 of 1,000".
+"Rows per page" stands below the list, on a phone too, and has "All" as its last entry. The person then scrolls through every row, and the arrows between the pages are gone. The foot says which rows are in view and how many there are, such as "Rows 501 to 510 of 1,000".
 
 - The list reads 100 rows at a time, where the person scrolls to. Each refresh reads the first 100 rows and up to 400 rows around the ones in view.
 - A row that somebody adds or removes further up moves nothing on the screen.
@@ -512,7 +569,7 @@ A person points at a value and presses the pencil, or goes to it with Tab and th
 
 On a phone the pencil in the head of a column opens the values one after the other, and so does a long touch on a value.
 
-- A save runs the update action of the resource. The rights, the checks and the history are those of the form.
+- A save runs the update action of the resource. The rights, the checks and the history are those of the form, and so is ["Undo"](actions.md#take-back-a-change).
 - A changed row keeps its place, also when it no longer fits the sort or the filter. The foot of the list says so and has a button for the new order.
 - A value that the server refuses stays in its cell with the reason.
 - When two people change one field of a record, the second one sees both values and chooses. An update action of your own needs a refusal with [`current`](actions.md) for this, or the list compares the value with the last one that it read.
@@ -545,22 +602,23 @@ A filter holds a list of values. A record is in the list when it has one of them
 | `/orders?pieces=10..50`              | the orders of 10 to 50 pieces, both ends included |
 | `/orders?pieces=10..`                | the orders of 10 pieces or more                   |
 | `/orders?at=last+7+days`             | the orders of the last seven days                 |
+| `/orders?at=this+month`              | the orders since the first of this month          |
 | `/orders?at=2026-12-01..2026-12-24`  | the orders of 1 to 24 December                    |
 | `/products?note=50+%25+off`          | the products whose note contains "50 % off"       |
 | `/products?note=`                    | the products without a note                       |
 
 The schema of the field decides what its filter takes:
 
-| Field                           | In the address                                            | In your code                                                                 |
-| ------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| a number                        | `10..50`, `10..` or `..50`                                | `{ from: 10, to: 50 }`, or one of the two                                    |
-| a day                           | `2026-12-01..2026-12-24`                                  | `{ from: '2026-12-01', to: '2026-12-24' }`                                   |
-| a time                          | a span of days, or `last 7 days`, `upcoming` and the like | the same span or word in a metric, `{ from, to }` in milliseconds in a query |
-| a text                          | `50 % off`                                                | `{ contains: '50 % off' }`                                                   |
-| a choice, yes or no, a relation | the value                                                 | the value                                                                    |
-| a country                       | its code, such as `DE`                                    | the same code                                                                |
+| Field                           | In the address                                                          | In your code                                                                                                                      |
+| ------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| a number                        | `10..50`, `10..` or `..50`                                              | `{ from: 10, to: 50 }`, or one of the two                                                                                         |
+| a day                           | `2026-12-01..2026-12-24`                                                | `{ from: '2026-12-01', to: '2026-12-24' }`                                                                                        |
+| a time                          | a span of days, or `last 7 days`, `this month`, `upcoming` and the like | the same span or word in a metric, `{ from, to }` in milliseconds or `{ during: 'this month', zone: 'Europe/Berlin' }` in a query |
+| a text                          | `50 % off`                                                              | `{ contains: '50 % off' }`                                                                                                        |
+| a choice, yes or no, a relation | the value                                                               | the value                                                                                                                         |
+| a country                       | its code, such as `DE`                                                  | the same code                                                                                                                     |
 
-A text is found as the search finds it, in upper and lower case. The days of a time begin and end in the zone of the person who reads the list.
+A text is found as the search finds it, in upper and lower case. The days of a time begin and end in the zone of the person who reads the list. So do `today`, `yesterday`, `this week` from Monday on, `this month`, `this quarter` and `this year`. Each of them ends now, and `yesterday` ends at midnight. The browser sends its zone with the word, and the server refuses a zone that it does not know. A run and an export keep the zone they started with. A saved or shared view keeps the word alone, so each person reads it in their own zone.
 
 An empty value asks for the records without a value. It works for a field that can be `null`, and for a text that can be empty. When a value does not fit the field, the list opens without this filter.
 
@@ -623,7 +681,39 @@ export const count = (orders: Table<typeof OrderRecord.schema.Type>, asked: type
 	orders.count(oneOf(asked));
 ```
 
-`count` with `{ productId: ['p1', 'p2'], pieces: [{ from: 10 }] }` counts the orders of both products with 10 pieces or more. With the time of now as its second argument, `oneOf(asked, now)` also reads words such as `last 7 days`. For a sum or a trend over a query of your own, see [Dashboards](dashboards.md#a-resource-with-queries-of-your-own).
+`count` with `{ productId: ['p1', 'p2'], pieces: [{ from: 10 }] }` counts the orders of both products with 10 pieces or more. With the time of now as its second argument, `oneOf(asked, now)` also reads `last 7 days`, `{ during: 'today', zone }` and the like. For a sum or a trend over a query of your own, see [Dashboards](dashboards.md#a-resource-with-queries-of-your-own).
+
+## How many records wait
+
+`waits` names the records that ask for work. The menu then says how many there are, such as "Lost items 7". This is `lost-items.ts`:
+
+```ts lost-items.ts
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+export class LostItemRecord extends Records.Aggregate('LostItem', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		code: Schema.String,
+		handedOut: Schema.Boolean
+	}),
+	right: SignedIn
+}) {}
+
+export class LostItems extends Records.Resource('LostItems', {
+	from: LostItemRecord,
+	right: SignedIn,
+	title: 'code',
+	waits: { handedOut: false }
+}) {}
+```
+
+Archived records are left out. A number for a rule with a time or with the person needs a [lens](lenses.md#how-many-records-wait), which also says where the numbers stand.
+
+The number counts the records that a person sees. A person has no number when they may not read the list, or when `access` may hide a field of `waits` from them.
+
+An `Admin.Resource` with queries of its own takes the values of fields in `filters`, such as `waits: { status: 'requested' }`. The page then asks the query `total` with this filter every 30 seconds. A field whose filter takes a span or a part of a text, such as a time or a note, stops the start. Count its records with a [lens](lenses.md#rows-of-your-own-queries).
 
 ## Export a list
 
@@ -682,16 +772,16 @@ Beside the title a row shows three short fields, such as a name, a number or a d
 | `Esc`                      | closes the search, and the page is as it was             |
 | `?`                        | shows all keys                                           |
 
-The list behind `?` has a switch that turns off `/`, `?`, `F` and every other key with one letter. A person also finds this list as "Keys" in the menu under their name.
+The list behind `?` has a switch that turns off `/`, `?`, `F`, `C` and every other key with one letter. A person also finds this list as "Keys" in the menu under their name.
 
-The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too. This is `find-lamp.ts`:
+The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too, and [Run a script](import.md#run-a-script) shows how it connects. This is `find-lamp.ts`:
 
 ```ts find-lamp.ts
 import * as Effect from 'effect/Effect';
 import { ShopApi } from './panel.ts';
 
 export const findLamp = Effect.gen(function* () {
-	const shop = yield* ShopApi.client;
+	const shop = yield* ShopApi.Client;
 	const { groups, unanswered } = yield* shop.PilasterSearch({ term: 'lamp', only: null });
 	return { found: groups.map(({ resource, count }) => `${resource}: ${count}`), unanswered };
 });
@@ -725,7 +815,16 @@ A view needs the server of `connect`, and your model needs all parts of `Records
 
 ## Views that a team shares
 
-A person who may change the records of a list can share a view of it: a name with the search, the filters, the sort and the columns. Everybody who may open the list then gets this view from the server. The pages of the admin have no button for it yet. A script or a component of your own sends `PilasterShareViews` and reads the views with `PilasterPulse`. When the views take longer than 2 seconds, the answer comes without `team`.
+A person who may change the records of a list can share a view of it. "Save view" then has a box "For everybody who can open Orders", and "View" has "For everybody" for a view that stands already. The view comes to everybody who may open the list, within 30 seconds, with an icon in the menu and the name of the person who saved it last.
+
+- Everybody with the right changes, renames and removes a shared view, also one that somebody else saved. "Only for me" takes it away from the team and keeps it for this person.
+- Everybody else opens the view, reads who can change it, and saves a changed list as a view of their own.
+- When two people changed different parts of a view, the second save keeps both. When both changed the same filter, the second person sees both values and picks. Nothing is replaced before that.
+- "Undo" brings a removed view back to everybody.
+- When [`access`](rights.md) hides a filter, the sort or a column of the view from a person, they get the view without it. A line above the list names a hidden filter. This person cannot change the view.
+- A shared view keeps the columns of fields. The columns of [trends](dashboards.md#draw-a-trend) stay the choice of each person.
+
+Your own code sends `PilasterShareViews` and reads the views with `PilasterPulse`. When the views take longer than 2 seconds, the answer comes without `team`.
 
 `sharesViews` names another right. `sharesViews: false` closes the list for shared views: the ones that stand reach nobody, and they come back when the word goes. A resource whose aggregate you wrote by hand shares views only with a right in `sharesViews`.
 

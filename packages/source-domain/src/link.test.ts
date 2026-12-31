@@ -3,6 +3,7 @@ import * as Layer from 'effect/Layer';
 import type { Scope } from 'effect/Scope';
 import { expect, test } from 'vitest';
 import { RecordStore } from './store.ts';
+import { receiptsOf } from './testing/receipts.ts';
 import { openSupplying, type OpenSupplying } from './testing/supplies.ts';
 
 const run = <A, E>(
@@ -23,6 +24,8 @@ const LISTING = {
 	after: null
 } as const;
 
+const TIMES = { createdAt: expect.any(Number), changedAt: expect.any(Number) };
+
 const slowTables = Layer.effect(
 	RecordStore,
 	Effect.map(RecordStore, (store) =>
@@ -38,12 +41,15 @@ const slowTables = Layer.effect(
 ).pipe(Layer.provide(RecordStore.layerMemory));
 
 const fill = Effect.fn(function* (ada: Client) {
-	yield* ada.CreateProduct({ id: 'mug', name: 'Mug' });
-	yield* ada.CreateProduct({ id: 'cap', name: 'Cap' });
-	yield* ada.CreateSupplier({ id: 'acme', name: 'ACME', secret: false });
-	yield* ada.CreateSupplier({ id: 'brio', name: 'Brio', secret: false });
-	const { commits } = yield* ada.CreateSupplier({ id: 'spy', name: 'Spy', secret: true });
-	return commits;
+	return receiptsOf(
+		yield* Effect.all([
+			ada.CreateProduct({ id: 'mug', name: 'Mug' }),
+			ada.CreateProduct({ id: 'cap', name: 'Cap' }),
+			ada.CreateSupplier({ id: 'acme', name: 'ACME', secret: false }),
+			ada.CreateSupplier({ id: 'brio', name: 'Brio', secret: false }),
+			ada.CreateSupplier({ id: 'spy', name: 'Spy', secret: true })
+		])
+	);
 });
 
 const linked = (client: Client, atLeast: Parameters<Client['SupplyPage']>[1] = {}) =>
@@ -78,7 +84,8 @@ test('a person with the right to link and without the right to edit links two su
 						supplier,
 						cost: 12,
 						note: '',
-						revision: 1
+						revision: 1,
+						...TIMES
 					},
 					labels: { product: 'Mug', supplier: supplier === 'acme' ? 'ACME' : 'Brio' }
 				}))
@@ -168,13 +175,14 @@ test('an archived, a missing and a hidden supplier are refused at the field, wit
 test('a link that a rule hides leaves no trace in the choice, and its answers are those of a missing one', () =>
 	run(({ ada, as }) =>
 		Effect.gen(function* () {
-			yield* fill(ada);
-			const { commits: atLeast } = yield* ada.AddSupply({
-				product: ['mug'],
-				supplier: ['acme'],
-				cost: 500
-			});
-			yield* ada.AddSupply({ product: ['mug'], supplier: ['brio'], cost: 50 });
+			const filled = yield* fill(ada);
+			const links = receiptsOf(
+				yield* Effect.all([
+					ada.AddSupply({ product: ['mug'], supplier: ['acme'], cost: 500 }),
+					ada.AddSupply({ product: ['mug'], supplier: ['brio'], cost: 50 })
+				])
+			);
+			const atLeast = [...filled, ...links];
 			const lea = yield* as('lea');
 			const choices = yield* lea.SupplyChoices(
 				{ field: 'supplier', search: '', other: 'mug' },
@@ -306,7 +314,15 @@ test('a removed link can be made again, its list names it once, and an old form 
 				{ atLeast }
 			);
 			expect(entries.map(({ record }) => record)).toEqual([
-				{ id: 'mug:acme', product: 'mug', supplier: 'acme', cost: 14, note: '', revision: 3 }
+				{
+					id: 'mug:acme',
+					product: 'mug',
+					supplier: 'acme',
+					cost: 14,
+					note: '',
+					revision: 3,
+					...TIMES
+				}
 			]);
 			const late = yield* refusal(
 				ada.UpdateSupply({ id: 'mug:acme', revision: 1, changes: { cost: 1 } })
@@ -375,21 +391,23 @@ test('ids with a colon or a percent sign give links of their own', () =>
 	run(({ ada }) =>
 		Effect.gen(function* () {
 			yield* fill(ada);
-			for (const id of ['a', 'a:b', 'a%3Ab']) yield* ada.CreateProduct({ id, name: id });
-			for (const id of ['b:c', 'c']) yield* ada.CreateSupplier({ id, name: id, secret: false });
+			const filled = receiptsOf(
+				yield* Effect.all([
+					...['a', 'a:b', 'a%3Ab'].map((id) => ada.CreateProduct({ id, name: id })),
+					...['b:c', 'c'].map((id) => ada.CreateSupplier({ id, name: id, secret: false }))
+				])
+			);
 			const pairs = [
 				['a', 'b:c'],
 				['a:b', 'c'],
 				['a%3Ab', 'c']
 			] as const;
-			const ids = yield* Effect.forEach(pairs, ([product, supplier]) =>
-				Effect.map(
-					ada.AddSupply({ product: [product], supplier: [supplier], cost: 1 }),
-					({ reply }) => reply.ids
-				)
+			const added = yield* Effect.forEach(pairs, ([product, supplier]) =>
+				ada.AddSupply({ product: [product], supplier: [supplier], cost: 1 })
 			);
-			expect(ids.flat()).toEqual(['a:b%3Ac', 'a%3Ab:c', 'a%253Ab:c']);
-			const { commits: atLeast } = yield* ada.RemoveSupply({ id: 'a%3Ab:c' });
+			expect(added.flatMap(({ reply }) => reply.ids)).toEqual(['a:b%3Ac', 'a%3Ab:c', 'a%253Ab:c']);
+			const { commits } = yield* ada.RemoveSupply({ id: 'a%3Ab:c' });
+			const atLeast = [...filled, ...receiptsOf(added), ...commits];
 			expect(yield* linked(ada, { atLeast })).toEqual(['a%253Ab:c', 'a:b%3Ac']);
 		})
 	));
@@ -429,7 +447,15 @@ test('links from another system come with bring, and a second call changes nothi
 			const atLeast = [...removed.commits, ...commits];
 			const { entries } = yield* ada.SupplyPage(LISTING, { atLeast });
 			expect(entries.map(({ record }) => record)).toEqual([
-				{ id: 'mug:brio', product: 'mug', supplier: 'brio', cost: 14, note: 'Old', revision: 2 }
+				{
+					id: 'mug:brio',
+					product: 'mug',
+					supplier: 'brio',
+					cost: 14,
+					note: 'Old',
+					revision: 2,
+					...TIMES
+				}
 			]);
 			const found = yield* ada.SupplyDetails({ id: 'mug:brio' }, { atLeast });
 			expect(found?.history.at(-1)).toMatchObject({ title: 'Added', person: 'Import' });

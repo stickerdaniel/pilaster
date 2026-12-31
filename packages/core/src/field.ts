@@ -52,6 +52,7 @@ declare module 'effect/Schema' {
 						readonly from?: string;
 						readonly syntax?: string;
 						readonly currency?: string;
+						readonly lasting?: string;
 				  }
 				| undefined;
 			readonly decimals?: number | undefined;
@@ -70,6 +71,7 @@ export interface FieldOutline {
 	readonly relation: RecordSchema | undefined;
 	readonly creates: boolean | undefined;
 	readonly follows: readonly string[];
+	readonly offered?: boolean;
 	readonly from: string | undefined;
 	readonly schema: Schema.Constraint;
 }
@@ -93,6 +95,7 @@ export interface Field extends FieldOutline {
 	readonly syntax: string | undefined;
 	readonly isStored: boolean;
 	readonly whenEmpty: string | undefined;
+	readonly lasting: string | undefined;
 	readonly initial: unknown;
 	readonly within: Within | undefined;
 	readonly language: Language | undefined;
@@ -298,6 +301,25 @@ export const storedIn = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
 		Object.entries(fields).map(([id, schema]) => [id, storedOf(schema)])
 	) as unknown as Fields;
 
+const looseOf = (ast: SchemaAST.AST): SchemaAST.AST => {
+	const [link, ...links] = (ast.encoding ?? []).map(
+		({ to, transformation }) => new SchemaAST.Link(looseOf(to), transformation)
+	);
+	const changes = { checks: undefined, encoding: link && ([link, ...links] as const) };
+	if (SchemaAST.isUnion(ast)) return copyOf(ast, { ...changes, types: ast.types.map(looseOf) });
+	return SchemaAST.isArrays(ast)
+		? copyOf(ast, { ...changes, elements: [], rest: itemsOf(ast).slice(0, 1) })
+		: ast;
+};
+
+export const seenIn = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
+	Object.fromEntries(
+		Object.entries(fields).map(([id, schema]) => [
+			id,
+			holdsReferences(schema) ? Schema.make(looseOf(schema.ast)) : schema
+		])
+	) as unknown as Fields;
+
 const partOf = (schema: Schema.Constraint) => {
 	const texts = textsOf(schema);
 	if (texts.length === 0) return mayLack(schema);
@@ -434,11 +456,22 @@ export const refersTo =
 			admin: { ...adminOf(schema), relation, creates: create }
 		}) as unknown as S & RefersTo<Target>;
 
+export const lasting =
+	(says: string) =>
+	<S extends Schema.Top>(schema: S): S =>
+		schema.annotate({ admin: { ...adminOf(schema), lasting: says } }) as unknown as S;
+
 export const targetOf = (schema: Schema.Constraint | undefined) =>
 	schema && adminOf(schema).relation?.();
 
 export const holdsReferences = (schema: Schema.Constraint) =>
 	isList(schema) && adminOf(schema).relation !== undefined;
+
+export const followingIn = (fields: Schema.Struct.Fields): readonly string[] =>
+	Object.entries(fields).flatMap(([id, schema]) => [
+		...(adminOf(schema).follows?.length ? [id] : []),
+		...followingIn(partsIn(schema)?.part.fields ?? {})
+	]);
 
 export const referencesIn = ({ fields }: RecordSchema): readonly string[] =>
 	Object.entries(fields).flatMap(([id, schema]) => (adminOf(schema).relation ? [id] : []));
@@ -493,7 +526,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 	const labels =
 		[...annotations, ...inItemsOf(schema)].find((found) => found?.labels)?.labels ?? {};
 	const decimals = annotations.find((found) => found?.decimals)?.decimals ?? 0;
-	const { variants = {}, unit, whenEmpty, headings = [] } = adminIn(schemas);
+	const { variants = {}, unit, whenEmpty, lasting, headings = [] } = adminIn(schemas);
 	const { currency, syntax } = adminIn(withTexts(schemas));
 	const accepts = Schema.is(Schema.toType(schema));
 	const holdsMany = isList(schema);
@@ -543,6 +576,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		syntax,
 		isStored: false,
 		whenEmpty,
+		lasting,
 		initial: schemas
 			.filter((each) => !isMadeAtEachCall(each))
 			.map(defaultOf)

@@ -155,6 +155,8 @@ test('a message without an answer leaves with its close button, and the next cli
 	await expect(titles(page)).toHaveText(NAMES);
 	await settled();
 	const sent = commands(page);
+	await button(page, 'Actions for Clamp').focus();
+	await expect(button(page, 'Actions for Clamp')).toHaveAttribute('data-slot', 'button');
 	await Effect.runPromise(demo.cut);
 	await showFromRow(page, 'Clamp');
 	await expect(messages(page)).toContainText('No answer from the server');

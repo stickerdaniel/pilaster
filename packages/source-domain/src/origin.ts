@@ -138,6 +138,7 @@ export interface Origin {
 	readonly aggregate: Domain.Aggregate.Any;
 	readonly sighted: AnySighted;
 	readonly archives: boolean;
+	readonly begins?: string | undefined;
 	readonly checks: RecordChecks;
 	readonly choosable: Where;
 	readonly removedBy: readonly string[];
@@ -170,6 +171,7 @@ export const originOf = (from: From): Origin => {
 			aggregate: from as unknown as Domain.Aggregate.Any,
 			sighted: from as unknown as AnySighted,
 			archives: false,
+			begins: link.Added.tag,
 			checks,
 			choosable: {},
 			link,
@@ -189,6 +191,7 @@ export const originOf = (from: From): Origin => {
 			aggregate: from as unknown as Domain.Aggregate.Any,
 			sighted: from as unknown as AnySighted,
 			archives: true,
+			begins: (from as unknown as { readonly Created: Domain.Event.Any }).Created.tag,
 			checks: (from as unknown as { readonly checks: RecordChecks }).checks,
 			choosable: { archived: false } as Where,
 			deletion,
@@ -222,6 +225,7 @@ export interface Listed {
 	readonly shape: TableShape;
 	readonly takesLens: boolean;
 	readonly rows: Domain.Projection.Any;
+	readonly past?: { readonly rows: Domain.Projection.Any; readonly table: string } | undefined;
 	readonly waits: readonly Domain.Projection.Any[];
 }
 

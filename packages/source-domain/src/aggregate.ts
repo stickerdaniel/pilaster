@@ -11,13 +11,17 @@ import {
 	differencesIn,
 	fileFieldsOf,
 	fileTakenIn,
+	holdsEntries,
 	holdsReferences,
 	inputNamesOf,
 	inputValuesOf,
+	keepOffers,
 	MOST_PARTS,
 	MOST_REFERENCES,
 	heldTakenIn,
+	ownerOf,
 	type HoldsFile,
+	type OffersIn,
 	type Command,
 	type ListedIn,
 	type ReferenceOf,
@@ -73,8 +77,9 @@ import {
 	type Recorded
 } from './flat.ts';
 import { late } from './late.ts';
+import { checkOffers, type OffersOn } from './offers.ts';
 import { chosenFrom, mayOpenWith } from './origin.ts';
-import { checkWhole, namedIn, type Holds } from './named.ts';
+import { checkWhole, namedIn, nameOfRead, type Holds } from './named.ts';
 import {
 	changedMeanwhileOf,
 	FieldClosed,
@@ -118,14 +123,15 @@ type Decide<S extends RecordSchema, Cs extends readonly OwnCommand[]> = {
 	readonly [Tag in Cs[number]['tag']]: DecideOne<S, Extract<Cs[number], { readonly tag: Tag }>>;
 };
 
-const PARTS = ['Create', 'Update', 'Archive'] as const;
+const PARTS = ['Create', 'Update'] as const;
 const PASTS = ['Created', 'Updated', 'Archived'] as const;
 type TakenName<S, N extends string> =
 	HoldsFile<S> extends true ? `Request${N}File` | `Sweep${N}` : never;
 type TakenPast<S, N extends string> =
 	HoldsFile<S> extends true ? `${N}${(typeof FILE_PASTS)[number]}` : never;
-type PartOfName<Restores, Deletes> =
+type PartOfName<Archives, Restores, Deletes> =
 	| (typeof PARTS)[number]
+	| (Archives extends false ? never : 'Archive')
 	| (Restores extends false ? never : 'Restore')
 	| ([Deletes] extends [never] ? never : 'Delete');
 type PastOfName<Restores, Deletes> =
@@ -139,6 +145,8 @@ const eventMistake = <Tag extends string>(tag: Tag) =>
 	`${tag} needs one event, made with snapshotOf and the schema of the aggregate` as const;
 const replyMistake = <Tag extends string>(tag: Tag) =>
 	`${tag} has a reply, and the aggregate gives none for an own command. Leave the reply out` as const;
+const followedMistake = (tag: string, field: string, path: string) =>
+	`${tag} takes ${field}, and ${path} follows it in offers, so it needs the rejection ReferenceRefused for a record that no longer fits`;
 const missingMistake = <Tag extends string>(tag: Tag) =>
 	`${tag} needs the rejection RecordMissing for a record that the person may not see` as const;
 const rightMistake = <Tag extends string>(tag: Tag) =>
@@ -190,9 +198,10 @@ type Fits<
 	Session extends Right,
 	W extends Right,
 	C extends OwnCommand,
+	Archives extends boolean,
 	Restores extends boolean,
 	Deletes extends Right
-> = C['tag'] extends `${PartOfName<Restores, Deletes>}${N}` | TakenName<S, N>
+> = C['tag'] extends `${PartOfName<Archives, Restores, Deletes>}${N}` | TakenName<S, N>
 	? Mistake<ReturnType<typeof takenMistake<C['tag']>>>
 	: C['events'] extends readonly [infer E extends Domain.Event.Any]
 		? E['tag'] extends `${N}${PastOfName<Restores, Deletes>}` | TakenPast<S, N>
@@ -216,9 +225,10 @@ type EachFits<
 	Session extends Right,
 	W extends Right,
 	Cs extends readonly OwnCommand[],
+	Archives extends boolean,
 	Restores extends boolean,
 	Deletes extends Right
-> = { readonly [I in keyof Cs]: Fits<N, S, Session, W, Cs[I], Restores, Deletes> };
+> = { readonly [I in keyof Cs]: Fits<N, S, Session, W, Cs[I], Archives, Restores, Deletes> };
 
 export interface Options<
 	N extends string,
@@ -227,16 +237,19 @@ export interface Options<
 	W extends Right,
 	Person,
 	Cs extends readonly OwnCommand[],
+	Archives extends boolean,
 	Restores extends boolean,
 	Deletes extends Right
 > {
 	readonly schema: S & Flat<S>;
 	readonly right: W;
+	readonly archives?: Archives;
 	readonly restores?: Restores;
 	readonly deletes?: Deletes;
 	readonly sees?: (person: Person) => Domain.Filter<S['Type'] & Schema.Struct.Type<Kept>>;
 	readonly access?: RulesOn<Ruled<S>, Person, Recorded<S>['Type']>;
-	readonly commands?: Cs & EachFits<N, S, Session, W, Cs, Restores, Deletes>;
+	readonly offers?: OffersIn;
+	readonly commands?: Cs & EachFits<N, S, Session, W, Cs, Archives, Restores, Deletes>;
 	readonly decide?: Decide<S, Cs>;
 }
 
@@ -298,14 +311,18 @@ const checkOwn = (
 		schema,
 		right,
 		access = {},
+		offers = {},
 		decide = {},
+		archives = true,
 		restores = true,
 		deletes
 	}: {
 		readonly schema: RecordSchema;
 		readonly right: Right;
 		readonly access?: object;
+		readonly offers?: OffersIn;
 		readonly decide?: object;
+		readonly archives?: boolean;
 		readonly restores?: boolean;
 		readonly deletes?: Right;
 	},
@@ -315,7 +332,12 @@ const checkOwn = (
 	const [event, ...others] = events as ReadonlyArray<
 		Domain.Event.Any & { readonly fields: Schema.Struct.Fields }
 	>;
-	const parts = [...PARTS, ...(restores ? ['Restore'] : []), ...(deletes ? ['Delete'] : [])];
+	const parts = [
+		...PARTS,
+		...(archives ? ['Archive'] : []),
+		...(restores ? ['Restore'] : []),
+		...(deletes ? ['Delete'] : [])
+	];
 	const pasts = [...PASTS, ...(restores ? ['Restored'] : []), ...(deletes ? DELETION_PASTS : [])];
 	const holdsFiles = fileFieldsOf(schema.fields).length > 0;
 	const taken = [
@@ -348,6 +370,13 @@ const checkOwn = (
 	if (repeated) refuse(repeatedMistake(tag, repeated));
 	const [chosen] = relations;
 	if (chosen && !rejects.includes(ReferenceRefused)) refuse(chosenMistake(tag, chosen.field));
+	const [followed] = Object.entries(offers).flatMap(([path, { follows = [] }]) =>
+		follows
+			.filter((field) => inputNamesOf(command).includes(path.includes('.') ? path : field))
+			.map((field) => ({ path, field }))
+	);
+	if (followed && !rejects.includes(ReferenceRefused))
+		refuse(followedMistake(tag, followed.field, followed.path));
 	const file = fileTakenIn(command);
 	if (file !== undefined && !rejects.includes(FileRefused)) refuse(fileMistake(tag, file));
 	const list = relations.find(({ isList }) => isList)?.field;
@@ -365,16 +394,28 @@ const checkOwn = (
 };
 
 const OPTIONS: Record<
-	| keyof Options<string, RecordSchema, Right, Right, never, readonly OwnCommand[], boolean, Right>
+	| keyof Options<
+			string,
+			RecordSchema,
+			Right,
+			Right,
+			never,
+			readonly OwnCommand[],
+			boolean,
+			boolean,
+			Right
+	  >
 	| 'decide',
 	true
 > = {
 	schema: true,
 	right: true,
+	archives: true,
 	restores: true,
 	deletes: true,
 	sees: true,
 	access: true,
+	offers: true,
 	commands: true,
 	decide: true
 };
@@ -386,20 +427,33 @@ const buildAggregate = <
 	W extends Right,
 	Person extends Actor,
 	const Cs extends readonly OwnCommand[],
+	const Archives extends boolean,
 	const Restores extends boolean,
 	Deletes extends Right,
 	const Ac
 >(
 	{ session, person: asker, holds }: Setup<Session, Person>,
 	name: N,
-	options: Options<N, S, Session, W, Person, Cs, Restores, Deletes> & WithAccess<S, Person, Ac>
+	options: Options<N, S, Session, W, Person, Cs, Archives, Restores, Deletes> &
+		WithAccess<S, Person, Ac>
 ) => {
 	refuseUnknown(name, options, OPTIONS);
-	const { right, sees, access, commands = [], decide = {}, restores = true, deletes } = options;
+	const {
+		right,
+		sees,
+		access,
+		commands = [],
+		decide = {},
+		archives = true,
+		restores = true,
+		deletes,
+		offers = {}
+	} = options;
 	const asking = asker as Context.Key<never, Person>;
 	const schema: S = options.schema;
 	const record = recordOf<S>(options.schema);
-	const shown = stampedOf<S>(record);
+	const shown = keepOffers(stampedOf<S>(record), offers);
+	checkOffers(name, shown, access);
 	const snapshot = snapshotOf<S>(options.schema);
 	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
 	const checks = checksOf(schema);
@@ -409,6 +463,7 @@ const buildAggregate = <
 	const reply = {
 		record: Schema.NullOr(Schema.Struct({ id: Schema.String, revision: Schema.Int }))
 	};
+	const changed = Schema.optionalKey(Schema.Array(Schema.String));
 	const guarded = { schema: record, sees, access: access ?? {} } as never;
 	for (const command of commands as readonly unknown[])
 		checkOwn(command as OwnCommand & Command, name, options, session);
@@ -474,10 +529,10 @@ const buildAggregate = <
 				RecordUnfit,
 				...refusesFiles
 			],
-			reply
+			reply: { ...reply, changed }
 		},
 		{
-			description: `Change ${one}. Send only the fields that change, and the revision that you read last.`
+			description: `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.`
 		}
 	);
 	const Update = listing === middleware ? Updating : needsStanding(Updating, goneFor(asked));
@@ -514,6 +569,15 @@ const buildAggregate = <
 	): { readonly record: object | null } => ({
 		record: held && events.length > 0 ? Struct.pick(held.record, ['id', 'revision']) : null
 	});
+	const changedNow = (held: Held | null, events: readonly unknown[]) => {
+		const now = events.length > 0 ? held?.record.revision : undefined;
+		return (held?.touched ?? [])
+			.filter(({ revision }) => revision === now)
+			.map(({ field }) => {
+				const owner = ownerOf(edits, field);
+				return holdsEntries(edits[owner] ?? Schema.Never) ? owner : field;
+			});
+	};
 
 	const evolve = files ? withFiles(schema, evolveWith(edits)) : evolveWith(edits);
 	const events = commands.flatMap(({ events }) => events);
@@ -547,19 +611,22 @@ const buildAggregate = <
 	type Files = FilesOf<N, Session, W>;
 	type WithFiles<Part> = HoldsFile<S> extends true ? readonly [Part] : readonly [];
 	type Gone = DeletionOf<N, Session, Deletes>;
+	type Away<Part> = Archives extends false ? readonly [] : readonly [Part];
 	type Back<Part> = Restores extends false ? readonly [] : readonly [Part];
 	type Decisions = readonly [
-		...DecisionsOf<N, readonly [typeof Create, typeof Update, typeof Archive]>,
+		...DecisionsOf<N, readonly [typeof Create, typeof Update]>,
+		...Away<DecisionFor<N, typeof Archive>>,
 		...Back<DecisionFor<N, typeof Restore>>,
 		...([Deletes] extends [never] ? readonly [] : readonly [DecisionFor<N, Gone['Delete']>]),
 		...WithFiles<DecisionFor<N, Files['RequestFile']>>,
 		...DecisionsOf<N, Cs>
 	];
+	type OwnRestored = Extract<Cs[number]['events'][number], { readonly tag: `${N}Restored` }>;
 	type Events = readonly [
 		typeof Created,
 		typeof Updated,
 		typeof Archived,
-		...Back<typeof Restored>,
+		...([OwnRestored] extends [never] ? readonly [typeof Restored] : readonly []),
 		...([Deletes] extends [never]
 			? readonly []
 			: readonly [Gone['Deleted'], Gone['ErasureDue'], Gone['Emptied'], Gone['Erased']]),
@@ -567,7 +634,8 @@ const buildAggregate = <
 		...WithFiles<Files['FilesReleased']>,
 		...ReadonlyArray<Cs[number]['events'][number]>
 	];
-	const recorded = [Created, Updated, Archived, ...(restores ? [Restored] : []), ...events];
+	const isNamedAgain = events.some(({ tag }) => tag === Restored.tag);
+	const recorded = [Created, Updated, Archived, ...(isNamedAgain ? [] : [Restored]), ...events];
 	const aggregate = Domain.Aggregate<
 		N,
 		typeof Schema.String,
@@ -627,7 +695,7 @@ const buildAggregate = <
 			const asked = command as unknown as Command;
 			const relations = (step === 'request' ? [] : relationsIn(asked, schema)).map((relation) => ({
 				...relation,
-				name: `${relation.field} chosen`,
+				name: nameOfRead(relation.field),
 				target: chosenFrom(relation.relation(), `The input ${relation.field} of ${command.tag}`)
 			}));
 			return {
@@ -660,7 +728,13 @@ const buildAggregate = <
 					reply: (
 						{ record }: { readonly record: Held | null },
 						events: ReadonlyArray<{ readonly key?: string }>
-					) => (step === 'request' ? { key: events[0]?.key } : replyTo(record, events))
+					) =>
+						step === 'request'
+							? { key: events[0]?.key }
+							: {
+									...replyTo(record, events),
+									...(step === 'update' && { changed: changedNow(record, events) })
+								}
 				})
 			} as never;
 		});
@@ -668,7 +742,7 @@ const buildAggregate = <
 	const decisionsOn = memoize((self: Domain.Aggregate.Any) => [
 		decisionOn(self, Create as unknown as Domain.Command.Any, 'create'),
 		decisionOn(self, Update, 'update'),
-		decisionOn(self, Archive, 'archive'),
+		...(archives ? [decisionOn(self, Archive, 'archive')] : []),
 		...(restores ? [decisionOn(self, Restore as Domain.Command.Any, 'restore')] : []),
 		...(deletion ? [decisionOn(self, deletion.Delete, 'delete')] : []),
 		...(files ? [decisionOn(self, files.RequestFile, 'request')] : []),
@@ -690,7 +764,9 @@ const buildAggregate = <
 		Archived,
 		Create,
 		Update,
-		Archive,
+		...((archives ? { Archive } : {}) as Archives extends false
+			? object
+			: { readonly Archive: typeof Archive }),
 		...((restores ? { Restored, Restore } : {}) as Restores extends false
 			? object
 			: { readonly Restored: typeof Restored; readonly Restore: typeof Restore }),
@@ -711,13 +787,19 @@ export const aggregateWith =
 		S extends RecordSchema,
 		W extends Right,
 		const Cs extends readonly OwnCommand[] = readonly [],
+		const Archives extends boolean = true,
 		const Restores extends boolean = true,
 		Deletes extends Right = never,
-		const Ac extends RulesOn<Ruled<S>, Person, Recorded<S>['Type']> = Record<never, never>
+		const Ac extends RulesOn<Ruled<S>, Person, Recorded<S>['Type']> = Record<never, never>,
+		const Of = unknown
 	>(
 		name: N,
-		options: Options<N, S, Session, W, Person, Cs, Restores, Deletes> &
+		options: Options<N, S, Session, W, Person, Cs, Archives, Restores, Deletes> &
 			WithDecide<S, Cs> &
-			WithAccess<S, Person, Ac>
+			WithAccess<S, Person, Ac> & { readonly offers?: OffersOn<S, Of> }
 	) =>
-		buildAggregate<N, S, Session, W, Person, Cs, Restores, Deletes, Ac>(setup, name, options);
+		buildAggregate<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Ac>(
+			setup,
+			name,
+			options
+		);

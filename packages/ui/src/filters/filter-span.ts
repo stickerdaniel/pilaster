@@ -13,10 +13,18 @@ import {
 	Input,
 	noteOf
 } from '#repo/components/internal';
-import { isDay, isSpan, lengthOf, When } from '#repo/core/internal';
+import {
+	daysAfter,
+	daysDuring,
+	isDay,
+	isNamed,
+	isSpan,
+	lengthOf,
+	TimeWord
+} from '#repo/core/internal';
 import { daySpan, type AnyBoundField } from '#repo/fields/internal';
 import { capital, type Kit } from '../pages/kit.ts';
-import { DAY, daysAfter, todayOf } from './filter-days.ts';
+import { DAY, todayOf } from './filter-days.ts';
 
 const Values = Schema.Array(Schema.Unknown);
 const Kind = Schema.Literals(['number', 'day', 'time', 'text']);
@@ -49,7 +57,7 @@ const SpanMessage = UiSchema.TaggedEnum({
 	PressedEnter: {},
 	Landed: {},
 	Ended: {},
-	PickedPeriod: { when: When },
+	PickedPeriod: { when: TimeWord },
 	PickedDays: { from: Schema.String, to: Schema.String },
 	ToggledNone: { checked: Schema.Boolean }
 });
@@ -62,10 +70,11 @@ const LABELS = {
 	text: { from: 'Contains', to: '' }
 } as const;
 
-const daysOf = (when: When) => {
+const daysOf = (when: TimeWord) => {
 	const today = todayOf();
 	if (when === 'upcoming') return { from: today };
 	if (when === 'past') return { to: daysAfter(today, -1) };
+	if (isNamed(when)) return daysDuring(when, today);
 	return { from: daysAfter(today, 1 - lengthOf(when) / DAY), to: today };
 };
 
@@ -238,7 +247,7 @@ export const filterSpanOf = (kit: Kit) => {
 					)
 					.attrs({ role: 'group', 'aria-label': 'Periods' })
 					.children(
-						When.literals.map((when) => {
+						TimeWord.literals.map((when) => {
 							const isSet = values.some((value) =>
 								isSame(value, kind === 'time' ? when : daysOf(when))
 							);

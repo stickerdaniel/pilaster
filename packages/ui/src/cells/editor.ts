@@ -5,7 +5,7 @@ import { CircleAlertIcon, CLASHES, cn, Icon, noteOf, UserPenIcon } from '#repo/c
 import { blockLeaving } from '../action/block-leaving.ts';
 import { warnBeforeClosing } from '../action/warn-before-closing.ts';
 import { draftsOf, entriesOf } from '../pages/entries.ts';
-import { AnyRow, labelsOf, type Kit } from '../pages/kit.ts';
+import { AnyRow, labelsOf, valuesOf, type Kit } from '../pages/kit.ts';
 import { Cell, CellsMessage, isRefused, Place, To, Told, TypedCells } from './cells.ts';
 import { drawerContent } from './drawer-content.ts';
 import { editorKeys, FocusValue, isUnfinished, type Pressed } from './editor-keys.ts';
@@ -89,6 +89,7 @@ const valueOf = (
 		id,
 		form: box,
 		drafts: { ...draftsOf(entries, row), [field]: model.draft },
+		record: valuesOf(row.record),
 		label: model.label,
 		bare: true,
 		opens: drawer === null,

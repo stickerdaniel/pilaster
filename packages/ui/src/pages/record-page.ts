@@ -7,7 +7,6 @@ import {
 	Anchor,
 	anchorLabel,
 	ArchivedBadge,
-	Avatar,
 	Badge,
 	Button,
 	buttonClass,
@@ -17,14 +16,8 @@ import {
 	Icon,
 	Skeleton
 } from '#repo/components/internal';
-import {
-	isInUse,
-	ownerOf,
-	WhoIsHere,
-	type HistoryEntry,
-	type StoredFile
-} from '#repo/core/internal';
-import { besideArchived, initialsOf, pastTime, type AnyBoundField } from '#repo/fields/internal';
+import { isInUse, WhoIsHere, type StoredFile } from '#repo/core/internal';
+import { besideArchived, type AnyBoundField } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import type { RecordFile } from '../files/record-file.ts';
 import type { AsksSource } from '../files/uploads.ts';
@@ -34,7 +27,7 @@ import { refusalIn } from '../resource/resource-queries.ts';
 import { archivedNote } from './archive.ts';
 import {
 	AnyRow,
-	capital,
+	Before,
 	labelsOf,
 	PageEvents,
 	plainRow,
@@ -42,6 +35,8 @@ import {
 	type AnyFound,
 	type Kit
 } from './kit.ts';
+import { entriesDrawn, historyFrame, moreButton, newestOf, ownEntriesOf } from './history.ts';
+import type { LinkedHistory } from './linked-history.ts';
 import type { numbersOf } from './numbers.ts';
 import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn, PAGE } from './parts.ts';
 import { Place, PlaceLinks } from './places.ts';
@@ -53,12 +48,12 @@ import { applySaved, SavedChange } from './saved.ts';
 
 const RecordMessage = UiSchema.TaggedEnum({
 	ClickedAction: { action: Schema.String, row: AnyRow },
-	ToggledEntry: { entry: Schema.Int },
+	ToggledEntry: { entry: Schema.String },
 	ToggledHistory: {},
 	ToggledGroup: { group: Schema.String },
 	ClickedBack: { past: Schema.Int, at: Schema.Number },
 	OpenedBack: {},
-	SavedBack: { change: SavedChange },
+	SavedBack: { change: SavedChange, before: Before },
 	ClosedBack: {},
 	Landed: {}
 });
@@ -78,7 +73,7 @@ export const RecordProps = Schema.Struct({
 });
 
 const RecordModel = Schema.Struct({
-	opened: Schema.Array(Schema.Int),
+	opened: Schema.Array(Schema.String),
 	whole: Schema.Boolean,
 	unfolded: Schema.Array(Schema.String),
 	back: Schema.Struct({
@@ -111,16 +106,6 @@ const fieldRow = (
 			h.dd.class('min-w-0 text-pretty wrap-anywhere').children(value)
 		);
 
-const SHOWN = 60;
-const NEWEST = 3;
-const LINES = 10;
-
-const shortened = (text: string) => {
-	if (text.length <= SHOWN + 20) return text;
-	const end = text.lastIndexOf(' ', SHOWN);
-	return `${text.slice(0, end < SHOWN / 2 ? SHOWN : end)}...`;
-};
-
 const wideAmong = (fields: readonly AnyBoundField[]) => {
 	const wide = new Set<string>();
 	let open: string | undefined;
@@ -140,8 +125,6 @@ const LINK =
 
 const RAIL =
 	'order-first -mb-2 flex flex-row-reverse flex-wrap justify-end gap-2 min-[1100px]:order-none min-[1100px]:mb-0 min-[1100px]:flex-nowrap min-[1100px]:justify-start min-[1100px]:flex-col min-[1100px]:rounded-md min-[1100px]:border min-[1100px]:p-3';
-
-const SMALL = 'h-6 px-1.5 text-xs text-muted-foreground max-md:h-8';
 
 const RAIL_ITEM =
 	'w-full gap-2 min-[1100px]:h-8 min-[1100px]:justify-start min-[1100px]:border-transparent min-[1100px]:bg-transparent min-[1100px]:px-1.75 min-[1100px]:font-normal min-[1100px]:shadow-none min-[1100px]:dark:border-transparent min-[1100px]:dark:not-hover:bg-transparent';
@@ -165,7 +148,8 @@ const FLOATED_FIELDS =
 export const recordPageOf = (
 	kit: Kit,
 	File?: RecordFile,
-	buildNumbers?: () => ReturnType<typeof numbersOf>
+	buildNumbers?: () => ReturnType<typeof numbersOf>,
+	Linked?: LinkedHistory
 ) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
@@ -176,12 +160,7 @@ export const recordPageOf = (
 	const GoBack = Component.lazy(`${resourceName}GoBack`, () =>
 		import('./go-back.ts').then(({ goBackOf }) => goBackOf(kit))
 	);
-	const asksForMore =
-		kit.update !== undefined &&
-		Object.entries(kit.inputs(kit.update)).some(
-			([id, { optional }]) =>
-				!optional && !(ownerOf(resource.schema.fields, id) in resource.schema.fields)
-		);
+	const ownEntries = ownEntriesOf(kit);
 
 	const placesRow = (h: H, groups: readonly Group[], lists: readonly Place[]) => {
 		const places = [
@@ -310,167 +289,43 @@ export const recordPageOf = (
 		);
 	};
 
-	const changeIn = ({ field, part, before, after }: HistoryEntry['changes'][number]) => {
-		const { title, language, within, changeOf, tells, langOf } = kit.field(field);
-		const [from, to] = changeOf(before, after);
-		const line = within ? `${within.title}, ${title}` : title;
-		const named = language ? `${title} (${language.name})` : line;
-		const change = { field, title: named, from, to, told: tells(before, after), langOf };
-		const { parts, columns } = kit.field(ownerOf(resource.schema.fields, field));
-		if (!parts) return change;
-		if (part === undefined) return { ...change, told: 'Order changed' };
-		const naming = columns.find(({ id }) => id === parts.title);
-		const isText = !naming || naming.relation || naming.texts.length > 0;
-		const text = isText ? String(part ?? '') : naming.text({ value: part });
-		const name = `${capital(parts.noun.one)} ${text}`.trim();
-		const isWhole = field.split('.').length === 2;
-		return isWhole
-			? { ...change, title: '', told: `${name} ${after === null ? 'removed' : 'added'}` }
-			: { ...change, title: `${name}, ${named}` };
-	};
-
-	const entryOf = (
-		h: H,
-		{ title, person, message, changes, at, revision, opens }: HistoryEntry,
-		{
-			entry,
-			opened,
-			now,
-			back
-		}: {
-			readonly entry: number;
-			readonly opened: boolean;
-			readonly now: number;
-			readonly back: RecordModel['back'];
-		}
-	) => {
-		const made = changes.map(changeIn);
-		const past = opens === true && !asksForMore ? revision : undefined;
-		const hasMany = made.length > LINES + 1;
-		const isLong =
-			hasMany ||
-			[message ?? '', ...made.flatMap(({ from, to, told }) => told ?? [from, to])].some(
-				(text) => shortened(text) !== text
-			);
-		const shown = opened ? (text: string) => text : shortened;
-		const text = cn('text-pretty wrap-anywhere', opened && 'whitespace-pre-line');
-		const time = (space = '') =>
-			h.p.class(cn('text-xs text-muted-foreground', space)).children(pastTime(at, now));
-		return h.div.class('min-w-0 flex-1 pt-0.5').children(
-			h.p.class('truncate font-medium').attr('title', person).children(person),
-			(title !== null || made.length === 0) && h.p.children(title ?? 'Changed'),
-			made.slice(0, hasMany && !opened ? LINES : undefined).map((change) => {
-				const { field, title, from, to, told, langOf } = change;
-				const line = h.p.key(field).class(text);
-				if (told !== undefined)
-					return line.children(
-						title !== '' && [h.span.class('text-muted-foreground').children(`${title}:`), ' '],
-						shown(told)
-					);
-				return line.children(
-					h.span.class('text-muted-foreground').children(title),
-					' ',
-					h.span.attr('lang', langOf(from)).children(shown(from)),
-					' ',
-					h.span.attr('aria-hidden', 'true').children('→'),
-					h.span.class('sr-only').children('changed to'),
-					' ',
-					h.span.attr('lang', langOf(to)).children(shown(to))
-				);
-			}),
-			message !== null && h.p.class(cn(text, 'text-muted-foreground')).children(shown(message)),
-			isLong || past !== undefined
-				? h.div.class('mt-0.5 flex flex-wrap items-center gap-x-1').children(
-						time(),
-						isLong &&
-							Button(h, {
-								variant: 'ghost',
-								size: 'sm',
-								class: SMALL,
-								onPress: RecordMessage.ToggledEntry({ entry })
-							})
-								.attr('aria-expanded', opened ? 'true' : 'false')
-								.children(
-									opened ? 'Show less' : 'Show all',
-									h.span.class('sr-only').children(` of the change by ${person}`)
-								),
-						past !== undefined &&
-							Button(h, {
-								variant: 'ghost',
-								size: 'sm',
-								class: SMALL,
-								onPress: RecordMessage.ClickedBack({ past, at })
-							})
-								.key('back')
-								.attr('aria-busy', back.waits && back.to?.past === past ? 'true' : undefined)
-								.children(
-									'Go back to this',
-									h.span.class('sr-only').children(`, the state of ${pastTime(at, now)}`)
-								)
-					)
-				: time('mt-0.5')
-		);
-	};
-
 	const historyOf = (
 		h: H,
 		{ history }: AnyFound,
-		viewer: string,
-		now: number,
+		{ id, person, now }: { readonly id: string; readonly person: string; readonly now: number },
 		{ opened, whole, back }: RecordModel
 	) => {
-		const mayHide = kit.mayHide(viewer);
-		const isLong = hasLists && history.length > NEWEST + 1;
-		const entries = isLong && !whole ? history.slice(0, NEWEST) : history;
-		return h.section
-			.class(cn('flex min-w-0 flex-col gap-3', hasLists && 'max-[1099px]:order-last'))
-			.attr('aria-labelledby', h.id('history'))
-			.children(
-				h.h2
-					.class('flex min-h-8 items-center gap-2 text-lg font-semibold')
-					.id(h.id('history'))
-					.children(
-						'History',
-						h.span
-							.class('text-sm font-normal text-muted-foreground tabular-nums')
-							.children(String(history.length))
-					),
-				h.ol.class('flex flex-col').children(
-					entries.map((each, index) => {
-						const entry = history.length - index;
-						const changes = each.changes.filter(
-							({ field }) => !mayHide(ownerOf(resource.schema.fields, field))
-						);
-						return h.li
-							.key(String(entry))
-							.class(
-								'relative flex gap-3 pb-5 not-last:before:absolute not-last:before:top-7 not-last:before:bottom-1 not-last:before:left-[11.5px] not-last:before:w-px not-last:before:bg-border last:pb-0'
-							)
-							.children(
-								Avatar(h, { fallback: initialsOf(each.person), class: 'size-6' }),
-								entryOf(
-									h,
-									{ ...each, changes },
-									{
-										entry,
-										opened: opened.includes(entry),
-										now,
-										back
-									}
-								)
-							);
-					})
-				),
-				isLong &&
-					Button(h, {
-						variant: 'outline',
-						size: 'sm',
-						class: 'self-start',
-						onPress: RecordMessage.ToggledHistory()
-					})
-						.attr('aria-expanded', whole ? 'true' : 'false')
-						.children(whole ? 'Show fewer entries' : `Show all ${history.length} entries`)
-			);
+		if (Linked)
+			return Linked(h, {
+				key: 'history',
+				props: {
+					id,
+					person,
+					own: history,
+					now,
+					waitsFor: back.waits ? (back.to?.past ?? null) : null
+				},
+				onEmit: { AskedBack: ({ past, at }) => RecordMessage.ClickedBack({ past, at }) }
+			});
+		const entries = ownEntries(h, history, {
+			viewer: person,
+			opened,
+			onToggle: (entry) => RecordMessage.ToggledEntry({ entry }),
+			onBack: (past, at) => RecordMessage.ClickedBack({ past, at }),
+			waitsFor: back.waits ? (back.to?.past ?? null) : null
+		});
+		const newest = hasLists ? newestOf(entries) : entries;
+		return historyFrame(
+			h,
+			{ hasLists, count: history.length },
+			entriesDrawn(h, whole ? entries : newest, now),
+			newest.length < entries.length &&
+				moreButton(h, {
+					text: whole ? 'Show fewer entries' : `Show all ${history.length} entries`,
+					open: whole,
+					onPress: RecordMessage.ToggledHistory()
+				})
+		);
 	};
 
 	const actionsOf = (
@@ -666,7 +521,7 @@ export const recordPageOf = (
 					back: (back) => (back.to ? back : { turn: back.turn + 1, to: { past, at }, waits: true })
 				}),
 			OpenedBack: ($) => $.evolve({ back: (back) => ({ ...back, waits: false }) }),
-			SavedBack: ($, { change }) => $.emit(PageEvents.Saved({ change })),
+			SavedBack: ($, saved) => $.emit(PageEvents.Saved(saved)),
 			ClosedBack: ($) =>
 				$.evolve({ back: ({ turn }) => ({ turn, to: null, waits: false }) }).run(
 					FocusIfLost.make({ ref: Heading }).pipe(Command.asNoop)
@@ -764,7 +619,7 @@ export const recordPageOf = (
 							.children(
 								!removed && actionsOf(h, current, person, waiting),
 								!removed && numbersOn(h, h.props, true),
-								historyOf(h, current, person, now, model)
+								historyOf(h, current, { id, person, now }, model)
 							),
 						hasLists &&
 							h.div
@@ -784,7 +639,7 @@ export const recordPageOf = (
 							},
 							onEmit: {
 								Arrived: () => RecordMessage.OpenedBack(),
-								Saved: ({ change }) => RecordMessage.SavedBack({ change }),
+								Saved: (saved) => RecordMessage.SavedBack(saved),
 								Closed: () => RecordMessage.ClosedBack()
 							},
 							fallback: ({ _tag }) => formFallback(h, _tag === 'Failure')

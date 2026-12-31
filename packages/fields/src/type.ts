@@ -70,7 +70,7 @@ export interface Entered<Msg> extends Note {
 	readonly draft: string;
 	readonly text: string;
 	readonly label: string;
-	readonly follows: Readonly<Record<string, Schema.Json>>;
+	readonly follows: Readonly<Record<string, Schema.Json>> | undefined;
 	readonly waitsFor: string | undefined;
 	readonly other?: string | undefined;
 	readonly readOnly: boolean;
@@ -81,6 +81,7 @@ export interface Entered<Msg> extends Note {
 	readonly told?: readonly Told[];
 	readonly read?: string;
 	readonly onChange: (draft: string, label?: string) => Msg;
+	readonly onOpen?: () => Msg;
 	readonly onKept?: (keys: readonly string[]) => Msg;
 }
 

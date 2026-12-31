@@ -22,6 +22,8 @@ import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { besideThePage } from './beside-the-page.ts';
+import { withRows } from './rows.ts';
 
 const PEOPLE = {
 	office: { id: '1', name: 'Arlo Ashdown', role: 'office', teamIds: [] },
@@ -113,10 +115,7 @@ class Rooms extends Records.Resource('Rooms', {
 }) {}
 
 const Sponsor = Schema.Struct({
-	id: Schema.String.check(Schema.isPattern(/^[a-z]+$/)).annotate({
-		title: 'ID',
-		admin: { as: 'id' }
-	}),
+	id: Schema.String.check(Schema.isPattern(/^[a-z]+$/)).annotate({ admin: { as: 'id' } }),
 	name: Filled,
 	roomId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema))),
 	partnerId: Schema.NullOr(
@@ -250,12 +249,17 @@ export const openVenue = Effect.gen(function* () {
 		yield* persons.write([{ id: row.id, row, stream: 'script', seq: (seq += 1) }]);
 	});
 	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
-	const inProcess = VenueApi.layerClientInProcess.pipe(
-		Layer.provide(Layer.succeedContext(services))
-	);
-	const client = yield* Effect.provide(
-		VenueApi.clientInProcess,
-		Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${PEOPLE.office.id}:script`)))
+	const inProcess = besideThePage(VenueApi, services);
+	const client = withRows(
+		yield* Effect.provide(
+			VenueApi.clientInProcess,
+			Layer.merge(
+				Layer.succeedContext(services),
+				carry(Effect.succeed(`${PEOPLE.office.id}:script`))
+			)
+		),
+		VenueApi,
+		services
 	);
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))

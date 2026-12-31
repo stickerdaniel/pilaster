@@ -14,9 +14,11 @@ import {
 	isOwn,
 	PageSize,
 	narrowingOf,
+	offersIn,
 	referencesIn,
 	TallyWithEach,
 	TimeZone,
+	type Last,
 	type Trend,
 	withArticle,
 	type AnyAction,
@@ -60,6 +62,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		archives,
 		attaching,
 		empties,
+		link,
 		recordOf,
 		sighted,
 		version
@@ -106,20 +109,23 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		events: [RecordTouched],
 		emit: { ...each(() => new RecordTouched()), ...quiet } as never
 	});
-	const rowsOf = (release: string, on: readonly Domain.Event.Any[]) =>
-		Domain.Projection(`${name}Rows${release}` as `${N}Rows`, {
-			from,
-			key: Schema.String,
-			keyOf,
-			on
-		});
-	const Rows = rowsOf(release, aggregate.definition.events);
+	const { events } = aggregate.definition;
+	const hearing = <const Named extends string>(
+		named: Named,
+		release: string,
+		on: readonly Domain.Event.Any[] = events
+	) => Domain.Projection(`${named}${release}` as Named, { from, key: Schema.String, keyOf, on });
+	const [rows, past] = [`${name}Rows` as `${N}Rows`, `${name}Past`];
+	const Rows = hearing(rows, release);
+	const Past = link && hearing(past, release);
 	const former = empties
 		? Array.from({ length: version }, (_, at) =>
-				rowsOf(at === 0 ? '' : String(at), [empties.Deleted, empties.Emptied])
-			)
+				(link ? [rows, past] : [rows]).map((named) =>
+					hearing(named, at === 0 ? '' : String(at), [empties.Deleted, empties.Emptied])
+				)
+			).flat()
 		: [];
-	return { Log, Changes, Rows, former };
+	return { Log, Changes, Rows, Past, former };
 };
 
 const rowOf = ({ sighted: { schema } }: Origin, actions: readonly AnyAction[]) => ({
@@ -179,8 +185,12 @@ const figuresOf = (
 ) => {
 	const measured = Schema.optionalKey(Schema.Literals(numbers));
 	const by = Schema.Literals(times);
+	const isMeasured = numbers.length > 0 && times.length > 0;
 	return {
 		...(numbers.length > 0 && { sum: measured, average: measured }),
+		...(isMeasured && {
+			last: Schema.optionalKey(Schema.Struct({ of: Schema.Literals(numbers), by }))
+		}),
 		...(times.length > 0 && {
 			trend: Schema.optionalKey(Schema.Struct({ by, zone: TimeZone }))
 		}),
@@ -193,6 +203,7 @@ const figuresOf = (
 	} as unknown as {
 		readonly sum: Schema.optionalKey<Schema.String>;
 		readonly average: Schema.optionalKey<Schema.String>;
+		readonly last: Schema.optionalKey<typeof Last>;
 		readonly trend: Schema.optionalKey<typeof Trend>;
 		readonly each: Schema.optionalKey<typeof ForEach>;
 	};
@@ -204,6 +215,15 @@ export const sortedBy = <R extends AnyResource>({ shape }: Listed) => ({
 		descending: Schema.Boolean
 	}) as unknown as Schema.Codec<Listing<R>['sort']>
 });
+
+const offeredText = (schema: RecordSchema) => {
+	const offers = Object.entries(offersIn(schema));
+	if (offers.length === 0) return '';
+	const named = offers.map(([path, { follows = [] }]) =>
+		follows.length === 0 ? path : `${path} with ${follows.join(' and ')}`
+	);
+	return ` For ${named.join(', ')}, send follows with these values, and {} for a field without any, to get only the records that a save accepts. Leave follows out to get those that a stored record may name.`;
+};
 
 const OTHER = { other: Schema.optionalKey(Schema.String) };
 export type OtherSide = typeof OTHER;
@@ -254,6 +274,9 @@ export const queriesOf = <
 	);
 	const figured = [
 		numbers.length > 0 ? ' sum and average take a field with a number.' : '',
+		numbers.length > 0 && times.length > 0
+			? ' last gives the newest value of a number by a time, and with a trend the newest of each step. With a trend and no days in the filter, it gives each of the last 200 values.'
+			: '',
 		times.length > 0 ? ' trend gives the number of each day, week or month.' : '',
 		times.length > 0 && throughs.length > 0
 			? ' each gives, for every id in ids, the last seven days of the records whose field through points at it.'
@@ -397,6 +420,8 @@ export const queriesOf = <
 					input: {
 						field: Schema.String,
 						search: Schema.String,
+						follows: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
+						chosen: Schema.optionalKey(Schema.String),
 						...((origin.link ? OTHER : {}) as unknown as Other)
 					},
 					success: Schema.Struct({
@@ -416,7 +441,7 @@ export const queriesOf = <
 				waitingFor(offers)
 			),
 			{
-				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}`
+				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use. Send the id of one record as chosen to ask whether the field can keep it.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}`
 			}
 		)
 	};

@@ -24,7 +24,7 @@ import type { AnyLens } from './lens.ts';
 import type { Open } from './open.ts';
 import type { OwnLensOf } from './own-lens.ts';
 import { checkLinks, type Link } from './link.ts';
-import { When } from './period.ts';
+import { TimeWord } from './period.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
 import { linesOf } from './lines.ts';
 import { checkSubtitle } from './subtitle.ts';
@@ -116,6 +116,11 @@ export interface ListOn {
 	readonly through: string;
 }
 
+export interface LateListOn {
+	readonly of: () => void;
+	readonly through: string;
+}
+
 export const listMistake = <Field extends string, Of extends string, Name extends string>(
 	field: Field,
 	of: Of,
@@ -123,19 +128,32 @@ export const listMistake = <Field extends string, Of extends string, Name extend
 ) =>
 	`The field ${field} of ${of} is no reference to the schema of ${name}. Declare it with Admin.refersTo` as const;
 
-export type EachRefers<Ls extends readonly ListOn[], S, Name extends string> = {
-	readonly [I in keyof Ls]: ReturnType<Ls[I]['of']> extends infer Of extends AnyResource
+type WrongList<L extends LateListOn, S, Name extends string> =
+	ReturnType<L['of']> extends infer Of extends AnyResource
 		? RecordSchema extends Of['schema']
-			? unknown
-			: Ls[I]['through'] extends ReferenceOf<Of['schema'], S>
-				? unknown
-				: {
-						readonly through: Mistake<
-							ReturnType<typeof listMistake<Ls[I]['through'], Of['resourceName'], Name>>
-						>;
-					}
-		: unknown;
+			? never
+			: L['through'] extends ReferenceOf<Of['schema'], S>
+				? never
+				: ReturnType<typeof listMistake<L['through'], Of['resourceName'], Name>>
+		: `${Name} lists something that is no resource`;
+
+export type EachRefers<Ls extends readonly ListOn[], S, Name extends string> = {
+	readonly [I in keyof Ls]: [WrongList<Ls[I], S, Name>] extends [never]
+		? unknown
+		: { readonly through: Mistake<WrongList<Ls[I], S, Name>> };
 };
+
+type WrongLists<Ls extends readonly LateListOn[], S, Name extends string> = {
+	readonly [I in keyof Ls]: WrongList<Ls[I], S, Name>;
+}[number];
+
+type NoClass<Message extends string> = Mistake<Message> | undefined;
+
+type Declared<Ls extends readonly LateListOn[], S, Name extends string> = [
+	WrongLists<Ls, S, Name>
+] extends [never]
+	? object
+	: NoClass<WrongLists<Ls, S, Name>>;
 
 type RunsOn<S extends RecordSchema> = AnyAction & { readonly on: S | undefined };
 type RunsOnOne<S extends RecordSchema> = AnyAction & { readonly on: S };
@@ -166,6 +184,7 @@ export interface AnyResource {
 	readonly filterAs: { readonly [field in string]?: Schema.Constraint };
 	readonly filterGroups: { readonly [title in string]?: readonly string[] };
 	readonly sorts: readonly string[];
+	readonly sort?: { readonly by: string; readonly descending?: boolean } | undefined;
 	readonly list: readonly string[];
 	readonly widths: { readonly [field in string]?: number };
 	readonly detail: readonly string[];
@@ -188,6 +207,7 @@ export interface AnyResource {
 	readonly checks: RecordChecks;
 	readonly lenses: readonly AnyLens[];
 	readonly lens?: AnyLens;
+	readonly waits?: object | undefined;
 	readonly imports?: Imports | undefined;
 	readonly exports?: Exports | undefined;
 	readonly tellsWhoIsHere?: boolean;
@@ -213,9 +233,10 @@ export interface ResourceClass<
 	D extends string,
 	V extends AnyResource['filterAs'] = Record<never, never>,
 	K extends Calendar | undefined = undefined,
-	Ns extends readonly AnyLens[] = readonly AnyLens[]
+	Ns extends readonly AnyLens[] = readonly AnyLens[],
+	Ls extends readonly LateListOn[] = readonly []
 > extends AnyResource {
-	new (_: never): object;
+	new (_: never): Declared<Ls, S, Name>;
 	readonly resourceName: Name;
 	readonly schema: S;
 	readonly right: RightsOf<R>;
@@ -237,6 +258,10 @@ export interface ResourceClass<
 
 export type Note<S> = { note(record: RecordOf<S>): string }['note'];
 
+type WaitsFor<S extends RecordSchema, F> = {
+	readonly [Field in F & keyof RecordOf<S>]?: RecordOf<S>[Field];
+};
+
 type SortedBy<S, O> = [O] extends [never] ? 'id' & FieldOf<S> : O;
 
 export const Resource = <
@@ -245,7 +270,7 @@ export const Resource = <
 	Q extends Reads,
 	R = never,
 	F extends FieldOf<S> = never,
-	O extends FieldOf<S> = 'id' & FieldOf<S>,
+	O extends FieldOf<S> = never,
 	C extends RunsAlone | undefined = undefined,
 	U extends RunsOnOne<S> | undefined = undefined,
 	const A extends ReadonlyArray<RunsOn<S>> = readonly [],
@@ -270,6 +295,7 @@ export const Resource = <
 		readonly filterAs?: V & EachFilters<V, F>;
 		readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
 		readonly sorts?: readonly O[];
+		readonly sort?: { readonly by: NoInfer<O>; readonly descending?: boolean };
 		readonly list?: readonly L[];
 		readonly widths?: { readonly [Field in FieldOf<S>]?: number };
 		readonly detail?: readonly D[];
@@ -292,6 +318,7 @@ export const Resource = <
 		readonly access?: { readonly [Field in keyof S['fields']]?: Rule<Person, RecordOf<S>> };
 		readonly checks?: RecordChecks;
 		readonly lenses?: Ns;
+		readonly waits?: WaitsFor<S, NoInfer<F>>;
 		readonly open?: Open<S, NoInfer<F>, NoInfer<V>>;
 		readonly narrows?: (person: Person) => boolean;
 	}
@@ -311,7 +338,13 @@ export const Resource = <
 		filters: options.filters ?? [],
 		filterAs: (options.filterAs ?? {}) as V,
 		filterGroups: options.filterGroups ?? {},
-		sorts: (options.sorts?.length ? options.sorts : ['id']) as ReadonlyArray<SortedBy<S, O>>,
+		sorts: [
+			...new Set([
+				...(options.sort ? [options.sort.by] : []),
+				...(options.sorts?.length ? options.sorts : ['id'])
+			])
+		] as readonly string[] as ReadonlyArray<SortedBy<S, O>>,
+		sort: options.sort,
 		list: options.list ?? (fields as readonly L[]),
 		widths: options.widths ?? {},
 		detail: options.detail ?? (fields as readonly D[]),
@@ -333,6 +366,7 @@ export const Resource = <
 		access: options.access ?? {},
 		checks: options.checks ?? NO_CHECKS,
 		lenses: options.lenses ?? ([] as readonly AnyLens[] as Ns),
+		waits: options.waits,
 		open: options.open,
 		narrows: options.narrows
 	});
@@ -352,7 +386,7 @@ export const chosenFrom = (resource: FilterSetup, field: string): Schema.Constra
 	const held = schema.fields[field] ?? Schema.Never;
 	const narrowing = narrowingIn(resource, field);
 	if (narrowing !== 'time') return narrowing ? undefined : (filterAs[field] ?? held);
-	return When.annotate({ title: fieldOf(field, held).title, admin: { kind: 'when' } });
+	return TimeWord.annotate({ title: fieldOf(field, held).title, admin: { kind: 'when' } });
 };
 
 export const filterValueOf = (
@@ -365,6 +399,9 @@ export const filterValueOf = (
 	if (!own) return valueOf(held, format);
 	return acceptsNull(held) ? Schema.NullOr(own) : own;
 };
+
+export const takes = (resource: FilterSetup, field: string, values: readonly unknown[]) =>
+	values.every(Schema.is(Schema.toType(filterValueOf(resource, field, 'asked'))));
 
 export const filterableIn = ({
 	schema,
@@ -432,17 +469,23 @@ export const mayImport = ({ imports }: AnyResource, holds: (right: Right) => boo
 
 export const ARCHIVED_AT = 'archivedAt';
 
+export const marksArchived = ({ schema }: Pick<AnyResource, 'schema'>) => {
+	const mark = schema.fields['archived'];
+	return mark !== undefined && outlineOf('archived', mark).as === 'archived';
+};
+
 export const showsArchived = ({ archived }: { readonly archived?: readonly unknown[] }) =>
 	archived?.length === 1 && archived[0] === true;
 
 export const startOrder = (
-	{ sorts, lens }: Pick<AnyResource, 'sorts' | 'lens'>,
+	{ sorts, sort, lens }: Pick<AnyResource, 'sorts' | 'sort' | 'lens'>,
 	filters: { readonly archived?: readonly unknown[] } = {}
 ) => {
 	if (showsArchived(filters) && sorts.includes(ARCHIVED_AT))
 		return { by: ARCHIVED_AT, descending: true };
 	const [by = 'id'] = sorts;
-	return { by, descending: lens?.sort?.by === by && lens.sort.descending === true };
+	const start = lens?.sort ?? sort;
+	return { by, descending: start?.by === by && start.descending === true };
 };
 
 export const checkAsked = (name: string, resource: AnyResource) => {
@@ -559,6 +602,20 @@ export const checkResource = (resource: AnyResource) => {
 			);
 		const [picked] = reads.choices ? [] : relations;
 		if (picked) refuse(needsChoices(`input ${picked.id}`, action.actionName, resourceName));
+	}
+	for (const { actionName, undoneBy, on, answer, removes } of actions) {
+		if (!undoneBy) continue;
+		const why = !on
+			? 'it runs on no record. Leave undoneBy out or give it on'
+			: answer
+				? 'its answer takes the place of the message with "Undo". Leave one of the two out'
+				: removes && 'it removes the record from the page. Leave one of the two out';
+		if (why) refuse(`${actionName} names ${undoneBy.tag} in undoneBy, but ${why}`);
+		const back = actions.find(({ command }) => command === undoneBy);
+		if (!back?.on)
+			refuse(
+				`${actionName} is undone by ${undoneBy.tag}, and no action of ${resourceName} on a record sends it. Declare one`
+			);
 	}
 	checkEdits(resource);
 	checkCalendar(resource);

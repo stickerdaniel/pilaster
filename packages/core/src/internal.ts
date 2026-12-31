@@ -33,6 +33,7 @@ export {
 	refusedInputs,
 	changeIn,
 	filesAskedIn,
+	dismissOfMany,
 	fileTakenIn,
 	heldTakenIn,
 	relationsIn,
@@ -89,6 +90,7 @@ export { decodedIn, encodedIn, hitOf, lineOf, valueIn, type Hit } from './hit.ts
 export { leavesOut } from './count-input.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export { otherEndOf, type LinkEnd } from './link-end.ts';
+export { LinkEntry, LinkPage } from './link-past.ts';
 export { holdsEntries, mergedEntries, pairsOf } from './entries.ts';
 export { linesOf } from './lines.ts';
 export { declare, refuse, refuseUnknown, repeatedIn, type Mistake } from './declare.ts';
@@ -116,7 +118,9 @@ export {
 	isMadeAtEachCall,
 	outlineOf,
 	referencesIn,
+	followingIn,
 	relationOf,
+	seenIn,
 	storedIn,
 	typeFor,
 	unsetOf,
@@ -188,9 +192,18 @@ export {
 } from './reference-list.ts';
 export { keyHashOf } from './key.ts';
 export {
+	conditionOf,
+	equalsIn,
+	keepOffers,
+	offersIn,
+	type Offer,
+	type OffersIn
+} from './offers.ts';
+export {
 	actingOn,
 	fieldsOfWhere,
 	lensOn,
+	mayNarrow,
 	mayUse,
 	narrowedOf,
 	ownListsOf,
@@ -209,10 +222,12 @@ export {
 	type OwnLensIn,
 	type OwnLensOf
 } from './own-lens.ts';
-export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
-export { countedForEach, mayCount, takesHere } from './metric.ts';
+export { hasRecordLinks, linksOf, linksOn, targetOf, type Target } from './link.ts';
+export { checkOne, Opens, type OpenedPlace, type OpenedRecord } from './opens.ts';
+export { countedForEach, mayCount, measuredBy, takesHere } from './metric.ts';
 export { askedBy, countedBy, countedHere, isFigure, type CountedHere } from './numbers.ts';
 export { MOST_PINS, pinsAfter } from './pins.ts';
+export { MOST_COUNTED, tellsWaiting, Waiting, waitingText } from './waiting.ts';
 export {
 	Chosen,
 	Desk,
@@ -246,9 +261,11 @@ export {
 	OwnRun,
 	WhoIsHere
 } from './panel-source.ts';
-export type { ListedIn } from './record.ts';
-export { isDay, isSpan, midnight, narrowingOf } from './filter.ts';
-export { isWhen } from './period.ts';
+export type { ListedIn, TargetOf } from './record.ts';
+export { midnight } from './day.ts';
+export { daysAfter, daysDuring, monthsAfter, samePointBefore, weekdayOf } from './days.ts';
+export { isDay, isSpan, narrowingOf } from './filter.ts';
+export { isDuring, isNamed, isRecent, isWhen, lengthOf, TimeWord, type Named } from './period.ts';
 export { orderOf, type SortPlace, type PlaceValue } from './place.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {
@@ -267,9 +284,10 @@ export {
 	narrowingIn,
 	SAVED_VIEW,
 	ARCHIVED_AT,
+	marksArchived,
 	showsArchived,
 	startOrder,
-	type EachRefers,
+	type LateListOn,
 	type Exports,
 	type Imports,
 	type Note,
@@ -280,5 +298,6 @@ export { readSeen } from './seen.ts';
 export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { sourceServiceOf, type SourceOf } from './source.ts';
+export { keepsTimes, TIMES, type Times } from './times.ts';
 export { countriesIn, countryIn, isEmailAddress, isWebAddress } from './texts.ts';
 export { isPlural, nounOf, pluralOf, withArticle, wordsOf } from './words.ts';

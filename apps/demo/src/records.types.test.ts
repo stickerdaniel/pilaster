@@ -13,7 +13,7 @@ import {
 import { ActingPerson, MayChangeRooms, MayOpenRooms } from './acting.ts';
 import { ChangeRoom, Room, RoomChanged, RoomRecord, RoomRules } from './room.ts';
 import { Records } from './records.ts';
-import { compile } from './testing/compile.ts';
+import { compile, offered } from './testing/compile.ts';
 
 const nested = (field: string) =>
 	`The field ${field} holds more than Records.Aggregate can keep. It takes texts, numbers, booleans, choices, files, references and lists of texts or references, each also as NullOr. Declare an aggregate with other fields by hand`;
@@ -317,6 +317,37 @@ export class Things extends Records.Resource('Things', {
 }) {}
 `;
 
+const joining = (count: number) => `${running('MayOpenRooms, MayChangeRooms', false)}
+export const { views } = Records.all(${Array(count).fill('Things').join(', ')});
+export const [first] = views;
+`;
+
+const modelling = (members: string) => `${running('MayOpenRooms, MayChangeRooms', true)}
+class AddThing extends Domain.Command('AddThing', {
+	input: { id: Schema.String },
+	events: [ThingSent]
+}) {}
+class CreateThing extends Domain.Command('CreateThing', {
+	input: { id: Schema.String },
+	events: [ThingSent]
+}) {}
+class Addition extends Domain.Decision(AddThing, {
+	reads: { thing: ThingRecord },
+	keyOf: ({ id }) => ({ thing: id }),
+	decide: () => []
+}) {}
+class Creation extends Domain.Decision(CreateThing, {
+	reads: { thing: ThingRecord },
+	keyOf: ({ id }) => ({ thing: id }),
+	decide: () => []
+}) {}
+const all = Records.all(Things);
+const twice = Records.all(Things, Things);
+const [first, runs, ...others] = all.aggregates;
+export const used = [Addition, Creation, twice, first, runs, others];
+export class Shop extends Domain.Model('Shop', ${members}) {}
+`;
+
 let mistakes: ReturnType<typeof compile>;
 beforeAll(() => {
 	mistakes = compile({
@@ -347,7 +378,13 @@ beforeAll(() => {
 		'many-person': running('MayOpenRooms, MayChangeRooms', true),
 		'many-tenant': running('MayOpenRooms, MayChangeRooms, InTenant', true),
 		'many-update': running('MayOpenRooms, MayChangeRooms, InTenant', true, 'update: Send'),
-		'one-tenant': running('MayOpenRooms, MayChangeRooms, InTenant', false)
+		'one-tenant': running('MayOpenRooms, MayChangeRooms, InTenant', false),
+		joined: joining(70),
+		'model-whole': modelling('all'),
+		'model-own': modelling('{ ...all, decisions: [...all.decisions, Addition] }'),
+		'model-taken': modelling('{ ...all, decisions: [...all.decisions, Creation] }'),
+		'model-twice': modelling('twice'),
+		'model-without': modelling('{ ...all, aggregates: [first, ...others] }')
 	});
 }, 0);
 
@@ -635,4 +672,33 @@ test('the rules of a record written by hand take its check apart from its schema
 	expect(() =>
 		Records.ByHand({ schema, aggregate: RoomRecord, record: ({ room }) => room })
 	).toThrow(reason);
+});
+
+test('Records.all takes 70 resources', () => {
+	expect(mistakes.get('joined')).toEqual([]);
+});
+
+test('a model takes all parts of Records.all, also beside an own decision', () => {
+	expect(mistakes.get('model-whole')).toEqual([]);
+	expect(mistakes.get('model-own')).toEqual([]);
+});
+
+test.each([
+	[
+		'an own decision with a taken name',
+		'taken',
+		'CreateThing is already implemented by another decision'
+	],
+	['the same resource twice', 'twice', 'Records.all takes Things twice'],
+	['one aggregate missing', 'without', "reads PilasterRun, which is not in the model's aggregates"]
+])('a model with %s is a type error', (_, name, message) => {
+	expect(told(`model-${name}`)).toContain(message);
+});
+
+test('the editor offers each field for sorts', () => {
+	const sorting = running('MayOpenRooms, MayChangeRooms', false, "sorts: ['|']");
+	const fields = expect.arrayContaining(['id', 'name', 'archivedAt', 'createdAt', 'changedAt']);
+	expect(offered(sorting)).toEqual(fields);
+	const starting = running('MayOpenRooms, MayChangeRooms', false, "sort: { by: '|' }");
+	expect(offered(starting)).toEqual(fields);
 });

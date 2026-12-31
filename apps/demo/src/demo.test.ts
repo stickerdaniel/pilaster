@@ -9,7 +9,7 @@ import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { expect, test } from 'vitest';
 import { RecordStore } from '#repo/source-domain';
-import { ActingPerson, CurrentPerson } from './acting.ts';
+import { actAs, ActingPerson, CurrentPerson } from './acting.ts';
 import { RoomCalendar, type Booking } from './booking.ts';
 import { bookingHistory, Demo, DemoApi, DemoHandlers } from './demo.ts';
 import { FilesLive } from './files.ts';
@@ -78,6 +78,7 @@ test('a model whose resources run nothing on many has these names beside its own
 		'PilasterImportLeft',
 		'PilasterPulse',
 		'PilasterSearch',
+		'PilasterLinkPast',
 		'PilasterRunBegins',
 		'PilasterTidyDesk',
 		'PilasterTidyTeam',
@@ -419,7 +420,10 @@ test('a removed booking leaves the list and its open detail', () =>
 test('a list with waitsFor waits for a held projection, one without answers the old state', () =>
 	run(
 		Effect.gen(function* () {
-			const { client, bookingIndex, nextRead } = yield* startDemo(three);
+			const { url, bookingIndex, nextRead } = yield* startDemo(three);
+			const client = yield* DemoApi.clientHttp(url).pipe(
+				Effect.provide([FetchHttpClient.layer, actAs('1')])
+			);
 			yield* Latch.close(bookingIndex);
 			const { commits: atLeast } = yield* client.SubmitBooking(submission);
 			const read = yield* nextRead('BookingList');

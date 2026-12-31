@@ -3,9 +3,12 @@ import type * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import type { AnyAction } from './action.ts';
 import type { Listing } from './address.ts';
+import type { LinkPage } from './link-past.ts';
+import { PLACES } from './opens.ts';
 import type { PlaceValue } from './place.ts';
 import type { AnyResource, Exports } from './resource.ts';
 import type { Command } from './right.ts';
+import { Waiting } from './waiting.ts';
 
 export const RunEnd = Schema.Struct({
 	how: Schema.Literals(['done', 'canceled', 'stopped', 'refused', 'failed']),
@@ -159,12 +162,7 @@ export type WhoIsHere = typeof WhoIsHere.Type;
 
 export const NOBODY: WhoIsHere = { others: [], count: 0, editsElsewhere: false };
 
-export const NoticeOpens = Schema.Union([
-	Schema.Struct({ resourceName: Schema.String, id: Schema.String }),
-	Schema.Struct({ resourceName: Schema.String, lens: Schema.String }),
-	Schema.Struct({ page: Schema.String }),
-	Schema.Struct({ run: Schema.String })
-]);
+export const NoticeOpens = Schema.Union([...PLACES, Schema.Struct({ run: Schema.String })]);
 export type NoticeOpens = typeof NoticeOpens.Type;
 
 export const Notices = Schema.Struct({
@@ -190,7 +188,8 @@ export const Pulse = Schema.Struct({
 		Schema.NullOr(Schema.Struct({ revision: Schema.String, views: Schema.Array(TeamView) }))
 	),
 	here: Schema.optionalKey(WhoIsHere),
-	notices: Schema.optionalKey(Notices)
+	notices: Schema.optionalKey(Notices),
+	waiting: Schema.optionalKey(Schema.Array(Waiting))
 });
 export type Pulse = typeof Pulse.Type;
 
@@ -345,12 +344,26 @@ export interface PanelSources {
 		changes: readonly DeskChange[],
 		commandId: string
 	) => Effect.Effect<void, Failure>;
+	readonly share?: (change: TeamChange, commandId: string) => Effect.Effect<void, Failure>;
+	readonly linkPast?: (asked: {
+		readonly resource: string;
+		readonly id: string;
+		readonly after: string | null;
+	}) => Effect.Effect<LinkPage, Failure>;
+	readonly mark?: (
+		person: string,
+		as: 'read' | 'removed',
+		keys: readonly string[],
+		commandId: string
+	) => Effect.Effect<void, Failure>;
 	readonly pulse?: (held: {
 		readonly desk: string | null;
 		readonly team?: string | null;
 		readonly here?: HereWord;
 		readonly notices?: true;
+		readonly waiting?: true;
 	}) => Effect.Effect<Pulse, Failure>;
+	readonly counted?: readonly string[];
 }
 
 export class PanelSource extends Context.Service<PanelSource, PanelSources>()('Panel/Source') {}

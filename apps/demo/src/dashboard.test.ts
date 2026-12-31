@@ -102,6 +102,52 @@ const panelWith = (...dashboards: readonly Admin.AnyDashboard[]) =>
 const boardOf = <const M extends readonly Admin.AnyMetric[]>(name: string, metrics: M) =>
 	class extends Admin.Dashboard(name, { metrics, startsWith: 'last 30 days' }) {};
 
+test('a named period begins in the zone of the person and stands beside the same point of the one before', () =>
+	run(
+		Effect.gen(function* () {
+			const JAN_5_AT_1 = ending(0, { hours: -1 });
+			const JAN_4_AT_23 = ending(0, { hours: -3 });
+			const JAN_4_AT_1 = ending(0, { hours: -25 });
+			const JAN_1_AT_1 = ending(-4, { hours: -1 });
+			const DEC_5_AT_1 = ending(-31, { hours: -1 });
+			const DEC_5_AT_3 = ending(-31, { hours: 1 });
+			const { url } = yield* startDemo({
+				...set,
+				bookings: bookingsOf([
+					JAN_5_AT_1,
+					JAN_4_AT_23,
+					JAN_4_AT_1,
+					JAN_1_AT_1,
+					DEC_5_AT_1,
+					DEC_5_AT_3
+				])
+			});
+			const session = yield* opens(url);
+			for (const [period, count, before, span] of [
+				['Today', 1, 1, 'Jan 5 compared with Jan 4'],
+				['Yesterday', 2, 0, 'Jan 4 compared with Jan 3'],
+				[
+					'This week',
+					3,
+					0,
+					'Jan 4, 2027 to Jan 5, 2027 compared with Dec 28, 2026 to Dec 29, 2026'
+				],
+				['This month', 4, 1, 'Jan 1, 2027 to Jan 5, 2027 compared with Dec 1, 2026 to Dec 5, 2026'],
+				['This year', 4, 0, 'Jan 1, 2027 to Jan 5, 2027 compared with Jan 1, 2026 to Jan 5, 2026']
+			] as const) {
+				yield* chooses(session, period);
+				yield* session.answered;
+				expect(cardOf(session, Held), period).toMatch(
+					new RegExp(`^${count}bookings?.*Previous ${before}$`)
+				);
+				yield* session.expect(Locator.text(span)).toExist();
+				const list = yield* visit(url, { url: hrefOf(session, link(Held.title)) });
+				yield* list.answered;
+				expect(list.rows(), period).toHaveLength(count);
+			}
+		})
+	));
+
 test('the dashboard is the first page after the sign-in and the first entry of the menu', () =>
 	run(
 		Effect.gen(function* () {
@@ -111,12 +157,12 @@ test('the dashboard is the first page after the sign-in and the first entry of t
 			yield* session.expect(heading).toHaveText('Dashboard');
 			expect(menuOf(session)).toEqual([
 				'Dashboard',
-				'Bookings',
+				'Bookings 2 waiting',
 				'Calendar',
 				'Rooms',
 				'Requests',
 				'Repairs',
-				'Overdue',
+				'Overdue 9 waiting',
 				'Archived by me',
 				'Parts',
 				'Locations',
@@ -132,7 +178,7 @@ test('a card names its number, the number before and whether the change is good'
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(few);
 			const session = yield* opens(url);
-			expect(cardOf(session, ToConfirm)).toBe('1bookingNowPrevious -');
+			expect(cardOf(session, ToConfirm)).toBe('1bookingNow');
 			expect(cardOf(session, Held)).toBe('3bookings+50% (better)Previous 2');
 			expect(cardOf(session, Declined)).toBe('1bookingPrevious 0');
 
@@ -283,12 +329,14 @@ test('each card and each part leads to a list with as many records as it counts'
 				count: Number.parseInt(cardOf(session, metric)?.replaceAll(',', '') ?? '', 10),
 				noun: metric.of.noun.other
 			}));
-			const [part] = session.root.all(parts);
-			leads.push({
-				href: part && 'attrs' in part ? String(part.attrs?.['href']) : '',
-				count: Number(/\d+$/.exec(textsIn(session, parts)[0] ?? '')?.[0]),
-				noun: 'bookings'
-			});
+			const part = session.root
+				.all(parts)
+				.map((node) => ({
+					href: 'attrs' in node ? String(node.attrs?.['href']) : '',
+					count: Number(/\d+$/.exec(Locator.textOf(node))?.[0])
+				}))
+				.find(({ href }) => href.startsWith('/bookings?'));
+			leads.push({ href: part?.href ?? '', count: part?.count ?? 0, noun: 'bookings' });
 			for (const { href, count, noun } of leads) {
 				expect(count, href).toBeGreaterThan(0);
 				const list = yield* opens(url, { url: href });
@@ -359,8 +407,8 @@ test('each person sees the cards of their rights, counted over the records they 
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(few);
 			const member = yield* opens(url, { person: MEMBER });
-			expect(cardsOf(member).filter((text) => text.includes('Previous'))).toEqual([
-				'Bookings to confirm0bookingsNowPrevious -',
+			expect(cardsOf(member).filter((text) => /Now$|Previous/.test(text))).toEqual([
+				'Bookings to confirm0bookingsNow',
 				'Bookings held1bookingPrevious 0',
 				'Declined bookings0bookingsPrevious 0'
 			]);
@@ -368,8 +416,8 @@ test('each person sees the cards of their rights, counted over the records they 
 
 			const visible = set.repairs.filter(({ archived, internal }) => !archived && !internal);
 			const caretaker = yield* opens(url, { person: personIn('caretaker') });
-			const card = `Open repairs${visible.length}repairsNowPrevious -`;
-			expect(cardsOf(caretaker).filter((text) => text.includes('Previous'))).toEqual([card]);
+			const card = `Open repairs${visible.length}repairsNow`;
+			expect(cardsOf(caretaker).filter((text) => /Now$|Previous/.test(text))).toEqual([card]);
 			expect(cardsOf(caretaker, inParts)).toEqual([
 				expect.stringMatching(/^Coins for repairs per room/)
 			]);
@@ -435,7 +483,7 @@ test('a number that fails says so and tries again, and the others stay', () =>
 			delete renamed['RepairTally'];
 			yield* session.wait('5 seconds');
 			yield* session.answered;
-			const known = '84repairsNowPrevious -';
+			const known = '84repairsNow';
 			expect(cardOf(session, OpenRepairs)).toBe(known);
 
 			renamed['RepairTally'] = 'Nothing';
@@ -552,6 +600,37 @@ test('the help of a metric opens at a press', () =>
 			yield* session.expect(tooltip).toHaveText(help);
 		})
 	));
+
+test('the help of a metric holds a link, and a press shows both', () =>
+	run(
+		Effect.gen(function* () {
+			const help = 'Requests with an end in the future.';
+			const helpLink = { title: 'How we count', href: 'https://help.example/counting' };
+			class Waits extends Admin.Metric('Waits', { of: Bookings, help, helpLink }) {}
+			const { url } = yield* startDemo(few);
+			const session = yield* opens(url, { views: panelWith(boardOf('Overview', [Waits])) });
+			const note = HtmlLocator.role('dialog', { name: 'About Waits' });
+			yield* session.expect(note).toBeAbsent();
+			yield* session.click(button('About Waits'));
+			yield* session.expect(Locator.inside(note, Locator.tag('p'))).toHaveText(help);
+			const link = Locator.inside(note, Locator.tag('a'));
+			yield* session.expect(link).toHaveText('How we count (opens in a new tab)');
+			yield* session.expect(link).toHaveAttribute('href', helpLink.href);
+		})
+	));
+
+test.each([
+	[
+		{ help: 'All of them.', helpLink: { title: 'More', href: 'javascript:alert(1)' } },
+		'The link More of Waits leads to javascript:alert(1). An address starts with https:, http:, mailto: or a slash'
+	],
+	[
+		{ helpLink: { title: 'More', href: '/house-rules' } },
+		'Waits has a helpLink and no help. Say in help what the number counts.'
+	]
+])('a link in the help of a metric that nobody could use stops the start', (options, message) => {
+	expect(() => Admin.Metric('Waits', { of: Bookings, ...options })).toThrow(message);
+});
 
 test.each([
 	[['Rooms'], 'The resource Rooms and the dashboard Rooms have the address /rooms. Rename one.'],

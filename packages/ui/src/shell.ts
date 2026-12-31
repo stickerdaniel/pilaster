@@ -12,6 +12,7 @@ import {
 	Sheet,
 	SheetContent
 } from '#repo/components/internal';
+import { AskedForRun, unreadText } from './bell.ts';
 import { Changed, type MenuShape } from './menu-rows.ts';
 import { Menu, MenuProps } from './menu.ts';
 
@@ -27,11 +28,13 @@ const ShellMessage = UiSchema.TaggedEnum({
 	RequestedOpenSheet: {},
 	RequestedCloseSheet: {},
 	AskedForKeys: {},
+	AskedForRun,
 	...Changed
 });
 
 const ShellEvents = UiSchema.TaggedEnum({
 	AskedForKeys: {},
+	AskedForRun,
 	...Changed
 });
 
@@ -83,9 +86,11 @@ export const Shell = Html.component({
 		RequestedOpenSheet: ($) => $.evolve({ sheet: true }),
 		RequestedCloseSheet: ($) => $.evolve({ sheet: false }),
 		AskedForKeys: ($, asked) => $.emit(asked),
+		AskedForRun: ($, asked) => $.emit(asked),
 		Chose: ($, chosen) => $.emit(chosen)
 	},
 	view: (h, { sidebar, sheet }) => {
+		const unread = h.props.menu.bell?.unread ?? 0;
 		const menu = (shape: MenuShape) =>
 			Menu(h, {
 				key: shape === 'sheet' ? 'sheet' : 'sidebar',
@@ -142,8 +147,19 @@ export const Shell = Html.component({
 											class: `-ml-1 md:hidden ${WIDE_TAP}`,
 											element: parts.trigger(h.button)
 										})
-											.attr('aria-label', 'Open sidebar')
-											.children(Icon(h, PanelLeftIcon)),
+											.attr(
+												'aria-label',
+												unread > 0 ? `Open sidebar, notices: ${unreadText(unread)}` : 'Open sidebar'
+											)
+											.children(
+												Icon(h, PanelLeftIcon),
+												unread > 0 &&
+													h.span
+														.class(
+															'absolute top-1 right-1 size-2 rounded-full bg-primary ring-2 ring-background'
+														)
+														.attr('aria-hidden', 'true')
+											),
 										h.span.class('mr-2 h-4 w-px shrink-0 bg-border'),
 										h.nav
 											.class('min-w-0')

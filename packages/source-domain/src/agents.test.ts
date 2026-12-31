@@ -16,7 +16,7 @@ test('an agent reads what the calls of a resource do', () => {
 	}).toolkit;
 	expect(Object.values(tools).map(({ description }) => description)).toEqual([
 		'Create a tool. Give it an id that is not in use, such as a new UUID.',
-		'Change a tool. Send only the fields that change, and the revision that you read last.',
+		'Change a tool. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.',
 		'Bring back a tool from the archive, with each value that it had.',
 		'Ask the ToolPage query. The tools that match the search and the filters, a page at a time. The search reads name, shelfId, supplier. Send null as after for the first page, and next of a page for the one behind it. A number skips that many tools, and { before } with before of a page gives the one in front of it.',
 		'Ask the ToolDetails query. One tool with its history, or null if there is none with this id. Send the revision of an entry that opens as past, and past of the answer has the values of that day that this person can bring back, and in stays what keeps its value of today.',
@@ -41,7 +41,7 @@ test('an agent reads how to run an action on many records and what belongs to it
 		'Put on sale, for many products in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. With a search and filters, except takes the ids of up to 1,000 records that will stay as they are. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.',
 		'Archive, for many products in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. With a search and filters, except takes the ids of up to 1,000 records that will stay as they are. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.',
 		'Ask the PilasterRunAnswer query. Where a run of your own stands: how many runs go first, how many records are done, or how it ended, with each record that was left out and the reason.',
-		'Ask the PilasterPulse query. Your own runs on many records, your pins and saved views, and the number of your unread notices, which stops at 100. Send null as desk to read the pins and views, or the revision that you read last to get them only when they changed. Send team in the same way for the views that others share with you. Send notices as true to read the notices too. Leave here out, because only the page of a record sends it.'
+		'Ask the PilasterPulse query. Your own runs on many records, your pins and saved views, and the number of your unread notices, which stops at 100. Send null as desk to read the pins and views, or the revision that you read last to get them only when they changed. Send team in the same way for the views that others share with you. Send notices as true to read the notices too. Send waiting as true to read how many records wait for you in each list and lens, which stops at 1000. Leave here out, because only the page of a record sends it.'
 	]);
 });
 

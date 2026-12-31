@@ -27,22 +27,42 @@ export const rememberScroll = Layer.effectDiscard(
 	Effect.gen(function* () {
 		const router = yield* Router.Router;
 		const entries = new Map<number, Offsets>();
-		let entry = router.location().index;
+		let { index: entry, seq } = router.location();
 		let shown = page();
+		let drawn = shown;
 		const remember = () => {
 			shown ??= page();
-			entries.set(entry, offsetsNow());
+			const isOfNext = router.location().seq !== seq && page() !== shown;
+			if (!isOfNext) entries.set(entry, offsetsNow());
 		};
 		yield* Effect.acquireRelease(
 			Effect.sync(() => document.addEventListener('scroll', remember, true)),
 			() => Effect.sync(() => document.removeEventListener('scroll', remember, true))
 		);
+		const placeBeforePaint = () => {
+			if (page() === drawn) return;
+			drawn = page();
+			const { action, index, seq: next } = router.location();
+			if (action !== 'pop' || next === seq) return;
+			[shown, entry, seq] = [drawn, index, next];
+			scrollAll(entries.get(index));
+			remember();
+		};
+		yield* Effect.acquireRelease(
+			Effect.sync(() => {
+				const changes = new MutationObserver(placeBeforePaint);
+				changes.observe(document, { childList: true, subtree: true });
+				return changes;
+			}),
+			(changes) => Effect.sync(() => changes.disconnect())
+		);
 		yield* router.settled.pipe(
-			Stream.runForEach(({ location: { action, url }, from, index, quiet }) =>
+			Stream.runForEach(({ location: { action, url, seq: settled }, from, index, quiet }) =>
 				Effect.sync(() => {
 					const opensOverPage = page() === shown && pathOf(url) !== from;
 					shown = page();
 					entry = index;
+					seq = settled;
 					if (action === 'pop') scrollAll(entries.get(index));
 					else if (!quiet && !opensOverPage) scrollAll();
 					remember();

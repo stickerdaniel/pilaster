@@ -3,6 +3,7 @@ export { connect } from './connect.ts';
 export { snapshotOf } from './flat.ts';
 export { historyOf } from './history.ts';
 export type { Notice } from './notices.ts';
+export { agoOf } from './moments.ts';
 export { oneOf } from './one-of.ts';
 export { CursorRefused } from './refusals.ts';
 export { recordsOf } from './records.ts';

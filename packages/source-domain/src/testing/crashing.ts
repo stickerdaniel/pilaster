@@ -6,7 +6,7 @@ import { expect } from 'vitest';
 import { endingBefore, type Ending } from './ending.ts';
 import { eventually } from './erasing.ts';
 
-const EVERY_WRITE = process.env['CRASHES'] === 'all';
+const [PART, PARTS] = (process.env['CRASHES'] ?? '').replace('all', '1/1').split('/').map(Number);
 const A_FEW = 5;
 const AT_ONCE = Math.min(5, availableParallelism());
 
@@ -35,13 +35,15 @@ interface Crashing<S extends Shop, Failure> {
 	readonly prepare: (shop: S) => Effect.Effect<unknown, Failure, Scope>;
 	readonly remove: (shop: S) => Effect.Effect<unknown, Failure>;
 	readonly find: (shop: S) => Effect.Effect<Found | null, Failure>;
+	readonly mistakes?: (shop: S) => Effect.Effect<readonly string[], Failure>;
 }
 
 const crashedBefore = <S extends Shop, Failure>({
 	open,
 	prepare,
 	remove,
-	find
+	find,
+	mistakes = () => Effect.succeed([])
 }: Crashing<S, Failure>) =>
 	Effect.fnUntraced(function* (write: number, version: number) {
 		const { places, quiet, serve } = yield* open;
@@ -65,7 +67,10 @@ const crashedBefore = <S extends Shop, Failure>({
 		if (!ending.isOff()) yield* Effect.sleep('2 seconds');
 		yield* ending.rest;
 		const { names } = ending;
-		if (!ending.isOff()) return { write, name: 'no end', names, left: yield* places, early: false };
+		const leftIn = (shop: S) =>
+			Effect.map(Effect.all([places, mistakes(shop)]), (found) => found.flat());
+		if (!ending.isOff())
+			return { write, name: 'no end', names, left: yield* leftIn(first), early: false };
 		yield* Effect.forkDetach(first.stop);
 		yield* Effect.sleep('1 second');
 		const next = yield* serve({ version });
@@ -78,7 +83,7 @@ const crashedBefore = <S extends Shop, Failure>({
 		);
 		if (!(yield* isRemoved)) yield* remove(next);
 		yield* eventually(stateIn(next), (state) => state === 'finished', '120 seconds');
-		return { write, name: names.at(-1) ?? '', names, left: yield* places, early };
+		return { write, name: names.at(-1) ?? '', names, left: yield* leftIn(next), early };
 	}, Effect.scoped);
 
 export const leavesNothing = <S extends Shop, Failure>(
@@ -90,8 +95,10 @@ export const leavesNothing = <S extends Shop, Failure>(
 		const whole = yield* crashed(Number.POSITIVE_INFINITY, version);
 		const writes = whole.names.length;
 		expect(whole.left).toEqual([]);
-		const chosen = EVERY_WRITE
-			? Array.from({ length: writes }, (_, index) => index + 1)
+		const chosen = PARTS
+			? Array.from({ length: writes }, (_, index) => index + 1).filter(
+					(write) => write % PARTS === Number(PART) % PARTS
+				)
 			: Array.from({ length: A_FEW }, (_, index) =>
 					Math.ceil(((index + (version + 1) / 2) * writes) / A_FEW)
 				);
@@ -99,11 +106,13 @@ export const leavesNothing = <S extends Shop, Failure>(
 			chosen,
 			(write) =>
 				Effect.tap(crashed(write, version), ({ name, left }) =>
-					Effect.sync(() => console.log(`${write} of ${writes}, ${name}: ${left.length} left`))
+					Effect.sync(() =>
+						console.log(`${write} of ${writes}, ${name}: ${left.length} left ${left.join(', ')}`)
+					)
 				),
 			{ concurrency: AT_ONCE }
 		);
 		expect(ends.filter(({ left, early }) => left.length > 0 || early)).toEqual([]);
 	});
 
-export const PATIENCE = EVERY_WRITE ? 3_000_000 : 240_000;
+export const PATIENCE = PARTS ? 3_000_000 : 240_000;

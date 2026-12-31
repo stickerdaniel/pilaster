@@ -6,20 +6,25 @@ import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox, NEW } from '#repo/components/internal';
 import { languageOf } from '#repo/core/internal';
-import { Choice, Follows, isRefused, ReadChoices } from './choices.ts';
+import { Choice, Follows, isRefused, ReadAgain, ReadChoices } from './choices.ts';
 import { initialsOf } from './initials.ts';
 import { Language, NONE, Offered } from './parts.ts';
 
 const FEW = 7;
 
 const PickerMessage = UiSchema.TaggedEnum({
+	Opened: {},
 	Typed: { text: Schema.String },
 	Picked: { choice: Choice }
 });
 
-const Taken = Schema.Struct({ form: Schema.String, follows: Follows, choice: Choice });
+const Taken = Schema.Struct({
+	form: Schema.String,
+	follows: Schema.UndefinedOr(Follows),
+	choice: Choice
+});
 
-const PickerEvents = UiSchema.TaggedEnum({ Picked: { choice: Choice } });
+const PickerEvents = UiSchema.TaggedEnum({ Opened: {}, Picked: { choice: Choice } });
 
 export const Picker = Html.component({
 	name: 'Picker',
@@ -28,7 +33,7 @@ export const Picker = Html.component({
 		resource: Schema.String,
 		form: Schema.String,
 		field: Schema.String,
-		follows: Follows,
+		follows: Schema.UndefinedOr(Follows),
 		title: Schema.String,
 		placeholder: Schema.String,
 		optional: Schema.Boolean,
@@ -67,6 +72,12 @@ export const Picker = Html.component({
 }).make({
 	init: () => ({ term: '', taken: [] }),
 	update: {
+		Opened: ($, opened) => {
+			const { resource, form, field, follows } = $.props;
+			return $.emit(opened).run(
+				ReadAgain.make({ asked: { resource, form, field, follows, search: '' } })
+			);
+		},
 		Typed: ($, { text }) => $.evolve({ term: () => text.trim() }),
 		Picked: ($, { choice }) => {
 			const { form, follows, value, label } = $.props;
@@ -133,6 +144,7 @@ export const Picker = Html.component({
 				opens: control.opens
 			},
 			onEmit: {
+				Opened: () => PickerMessage.Opened(),
 				Typed: ({ text }) => PickerMessage.Typed({ text }),
 				Picked: ({ value }) =>
 					PickerMessage.Picked({

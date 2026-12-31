@@ -15,6 +15,8 @@ import { HtmlLocator, HtmlPlay, TestFiles, TestMediaQueries } from 'effect/ui/ht
 import { Locator, TestHost } from 'effect/ui/testing';
 import { vi } from 'vitest';
 import {
+	AT_WORK,
+	AtWork,
 	SessionGate,
 	sessionNow,
 	Sessions,
@@ -49,7 +51,7 @@ const READ_ONLY = Locator.attr('readonly');
 const KEY =
 	/^(.|Enter|Escape|Tab|Backspace|Delete|Insert|Home|End|Page(Up|Down)|Arrow(Up|Down|Left|Right)|F\d+)$/u;
 
-const TOAST_TIMER = 'WaitBeforeDismissal';
+const WAITS_FOR_TIME = ['WaitBeforeDismissal', 'ui/RefreshWaiting'];
 
 const WITH_SHIFT: Html.PointerPayload = {
 	button: 0,
@@ -65,6 +67,13 @@ const WITH_SHIFT: Html.PointerPayload = {
 
 const PATIENCE = '50 seconds';
 const STUCK = { rounds: 200, millis: 5000 };
+
+const WORK = [
+	Locator.attr(AT_WORK),
+	surface,
+	HtmlLocator.role('menu'),
+	HtmlLocator.role('listbox')
+];
 
 const observedHttpClient = (observe: (cache: Query.Cache['Service']) => void) =>
 	Layer.effect(
@@ -166,6 +175,7 @@ export const visit = Effect.fn(function* (
 		}
 	};
 	const { person = '1' } = options;
+	let isAtWork = () => false;
 	let cache: Query.Cache['Service'] | undefined;
 	const signedIn = options.signedIn ?? new Map<string, string>();
 	if (person !== null && signedIn.size === 0)
@@ -187,6 +197,7 @@ export const visit = Effect.fn(function* (
 						Router.memory({ routes, history, restore: false }),
 						Layer.succeed(ApiUrl, api),
 						Layer.succeed(TabEvents, tabEvents),
+						Layer.succeed(AtWork, () => isAtWork()),
 						observedHttpClient((used) => {
 							cache = used;
 						}).pipe(
@@ -221,6 +232,7 @@ export const visit = Effect.fn(function* (
 		);
 	if (options.wide) yield* setWide(true);
 	const play = yield* inApp(HtmlPlay.make(SessionGate, sessionNow));
+	isAtWork = () => WORK.some((where) => play.root.all(where).length > 0);
 	const settled = inApp(TestHost.settle);
 	yield* settled;
 	const rows = () =>
@@ -284,6 +296,7 @@ export const visit = Effect.fn(function* (
 				}
 			})
 		);
+	const progressed = quiet(() => running.length === 0);
 	const release = Effect.sync(() => {
 		held = undefined;
 		gate.resolve();
@@ -291,7 +304,7 @@ export const visit = Effect.fn(function* (
 	const isAnswered = () =>
 		running.length === 0 &&
 		ahead === 0 &&
-		play.root.pending().every((task) => 'name' in task && task.name === TOAST_TIMER);
+		play.root.pending().every((task) => 'name' in task && WAITS_FOR_TIME.includes(task.name));
 	return {
 		...play,
 		play,
@@ -338,7 +351,7 @@ export const visit = Effect.fn(function* (
 			}),
 		rows,
 		until,
-		progressed: quiet(() => running.length === 0),
+		progressed,
 		release,
 		answered: Effect.andThen(release, quiet(isAnswered)),
 		streamed: Effect.gen(function* () {
@@ -388,11 +401,14 @@ export const visit = Effect.fn(function* (
 				| '1 second'
 				| '2 seconds'
 				| '5 seconds'
+				| '10 seconds'
+				| '15 seconds'
+				| '20 seconds'
 				| '30 seconds'
 				| '1 minute'
 				| '10 minutes'
 				| '1 hour'
-		) => Effect.andThen(pass(duration), turn)
+		) => progressed.pipe(Effect.andThen(pass(duration)), Effect.andThen(turn))
 	};
 });
 

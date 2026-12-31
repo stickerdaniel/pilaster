@@ -231,6 +231,8 @@ export class Repeat extends Admin.Action('Repeat', {
 	given: { ...place, copyId: Admin.NewId },
 	tells: ({ starts }) =>
 		`New ${starts.length === 1 ? 'booking' : 'bookings'} on ${daysOf(starts)}.`,
+	opens: ({ ids: [id, ...others] }) =>
+		id === undefined || others.length > 0 ? undefined : { resourceName: 'Bookings', id },
 	text: ({ start, end, status }, label) =>
 		`${label('teamId')} has ${label('roomId')} on ${period(start, end)}. Each new booking will last as long, start at the same time of day and be ${status} too.`,
 	refusals: {
@@ -308,6 +310,7 @@ export class Bookings extends Admin.Resource('Bookings', {
 	title: 'code',
 	search: ['roomId', 'personId', 'teamId'],
 	filters: ['status', 'roomId', 'personId', 'end', 'reason'],
+	waits: { status: 'requested' },
 	sorts: ['start', 'end'],
 	list: ['code', 'roomId', 'personId', 'teamId', 'start', 'end', 'status'],
 	widths: { code: 80, teamId: 120 },

@@ -12,7 +12,7 @@ import {
 	Skeleton
 } from '#repo/components/internal';
 import type { AnyMetric, AnyResource, Figure, TallyWithFigure } from '#repo/core';
-import { isFigure } from '#repo/core/internal';
+import { isFigure, measuredBy } from '#repo/core/internal';
 import type { Amounts } from '#repo/fields/internal';
 import { refusalIn, type queriesOf } from '../resource/resource-queries.ts';
 import { Change, GoalBadge, GoalBar, shareOf, trendOver } from './figures.ts';
@@ -53,9 +53,9 @@ interface PartsCard<Msg> extends Card<Msg> {
 
 const SHOWN_PARTS = 5;
 
-const CARD =
+export const CARD =
 	'relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-xl bg-card p-4 shadow-xs ring-1 ring-foreground/10 md:p-6';
-const FOCUS = 'outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50';
+export const FOCUS = 'outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50';
 const LINK = 'rounded-sm underline-offset-4 outline-hidden';
 const STRETCHED =
 	'after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50';
@@ -65,13 +65,21 @@ const failureOf = (result: TallyResult) => {
 	return refusalIn(result) ? 'The server refuses it' : 'Trying again';
 };
 
-const failed = <Msg>(h: Html.H<Msg>, text: string) =>
+export const failed = <Msg>(h: Html.H<Msg>, text: string) =>
 	h.span
 		.class('flex items-center gap-1.5 text-sm font-normal text-destructive-text')
 		.attr('role', 'status')
 		.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), text);
 
-const heading = <Msg>(h: Html.H<Msg>, { metric, href, help }: Card<Msg>, stretched: boolean) =>
+export const heading = <Msg>(
+	h: Html.H<Msg>,
+	{
+		metric,
+		href,
+		help
+	}: Pick<Card<Msg>, 'href' | 'help'> & { readonly metric: Pick<AnyMetric, 'title'> },
+	stretched: boolean
+) =>
 	h.div.class('flex items-center gap-1.5 pb-1 text-muted-foreground max-md:col-span-2').children(
 		h.h2.children(
 			h.a
@@ -86,7 +94,9 @@ const readingOf = (metric: AnyMetric, tally: TallyWithFigure): Figure | undefine
 	const { count, before, parts, figure } = tally;
 	if (!isFigure(metric))
 		return { now: count, before, parts: parts.map((part) => part.count), steps: [] };
-	const isWhole = figure?.parts.length === parts.length && (!metric.trend || figure.steps[0]);
+	const isWhole =
+		figure?.parts.length === parts.length &&
+		(!metric.trend || metric.readings !== undefined || figure.steps[0]);
 	return isWhole ? figure : undefined;
 };
 
@@ -100,7 +110,7 @@ const stateOf = ({ metric, result, isOfAnother }: Shown<unknown>) => {
 };
 type State = ReturnType<typeof stateOf>;
 
-const counts = ({ sum, average }: AnyMetric) => sum === undefined && average === undefined;
+const counts = (metric: AnyMetric) => measuredBy(metric) === undefined;
 
 const nounFor = ({ of: { noun } }: AnyMetric, count: number) =>
 	count === 1 ? noun.one : noun.other;
@@ -163,8 +173,9 @@ export const numberCard = <Msg>(h: Html.H<Msg>, card: Card<Msg>) => {
 	const isIdle = reading?.now === 0 && period === undefined;
 	const footnote = () => {
 		if (failure !== undefined) return tally ? failed(h, 'Not up to date') : failure;
-		if (!tally) return Skeleton(h, { class: 'h-4 w-20' });
-		if (!reading) return again(h, card);
+		if (tally && !reading) return again(h, card);
+		if (period === undefined && goal === undefined) return false;
+		if (!reading) return Skeleton(h, { class: 'h-4 w-20' });
 		return goal === undefined ? previous(card, reading.before) : `of ${amounts.text(goal)}`;
 	};
 	const badge = () => {
@@ -217,7 +228,7 @@ const saying =
 		return counts(metric) ? `${text} ${nounFor(metric, amount)}` : text;
 	};
 
-const WIDE = 'grow content-start gap-y-0 md:basis-[calc(50%-9px)]';
+export const WIDE = 'grow basis-full content-start gap-y-0 md:basis-[calc(50%-9px)]';
 
 export const trendCard = <Msg>(h: Html.H<Msg>, card: TrendCard<Msg>) => {
 	const { metric, amounts, period } = card;
@@ -387,8 +398,9 @@ export const columnCard = <Msg>(h: Html.H<Msg>, card: ColumnCard<Msg>) => {
 					beside && h.span.class('text-sm font-normal text-muted-foreground').children(beside),
 					'mt-1 gap-2'
 				);
-	const chart = () =>
-		reading
+	const chart = () => {
+		if (reading?.steps.length === 0) return `No ${metric.of.noun.other}`;
+		return reading
 			? TrendChart(h, {
 					key: `trend ${metric.metricName}`,
 					props: trendOver(reading.steps, {
@@ -399,6 +411,7 @@ export const columnCard = <Msg>(h: Html.H<Msg>, card: ColumnCard<Msg>) => {
 					})
 				})
 			: h.div.class('h-full pb-6 pl-5').children(Skeleton(h, { class: 'h-full' }));
+	};
 	const meter = (goal: number) => [
 		h.div.class('mt-3 h-1.5').children(
 			reading

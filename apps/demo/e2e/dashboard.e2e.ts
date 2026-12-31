@@ -95,7 +95,7 @@ for (const viewport of VIEWPORTS) {
 		await page.setViewportSize(viewport);
 		const { answer } = await open(page, await start(set), {
 			path: '/overview',
-			held: ['BookingTally', 'RepairTally', 'PartTally']
+			held: ['BookingTally', 'RepairTally', 'PartTally', 'RepairPage', 'RepairCount']
 		});
 		const parts = card(page, 'Bookings held per room');
 		await expect(parts).toBeVisible();
@@ -110,9 +110,11 @@ for (const viewport of VIEWPORTS) {
 				);
 		await page.evaluate(() => document.fonts.ready);
 		const before = await places();
-		expect(before).toHaveLength(22);
+		expect(before).toHaveLength(24);
 		answer();
 		await expect(parts.locator('li a')).toHaveCount(5);
+		await expect(card(page, 'Overdue').locator('li a')).toHaveCount(5);
+		await expect(card(page, 'Overdue').getByRole('link', { name: /^Show all/ })).toBeVisible();
 		await expect(page.getByRole('slider')).toHaveCount(1);
 		await expect(page.getByText(spansOf(30))).toBeVisible();
 		expect(await places()).toEqual(before);
@@ -149,7 +151,7 @@ test('the chart is one stop of the keyboard, and a day tells its number to the k
 	await page.keyboard.press('Home');
 	await says(page, 0);
 	await page.keyboard.press('Tab');
-	await expect(link(page, 'Bookings held per room')).toBeFocused();
+	await expect(link(page, 'Overdue')).toBeFocused();
 
 	const at = await columnsOf(page);
 	for (const day of [12, 0, 29]) {
@@ -191,6 +193,28 @@ test('the help of a number opens on hover and on focus', async ({ page, start })
 	await page.keyboard.press('Escape');
 	await expect(help).toHaveCount(0);
 	await expect(page).toHaveURL(/\/overview$/);
+});
+
+test('the keyboard reaches the link in the help of a number, and Escape leads back', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(set), { path: '/overview' });
+	const about = page.getByRole('button', { name: 'About Coins for repairs' });
+	const help = page.getByRole('dialog', { name: 'About Coins for repairs' });
+	await tabTo(about);
+	await page.keyboard.press('Enter');
+	await expect(help).toContainText('The cost of all repairs, open and done.');
+	await expect(help.getByRole('link', { name: 'House rules' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(help).toHaveCount(0);
+	await expect(about).toBeFocused();
+	await expect(page).toHaveURL(/\/overview$/);
+	await page.keyboard.press('Enter');
+	await expect(help.getByRole('link', { name: 'House rules' })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/house-rules$/);
+	await expect(help).toHaveCount(0);
 });
 
 test.describe('with a finger', () => {

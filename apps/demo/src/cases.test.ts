@@ -165,7 +165,12 @@ test('rules for rows and fields decide what a person gets of a record', () => {
 	const edit = { ...repair, operation: 'update', name: 'Edit', sent: true } as const;
 	expect(seen({ ...edit, person: 'Reception' })).toBe('RecordMissing');
 	expect(answerOf(caseWith({ ...edit, person: 'Office' })).changed).toEqual([
-		{ resource: 'Repairs', id: '2', how: 'changed', values: { cost: 40, revision: 2 } }
+		{
+			resource: 'Repairs',
+			id: '2',
+			how: 'changed',
+			values: { cost: 40, revision: 2, changedAt: expect.any(Number) }
+		}
 	]);
 });
 

@@ -5,10 +5,11 @@ import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { MultiCombobox } from '#repo/components/internal';
-import { Follows, isRefused, ReadChoices, type Choices } from './choices.ts';
+import { Follows, isRefused, ReadAgain, ReadChoices, type Choices } from './choices.ts';
 import type { List } from './list.ts';
 
 const TagMessage = UiSchema.TaggedEnum({
+	Opened: {},
 	Typed: { text: Schema.String },
 	Picked: { tags: Schema.Array(Schema.String), text: Schema.String },
 	Left: {}
@@ -51,7 +52,7 @@ export const TagPicker = Html.component({
 		resource: Schema.String,
 		form: Schema.String,
 		field: Schema.String,
-		follows: Follows,
+		follows: Schema.UndefinedOr(Follows),
 		title: Schema.String,
 		tags: Schema.Array(Schema.String),
 		most: Schema.UndefinedOr(Schema.Int),
@@ -87,6 +88,10 @@ export const TagPicker = Html.component({
 }).make({
 	init: ({ props: { tags } }) => ({ term: '', chips: tags }),
 	update: {
+		Opened: ($) => {
+			const { resource, form, field, follows } = $.props;
+			return $.run(ReadAgain.make({ asked: { resource, form, field, follows, search: '' } }));
+		},
 		Typed: ($, { text }) => {
 			const term = text.trim();
 			const chips = $.model.term === '' ? $.props.tags : $.model.chips;
@@ -146,6 +151,7 @@ export const TagPicker = Html.component({
 				autofocus
 			},
 			onEmit: {
+				Opened: () => TagMessage.Opened(),
 				Typed: ({ text }) => TagMessage.Typed({ text }),
 				Picked: ({ values, text }) => TagMessage.Picked({ tags: values, text }),
 				Left: () => TagMessage.Left()

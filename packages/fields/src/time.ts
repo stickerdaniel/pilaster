@@ -68,14 +68,28 @@ const UNITS = [
 ] as const;
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+const CLOCKS_DIFFER = 3 * MINUTE;
 
 export const timeOrDay = (at: number, now: number) =>
 	isSameDay(at, now) ? clockTime(at) : dayOfYear(at);
 
+export const isAhead = (at: number, now: number) => at - now > CLOCKS_DIFFER;
+
 export const timeSince = (at: number, now: number) => {
-	const [unit, length] = UNITS.find(([, size]) => now - at >= size) ?? ['minute', MINUTE];
-	return relative.format(-Math.floor((now - at) / length), unit);
+	const age = Math.max(0, now - at);
+	const [unit, length] = UNITS.find(([, size]) => age >= size) ?? ['minute', MINUTE];
+	return relative.format(-Math.floor(age / length), unit);
 };
+
+export const zoneNamed = (timeZone: string) => {
+	const place = timeZone.startsWith('Etc/') ? undefined : timeZone.split('/').slice(1).at(-1);
+	if (place) return `${place.replaceAll('_', ' ')} time`;
+	return new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'short' })
+		.formatToParts()
+		.find(({ type }) => type === 'timeZoneName')?.value;
+};
+
+export const zoneHere = () => zoneNamed(new Intl.DateTimeFormat('en').resolvedOptions().timeZone);
 
 export const toInput = (at: number) =>
 	new Date(at - new Date(at).getTimezoneOffset() * MINUTE).toISOString().slice(0, 16);

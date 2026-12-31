@@ -6,7 +6,7 @@ import * as SchemaAST from 'effect/SchemaAST';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
 import { acceptsNull, isEmpty, isList } from './ast.ts';
-import { declare, refuse, repeatedIn } from './declare.ts';
+import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import {
 	defaultMistake,
 	fieldOf,
@@ -32,6 +32,8 @@ import {
 	type Part,
 	type PartsChange
 } from './part-list.ts';
+import { withHeld, withHeldInParts, withOffers } from './offers.ts';
+import type { OpenedAfter } from './opens.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
 import { changeBetween, idsIn, listChangedBy, type ListChange } from './reference-list.ts';
@@ -174,13 +176,18 @@ export interface AnswerShown {
 export const Download = Schema.Struct({ href: Schema.String, name: Schema.String });
 export type Download = typeof Download.Type;
 
+type Undoes<U extends Command> = [InputName<U>] extends [UnionToIntersection<InputName<U>>]
+	? unknown
+	: Mistake<`${U['tag']} takes more than an id, so nobody can undo with it. Name a command that takes only the id of the record`>;
+
 interface ActionOptions<
 	C extends Command,
 	R extends Right,
 	S extends RecordSchema | undefined,
 	G,
 	B extends Rejected,
-	M extends boolean
+	M extends boolean,
+	U extends Command
 > {
 	readonly command: C;
 	readonly right: R & Carries<C, R>;
@@ -210,7 +217,9 @@ interface ActionOptions<
 	readonly tells?: { tells(reply: ReplyOf<C>): string }['tells'];
 	readonly answer?: { answer(reply: ReplyOf<C>, key: KeyIn<G>): AnswerShown }['answer'];
 	readonly downloads?: { downloads(reply: ReplyOf<C>): Download }['downloads'];
+	readonly opens?: { opens(reply: ReplyOf<C>): OpenedAfter | undefined }['opens'];
 	readonly text?: { text(record: RecordOf<S>, label: Label<S>): string }['text'];
+	readonly undoneBy?: U & Undoes<U>;
 	readonly refusals?: {
 		readonly [Tag in C['rejects'][number]['Type']['_tag']]?: Refusal<
 			Extract<RejectionOf<C>, { readonly _tag: Tag }>,
@@ -263,7 +272,10 @@ export interface AnyAction {
 	readonly tells: ((reply: never) => string) | undefined;
 	readonly answer: ((reply: never, key: never) => AnswerShown) | undefined;
 	readonly downloads: ((reply: never) => Download) | undefined;
+	readonly opens: ((reply: never) => OpenedAfter | undefined) | undefined;
 	readonly gives?: 'text' | 'file';
+	readonly undoneBy: Command | undefined;
+	readonly changed?: (reply: never) => readonly string[] | undefined;
 	readonly text: ((record: never, label: never) => string) | undefined;
 	readonly refusals: { readonly [tag in string]?: AnyRefusal };
 }
@@ -297,11 +309,13 @@ export const Action = <
 	S extends RecordSchema | undefined = undefined,
 	const G extends GivenFor<C, S> = Record<never, never>,
 	B extends RejectionOf<C> = never,
-	const M extends boolean = false
+	const M extends boolean = false,
+	U extends Command = never
 >(
 	actionName: Name,
-	options: ActionOptions<C, R, S, G, B, M> & Asking<C, G>
+	options: ActionOptions<C, R, S, G, B, M, U> & Asking<C, G>
 ): ActionClass<Name, C, R, S, G, B, M> => {
+	const putsAway = options.archives && options.on && 'archived' in options.on.fields;
 	const action = declare({
 		kind: 'Action' as const,
 		actionName,
@@ -320,10 +334,18 @@ export const Action = <
 		sections: options.sections ?? {},
 		shape: options.shape,
 		suggests: (options.suggests ?? {}) as AnyAction['suggests'],
-		when: { ...options.when, ...(options.restores && { archived: [true] }) },
+		when: {
+			...(putsAway && { archived: [false] }),
+			...options.when,
+			...(options.restores && { archived: [true] })
+		},
 		during: options.during,
 		blockedBy: options.blockedBy,
-		sets: { ...options.sets, ...(options.restores && { archived: false }) } as ChangeOf<S>,
+		sets: {
+			...(putsAway && { archived: true }),
+			...options.sets,
+			...(options.restores && { archived: false })
+		} as ChangeOf<S>,
 		removes: options.removes ?? false,
 		archives: options.archives ?? false,
 		restores: options.restores ?? false,
@@ -332,7 +354,9 @@ export const Action = <
 		tells: options.tells,
 		answer: options.answer,
 		downloads: options.downloads,
+		opens: options.opens,
 		text: options.text,
+		undoneBy: options.undoneBy as Command | undefined,
 		refusals: (options.refusals ?? {}) as AnyAction['refusals']
 	});
 	checkAction(action);
@@ -361,6 +385,9 @@ export const submitOf = ({ submit, title }: Pick<AnyAction, 'submit' | 'title'>)
 
 export const submitOfMany = (action: AnyAction, noun: Noun, count: number | null) =>
 	numbered(submitOf(action), action, noun, count);
+
+export const dismissOfMany = ({ dismiss }: AnyAction, noun: Noun, count: number | null) =>
+	count === 1 ? dismiss : withNumber(dismiss, noun, count, true);
 
 interface Holding extends Schema.Constraint {
 	readonly fields?: Schema.Struct.Fields;
@@ -564,15 +591,21 @@ export const strayTextIn = (command: Command, { fields }: RecordSchema) =>
 	)?.[0];
 
 export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
-	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));
+	askedFields(action).map(([id, schema]) =>
+		withOffers(record, outlineOf(id, ...schemasOf(id, schema, record)))
+	);
 
-const checkMany = ({ actionName, on, many, given, titleOfMany, downloads }: AnyAction) => {
+const checkMany = ({ actionName, on, many, given, titleOfMany, downloads, opens }: AnyAction) => {
 	if (!many && titleOfMany)
 		refuse(`${actionName} has titleOfMany and runs on one record. Add many: true, or remove it`);
 	if (many && !on)
 		refuse(`${actionName} runs on many records, so name the schema of these records with on`);
 	if (many && (downloads || Object.values(given).includes(NewKey)))
 		refuse(`${actionName} runs on many records, and nobody would see the key or file of each`);
+	if (many && opens)
+		refuse(
+			`${actionName} runs on many records, and a person can stand on one page alone. Leave opens out`
+		);
 };
 
 const checkRestores = ({ actionName, on, restores, archives, removes }: AnyAction) => {
@@ -586,7 +619,7 @@ const checkRestores = ({ actionName, on, restores, archives, removes }: AnyActio
 };
 
 export const checkAction = memoize((action: AnyAction) => {
-	const { command, right, on, given, answer, tells } = action;
+	const { command, right, on, given, answer, tells, opens } = action;
 	checkCarries(command, right);
 	checkMany(action);
 	checkRestores(action);
@@ -597,6 +630,10 @@ export const checkAction = memoize((action: AnyAction) => {
 	if (answer && tells)
 		refuse(
 			`${command.tag} has answer and tells, and only answer would be shown. Keep one of the two`
+		);
+	if (answer && opens)
+		refuse(
+			`${command.tag} has answer and opens, and the page would change before anybody has read the answer. Keep one of the two`
 		);
 	const inputs = askedFields(action);
 	const twice = repeatedIn(inputs.map(([id]) => id));
@@ -651,7 +688,7 @@ const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input
 		mayLack: boolean,
 		group?: Input['group']
 	): Input => {
-		const asked = fieldOf(id, ...schemasOf(id, schema, record));
+		const asked = withOffers(record, fieldOf(id, ...schemasOf(id, schema, record)));
 		const mayBeLeftOut = SchemaAST.isOptional(schema.ast);
 		const isOptional = ({ optional, initial }: Field) =>
 			optional || (mayLack && initial === undefined);
@@ -727,14 +764,16 @@ export const changeIn = (schema: Schema.Constraint, before: unknown, after: unkn
 };
 
 const typedFor =
-	(typed: object, stored: Readonly<Record<string, unknown>> = {}) =>
+	(typed: object, stored: Readonly<Record<string, unknown>> = {}, record?: RecordSchema) =>
 	(fields: Schema.Struct.Fields) =>
 		Object.fromEntries(
 			Object.entries(typed).flatMap(([id, value]) => {
 				const schema = fields[id];
 				if (!schema) return [];
 				if (!listChangedBy(schema)) return [[id, value]];
-				return [[id, changeIn(schema, stored[id], value)]];
+				const change = changeIn(schema, stored[id], value);
+				const isParts = record && isPartsChange(change);
+				return [[id, isParts ? withHeldInParts(record, id, change, stored[id]) : change]];
 			})
 		);
 
@@ -753,7 +792,10 @@ export const inputOf = <A extends AnyAction>(
 		readonly keyHash?: string | undefined;
 	}
 ) => {
-	const typedIn = typedFor(from.typed, { ...from.record });
+	const stored: Readonly<Record<string, unknown>> = { ...from.record };
+	const { on } = action;
+	const typed = on ? withHeld(on, { ...from.typed }, stored) : from.typed;
+	const typedIn = typedFor(typed, stored, on);
 	const entries: ReadonlyArray<readonly [string, unknown]> = [
 		...askedOf(action).flatMap(([id, schema]): ReadonlyArray<readonly [string, unknown]> => {
 			const group = groupIn(schema);

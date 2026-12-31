@@ -10,6 +10,7 @@ import {
 	Icon,
 	ServerCogIcon
 } from '#repo/components/internal';
+import { AskedForRun, Bell, NoticesBell } from './bell.ts';
 import { Logo } from './logo.ts';
 import {
 	Changed,
@@ -24,6 +25,8 @@ import {
 } from './menu-rows.ts';
 import { popupFallback } from './pages/fallbacks.ts';
 import { FOLDED_GROUPS, Kept } from './pages/person-store.ts';
+import { IN_ROW, waitingIn, waitingMark } from './pages/waiting.ts';
+import { ReadPulse } from './resource/panel-queries.ts';
 
 const Account = Schema.Struct({
 	name: Schema.String,
@@ -41,13 +44,16 @@ export const MenuProps = Schema.Struct({
 	person: Schema.String,
 	stored: Kept,
 	keepsViews: Schema.Boolean,
+	asks: Schema.UndefinedOr(ReadPulse.args),
 	account: Account,
+	bell: Schema.NullOr(Bell),
 	footer: Schema.UndefinedOr(Schema.String)
 });
 
 const MenuMessage = UiSchema.TaggedEnum({
 	Left: {},
 	AskedForKeys: {},
+	AskedForRun,
 	...Changed,
 	Named: { name: Schema.String },
 	Unnamed: { name: Schema.String }
@@ -55,6 +61,7 @@ const MenuMessage = UiSchema.TaggedEnum({
 const MenuEvents = UiSchema.TaggedEnum({
 	Left: {},
 	AskedForKeys: {},
+	AskedForRun,
 	...Changed
 });
 
@@ -81,12 +88,14 @@ export const Menu = Html.component({
 	update: {
 		Left: ($, left) => $.emit(left),
 		AskedForKeys: ($, asked) => $.emit(asked),
+		AskedForRun: ($, asked) => $.emit(asked),
 		Chose: ($, chosen) => $.emit(chosen),
 		Named: ($, { name }) => $.evolve({ named: () => name }),
 		Unnamed: ($, { name }) => $.evolve({ named: (named) => (named === name ? null : named) })
 	},
 	view: (h, { named }) => {
-		const { title, logo, home, links, person, stored, keepsViews, footer, shape } = h.props;
+		const { title, logo, home, links, person, stored, keepsViews, asks, bell, footer, shape } =
+			h.props;
 		const { name, detail, initials, signOut } = h.props.account;
 		const isNarrow = shape === 'narrow';
 		const isSheet = shape === 'sheet';
@@ -97,6 +106,9 @@ export const Menu = Html.component({
 		const groupOf = ([group, links]: readonly [string, readonly MenuLink[]], index: number) => {
 			const isFolded = typeof folded === 'object' && folded[group] === true;
 			const shown = isNarrow || !isFolded ? links : links.filter(isOpen);
+			const hidden = links
+				.filter((link) => !shown.includes(link))
+				.reduce((sum, link) => sum + waitingIn(link), 0);
 			return h.div
 				.key(group)
 				.class(cn(isNarrow && index > 0 && 'border-t pt-2'))
@@ -118,6 +130,7 @@ export const Menu = Html.component({
 							)
 							.children(
 								h.span.class('min-w-0 flex-1 truncate').children(group),
+								waitingMark(h, hidden, cn(IN_ROW, 'mr-0')),
 								Icon(h, ChevronRightIcon, cn('size-3.5 shrink-0', !isFolded && 'rotate-90'))
 							),
 					shown.length > 0 &&
@@ -129,23 +142,31 @@ export const Menu = Html.component({
 		};
 
 		return h.div.class(cn('flex min-h-0 flex-1 flex-col', isNarrow ? 'w-8' : 'w-68')).children(
-			h.a
-				.class(
-					cn(
-						'flex h-9 items-center gap-2 text-base font-semibold',
-						RING,
-						isNarrow ? 'my-2 justify-center' : 'm-2 px-1.75'
+			h.div.class(cn('flex', isNarrow ? 'my-2 flex-col gap-1' : 'm-2 items-center')).children(
+				h.a
+					.class(
+						cn(
+							'flex h-9 min-w-0 items-center gap-2 text-base font-semibold',
+							RING,
+							isNarrow ? 'justify-center' : 'flex-1 px-1.75'
+						)
 					)
-				)
-				.attr('href', home)
-				.children(
-					logo === undefined ? Icon(h, ServerCogIcon, 'size-5') : Logo(h, logo, 'size-5'),
-					isNarrow ? h.span.class('sr-only').children(title) : title
-				),
+					.attr('href', home)
+					.children(
+						logo === undefined ? Icon(h, ServerCogIcon, 'size-5') : Logo(h, logo, 'size-5'),
+						isNarrow ? h.span.class('sr-only').children(title) : title
+					),
+				bell &&
+					NoticesBell(h, {
+						key: 'bell',
+						props: { ...bell, person, shape },
+						onEmit: (event) => event
+					})
+			),
 			h.nav
 				.class(
 					cn(
-						'flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2',
+						'flex min-h-0 flex-1 scroll-p-1 flex-col gap-2 overflow-y-auto p-2',
 						isNarrow && '-mx-2 [scrollbar-width:none]'
 					)
 				)
@@ -154,7 +175,7 @@ export const Menu = Html.component({
 					isLong(links)
 						? LongMenu(h, {
 								key: 'own',
-								props: { shape, links, person, stored },
+								props: { shape, links, person, stored, asks },
 								onEmit: (event) => event,
 								fallback: ({ _tag }) => popupFallback(h, 'The menu', _tag === 'Failure')
 							})

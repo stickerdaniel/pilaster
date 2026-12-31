@@ -107,20 +107,26 @@ export interface Offers {
 export interface Asking<R extends AnyResource> {
 	readonly search: string;
 	readonly values: Partial<RecordOf<R['schema']>>;
+	readonly fits?: boolean;
 	readonly form?: string;
 	readonly other?: string;
+	readonly chosen?: string;
 }
 
 export interface Counted<R extends AnyResource> extends Filtered<R> {
 	readonly by: PartOf<R> | null;
 	readonly sum?: string;
 	readonly average?: string;
+	readonly last?: Last;
 	readonly trend?: Trend;
 	readonly each?: ForEach;
 }
 
 export const Trend = Schema.Struct({ by: Schema.String, zone: TimeZone });
 export type Trend = typeof Trend.Type;
+
+export const Last = Schema.Struct({ of: Schema.String, by: Schema.String });
+export type Last = typeof Last.Type;
 
 const MOST_ROWS = Math.max(...PageSize.literals);
 

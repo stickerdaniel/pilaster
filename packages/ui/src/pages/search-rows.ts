@@ -17,7 +17,6 @@ import {
 	valueIn,
 	type AnyAction,
 	type Hit,
-	type SavedView,
 	type Target
 } from '#repo/core/internal';
 import { iconOf } from './action-icon.ts';
@@ -35,6 +34,7 @@ import type { Navigation } from './navigation.ts';
 import { COPY_OF, routeTo, type AnyRoutes } from './routes.ts';
 import type { Here } from './search-here.ts';
 import { listsFor } from './saved-views.ts';
+import { isTeam, keyOf, type AnyView } from './view-store.ts';
 import type { Searching } from './searching.ts';
 import { hrefOf, listed } from './view-store.ts';
 
@@ -249,12 +249,12 @@ export const searchRowsOf = (
 		}));
 	};
 
-	const viewsFor = (person: string, views: readonly SavedView[]): readonly Row[] =>
+	const viewsFor = (person: string, views: readonly AnyView[]): readonly Row[] =>
 		listsFor(entries, person, views).map(({ view, whole, list }) => ({
-			id: `view ${view.id}`,
+			id: `view ${keyOf(view)}`,
 			title: view.name,
 			alias: list.title,
-			meta: `View of ${list.title}`,
+			meta: `${isTeam(view) ? 'Shared view' : 'View'} of ${list.title}`,
 			icon: desks.get(whole.resource.resourceName)?.icon ?? Table2Icon,
 			goal: link(hrefOf(routes, list, person, view))
 		}));
@@ -383,7 +383,7 @@ export const searchRowsOf = (
 		readonly typed: string;
 		readonly searching: Searching;
 		readonly recent: readonly string[];
-		readonly views: readonly SavedView[] | null;
+		readonly views: readonly AnyView[];
 	}): Results => {
 		const { person, here, searching } = given;
 		const typed = given.typed.trim();
@@ -409,7 +409,7 @@ export const searchRowsOf = (
 						{
 							id: 'views',
 							title: 'Saved views',
-							rows: viewsFor(person, given.views ?? []).filter(isFit)
+							rows: viewsFor(person, given.views).filter(isFit)
 						}
 					])
 		].filter(({ rows }) => rows.length > 0);

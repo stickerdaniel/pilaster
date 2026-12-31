@@ -140,7 +140,7 @@ export const open = async (
 };
 
 export const signOut = async (page: Page) => {
-	await page.locator('#sidebar').getByRole('button').click();
+	await page.locator('#sidebar').getByRole('button').last().click();
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 };
 

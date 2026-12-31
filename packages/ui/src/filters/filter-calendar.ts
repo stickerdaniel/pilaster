@@ -2,9 +2,9 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema, type Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Button, ChevronLeftIcon, ChevronRightIcon, cn, Icon } from '#repo/components/internal';
+import { daysAfter, monthsAfter, weekdayOf } from '#repo/core/internal';
 import { daySpan } from '#repo/fields/internal';
 import { Focus } from '../focus.ts';
-import { daysAfter, monthsAfter, weekdayOf } from './filter-days.ts';
 
 const WEEK = 7;
 const WEEKS = 6;

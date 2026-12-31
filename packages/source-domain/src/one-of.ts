@@ -1,4 +1,5 @@
-import { isSpan, isWhen, rangeOf, type Contains, type Span, type When } from '#repo/core/internal';
+import { isSpan, type Contains, type When } from '#repo/core/internal';
+import { isTimed, rangeOf, type Timed } from './moments.ts';
 import type { Selection } from './store.ts';
 
 type Asked = { readonly [field in string]?: readonly unknown[] | undefined };
@@ -20,16 +21,16 @@ export const oneOf = <const A extends Asked>(asked: A, now?: number): Selection<
 	const given = Object.entries<readonly unknown[] | undefined>(asked).flatMap(([field, values]) =>
 		values ? [[field, values] as const] : []
 	);
-	const isTimed = (value: unknown): value is When | Span<number> =>
-		isSpan(value) || (now !== undefined && isWhen(value));
+	const isRange = (value: unknown): value is Timed =>
+		isSpan(value) || (now !== undefined && isTimed(value));
 	const isText = ([, values]: (typeof given)[number]) => values.some(isContains);
 	const where = {
 		AND: given
 			.filter((each) => !isText(each))
 			.map(([field, values]) => ({
 				OR: [
-					{ [field]: { in: values.filter((value) => value !== null && !isTimed(value)) } },
-					...values.filter(isTimed).map((value) => ({ [field]: rangeOf(value, now ?? 0) })),
+					{ [field]: { in: values.filter((value) => value !== null && !isRange(value)) } },
+					...values.filter(isRange).map((value) => ({ [field]: rangeOf(value, now ?? 0) })),
 					...(values.includes(null) ? [{ [field]: null }, { [field]: '' }] : [])
 				]
 			}))

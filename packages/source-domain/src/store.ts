@@ -4,9 +4,8 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
 import { languagesOf, type After, type Contains, type RecordSchema } from '#repo/core/internal';
-import type { DeletionRows, OfAggregate, OpenedTable } from './deletion-rows.ts';
+import type { DeletionRows, OfAggregate } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
-import type { RowsOf } from './memory-table.ts';
 import type { Cell } from './paging.ts';
 import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
@@ -35,13 +34,18 @@ export interface Related {
 	readonly search?: Text;
 }
 
+export interface Within {
+	readonly [field: string]: Related;
+}
+
 export interface Sought extends Text {
 	readonly refers: { readonly [field in string]: readonly string[] | Related };
 }
 
 export interface Selection<Row> {
 	readonly where: Domain.Filter<Row>;
-	readonly within?: { readonly [field in string]: Related };
+	readonly within?: Within;
+	readonly either?: ReadonlyArray<Pick<Selection<Row>, 'where' | 'within'>>;
 	readonly search?: Sought;
 	readonly contains?: { readonly [field in string]?: ReadonlyArray<Contains | null> };
 }
@@ -81,6 +85,17 @@ export interface InRow extends Amount {
 export interface Steps {
 	readonly by: string;
 	readonly starts: readonly number[];
+}
+
+export interface Reading {
+	readonly at: number;
+	readonly amount: number;
+}
+
+export interface ReadingsAsked {
+	readonly of: string;
+	readonly by: string;
+	readonly among: { readonly most: number } | { readonly starts: readonly number[] };
 }
 
 export interface Tallied extends Amount {
@@ -132,6 +147,10 @@ export interface Table<Row> {
 		steps: Steps,
 		field?: string
 	) => Effect.Effect<readonly InRow[]>;
+	readonly readings: (
+		selection: Selection<Row>,
+		asked: ReadingsAsked
+	) => Effect.Effect<readonly Reading[]>;
 	readonly words: (
 		selection: Selection<Row>,
 		field: keyof Row & string
@@ -141,6 +160,11 @@ export interface Table<Row> {
 
 export interface AnyRow {
 	readonly id: string;
+}
+
+export interface CountedRows {
+	readonly table: string;
+	readonly selection: Selection<AnyRow>;
 }
 
 export type Fields = RecordSchema['fields'];
@@ -175,6 +199,10 @@ export class RecordStore extends Context.Service<
 		readonly table: <S extends RecordSchema>(
 			shape: TableShape<S>
 		) => Effect.Effect<Table<S['Type']>>;
+		readonly counts: (
+			asked: readonly CountedRows[],
+			most: number
+		) => Effect.Effect<ReadonlyArray<number | undefined>>;
 		readonly runs: RunRows;
 		readonly deletions: DeletionRows;
 		readonly here: HereRows;
@@ -185,34 +213,7 @@ export class RecordStore extends Context.Service<
 		RecordStore,
 		Effect.map(
 			Effect.promise(() => import('./server.ts')),
-			({ memoryDeletions, memoryHere, memoryNotices, memoryRuns, memoryTable }) => {
-				const tables = new Map<string, ReturnType<typeof memoryTable<AnyRow>>>();
-				const rowsOf: RowsOf = ({ table, where, search }) =>
-					tables
-						.get(table)
-						?.rowsIn({ where, ...(search && { search: { ...search, refers: {} } }) }) ?? [];
-				const opened = new Map<string, OpenedTable>();
-				const { rows, deletedFrom, isDeleted } = memoryDeletions(opened);
-				return {
-					deletions: rows,
-					runs: memoryRuns(undefined, deletedFrom),
-					here: memoryHere(),
-					notices: memoryNotices(),
-					table: <S extends RecordSchema>({ name, schema, of }: TableShape<S>) =>
-						Effect.sync(() => {
-							const held =
-								tables.get(name) ??
-								memoryTable<AnyRow>(
-									schema,
-									rowsOf,
-									(id) => of !== undefined && isDeleted(of.aggregate, id)
-								);
-							tables.set(name, held);
-							if (of) opened.set(name, { ...of, forget: held.forget, named: held.named });
-							return held.table as unknown as Table<S['Type']>;
-						})
-				};
-			}
+			({ memoryStore }) => memoryStore()
 		)
 	);
 }
@@ -220,6 +221,7 @@ export class RecordStore extends Context.Service<
 export const openRunRows = Effect.map(RecordStore, ({ runs }) => runs);
 export const openDeletions = Effect.map(RecordStore, ({ deletions }) => deletions);
 export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
+export const openCounts = Effect.map(RecordStore, ({ counts }) => counts);
 export const openNoticeRows = Effect.map(RecordStore, ({ notices }) => notices);
 
 const WRITE_AGAIN = {

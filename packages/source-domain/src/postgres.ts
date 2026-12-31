@@ -22,8 +22,10 @@ import {
 import type { DeletionRows } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
 import { cellOf, cursorIn, parse, positionOf, print, type Cell, type Position } from './paging.ts';
+import { deletedWith } from './past-rows.ts';
 import { CursorRefused } from './refusals.ts';
 import { DELETIONS_NAME, enterTable, openDeletions } from './postgres-deletions.ts';
+import { orLeftOut } from './pulse-part.ts';
 import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
 import { openNotices } from './postgres-notices.ts';
 import { openRuns } from './postgres-runs.ts';
@@ -50,6 +52,8 @@ import {
 	type InRow,
 	type Measure,
 	type Order,
+	type Reading,
+	type ReadingsAsked,
 	type Related,
 	type Selection,
 	type Sought,
@@ -57,6 +61,7 @@ import {
 	type Table,
 	type TableShape,
 	type Tallied,
+	type Within,
 	type Write
 } from './store.ts';
 
@@ -66,7 +71,7 @@ class TableUnfit extends Schema.TaggedError<TableUnfit>()('TableUnfit', {
 	unknown: Schema.Array(Schema.String)
 }) {
 	override get message() {
-		return `The table ${this.table} in Postgres was made for other fields. It lacks [${this.missing.join(', ')}] and has [${this.unknown.join(', ')}] beyond the schema. Nothing was read or written. A resource with a higher version makes a new table and fills it from the events.`;
+		return `The table ${this.table} in Postgres was made for other fields. It lacks [${this.missing.join(', ')}] and has [${this.unknown.join(', ')}] beyond the schema. Nothing was read or written. Raise the version of its resource by one, also after an update of the admin that adds a column. The server then makes a new table and fills it from the events.`;
 	}
 }
 
@@ -264,14 +269,20 @@ const openTable = Effect.fnUntraced(function* (
 		]);
 	};
 
-	const chosen = ({ where, within = {}, search, contains }: Selection<AnyRow>) =>
+	const allWithin = (within: Within = {}) =>
+		Object.entries(within).map(([field, related]) =>
+			standsIn(related, sql`${table}.${named(`value.${field}`)}::text`)
+		);
+
+	const chosen = ({ where, within, either, search, contains }: Selection<AnyRow>) =>
 		sql.and([
 			sql`${row} IS NOT NULL`,
 			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
 			matching(where),
-			...Object.entries(within).map(([field, related]) =>
-				standsIn(related, sql`${table}.${named(`value.${field}`)}::text`)
-			),
+			...allWithin(within),
+			...(either
+				? [some(either.map((each) => every([matching(each.where), ...allWithin(each.within)])))]
+				: []),
 			...(search ? [sought(search)] : []),
 			...termsIn({ contains }).map(({ field, terms }) => {
 				const names = searchPartsOf(schema, field).map(({ name }) => name);
@@ -343,6 +354,11 @@ const openTable = Effect.fnUntraced(function* (
 				SELECT count(*)::int AS count FROM ${table} WHERE ${chosen(selection)}`,
 			([found]) => found?.count ?? 0
 		);
+
+	const atMost = (selection: Selection<AnyRow>, most: number) =>
+		sql`SELECT count(*)::int AS "count" FROM (
+			SELECT 1 FROM ${table} WHERE ${chosen(selection)} LIMIT ${most}
+		) AS few`;
 
 	const find = (selection: Selection<AnyRow>, by: string, take: number, beginning?: Sought) => {
 		const key = named(sortNameOf(schema, by));
@@ -432,6 +448,20 @@ const openTable = Effect.fnUntraced(function* (
 				found.map((amount) => exactly({ ...amount, id: restored(amount.id) }))
 		);
 
+	const readings = (selection: Selection<AnyRow>, { of, by, among }: ReadingsAsked) => {
+		const [at, amount] = [named(`value.${by}`), named(`value.${of}`)];
+		const isMost = 'most' in among;
+		const step = isMost ? sql`0` : sql`width_bucket(${at}, ${among.starts}::float8[])`;
+		const newest = isMost ? sql`LIMIT ${among.most}` : sql``;
+		return sql<Reading>`
+			SELECT "at", "amount" FROM (
+				SELECT ${isMost ? sql`` : sql`DISTINCT ON ("step")`} ${step} AS "step",
+					${at}::float8 AS "at", ${amount}::float8 AS "amount", ${id} AS "id"
+				FROM ${table} WHERE ${chosen(selection)} AND ${at} IS NOT NULL AND ${amount} IS NOT NULL
+				ORDER BY "step", "at" DESC, "id" DESC ${newest}
+			) AS newest ORDER BY "at", "id"`;
+	};
+
 	const words = (selection: Selection<AnyRow>, field: string) => {
 		const at = named(`value.${field}`);
 		return Effect.map(
@@ -450,10 +480,11 @@ const openTable = Effect.fnUntraced(function* (
 			value: sql`${written && valueIn(written)}::${raw(type)}`
 		}));
 		const source = storable(stream);
+		const owner = written && deletedWith(written);
 		const isTaken =
-			written && of
+			owner && of
 				? sql`NOT EXISTS (SELECT 1 FROM ${sql(DELETIONS_NAME)} AS deleted
-					WHERE deleted.aggregate = ${of.aggregate} AND deleted.id = ${storable(key)})`
+					WHERE deleted.aggregate = ${of.aggregate} AND deleted.id = ${storable(owner)})`
 				: sql`TRUE`;
 		return sql`INSERT INTO ${table} AS kept (${sql.csv([id, row, seen, ...cells.map(({ column }) => column)])})
 			SELECT ${sql.csv([
@@ -527,10 +558,12 @@ const openTable = Effect.fnUntraced(function* (
 			return cursorAt(order, before);
 		}),
 		count,
+		atMost,
 		find,
 		tally,
 		amounts,
 		amountsInRows,
+		readings,
 		words,
 		all: (selection: Selection<AnyRow>) =>
 			rowsOf(
@@ -589,6 +622,17 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 				const related = ready.get(table) ?? refuse(`The table ${table} was not opened in time`);
 				return related.chosen({ where, ...(search && { search: { ...search, refers: {} } }) });
 			};
+			const openFor = (
+				{ within, either = [], search }: Partial<Selection<AnyRow>>,
+				beginning?: Sought
+			) =>
+				Effect.forEach(
+					[within, ...either.map((each) => each.within), search?.refers, beginning?.refers].flatMap(
+						(each) => Object.values(each ?? {})
+					),
+					(each) => ('table' in each ? openingOf(each.table) : Effect.void),
+					{ discard: true }
+				);
 			const here = yield* rowsIn<PostgresHere>(
 				Effect.flatMap(connected, (sql) => openHere(sql, scope))
 			);
@@ -602,6 +646,28 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 				notices: yield* rowsIn<NoticeRows>(
 					Effect.flatMap(withDeletions, ({ sql }) => openNotices(sql))
 				),
+				counts: Effect.fnUntraced(function* (asked, most) {
+					if (asked.length === 0) return [];
+					const { sql } = yield* withDeletions;
+					const parts = yield* Effect.forEach(asked, ({ table, selection }, at) =>
+						orLeftOut(
+							Effect.andThen(
+								openFor(selection),
+								Effect.map(
+									openingOf(table),
+									({ atMost }) =>
+										sql`SELECT ${at}::int AS "at", few.* FROM (${atMost(selection, most)}) AS few`
+								)
+							)
+						)
+					);
+					const open = parts.filter((part) => part !== undefined);
+					if (open.length === 0) return [];
+					const found = yield* sql<{ readonly at: number; readonly count: number }>`
+						${sql.join(' UNION ALL ', false)(open)}`;
+					const counts = new Map(found.map(({ at, count }) => [at, count]));
+					return asked.map((_, at) => counts.get(at));
+				}, Effect.orDie),
 				table: <S extends RecordSchema>(shape: TableShape<S>) =>
 					Effect.gen(function* () {
 						const opened = yield* onceDone(
@@ -612,21 +678,14 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 						openings.set(shape.name, opened);
 						const use = <A, Failure>(
 							ask: (table: Opened) => Effect.Effect<A, Failure>,
-							{ within = {}, search }: Partial<Selection<AnyRow>> = {},
+							selection: Partial<Selection<AnyRow>> = {},
 							beginning?: Sought
-						) => {
-							const refers = [within, search?.refers, beginning?.refers].flatMap((each) =>
-								Object.values(each ?? {})
-							);
-							const related = Effect.forEach(refers, (each) =>
-								'table' in each ? openingOf(each.table) : Effect.void
-							);
-							return Effect.catch(
-								Effect.andThen(related, Effect.flatMap(opened, ask)),
+						) =>
+							Effect.catch(
+								Effect.andThen(openFor(selection, beginning), Effect.flatMap(opened, ask)),
 								(failure) =>
 									failure instanceof CursorRefused ? Effect.fail(failure) : Effect.die(failure)
 							) as Effect.Effect<A, Extract<Failure, CursorRefused>>;
-						};
 						const table: Table<AnyRow> = {
 							write: (writes) => use((table) => table.write(writes)),
 							page: (chosen, ...asked) => use((table) => table.page(chosen, ...asked), chosen),
@@ -641,6 +700,7 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							words: (chosen, ...asked) => use((table) => table.words(chosen, ...asked), chosen),
 							amountsInRows: (chosen, ...asked) =>
 								use((table) => table.amountsInRows(chosen, ...asked), chosen),
+							readings: (chosen, asked) => use((table) => table.readings(chosen, asked), chosen),
 							all: (chosen) => use((table) => table.all(chosen), chosen)
 						};
 						return table as unknown as Table<S['Type']>;

@@ -64,7 +64,7 @@ A row whose record is there stays out until the person chooses "Change them". Th
 
 An exported file fits as it is. It has the column "ID", and a cell that still says what the list says changes nothing.
 
-"Your actions" can take an import back. It archives the records that the import made, also those that somebody changed since. The button is there with `onMany: ['Archive']` alone:
+"Your actions" can take an import back. It archives the records that the import made, also those that somebody changed since. The button is there with `onMany: ['Archive']`, or with `many: true` on [your own action that archives](actions.md#archive-with-a-rule-of-your-own):
 
 ```ts shelf.ts
 import { MayImport, ProductRecord } from './goods.ts';
@@ -122,6 +122,10 @@ A person without them sees no button, and the address of the page answers like a
 
 The server asks for them at the check, at the start, at each part and at least every second while the import works. Once one of them is gone, the import begins no other row.
 
+Reading the import asks for the same rights. Without them `PilasterImportLeft` refuses its rows, and `PilasterRunAnswer` counts the rows that stayed out and leaves their reasons empty, without the file name and the columns.
+
+A reason says what the person could see when the import ran. It stays as it is when a field or a record is closed to them later.
+
 Each row runs through `CreateProduct` or `UpdateProduct`, so [hidden and read-only fields](rights.md#which-fields-a-person-sees), checks and `decide` hold for it.
 
 ## Import from a script
@@ -136,7 +140,7 @@ const lines = [
 ];
 
 export const restock = Effect.gen(function* () {
-	const store = yield* StoreApi.client;
+	const store = yield* StoreApi.Client;
 	const id = 'import-3b0e6f7a-52c1-4d0e-9a64-8f1d2c7b5e90';
 	const checked = yield* store.PilasterImportCheck({
 		of: 'Products',
@@ -191,6 +195,38 @@ export const restock = Effect.gen(function* () {
 A row with a `reason` stays out and stands in the last answer with its cells. A row without the check goes in too, and the server looks at it by itself. A row that the server cannot read stays out alone, and the server's log has the cause.
 
 An agent gets the same calls as tools. [Expose](agents.md#serve-the-tools) the five of them.
+
+### Run a script
+
+A script signs in as a person and has the rights of this person. `Session` and `withToken` are in [`session.ts`](../examples/shop/src/session.ts) of the example:
+
+```ts run-restock.ts
+import * as Effect from 'effect/Effect';
+import * as FetchHttpClient from 'effect/http/FetchHttpClient';
+import * as Layer from 'effect/Layer';
+import * as Schema from 'effect/Schema';
+import { StoreApi } from './goods.ts';
+import { restock } from './restock.ts';
+import { Session, withToken } from './session.ts';
+
+const API = 'http://127.0.0.1:3000/api';
+
+const answer = await fetch(`${API}/sign-in`, {
+	method: 'POST',
+	headers: { 'content-type': 'application/json' },
+	body: JSON.stringify({ email: 'ada@example.com', password: 'lovelace' })
+});
+const { token } = await Schema.decodeUnknownPromise(Session)(await answer.json());
+
+const StoreClient = StoreApi.layerClientHttp(API).pipe(
+	Layer.provide(withToken(Effect.succeed(token))),
+	Layer.provide(FetchHttpClient.layer)
+);
+
+console.log(await Effect.runPromise(restock.pipe(Effect.provide(StoreClient))));
+```
+
+`node run-restock.ts` starts it. Every script on these pages that asks for the `Client` of an Api runs this way.
 
 ## What the check says
 

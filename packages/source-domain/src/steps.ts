@@ -1,10 +1,6 @@
 import * as DateTime from 'effect/DateTime';
-import { isPeriod, isSpan, lengthOf, type Trend } from '#repo/core/internal';
-
-interface Moments {
-	readonly from: number;
-	readonly to: number;
-}
+import { isDuring, type Trend } from '#repo/core/internal';
+import { agoOf, momentsIn, type Moments } from './moments.ts';
 
 const DAY = 86_400_000;
 const WEEK = 7;
@@ -64,13 +60,6 @@ const spanBefore = ({ from, to }: Moments, zone: string): Moments => {
 	return { from: start, to: from - 1 };
 };
 
-const momentsIn = (value: unknown, now: number): Moments | undefined => {
-	if (isPeriod(value)) return { from: now - lengthOf(value) + 1, to: now };
-	if (!isSpan(value)) return undefined;
-	const { from, to } = value;
-	return from === undefined || to === undefined ? undefined : { from, to };
-};
-
 export interface TrendSteps {
 	readonly by: string;
 	readonly steps: readonly Moments[];
@@ -84,5 +73,11 @@ export const trendOf = (
 ): TrendSteps => {
 	const span = others.length === 0 ? momentsIn(value, now) : undefined;
 	const steps = span ? stepsOf(span, zone) : [];
-	return { by, steps, before: span && steps.length > 0 ? spanBefore(span, zone) : null };
+	const before = () => {
+		if (!span || steps.length === 0) return null;
+		return isDuring(value)
+			? (momentsIn(value, now - (agoOf([value], now) ?? 0)) ?? null)
+			: spanBefore(span, zone);
+	};
+	return { by, steps, before: before() };
 };

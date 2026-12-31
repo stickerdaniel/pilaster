@@ -1,8 +1,9 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, returnToTab, set, test } from './demo.ts';
+import { holdBack, open, returnToTab, set, test, type Demo } from './demo.ts';
 
 const HOUR = 3_600_000;
+const ROUND = 16_000;
 const [booking] = set.bookings as [(typeof set.bookings)[number]];
 const [office] = set.rooms.filter(({ status, icom }) => status === 'open' && !icom) as [
 	(typeof set.rooms)[number]
@@ -99,23 +100,115 @@ test('a range with Shift follows the rows, and the rows of one room stay ticked 
 	expect(await ticks()).toEqual([true, true, true, true]);
 });
 
-test('an open menu closes when its row names another room, and the focus stays at its button', async ({
+const moveToRoom3 = (demo: Demo) =>
+	Effect.runPromise(
+		demo.client.ChangeBooking({
+			bookingId: 'r001',
+			roomId: 'room-1',
+			revision: 1,
+			changes: { roomId: 'room-3' }
+		})
+	);
+const readsAgain = async (page: Page, demo: Demo, ask: (page: Page) => Promise<unknown>) => {
+	const answers = () =>
+		demo.traffic.filter(({ asked, answered }) => asked.includes('"tag":"RequestPage"') && answered)
+			.length;
+	const before = answers();
+	await ask(page);
+	await expect.poll(answers).toBeGreaterThan(before);
+	await page.evaluate(() => new Promise(requestAnimationFrame));
+};
+const round = (page: Page) => page.clock.runFor(ROUND);
+const closeIn = (page: Page) => page.getByRole('menuitem', { name: 'Close room', exact: true });
+const pressEnterAt = async (button: Locator) => {
+	await expect(button).toBeEnabled();
+	await button.press('Enter');
+};
+const openByKey = async (page: Page, name: string) => {
+	await pressEnterAt(menuOf(page, name));
+	await expect(closeIn(page)).not.toHaveAttribute('aria-disabled', 'true');
+	await page.keyboard.press('ArrowDown');
+	await expect(page.locator('[role=menuitem]:focus')).toHaveCount(1);
+};
+
+test('a row names its new room in the round after its menu closes, and the focus stays at its button', async ({
 	page,
 	start
 }) => {
 	const demo = await start(twice);
-	const closed: unknown[] = [];
+	await page.clock.install();
+	await open(page, demo, { path: '/requests' });
+	await openByKey(page, 'Room 1');
+	await moveToRoom3(demo);
+	await readsAgain(page, demo, round);
+	await expect(menuOf(page, 'Room 1')).toHaveAttribute('aria-expanded', 'true');
+	await page.keyboard.press('Escape');
+	await expect(menuOf(page, 'Room 1')).toBeFocused();
+	await readsAgain(page, demo, round);
+	await expect(menuOf(page, 'Room 3')).toBeFocused();
+	await page.keyboard.press('Enter');
+	await closeIn(page).click();
+	await expect(page.getByRole('dialog', { name: 'Close Room 3' })).toBeVisible();
+});
+
+test('a menu closes the room that the person read, also when its request moved meanwhile', async ({
+	page,
+	start
+}) => {
+	const demo = await start(twice);
+	const closed: string[] = [];
 	page.on('request', (request) => {
-		if (/"tag":"CloseRoom/.test(request.postData() ?? '')) closed.push(request.postData());
+		const body = request.postData() ?? '';
+		if (body.includes('"tag":"CloseRoom"')) closed.push(body);
 	});
 	await open(page, demo, { path: '/requests' });
-	const close = page.getByRole('menuitem', { name: 'Close room', exact: true });
-	await expect(menuOf(page, 'Room 1')).toHaveAttribute('aria-expanded', 'false');
-	await menuOf(page, 'Room 1').focus();
-	await page.keyboard.press('Enter');
-	await expect(close).not.toHaveAttribute('aria-disabled', 'true');
-	await page.keyboard.press('ArrowDown');
-	await expect(page.locator('[role=menuitem]:focus')).toHaveCount(1);
+	await openByKey(page, 'Room 1');
+	await moveToRoom3(demo);
+	await readsAgain(page, demo, returnToTab);
+	await closeIn(page).click();
+	const dialog = page.getByRole('dialog', { name: 'Close Room 1' });
+	await dialog.getByRole('button', { name: 'Close room' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(menuOf(page, 'Room 3')).toBeVisible();
+	expect(closed).toEqual([expect.stringContaining('"room-1"')]);
+});
+
+test('an open menu closes when the rows after a change of the person name another room, and the focus stays', async ({
+	page,
+	start
+}) => {
+	const demo = await start(twice);
+	await open(page, demo, { path: '/requests' });
+	await menuOf(page, 'Room 2').click();
+	await closeIn(page).click();
+	const dialog = page.getByRole('dialog', { name: 'Close Room 2' });
+	const { held, release } = await holdBack(page, 'RequestPage');
+	await dialog.getByRole('button', { name: 'Close room' }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect.poll(() => held.length).toBeGreaterThan(0);
+	await openByKey(page, 'Room 1');
+	await moveToRoom3(demo);
+	release();
+	const button = menuOf(page, 'Room 3');
+	await expect(button).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.getByRole('menuitem')).toHaveCount(0);
+	await expect(button).toBeFocused();
+});
+
+test('a press ahead of the code of the menus opens nothing once its row names another room', async ({
+	page,
+	start
+}) => {
+	const demo = await start(twice);
+	const { promise: loaded, resolve: load } = Promise.withResolvers<void>();
+	await page.route('**/assets/menus-*.js', async (route) => {
+		await loaded;
+		await route.continue();
+	});
+	await open(page, demo, { path: '/requests' });
+	const [before, button] = [menuOf(page, 'Room 1'), menuOf(page, 'Room 3')];
+	await pressEnterAt(before);
+	await expect(before).toHaveAttribute('aria-expanded', 'true');
 	await Effect.runPromise(
 		demo.client.ChangeBooking({
 			bookingId: 'r001',
@@ -125,16 +218,13 @@ test('an open menu closes when its row names another room, and the focus stays a
 		})
 	);
 	await returnToTab(page);
-	const button = menuOf(page, 'Room 3');
 	await expect(button).toHaveAttribute('aria-expanded', 'false');
+	load();
+	await expect(button).toHaveAttribute('data-slot', 'button');
 	await expect(page.getByRole('menuitem')).toHaveCount(0);
 	await expect(button).toBeFocused();
-	await page.keyboard.press('Enter');
-	await expect(close).not.toHaveAttribute('aria-disabled', 'true');
-	await expect(page.getByRole('dialog')).toHaveCount(0);
-	expect(closed).toEqual([]);
-	await close.click();
-	await expect(page.getByRole('dialog', { name: 'Close Room 3' })).toBeVisible();
+	await pressEnterAt(button);
+	await expect(page.getByRole('menuitem', { name: 'Close room' })).toBeVisible();
 });
 
 for (const viewport of [

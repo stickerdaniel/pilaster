@@ -105,6 +105,7 @@ export class Coupons extends Records.Resource('Coupons', {
 | `done`              | the last word of the success message, such as `stopped` in "T-1 stopped"                                              |
 | `tells`             | the second line of that message, a function of the reply                                                              |
 | `downloads`         | the file that the browser saves after the command, [made from the reply](#save-a-file-after-the-command)              |
+| `opens`             | the page that opens after the command, [named by the reply](#open-a-page-after-the-command)                           |
 | `danger`            | the red button                                                                                                        |
 | `submit`, `dismiss` | the words on the two buttons, `title` and "Cancel" without them                                                       |
 | `refusals`          | a sentence for each rejection. `at` names the input it stands at, and `current` the values that the record has now    |
@@ -115,7 +116,9 @@ export class Coupons extends Records.Resource('Coupons', {
 | `many`              | `true` gives the action a second command that [runs it on many records](#run-it-on-many-records)                      |
 | `titleOfMany`       | the title for a number of records, a function of the number. Without it, "Stop coupon" becomes "Stop 46 coupons"      |
 | `removes`           | `true` when the record is gone after the command                                                                      |
+| `archives`          | `true` when the command [archives the record](#archive-with-a-rule-of-your-own)                                       |
 | `restores`          | `true` when the command [brings an archived record back](#restore-an-archived-record)                                 |
+| `undoneBy`          | the command that [takes this one back](#take-back-a-change)                                                           |
 | `shape`             | `dialog`, `panel` or `page`. Without it, the inputs and their sections decide                                         |
 
 TypeScript refuses a name in `given`, `when` or `refusals` that the command or the record does not have.
@@ -187,6 +190,65 @@ export class Sales extends Records.Resource('Sales', {
 
 The rule stands in `decide` too, because the record can change after the menu opened. Here both call `blocksAnnouncing`.
 
+## A rule over other records
+
+The rule in `decide` and the check of a schema read one record. "Nobody else has the bike on these days" compares several bookings, so they stand in one record: the bike has its bookings as [parts](fields.md#parts-of-a-record), and the check of the bike reads them all.
+
+```ts bikes.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Booking = Schema.Struct({
+	id: Schema.String,
+	customer: Schema.String.check(Schema.isNonEmpty()),
+	from: Schema.String.annotate({ title: 'First day', admin: { kind: 'date' } }),
+	until: Schema.String.annotate({ title: 'Last day', admin: { kind: 'date' } })
+}).check(
+	Schema.makeFilter(({ from, until }) =>
+		from <= until ? undefined : { path: ['until'], issue: 'The last day is before the first.' }
+	)
+);
+
+const Bike = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	bookings: Admin.Parts(Booking, { title: 'customer', most: 200 })
+}).check(
+	Schema.makeFilter(({ bookings }) =>
+		bookings.flatMap(({ from, until }, at) => {
+			const other = bookings
+				.slice(0, at)
+				.find((earlier) => from <= earlier.until && earlier.from <= until);
+			return other
+				? [
+						{
+							path: ['bookings', at, 'from'],
+							issue: `${other.customer} has the bike on these days.`
+						}
+					]
+				: [];
+		})
+	)
+);
+
+export class BikeRecord extends Records.Aggregate('Bike', { schema: Bike, right: SignedIn }) {}
+
+export class Bikes extends Records.Resource('Bikes', {
+	from: BikeRecord,
+	right: SignedIn,
+	title: 'name',
+	list: ['name', 'bookings']
+}) {}
+```
+
+- The check holds for a new bike and for each change, in the form and from a script.
+- When two people book the same days at the same moment, the server takes the first booking and refuses the second.
+- A bike holds at most 200 bookings, so take the old ones out. Nobody can search or filter the bookings of all bikes in one list.
+
+When a booking has to be a [record of its own](resources.md#when-a-part-is-a-record-of-its-own), the generated commands cannot compare it with the others. Write an aggregate by hand that keeps the days of each bike, as `FactoryName` keeps each name once in [Fields](fields.md#create-a-missing-record).
+
 ## Run it on the click
 
 `ask: false` leaves the dialog out. A click runs the action, and a message says "Blue mug is on sale":
@@ -255,6 +317,93 @@ export class Mugs extends Records.Resource('Mugs', {
 | a selection has up to 100 records | the run starts on the click                                                                       |
 | a selection has more              | a dialog asks once, with the number of records                                                    |
 
+## Take back a change
+
+After a save, a message says "Hinge saved" with the button "Undo". `Ctrl Z` or `Cmd Z` outside a field does the same while no form is open. The message stays for 10 seconds, and longer while it has the pointer or the focus. It stands over a change of page, and the next save takes its place. This holds for the form, for a value in the list, for a move in the calendar and for "Go back to this".
+
+Undo runs the update action of the resource with the former values of the fields that this save changed. The rights, the checks and the history are those of the form. The history keeps both entries. All fields of the save go back together, or none does:
+
+| What happened after the save                | What the person reads                                              |
+| ------------------------------------------- | ------------------------------------------------------------------ |
+| nothing, or a change of other fields        | "Price is 14.00 € again"                                           |
+| somebody else changed the same field        | "Price stays 13.00 €. Bo Lind changed it meanwhile."               |
+| the record that the field named is archived | "Supplier stays Brio. ACME can no longer be chosen."               |
+| a check refuses the former value            | "The change stays", with the text of the check                     |
+| the field is closed to the person now       | "The change stays. Price is closed to you now."                    |
+| somebody archived the record                | "The change stays. Bo Lind archived it."                           |
+| the person may no longer change the record  | "The change stays. You can no longer change this product."         |
+| no answer comes                             | a message that offers "Try again". The server counts the undo once |
+
+A message about a refusal stays until the person closes it, and "Open" leads to the record. A part or a file that the save took out comes back at its place, and so does a [link](resources.md#link-two-records) that a person removed, with its own fields. A save has no "Undo" when it creates a record, adds or edits a link, or runs an update command of your own. It has none either when somebody else had made a part of the same change to a list before, such as removing one of the two parts that the save took out.
+
+A command of your own has "Undo" when `undoneBy` names the command that takes it back. That one has the `id` of the record as its only input, and an action of the same resource sends it. The start names the action when none does, and when `undoneBy` stands beside `answer` or `removes`, or on an action without `on`. The message has no button either when the server may refuse the second action: for a person without its right, for one with `during` or `blockedBy`, and for one that asks for another state of the record, such as `restores` after an action that archives nothing. These two put a lamp on sale and take it off:
+
+```ts lamps.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { RecordArchived, RecordMissing, RecordUnfit, snapshotOf } from 'pilaster/domain';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Lamp = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	onSale: Schema.Boolean
+});
+
+const shared = {
+	middleware: [SignedIn],
+	input: { id: Schema.String },
+	rejects: [RecordMissing, RecordArchived, RecordUnfit]
+} as const;
+
+class LampPutOnSale extends Domain.Event('LampPutOnSale', snapshotOf(Lamp)) {}
+class LampTakenOffSale extends Domain.Event('LampTakenOffSale', snapshotOf(Lamp)) {}
+class PutOnSale extends Domain.Command('PutOnSale', { ...shared, events: [LampPutOnSale] }) {}
+class TakeOffSale extends Domain.Command('TakeOffSale', {
+	...shared,
+	events: [LampTakenOffSale]
+}) {}
+
+export class LampRecord extends Records.Aggregate('Lamp', {
+	schema: Lamp,
+	right: SignedIn,
+	commands: [PutOnSale, TakeOffSale],
+	decide: { PutOnSale: () => ({ onSale: true }), TakeOffSale: () => ({ onSale: false }) }
+}) {}
+
+class PutOn extends Admin.Action('PutOnSale', {
+	command: PutOnSale,
+	right: SignedIn,
+	on: LampRecord.schema,
+	title: 'Put on sale',
+	when: { onSale: [false] },
+	given: { id: 'id' },
+	done: 'put on sale',
+	undoneBy: TakeOffSale
+}) {}
+
+class TakeOff extends Admin.Action('TakeOffSale', {
+	command: TakeOffSale,
+	right: SignedIn,
+	on: LampRecord.schema,
+	title: 'Take off sale',
+	when: { onSale: [true] },
+	given: { id: 'id' },
+	done: 'taken off sale'
+}) {}
+
+export class Lamps extends Records.Resource('Lamps', {
+	from: LampRecord,
+	right: SignedIn,
+	title: 'name',
+	actions: [PutOn, TakeOff]
+}) {}
+```
+
+A change that already had an effect outside of the panel, such as a mail, takes [`Admin.lasting`](fields.md#from-an-annotation) at its field. The message of that save has your sentence and no button.
+
 ## Restore an archived record
 
 Archive takes a record out of the list, and nobody can change it. Above each list stand two links, "Active" and "Archived", each with the number of its records. Both follow the search and the filters. "Archived" shows the last archived record first, with the day and the person. A link has no number for a person whom the server refuses the count.
@@ -273,7 +422,7 @@ The rules of today decide, not those of the day when the record was made:
 
 `resources.guards` in the server reads the records that it refers to. The type of the server names it when it is missing.
 
-A list can show and sort by `archivedAt` and `archivedBy`, the time of the archive and the name of the person. A record in use has neither.
+A list can show and sort by `archivedAt` and `archivedBy`, the time of the archive and the name of the person. A record in use has neither. Archive and restore also move `changedAt`, the [time of the last change](resources.md#when-a-record-was-created-and-changed).
 
 A rule of your own takes two lines. `restores: false` on the aggregate leaves `RestoreRepair` out of the Api, so nobody can go around your rule. `restores: true` on your action puts it where Restore stands. It is offered on an archived record and on no other. "Undo" runs it too. A person who holds the right to archive and not the right of your action reads a question before the archive. So does everyone when your action has `during` or `blockedBy`. In this shop, a repair of a scrapped machine stays archived:
 
@@ -331,9 +480,77 @@ export class Repairs extends Records.Resource('Repairs', {
 }) {}
 ```
 
-`decide` sees one record. For a rule over other records, such as "one active repair per title", give the command a middleware that counts them.
+`decide` sees one record. For a rule over several records, see [A rule over other records](#a-rule-over-other-records).
 
 `RecordNotArchived` in `rejects` answers for a record that is back already. Without it, the command runs on an active record too.
+
+## Archive with a rule of your own
+
+`archives: false` on the aggregate leaves `ArchiveLoan` out of the Api and its button out of the admin, for a record that nobody may archive with a plain click. `archives: true` on your action puts it where Archive stands. It is offered on an active record and on no other. In this library, a loan is closed once the book is back:
+
+```ts loans.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { RecordArchived, RecordMissing, snapshotOf } from 'pilaster/domain';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Loan = Schema.Struct({
+	id: Schema.String,
+	book: Schema.String,
+	returned: Schema.Boolean
+});
+
+class LoanClosed extends Domain.Event('LoanClosed', snapshotOf(Loan)) {}
+class BookIsOut extends Domain.Rejection('BookIsOut') {}
+
+class CloseLoan extends Domain.Command('CloseLoan', {
+	middleware: [SignedIn],
+	input: { id: Schema.String },
+	events: [LoanClosed],
+	rejects: [RecordMissing, RecordArchived, BookIsOut]
+}) {}
+
+class LoanRecord extends Records.Aggregate('Loan', {
+	schema: Loan,
+	right: SignedIn,
+	archives: false,
+	commands: [CloseLoan],
+	decide: {
+		CloseLoan: ({ returned }) => (returned ? { archived: true } : new BookIsOut())
+	}
+}) {}
+
+class Close extends Admin.Action('Close', {
+	command: CloseLoan,
+	right: SignedIn,
+	on: LoanRecord.schema,
+	title: 'Close',
+	many: true,
+	archives: true,
+	given: { id: 'id' },
+	refusals: { BookIsOut: { text: () => 'The book is still out.' } }
+}) {}
+
+export class Loans extends Records.Resource('Loans', {
+	from: LoanRecord,
+	right: SignedIn,
+	title: 'book',
+	actions: [Close]
+}) {}
+```
+
+What the rest of the admin does with such an aggregate:
+
+| Part                                                   | With your action                                                                                     | Without one                                  |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| "Undo" and Restore                                     | bring the record back, as after Archive. "Undo" needs an action without an input                     | Restore brings back what is archived already |
+| a [run on many records](#run-it-on-many-records)       | needs `many: true` on your action. A record that your rule refuses is left out with its reason       | has no way to archive                        |
+| an [import](import.md)                                 | makes and changes records as before. "Take the import back" runs your action, and needs `many: true` | has no "Take the import back"                |
+| [Delete](storage.md#delete-a-record-for-good) for good | is offered on a record that your action archived                                                     | is offered on what is archived already       |
+
+A record that was archived before you set `archives: false` stays in the list "Archived" with its day, its person and its history.
 
 ## What still names a record
 
@@ -405,6 +622,8 @@ The list then has a box in front of each row and the button "Actions". The box i
 
 A button in the header shows how far the run is, on every page, after a reload and on another device. It opens "Your actions" with the runs of this person from the last 7 days. The person stops a run there, reads why a record was left out, tries these again or shows them in the list. A run of more than 40 records opens "Your actions" by itself, and so does a run that left records out while the person is still on its page. A person without a run has no button.
 
+A person reads why a record was left out only with the [rights that the run needs](rights.md#who-a-run-works-for), and on a lens with rows of its own with the rights of this lens too. Without one of them, or when a new version no longer has the action, they read how the run stands and its numbers, without the reasons, the records and what they typed.
+
 ```ts parcels.ts
 import * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
@@ -473,7 +692,7 @@ import * as Effect from 'effect/Effect';
 import { DepotApi } from './parcels.ts';
 
 export const sendAllPacked = Effect.gen(function* () {
-	const depot = yield* DepotApi.client;
+	const depot = yield* DepotApi.Client;
 	const id = 'weekly-2027-01-04';
 	yield* depot.SendParcelOnMany({
 		id,
@@ -490,6 +709,7 @@ export const sendAllPacked = Effect.gen(function* () {
 });
 ```
 
+- [Run a script](import.md#run-a-script) shows how `sendAllPacked` connects and signs in.
 - `chosen` takes `{ search, filters }` for everything that matches when the run begins, or `{ ids }` for at most 1,000 records. `except` beside `search` and `filters` takes the ids of up to 1,000 records that will stay as they are, and the query for the number of records, such as `PartCount`, takes it too. `lens` takes the name of a [lens](lenses.md#a-run-on-a-lens) and limits the run to its records.
 - `id` is the name of the run, and each is good for one run. A script that runs each week puts the week into it, such as `weekly-2027-01-04`. A second start with the same `id` answers `PilasterRunIdTaken`, so a script that starts twice sends nothing twice. `PilasterRunNotYours` says that somebody else took the `id`, or that nobody knows after 7 days whose run it was. Nothing was sent then. Look at the records before you take another `id`: when the first run was yours, a second one does its work twice.
 - The other inputs are those that the action asks a person for. `given` fills the rest from each record.
@@ -585,7 +805,7 @@ import * as Effect from 'effect/Effect';
 import { StocktakingApi } from './stocktaking.ts';
 
 export const nightlyReport = Effect.gen(function* () {
-	const { StockReport, PilasterRunAnswer, PilasterResult } = yield* StocktakingApi.client;
+	const { StockReport, PilasterRunAnswer, PilasterResult } = yield* StocktakingApi.Client;
 	const id = 'stock-2027-01-04';
 	yield* StockReport({ id, below: 5 });
 	yield* PilasterRunAnswer({ id }).pipe(
@@ -658,3 +878,50 @@ export class Print extends Admin.Action('Print', {
 - Each address, also one on the host of the panel, has to answer with `Content-Disposition: attachment; filename="…"`. The browser takes the name of the file from there, and a message about the file uses the `name` of the reply.
 - When an address is empty, leads to the panel itself, or answers with a page or an error in place of a file, a message says that the file could not be opened. The command stays done.
 - An action with `many: true` cannot have `downloads`, and the panel does not start with both.
+
+## Open a page after the command
+
+`opens` turns the reply of a command into the page that the person will stand on, such as the invoice that an order has made. The dialog closes, the page changes, and the message "O-7 invoiced" stands on the new page.
+
+```ts invoice-order.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { SignedIn } from './session.ts';
+
+export class OrderInvoiced extends Domain.Event('OrderInvoiced', { orderId: Schema.String }) {}
+
+export class InvoiceOrder extends Domain.Command('InvoiceOrder', {
+	middleware: [SignedIn],
+	input: { orderId: Schema.String },
+	events: [OrderInvoiced],
+	reply: { invoiceId: Schema.String }
+}) {}
+
+export class Invoice extends Admin.Action('Invoice', {
+	command: InvoiceOrder,
+	right: SignedIn,
+	on: Schema.Struct({ id: Schema.String, code: Schema.String }),
+	title: 'Invoice order',
+	given: { orderId: 'id' },
+	done: 'invoiced',
+	opens: ({ invoiceId }) => ({ resourceName: 'Invoices', id: invoiceId })
+}) {}
+```
+
+| Reply of `opens`         | What the person will see                                                                                                                                        |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ resourceName, id }`   | the record                                                                                                                                                      |
+| `{ resourceName, lens }` | the [lens](lenses.md)                                                                                                                                           |
+| `{ page }`               | the [page](pages.md)                                                                                                                                            |
+| `{ title, href }`        | an address of the panel, such as `/invoices?state=open`. An address outside becomes a link in the dialog, because a browser stops a window that opens by itself |
+| `undefined`              | the page that they are on, for example when the command made several records                                                                                    |
+
+- The panel reads the record first and waits for the events of the command. When this person may not see the record, the message stands and the page stays.
+- A record that another process makes after the command can be missing at this moment, and the page stays. Let the command make the record itself.
+- The page opens once for each run of the action, also when the answer arrives with the second send. A reload runs nothing again.
+- "Back" leads to the place of the press, with its filters and its page. After an action with `removes: true` it leads to the list.
+- A person who has gone to another page meanwhile stays there. When they have typed into a form, the panel asks before it leaves.
+- "Create another" and "Save and keep editing" leave the person in the form.
+- "Undo" in the message takes the command back, and the person stays on the page that opened. A record that the undo archives then says so above its fields.
+- An action with `many: true` or `answer` cannot have `opens`, and the panel does not start with both.

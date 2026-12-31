@@ -1,15 +1,12 @@
-export { memoryDeletions } from './deletion-rows.ts';
 export { deskLive, marksLive, teamLive } from './desk-live.ts';
 export { erasureLive } from './erasure-live.ts';
 export { filesLive } from './files-live.ts';
 export { importsLive } from './import-live.ts';
 export { linksLive } from './link-erasure.ts';
-export { memoryTable } from './memory-table.ts';
-export { memoryHere } from './here-rows.ts';
+export { linkedPastLive } from './linked-past-live.ts';
 export { liveOf } from './live.ts';
-export { memoryNotices } from './notice-rows.ts';
+export { memoryStore } from './memory-store.ts';
 export { noticesLive, oldNoticesLive } from './notices-live.ts';
 export { pulseLive } from './pulse-live.ts';
 export { runsLive } from './run-live.ts';
-export { memoryRuns } from './run-rows.ts';
 export { searchLive } from './search-live.ts';

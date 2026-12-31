@@ -46,9 +46,9 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 type Session = Effect.Success<ReturnType<typeof visit>>;
 type Target = Parameters<typeof Locator.inside>[1];
 
-const { inMenu, access, sorts, lenses } = Repairs;
+const { inMenu, access, sorts, sort, lenses } = Repairs;
 const define = (changes: object) => Object.assign(Object.getPrototypeOf(Repairs), changes);
-afterEach(() => void define({ inMenu, access, sorts, lenses }));
+afterEach(() => void define({ inMenu, access, sorts, sort, lenses }));
 
 const heading = HtmlLocator.role('heading', { level: 1 });
 const shown = (text: string) => Locator.text(text);
@@ -145,11 +145,11 @@ test('the menu holds the lenses of a person under the list, and an address of an
 			const office = yield* openList(url);
 			const lenses = HtmlLocator.role('list', { name: 'Lenses of Repairs' });
 			expect(textsOf(office, Locator.inside(lenses, HtmlLocator.role('link')))).toEqual([
-				'Overdue',
+				'Overdue 1 waiting',
 				'Archived by me'
 			]);
 			const current = Locator.and(HtmlLocator.role('link'), Locator.attr('aria-current', 'page'));
-			expect(textsOf(office, Locator.inside(area('Menu'), current))).toEqual(['Overdue']);
+			expect(textsOf(office, Locator.inside(area('Menu'), current))).toEqual(['Overdue 1 waiting']);
 
 			const reception = yield* openList(url, '/overdue', RECEPTION);
 			yield* reception.expect(lenses).toBeAbsent();
@@ -356,9 +356,12 @@ test('a list outside the menu offers its lenses beside its title', () =>
 			define({ inMenu: false });
 			const { url } = yield* startDemo(one);
 			const session = yield* openList(url, '/repairs');
-			yield* session.click(button('Lenses'));
-			expect(textsOf(session, HtmlLocator.role('menuitem'))).toEqual(['Overdue', 'Archived by me']);
-			yield* follow(session, HtmlLocator.role('menuitem', { name: 'Overdue' }));
+			yield* session.click(button('Lenses, 1 waiting'));
+			expect(textsOf(session, HtmlLocator.role('menuitem'))).toEqual([
+				'Overdue 1',
+				'Archived by me'
+			]);
+			yield* follow(session, HtmlLocator.role('menuitem', { name: /^Overdue/ }));
 			const reception = yield* openList(url, '/repairs', RECEPTION);
 			yield* reception.expect(heading).toHaveText('Repairs');
 			yield* reception.expect(button('Lenses')).toBeAbsent();
@@ -408,7 +411,10 @@ test('a lens whose own order is closed to its person while it is open leaves a p
 		})
 	));
 
-test('a lens without an order of its own takes the first one that its person may see', () =>
+test.each([
+	['the first one that its person may see', false],
+	['the one of its resource, or the first one when that is hidden', true]
+])('a lens without an order of its own takes %s', (_, descending) =>
 	run(
 		Effect.gen(function* () {
 			class Open extends Records.Lens('Open', {
@@ -421,6 +427,7 @@ test('a lens without an order of its own takes the first one that its person may
 					cost: { hidden: ({ person }: { person: { role: string } }) => person.role !== 'office' }
 				},
 				sorts: ['cost', 'title'],
+				...(descending && { sort: { by: 'cost', descending } }),
 				lenses: [Open]
 			});
 			const { url } = yield* startDemo(few);
@@ -431,10 +438,11 @@ test('a lens without an order of its own takes the first one that its person may
 				yield* session.expect(shown(`${LATE + 2} repairs`)).toExist();
 				return new Set(session.inputs('RepairPage').map(({ sort }) => JSON.stringify(sort)));
 			});
-			expect([...(yield* sortFor('2'))]).toEqual(['{"by":"cost","descending":false}']);
+			expect([...(yield* sortFor('2'))]).toEqual([JSON.stringify({ by: 'cost', descending })]);
 			expect([...(yield* sortFor(RECEPTION))]).toEqual(['{"by":"title","descending":false}']);
 		})
-	));
+	)
+);
 
 test('a lens with the address of a resource stops the start', () => {
 	class NoteRecord extends Records.Aggregate('Note', {

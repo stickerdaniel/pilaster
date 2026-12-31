@@ -4,31 +4,36 @@ import type { ProjectionKey } from '@alchemy.run/domain/Projection';
 import type { QueryKey } from '@alchemy.run/domain/Query';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
+import type * as Schema from 'effect/Schema';
 import {
+	followingIn,
 	inputNamesOf,
 	narrowedOf,
 	nounOf,
+	offersIn,
 	pictureFieldsOf,
 	refuse,
 	Resource,
+	TIMES,
 	type After,
 	type AnyAction,
 	type AnyCalendarOptions,
 	type AnyResource,
+	type Asking,
 	type CalendarChecked,
 	type CalendarIn,
 	type CalendarOptions,
 	type Command,
 	type Counted,
 	type Counting,
-	type EachRefers,
 	type EditableIn,
 	type FieldOf,
 	type Filtered,
 	type Found,
 	type Link,
 	type Listing,
-	type ListOn,
+	type LateListOn,
+	type ListOf,
 	type Mistake,
 	type Note,
 	type Noun,
@@ -56,7 +61,7 @@ import { erasureOf, type ErasureOf } from './deletion.ts';
 import { exportQueryOf, type ExportQuery } from './export.ts';
 import { filePartsOf, type FilePartsOf, type Pictured } from './file-parts.ts';
 import type { FileStore } from './files/store.ts';
-import type { Actor } from './flat.ts';
+import { isStamp, type Actor } from './flat.ts';
 import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';
 import { emptierOf, type EmptierOf } from './link.ts';
@@ -127,9 +132,15 @@ export type FiltersIn<O extends From, F extends string> = O extends Written
 	: O extends WrittenLink
 		? F | (O['between'][number] & FieldOf<O['schema']>)
 		: F;
-export type SortsIn<O extends From, B extends string> = O extends Written
-	? B | ('archivedAt' & FieldOf<O['schema']>)
+type SortedBy<O extends From, B extends string> = [B] extends [never]
+	? 'id' & FieldOf<O['schema']>
 	: B;
+type Timed = 'createdAt' | 'changedAt';
+export type SortsIn<O extends From, B extends string> = O extends Written
+	? SortedBy<O, B> | (('archivedAt' | Timed) & FieldOf<O['schema']>)
+	: O extends WrittenLink
+		? SortedBy<O, B> | (Timed & FieldOf<O['schema']>)
+		: SortedBy<O, B>;
 type KeyField<S extends RecordSchema> = {
 	[F in FieldOf<S>]: [Exclude<S['Type'][F & keyof S['Type']], string | null>] extends [never]
 		? F
@@ -188,8 +199,7 @@ export interface Options<
 	A extends readonly AnyAction[],
 	L extends FieldOf<O['schema']>,
 	D extends FieldOf<O['schema']>,
-	Ls extends readonly ListOn[],
-	Name extends string,
+	Ls extends readonly LateListOn[],
 	M extends OnMany,
 	I extends Right,
 	K extends CalendarOptions<O['schema']>,
@@ -204,6 +214,7 @@ export interface Options<
 	readonly filters?: readonly F[];
 	readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
 	readonly sorts?: readonly B[];
+	readonly sort?: { readonly by: FieldOf<O['schema']>; readonly descending?: boolean };
 	readonly list?: readonly L[];
 	readonly detail?: readonly D[];
 	readonly editInList?: ReadonlyArray<EditableIn<O['schema']>>;
@@ -217,13 +228,13 @@ export interface Options<
 	readonly alsoCalled?: readonly string[];
 	readonly inSearch?: boolean;
 	readonly links?: ReadonlyArray<Link<O['schema']>>;
-	readonly lists?: Ls & EachRefers<Ls, O['schema'], Name>;
+	readonly lists?: Ls;
 	readonly create?: C;
 	readonly copies?: O extends { readonly link: unknown } ? never : boolean;
 	readonly update?: U;
 	readonly actions?: A;
 	readonly onMany?: O extends Written
-		? ReadonlyArray<Exclude<M, Lacks<O, 'Restore'> | Lacks<O, 'Delete'>>>
+		? ReadonlyArray<Exclude<M, { [Part in OnMany]: Lacks<O, Part> }[OnMany]>>
 		: never;
 	readonly imports?: O extends Written
 		? I | { readonly right: I; readonly by?: KeyField<O['schema']> }
@@ -231,6 +242,7 @@ export interface Options<
 	readonly exports?: E;
 	readonly sharesViews?: Right | false;
 	readonly lenses?: Ns;
+	readonly waits?: Domain.Filter<Omit<O['schema']['Type'], ListOf<O['schema']>>>;
 	readonly open?: Open<O['schema'], NoInfer<F>>;
 	readonly version?: number;
 }
@@ -241,9 +253,7 @@ const importIn = (imports: Right | DeclaredImport | undefined): DeclaredImport |
 	imports === undefined || 'right' in imports ? imports : { right: imports };
 
 const shownFields = ({ fields }: RecordSchema) => {
-	const own = Object.keys(fields).filter(
-		(field) => !['id', 'revision', 'archived', 'archivedAt', 'archivedBy'].includes(field)
-	);
+	const own = Object.keys(fields).filter((field) => !isStamp(field) && field !== 'id');
 	return { list: own, detail: [...own, 'id'] };
 };
 
@@ -350,13 +360,13 @@ export const resourceWith =
 		const O extends From,
 		R extends Right | RightPair,
 		F extends FieldOf<O['schema']> = never,
-		B extends FieldOf<O['schema']> = 'id' & FieldOf<O['schema']>,
+		B extends FieldOf<O['schema']> = never,
 		C extends AnyAction | undefined = Made<O, 'create'>,
 		U extends AnyAction | undefined = Made<O, 'update'>,
 		const A extends readonly AnyAction[] = readonly [],
 		L extends FieldOf<O['schema']> = FieldOf<O['schema']>,
 		D extends FieldOf<O['schema']> = FieldOf<O['schema']>,
-		const Ls extends readonly ListOn[] = readonly [],
+		const Ls extends readonly LateListOn[] = readonly [],
 		const M extends OnMany = never,
 		I extends Right = never,
 		const K extends CalendarOptions<O['schema']> = never,
@@ -364,7 +374,7 @@ export const resourceWith =
 		E extends Right = never
 	>(
 		resourceName: Name,
-		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M, I, K, Ns, E> &
+		options: Options<O, R, F, B, C, U, A, L, D, Ls, M, I, K, Ns, E> &
 			Titled<O> & {
 				readonly update?: RunsAlone<U, Id>;
 				readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
@@ -398,6 +408,13 @@ export const resourceWith =
 		];
 		const all = [create, update, ...actions].filter((action) => action !== undefined);
 		if (!made) checkUnfit(origin, all);
+		const [following] = [schema, ...all.map(({ command }) => command)].flatMap(({ fields }) =>
+			followingIn(fields as Schema.Struct.Fields)
+		);
+		if (following !== undefined)
+			refuse(
+				`The field ${following} of ${resourceName} has follows in its annotation, and nobody would say which records fit. Name it in offers of the aggregate, with follows and where`
+			);
 		for (const action of [update, ...own.filter(({ on }) => on)])
 			if (action) checkWhole(action.command, schema);
 		const filters = [
@@ -409,8 +426,10 @@ export const resourceWith =
 		];
 		const sorts = [
 			...new Set([
+				...(options.sort ? [options.sort.by] : []),
 				...(options.sorts?.length ? options.sorts : ['id']),
-				...(written ? ['archivedAt'] : [])
+				...(written ? ['archivedAt'] : []),
+				...(made ? Object.keys(TIMES) : [])
 			])
 		];
 		const name = origin.aggregate.aggregateName as NameIn<O>;
@@ -472,6 +491,10 @@ export const resourceWith =
 				...(declared?.by !== undefined && { by: declared.by })
 			},
 			rows: views.Rows as unknown as Domain.Projection.Any,
+			past: views.Past && {
+				rows: views.Past as unknown as Domain.Projection.Any,
+				table: `${name}Past${version === 0 ? '' : `.${version}`}`
+			},
 			waits: [views.Rows, ...(erasure ? [erasure.Deletions] : [])] as never
 		});
 		const references = () => referencesOf(listed).flatMap(({ target }) => target.waits);
@@ -534,7 +557,8 @@ export const resourceWith =
 			D,
 			Record<never, never>,
 			CalendarIn<K>,
-			Ns
+			Ns,
+			Ls
 		>;
 
 		checkLenses(listed);
@@ -565,10 +589,13 @@ export const resourceWith =
 			},
 			available: (available: object) => available,
 			choices: {
-				input: (
-					field: string,
-					{ search, other }: { readonly search: string; readonly other?: string }
-				) => ({ field, search, ...(link && other !== undefined && { other }) }),
+				input: (field: string, { search, values, fits, other, chosen }: Asking<AnyResource>) => ({
+					field,
+					search,
+					...(fits && field in offersIn(schema) && { follows: values }),
+					...(link && other !== undefined && { other }),
+					...(chosen !== undefined && { chosen })
+				}),
 				entries: (choices: object) => choices
 			},
 			...(origin.attaching &&
@@ -633,6 +660,7 @@ export const resourceWith =
 			projection: views.Rows,
 			projections: [
 				views.Rows,
+				...(views.Past ? [views.Past] : []),
 				...views.former,
 				...(erasure ? [erasure.Deletions] : [])
 			] as unknown as readonly [typeof views.Rows, ...Erasing<O, 'Deletions'>],
@@ -666,7 +694,9 @@ export const resourceWith =
 						const live = liveOf<NameIn<O>>(setup as never, listed, { ...views, reads, exported });
 						return Layer.mergeAll(
 							live,
-							erasure ? erasureLive(listed, erasure as never, PilasterRun as never) : Layer.empty,
+							erasure
+								? erasureLive(listed, erasure as never, PilasterRun as never, views.Log as never)
+								: Layer.empty,
 							files
 								? filesLive(setup as never, listed, files as never, views.Log as never)
 								: Layer.empty

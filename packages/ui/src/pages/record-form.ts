@@ -7,29 +7,39 @@ import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import * as Struct from 'effect/Struct';
 import * as Stream from 'effect/Stream';
-import { Command, Subscription, UiSchema, type Component, type View } from 'effect/ui';
+import { Command, Component, Subscription, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Badge,
+	Anchor,
+	anchorLabel,
+	buttonClass,
 	Checkbox,
 	clashChoices,
+	Destination,
 	cn,
 	CopyButton,
 	successToast,
 	ToastProvider,
+	lastingToast,
 	undoToast,
 	waitingToast
 } from '#repo/components/internal';
 import {
+	chosenIn,
+	dismissOfMany,
 	grouped,
 	hasCondition,
+	idsIn,
 	inLanguage,
 	isInUse,
 	mergedInto,
+	Opens,
 	pluralOf,
 	sectionsOn,
 	submitOf,
 	submitOfMany,
+	targetOf,
 	titleOfMany,
 	WhoIsHere,
 	withArticle,
@@ -38,6 +48,7 @@ import {
 } from '#repo/core/internal';
 import {
 	fitted,
+	UNTOLD,
 	followersOf,
 	isRefused as isRefusedRead,
 	ReadChoices,
@@ -46,6 +57,7 @@ import {
 } from '#repo/fields/internal';
 import { lateAnswer } from '../action/late-answer.ts';
 import { Run } from '../action/run.ts';
+import { SAVED } from '../cells/cells.ts';
 import { Downloads, DownloadsMessage } from '../files/downloads.ts';
 import type { FormFiles } from '../files/late-files.ts';
 import type { Adding } from './adding.ts';
@@ -93,6 +105,7 @@ import {
 import type { Hangs } from './hanging.ts';
 import {
 	AnyRow,
+	Before,
 	doneWith,
 	labelsOf,
 	surfaceTitle,
@@ -107,6 +120,7 @@ import { inLineGroups, LineGroup } from './line-group.ts';
 import type { LinkPanel } from './link-panel.ts';
 import { PlaceLinks } from './places.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
+import { knownIn, readSince } from './known.ts';
 import { applySaved, SavedChange, sentFrom, type Nested, type News } from './saved.ts';
 import { Many } from './selection.ts';
 
@@ -127,6 +141,7 @@ const FormProps = Schema.Struct({
 	given: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
 	copied: Schema.optional(AnyRow),
 	typed: Schema.optional(TypedAhead),
+	undoes: Schema.optional(Schema.Boolean),
 	anchor: Schema.optional(Schema.String),
 	nested: Schema.optional(Schema.Unknown as unknown as Schema.Codec<Nested, unknown>)
 });
@@ -137,7 +152,12 @@ const Heard = { news: Schema.Unknown as unknown as Schema.Codec<News, unknown> }
 const FormEvents = UiSchema.TaggedEnum({
 	Placed: {},
 	Typed: { typed: TypedAhead, leaves: Schema.Boolean },
-	Saved: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
+	Saved: {
+		change: Schema.NullOr(SavedChange),
+		stays: Schema.Boolean,
+		before: Schema.optional(Before),
+		opens: Schema.optional(Opens)
+	},
 	Started: { id: Schema.String },
 	Unanswered: {},
 	Told: Heard,
@@ -153,7 +173,8 @@ type Draft = typeof Draft.Type;
 const Answered = Schema.Struct({
 	title: Schema.String,
 	text: Schema.String,
-	values: Schema.Array(Schema.Struct({ label: Schema.String, value: Schema.String }))
+	values: Schema.Array(Schema.Struct({ label: Schema.String, value: Schema.String })),
+	link: Schema.NullOr(Schema.Struct({ title: Schema.String, ...Destination.fields }))
 });
 
 const FormModel = Schema.Struct({
@@ -163,6 +184,7 @@ const FormModel = Schema.Struct({
 	language: Schema.String,
 	row: Schema.NullOr(AnyRow),
 	newest: Schema.NullOr(AnyRow),
+	former: Schema.NullOr(AnyRow),
 	now: Schema.NullOr(Held),
 	drafts: Texts,
 	labels: Texts,
@@ -174,7 +196,8 @@ const FormModel = Schema.Struct({
 			inputs: Names,
 			keys: Schema.optional(Names),
 			message: Schema.String,
-			by: Schema.optional(Schema.String)
+			by: Schema.optional(Schema.String),
+			missed: Schema.optional(Names)
 		})
 	),
 	went: Schema.Struct({ turn: Schema.Int, key: Schema.NullOr(Schema.String) }),
@@ -182,6 +205,7 @@ const FormModel = Schema.Struct({
 	told: Names,
 	suggested: Names,
 	waiting: Names,
+	fallen: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
 	submits: Schema.Boolean,
 	stopped: Schema.Boolean,
 	leftOut: Names,
@@ -213,6 +237,11 @@ const isSame = (one: AnyRow, other: AnyRow | null) =>
 	Equal.equals(
 		[one.record, one.withheld, one.locked, one.seenAt],
 		[other?.record, other?.withheld, other?.locked, other?.seenAt]
+	);
+
+const missedIn = (rejection: unknown, inputs: readonly string[]) =>
+	chosenIn(rejection).flatMap(({ field, id, isRemoved }) =>
+		isRemoved && inputs.includes(field) ? [id] : []
 	);
 
 const stillLocked = (row: AnyRow, { newest, leftOut }: Pick<FormModel, 'newest' | 'leftOut'>) =>
@@ -343,6 +372,7 @@ export const recordFormOf = (
 	const FormMessage = UiSchema.TaggedEnum({
 		ChangedProps: {},
 		LoadedChoices: {},
+		OpenedChoices: {},
 		Typed: { ...Draft.fields, upload: MayStart, also: Schema.optional(Draft) },
 		Moved: { id: Schema.String, state: UploadState },
 		TookTheirs: { inputs: Names, focus: Schema.String },
@@ -367,6 +397,11 @@ export const recordFormOf = (
 		Settled: {}
 	});
 	type FormMessage = typeof FormMessage.Type;
+	const ReadRecordAgain = Command.make(
+		'ReadRecordAgain',
+		{ args: { id: Schema.String } },
+		({ id }) => Effect.as(queries.ReadRecord.invalidate({ id }), Component.noop)
+	);
 	type Step = Component.Update<
 		FormModel,
 		FormMessage,
@@ -431,40 +466,56 @@ export const recordFormOf = (
 		...lost
 	];
 
+	const recordOf = ({ row }: FormModel) => (row ? valuesOf(row.record) : undefined);
+
 	const choicesAsked = (model: FormModel, open: readonly Entry[]) =>
 		open.flatMap(({ field: { id, relation, followed } }) => {
-			const { follows, waitsFor } = followed(model.drafts);
+			const { follows, waitsFor } = followed(model.drafts, recordOf(model));
 			const form = formOf(model);
-			const search = model.waiting.includes(id) ? (model.seen.given[id]?.label ?? '') : '';
-			return relation && waitsFor === undefined && id !== ownEnd(model)
-				? [{ resource: resourceName, form, field: id, follows, search, ...otherAt(model, id) }]
-				: [];
+			if (!relation || waitsFor !== undefined || id === ownEnd(model)) return [];
+			const other = otherAt(model, id);
+			const asked = { resource: resourceName, form, field: id, follows, search: '', ...other };
+			const held = model.waiting.includes(id) ? [model.drafts[id], model.fallen[id]?.id] : [];
+			return [asked, ...held.flatMap((chosen) => (chosen ? [{ ...asked, chosen }] : []))];
 		});
 
 	type ReadSoFar = Pick<Component.KeyedResults<typeof ReadChoices>, 'get'>;
 	const NOTHING_YET: ReadSoFar = { get: () => Option.none() };
 
-	const choicesIn = (model: FormModel, results: ReadSoFar, id: string): Choices | undefined => {
+	const choicesIn = (
+		model: FormModel,
+		results: ReadSoFar,
+		id: string,
+		chosen?: string
+	): Choices | undefined => {
 		const { open } = viewOf(model);
 		const asked = choicesAsked(model, open).find(({ field }) => field === id);
-		if (!asked) return { entries: [], complete: true };
-		const answer = Option.map(results.get(asked), ({ result }) => result);
-		if (Option.exists(answer, isRefusedRead)) return { entries: [], complete: true };
+		if (!asked) return UNTOLD;
+		const question = chosen === undefined ? asked : { ...asked, chosen };
+		const answer = Option.map(results.get(question), ({ result }) => result);
+		if (Option.exists(answer, isRefusedRead)) return UNTOLD;
 		return Option.getOrUndefined(Option.flatMap(answer, AsyncResult.value));
 	};
 
 	const helpFor = (
 		model: FormModel,
-		{ field, lines }: Entry,
+		entry: Entry,
 		before: string | undefined,
 		results: ReadSoFar
 	) => {
+		const { field, lines } = entry;
 		const { id, title, help, follows, textOf } = field;
 		if (lines) return help;
 		if (field.kind === 'file' && [model.drafts[id], before].includes('')) return help;
 		const isEdited = before !== undefined && model.drafts[id] !== before;
-		if (model.row && actionIn(model) === kit.update && isEdited)
-			return `Was ${textOf(before, model.base.labels[id]) || 'empty'}`;
+		if (model.row && actionIn(model) === kit.update && isEdited) {
+			const owner = ownerOf(entry);
+			const lasting = kit.lastingIn([owner]);
+			return [
+				`Was ${textOf(before, model.base.labels[id]) || 'empty'}`,
+				...(lasting === '' ? [] : [lasting])
+			].join('. ');
+		}
 		if (help !== undefined) return help;
 		const linked = linking(model)?.helpAt(id, model.seen);
 		if (linked !== undefined) return linked;
@@ -557,6 +608,7 @@ export const recordFormOf = (
 			language,
 			row,
 			newest: row,
+			former: row,
 			now: null,
 			drafts: { ...base.drafts, ...typed?.drafts },
 			labels: { ...base.labels, ...typed?.labels },
@@ -571,6 +623,7 @@ export const recordFormOf = (
 			waiting: entries.flatMap(({ field: { id, kind } }) =>
 				id in given && kind === 'relation' && id !== ownEnd({ seen }) ? [id] : []
 			),
+			fallen: {},
 			submits: false,
 			stopped: false,
 			leftOut: [],
@@ -611,6 +664,26 @@ export const recordFormOf = (
 		};
 	};
 
+	const withReturned = (model: FormModel, entries: readonly Entry[]): FormModel => {
+		const { newest, problems } = model;
+		const returned = problems.filter(
+			({ inputs: [field = ''], missed = [] }) =>
+				missed.length > 0 &&
+				missed.every((id) => idsIn(newest?.record[field as never]).includes(id))
+		);
+		if (!newest || returned.length === 0) return model;
+		const chosen = returned.flatMap(({ inputs: [field = ''], missed = [] }) =>
+			missed.map((id) => ({ field, id }))
+		);
+		const lists = entries.filter(({ field }) => chosen.some((each) => each.field === field.id));
+		const before = withoutRefused(newest, { chosen });
+		return {
+			...model,
+			...carriedOver(lists, model, before, newest),
+			problems: problems.filter((problem) => !returned.includes(problem))
+		};
+	};
+
 	const withNewest = (model: FormModel, newest: AnyRow): FormModel => {
 		const { entries, before } = viewOf(model);
 		const stored = draftsOf(entries, newest);
@@ -620,11 +693,13 @@ export const recordFormOf = (
 				? [id]
 				: []
 		);
-		const next = { ...model, newest };
+		const former = model.former && readSince(resource, model.former, newest);
+		const next = { ...model, newest, former };
 		const compared = Object.keys(stored).filter(
 			(id) => !inLines.includes(id) && (before[id] !== undefined || settled.includes(id))
 		);
-		return { ...next, ...storedFor(next, settled), base: storedFor(next, compared).base };
+		const taken = { ...next, ...storedFor(next, settled), base: storedFor(next, compared).base };
+		return withReturned(taken, entries);
 	};
 
 	const follow = (model: FormModel, given: FormProps): FormModel => {
@@ -655,15 +730,20 @@ export const recordFormOf = (
 	const settle = (model: FormModel, results: ReadSoFar): FormModel => {
 		const action = actionIn(model);
 		if (!action || model.waiting.length === 0) return withHelp(model, results);
-		const { drafts, labels, waiting } = fitted(kit.inputs(action), model, (id, drafts) =>
-			choicesIn({ ...model, drafts }, results, id)
+		const { drafts, labels, waiting, fallen } = fitted(
+			kit.inputs(action),
+			model,
+			(id, drafts, chosen) =>
+				chosen === undefined && id in model.seen.given
+					? UNTOLD
+					: choicesIn({ ...model, drafts }, results, id, chosen)
 		);
 		const given = Object.keys(model.seen.given).filter((id) => model.waiting.includes(id));
 		const base = {
 			...model.base,
 			drafts: { ...model.base.drafts, ...Struct.pick(drafts, given) }
 		};
-		const next = { ...model, base, drafts, labels, waiting };
+		const next = { ...model, base, drafts, labels, waiting, fallen };
 		return withHelp({ ...next, writable: writableIn(next, viewOf(next).lost) }, results);
 	};
 
@@ -689,6 +769,7 @@ export const recordFormOf = (
 			labels: { ...model.labels, [input]: label },
 			suggested: [...new Set([...mine, ...Object.keys(suggested)])],
 			waiting: [...new Set([...model.waiting.filter((id) => id !== input), ...followers])],
+			fallen: Struct.omit(model.fallen, [input]),
 			problems: model.problems.filter((problem) =>
 				stillTold(problem, open, touched, model.drafts, drafts)
 			),
@@ -708,6 +789,7 @@ export const recordFormOf = (
 			...model,
 			...storedFor(model, taken),
 			waiting: [...new Set([...model.waiting, ...followers])].filter((id) => !taken.includes(id)),
+			fallen: Struct.omit(model.fallen, taken),
 			problems: model.problems.filter(({ inputs }) => !inputs.some((id) => taken.includes(id)))
 		};
 		return settle({ ...next, writable: writableIn(next, viewOf(next).lost) }, results);
@@ -768,13 +850,14 @@ export const recordFormOf = (
 	const toldAtOnce = <R>(
 		$: Step,
 		step: Component.Step<FormModel, FormMessage, typeof FormEvents.Type, R>,
-		answer: (typeof Answer.Type | typeof StartAnswer.Type)['_tag']
+		answer: (typeof Answer.Type | typeof StartAnswer.Type)['_tag'],
+		shows = false
 	) => {
 		const { tries, turn } = $.model.seen;
 		if (tries === 0) return step;
 		if (answer === 'Unanswered')
 			return tell(step, $.model, UNANSWERED).emit(FormEvents.Unanswered());
-		if (answer === 'Saved') return step.emit(FormEvents.Settled());
+		if (answer === 'Saved' && !shows) return step.emit(FormEvents.Settled());
 		const known = step.send(ToastProvider, { _tag: 'RequestedClose', id: String(turn) });
 		return answer === 'Started' ? known.emit(FormEvents.Settled()) : known;
 	};
@@ -909,7 +992,7 @@ export const recordFormOf = (
 				const labels = linked
 					? { ...Struct.omit(typedLabels, resource.between ?? []), ...linked }
 					: typedLabels;
-				const { typed } = viewOf(model);
+				const { typed, changed: edited } = viewOf(model);
 				const known = row ? valuesOf(row.record) : typed;
 				const saved = { ...known, ...mergedInto(resource.schema.fields, known, reported ?? {}) };
 				const named = reported
@@ -921,27 +1004,52 @@ export const recordFormOf = (
 				const says = action.ask ? done : `is ${done}`;
 				const change = id === undefined ? null : { resource: resourceName, id, at, record, labels };
 				const current = newest && change && applySaved(resource, newest, [change]);
+				const told = linking(model)?.toldOf(model) ?? `${title} ${says}`;
+				const { leftOut } = model;
+				const goesOn = (model.keeps || leftOut.length > 0) && reported && current;
+				const stays = model.again && action === kit.create;
+				const isAside = goesOn || stays || model.seen.nested || model.seen.undoes;
+				const opens = isAside ? undefined : action.opens?.(reply as never);
+				const target = opens?.href !== undefined && targetOf(opens.title, opens.href);
+				const link = target && target.opens !== 'here' ? target : null;
 				const shown = action.answer?.(reply as never, attempt.key as never);
-				if (shown)
+				if (shown || link)
 					return $.set({
 						...model,
 						attempt: null,
 						saved: true,
 						answer: {
-							title: shown.title ?? titleOf(model),
-							text: shown.text ?? '',
-							values: Object.entries(shown.values).map(([label, value]) => ({ label, value }))
+							title: shown?.title ?? (link ? told : titleOf(model)),
+							text: shown?.text ?? (link ? action.tells?.(reply as never) : undefined) ?? '',
+							values: Object.entries(shown?.values ?? {}).map(([label, value]) => ({
+								label,
+								value
+							})),
+							link
 						},
 						run: Run.Idle()
 					}).emit(FormEvents.Saved({ change, stays: true }));
-				const { leftOut } = model;
-				if ((model.keeps || leftOut.length > 0) && reported && current) {
+				const isUnlinked =
+					action.removes === true &&
+					resource.between !== undefined &&
+					kit.mayCreate(model.seen.person);
+				const names = action.changed?.(reply as never);
+				const before = (action === kit.update || isUnlinked) &&
+					model.former && {
+						row: model.former,
+						changed: names ?? [],
+						says: told,
+						...(isUnlinked && { isUnlinked })
+					};
+				const event = { change, ...(before && { before }) };
+				if (goesOn) {
 					const row = stillLocked(current, model);
 					const fresh = startWith({ ...idle.seen, row }, idle.language, idle.round + 1);
 					return $.set(
 						withHelp(
 							{
 								...fresh,
+								former: knownIn(row, model.former),
 								drafts: { ...fresh.drafts, ...Struct.pick(model.drafts, leftOut) },
 								labels: { ...fresh.labels, ...Struct.pick(model.labels, leftOut) },
 								writable: [...fresh.writable, ...leftOut],
@@ -954,20 +1062,22 @@ export const recordFormOf = (
 							},
 							$.queries.choices
 						)
-					).emit(FormEvents.Saved({ change, stays: true }));
+					).emit(FormEvents.Saved({ ...event, stays: true }));
 				}
-				const stays = model.again && action === kit.create;
-				const { tries, turn, person, many } = model.seen;
-				const told = linking(model)?.toldOf(model) ?? `${title} ${says}`;
-				const isLive = tries > 0 || action.restores;
+				const { tries, turn, person, many, undoes } = model.seen;
+				const isLive = tries > 0 || action.restores || action.undoneBy !== undefined;
+				const live = before ? String(SAVED) : isLive ? String(turn) : `${resourceName} ${id}`;
+				const mayUndo = !undoes && (tries > 0 || action.undoneBy !== undefined);
+				const owners = entries.flatMap((entry) =>
+					edited.includes(entry.field.id) ? [ownerOf(entry)] : []
+				);
+				const lasting = before && !names ? kit.lastingIn(owners) : '';
 				const toast =
-					tries > 0 && kit.undoOf(action, { row, many }, person)
+					mayUndo && kit.undoOf(action, { row, many }, person)
 						? undoToast(String(turn), told)
-						: successToast(
-								isLive ? String(turn) : `${resourceName} ${id}`,
-								told,
-								action.tells?.(reply as never)
-							);
+						: lasting !== ''
+							? lastingToast(live, told, lasting)
+							: successToast(live, told, action.tells?.(reply as never));
 				const next = $.set(
 					stays
 						? withHelp(
@@ -977,7 +1087,7 @@ export const recordFormOf = (
 						: { ...model, saved: true }
 				)
 					.send(ToastProvider, toast)
-					.emit(FormEvents.Saved({ change, stays }));
+					.emit(FormEvents.Saved({ ...event, stays, opens }));
 				return stays ? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop)) : next;
 			},
 			Refused: ({ rejection, labels }) => {
@@ -1007,7 +1117,12 @@ export const recordFormOf = (
 				if (!now || !newest || !after)
 					return $.set({
 						...idle,
-						problems: problems.map(({ inputs, keys, message }) => ({ inputs, keys, message }))
+						problems: problems.map(({ inputs, keys, message }) => ({
+							inputs,
+							keys,
+							message,
+							missed: missedIn(rejection, inputs)
+						}))
 					});
 				const kept = new Set([...changed, ...lost, ...problems.flatMap(({ inputs }) => inputs)]);
 				const stillNamed = Object.entries(labelsOf(newest)).filter(([id]) =>
@@ -1017,6 +1132,7 @@ export const recordFormOf = (
 					...after,
 					labels: { ...Object.fromEntries(stillNamed), ...labels } as AnyRow['labels']
 				};
+				const former = readSince(resource, knownIn(merged, { record: current ?? {} }), newest);
 				const opened = draftsOf(entries, row);
 				const fresh = startWith({ ...idle.seen, row: merged }, idle.language, idle.round);
 				const mine = (values: Readonly<Record<string, string>>) =>
@@ -1024,6 +1140,7 @@ export const recordFormOf = (
 				const typed = model.row ? carriedOver(entries, model, model.row, merged) : model;
 				const next = {
 					...fresh,
+					former,
 					seen: idle.seen,
 					writable: idle.writable,
 					told: idle.told,
@@ -1089,6 +1206,10 @@ export const recordFormOf = (
 				const model = settle($.model, $.queries.choices);
 				return model.submits && model.waiting.length === 0 ? submit($, model) : told($, model);
 			},
+			OpenedChoices: ($) => {
+				const { row } = $.model.seen;
+				return row ? $.run(ReadRecordAgain.make({ id: row.record.id })) : $.model;
+			},
 			Moved: ($, { id, state }) => moved($, id, state),
 			Typed: ($, { also, ...typed }) => {
 				const { model } = $;
@@ -1145,7 +1266,8 @@ export const recordFormOf = (
 							went: { turn: $.model.went.turn + 1, key: null }
 						}),
 			Answered: ($, { answer }) => {
-				const step = toldAtOnce($, answered($, answer), answer._tag).emit(
+				const shown = answered($, answer);
+				const step = toldAtOnce($, shown, answer._tag, shown.model.answer !== null).emit(
 					FormEvents.Told({ news: { answer, drafts: $.model.drafts } })
 				);
 				const file =
@@ -1402,6 +1524,7 @@ export const recordFormOf = (
 						: field.input(h, {
 								...about,
 								drafts,
+								record: recordOf(model),
 								label: labels[id],
 								missing: lacking.includes(field),
 								readOnly: isLocked,
@@ -1410,6 +1533,7 @@ export const recordFormOf = (
 								onKept: keptAt(id),
 								...otherAt(model, id),
 								onChange: typedFrom(id),
+								onOpen: () => FormMessage.OpenedChoices(),
 								...adding?.at(id, field, drafts[id])
 							});
 				return look || !inGrid
@@ -1581,7 +1705,12 @@ export const recordFormOf = (
 			const only = answer?.values.length === 1 ? answer.values[0] : undefined;
 			const surface = (look?.Frame ?? Surface)(h, {
 				props: {
-					open: open && (seen.tries === 0 || run._tag === 'Refused' || run._tag === 'Lacking'),
+					open:
+						open &&
+						(seen.tries === 0 ||
+							answer !== null ||
+							run._tag === 'Refused' ||
+							run._tag === 'Lacking'),
 					shape,
 					docks: seen.docks && languages.length === 0,
 					wide: languages.length > 0,
@@ -1595,7 +1724,11 @@ export const recordFormOf = (
 							? submitOfMany(action, noun, seen.many.count)
 							: (linked?.submitOf(action, model) ?? submitOf(action)),
 					keeps: paged && action === kit.update && action?.saves !== undefined,
-					dismiss: action?.dismiss ?? 'Cancel',
+					dismiss: !action
+						? 'Cancel'
+						: seen.many
+							? dismissOfMany(action, noun, seen.many.count)
+							: action.dismiss,
 					danger: action?.danger ?? false,
 					dirty: isDirty(model),
 					late: model.late && !model.saved,
@@ -1620,7 +1753,15 @@ export const recordFormOf = (
 							status: [],
 							bar: [],
 							aside: [],
-							body: [answerOf(h, answer.values, paged)],
+							body: [
+								answer.values.length > 0 && answerOf(h, answer.values, paged),
+								answer.link &&
+									h.div.class('flex').children(
+										Anchor(h, answer.link)
+											.class(buttonClass({ variant: 'outline', size: 'default', class: 'flex-1' }))
+											.children(anchorLabel(h, answer.link.title, answer.link))
+									)
+							],
 							copy: [
 								only &&
 									CopyButton(h, {

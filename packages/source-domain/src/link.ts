@@ -16,6 +16,7 @@ import {
 	fileFieldsOf,
 	holdsReferences,
 	inputValuesOf,
+	keepOffers,
 	MOST_REFERENCES,
 	refuse,
 	refuseUnknown,
@@ -27,6 +28,7 @@ import {
 	type Command,
 	type ListedIn,
 	type Mistake,
+	type OffersIn,
 	type RecordSchema,
 	type ReferenceOf,
 	type Right
@@ -37,6 +39,7 @@ import {
 	Actor,
 	changesOf,
 	inputsOf,
+	linkedAtOf,
 	linkedOf,
 	reservedMistake,
 	type Changes,
@@ -47,7 +50,8 @@ import {
 import { late } from './late.ts';
 import type { LinkStep } from './link-deciding.ts';
 import { endIdOf, isTwice, linkIdOf, pairIn, type Between, type Pair } from './link-ids.ts';
-import type { Holds } from './named.ts';
+import { nameOfRead, type Holds } from './named.ts';
+import { checkOffers, type OffersOn } from './offers.ts';
 import { chosenFrom } from './origin.ts';
 import {
 	changedMeanwhileOf,
@@ -115,6 +119,7 @@ export interface LinkOptions<F extends Fields, W extends Right, B extends Betwee
 	readonly right: W;
 	readonly sees?: (person: Person) => Domain.Filter<LinkValues<F>>;
 	readonly access?: RulesOn<Ruled<F, B>, Person, LinkValues<F>>;
+	readonly offers?: OffersIn;
 }
 export interface WithAccess<F extends Fields, B extends Between, Person, Ac> {
 	readonly access?: Checked<Ac, Ruled<F, B>, Person, LinkValues<F>>;
@@ -125,7 +130,8 @@ const OPTIONS: Record<keyof LinkOptions<Fields, Right, Between, never>, true> = 
 	between: true,
 	right: true,
 	sees: true,
-	access: true
+	access: true,
+	offers: true
 };
 
 type Brought<F extends Fields, B extends Between> = Schema.Struct<
@@ -276,7 +282,7 @@ const buildLink = <
 	options: LinkOptions<F, W, B, Person> & WithAccess<F, B, Person, Ac>
 ) => {
 	refuseUnknown(name, options, OPTIONS);
-	const { right, sees, access } = options;
+	const { right, sees, access, offers = {} } = options;
 	const between: B = options.between;
 	const own: Fields = options.schema.fields;
 	if ('id' in own) refuse(ID_MISTAKE);
@@ -284,7 +290,9 @@ const buildLink = <
 	const schema = Schema.Struct({ id: Schema.String, ...own }) as unknown as WithId<F>;
 	const [file] = fileFieldsOf(schema.fields);
 	if (file) refuse(fileMistake(name, file[0]));
-	const shown = linkedOf<F>(schema);
+	const record = linkedOf<F>(schema);
+	const shown = keepOffers(linkedAtOf<F>(record), offers);
+	checkOffers(name, shown, access, between as never);
 	checkEnds(name, schema, between);
 	const rest = Struct.omit(schema.fields, between as never) as unknown as Fields;
 	const editing = Schema.Struct(rest) as unknown as RestWithId<F, B>;
@@ -294,7 +302,7 @@ const buildLink = <
 		if (!(field in own)) refuse(ruleMistake(field));
 	}
 
-	const events = partsOf<N, F>(name, shown, between);
+	const events = partsOf<N, F>(name, record, between);
 	const { Added, Updated, Removed, Deleted, Emptied, End, Grew } = events;
 	const parts: LinkParts = { between, ...(events as unknown as Omit<LinkParts, 'between'>) };
 	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
@@ -309,7 +317,7 @@ const buildLink = <
 			)
 		])
 	) as unknown as Ends<F, B>;
-	const ChangedMeanwhile = changedMeanwhileOf(shown as never) as unknown as ChangedMeanwhile<
+	const ChangedMeanwhile = changedMeanwhileOf(record as never) as unknown as ChangedMeanwhile<
 		Linked<F>
 	>;
 
@@ -383,7 +391,7 @@ const buildLink = <
 		}
 	);
 
-	const held = Schema.Struct({ record: shown, touched: Schema.Array(Touch) });
+	const held = Schema.Struct({ record, touched: Schema.Array(Touch) });
 	const state = Schema.NullOr(Schema.Union([LinkEnded, held]));
 	const aggregate = Domain.Aggregate<
 		N,
@@ -407,7 +415,7 @@ const buildLink = <
 				parts,
 				schema,
 				shown,
-				guarded: { schema: shown, sees, access: access ?? {} } as never,
+				guarded: { schema: record, sees, access: access ?? {} } as never,
 				checks,
 				edits: Struct.omit(schema.fields, ['id'] as never),
 				asking: asker as Context.Key<never, Person>,
@@ -436,7 +444,7 @@ const buildLink = <
 				.filter(({ field }) => !between.includes(field))
 				.map((relation) => ({
 					...relation,
-					name: `${relation.field} chosen`,
+					name: nameOfRead(relation.field),
 					target: chosenFrom(relation.relation(), `The input ${relation.field} of ${command.tag}`)
 				}));
 			return {
@@ -554,10 +562,12 @@ export const linkWith =
 		const F extends Fields,
 		W extends Right,
 		const B extends readonly [EndIn<F>, EndIn<F>],
-		const Ac extends RulesOn<Ruled<F, B>, Person, LinkValues<F>> = Record<never, never>
+		const Ac extends RulesOn<Ruled<F, B>, Person, LinkValues<F>> = Record<never, never>,
+		const Of = unknown
 	>(
 		name: N,
-		options: LinkOptions<F, W, B, Person> & WithAccess<F, B, Person, Ac>
+		options: LinkOptions<F, W, B, Person> &
+			WithAccess<F, B, Person, Ac> & { readonly offers?: OffersOn<WithId<F>, Of, B[number]> }
 	) =>
 		buildLink<N, F, Session, W, B, Person, Ac>(setup, name, options);
 

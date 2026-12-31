@@ -17,7 +17,7 @@ class Plan extends Admin.Action('Plan', {
 	refusals: { OfferMissing: { text: () => 'It has no offer yet.' } }
 }) {}
 
-class Overdue extends Records.Lens('Overdue', {
+export class Overdue extends Records.Lens('Overdue', {
 	from: RepairRecord,
 	help: 'The day that they were due on has passed.',
 	right: MayChangeRooms,
@@ -25,7 +25,8 @@ class Overdue extends Records.Lens('Overdue', {
 	list: ['title', 'due', 'roomId', 'cost'],
 	sort: { by: 'due' },
 	filters: ['cost', 'internal'],
-	actions: [Plan]
+	actions: [Plan],
+	waits: true
 }) {}
 
 class ArchivedByMe extends Records.Lens('ArchivedByMe', {
@@ -45,6 +46,7 @@ export class Repairs extends Records.Resource('Repairs', {
 	filters: ['internal', 'cost', 'due', 'description'],
 	sorts: ['due', 'title', 'cost'],
 	list: ['title', 'roomId', 'due', 'cost', 'trades', 'partIds'],
+	widths: { trades: 190 },
 	editInList: ['title', 'roomId', 'due', 'cost', 'internal'],
 	detail: [
 		'title',

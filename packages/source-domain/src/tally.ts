@@ -1,5 +1,11 @@
 import * as Effect from 'effect/Effect';
-import { lengthOf, type Figure, type ForEach, type TallyWithEach } from '#repo/core/internal';
+import {
+	lengthOf,
+	type Figure,
+	type ForEach,
+	type Last,
+	type TallyWithEach
+} from '#repo/core/internal';
 import type { TrendSteps } from './steps.ts';
 import {
 	amountIn,
@@ -30,6 +36,59 @@ const together = (amounts: readonly Amount[]): Amount => ({
 	count: amounts.reduce((sum, { count }) => sum + count, 0),
 	held: amounts.reduce((sum, { held }) => sum + held, 0),
 	sum: exact(amounts.reduce((total, { sum }) => total + sum, 0))
+});
+
+const MOST_READINGS = 200;
+
+export const lastOf = Effect.fn(function* <Row>(
+	table: Pick<Table<Row>, 'count' | 'readings'>,
+	{
+		selection,
+		before,
+		last,
+		trend
+	}: {
+		readonly selection: Selection<Row>;
+		readonly before: Selection<Row> | null;
+		readonly last: Last;
+		readonly trend?: Pick<TrendSteps, 'by' | 'steps'> | undefined;
+	}
+) {
+	const asked = { ...last, by: trend?.by ?? last.by };
+	const spans = trend?.steps ?? [];
+	const among =
+		spans.length > 0
+			? { starts: spans.map(({ from }) => from) }
+			: { most: trend ? MOST_READINGS : 1 };
+	const [count, readings, earlier] = yield* Effect.all(
+		[
+			table.count(selection),
+			table.readings(selection, { ...asked, among }),
+			before
+				? Effect.all([
+						table.count(before),
+						table.readings(before, { ...asked, among: { most: 1 } })
+					])
+				: Effect.succeed(null)
+		],
+		{ concurrency: 'unbounded' }
+	);
+	const figure: Figure = {
+		now: readings.at(-1)?.amount ?? null,
+		before: earlier?.[1].at(-1)?.amount ?? null,
+		parts: [],
+		steps:
+			spans.length > 0
+				? spans.map(({ from, to }) => ({
+						from,
+						to,
+						amount: readings.find(({ at }) => from <= at && at <= to)?.amount ?? null
+					}))
+				: trend
+					? readings.map(({ at, amount }) => ({ from: at, to: at, amount }))
+					: []
+	};
+	return { count, before: earlier && earlier[0], parts: [], figure };
 });
 
 export const tallyOf = Effect.fn(function* <Row>(

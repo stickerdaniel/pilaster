@@ -1,8 +1,18 @@
 import * as Effect from 'effect/Effect';
 import { Component, Mount, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { cn, dressIn, Field, FieldNotes, inColor, Input, noteOf } from '#repo/components/internal';
+import {
+	cn,
+	dressIn,
+	Field,
+	FieldNotes,
+	inColor,
+	Input,
+	leftOf,
+	noteOf
+} from '#repo/components/internal';
 import type { Calendar } from '#repo/core/internal';
+import { zoneHere } from '#repo/fields/internal';
 import { SmallSurface } from '../action/small-surface.ts';
 import { ownerOf, type Entry } from './entries.ts';
 import { partsOf, withDay, withEnd, withStart, type EnteredTimes } from './entered-times.ts';
@@ -26,7 +36,7 @@ const dress = dressIn(`
 		}
 		@media (width >= 48rem) {
 			[data-times] {
-				grid-template-columns: 1.11fr 1fr 1fr;
+				grid-template-columns: 1.1fr 0.95fr 1.06fr;
 			}
 		}
 		@media (width < 48rem) {
@@ -96,6 +106,10 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 				: [...new Set(told.map(({ message }) => message))];
 		const error = told.length === 0 ? undefined : texts.join(' ');
 		const isWrong = (id: string) => told.some(({ inputs }) => inputs.includes(id));
+		const zone = zoneHere();
+		const about = [zone && leftOf(idOf(end)), error !== undefined && noteOf(idOf(start))]
+			.filter(Boolean)
+			.join(' ');
 		const typed = (next: EnteredTimes) =>
 			onTyped(
 				{ input: start, draft: next.start, label: '' },
@@ -107,7 +121,8 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 			type: 'date' | 'time',
 			value: string,
 			isInvalid: boolean,
-			onValue: (value: string) => Msg
+			onValue: (value: string) => Msg,
+			read?: string
 		) =>
 			h.div
 				.key(id)
@@ -115,7 +130,7 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 				.children(
 					Field(
 						h,
-						{ id, label },
+						{ id, label, read },
 						Input(h, {
 							class: cn(value === '' && 'text-muted-foreground', 'max-md:h-10'),
 							props: { value },
@@ -125,7 +140,7 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 							type,
 							readonly: busy ? '' : undefined,
 							'aria-invalid': isInvalid ? 'true' : undefined,
-							'aria-describedby': error === undefined ? undefined : noteOf(idOf(start))
+							'aria-describedby': about || undefined
 						})
 					)
 				);
@@ -151,7 +166,8 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 					'time',
 					last.time,
 					error !== undefined && !isUndated && (isWrong(end) || last.time === ''),
-					(time) => typed(withEnd(times, time))
+					(time) => typed(withEnd(times, time)),
+					zone
 				),
 				error !== undefined && h.div.class(ROW).children(FieldNotes(h, { id: idOf(start), error }))
 			);

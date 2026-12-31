@@ -59,7 +59,7 @@ const Book = {
 		admin: { relation: () => Named, follows: ['authorId'] }
 	}),
 	changedAt: Time.annotate({ admin: { as: 'ago' } }),
-	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } })
+	id: Schema.String.annotate({ admin: { as: 'id' } })
 };
 
 type Bound = ReturnType<typeof bindField<unknown>>;
@@ -126,13 +126,13 @@ export const bookChoices = (
 			if (options.slow) yield* Effect.sleep('1 second');
 			const { refused = false, fails = () => refused } = options;
 			if (fails()) return yield* new ChoicesUnread({ refused });
-			return choicesIn(field, follows, search);
+			return choicesIn(field, follows ?? {}, search);
 		})
 	);
 
 const Drafts = Schema.Record(Schema.String, Schema.String);
 const Labels = Schema.Record(Schema.String, Schema.String);
-const Look = Schema.Literals(['open', 'readOnly', 'busy', 'help', 'error']);
+const Look = Schema.Literals(['open', 'readOnly', 'busy', 'help', 'error', 'bare']);
 
 const FormMessage = UiSchema.TaggedEnum({
 	Typed: { id: Schema.String, draft: Schema.String, label: Schema.String }
@@ -159,7 +159,8 @@ export const BookForm = Html.component({
 				{
 					drafts: { ...$.model.drafts, [id]: draft },
 					labels: {},
-					waiting: followersOf(fields, id)
+					waiting: followersOf(fields, id),
+					fallen: {}
 				},
 				choicesIn
 			).drafts
@@ -176,6 +177,7 @@ export const BookForm = Html.component({
 						label: labels[id],
 						readOnly: look === 'readOnly',
 						busy: look === 'busy',
+						bare: look === 'bare',
 						help: look === 'help' ? `About the ${fields[id].title.toLowerCase()}.` : undefined,
 						error: look === 'error' ? `Check the ${fields[id].title.toLowerCase()}.` : undefined,
 						onChange: (draft, label = '') => FormMessage.Typed({ id, draft, label })

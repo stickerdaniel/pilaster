@@ -1,5 +1,6 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
@@ -53,21 +54,26 @@ const pick = (session: Session, row: string, item: string) =>
 const add = (session: Session, files: readonly File[]) =>
 	Effect.andThen(session.drop(pictures, { files }), arrive(session));
 
-const only = ({ client }: Hall) =>
-	Effect.map(
-		client.MachinePage({
+const only = Effect.fn(function* ({ client }: Hall) {
+	const { entries } = yield* client
+		.MachinePage({
 			search: '',
 			filters: {},
 			sort: { by: 'id', descending: false },
 			take: 25,
 			after: null
-		}),
-		({ entries }) => {
-			const [found] = entries;
-			if (!found) throw new Error('No machine was made');
-			return found.record;
-		}
-	);
+		})
+		.pipe(
+			Effect.repeat({
+				until: ({ entries }) => entries.length > 0,
+				schedule: Schedule.spaced('5 millis')
+			}),
+			Effect.timeout('10 seconds')
+		);
+	const found = yield* client.MachineDetails({ id: entries[0]?.record.id ?? '' });
+	if (!found) throw new Error('No machine was made');
+	return found.record;
+});
 const storedIn = (hall: Hall) =>
 	Effect.map(only(hall), ({ pictures }) => pictures?.map(({ file }) => file?.name));
 

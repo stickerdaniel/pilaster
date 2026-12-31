@@ -10,7 +10,7 @@ You need [Effect](https://effect.website) and [Alchemy Domain](https://www.npmjs
 
 ```sh
 bun add pilaster effect@4.2.1 @alchemy.run/domain@2.0.0-beta.88 @effect/platform-node@4.2.1
-bun add --dev vite tailwindcss @tailwindcss/vite typescript @types/node
+bun add --dev vite@8.4.4 tailwindcss@4.3.5 @tailwindcss/vite@4.3.5 typescript@6.0.3 @types/node@26.6.12
 ```
 
 Set `"type": "module"` in `package.json`, and copy `index.html`, `vite.config.ts` and `tsconfig.json` from the example. The code on this page leaves out the imports and some small declarations. The example has them.
@@ -96,7 +96,7 @@ export const SignedInLive = Layer.succeed(SignedIn, (effect, { headers }) => {
 });
 ```
 
-`src/server.ts` serves the records. They live in memory and are gone after a restart. [Storage](storage.md) has the way to Postgres. `resources.guards` checks the records that an archived one refers to, before a person [restores](actions.md#restore-an-archived-record) it.
+`src/server.ts` serves the records. They live in memory and are gone after a restart. To keep them, you [deploy the shop](storage.md#in-postgres) with Alchemy to Docker Swarm and Postgres. `resources.guards` checks the records that an archived one refers to, before a person [restores](actions.md#restore-an-archived-record) it.
 
 ```ts src/server.ts
 const ShopLive = resources.guards.pipe(
@@ -121,7 +121,7 @@ const pages = pagesOf(ShopAdmin, {
 });
 ```
 
-`person` finds the person behind an id, for the one who signed in and for each one in a history. Give a name for an id that you no longer know, too.
+`person` finds the person behind an id, for the one who signed in and for each one in a history. Give a name for an id that you no longer know, too. A person with a [role](rights.md#rights-by-role) needs one there as well.
 
 `emailSignIn` is a ready form. You give it one function from an email and a password to a person and a token.
 

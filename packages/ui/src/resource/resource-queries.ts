@@ -19,6 +19,7 @@ import * as Admin from '#repo/core/internal';
 import { untilAnswered, untilThere } from '../action/run.ts';
 import { once, onDemand } from '../on-demand.ts';
 import { Caller } from '../session/sessions.ts';
+import { changedHere, heldStill } from './still.ts';
 
 const KEY_BYTES = 24;
 
@@ -109,6 +110,7 @@ const live = {
 
 export const MINUTE = 60_000;
 const [SECOND, DAY] = [1000, 24 * 60 * MINUTE];
+const EACH_ROUND = 15 * SECOND;
 
 export const timeOf = (rows: ReadonlyArray<{ readonly available: object }>, latest = DAY) =>
 	Effect.map(Clock.currentTimeMillis, (now): Timed => {
@@ -175,6 +177,7 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 		by: Schema.NullOr(Schema.String),
 		sum: Schema.optionalKey(Schema.String),
 		average: Schema.optionalKey(Schema.String),
+		last: Schema.optionalKey(Admin.Last),
 		trend: Schema.optionalKey(Admin.Trend),
 		each: Schema.optionalKey(Admin.ForEach)
 	});
@@ -274,14 +277,14 @@ type Reread = Query.Target & {
 	readonly invalidate: () => Effect.Effect<void, never, Query.Cache>;
 };
 
-const late = new WeakMap<Admin.AnyResource, Reread>();
+const late = new WeakMap<Admin.AnyResource, readonly Reread[]>();
 export const rereadWith = (resource: Admin.AnyResource, query: Reread) => {
-	late.set(resource, query);
+	late.set(resource, [...new Set([...(late.get(resource) ?? []), query])]);
 };
 
 const rowsOf = (resource: Admin.AnyResource): readonly Reread[] => {
 	const { ReadPage, CountRecords, FindLastPage, TallyRecords } = queriesOf(resource);
-	return [ReadPage, CountRecords, FindLastPage, TallyRecords, ...[late.get(resource) ?? []].flat()];
+	return [ReadPage, CountRecords, FindLastPage, TallyRecords, ...(late.get(resource) ?? [])];
 };
 
 export const changedBy = (resource: Admin.AnyResource): readonly Reread[] => [
@@ -296,6 +299,7 @@ export interface Asks<R extends Admin.AnyResource, Name extends string> {
 
 export interface Followed {
 	readonly record: (id: string) => Stream.Stream<never>;
+	readonly others: (id: string) => Stream.Stream<never>;
 }
 
 const buildQueries = <R extends Admin.AnyResource>(
@@ -416,13 +420,18 @@ const buildQueries = <R extends Admin.AnyResource>(
 			});
 		});
 
-	const latestFor = ({ filters, lens }: Pick<Admin.Filtered<R>, 'filters' | 'lens'>) =>
-		lens !== undefined ||
-		Object.entries<readonly unknown[] | undefined>(filters).some(
-			([field, values = []]) => values.some(Admin.isWhen) || field in resource.filterAs
-		)
-			? MINUTE
-			: DAY;
+	const isLens = ({ lens }: Pick<Admin.Filtered<R>, 'lens'>) =>
+		lens !== undefined || resource.lens !== undefined;
+
+	const latestFor = (asked: Pick<Admin.Filtered<R>, 'filters' | 'lens'>) => {
+		if (isLens(asked)) return EACH_ROUND;
+		const isTimed = Object.entries<readonly unknown[] | undefined>(asked.filters).some(
+			([field, values = []]) =>
+				values.some((value) => Admin.isWhen(value) || Admin.isDuring(value)) ||
+				field in resource.filterAs
+		);
+		return isTimed ? MINUTE : DAY;
+	};
 
 	const layer = Layer.unwrap(
 		Effect.gen(function* () {
@@ -461,11 +470,22 @@ const buildQueries = <R extends Admin.AnyResource>(
 					Stream.orDie
 				);
 			};
+			const others: Followed['others'] = (id) =>
+				Admin.relationsOf(resource.schema).length === 0
+					? Stream.empty
+					: Stream.tick(EACH_ROUND).pipe(
+							Stream.drop(1),
+							Stream.mapEffect(() => ReadRecord.invalidate({ id })),
+							Stream.provideService(Query.Cache, cache),
+							whileVisible,
+							Stream.drain
+						);
+			const opened = { cache, since: yield* Clock.currentTimeMillis };
 			return Layer.mergeAll(
-				Layer.succeed(Follow, { record: follow }),
+				Layer.succeed(Follow, { record: follow, others }),
 				Layer.succeed(Holds, Effect.succeed({ source, whileSignedIn })),
-				ReadPage.toLayer(({ listing, cursor }) =>
-					whileSignedIn(
+				ReadPage.toLayer(({ listing, cursor }) => {
+					const read = whileSignedIn(
 						source.listAt && cursor !== null && typeof cursor !== 'string'
 							? source.listAt(listing, cursor)
 							: source.list(listing, cursor as string | null)
@@ -483,14 +503,23 @@ const buildQueries = <R extends Admin.AnyResource>(
 								...time
 							}))
 						)
-					)
-				),
-				CountRecords.toLayer(({ filtered, except }) =>
-					Effect.flatMap(
+					);
+					const shown = Effect.provideService(
+						ReadPage.peek({ listing, cursor }),
+						Query.Cache,
+						cache
+					);
+					return isLens(listing) ? heldStill(shown, read, opened) : read;
+				}),
+				CountRecords.toLayer((asked) => {
+					const { filtered, except } = asked;
+					const read = Effect.flatMap(
 						whileSignedIn(source.total(except ? { ...filtered, except } : filtered)),
 						(count) => Effect.map(timeOf([], latestFor(filtered)), (time) => ({ count, ...time }))
-					)
-				),
+					);
+					const shown = Effect.provideService(CountRecords.peek(asked), Query.Cache, cache);
+					return isLens(filtered) ? heldStill(shown, read, opened) : read;
+				}),
 				FindLastPage.toLayer(({ listing }) => whileSignedIn(source.lastPage(listing))),
 				TallyRecords.toLayer(({ counted }) =>
 					source.tally
@@ -548,6 +577,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 							whileSignedIn(send(input.success, attempt.commandId))
 						);
 						if (sent._tag === 'Success') {
+							yield* changedHere(cache);
 							const at = yield* Clock.currentTimeMillis;
 							return Answer.Saved({
 								reply: sent.success.reply as never,
@@ -660,7 +690,9 @@ const servicesFor = Effect.fnUntraced(function* (
 			);
 	const follow: AnyQueries['Follow']['Service'] = {
 		record: (id) =>
-			Stream.unwrap(Effect.map(services, (all) => Context.get(all, queries.Follow).record(id)))
+			Stream.unwrap(Effect.map(services, (all) => Context.get(all, queries.Follow).record(id))),
+		others: (id) =>
+			Stream.unwrap(Effect.map(services, (all) => Context.get(all, queries.Follow).others(id)))
 	};
 	const holds: AnyQueries['Holds']['Service'] = Effect.flatMap(services, (all) =>
 		Context.get(all, queries.Holds)

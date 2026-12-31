@@ -24,8 +24,11 @@ import {
 	partsIn,
 	partsOf,
 	refuse,
+	seenIn,
 	storedIn,
 	textsOf,
+	TIMES,
+	type Times,
 	unsetOf,
 	type Mistake,
 	type RecordSchema,
@@ -39,11 +42,15 @@ export const KEPT = {
 export type Kept = typeof KEPT;
 
 const STAMPS = {
+	...TIMES,
 	archivedAt: Schema.optionalKey(Schema.Int.annotate({ admin: { kind: 'dateTime' } })),
 	archivedBy: Schema.optionalKey(Schema.String)
 };
 type Stamps = typeof STAMPS;
 type Own = keyof Kept | keyof Stamps;
+
+export const isStamp = (field: string) =>
+	Object.hasOwn(KEPT, field) || Object.hasOwn(STAMPS, field);
 
 const RESERVED = ['_tag', 'AND', 'OR', 'NOT'] as const;
 type Reserved = (typeof RESERVED)[number] | keyof ObjectConstructor['prototype'];
@@ -182,8 +189,7 @@ const isText = (schema: Schema.Constraint) => {
 
 const checkFlat = ({ fields }: RecordSchema) => {
 	if (!fields['id'] || !isText(fields['id'])) refuse(ID_MISTAKE);
-	for (const field of Object.keys(fields))
-		if (Object.hasOwn(KEPT, field) || Object.hasOwn(STAMPS, field)) refuse(keptMistake(field));
+	for (const field of Object.keys(fields)) if (isStamp(field)) refuse(keptMistake(field));
 	checkKeepable(Object.entries(fields));
 };
 
@@ -249,6 +255,14 @@ export const linkedOf = <F extends Schema.Struct.Fields>(schema: RecordSchema) =
 	}) as unknown as Linked<F>;
 };
 
+export type LinkedAt<F extends Schema.Struct.Fields> = Schema.Struct<
+	F & { readonly id: typeof Schema.String; readonly revision: Kept['revision'] } & Times
+> &
+	RecordSchema;
+
+export const linkedAtOf = <F extends Schema.Struct.Fields>({ fields }: Linked<F>) =>
+	Schema.Struct({ ...fields, ...TIMES }) as unknown as LinkedAt<F>;
+
 const SNAPSHOT = ['_tag', 'record', 'by'];
 
 export const isSnapshotOf = (
@@ -299,7 +313,7 @@ export type Changed<Values, Fields> = {
 };
 
 export const partOf = <S extends RecordSchema>({ fields }: S) =>
-	Schema.Struct(partsOf(storedIn(fields))) as unknown as Schema.Codec<PartOf<S>>;
+	Schema.Struct(partsOf(seenIn(storedIn(fields)))) as unknown as Schema.Codec<PartOf<S>>;
 
 const mapFields = <A>({ fields }: RecordSchema, change: (schema: Schema.Constraint) => A) =>
 	Object.fromEntries(

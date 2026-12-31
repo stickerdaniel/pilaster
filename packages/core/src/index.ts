@@ -24,7 +24,7 @@ export {
 export { Available, availableAlone, availableOn, type Availability } from './availability.ts';
 export { Dashboard, type AnyDashboard, type DashboardClass } from './dashboard.ts';
 export { labelOfList, namesIn, type ChangeOfList, type ListChange } from './reference-list.ts';
-export { changesOf, fieldOf, isDecimal, Markup, refersTo, type Field } from './field.ts';
+export { changesOf, fieldOf, isDecimal, lasting, Markup, refersTo, type Field } from './field.ts';
 export {
 	Attachment,
 	Picture,
@@ -44,6 +44,7 @@ export {
 export type { Kind, Size, Unit, Variant } from './kind.ts';
 export { Languages, type InLanguages, type Language, type TextsOf } from './languages.ts';
 export type { Link } from './link.ts';
+export type { OpenedAfter } from './opens.ts';
 export {
 	partsChange,
 	type ChangeOfParts,
@@ -51,11 +52,12 @@ export {
 	type PartsChange
 } from './part-list.ts';
 export { Parts } from './parts.ts';
+export type { AnyLens } from './lens.ts';
 export { Lens, LensPage, type LensSource, type OwnLens, type OwnLensClass } from './own-lens.ts';
 export { Metric, type AnyMetric, type MetricClass } from './metric.ts';
 export { Page, type AnyPage, type PageClass } from './page.ts';
 export { Panel, type AnyPanel, type PanelClass } from './panel.ts';
-export { isPeriod, lengthOf, Period, rangeOf, TimeZone, When } from './period.ts';
+export { During, isPeriod, Period, TimeZone, When } from './period.ts';
 export type { FieldOf, RecordOf, RecordSchema, ReferenceOf, RefersTo } from './record.ts';
 export {
 	Resource,
@@ -71,6 +73,7 @@ export {
 	Deletion,
 	After,
 	ForEach,
+	Last,
 	HistoryEntry,
 	Stay,
 	Tally,

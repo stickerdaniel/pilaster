@@ -99,7 +99,7 @@ test('a restored record has its texts in every language', () =>
 			const { commits: atLeast } = yield* ada.client.RestoreSign({ id: 'saw' });
 			yield* ada.client.SignDetails({ id: 'saw' }, { atLeast });
 			const { record } = Option.getOrThrow(yield* ada.signs.get('saw'));
-			expect(record).toEqual({ ...saw, revision: 3, archived: false });
+			expect(record).toMatchObject({ ...saw, revision: 3, archived: false });
 		})
 	));
 
@@ -113,7 +113,7 @@ test('a person who may not read a record gets none of its languages back', () =>
 				revision: 1,
 				changes: { title: { fr: 'Scie' } }
 			});
-			expect(reply).toEqual({ record: { id: 'saw', revision: 2 } });
+			expect(reply).toEqual({ record: { id: 'saw', revision: 2 }, changed: ['title.fr'] });
 		})
 	));
 

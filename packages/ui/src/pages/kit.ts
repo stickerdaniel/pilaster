@@ -22,8 +22,11 @@ import {
 	linesOf,
 	linksOf,
 	linksOn,
+	marksArchived,
 	mayCount,
 	mayExport,
+	mayShareViews,
+	measuredBy,
 	mayImport,
 	listsFor,
 	refusalText,
@@ -31,6 +34,7 @@ import {
 	mayRead,
 	mayShow,
 	mayUse,
+	Opens,
 	otherEndOf,
 	partsIn,
 	referencesIn,
@@ -84,6 +88,14 @@ export const plainRow = (row: AnyRow): AnyRow =>
 
 export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
 
+export const Before = Schema.Struct({
+	row: AnyRow,
+	changed: Schema.Array(Schema.String),
+	says: Schema.String,
+	isUnlinked: Schema.optional(Schema.Boolean)
+});
+export type Before = typeof Before.Type;
+
 export interface NumberCard {
 	readonly metric: AnyMetric;
 	readonly through?: string;
@@ -109,7 +121,11 @@ export const PageEvents = UiSchema.TaggedEnum({
 	},
 	Chose: { key: Schema.String, choice: Schema.NullOr(Choice) },
 	Exported: { asked: AskedExport },
-	Saved: { change: SavedChange }
+	Saved: {
+		change: Schema.NullOr(SavedChange),
+		before: Schema.optional(Before),
+		opens: Schema.optional(Opens)
+	}
 });
 export type PageEvents = typeof PageEvents.Type;
 
@@ -155,7 +171,7 @@ export const capital = (text: string) => text.charAt(0).toUpperCase() + text.sli
 export const valuesOf = (record: object) => record as Values;
 export const labelsOf = ({ labels }: Pick<AnyRow, 'labels'>) => labels as Labels;
 
-const viewerOf = ({ personOf, holds }: Setup, person: string) => ({
+export const viewerOf = ({ personOf, holds }: Setup, person: string) => ({
 	person: personOf(person),
 	holds: holds(person),
 	now: Date.now()
@@ -203,8 +219,21 @@ export const entryOf = (setup: Setup, resource: AnyResource): Entry => ({
 export const lensOf = ({ lenses }: Entry, name: string | undefined) =>
 	lenses.find(({ resource }) => resource.lens?.lensId === name);
 
-export const boardOf = ({ personOf, holds }: Setup, dashboard: AnyDashboard) => {
+export const boardOf = (setup: Setup, dashboard: AnyDashboard) => {
+	const { panel, personOf, holds } = setup;
 	const { dashboardName, title, metrics, periods, startsWith } = dashboard;
+	const lists = dashboard.lists.flatMap((lens) =>
+		panel.resources
+			.filter(({ lenses }) => lenses.includes(lens))
+			.map((whole) => ({ whole, lens, name: `${dashboardName}.${lens.lensId}` }))
+	);
+	const metricsFor = (person: string) =>
+		metrics.filter((metric) => mayCount(metric, personOf(person), holds(person)));
+	const listsFor = (person: string) =>
+		lists.filter(
+			({ whole, lens }) =>
+				mayRead(whole, 'list', holds(person)) && mayUse(whole, lens, viewerOf(setup, person))
+		);
 	return {
 		dashboardName,
 		title,
@@ -213,8 +242,10 @@ export const boardOf = ({ personOf, holds }: Setup, dashboard: AnyDashboard) => 
 		startsWith,
 		tag: dashboardTo(dashboard)._tag,
 		href: pathOf(dashboardName),
-		metricsFor: (person: string) =>
-			metrics.filter((metric) => mayCount(metric, personOf(person), holds(person)))
+		lists,
+		metricsFor,
+		listsFor,
+		isFor: (person: string) => metricsFor(person).length > 0 || listsFor(person).length > 0
 	};
 };
 export type Board = ReturnType<typeof boardOf>;
@@ -255,6 +286,11 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const withPicture = opens === undefined ? pictureCells({ whole }) : identity;
 	const field = (id: string): AnyBoundField =>
 		(fields[id] ??= withPicture(bound.field(resource, id)));
+
+	const lastingIn = (ids: readonly string[]) =>
+		[...new Set(ids.flatMap((id) => (id in schema.fields ? (field(id).lasting ?? []) : [])))].join(
+			' '
+		);
 
 	const badge = resource.detail
 		.filter((id) => id !== resource.title)
@@ -375,7 +411,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			...copyFor(person),
 			...onRecord.filter(standsLast)
 		].filter(({ right }) => holds(person)(right));
-	const archive = actions.find(({ archives }) => archives);
+	const archivedWhen = marksArchived(resource)
+		? { archived: true }
+		: actions.find(({ archives }) => archives)?.sets;
 	const records = queriesOf<AnyResource>(whole);
 	const queries = opens === undefined ? records : queriesOf<AnyResource>(resource);
 	const filterable = filterableIn(resource);
@@ -385,9 +423,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));
 	});
 
-	const measuredIn = ({ of, sum, average }: AnyMetric) => {
-		const measured = sum ?? average;
-		return measured === undefined ? undefined : bound.field(of, measured);
+	const measuredIn = (metric: AnyMetric) => {
+		const measured = measuredBy(metric);
+		return measured === undefined ? undefined : bound.field(metric.of, measured);
 	};
 
 	const cardsOn = (place: 'inRowsOf' | 'besideListOf' | 'onRecordsOf') =>
@@ -422,23 +460,35 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 
 	const isPlain = (action: AnyAction) => Object.keys(inputs(action)).length === 0 && !action.answer;
 
+	const isSure = ({ right, blockedBy, during }: AnyAction, person: string) =>
+		!blockedBy && !during && holds(person)(right);
+
+	const oppositeOf = ({ undoneBy, sets }: AnyAction, { record }: AnyRow, person: string) => {
+		const after = Object.entries({ ...Struct.pick(valuesOf(record), ['archived']), ...sets });
+		return onRecord.find(
+			(back) =>
+				back.command === undoneBy &&
+				isSure(back, person) &&
+				after.every(
+					([id, value]) => back.when[id]?.includes(value) ?? !(id === 'archived' && value === true)
+				)
+		);
+	};
+
 	const undoOf = (action: AnyAction, { row, many }: Aim, person: string) => {
+		if (action.undoneBy) return row && !many ? oppositeOf(action, row, person) : undefined;
 		if (!action.archives || !isPlain(action) || !row || many) return undefined;
 		const after = { ...row.record, ...action.sets };
 		return onRecord.find(
 			(back) =>
-				back.restores &&
-				!back.blockedBy &&
-				!back.during &&
-				holds(person)(back.right) &&
-				stateAvailability(back, after)._tag === 'Open'
+				back.restores && isSure(back, person) && stateAvailability(back, after)._tag === 'Open'
 		);
 	};
 
 	const manyFor = (person: string) =>
 		entry.mayOpen(person, 'list') ? onMany.filter(({ right }) => holds(person)(right)) : [];
 
-	const isKept = whole.actions.some(({ archives }) => archives);
+	const isKept = marksArchived(whole) || whole.actions.some(({ archives }) => archives);
 	const taskFor = (person: string) => (lens ? whereOf(lens, viewerOf(setup, person)) : {});
 	const namesArchived = (person: string) => fieldsOfWhere(taskFor(person)).includes('archived');
 	const archivedFor = (person: string): readonly unknown[] => {
@@ -466,6 +516,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		afterSaved: <Each extends AnyRow>(row: Each, saved: readonly SavedChange[]) =>
 			opens === undefined ? applySaved(resource, row, saved) : row,
 		field,
+		lastingIn,
 		draws: bound.draws(resource),
 		filter: (id: string) => bound.filters(resource)[id],
 		inputs,
@@ -534,8 +585,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			!isHidden(badge.id, person, valuesOf(record), withheld) &&
 			badge.display(h, { value: valuesOf(record)[badge.id] as never }),
 		isArchived: (values: Values) =>
-			archive !== undefined &&
-			Object.entries(archive.sets).every(([field, value]) => values[field] === value),
+			archivedWhen !== undefined &&
+			Object.entries(archivedWhen).every(([field, value]) => values[field] === value),
 		mainOffers: (available: object) =>
 			offers(
 				[
@@ -574,6 +625,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
 				Stream.flatMap(({ record }) => record(id))
 			),
+		followOthers: (id: string) =>
+			Stream.unwrap(Effect.map(queries.Follow, ({ others }) => others(id))),
+		mayShare: (person: string) => mayShareViews(whole, holds(person)),
 		mayExport: (person: string) => opens === undefined && mayExport(whole, holds(person)),
 		trends,
 		trendsFor: (person: string) => trends.filter(isSeenBy(person)),
@@ -597,7 +651,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		undoOf,
 		runsAtOnce: (action: AnyAction, { row, many }: Aim, person: string) =>
 			(!action.ask && (many ? (many.upTo ?? many.count ?? Infinity) : 1) <= MOST_AT_ONCE) ||
-			undoOf(action, { row, many }, person) !== undefined,
+			(action.archives && undoOf(action, { row, many }, person) !== undefined),
 		mayChange: (person: string) => update !== undefined && holds(person)(update.right),
 		onRowFor,
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
