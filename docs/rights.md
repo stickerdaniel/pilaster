@@ -161,6 +161,12 @@ After one of the two records was deleted for good, its values are gone, and the 
 
 `sees` hides the times with the record. A record that a person sees since today shows the day it was created, also when it was hidden from them on that day. A link shows the day of its last "Added".
 
+## What an order tells
+
+The right to change a record is also the right to move it in an [order](resources.md#an-order-that-people-make). A person without it sees the order and has no handle. `sees` holds for the moved record and for both neighbours. A person for whom `access` hides the field of `within` moves nothing.
+
+The place of a record stays on the server. A person who moves a record between two rows does not learn whether hidden records stand there too. An export has the order and tells no place.
+
 ## Who sees that a record was deleted
 
 `deletes` on an aggregate takes the right to [delete a record for good](storage.md#delete-a-record-for-good). It is a right of its own: a person who may change a record archives and restores it, and needs this one to delete it. The values are gone after that, so the server can no longer ask `sees` about them. It goes by the person:
