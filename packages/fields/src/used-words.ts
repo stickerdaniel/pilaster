@@ -33,6 +33,7 @@ const WordMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String },
 	Picked: { text: Schema.String },
 	Asked: {},
+	Entered: {},
 	Given: {},
 	Left: {},
 	Closed: {},
@@ -42,6 +43,7 @@ const WordMessage = UiSchema.TaggedEnum({
 const WordEvents = UiSchema.TaggedEnum({ Changed: { text: Schema.String } });
 
 const WordModel = Schema.Struct({
+	focused: Schema.Boolean,
 	term: Schema.String,
 	before: Schema.Array(Schema.String)
 });
@@ -71,7 +73,7 @@ const closed = ({
 	readonly model: typeof WordModel.Type;
 	readonly props: { readonly draft: string };
 	readonly queries: { readonly used: AsyncResult.AsyncResult<Choices, unknown> };
-}) => (model.term === '' ? model : { term: '', before: wordsFor(model, draft, used) });
+}) => (model.term === '' ? model : { ...model, term: '', before: wordsFor(model, draft, used) });
 
 const countOf = (words: readonly string[]) =>
 	words.length === 0 ? '' : `${words.length} ${words.length === 1 ? 'suggestion' : 'suggestions'}`;
@@ -105,19 +107,23 @@ export const UsedWords = Html.component({
 		}
 	}
 }).make({
-	init: () => ({ term: '', before: [] }),
+	init: () => ({ focused: false, term: '', before: [] }),
 	onPropsChange: ({ draft, busy }, previous) =>
 		draft !== previous.draft || busy !== previous.busy ? WordMessage.Given() : undefined,
 	update: {
-		Typed: ($, { text }) => $.evolve({ term: text.trim() }).emit(WordEvents.Changed({ text })),
+		Typed: ($, { text }) =>
+			$.evolve({ term: $.model.focused ? text.trim() : '' }).emit(WordEvents.Changed({ text })),
 		Picked: ($, { text }) => $.set(closed($)).emit(WordEvents.Changed({ text })),
 		Asked: ($) => $.evolve({ term: $.props.draft.trim() }),
+		Entered: ($) => $.evolve({ focused: true }),
 		Given: ($) => {
 			const { draft, busy } = $.props;
 			return busy || draft.trim() !== $.model.term ? closed($) : $.model;
 		},
-		Left: ($) =>
-			wordsFor($.model, $.props.draft, $.queries.used).length > 0 ? $.model : closed($),
+		Left: ($) => ({
+			...(wordsFor($.model, $.props.draft, $.queries.used).length > 0 ? $.model : closed($)),
+			focused: false
+		}),
 		Closed: closed,
 		PressedEscape: ($) => $.run(PassEscapeOn.make().pipe(Command.asNoop))
 	},
@@ -161,10 +167,12 @@ export const UsedWords = Html.component({
 					.children(
 						parts
 							.input(
-								Input(h, { class: draft === '' ? 'text-muted-foreground' : '', props: {} }).on(
-									'blur',
-									WordMessage.Left()
-								)
+								Input(h, { class: draft === '' ? 'text-muted-foreground' : '', props: {} })
+									.on('focus', WordMessage.Entered())
+									.on('blur', WordMessage.Left())
+									.on('input', ({ composing, value }) =>
+										composing ? WordMessage.Typed({ text: value }) : undefined
+									)
 							)
 							.attrs({
 								type: 'text',

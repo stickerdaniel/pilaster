@@ -94,16 +94,71 @@ test('an answer that comes while the person types leaves the letters and the pla
 	await expect(city).toHaveValue('beXrlin');
 });
 
-test('a person who types before the code of the offers is there keeps the text, the focus and the place in it', async ({
-	page
+const compose = async (page: Page, text: string) => {
+	const keys = await page.context().newCDPSession(page);
+	const say = (letters: string) =>
+		keys.send('Input.imeSetComposition', {
+			text: letters,
+			selectionStart: letters.length,
+			selectionEnd: letters.length
+		});
+	for (let at = 1; at <= text.length; at += 1) await say(text.slice(0, at));
+	return { say, keep: (letters: string) => keys.send('Input.insertText', { text: letters }) };
+};
+
+test('the letters of an input method are the text, and get offers, before the word ends', async ({
+	page,
+	browserName
 }) => {
+	test.skip(browserName !== 'chromium', 'Only Chromium has newCDPSession, which composes letters');
+	await openForm(page);
+	const city = field(form(page), 'City');
+	const word = await compose(page, 'be');
+	await expect(offers(page)).toHaveText(['Berlin', 'Bern', 'Bergen', 'Oberberg']);
+	await expect(city).toHaveValue('be');
+	await word.say('berl');
+	await expect(offers(page)).toHaveText(['Berlin']);
+	await expect(city).toHaveValue('berl');
+	await page.keyboard.press('Enter');
+	await expect(form(page)).toHaveCount(0);
+	const row = page.getByRole('row').filter({ hasText: 'Ivo' });
+	await expect(row).toContainText('berl');
+});
+
+test('a browser that fills in several fields opens no offers', async ({ page }) => {
+	await openForm(page);
+	await field(form(page), 'Name').focus();
+	for (const [name, text] of [
+		['City', 'Ber'],
+		['Street', 'Hi']
+	] as const)
+		await field(form(page), name).evaluate((input: HTMLInputElement, text) => {
+			input.value = text;
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+		}, text);
+	await field(form(page), 'City').focus();
+	await page.keyboard.press('End');
+	await page.keyboard.type('l');
+	await expect(offers(page)).toHaveText(['Berlin']);
+	expect(await asked(page)).toEqual(['Berl']);
+	await expect(field(form(page), 'Street')).toHaveValue('Hi');
+});
+
+const holdCode = async (page: Page) => {
 	const gate = Promise.withResolvers<void>();
-	await openBoard(page, '/guests', FILE);
 	await page.route('**/assets/*.js', async (route) => {
 		const { pathname } = new URL(route.request().url());
 		if ((await readFile(join(DIST, pathname), 'utf8')).includes('TakeCaret')) await gate.promise;
 		return route.fallback();
 	});
+	return { arrives: () => gate.resolve() };
+};
+
+test('a person who types before the code of the offers is there keeps the text, the focus and the place in it', async ({
+	page
+}) => {
+	await openBoard(page, '/guests', FILE);
+	const code = await holdCode(page);
 	await page.getByRole('button', { name: 'New guest' }).click();
 	const city = field(form(page), 'City');
 	await city.focus();
@@ -111,12 +166,56 @@ test('a person who types before the code of the offers is there keeps the text, 
 	await page.keyboard.press('ArrowLeft');
 	await page.keyboard.press('ArrowLeft');
 	await expect(city).toHaveRole('textbox');
-	gate.resolve();
+	code.arrives();
 	await expect(city).toHaveRole('combobox');
 	await expect(city).toBeFocused();
 	await page.keyboard.type('e');
 	await expect(city).toHaveValue('berl');
 	await expect(offers(page)).toHaveText(['Berlin']);
+});
+
+test('a word that is composed while the code of the offers arrives stays one word', async ({
+	page,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'Only Chromium has newCDPSession, which composes letters');
+	await openBoard(page, '/guests', FILE);
+	const code = await holdCode(page);
+	await page.getByRole('button', { name: 'New guest' }).click();
+	const city = field(form(page), 'City');
+	await city.focus();
+	const word = await compose(page, 'be');
+	await expect(city).toHaveRole('textbox');
+	code.arrives();
+	await page.waitForTimeout(1000);
+	await word.say('ber');
+	await word.say('berl');
+	await expect(city).toHaveValue('berl');
+	await word.keep('berl');
+	await expect(city).toHaveValue('berl');
+	await expect(city).toHaveRole('combobox');
+	await expect(city).toBeFocused();
+	await page.keyboard.type('i');
+	await expect(offers(page)).toHaveText(['Berlin']);
+	await expect(city).toHaveValue('berli');
+});
+
+test('a row of the list stays open when the code of the offers arrives', async ({ page }) => {
+	await openBoard(page, '/guests', FILE);
+	const code = await holdCode(page);
+	await tabTo(cell(page, 'ada'));
+	await page.keyboard.press('Enter');
+	const input = cell(page, 'ada').locator('input');
+	await page.keyboard.type('Obe');
+	await expect(input).toHaveRole('textbox');
+	code.arrives();
+	await expect(input).toHaveRole('combobox');
+	await expect(input).toBeFocused();
+	await page.keyboard.type('r');
+	await expect(input).toHaveValue('Ober');
+	await expect(offers(page)).toHaveText(['Oberberg']);
+	await page.keyboard.press('Enter');
+	await expect.poll(() => cityOf(page, 'ada')).toBe('Ober');
 });
 
 test('a person who does not see the street of each guest types it without offers', async ({
