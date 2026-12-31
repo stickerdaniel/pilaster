@@ -168,7 +168,6 @@ interface Index {
 	readonly name: string;
 	readonly columns: readonly string[];
 	readonly beside: readonly string[];
-	readonly insteadOf: readonly string[];
 }
 
 const besideName = (name: string, beside: readonly string[]) =>
@@ -177,17 +176,12 @@ const besideName = (name: string, beside: readonly string[]) =>
 const indexWith = (
 	name: string,
 	columns: readonly string[],
-	beside: readonly string[] = [],
-	formerly: ReadonlyArray<readonly string[]> = [[]]
+	beside: readonly string[] = []
 ): Index => ({
 	name: besideName(name, beside),
 	columns,
-	beside: beside.map((field) => `value.${field}`),
-	insteadOf: formerly
-		.map((each) => besideName(name, each))
-		.filter((each) => each !== besideName(name, beside))
+	beside: beside.map((field) => `value.${field}`)
 });
-const BESIDE_FIRST = [[], ['archived'], ['id'], ['archived', 'id']];
 
 const PLANNED_EACH_TIME =
 	"SELECT set_config('jit', 'off', true), set_config('plan_cache_mode', 'force_custom_plan', true)";
@@ -243,23 +237,20 @@ const openTable = Effect.fnUntraced(function* (
 		const archived =
 			kindOf(schema.fields['archived'] ?? Schema.Never) === 'boolean' ? ['archived'] : [];
 		const besideFirst = [...archived, ...(asks ? ['id'] : [])];
+		const references = referencesIn(schema).filter((field) => !holdsList(field));
 		const orders = [
 			...sorts.map((by, place) =>
-				place === 0
-					? indexWith(by, [sortNameOf(schema, by)], besideFirst, BESIDE_FIRST)
-					: indexWith(by, [sortNameOf(schema, by)])
+				indexWith(by, [sortNameOf(schema, by)], place === 0 ? besideFirst : [])
 			),
-			...referencesIn(schema)
-				.filter((field) => !holdsList(field))
-				.map((field) => {
-					const inside = field === placedWithin ? [LIST_PLACE] : first;
-					const other = ends.includes(field) ? ends.filter((end) => end !== field) : [];
-					return indexWith(
-						[field, ...inside].join(' '),
-						[`value.${field}`, ...inside.map((by) => sortNameOf(schema, by))],
-						[...archived, ...other]
-					);
-				})
+			...references.map((field) => {
+				const inside = field === placedWithin ? [LIST_PLACE] : first;
+				const other = ends.includes(field) ? ends.filter((end) => end !== field) : [];
+				return indexWith(
+					[field, ...inside].join(' '),
+					[`value.${field}`, ...inside.map((by) => sortNameOf(schema, by))],
+					[...archived, ...other]
+				);
+			})
 		];
 		for (const { name: by, columns, beside } of orders)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, by))}
@@ -269,9 +260,26 @@ const openTable = Effect.fnUntraced(function* (
 		if (key !== undefined)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${key} exactly`))}
 				ON ${table} USING hash (${named(`value.${key}`)}) WHERE ${row} IS NOT NULL`;
-		const replaced = orders.flatMap(({ insteadOf }) => insteadOf.map((by) => indexName(name, by)));
+		const kept = orders.map((order) => order.name);
+		const besides = [[], ['id'], ...references.map((field) => [field])].flatMap((last) => [
+			last,
+			['archived', ...last]
+		]);
+		const replaced = [
+			...sorts,
+			...references.flatMap((field) => [
+				field,
+				...[LIST_PLACE, ...sorts].map((by) => `${field} ${by}`)
+			])
+		]
+			.flatMap((by) => besides.map((beside) => besideName(by, beside)))
+			.filter((by) => !kept.includes(by))
+			.map((by) => wholeName(name, by));
 		return yield* sql<{ readonly index: string }>`
-			SELECT index FROM unnest(${replaced}::text[]) AS index WHERE to_regclass(index) IS NOT NULL`;
+			SELECT format('%I.%I', nspname, relname) AS index FROM pg_index
+			JOIN pg_class ON pg_class.oid = indexrelid
+			JOIN pg_namespace ON pg_namespace.oid = relnamespace
+			WHERE indrelid = to_regclass(${quoted(name)}) AND relname = ANY(${replaced}::text[]::name[])`;
 	});
 	const drop = Effect.fnUntraced(function* (index: string) {
 		yield* sql`SELECT set_config('lock_timeout', ${LONGEST_HOLD}, true)`;
@@ -673,8 +681,10 @@ const openTable = Effect.fnUntraced(function* (
 
 const isAmong = Schema.is(Schema.Struct({ in: Schema.Array(Schema.String) }));
 
-const indexName = (table: string, by: string) =>
-	`"${`${Hash.string(JSON.stringify([table, by])) >>> 0} ${table} ${by}`.replaceAll('"', '""')}"`;
+const wholeName = (table: string, by: string) =>
+	`${Hash.string(JSON.stringify([table, by])) >>> 0} ${table} ${by}`;
+
+const indexName = (table: string, by: string) => `"${wholeName(table, by).replaceAll('"', '""')}"`;
 
 const onceDone = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	Effect.cachedWithTTL(effect, (exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0));

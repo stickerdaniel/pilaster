@@ -1,3 +1,4 @@
+import { PgClient } from '@effect/sql-pg';
 import * as Context from 'effect/Context';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
@@ -170,16 +171,17 @@ test('a table with a reference and without a sort opens and finds its rows', asy
 	expect(await run(table.all({ where: { shelfId: '7' } }))).toEqual([row]);
 });
 
-test('a panel on an older table gets the new index of a link and loses the old one', async () => {
+test('a panel on an older table gets the new index of a link, loses the old one, and goes back when the link is gone', async () => {
 	const { client } = await run(postgres.emptyDatabase);
 	const sql = Context.get(await run(Layer.build(client)), SqlClient);
 	const refers = Schema.String.pipe(refersTo(() => Part));
 	const schema = Schema.Struct({ id: Schema.String, roomId: refers, personId: refers });
 	const row = { id: 'k', roomId: 'attic', personId: 'ann' };
+	const rows: Array<typeof row> = [];
 	const open = async (more: Partial<TableShape<typeof schema>>) => {
 		const of = { name: 'Keys', schema, search: [], sorts: ['id'], ...more };
 		const table = await openTable(layerPostgres(Layer.fresh(client)), of);
-		expect(await run(table.all({ where: { roomId: 'attic' } }))).toEqual(more.ends ? [row] : []);
+		expect(await run(table.all({ where: { roomId: 'attic' } }))).toEqual(rows);
 		const found = await run(
 			sql<{ readonly made: string }>`SELECT indexdef AS made FROM pg_indexes
 				WHERE tablename = 'Keys' AND indexdef LIKE '%value.%'`
@@ -194,11 +196,13 @@ test('a panel on an older table gets the new index of a link and loses the old o
 	const kept = 'WHERE ("row" IS NOT NULL)';
 	expect(old.columns.toSorted()).toEqual([`${byPerson} ${kept}`, `${byRoom} ${kept}`]);
 	await run(old.table.write([{ id: 'k', row, stream: 'Key/k', seq: 1 }]));
+	rows.push(row);
 	const { columns } = await open({ ends: ['roomId', 'personId'] });
 	expect(columns.toSorted()).toEqual([
 		`${byPerson} INCLUDE ("value.roomId") ${kept}`,
 		`${byRoom} INCLUDE ("value.personId") ${kept}`
 	]);
+	expect((await open({})).columns.toSorted()).toEqual(old.columns.toSorted());
 });
 
 test('an older table gets the archived mark into the index of its reference, and loses the old index', async () => {
@@ -216,12 +220,18 @@ test('an older table gets the archived mark into the index of its reference, and
 	for (const { name } of await run(byRoom)) await run(sql`DROP INDEX ${sql(name)}`);
 	await run(sql`CREATE INDEX "3523662922 Bookings roomId id" ON "Bookings" ("value.roomId", "sort.id", id)
 		WHERE "row" IS NOT NULL`);
-	const later = await openTable(layerPostgres(Layer.fresh(client)), of);
-	expect(await run(later.all({ where: { roomId: 'attic' } }))).toEqual([row]);
-	const found = await run(byRoom);
-	expect(found.map(({ made }) => made.replace(/^.*USING btree /su, ''))).toEqual([
-		'("value.roomId", "sort.id", id) INCLUDE ("value.archived") WHERE ("row" IS NOT NULL)'
-	]);
+	for (const sorts of [
+		['id', 'archived'],
+		['archived', 'id'],
+		['id', 'archived']
+	]) {
+		const later = await openTable(layerPostgres(Layer.fresh(client)), { ...of, sorts });
+		expect(await run(later.all({ where: { roomId: 'attic' } }))).toEqual([row]);
+		const found = await run(byRoom);
+		expect(found.map(({ made }) => made.replace(/^.*USING btree /su, ''))).toEqual([
+			`("value.roomId", "sort.${sorts[0]}", id) INCLUDE ("value.archived") WHERE ("row" IS NOT NULL)`
+		]);
+	}
 });
 
 test('the store opens no connection before the first call, and finds a database that comes later', async () => {
@@ -826,6 +836,39 @@ test('a list whose filters begin to ask other records gets an index for it, and 
 	expect(await besideOf(false)).toEqual(['"value.archived"']);
 	expect(await besideOf(true)).toEqual(['"value.archived", "value.id"']);
 	expect(await besideOf(false)).toEqual(['"value.archived"']);
+});
+
+test('a first start leaves the index of another deployment whose schema stands behind its own', async () => {
+	const { sql, kinds } = await olderStock();
+	const { client } = await run(postgres.emptyDatabase);
+	const own = await run(Effect.provide(SqlClient, await run(Layer.build(client))));
+	const schemas = await Promise.all(
+		[own, sql].map((each) => run(each<{ readonly at: string }>`SELECT current_schema() AS at`))
+	);
+	const search_path = schemas.map(([found]) => found!.at).join(',');
+	const both = PgClient.layer({ url: postgres.url, startupParameters: { search_path } });
+	const table = await openTable(layerPostgres(both), stocked);
+	expect(await run(table.count(inStock))).toBe(0);
+	expect(await run(kinds)).toEqual(['old']);
+});
+
+test('a list that changes its first sort, and changes it back, has one index for each sort', async () => {
+	const { sql, client } = await olderStock();
+	const besideOf = async (sorts: readonly string[]) => {
+		const table = await openTable(layerPostgres(Layer.fresh(client)), { ...stocked, sorts });
+		expect(await run(table.count(inStock))).toBe(98);
+		const found = await run(
+			sql<{ readonly made: string }>`SELECT indexdef AS made FROM pg_indexes
+				WHERE schemaname = current_schema() AND indexdef LIKE '%btree ("sort.%'`
+		);
+		return found
+			.map(({ made }) => made.replace(/^.*btree \("sort\.(\w+)".*?\)(.*) WHERE.*$/su, '$1$2'))
+			.sort();
+	};
+	const wide = ' INCLUDE ("value.archived")';
+	expect(await besideOf(['name', 'price'])).toEqual([`name${wide}`, 'price']);
+	expect(await besideOf(['price', 'name'])).toEqual(['name', `price${wide}`]);
+	expect(await besideOf(['name', 'price'])).toEqual([`name${wide}`, 'price']);
 });
 
 test('a start that ends before its index stands leaves the old one, and the next start makes up for it', async () => {

@@ -3,7 +3,14 @@ import type { Html } from 'effect/ui/html';
 import { Checkbox, RadioGroup } from '#repo/components/internal';
 import { unguarded } from '#repo/core/internal';
 import type { Kit } from '../pages/kit.ts';
-import type { Book, Change, Summary, Treatment } from './book.ts';
+import {
+	followingText,
+	textAt,
+	type Book,
+	type Change,
+	type Summary,
+	type Treatment
+} from './book.ts';
 import { counted, number, sectionOf, verdictOf } from './frame.ts';
 import { ownerIn } from './takes.ts';
 
@@ -24,22 +31,23 @@ const titleOf = (
 };
 
 export const changeIn = (
-	{ columns, takes }: Book,
-	{ field, isEmptied, cells: own, checked }: Change
-) => {
-	const { record, labels, values } = checked;
+	book: Book,
+	{ field, isFollowing, cells: own, checked }: Change
+): readonly [string, string] => {
+	const { columns, takes } = book;
+	const { values } = checked;
 	const bound = takes.field(field);
-	const today = bound.text({ value: record?.[field] ?? null, label: labels[field] });
+	const today = textAt(book, field, checked);
 	const isShown = field in values && bound.kind !== 'relation' && bound.kind !== 'relations';
 	const cells = columns.flatMap(({ at, target }) =>
 		target && ownerIn(target) === field ? [unguarded(own[at] ?? '')] : []
 	);
 	const written = isShown ? bound.text({ value: values[field] }) : cells.join(', ');
-	return [today, isEmptied ? '' : written].map((text) => (text === '' ? 'empty' : text)) as [
-		string,
-		string
-	];
+	return [today, isFollowing ? followingText(book, field, checked) : written];
 };
+
+export const fateOf = ({ isFollowing, rows }: Change, next: string) =>
+	`will ${!isFollowing ? 'change' : next === '' ? 'be emptied' : 'be set'} in ${counted(rows, 'row')}`;
 
 export const alreadySection = <Msg>(
 	h: Html.H<Msg>,
@@ -60,7 +68,7 @@ export const alreadySection = <Msg>(
 	}
 ): View.Content<Msg> => {
 	const { counts, already } = summary;
-	const { met, before, asNew, mayBeNew, stuck, changes, emptied } = already;
+	const { met, before, asNew, mayBeNew, stuck, changes, following } = already;
 	const { one, other } = noun;
 	const [count, fresh] = [met + asNew, counts.new - asNew];
 	const isOne = count === 1;
@@ -121,17 +129,18 @@ export const alreadySection = <Msg>(
 								.class('rounded-md border')
 								.attr('aria-label', 'Fields that will change')
 								.children(
-									[...changes, ...emptied].map((change) => {
-										const { field, isEmptied, rows } = change;
-										const [today, next] = changeIn(book, change);
+									[...changes, ...following].map((change) => {
+										const { field, isFollowing } = change;
+										const texts = changeIn(book, change);
+										const [today, next] = texts.map((text) => text || 'empty');
 										const title = book.takes.titleOf(field);
 										return h.li
-											.key(isEmptied ? `emptied ${field}` : field)
+											.key(isFollowing ? `following ${field}` : field)
 											.class(
 												'flex flex-wrap items-center gap-x-4 border-t px-3 py-0.5 first:border-t-0'
 											)
 											.children(
-												isEmptied
+												isFollowing
 													? h.span
 															.class('min-w-0 py-1.5 pl-6 max-md:flex-1 md:w-48')
 															.children(title)
@@ -144,9 +153,7 @@ export const alreadySection = <Msg>(
 														}),
 												h.span
 													.class('text-muted-foreground tabular-nums')
-													.children(
-														`will ${isEmptied ? 'be emptied' : 'change'} in ${counted(rows, 'row')}`
-													),
+													.children(fateOf(change, texts[1])),
 												h.span
 													.class(
 														'min-w-0 flex-1 truncate pl-6 tabular-nums max-md:basis-full max-md:pb-1 md:text-right'
