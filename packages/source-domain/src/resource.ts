@@ -294,9 +294,7 @@ const checkOneWayBack = (
 const checkSectionsInUse = (resourceName: string, sections: object) => {
 	const [closing] = Object.entries(sections).find(([, section]) => 'when' in section) ?? [];
 	if (closing !== undefined)
-		refuse(
-			`${resourceName} has a section ${closing} with when. Say it with when on the aggregate, so that the server holds it too`
-		);
+		refuse(`${resourceName} has a section ${closing} with when. Put when on the aggregate`);
 };
 
 type Erasing<O extends From, Part extends keyof ErasureOf<NameIn<O>>> = O extends {

@@ -26,7 +26,7 @@ import {
 	type Input
 } from '#repo/core/internal';
 import { postalOrder, valueAt, type AnyBoundField } from '#repo/fields/internal';
-import type { Used } from './in-use.ts';
+import type { Judged } from './in-use.ts';
 import { ruleOf } from './late-use.ts';
 import type { PartLines } from './part-lines.ts';
 import {
@@ -291,15 +291,6 @@ const unsetFor = ({ resource }: Kit) =>
 		Object.entries(resource.schema.fields).map(([id, schema]) => [id, unsetOf(schema)])
 	);
 
-const UNRULED = {
-	unused: new Set<string>(),
-	out: [],
-	emptied: [],
-	barred: [],
-	needed: [],
-	statesOf: undefined
-};
-
 export const accessIn = (
 	kit: Kit,
 	entries: readonly Entry[],
@@ -321,8 +312,8 @@ export const accessIn = (
 	const asks = { person, held: state && kept, state, known, inputs, sets, shown };
 	const usedWithout = (dropped: readonly string[]) => {
 		const values = { ...typed, ...Object.fromEntries(dropped.map((id) => [id, kept[id]])) };
-		const used: Used = rule?.usedIn(kit, values, asks) ?? { ...UNRULED, values, asked: values };
-		const isTyped = (id: string) => !used.out.includes(id) && !Equal.equals(values[id], kept[id]);
+		const used: Judged = rule?.usedIn(kit, values, asks) ?? { values };
+		const isTyped = (id: string) => !used.out?.includes(id) && !Equal.equals(values[id], kept[id]);
 		return { ...used, typedOver: inputs.filter(isTyped) };
 	};
 	const accessWithout = (dropped: readonly string[], among = entries) => {
@@ -356,7 +347,6 @@ export const accessIn = (
 	);
 	return {
 		...usedWithout(dropped),
-		inputs,
 		newest: newest ? accessTo(kit, entries, person, () => [[newest.record, newest]]) : now,
 		now
 	};
@@ -481,18 +471,16 @@ export const misfitsIn = (
 	found: Found,
 	stored: object | null
 ): readonly Problem[] => {
-	const { values, now } = found;
+	const { values, now, typedOver, misusedBy } = found;
 	const made = entries.flatMap((entry) =>
 		entry.field.madeOnSave && isEmpty(entry, drafts) ? [entry.field.id] : []
 	);
 	const isKnown = (id: string) =>
 		!made.includes(id) && now.get(id) !== 'hidden' && kit.fits(id, values[id]);
 	const open = openIn(entries, now);
-	const held = stored && valuesOf(stored);
-	const { schema } = kit.resource;
 	return [
-		...(ruleOf(schema)?.misusedIn(schema, found, held, isKnown) ?? []),
-		...unfitIn(kit.resource.checks, values, held, isKnown)
+		...(misusedBy?.(typedOver, isKnown) ?? []),
+		...unfitIn(kit.resource.checks, values, stored && valuesOf(stored), isKnown)
 	].map(({ at, text }) => ({ ...placeOf(open, at), message: text }));
 };
 

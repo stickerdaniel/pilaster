@@ -15,7 +15,8 @@ import {
 	useProblemsIn,
 	withUnfilled,
 	type RecordSchema,
-	type Section
+	type Section,
+	type Unfit
 } from '#repo/core/internal';
 import { ownerOf, sentIn, storedIn, type Entry, type Found, type Problem } from './entries.ts';
 import { valuesOf, type Kit, type State, type Values } from './kit.ts';
@@ -38,13 +39,16 @@ interface Asks {
 
 export interface Used {
 	readonly values: Values;
-	readonly asked: Values;
 	readonly unused: ReadonlySet<string>;
 	readonly out: readonly string[];
 	readonly emptied: readonly string[];
 	readonly barred: readonly string[];
 	readonly needed: readonly string[];
-	readonly statesOf: ((field: string, next: Values) => readonly Known[] | undefined) | undefined;
+	readonly statesOf: (field: string, next: Values) => readonly Known[] | undefined;
+	readonly misusedBy: (
+		typedOver: readonly string[],
+		isKnown: (field: string) => boolean
+	) => readonly Unfit[];
 }
 
 export const drawnIn = <Row extends { readonly id: string }>(
@@ -61,6 +65,8 @@ export const drawnIn = <Row extends { readonly id: string }>(
 			visible.every(({ id }) => !fields.includes(id) || unused.has(id))
 	};
 };
+
+export type Judged = Pick<Used, 'values'> & Partial<Used>;
 
 export const usedIn = (
 	kit: Kit,
@@ -94,11 +100,17 @@ export const usedIn = (
 	return {
 		unused,
 		values: { ...typed, ...Struct.pick(followed, read) },
-		asked,
 		out,
 		emptied,
 		barred: emptied.filter(isClosed),
 		needed: neededIn(schema, chosen).filter((field) => !lacks(field)),
+		misusedBy: (typedOver, isKnown) =>
+			useProblemsIn(
+				schema,
+				asked,
+				held ?? null,
+				held ? typedOver : inputs.filter((field) => !out.includes(field))
+			).filter(({ reads }) => reads.every(isKnown)),
 		statesOf: (field, next) => {
 			if (!state || !before || !ruled.includes(field)) return undefined;
 			if (unused.has(field))
@@ -113,22 +125,9 @@ export const usedIn = (
 	};
 };
 
-export const misusedIn = (
-	schema: RecordSchema,
-	{ asked, inputs, out, typedOver }: Pick<Found, 'asked' | 'inputs' | 'out' | 'typedOver'>,
-	held: Values | null,
-	isKnown: (field: string) => boolean
-) =>
-	useProblemsIn(
-		schema,
-		asked,
-		held,
-		held ? typedOver : inputs.filter((id) => !out.includes(id))
-	).filter(({ reads }) => reads.every(isKnown));
-
 export const usedAmong = (
 	all: readonly Entry[],
-	{ out, needed }: Pick<Found, 'out' | 'needed'>,
+	{ out = [], needed = [] }: Found,
 	record: object | null
 ) => {
 	const isAbsent = (entry: Entry) =>
@@ -200,7 +199,7 @@ type Losing = Pick<Found, 'emptied' | 'barred' | 'typedOver'>;
 
 export const emptiesAt = (
 	kit: Kit,
-	{ emptied, barred, typedOver }: Losing,
+	{ emptied = [], barred = [], typedOver }: Losing,
 	input: string,
 	what: string
 ) =>
@@ -227,7 +226,7 @@ export const helpWith = (
 	return isEdit && help ? `${help.replace(/\.$/, '')}. ${empties}` : empties;
 };
 
-export const lossesIn = (kit: Kit, { barred, typedOver }: Losing): readonly Problem[] =>
+export const lossesIn = (kit: Kit, { barred = [], typedOver }: Losing): readonly Problem[] =>
 	barred.map((field) => ({
 		inputs: [causeOf(kit.resource.schema, field, typedOver) ?? ''],
 		message: lossTextOf(kit.resource.schema, field)

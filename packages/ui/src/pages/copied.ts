@@ -30,7 +30,7 @@ export const copiedFrom = (kit: Kit, entries: readonly Entry[], from: AnyRow, pe
 			})
 		)
 	};
-	const { now, out } = accessIn(kit, entries, drafts, person, null, null);
+	const { now, out = [] } = accessIn(kit, entries, drafts, person, null, null);
 	const labels = labelsOf(from);
 	return Object.fromEntries(
 		openIn(taken, now).flatMap((entry) => {

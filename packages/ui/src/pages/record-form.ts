@@ -438,11 +438,8 @@ export const recordFormOf = (
 		const { drafts, seen, row, newest } = model;
 		const use = { sets: action?.sets ?? {}, shown: model.shown };
 		const found = accessIn(kit, all, drafts, seen.person, row, newest, use);
-		const { entries, absent, blanks } = rule?.usedAmong(all, found, record) ?? {
-			entries: all,
-			absent: [],
-			blanks: {}
-		};
+		const used = rule?.usedAmong(all, found, record);
+		const entries = used?.entries ?? all;
 		const access = found.now;
 		const open = openIn(entries, access);
 		const before: Readonly<Record<string, string | undefined>> = model.base.drafts;
@@ -454,14 +451,14 @@ export const recordFormOf = (
 			action,
 			all,
 			entries,
-			absent,
+			absent: used?.absent ?? [],
 			found,
 			access,
 			open,
 			losses: action === kit.update ? (rule?.lossesIn(kit, found) ?? []) : [],
 			missing: entries.filter(({ field: { id } }) => id in locked && locked[id] === undefined),
 			typed: nestedIn(all, {
-				...blanks,
+				...used?.blanks,
 				...locked,
 				...typedIn(openIn(sent, access), model.drafts, told, states)
 			}),
@@ -703,7 +700,10 @@ export const recordFormOf = (
 		};
 	};
 
-	const withShown = (model: FormModel, among: readonly string[]): FormModel => ({
+	const withShown = (
+		model: FormModel,
+		among = model.problems.flatMap(({ inputs }) => inputs)
+	): FormModel => ({
 		...model,
 		shown: rule?.shownWith(model.shown, viewOf(model).absent, among) ?? []
 	});
@@ -968,7 +968,7 @@ export const recordFormOf = (
 					sentFrom(
 						resource,
 						model.row,
-						action === kit.update ? [...changed, ...found.emptied] : undefined
+						action === kit.update ? [...changed, ...(found.emptied ?? [])] : undefined
 					),
 				picked: linking(model)?.pickedFrom(model.seen),
 				typed,
@@ -1155,31 +1155,25 @@ export const recordFormOf = (
 					const known = { ...idle, now: current === undefined ? { ...newest?.record } : now };
 					return $.set(refuse(known, reasons));
 				}
-				const inputsAt = (among: readonly Problem[]) => among.flatMap(({ inputs }) => inputs);
 				if (!now || !newest || !after)
 					return $.set(
-						withShown(
-							{
-								...idle,
-								problems: problems.map(({ inputs, keys, message }) => ({
-									inputs,
-									keys,
-									message,
-									missed: missedIn(rejection, inputs)
-								}))
-							},
-							inputsAt(problems)
-						)
+						withShown({
+							...idle,
+							problems: problems.map(({ inputs, keys, message }) => ({
+								inputs,
+								keys,
+								message,
+								missed: missedIn(rejection, inputs)
+							}))
+						})
 					);
-				const { atInputs, waiting, atCauses } = rule?.refusedIn(kit, absent, found, problems) ?? {
-					atInputs: problems,
-					waiting: absent
-				};
+				const ruled = rule?.refusedIn(kit, absent, found, problems);
+				const atInputs = ruled?.atInputs ?? problems;
 				const kept = new Set([
 					...changed,
 					...lost,
-					...changedIn(waiting, idle.drafts, opening),
-					...inputsAt(atInputs)
+					...changedIn(ruled?.waiting ?? [], idle.drafts, opening),
+					...atInputs.flatMap(({ inputs }) => inputs)
 				]);
 				const stillNamed = Object.entries(labelsOf(newest)).filter(([id]) =>
 					Equal.equals(valuesOf(now)[id], valuesOf(newest.record)[id])
@@ -1210,9 +1204,8 @@ export const recordFormOf = (
 						return { inputs, keys, message, by: by ?? (isTheirs ? '' : undefined) };
 					})
 				};
-				const causes = atCauses?.(viewOf(next).found) ?? [];
-				const listed = [...causes, ...next.problems];
-				const settled = withShown({ ...next, problems: listed }, inputsAt(listed));
+				const causes = ruled?.atCauses(viewOf(next).found) ?? [];
+				const settled = withShown({ ...next, problems: [...causes, ...next.problems] });
 				const reasons = [
 					...locked.map(({ message }) => message),
 					'Save again to keep your changes.'
@@ -1633,9 +1626,11 @@ export const recordFormOf = (
 			const useOf = (section: Section | undefined, items: readonly Entry[]) =>
 				section !== undefined &&
 				section.otherwise !== '' &&
-				(Object.keys(section.when).length === 0
-					? rule?.NoneInUse(h, section.otherwise, items.length > 0)
-					: NotInUse(h, section.otherwise, isInUse(section, found.values)));
+				(rule?.NoneInUse ?? NotInUse)(
+					h,
+					section.otherwise,
+					items.length > 0 && isInUse(section, found.values)
+				);
 
 			const bodyOf = (): View.Children<FormMessage, ReadChoices | Scope.Scope | AsksSource> => [
 				seen.many && chosenRecords(h, seen.many, noun),

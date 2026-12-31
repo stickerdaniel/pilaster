@@ -178,7 +178,7 @@ test('the start refuses when in a section, and asks for it on the aggregate', ()
 			sections: { Sale: section } as never
 		});
 	expect(listing({ ...Sale, when: { tickets: ['sold'] } })).toThrow(
-		'Fairs has a section Sale with when. Say it with when on the aggregate, so that the server holds it too'
+		'Fairs has a section Sale with when. Put when on the aggregate'
 	);
 	expect(listing(Sale)).not.toThrow();
 });

@@ -88,7 +88,7 @@ export const filledWith = (kit: Kit, person: string, cell: Draft) => {
 		return refused ? { reason: refused.message ?? invalid, elsewhere: false, theirs: null } : null;
 	};
 	const problem = (): Told | null => {
-		const [barred] = found.barred;
+		const [barred] = found.barred ?? [];
 		if (barred !== undefined)
 			return { reason: lossTextOf(kit.resource.schema, barred), elsewhere: false, theirs: null };
 		const mine = problemsIn(action, open, drafts, before).find(({ inputs }) => inputs.some(isOwn));
@@ -97,7 +97,7 @@ export const filledWith = (kit: Kit, person: string, cell: Draft) => {
 		const elsewhere = misfit.inputs.some((id) => !isOwn(id));
 		return { reason: misfit.message, elsewhere, theirs: null };
 	};
-	return { action, open, drafts, own, typed, emptied: found.emptied, problem };
+	return { action, open, drafts, own, typed, emptied: found.emptied ?? [], problem };
 };
 
 export const unusedText = (kit: Kit, { record }: AnyRow, field: string) => {

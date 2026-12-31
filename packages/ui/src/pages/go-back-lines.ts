@@ -266,12 +266,13 @@ export const planOf = (
 		return { drafts, found: accessIn(kit, entries, drafts, person, row, newest, { shown }) };
 	};
 	const isTicked = ({ id }: Line) => !chosen.out.includes(id);
-	const { emptied } = foundWith(lines.filter(isTicked)).found;
+	const { emptied = [] } = foundWith(lines.filter(isTicked)).found;
 	const isForced = (line: Line) => !isTicked(line) && emptied.includes(line.owner) && isEmpty(line);
 	const ticked = lines.filter((line) => isTicked(line) || isForced(line));
 	const { drafts, found } = foundWith(ticked);
+	const { emptied: emptiedNow = [] } = found;
 	const open = openIn(entries, found.now);
-	const isUnused = (line: Line) => found.unused.has(line.owner) && !isEmpty(line);
+	const isUnused = (line: Line) => found.unused?.has(line.owner) && !isEmpty(line);
 	const isOpen = (line: Line) =>
 		!isUnused(line) && (!line.entry || open.some(({ field }) => field.id === line.id));
 	const isNews = (line: Line) => {
@@ -311,8 +312,9 @@ export const planOf = (
 	const causeIn = (field: string) => causeOf(schema, field, found.typedOver) ?? null;
 
 	const troubles = (): readonly Trouble[] => {
-		if (found.barred.length > 0)
-			return found.barred.map((field) => ({
+		const { barred = [], needed = [] } = found;
+		if (barred.length > 0)
+			return barred.map((field) => ({
 				line: causeIn(field),
 				message: lossTextOf(schema, field),
 				isClash: false
@@ -322,7 +324,7 @@ export const planOf = (
 		);
 		const all = own.length > 0 ? own : misfitsIn(kit, entries, drafts, found, newest.record);
 		return all.map(({ inputs, message }) => ({
-			line: inputs.find((id) => backIds.includes(id) || found.needed.includes(id)) ?? null,
+			line: inputs.find((id) => backIds.includes(id) || needed.includes(id)) ?? null,
 			message,
 			isClash: false
 		}));
@@ -369,7 +371,7 @@ export const planOf = (
 		drafts: { ...drafts, ...chosen.drafts },
 		back: backIds,
 		causeIn,
-		emptied: found.emptied.filter((owner) => !back.some((line) => line.owner === owner)),
+		emptied: emptiedNow.filter((owner) => !back.some((line) => line.owner === owner)),
 		titleOf: (owner: string) => kit.field(owner).title,
 		record: valuesOf(newest.record),
 		stored: Object.fromEntries(
