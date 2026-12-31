@@ -26,9 +26,11 @@ import {
 	waitingToast
 } from '#repo/components/internal';
 import {
+	chosenIn,
 	dismissOfMany,
 	grouped,
 	hasCondition,
+	idsIn,
 	inLanguage,
 	isInUse,
 	mergedInto,
@@ -194,7 +196,8 @@ const FormModel = Schema.Struct({
 			inputs: Names,
 			keys: Schema.optional(Names),
 			message: Schema.String,
-			by: Schema.optional(Schema.String)
+			by: Schema.optional(Schema.String),
+			missed: Schema.optional(Names)
 		})
 	),
 	went: Schema.Struct({ turn: Schema.Int, key: Schema.NullOr(Schema.String) }),
@@ -234,6 +237,11 @@ const isSame = (one: AnyRow, other: AnyRow | null) =>
 	Equal.equals(
 		[one.record, one.withheld, one.locked, one.seenAt],
 		[other?.record, other?.withheld, other?.locked, other?.seenAt]
+	);
+
+const missedIn = (rejection: unknown, inputs: readonly string[]) =>
+	chosenIn(rejection).flatMap(({ field, id, isRemoved }) =>
+		isRemoved && inputs.includes(field) ? [id] : []
 	);
 
 const stillLocked = (row: AnyRow, { newest, leftOut }: Pick<FormModel, 'newest' | 'leftOut'>) =>
@@ -656,6 +664,26 @@ export const recordFormOf = (
 		};
 	};
 
+	const withReturned = (model: FormModel, entries: readonly Entry[]): FormModel => {
+		const { newest, problems } = model;
+		const returned = problems.filter(
+			({ inputs: [field = ''], missed = [] }) =>
+				missed.length > 0 &&
+				missed.every((id) => idsIn(newest?.record[field as never]).includes(id))
+		);
+		if (!newest || returned.length === 0) return model;
+		const chosen = returned.flatMap(({ inputs: [field = ''], missed = [] }) =>
+			missed.map((id) => ({ field, id }))
+		);
+		const lists = entries.filter(({ field }) => chosen.some((each) => each.field === field.id));
+		const before = withoutRefused(newest, { chosen });
+		return {
+			...model,
+			...carriedOver(lists, model, before, newest),
+			problems: problems.filter((problem) => !returned.includes(problem))
+		};
+	};
+
 	const withNewest = (model: FormModel, newest: AnyRow): FormModel => {
 		const { entries, before } = viewOf(model);
 		const stored = draftsOf(entries, newest);
@@ -670,7 +698,8 @@ export const recordFormOf = (
 		const compared = Object.keys(stored).filter(
 			(id) => !inLines.includes(id) && (before[id] !== undefined || settled.includes(id))
 		);
-		return { ...next, ...storedFor(next, settled), base: storedFor(next, compared).base };
+		const taken = { ...next, ...storedFor(next, settled), base: storedFor(next, compared).base };
+		return withReturned(taken, entries);
 	};
 
 	const follow = (model: FormModel, given: FormProps): FormModel => {
@@ -1088,7 +1117,12 @@ export const recordFormOf = (
 				if (!now || !newest || !after)
 					return $.set({
 						...idle,
-						problems: problems.map(({ inputs, keys, message }) => ({ inputs, keys, message }))
+						problems: problems.map(({ inputs, keys, message }) => ({
+							inputs,
+							keys,
+							message,
+							missed: missedIn(rejection, inputs)
+						}))
 					});
 				const kept = new Set([...changed, ...lost, ...problems.flatMap(({ inputs }) => inputs)]);
 				const stillNamed = Object.entries(labelsOf(newest)).filter(([id]) =>

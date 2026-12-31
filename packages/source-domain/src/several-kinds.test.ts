@@ -5,6 +5,7 @@ import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { RecordStore } from './index.ts';
+import { receiptsOf } from './testing/receipts.ts';
 import { carry, guardsLive, MayBorrow, Records, SignedIn } from './testing/workshop.ts';
 
 const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
@@ -83,18 +84,22 @@ test('a task about an order or a supplier is saved, listed and filtered by its k
 		Effect.scoped(
 			Effect.gen(function* () {
 				const client = yield* openOffice;
-				yield* client.CreateOrder({ id: 'o-1', name: 'Order 1' });
-				yield* client.CreateSupplier({ id: 'acme', name: 'ACME' });
 				const none = { orderId: null, supplierId: null };
 				const [order, supplier] = [{ about: 'order' }, { about: 'supplier' }] as const;
-				yield* client.CreateTask({ id: 'pack', text: 'Pack', ...order, ...none, orderId: 'o-1' });
-				const { commits: atLeast } = yield* client.CreateTask({
-					id: 'call',
-					text: 'Call',
-					...supplier,
-					...none,
-					supplierId: 'acme'
-				});
+				const atLeast = receiptsOf(
+					yield* Effect.all([
+						client.CreateOrder({ id: 'o-1', name: 'Order 1' }),
+						client.CreateSupplier({ id: 'acme', name: 'ACME' }),
+						client.CreateTask({ id: 'pack', text: 'Pack', ...order, ...none, orderId: 'o-1' }),
+						client.CreateTask({
+							id: 'call',
+							text: 'Call',
+							...supplier,
+							...none,
+							supplierId: 'acme'
+						})
+					])
+				);
 				for (const [chosen, problem] of [
 					[none, { fields: ['supplierId'], text: 'Choose one supplier.' }],
 					[

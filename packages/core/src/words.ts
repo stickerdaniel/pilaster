@@ -4,7 +4,10 @@ export interface Noun {
 }
 
 export const wordsOf = (name: string) => {
-	const words = name.replace(/(?<=[a-z\d])(?=[A-Z])/g, ' ').toLowerCase();
+	const words = name
+		.replace(/(?<=[a-z\d])(?=[A-Z])/g, ' ')
+		.toLowerCase()
+		.replace(/\bid(?=s?\b)/g, 'ID');
 	return words.charAt(0).toUpperCase() + words.slice(1);
 };
 

@@ -8,6 +8,7 @@ import type * as Scope from 'effect/Scope';
 import { expect, test } from 'vitest';
 import { RecordMissing, RecordStore, snapshotOf } from './index.ts';
 import { startPostgres } from './testing/postgres.ts';
+import { receiptsOf } from './testing/receipts.ts';
 import {
 	carry,
 	guardsLive,
@@ -117,12 +118,16 @@ const waited = <A, E, R>(change: Effect.Effect<A, E, R>) =>
 	Effect.tap(change, () => Effect.sleep('5 millis'));
 
 const hung = Effect.fn(function* ({ ada, bo }: { readonly ada: Client; readonly bo: Client }) {
-	yield* ada.CreatePoster({ id: 'fair', title: 'Fair' });
-	yield* ada.CreatePoster({ id: 'gala', title: 'Gala' });
-	yield* ada.CreatePoster({ id: 'open', title: 'Open day' });
+	const made = receiptsOf(
+		yield* Effect.all([
+			ada.CreatePoster({ id: 'fair', title: 'Fair' }),
+			ada.CreatePoster({ id: 'gala', title: 'Gala' }),
+			ada.CreatePoster({ id: 'open', title: 'Open day' })
+		])
+	);
 	const gala = yield* waited(ada.ArchivePoster({ id: 'gala' }));
 	const fair = yield* waited(bo.ArchivePoster({ id: 'fair' }));
-	return [...gala.commits, ...fair.commits];
+	return [...made, ...gala.commits, ...fair.commits];
 });
 
 test('a list sorts by the day of the archive, and each row names the person', () =>

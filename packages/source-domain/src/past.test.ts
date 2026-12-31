@@ -6,6 +6,7 @@ import type * as Scope from 'effect/Scope';
 import { describe, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { layerBase, openBakery, type Client } from './testing/bakery.ts';
+import { receiptsOf } from './testing/receipts.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -356,11 +357,15 @@ test('a list of references comes back without those that can no longer be chosen
 		Effect.gen(function* () {
 			const { ada, gil } = yield* baked({ millIds: ['acme', 'brio', 'corn'] });
 			yield* change(ada, { millIds: ['corn'] });
-			yield* ada.UpdateMill({ id: 'acme', revision: 1, changes: { secret: true } });
-			yield* ada.ArchiveMill({ id: 'corn' });
-			const { commits } = yield* ada.ArchiveMill({ id: 'brio' });
+			const atLeast = receiptsOf(
+				yield* Effect.all([
+					ada.UpdateMill({ id: 'acme', revision: 1, changes: { secret: true } }),
+					ada.ArchiveMill({ id: 'corn' }),
+					ada.ArchiveMill({ id: 'brio' })
+				])
+			);
 			const lost = { field: 'millIds', why: 'gone', name: 'Brio', now: 'archived' };
-			const all = yield* pastOf(ada, 1, commits);
+			const all = yield* pastOf(ada, 1, atLeast);
 			expect(all?.values).toMatchObject({ millIds: ['acme', 'corn'] });
 			expect(all?.stays).toContainEqual(lost);
 			const some = yield* pastOf(gil, 1);

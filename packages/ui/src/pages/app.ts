@@ -1021,6 +1021,14 @@ export const appOf = (
 					Subscription.make('edits', `${held.resource} ${held.id}`, () =>
 						Stream.unwrap(Effect.map(Presence, ({ hold }) => hold(held)))
 					),
+				spot &&
+					found &&
+					showsForm(model) &&
+					Subscription.make(
+						'others',
+						`${spot.resource} ${spot.id}`,
+						() => pagesAt(place.route)?.kit.followOthers(spot.id) ?? Stream.never
+					),
 				ahead &&
 					Subscription.make('ahead', ahead.kit.resource.resourceName, () =>
 						Stream.drain(Stream.fromEffect(Effect.promise(() => ahead.kit.preload(ahead.action))))

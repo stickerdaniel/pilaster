@@ -26,7 +26,7 @@ const View = Schema.Struct({
 });
 
 const Part = Schema.Struct({
-	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),
+	id: Schema.String.annotate({ admin: { as: 'id' } }),
 	name: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(60)),
 	price: Schema.NullOr(Money('EUR').check(isPrice)).pipe(Schema.withDecodingDefaultKey(NOTHING)),
 	madeIn: Schema.NullOr(Country()).pipe(Schema.withDecodingDefaultKey(NOTHING)),
