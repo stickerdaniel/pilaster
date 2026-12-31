@@ -1080,6 +1080,17 @@ const CASES: readonly Case[] = [
 		message: 'A metric has no option titel'
 	},
 	{
+		name: 'a metric that a type names without its options',
+		valid: `${FIGURES}
+export const named: Admin.MetricClass<'Named', typeof ByHand> = Admin.Metric('Named', { of: ByHand, sum: 'price' });
+const options: Parameters<typeof Admin.Metric<'Summed', typeof ByHand>>[1] = { of: ByHand, sum: 'price' };
+export const summed = Admin.Metric('Summed', options);
+`,
+		change: ["MetricClass<'Named'", "MetricClass<'Other'"],
+		line: 'export const named',
+		message: 'is not assignable'
+	},
+	{
 		name: 'a number in rows through a field that refers to nothing',
 		valid: IN_ROWS,
 		change: ["through: 'buyerId'", "through: 'state'"],

@@ -29,20 +29,26 @@ export interface AnyMetric {
 	readonly goal: number | undefined;
 }
 
+type Held<Has extends Option, Key extends Option, Value> = [Option] extends [Has]
+	? Value | undefined
+	: Key extends Has
+		? Value
+		: undefined;
+
 export interface MetricClass<
 	Name extends string,
 	R extends AnyResource,
-	Has extends Option
+	Has extends Option = Option
 > extends AnyMetric {
 	new (_: never): object;
 	readonly metricName: Name;
 	readonly of: R;
 	readonly filters: AskedFilters<R>;
-	readonly period: 'period' extends Has ? string : undefined;
-	readonly by: 'by' extends Has ? PartOf<R> : undefined;
-	readonly sum: 'sum' extends Has ? string : undefined;
-	readonly average: 'average' extends Has ? string : undefined;
-	readonly last: 'last' extends Has ? string : undefined;
+	readonly period: Held<Has, 'period', string>;
+	readonly by: Held<Has, 'by', PartOf<R>>;
+	readonly sum: Held<Has, 'sum', string>;
+	readonly average: Held<Has, 'average', string>;
+	readonly last: Held<Has, 'last', string>;
 }
 
 type Option = Exclude<keyof AnyMetric, 'kind' | 'metricName' | 'readings'>;
@@ -118,7 +124,11 @@ type Drawn<R extends AnyResource> =
 
 const DAYS_OF_A_SPAN = [{ from: '2026-01-01', to: '2026-01-02' }];
 
-export const Metric = <const Name extends string, R extends AnyResource, Given>(
+export const Metric = <
+	const Name extends string,
+	R extends AnyResource,
+	Given = { readonly [Key in Option]?: unknown }
+>(
 	metricName: Name,
 	options: {
 		readonly of: R & Tallies<R>;

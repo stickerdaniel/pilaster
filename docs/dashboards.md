@@ -341,7 +341,7 @@ export const tally = Effect.fn(function* (
 });
 ```
 
-For the rows of a list, the query takes `each: Schema.optionalKey(Admin.ForEach)` and answers with `Admin.TallyWithEach`. `eachOf` counts for each row, and gives seven days when `each` names their time in `by`. The filters of the question hold these days then. This is `visits-of-rows.ts`:
+For the rows of a list, the query takes `each: Schema.optionalKey(Admin.ForEach)` and answers with `Admin.TallyWithEach`. `eachOf` counts for each row, and gives seven days when `each` names their time in `by`. The filters of the question hold these days then. For a column with one number, `each.by` is missing, so a query of your own that reads it handles both. This is `visits-of-rows.ts`:
 
 ```ts visits-of-rows.ts
 import * as Domain from '@alchemy.run/domain';
