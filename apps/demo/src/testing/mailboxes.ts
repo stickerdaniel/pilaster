@@ -16,7 +16,7 @@ import {
 	snapshotOf
 } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
-import { SecretKeys } from '../../../../packages/source-domain/src/secrets.ts';
+import { SecretKeys } from '../../../../packages/source-domain/src/secret-service.ts';
 import { ActingPerson, carry, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';

@@ -13,7 +13,7 @@ import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { PRODUCT_NAME, refuse } from '#repo/core/internal';
-import { SecretKeys } from './secrets.ts';
+import { SecretKeys } from './secret-service.ts';
 
 type Secret = Redacted.Redacted<string>;
 type Asking<A> = Effect.Effect<A, Domain.VaultError>;

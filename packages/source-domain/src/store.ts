@@ -17,7 +17,7 @@ import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
 import type { NoticeRows } from './notice-rows.ts';
 import type { RunRows } from './run-rows.ts';
-import { onlyMarks } from './secrets.ts';
+import { onlyMarks } from './secret-marks.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly name: string;

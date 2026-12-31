@@ -21,7 +21,7 @@ import {
 	RecordUnfit,
 	snapshotOf
 } from '../index.ts';
-import { SecretKeys } from '../secrets.ts';
+import { SecretKeys } from '../secret-service.ts';
 import { writingTo } from './log.ts';
 
 const Someone = Schema.Struct({

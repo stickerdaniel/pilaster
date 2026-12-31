@@ -8,7 +8,7 @@ import * as Admin from '#repo/core/internal';
 import { decisionOn } from './origin.ts';
 import { openAccounts, plain, type OpenAccounts } from './testing/accounts.ts';
 import { layerSecrets } from './secret-keys.ts';
-import { markedBy } from './secrets.ts';
+import { markedBy } from './secret-marks.ts';
 import { databaseOf, eventually, openPlaces } from './testing/erasing.ts';
 import { TABLE } from '@alchemy.run/effect-cluster/ObjectHost';
 import * as Redacted from 'effect/Redacted';

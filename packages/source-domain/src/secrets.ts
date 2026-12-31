@@ -1,5 +1,3 @@
-import type { VaultError } from '@alchemy.run/domain/VaultError';
-import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -9,59 +7,17 @@ import {
 	inPlaceOf,
 	inputValuesOf,
 	plainSecret,
-	PRODUCT_NAME,
 	secretIn,
 	secretInputsOf,
 	SecretBox,
-	secretsIn,
 	type Command
 } from '#repo/core/internal';
-import type { AnyRecord } from './sight.ts';
 
 type Fields = Schema.Struct.Fields;
 
-export class SecretKeys extends Context.Service<
-	SecretKeys,
-	{
-		readonly closed: Effect.Effect<boolean>;
-		readonly among: (subjects: readonly string[]) => Effect.Effect<readonly string[], VaultError>;
-	}
->()(`${PRODUCT_NAME}/SecretKeys`) {}
-
-export const secretKeysOf = ({ fields }: { readonly fields: Fields }) =>
-	secretsIn(fields).length > 0
-		? (SecretKeys as unknown as Effect.Effect<SecretKeys['Service']>)
-		: Effect.succeed(undefined);
-
-const isBox = Schema.is(SecretBox);
+export const isBox = Schema.is(SecretBox);
 
 const [PLAIN] = plainSecret('', '', '').box.split('""') as [string];
-const SEALED = /^v\d+$/;
-const MARK = 'sealed.';
-
-const markOf = (value: unknown) => {
-	if (value === null || value === undefined) return value;
-	if (!isBox(value)) return '';
-	const [version = '', mark = ''] = value.box.split('.');
-	return SEALED.test(version) ? MARK + mark : '';
-};
-const keptMark = (value: unknown) =>
-	value === null || value === undefined || String(value).startsWith(MARK) ? value : '';
-
-const eachSecret = (change: (value: unknown) => unknown) => (fields: Fields) => {
-	const secrets = secretsIn(fields);
-	return <R extends AnyRecord | null>(record: R): R =>
-		record === null || secrets.length === 0
-			? record
-			: {
-					...record,
-					...Object.fromEntries(
-						secrets.flatMap((field) => (field in record ? [[field, change(record[field])]] : []))
-					)
-				};
-};
-export const markedBy = eachSecret(markOf);
-export const onlyMarks = eachSecret(keptMark);
 
 const withSecrets = (
 	fields: Fields,

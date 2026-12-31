@@ -113,7 +113,7 @@ import {
 } from './store.ts';
 import { trendOf } from './steps.ts';
 import { eachAmong, lastOf, tallyOf } from './tally.ts';
-import { secretKeysOf } from './secrets.ts';
+import { secretKeysOf } from './secret-service.ts';
 import { usedWordsOf } from './used-words.ts';
 
 declare const asks: unique symbol;

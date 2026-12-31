@@ -67,7 +67,7 @@ import { exportQueryOf, type ExportQuery } from './export.ts';
 import { filePartsOf, type FilePartsOf, type Pictured } from './file-parts.ts';
 import type { FileStore } from './files/store.ts';
 import { revealingOf, type RevealingOf } from './secret-parts.ts';
-import type { SecretKeys } from './secrets.ts';
+import type { SecretKeys } from './secret-service.ts';
 import { isStamp, withListPlace, type Actor } from './flat.ts';
 import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';

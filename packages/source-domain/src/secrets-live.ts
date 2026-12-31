@@ -10,7 +10,7 @@ import { decisionOn, type Listed } from './origin.ts';
 import { sightedOf, type Person } from './reader.ts';
 import { FieldUnseen, RecordMissing, SecretClosed } from './refusals.ts';
 import type { Revealing } from './secret-parts.ts';
-import type { SecretKeys } from './secrets.ts';
+import type { SecretKeys } from './secret-service.ts';
 import { isInSight, withheldFrom, type AnyRecord } from './sight.ts';
 import type { RecordStore } from './store.ts';
 

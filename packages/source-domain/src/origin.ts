@@ -30,7 +30,7 @@ import type { LinkParts } from './link.ts';
 import type { Holds } from './named.ts';
 import type { Ordering } from './ordering.ts';
 import type { SecretParts } from './secret-parts.ts';
-import { markedBy } from './secrets.ts';
+import { markedBy } from './secret-marks.ts';
 import type { TableShape } from './store.ts';
 import type { AnyRecord, AnySighted, Checked, Rules, RulesOn, Where } from './sight.ts';
 

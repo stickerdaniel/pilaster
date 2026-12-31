@@ -17,7 +17,7 @@ import { unlinkingOf } from './link-erasure.ts';
 import { decisionOn, type Listed } from './origin.ts';
 import type { Log as LogOf } from './reader.ts';
 import type { Runs } from './run.ts';
-import { secretKeysOf } from './secrets.ts';
+import { secretKeysOf } from './secret-service.ts';
 import { openDeletions, type RecordStore } from './store.ts';
 
 interface Records extends Imports {
