@@ -68,6 +68,7 @@ import {
 import type { AnyRecord, Checked, RulesOn } from './sight.ts';
 import { goneFor, needsStanding, Standings } from './standing.ts';
 import { onlyThese, StrictCommand, withoutCommitsOf } from './strict.ts';
+import type { WhenOn } from './use.ts';
 
 const MOST_PAIRS = MOST_REFERENCES;
 const SIDE = 'chosen';
@@ -121,6 +122,7 @@ export interface LinkOptions<F extends Fields, W extends Right, B extends Betwee
 	readonly sees?: (person: Person) => Domain.Filter<LinkValues<F>>;
 	readonly access?: RulesOn<Ruled<F, B>, Person, LinkValues<F>>;
 	readonly offers?: OffersIn;
+	readonly when?: WhenOn<WithId<F>>;
 }
 export interface WithAccess<F extends Fields, B extends Between, Person, Ac> {
 	readonly access?: Checked<Ac, Ruled<F, B>, Person, LinkValues<F>>;
@@ -132,7 +134,8 @@ const OPTIONS: Record<keyof LinkOptions<Fields, Right, Between, never>, true> = 
 	right: true,
 	sees: true,
 	access: true,
-	offers: true
+	offers: true,
+	when: true
 };
 
 type Brought<F extends Fields, B extends Between> = Schema.Struct<

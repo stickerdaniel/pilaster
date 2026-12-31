@@ -104,6 +104,8 @@ import {
 import type { Checked, RulesOn } from './sight.ts';
 import { gapFor, goneFor, needsStanding, standingFor, Standings } from './standing.ts';
 import { onlyThese, StrictCommand } from './strict.ts';
+import { toldBy } from './told.ts';
+import type { WhenOn } from './use.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
 	readonly session: Session;
@@ -261,6 +263,7 @@ export interface Options<
 	readonly sees?: (person: Person) => Domain.Filter<S['Type'] & Schema.Struct.Type<Kept>>;
 	readonly access?: RulesOn<Ruled<S>, Person, Recorded<S>['Type']>;
 	readonly offers?: OffersIn;
+	readonly when?: WhenOn<S>;
 	readonly commands?: Cs & EachFits<N, S, Session, W, Cs, Archives, Restores, Deletes, Orders>;
 	readonly decide?: Decide<S, Cs>;
 }
@@ -443,6 +446,7 @@ const OPTIONS: Record<
 	sees: true,
 	access: true,
 	offers: true,
+	when: true,
 	commands: true,
 	decide: true
 };
@@ -624,8 +628,9 @@ const buildAggregate = <
 	});
 	const changedNow = (held: Held | null, events: readonly unknown[]) => {
 		const now = events.length > 0 ? held?.record.revision : undefined;
+		const known = toldBy(events[0]);
 		return (held?.touched ?? [])
-			.filter(({ revision }) => revision === now)
+			.filter(({ field, revision }) => revision === now && known.includes(ownerOf(edits, field)))
 			.map(({ field }) => {
 				const owner = ownerOf(edits, field);
 				return holdsEntries(edits[owner] ?? Schema.Never) ? owner : field;

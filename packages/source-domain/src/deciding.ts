@@ -66,6 +66,7 @@ import {
 	type AnySighted
 } from './sight.ts';
 import { Standing, type Gone, type Lost } from './standing.ts';
+import { tell } from './told.ts';
 
 export interface Held {
 	readonly record: AnyRecord & { readonly revision: number; readonly archived?: boolean };
@@ -374,7 +375,9 @@ export const decidingWith = ({
 		yield* checkFiles(choices.files, edited, found.record);
 		yield* checkLength(edited, found.record);
 		yield* checkFit(person, edited, found.record, input.changes);
-		return signed(Updated, edited, person);
+		return signed(Updated, edited, person).map((event) =>
+			tell(event, mayOpen(person) ? editable : sent)
+		);
 	});
 
 	const archive = Effect.fn(function* (held: Held | null) {
