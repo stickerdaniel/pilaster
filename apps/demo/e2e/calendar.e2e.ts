@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { atNow, block, bookedSet, CALENDAR, drawnRooms, drawnWeek, hourOn } from './calendar.ts';
-import { open, returnToTab, set, standsStill, test, visit } from './demo.ts';
+import { account, open, returnToTab, set, standsStill, test, visit } from './demo.ts';
 import { stall } from './stall.ts';
 
 test.use({ timezoneId: 'Europe/Berlin', viewport: { width: 1440, height: 900 } });
@@ -183,7 +183,7 @@ test('the switch turns the keys with one letter off on each page, also after a r
 	await start(page, demo);
 	const keys = card(page, 'Keys');
 	const openKeys = async () => {
-		await page.locator('#sidebar').getByRole('button').last().click();
+		await account(page).click();
 		await page.getByRole('menuitem', { name: 'Keys' }).click();
 		await expect(keys).toBeVisible();
 	};

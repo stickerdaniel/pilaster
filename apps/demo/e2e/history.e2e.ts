@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, set, test, write } from './demo.ts';
+import { account, open, set, test, write } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [first, second] = few.bookings;
@@ -242,7 +242,7 @@ for (const reloaded of [false, true])
 		await expect(page.locator('tbody a').first()).toBeVisible();
 		expect(await left()).toContain(leaver?.name);
 
-		await page.locator('#sidebar').getByRole('button').last().click();
+		await account(page).click();
 		await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
 		await Promise.all([
 			reloaded && page.waitForEvent('load'),
