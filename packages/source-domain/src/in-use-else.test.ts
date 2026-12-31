@@ -168,6 +168,24 @@ test('an own command and a link set the fixed value too', () =>
 		})
 	));
 
+test('a person sends the fixed value for a field that closes in the same change', () =>
+	plan(({ ada }) =>
+		Effect.gen(function* () {
+			yield* create(ada, trip);
+			yield* ada.CreateMaker({ id: 'acme', name: 'ACME', secret: false });
+			yield* ada.AddHelp({ outing: ['walk'], maker: ['acme'], paid: true, pay: 'half' });
+			const id = 'walk:acme';
+			const unpaid = (note: string) =>
+				ada.UpdateHelp({ id, revision: 1, changes: { paid: false, note } });
+			expect(yield* refusal(unpaid('By hand'))).toMatchObject({ _tag: 'FieldClosed' });
+			const { commits: atLeast } = yield* unpaid('A gift');
+			expect((yield* ada.HelpDetails({ id }, { atLeast }))?.record).toMatchObject({
+				paid: false,
+				note: 'A gift'
+			});
+		})
+	));
+
 test('a script brings a lesson with its fixed place or without one, and no other', () =>
 	plan(({ bringOutings }) =>
 		Effect.gen(function* () {

@@ -315,11 +315,16 @@ class HelpRecord extends Records.Link('Help', {
 		outing: Schema.String.pipe(Admin.refersTo(() => OutingRecord.schema)),
 		maker: Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema)),
 		paid: Schema.Boolean,
-		pay: Admin.Choice({ none: 'Nothing', half: 'Half', full: 'All of it' })
+		pay: Admin.Choice({ none: 'Nothing', half: 'Half', full: 'All of it' }),
+		note: Schema.NullOr(Schema.String)
 	}),
 	between: ['outing', 'maker'],
 	right: MayPlan,
-	when: { pay: { while: { paid: [true] }, else: 'none' } }
+	access: { note: { readOnly: ({ values }) => !values.paid } },
+	when: {
+		pay: { while: { paid: [true] }, else: 'none' },
+		note: { while: { paid: [true] }, else: 'A gift' }
+	}
 }) {}
 class Helps extends Records.Resource('Helps', { from: HelpRecord, right: opens }) {}
 
