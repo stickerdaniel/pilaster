@@ -39,16 +39,16 @@ export const stampsOf = ({
 		const record = recordOf(event);
 		if (begins === undefined) return record;
 		const at = DateTime.toEpochMillis(envelope.at);
-		const changedAt = isMove(event) ? (before?.['changedAt'] ?? at) : at;
+		const changedAt = isMove(event) ? before?.['changedAt'] : at;
 		const createdAt = isFirst(entry) ? at : before?.['createdAt'];
 		const isArchived = archives && record['archived'] === true;
 		return {
 			...record,
 			...(createdAt !== undefined && { createdAt }),
-			changedAt,
+			...(changedAt !== undefined && { changedAt }),
 			...(ordering && { [LIST_PLACE]: placeOf(ordering, before, entry) }),
 			...(isArchived && {
-				archivedAt: before?.['archivedAt'] ?? changedAt,
+				archivedAt: before?.['archivedAt'] ?? at,
 				archivedBy: before?.['archivedBy'] ?? event.by.name
 			})
 		};

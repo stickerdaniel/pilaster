@@ -92,7 +92,7 @@ export const openSchool = Effect.fn(function* ({
 	host = Domain.InMemory,
 	...release
 }: Release & {
-	readonly store?: Layer.Layer<RecordStore>;
+	readonly store?: Layer.Layer<RecordStore, unknown>;
 	readonly host?: typeof Domain.InMemory;
 } = {}) {
 	const { SchoolApi, live, TaskRecord, Tasks, Courses } = schoolAt(release);
@@ -156,6 +156,7 @@ export const openSchool = Effect.fn(function* ({
 		);
 	return {
 		placed,
+		TaskRecord,
 		ada,
 		bo,
 		gil,

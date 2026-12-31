@@ -295,7 +295,11 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 					const row = entries.find(({ record }) => record.id === 'b');
 					return [page?.record, row?.record];
 				});
-				yield* later(ada.UpdateTask({ id: 'b', revision: 1, changes: { name: 'B' } }));
+				const { commits: changed } = yield* later(
+					ada.UpdateTask({ id: 'b', revision: 1, changes: { name: 'B' } })
+				);
+				yield* ada.TaskDetails({ id: 'b' }, { atLeast: changed });
+				yield* ada.TaskPage(listed(Tasks, {}), { atLeast: changed });
 				const before = yield* seen();
 				const { commits } = yield* bo.ReorderTask({ id: 'b', after: null, before: 'a' });
 				yield* ada.TaskDetails({ id: 'b' }, { atLeast: commits });
