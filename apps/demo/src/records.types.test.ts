@@ -437,6 +437,70 @@ const using = (when: string) => `${HEAD}export const Declared = Records.Aggregat
 });
 `;
 
+const DERIVES = [
+	[
+		'a choice, a value that can be empty and a record of its own kind',
+		`{ drive: 'machineId.drive', weight: 'machineId.weight', first: 'beforeId.name' }`,
+		undefined
+	],
+	['a text for a number', `{ hours: 'machineId.name' }`, 'is not assignable to type'],
+	[
+		'a field that the other record lacks',
+		`{ drive: 'machineId.motor' }`,
+		'is not assignable to type'
+	],
+	[
+		'a value that can be empty for a field that cannot',
+		`{ hours: 'machineId.weight' }`,
+		'is not assignable to type'
+	],
+	['a function', `{ hours: () => 3 }`, 'is not assignable to type'],
+	['a field that the record lacks', `{ motor: 'machineId.drive' }`, 'is not assignable to type'],
+	[
+		'a path over a field that is no reference',
+		`{ drive: 'name.drive' }`,
+		'is not assignable to type'
+	]
+] as const;
+const deriving = (derives: string, kind = 'Aggregate', ends = '') => `${HEAD}
+import * as Admin from '#repo/core';
+const Drive = Admin.Choice({ electric: 'Electric', fuel: 'Fuel' });
+class MachineRecord extends Records.Aggregate('Machine', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String,
+		drive: Drive,
+		weight: Schema.NullOr(Schema.Int),
+		lastId: Schema.NullOr(
+			Schema.String.pipe(Admin.refersTo((): Admin.RecordSchema => RepairRecord.schema))
+		)
+	}),
+	right: MayOpenRooms
+}) {}
+export class RepairRecord extends Records.${kind}('Repair', {
+	schema: Schema.Struct({
+		${kind === 'Link' ? '' : 'id: Schema.String,'}
+		name: Schema.String,
+		machineId: Schema.String.pipe(Admin.refersTo(() => MachineRecord.schema)),
+		roomId: Schema.String.pipe(Admin.refersTo(() => Room)),
+		beforeId: Schema.NullOr(
+			Schema.String.pipe(Admin.refersTo((): Admin.RecordSchema => RepairRecord.schema))
+		),
+		first: Schema.NullOr(Schema.String),
+		drive: Schema.NullOr(Drive),
+		weight: Schema.NullOr(Schema.Int),
+		hours: Schema.Int
+	}),
+	${ends}
+	right: MayOpenRooms,
+	derives: ${derives}
+}) {}
+type Sent = (typeof RepairRecord)['${kind === 'Link' ? 'Add' : 'Create'}']['Type'];
+export const lacks: 'drive' extends keyof Sent ? false : true = true;
+export const takes: 'hours' extends keyof Sent ? true : false = true;
+export const changes: 'drive' extends keyof (typeof RepairRecord)['Update']['Type']['changes'] ? false : true = true;
+`;
+
 let mistakes: ReturnType<typeof compile>;
 beforeAll(() => {
 	mistakes = compile({
@@ -463,6 +527,12 @@ beforeAll(() => {
 			)
 		),
 		...Object.fromEntries(WHEN.map(([name, when]) => [`when-${name}`, using(when)])),
+		...Object.fromEntries(DERIVES.map(([name, derives]) => [`derives-${name}`, deriving(derives)])),
+		'derives-link': deriving(
+			`{ drive: 'machineId.drive', weight: 'machineId.weight' }`,
+			'Link',
+			`between: ['machineId', 'roomId'],`
+		),
 		flat: declaring(FLAT),
 		own: owning({}),
 		'many-person': running('MayOpenRooms, MayChangeRooms', true),
@@ -580,6 +650,16 @@ describe.each(Object.keys(SEEN))('a rule for the rows of an %s', (kind) => {
 			expect(found).toEqual([{ line: line + 1, message: expect.stringContaining(message) }]);
 		}
 	);
+});
+
+test.each(DERIVES)('derives with %s', (name, _, message) => {
+	const said = told(`derives-${name}`);
+	if (message === undefined) expect(said).toBe('');
+	else expect(said).toContain(message);
+});
+
+test('derives on a link takes its ends, and no command of it takes the copy', () => {
+	expect(told('derives-link')).toBe('');
 });
 
 test.each(WHEN)('when takes or refuses %s', (name, when, message) => {

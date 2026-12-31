@@ -13,6 +13,7 @@ import {
 } from '#repo/components/internal';
 import {
 	chosenIn,
+	copiedFrom,
 	differencesIn,
 	inLanguage,
 	mergedInto,
@@ -22,6 +23,7 @@ import {
 	pathOfPart,
 	refusalText,
 	spread,
+	useIn,
 	type AnyAction
 } from '#repo/core/internal';
 import { SAVED } from '../cells/cells.ts';
@@ -49,6 +51,7 @@ const Job = Schema.Struct({
 type Job = typeof Job.Type;
 
 const SHORT = 40;
+const undoing = ({ says }: Before) => `Undo of: ${says.replace(/\.$/, '')}.`;
 const STAYS = 'The change stays';
 const own = (turn: number) => SAVED - turn;
 const heldToast = (id: string) => ({ _tag: 'RequestedUpdate' as const, id, timeout: 0 });
@@ -77,9 +80,16 @@ const textAt = (kit: Kit, path: string, values: Values, labels: object) => {
 	return text.length > SHORT || text.includes('\n') ? undefined : text || 'empty';
 };
 
-const ownersOf = ({ resource }: Kit, { changed }: Before) => [
-	...new Set(changed.map((path) => ownerOf(resource.schema.fields, path)))
+const derivesOf = ({ resource }: Kit) => useIn(resource.schema).derives;
+
+const ownersOf = (kit: Kit, { changed }: Before) => [
+	...new Set(changed.map((path) => ownerOf(kit.resource.schema.fields, path)))
 ];
+
+const hasCopied = (kit: Kit, owners: readonly string[]) =>
+	Object.keys(derivesOf(kit)).some((copy) =>
+		owners.includes(copiedFrom(kit.resource.schema, copy)?.[0] ?? '')
+	);
 
 const formerIn = (kit: Kit, { row, changed }: Before): Values => {
 	const { fields } = kit.resource.schema;
@@ -115,10 +125,12 @@ const isWhole = (kit: Kit, { changed }: Before, stored: Values, saved: Values, i
 };
 
 export const undoFrom = (kit: Kit, { change, before }: Pick<Back, 'change' | 'before'>) => {
-	if (before.isUnlinked) return linkedAgain(kit, before);
+	if (before.isUnlinked)
+		return Object.keys(derivesOf(kit)).length > 0 ? undefined : linkedAgain(kit, before);
 	const { row, says } = before;
 	const { resource, update } = kit;
 	const owners = ownersOf(kit, before);
+	if (hasCopied(kit, owners)) return undefined;
 	const lasting = kit.lastingIn(owners);
 	if (lasting !== '') return { lasting };
 	const stored = valuesOf(row.record);
@@ -301,7 +313,7 @@ export const undoesWith = (kitOf: (resource: string) => Kit | undefined) => {
 
 	const waiting = ({ toast, before }: Job) => {
 		const [title, text] = NO_ANSWER_YET;
-		return waitingToast(String(toast), title, `Undo of: ${before.says}. ${text}`, true);
+		return waitingToast(String(toast), title, `${undoing(before)} ${text}`, true);
 	};
 
 	const follow = ($: Step) => {
@@ -367,7 +379,7 @@ export const undoesWith = (kitOf: (resource: string) => Kit | undefined) => {
 			const [title, text] = UNANSWERED;
 			return moved.send(
 				ToastProvider,
-				waitingToast(String(own(turn)), title, `Undo of: ${before.says}. ${text}`, false)
+				waitingToast(String(own(turn)), title, `${undoing(before)} ${text}`, false)
 			);
 		}
 		const [title, text] = refusedText(kit, props.person, job, answer);

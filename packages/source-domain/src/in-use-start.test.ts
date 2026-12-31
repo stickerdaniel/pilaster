@@ -4,7 +4,8 @@ import * as Schema from 'effect/Schema';
 import { describe, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { RecordArchived, RecordMissing, RecordUnfit, snapshotOf } from './index.ts';
-import { MakerRecord, MayPlan, Records, SignedIn } from './testing/events.ts';
+import { MayPlan, Records, SignedIn } from './testing/asking.ts';
+import { MakerRecord } from './testing/events.ts';
 
 const makerId = Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema));
 const Named = { id: Schema.String, name: Schema.String };
@@ -197,4 +198,20 @@ describe('a command of its own on an aggregate with when', () => {
 		expect(freeing([RecordMissing, RecordArchived])).toThrow('RecordUnfit');
 		expect(freeing([RecordMissing, RecordArchived, RecordUnfit])).not.toThrow();
 	});
+});
+
+test('the start refuses when in a section, and asks for it on the aggregate', () => {
+	const from = declare({ price: sold });
+	const Sale = { fields: ['price'], otherwise: 'The fair is free.' };
+	const listing = (section: object) => () =>
+		Records.Resource('Fairs', {
+			from,
+			right: SignedIn,
+			title: 'name',
+			sections: { Sale: section } as never
+		});
+	expect(listing({ ...Sale, when: { tickets: ['sold'] } })).toThrow(
+		'Fairs has a section Sale with when. Put when on the aggregate'
+	);
+	expect(listing(Sale)).not.toThrow();
 });

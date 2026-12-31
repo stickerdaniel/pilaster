@@ -8,10 +8,13 @@ import {
 	changesOf as changesIn,
 	type ChangeIn,
 	type Conditions,
+	type Use,
 	type CONSTRUCTED,
 	defaultMistake,
 	fileIn,
 	hasDefault,
+	isFilledIn,
+	isNeededInUse,
 	holdsEntries,
 	holdsReferences,
 	initialOf,
@@ -312,14 +315,14 @@ type MayLack<Field extends Schema.Constraint> = null extends Field['Type']
 		? true
 		: false;
 
-export type Inputs<S extends RecordSchema> = {
-	readonly [F in Exclude<keyof S['fields'], 'id'>]: MayLack<S['fields'][F]> extends true
+export type Inputs<S extends RecordSchema, Copied = never> = {
+	readonly [F in Exclude<keyof S['fields'], 'id' | Copied>]: MayLack<S['fields'][F]> extends true
 		? Schema.optionalKey<S['fields'][F]>
 		: S['fields'][F];
 };
 
-export type Changes<S extends RecordSchema> = {
-	readonly [F in Exclude<keyof S['fields'], 'id'>]: ChangeIn<S['fields'][F]>;
+export type Changes<S extends RecordSchema, Copied = never> = {
+	readonly [F in Exclude<keyof S['fields'], 'id' | Copied>]: ChangeIn<S['fields'][F]>;
 };
 
 const withoutDefault = (field: Schema.Constraint) =>
@@ -349,17 +352,16 @@ const mapFields = <A>(
 		)
 	);
 
-const isFilledIn = (field: Schema.Constraint) => acceptsNull(field) || hasDefault(field);
-
-export const isNeededInUse = (
-	field: Schema.Constraint,
-	condition: Conditions[string] | undefined
-) => !isFilledIn(field) && condition !== undefined && 'else' in condition;
-
-export const inputsOf = <S extends RecordSchema>(schema: S, when: Conditions = {}) =>
-	mapFields(schema, (field, name) =>
-		isFilledIn(field) || isNeededInUse(field, when[name]) ? mayLack(field) : field
-	) as unknown as Inputs<S>;
+export const inputsOf = <S extends RecordSchema, Copied = never>(
+	schema: S,
+	{ when, derives }: Use
+) =>
+	Struct.omit(
+		mapFields(schema, (field, name) =>
+			isFilledIn(field) || isNeededInUse(field, when[name]) ? mayLack(field) : field
+		),
+		Object.keys(derives)
+	) as unknown as Inputs<S, Copied>;
 
 export const unsentIn = (
 	schema: RecordSchema,
@@ -375,5 +377,8 @@ export const initialsOf = (schema: RecordSchema): Readonly<Record<string, unknow
 export const unsetIn = (schema: RecordSchema): Readonly<Record<string, unknown>> =>
 	mapFields(schema, unsetOf);
 
-export const changesOf = <S extends RecordSchema>({ fields }: S) =>
-	changesIn(Struct.omit(fields, ['id'])) as unknown as Changes<S>;
+export const changesOf = <S extends RecordSchema, Copied = never>(
+	{ fields }: S,
+	copies: Use['derives']
+) =>
+	changesIn(Struct.omit(fields, ['id', ...Object.keys(copies)])) as unknown as Changes<S, Copied>;

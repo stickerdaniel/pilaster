@@ -24,24 +24,21 @@ class Suppliers extends Records.Resource('Suppliers', {
 	lists: [{ of: () => Tasks, through: 'supplierId' }]
 }) {}
 
-const ABOUT = { order: 'orderId', supplier: 'supplierId' } as const;
 const Task = Schema.Struct({
 	id: Schema.String,
 	text: Schema.String.check(Schema.isNonEmpty()),
 	about: Admin.Choice({ order: 'An order', supplier: 'A supplier' }),
 	orderId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => OrderRecord.schema))),
 	supplierId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)))
-}).check(
-	Schema.makeFilter((task) =>
-		(['order', 'supplier'] as const).flatMap((kind) => {
-			const field = ABOUT[kind];
-			if (kind === task.about)
-				return task[field] === null ? [{ path: [field], issue: `Choose one ${kind}.` }] : [];
-			return task[field] === null ? [] : [{ path: [field], issue: 'Leave this empty.' }];
-		})
-	)
-);
-class TaskRecord extends Records.Aggregate('Task', { schema: Task, right: SignedIn }) {}
+});
+class TaskRecord extends Records.Aggregate('Task', {
+	schema: Task,
+	right: SignedIn,
+	when: {
+		orderId: { while: { about: ['order'] }, needed: true },
+		supplierId: { while: { about: ['supplier'] }, needed: true }
+	}
+}) {}
 class Tasks extends Records.Resource('Tasks', {
 	from: TaskRecord,
 	right: SignedIn,
@@ -50,12 +47,10 @@ class Tasks extends Records.Resource('Tasks', {
 	sections: {
 		Order: {
 			fields: ['orderId'],
-			when: { about: ['order'] },
 			otherwise: 'The task is about a supplier.'
 		},
 		Supplier: {
 			fields: ['supplierId'],
-			when: { about: ['supplier'] },
 			otherwise: 'The task is about an order.'
 		}
 	}
@@ -101,10 +96,13 @@ test('a task about an order or a supplier is saved, listed and filtered by its k
 					])
 				);
 				for (const [chosen, problem] of [
-					[none, { fields: ['supplierId'], text: 'Choose one supplier.' }],
+					[none, { fields: ['supplierId'], text: 'Choose a supplier.' }],
 					[
 						{ orderId: 'o-1', supplierId: 'acme' },
-						{ fields: ['orderId'], text: 'Leave this empty.' }
+						{
+							fields: ['orderId'],
+							text: 'Leave this empty. It is only used while About is An order.'
+						}
 					]
 				] as const)
 					expect(

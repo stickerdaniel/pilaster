@@ -410,19 +410,23 @@ export class Supplies extends Records.Resource('Supplies', {
 
 On the page of a product, the list has the title "Suppliers", and each name in it leads to the supplier. "Add suppliers" opens a panel beside the page. The person chooses up to 50 suppliers there and gives the other values once, for all of them. A supplier that is linked already stands in the choice with the words "Linked already". The menu of a row changes or removes the link. The page of an archived product has no "Add suppliers". When two kinds of links lead from a product to suppliers, the lists, the buttons and the panels have the names of the links in place of "Suppliers".
 
-| Option           | What it sets                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------ |
-| `schema`         | the fields of the link, without an `id`                                                    |
-| `between`        | the two fields that name the records. Each refers to one record, never null                |
-| `right`          | the right to link, change and remove. It is apart from the rights of the two records       |
-| `sees`, `access` | the rules of a record, as in [Rights](rights.md)                                           |
-| `offers`         | which records a reference takes, as in [Fields](fields.md#offer-only-the-records-that-fit) |
+| Option           | What it sets                                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `schema`         | the fields of the link, without an `id`                                                                        |
+| `between`        | the two fields that name the records. Each refers to one record, never null                                    |
+| `right`          | the right to link, change and remove. It is apart from the rights of the two records                           |
+| `sees`, `access` | the rules of a record, as in [Rights](rights.md)                                                               |
+| `offers`         | which records a reference takes, as in [Fields](fields.md#offer-only-the-records-that-fit)                     |
+| `when`           | while which value a field is used, as in [its section](#fill-in-a-field-only-while-it-is-in-use)               |
+| `derives`        | which fields are copied from one of the two records, as in [Fields](fields.md#copy-a-field-of-a-chosen-record) |
 
 - A pair has one link. A second one is refused with `LinkExists`, which names the record that is linked already.
 - The ID is made from both, such as `mug:acme`. A `:` or a `%` in an ID is written as `%3A` or `%25`.
 - `AddSupply` takes a list of IDs for each side and at most 50 pairs. All of them are saved, or none. `UpdateSupply` changes the other fields, and `RemoveSupply` ends the link. Both records stay.
 - `offers` can follow the other fields of the link. The start refuses `follows` on a field of `between`, because one "Add" takes several records there.
-- A link that was removed can be made again. It keeps its [history](#links-in-the-history).
+- `derives` gives each link its own copy, such as the fee of a course on the day of the enrolment. One "Add" with two courses copies two fees. Records that need different values in another field, because `when` reads the copy, are added one after another. A change of the link leaves the fee as it is.
+- A link from before `derives` has an empty copy. It gets its fee when a script removes it and adds it again.
+- A link that was removed can be made again. It keeps its [history](#links-in-the-history). The removal of a link with `derives` has no "Undo", because the new link would copy the fee of today.
 - `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.
 - A link holds no [file](files.md) and takes no [import from a file](import.md). It has no [copy](#copy-a-record) either, because a pair has one link. `exports`, `lenses`, `calendar` and `actions` work as for every resource.
 - Both fields of `between` can refer to the same resource, such as a product and its spare part. The panel leaves the record of the page out of the choice, and the server takes a link of a record with itself from a script unless your project checks it.
@@ -468,7 +472,7 @@ A record for each pair stays when one of its two records is deleted for good, an
 
 ## Point at one of several kinds
 
-A field refers to records of one kind. A task about an order or a supplier gets a choice between the two, a field for each kind, and a section for each field. The check asks for exactly the field that was chosen:
+A field refers to records of one kind. A task about an order or a supplier gets a choice between the two, a field for each kind, and a section for each field. [`when`](#fill-in-a-field-only-while-it-is-in-use) asks for exactly the field that was chosen:
 
 ```ts tasks.ts
 import * as Schema from 'effect/Schema';
@@ -478,26 +482,22 @@ import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 import { SupplierRecord } from './suppliers.ts';
 
-const ABOUT = { order: 'orderId', supplier: 'supplierId' } as const;
-
 const Task = Schema.Struct({
 	id: Schema.String,
 	text: Schema.String.check(Schema.isNonEmpty()),
 	about: Admin.Choice({ order: 'An order', supplier: 'A supplier' }),
 	orderId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => OrderRecord.schema))),
 	supplierId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)))
-}).check(
-	Schema.makeFilter((task) =>
-		(['order', 'supplier'] as const).flatMap((kind) => {
-			const field = ABOUT[kind];
-			if (kind === task.about)
-				return task[field] === null ? [{ path: [field], issue: `Choose one ${kind}.` }] : [];
-			return task[field] === null ? [] : [{ path: [field], issue: 'Leave this empty.' }];
-		})
-	)
-);
+});
 
-export class TaskRecord extends Records.Aggregate('Task', { schema: Task, right: SignedIn }) {}
+export class TaskRecord extends Records.Aggregate('Task', {
+	schema: Task,
+	right: SignedIn,
+	when: {
+		orderId: { while: { about: ['order'] }, needed: true },
+		supplierId: { while: { about: ['supplier'] }, needed: true }
+	}
+}) {}
 
 export class Tasks extends Records.Resource('Tasks', {
 	from: TaskRecord,
@@ -507,19 +507,17 @@ export class Tasks extends Records.Resource('Tasks', {
 	sections: {
 		Order: {
 			fields: ['orderId'],
-			when: { about: ['order'] },
 			otherwise: 'The task is about a supplier.'
 		},
 		Supplier: {
 			fields: ['supplierId'],
-			when: { about: ['supplier'] },
 			otherwise: 'The task is about an order.'
 		}
 	}
 }) {}
 ```
 
-A person who changes a task from an order to a supplier is asked to empty the order, and its input opens for that. Each kind keeps its own list of tasks with `lists`, its own filter and its own rights.
+A person who changes a task from an order to a supplier chooses the supplier, and the save empties the order. Each kind keeps its own list of tasks with `lists`, its own filter and its own rights.
 
 ## Columns and page size
 
@@ -643,6 +641,7 @@ Each entry in the history of a `Records.Aggregate` has the button "Go back to th
 - One press on "Bring back 4 values" runs the update action of the resource. The rights, the checks and the history are those of the form.
 - When a check of today refuses an old value, nothing changes. The person reads the reason at the value, and corrects it or goes on without it.
 - When somebody else changes another field meanwhile, both changes stay. When it is a field with a tick, the person sees the new value and chooses. An update action of your own needs a refusal with [`current`](actions.md) for this, or the press replaces the other change without a question.
+- A field that is [copied from another record](fields.md#copy-a-field-of-a-chosen-record) has no tick. When its reference comes back, the person reads "Drive will follow Machine, with the value of today."
 - A record that is archived or deleted by now stays out, and so does each value that the person may not read or change. [The rights](rights.md#what-an-earlier-state-tells) say what the person reads about them.
 
 ## Filter a list
@@ -1086,7 +1085,7 @@ A panel holds at most 200 shared views, without those of a list or a lens that i
 
 ## Group the fields
 
-A section has a title and its fields. With `when`, its fields are in use only while the record has one of the values. For any other value, the form closes these inputs and shows the text in `otherwise`, and the page folds the values away. A form with such a section, or with two sections, fills a page. With `shape` set to `panel` or `dialog`, the form shows the sections that have a `when`, and the condition works there too. The condition of a section holds in the form and on the page alone. For a rule that the server holds as well, use [`when` on the aggregate](#fill-in-a-field-only-while-it-is-in-use).
+A section has a title and its fields. The text in `otherwise` stands in place of the fields while none of them is in use. [`when` on the aggregate](#fill-in-a-field-only-while-it-is-in-use) says when a field is used. A form with such a text, or with two sections, fills a page. With `shape` set to `panel` or `dialog`, the form shows the sections with such a text alone.
 
 ```ts events.ts
 import * as Schema from 'effect/Schema';
@@ -1105,7 +1104,11 @@ const Event = Schema.Struct({
 
 export class EventRecord extends Records.Aggregate('Event', {
 	schema: Event,
-	right: SignedIn
+	right: SignedIn,
+	when: {
+		price: { while: { tickets: ['sold'] }, needed: true },
+		seats: { while: { tickets: ['sold'] } }
+	}
 }) {}
 
 export class Events extends Records.Resource('Events', {
@@ -1117,7 +1120,6 @@ export class Events extends Records.Resource('Events', {
 	sections: {
 		Sale: {
 			fields: ['price', 'seats'],
-			when: { tickets: ['sold'] },
 			otherwise: 'The event is free.'
 		}
 	},
@@ -1129,6 +1131,8 @@ export class Events extends Records.Resource('Events', {
 ```
 
 A link with a function stands on each record, and one with a fixed address above the list. An address starts with `https:`, `http:`, `mailto:` or a slash.
+
+A resource by hand has no `when` on an aggregate, so its section takes one: `when: { bookable: [true] }` closes the inputs of the section for any other value, and the page folds the values away. This holds in the form and on the page alone, and the values stay.
 
 ## Fill in a field only while it is in use
 
@@ -1166,6 +1170,14 @@ export class FairRecord extends Records.Aggregate('Fair', {
 - A field that decides can wait for another field itself. The server follows the whole chain, and the fixed value of a field decides like any other.
 - A record from before the word keeps its values until somebody changes a field that decides about them. Archive and restore ask nothing. After such a change, the way back to these values is refused at the field out of use, with "Undo", with "Go back to this" and for a link that a person adds again.
 - A text of nothing but spaces counts as empty.
+
+In the admin panel, a field out of use is absent:
+
+- A form shows the price as soon as a person chooses "For sale", with what they typed before. When they choose "Free", the form says "Was For sale. Saving will empty Price and Seats."
+- With `else`, the form names the value: "Was A trip. Saving will set Place to In the house." When a lesson becomes a trip again, the form shows the place, with "In the house" chosen.
+- The page of a record leaves out a field that is out of use and empty. It still shows a fixed value from `else` and a value from before the word.
+- In a list, the cell of such a field says "Only used while Tickets is For sale."
+- A person who may change the tickets but not the price reads before the save that they cannot choose "Free" while the event has a price.
 
 A form, an [import](import.md), an [agent](agents.md), a script and a run on many records meet the same rule. A command of your own on this aggregate needs `RecordUnfit` in its `rejects`. The answer of a change names the fields that followed in `changed`, for a person who may open the record.
 

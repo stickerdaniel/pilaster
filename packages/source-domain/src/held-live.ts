@@ -1,7 +1,7 @@
 import { matches } from '@alchemy.run/domain/Filter';
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
-import { followedIn, mergedInto, offersIn, refuse, relationsOf, useIn } from '#repo/core/internal';
+import { mergedInto, offersIn, passedIn, refuse, relationsOf, useIn } from '#repo/core/internal';
 import { askedWith } from './asked.ts';
 import { fittingFor, placesIn, printFollowed } from './fitting.ts';
 import { initialsOf, unsentIn } from './flat.ts';
@@ -25,7 +25,7 @@ const savedBy = Effect.fnUntraced(function* (
 	const { id, changes } = input as Input & { readonly changes?: Values };
 	const edited = (values: Values, before: Values, sent: Values, stored: AnyRecord | null) => {
 		const asked = { ...values, ...mergedInto(schema.fields, before, sent) } as AnyRecord;
-		return followedIn(shown, asked, stored);
+		return passedIn(shown, asked, stored).finished;
 	};
 	if (!changes) {
 		const [unsent, initials] = [unsentIn(schema, useIn(shown).when), initialsOf(schema)];

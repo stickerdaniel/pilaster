@@ -1,6 +1,13 @@
 import * as Equal from 'effect/Equal';
 import * as Result from 'effect/Result';
-import { inputOf, refusedInputs, type AnyAction } from '#repo/core/internal';
+import {
+	inputOf,
+	isUnusedValue,
+	lossTextOf,
+	refusedInputs,
+	unusedIn,
+	type AnyAction
+} from '#repo/core/internal';
 import {
 	accessIn,
 	changedIn,
@@ -14,6 +21,7 @@ import {
 	sentIn,
 	typedIn
 } from '../pages/entries.ts';
+import { onlyWhile } from '../pages/in-use.ts';
 import { labelsOf, valuesOf, type AnyRow, type Kit } from '../pages/kit.ts';
 import type { Told, TypedCell } from './cells.ts';
 
@@ -58,7 +66,7 @@ export const filledWith = (kit: Kit, person: string, cell: Draft) => {
 	const entries = entriesOf(kit, action, record);
 	const before = draftsOf(entries, row);
 	const drafts = { ...before, ...own };
-	const found = accessIn(kit, entries, drafts, person, row, row);
+	const found = accessIn(kit, entries, drafts, person, row, row, Object.keys(own));
 	const open = openIn(entries, found.now);
 	const exact = Object.fromEntries(
 		Object.entries(move?.values ?? {}).filter(
@@ -80,13 +88,24 @@ export const filledWith = (kit: Kit, person: string, cell: Draft) => {
 		return refused ? { reason: refused.message ?? invalid, elsewhere: false, theirs: null } : null;
 	};
 	const problem = (): Told | null => {
+		const [barred] = found.barred ?? [];
+		if (barred !== undefined)
+			return { reason: lossTextOf(kit.resource.schema, barred), elsewhere: false, theirs: null };
 		const mine = problemsIn(action, open, drafts, before).find(({ inputs }) => inputs.some(isOwn));
 		const [misfit = mine] = mine ? [] : misfitsIn(kit, entries, drafts, found, record);
 		if (!misfit) return outside();
 		const elsewhere = misfit.inputs.some((id) => !isOwn(id));
 		return { reason: misfit.message, elsewhere, theirs: null };
 	};
-	return { action, open, drafts, own, typed, problem };
+	return { action, open, drafts, own, typed, emptied: found.emptied ?? [], problem };
+};
+
+export const unusedText = (kit: Kit, { record }: AnyRow, field: string) => {
+	const { schema } = kit.resource;
+	const values = valuesOf(record);
+	return unusedIn(schema, values).has(field) && isUnusedValue(schema, field, values[field])
+		? onlyWhile(schema, field)
+		: null;
 };
 
 const detects = ({ refusals }: AnyAction) =>

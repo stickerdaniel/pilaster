@@ -48,6 +48,7 @@ import {
 import { AnyRow, Before, labelsOf, plainRow, valuesOf, type Kit } from './kit.ts';
 import { pairsIn } from './pair-list.ts';
 import { NO_RIGHT, NOT_ACCEPTED, refusalOn } from './refusals.ts';
+import { namedIn } from './in-use.ts';
 import { knownIn, readSince } from './known.ts';
 import { revisionIn, SavedChange, sentFrom } from './saved.ts';
 
@@ -228,7 +229,10 @@ export const goBackOf = (kit: Kit) => {
 		return $.set({ ...model, troubles: [], late: false, run: Run.Sending() }).run(
 			queries.RunAction.make({
 				action: plan.action.actionName,
-				record: { ...sentFrom(resource, opened.row, plan.back), ...plan.stored },
+				record: {
+					...sentFrom(resource, opened.row, [...plan.back, ...plan.emptied]),
+					...plan.stored
+				},
 				typed: plan.typed(),
 				attempt: model.attempt,
 				form: `go back ${props.id}`
@@ -306,6 +310,13 @@ export const goBackOf = (kit: Kit) => {
 						lines.filter(({ id }) => plan.back.includes(id)),
 						at
 					);
+					const [emptied = ''] = plan.emptied.filter((owner) => at.includes(owner));
+					if (line === null && emptied !== '' && by !== undefined)
+						return {
+							line: plan.causeIn(emptied),
+							message: namedIn(message, by, plan.titleOf(emptied)),
+							isClash: false
+						};
 					return { line, message, isClash: line !== null && (by !== undefined || after !== null) };
 				});
 				const reasons = told.map(({ message }) => message).join(' ');
@@ -410,9 +421,10 @@ export const goBackOf = (kit: Kit) => {
 		}
 	) => {
 		const { id, title, today, earlier, isTicked, isClosed, isSame, isFixed, entry } = line;
+		const { isForced, told: unused } = line;
 		const pairs = pairsOn(h, day);
 		const busy = model.run._tag === 'Sending';
-		const isHeld = isClosed || isSame || busy;
+		const isHeld = isClosed || isForced || isSame || busy;
 		const box = h.id(`${id} box`);
 		const trouble = model.troubles.find((each) => each.line === id);
 		const isWrong = trouble !== undefined && !trouble.isClash;
@@ -511,6 +523,11 @@ export const goBackOf = (kit: Kit) => {
 								)
 								.children(isBeside ? 'Use it' : `Use the value of ${day}`)
 						),
+				unused !== undefined &&
+					h.p
+						.key('unused')
+						.class('col-[3/-1] pt-2 pr-2.5 text-pretty text-muted-foreground')
+						.children(unused),
 				trouble &&
 					(trouble.isClash
 						? h.div
@@ -562,7 +579,7 @@ export const goBackOf = (kit: Kit) => {
 		day: string
 	): Contents => {
 		const pairs = pairsOn(h, day);
-		const { gone, words } = staysIn(kit, held);
+		const { gone, words } = staysIn(kit, held, plan);
 		const { lines } = plan;
 		const ticked = lines.filter(({ isTicked }) => isTicked).length;
 		const free = lines.filter(({ isSame }) => !isSame).length;

@@ -62,12 +62,12 @@ test('the keys take a save back outside of a field, and a field keeps them', asy
 	expect(undoCode()).toHaveLength(1);
 
 	await page.getByRole('link', { name: 'Repairs' }).last().click();
-	const search = page.getByRole('searchbox');
+	const search = page.getByRole('searchbox', { name: 'Search active repairs' });
 	await search.fill('lamp');
 	await search.press('ControlOrMeta+z');
 	await expect(search).not.toHaveValue('lamp');
 	await expect(undo(page)).toBeVisible();
-	expect((await stored(demo)).title).toBe('Wrong title');
+	expect(await stored(demo)).toEqual({ title: 'Wrong title', entries: before.entries + 1 });
 
 	await page.getByRole('heading', { level: 1 }).click();
 	await page.keyboard.press('ControlOrMeta+z');
@@ -166,17 +166,7 @@ test('a value typed in the list goes back in its cell', async ({ page, start }) 
 });
 
 const holdSlide = (page: Page) =>
-	page.evaluate(() =>
-		document.addEventListener('transitionrun', ({ target }) => {
-			if (!(target instanceof Element) || !target.matches('[data-slot=toast]')) return;
-			for (const slide of target.getAnimations()) {
-				slide.pause();
-				slide.currentTime = 0;
-				target.setAttribute('data-held', '');
-			}
-		})
-	);
-const heldMessage = (page: Page) => page.locator('[data-slot=toast][data-held]');
+	page.addStyleTag({ content: '[data-slot=toast] { transition-duration: 3600s !important; }' });
 const endSlide = (page: Page) =>
 	message(page).evaluate((toast) => {
 		for (const slide of toast.getAnimations()) slide.finish();
@@ -192,7 +182,7 @@ test('Undo counts when the message slides away under the press', async ({ page, 
 	await open(page, demo, { path: '/repairs' });
 	await holdSlide(page);
 	const { cell, before } = await typeInList(page);
-	await expect(heldMessage(page)).toBeVisible();
+	await expect(message(page)).toBeVisible();
 	const pressed = await placeOf(page);
 	await page.mouse.move(pressed.x, pressed.y);
 	await page.mouse.down();
@@ -207,7 +197,7 @@ test('a press that leaves Undo before the release changes nothing', async ({ pag
 	await open(page, demo, { path: '/repairs' });
 	await holdSlide(page);
 	const { cell } = await typeInList(page);
-	await expect(heldMessage(page)).toBeVisible();
+	await expect(message(page)).toBeVisible();
 	await endSlide(page);
 	const { x, y } = await placeOf(page);
 	await page.mouse.move(x, y);
