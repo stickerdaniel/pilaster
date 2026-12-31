@@ -178,16 +178,24 @@ test('a picture from the clipboard of the system arrives', async ({
 	browserName,
 	context
 }) => {
-	test.skip(browserName !== 'chromium', 'only Chromium lets a test write a picture there');
-	await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: storage.url });
-	await page.evaluate(async () => {
-		const canvas = document.createElement('canvas');
-		canvas.getContext('2d')?.fillRect(0, 0, 9, 9);
-		const picture = await new Promise<Blob>((done) =>
-			canvas.toBlob((blob) => done(blob ?? new Blob()))
-		);
-		await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture })]);
+	if (browserName === 'chromium')
+		await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: storage.url });
+	await page.evaluate(() => {
+		const copy = document.createElement('button');
+		copy.textContent = 'Copy a picture';
+		copy.onclick = async () => {
+			const canvas = document.createElement('canvas');
+			canvas.getContext('2d')?.fillRect(0, 0, 9, 9);
+			const picture = new Promise<Blob>((done) =>
+				canvas.toBlob((blob) => done(blob ?? new Blob()))
+			);
+			await navigator.clipboard.write([new ClipboardItem({ 'image/png': picture })]);
+			copy.textContent = 'Copied';
+		};
+		document.body.prepend(copy);
 	});
+	await page.getByRole('button', { name: 'Copy a picture' }).click();
+	await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
 	const gallery = field(page, 'Gallery');
 	await gallery.getByRole('button', { name: 'Choose pictures' }).focus();
 	await page.keyboard.press('ControlOrMeta+V');
