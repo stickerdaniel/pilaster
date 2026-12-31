@@ -200,13 +200,44 @@ export const keys = {
 export const VaultLive = layerSecrets(keys);
 ```
 
-Provide `VaultLive` beside `StoreLive`. Make the root key once with `openssl rand -base64 32`, and give it a name of letters, digits and hyphens. The first server that uses a name decides its key, and every other key under this name is refused.
+Set both values in the terminal of the deploy. `VaultLive` reads them while Alchemy plans it, so the server gets them from its own layers, and the runners from the layer of their pool. This is the new content of `host.ts`:
+
+```ts host-with-secrets.ts
+import * as DomainCluster from '@alchemy.run/domain/EffectCluster';
+import * as Cluster from '@alchemy.run/effect-cluster';
+import * as ClusterDocker from '@alchemy.run/effect-cluster/Docker';
+import * as Layer from 'effect/Layer';
+import { resources, Shop } from './shop.ts';
+import { SignedInLive } from './sign-in.ts';
+import { StoreLive } from './store.ts';
+import { VaultLive } from './vault.ts';
+
+export const Database = ClusterDocker.Database('Records');
+const Runners = ClusterDocker.SwarmPool('Runners', { replicas: 2 }).pipe(
+	Layer.provide(Database),
+	Layer.merge(VaultLive)
+);
+
+const EventsLive = DomainCluster.layerEntities().pipe(
+	Layer.provide(Cluster.layerObjectHost('Shop', { main: import.meta.url, pool: Runners }))
+);
+
+export default resources.guards.pipe(
+	Layer.provideMerge(Shop.layer(resources.layer)),
+	Layer.provide([EventsLive, StoreLive, VaultLive]),
+	Layer.provideMerge(SignedInLive)
+);
+```
+
+Without `VaultLive` at the pool no secret is saved, and "Delete for good" does not end. With files too, the pool also gets `FileSettings`.
+
+Make the root key once with `openssl rand -base64 32`, and give it a name of letters, digits and hyphens. The first server that uses a name decides its key, and every other key under this name is refused.
 
 - **Whoever loses the root key loses every secret.** Keep it apart from the backups of both databases.
 - Back the keys up every day. The password of a record made after the last backup is lost with them.
 - Remove each backup of the keys after 7 days. Events and keys restored together bring a deleted password back. Delete such a record again.
 - After a restore of the events alone, the record is back and its password is gone. Type a new one.
-- Without the root key or its database the server starts, and all other fields save. The page and the form say that the server cannot open or save the secret now, and the log says why.
+- Without the root key or its database the server starts, and all other fields save. The page and the form say that the server cannot open or save the secret now, and the log names the setting that is missing.
 - Keys in another place, such as `HostKeyStore` of Domain, do not work with `Admin.Secret` yet.
 
 A new root key changes no record and no history:

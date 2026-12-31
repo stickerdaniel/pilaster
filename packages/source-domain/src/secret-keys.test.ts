@@ -1,11 +1,15 @@
+import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
 import * as Domain from '@alchemy.run/domain';
 import { SqlKeyStore } from '@alchemy.run/domain/SqlKeyStore';
+import { PgClient } from '@effect/sql-pg';
 import * as Config from 'effect/Config';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
+import * as Logger from 'effect/Logger';
 import * as Option from 'effect/Option';
 import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
@@ -23,6 +27,7 @@ import {
 } from './testing/accounts.ts';
 import { DELETIONS_NAME } from './postgres-deletions.ts';
 import { databaseOf, eventually, openPlaces } from './testing/erasing.ts';
+import { writingTo } from './testing/log.ts';
 import { startPostgres } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
@@ -152,6 +157,55 @@ describe('without the root key', () => {
 				})
 			)
 	);
+
+	test('the layer names each missing setting while it is built, and builds all the same', () =>
+		run(
+			Effect.gen(function* () {
+				const heard: string[] = [];
+				const root = { name: '2027', key: Config.Redacted('VAULT_ROOT_KEY_2027') };
+				const former = [{ name: '2026', key }];
+				const client = PgClient.layerConfig({ url: Config.Redacted('VAULT_DATABASE_URL') });
+				yield* Layer.build(layerSecrets({ root, former, client })).pipe(
+					Effect.provide([Logger.layer([writingTo(heard)]), withKey({})])
+				);
+				expect(heard).toHaveLength(3);
+				for (const [at, setting] of [
+					'VAULT_ROOT_KEY_2027',
+					'VAULT_ROOT_KEY',
+					'VAULT_DATABASE_URL'
+				].entries())
+					expect(heard[at]).toContain(`["${setting}"]`);
+			})
+		));
+
+	test('the layer asks the database of the keys nothing while it is built', () =>
+		run(
+			Effect.gen(function* () {
+				let met = 0;
+				const server = createServer((socket) => {
+					met += 1;
+					socket.destroy();
+				});
+				yield* Effect.acquireRelease(
+					Effect.promise(() => once(server.listen(0, '127.0.0.1'), 'listening')),
+					() => Effect.sync(() => server.close())
+				);
+				const { port } = server.address() as AddressInfo;
+				const vars = {
+					VAULT_ROOT_KEY: 'made up',
+					VAULT_DATABASE_URL: `postgres://nobody@127.0.0.1:${port}/keys`
+				};
+				const client = PgClient.layerConfig({ url: Config.Redacted('VAULT_DATABASE_URL') });
+				const built = yield* Layer.build(
+					layerSecrets({ root: { name: '2026', key }, client })
+				).pipe(Effect.provide(withKey(vars)));
+				yield* Effect.sleep('200 millis');
+				expect(met).toBe(0);
+				const vault = Context.get(built, Domain.Vault);
+				yield* Effect.exit(vault.seal(Password, 'Account/post', 'x'));
+				expect(met).toBeGreaterThan(0);
+			})
+		));
 
 	test('a server that has the key tells that nothing is closed', () =>
 		run(

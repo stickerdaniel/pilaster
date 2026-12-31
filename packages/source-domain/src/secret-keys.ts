@@ -66,12 +66,18 @@ const checkNames = ({ root, former = [] }: Pick<KeysSetup, 'root' | 'former'>) =
 const serviceOf = <I, S>(tag: Context.Key<I, S>, layer: Layer.Layer<I>) =>
 	Effect.map(Effect.scoped(Layer.build(layer)), (built) => Context.get(built, tag));
 
+const onceDone = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+	Effect.cachedWithTTL(effect, (exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0));
+
 const openRows = Effect.fnUntraced(function* <E, R>(client: Layer.Layer<SqlClient, E, R>) {
 	const scope = yield* Effect.scope;
-	const context = yield* Effect.context<R>();
-	return yield* Effect.gen(function* () {
-		const built = yield* Layer.buildWithScope(client, scope);
-		const sql = Context.get(built, SqlClient).withoutTransforms();
+	const connected = yield* Layer.buildWithScope(client, scope).pipe(
+		Effect.map((built) => Context.get(built, SqlClient).withoutTransforms()),
+		Effect.provideContext(yield* Effect.context<R>()),
+		onceDone
+	);
+	const rows = yield* Effect.gen(function* () {
+		const sql = yield* connected;
 		yield* sql.withTransaction(
 			Effect.andThen(
 				sql`SELECT pg_advisory_xact_lock(hashtextextended(${TABLE}, 0))`,
@@ -84,10 +90,10 @@ const openRows = Effect.fnUntraced(function* <E, R>(client: Layer.Layer<SqlClien
 		);
 		return { sql, store: store as unknown as Store };
 	}).pipe(
-		Effect.provideContext(context),
 		Effect.mapError(() => failed(ROOT, 'the database of the keys does not answer')),
-		Effect.cachedWithTTL((exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0))
+		onceDone
 	);
+	return { connected, rows };
 });
 
 const openKeys = Effect.fnUntraced(function* <E, R>({
@@ -95,7 +101,7 @@ const openKeys = Effect.fnUntraced(function* <E, R>({
 	former = [],
 	client
 }: KeysSetup<E, R>) {
-	const rows = yield* openRows(client);
+	const { connected, rows } = yield* openRows(client);
 	const provider = yield* ConfigProvider.ConfigProvider;
 	const roots = [root, ...former];
 	const store: Store = {
@@ -115,13 +121,14 @@ const openKeys = Effect.fnUntraced(function* <E, R>({
 		delete: (subject: string) => Effect.andThen(notRoot(subject), store.delete(subject))
 	});
 
-	const readOf = ({ name, key }: RootKey): Asking<Secret> =>
-		(Redacted.isRedacted(key)
+	const settingOf = ({ key }: RootKey) =>
+		Redacted.isRedacted(key)
 			? Effect.succeed(key)
-			: Effect.provideService(key, ConfigProvider.ConfigProvider, provider)
-		).pipe(
+			: Effect.provideService(key, ConfigProvider.ConfigProvider, provider);
+	const readOf = (each: RootKey): Asking<Secret> =>
+		settingOf(each).pipe(
 			Effect.filterOrFail((read) => Redacted.value(read).trim() !== ''),
-			Effect.mapError(() => failed(rootOf(name), `the root key ${name} is not set`))
+			Effect.mapError(() => failed(rootOf(each.name), `the root key ${each.name} is not set`))
 		);
 	const opened = new Map<
 		string,
@@ -190,7 +197,15 @@ const openKeys = Effect.fnUntraced(function* <E, R>({
 		if (Option.isSome(held)) yield* held.value;
 		return Option.isSome(held);
 	});
-	return { rows, roots, vault, wrapped, unwrap, heldBy, isKept };
+	const settings = Effect.forEach(
+		[...roots.map(settingOf), Effect.timeout(connected, '2 seconds')],
+		(reading: Effect.Effect<unknown, unknown>) =>
+			Effect.catchCause(reading, (cause) =>
+				Effect.logWarning('The keys are not ready, so nobody can open or save a secret', cause)
+			),
+		{ discard: true }
+	);
+	return { settings, rows, roots, vault, wrapped, unwrap, heldBy, isKept };
 });
 
 const failedOn = (subject: string) => () =>
@@ -200,7 +215,8 @@ export const layerSecrets = <E, R>(setup: KeysSetup<E, R>) => {
 	checkNames(setup);
 	return Layer.effectContext(
 		Effect.gen(function* () {
-			const { rows, vault, isKept } = yield* openKeys(setup);
+			const { settings, rows, vault, isKept } = yield* openKeys(setup);
+			yield* settings;
 			const closed = yield* isKept(setup.root).pipe(
 				Effect.timeout('2 seconds'),
 				Effect.as(false),
