@@ -128,6 +128,8 @@ test('the keyboard picks "Has a value", and it takes the place of "No ..."', asy
 	await page.keyboard.press('Enter');
 	await expect(option(page, 'No tags')).toHaveAttribute('aria-selected', 'true');
 	await page.keyboard.press('ArrowDown');
+	await expect(option(page, 'No tags')).toHaveAttribute('data-highlighted', '');
+	await page.keyboard.press('ArrowDown');
 	await expect(option(page, 'Has a value')).toHaveAttribute('data-highlighted', '');
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL(/\/repairs\?tags=\.\.$/);
