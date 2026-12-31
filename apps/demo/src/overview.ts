@@ -1,7 +1,7 @@
 import * as Admin from '#repo/core';
 import { Bookings } from './bookings/Bookings.ts';
 import { Parts } from './parts/Parts.ts';
-import { Repairs } from './repairs/Repairs.ts';
+import { Overdue, Repairs } from './repairs/Repairs.ts';
 
 export class ToConfirm extends Admin.Metric('ToConfirm', {
 	of: Bookings,
@@ -86,5 +86,6 @@ export class Overview extends Admin.Dashboard('Overview', {
 		PerStatus,
 		CostPerRoom
 	],
+	lists: [Overdue],
 	startsWith: 'last 30 days'
 }) {}

@@ -53,9 +53,9 @@ interface PartsCard<Msg> extends Card<Msg> {
 
 const SHOWN_PARTS = 5;
 
-const CARD =
+export const CARD =
 	'relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 rounded-xl bg-card p-4 shadow-xs ring-1 ring-foreground/10 md:p-6';
-const FOCUS = 'outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50';
+export const FOCUS = 'outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50';
 const LINK = 'rounded-sm underline-offset-4 outline-hidden';
 const STRETCHED =
 	'after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50';
@@ -65,13 +65,21 @@ const failureOf = (result: TallyResult) => {
 	return refusalIn(result) ? 'The server refuses it' : 'Trying again';
 };
 
-const failed = <Msg>(h: Html.H<Msg>, text: string) =>
+export const failed = <Msg>(h: Html.H<Msg>, text: string) =>
 	h.span
 		.class('flex items-center gap-1.5 text-sm font-normal text-destructive-text')
 		.attr('role', 'status')
 		.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), text);
 
-const heading = <Msg>(h: Html.H<Msg>, { metric, href, help }: Card<Msg>, stretched: boolean) =>
+export const heading = <Msg>(
+	h: Html.H<Msg>,
+	{
+		metric,
+		href,
+		help
+	}: Pick<Card<Msg>, 'href' | 'help'> & { readonly metric: Pick<AnyMetric, 'title'> },
+	stretched: boolean
+) =>
 	h.div.class('flex items-center gap-1.5 pb-1 text-muted-foreground max-md:col-span-2').children(
 		h.h2.children(
 			h.a
@@ -218,7 +226,7 @@ const saying =
 		return counts(metric) ? `${text} ${nounFor(metric, amount)}` : text;
 	};
 
-const WIDE = 'grow content-start gap-y-0 md:basis-[calc(50%-9px)]';
+export const WIDE = 'grow basis-full content-start gap-y-0 md:basis-[calc(50%-9px)]';
 
 export const trendCard = <Msg>(h: Html.H<Msg>, card: TrendCard<Msg>) => {
 	const { metric, amounts, period } = card;

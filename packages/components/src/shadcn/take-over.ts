@@ -4,14 +4,15 @@ import * as Schema from 'effect/Schema';
 import { Command, Component, Mount, Renderer } from 'effect/ui';
 import { isLetter, Kept } from './waiting.ts';
 
-const MOST_FRAMES = 30;
-
 const nextFrame = Effect.callback<void>((resume) => {
 	requestAnimationFrame(() => resume(Effect.void));
 });
 
-const press = (target: Element, key: string) =>
-	target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+const press = (target: Element, key: string) => {
+	if (key === 'Enter' && target instanceof HTMLAnchorElement) return target.click();
+	for (const type of ['keydown', 'keyup'])
+		target.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
+};
 
 const typeInto = (input: HTMLInputElement, text: string) => {
 	input.value += text;
@@ -45,6 +46,55 @@ export const PressAgain = Command.make(
 		)
 );
 
+const isForMenu = ({ key, isTrusted, isComposing, altKey, ctrlKey, metaKey }: KeyboardEvent) =>
+	isTrusted &&
+	!isComposing &&
+	!(altKey || ctrlKey || metaKey) &&
+	(isLetter(key) || ['Enter', 'ArrowDown', 'ArrowUp'].includes(key));
+
+const keysFor = (box: HTMLElement, typed: readonly string[]) =>
+	Effect.acquireRelease(
+		Effect.sync(() => {
+			const keys = [...typed];
+			const keep = (event: KeyboardEvent) => {
+				if (event.key === 'Escape') keys.length = 0;
+				if (!isForMenu(event)) return;
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				if (event.key !== 'Enter' || !event.repeat) keys.push(event.key);
+			};
+			box.addEventListener('keydown', keep, true);
+			return { keys, keep };
+		}),
+		({ keep }) => Effect.sync(() => box.removeEventListener('keydown', keep, true))
+	);
+
+const typeInMenu = (box: HTMLElement, control: HTMLElement, typed: readonly string[]) =>
+	Effect.scoped(
+		Effect.gen(function* () {
+			const { keys } = yield* keysFor(box, typed);
+			const isOpen = () => control.getAttribute('aria-expanded') === 'true';
+			const focused = () => {
+				const { activeElement } = control.ownerDocument;
+				return box.contains(activeElement) ? activeElement : null;
+			};
+			for (let wasOpen = false; !isOpen() || focused() === control; wasOpen ||= isOpen()) {
+				if (focused() === null || (wasOpen && !isOpen())) return;
+				yield* nextFrame;
+			}
+			while (keys.length > 0 && isOpen()) {
+				const at = focused();
+				const entry =
+					at instanceof HTMLInputElement ? at : (box.querySelector('[data-highlighted]') ?? at);
+				const key = entry === null ? undefined : keys.shift();
+				if (entry instanceof HTMLInputElement && key !== undefined && isLetter(key))
+					typeInto(entry, key);
+				else if (entry !== null && key !== undefined) press(entry, key);
+				yield* nextFrame;
+			}
+		})
+	);
+
 export const TakeOver = Mount.make(
 	'TakeOver',
 	{ args: { id: Schema.String, kept: Kept }, beforeCommit: true },
@@ -55,25 +105,21 @@ export const TakeOver = Mount.make(
 			const isInput = control instanceof HTMLInputElement;
 			if (focused && (isInput || !opens || pressedBy !== null))
 				control.focus({ preventScroll: true });
+			if (opens && !isInput) {
+				if (control.getAttribute('aria-readonly') !== 'true') yield* typeInMenu(box, control, keys);
+				return Component.noop;
+			}
 			if (text === '' && keys.length === 0) return Component.noop;
 			yield* nextFrame;
-			const { ownerDocument } = control;
-			let target: Element = control;
-			for (let frame = 0; opens && !isInput && frame < MOST_FRAMES; frame += 1) {
-				const active = ownerDocument.activeElement;
-				if (active && active !== control && box.contains(active)) {
-					target = active;
-					break;
-				}
-				yield* nextFrame;
-			}
 			if (isInput && text !== '') {
 				typeInto(control, text);
 				yield* nextFrame;
 			}
 			for (const key of keys) {
-				if (isLetter(key) && target instanceof HTMLInputElement) typeInto(target, key);
-				else press(target, key);
+				const { activeElement } = control.ownerDocument;
+				const at = activeElement && box.contains(activeElement) ? activeElement : control;
+				if (isLetter(key) && at instanceof HTMLInputElement) typeInto(at, key);
+				else press(at, key);
 				yield* nextFrame;
 			}
 			return Component.noop;

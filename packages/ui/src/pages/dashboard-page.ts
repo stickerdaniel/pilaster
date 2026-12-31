@@ -24,6 +24,7 @@ import type { Board, Setup } from './kit.ts';
 import { metricHelp } from './metric-help.ts';
 import { HEADING, message, PAGE } from './parts.ts';
 import { dashboardTo, routeTo, RouteValue } from './routes.ts';
+import { shortListOf } from './short-list.ts';
 
 export const DashboardProps = Schema.Struct({
 	route: RouteValue,
@@ -58,14 +59,21 @@ const isWaiting = (metric: AnyMetric) =>
 const hasPeriod = (metrics: readonly AnyMetric[]) =>
 	metrics.some(({ period }) => period !== undefined);
 
-export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board[]) => {
+export const dashboardPageOf = (setup: Setup, boards: readonly Board[]) => {
+	const { bound, routes } = setup;
 	const Heading = Html.ref('DashboardHeading', 'h1');
 
 	const shownTo = (person: string) =>
 		boards.flatMap((board) => {
-			const metrics = board.metricsFor(person);
-			return metrics.length > 0 ? [{ board, metrics }] : [];
+			const [metrics, lists] = [board.metricsFor(person), board.listsFor(person)];
+			return metrics.length + lists.length > 0 ? [{ board, metrics, lists }] : [];
 		});
+
+	const shortLists = new Map(
+		boards.flatMap(({ lists }) =>
+			lists.map((each) => [each.name, shortListOf(setup, each)] as const)
+		)
+	);
 
 	const isAt = ({ route }: DashboardProps, { tag }: Board) => route._tag === tag;
 
@@ -127,9 +135,9 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 			const { person, title } = h.props;
 			const resultOf = (board: Board, metric: AnyMetric) =>
 				h.queries[keyOf(board, metric)] ?? AsyncResult.initial();
-			const shown = shownTo(person).flatMap(({ board, metrics }) => {
+			const shown = shownTo(person).flatMap(({ board, metrics, lists }) => {
 				const seen = metrics.filter((metric) => refusalIn(resultOf(board, metric)) !== 'Denied');
-				return seen.length > 0 ? [{ board, metrics: seen }] : [];
+				return seen.length + lists.length > 0 ? [{ board, metrics: seen, lists }] : [];
 			});
 			const asked = h.props.route.search['period'];
 
@@ -154,7 +162,8 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 					})
 					.children(
 						board.title,
-						metrics.every(isWaiting) &&
+						metrics.length > 0 &&
+							metrics.every(isWaiting) &&
 							h.span.class('min-w-[1ch] tabular-nums').children(
 								Option.match(countOf(each), {
 									onNone: () => '',
@@ -176,7 +185,7 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 				return message(h, Heading, title, denial, shown.length > 0 ? tabs() : undefined);
 			}
 
-			const { board, metrics: seen } = current;
+			const { board, metrics: seen, lists } = current;
 			const period = periodIn(h.props, board);
 			const times = seen
 				.map((metric) => readAt(resultOf(board, metric)))
@@ -259,11 +268,12 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 							.children(
 								numbers.map((metric) => numberCard(h, cardOf(metric)).key(metric.metricName))
 							),
-					trends.length + inParts.length > 0 &&
+					trends.length + inParts.length + lists.length > 0 &&
 						h.div.class('flex flex-wrap gap-3 md:gap-4').children(
 							trends.map((metric) =>
 								trendCard(h, { ...cardOf(metric), period }).key(metric.metricName)
 							),
+							lists.map(({ name }) => shortLists.get(name)?.(h, { key: name, props: { person } })),
 							inParts.map(({ metric, by }) => {
 								const filters = askedBy(metric, period);
 								const narrowing = narrowingIn(metric.of, by);
