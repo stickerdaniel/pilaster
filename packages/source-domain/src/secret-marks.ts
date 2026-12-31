@@ -1,7 +1,6 @@
 import type * as Schema from 'effect/Schema';
 import { secretsIn } from '#repo/core/internal';
 import { isBox } from './secrets.ts';
-import type { AnyRecord } from './sight.ts';
 
 type Fields = Schema.Struct.Fields;
 
@@ -17,7 +16,7 @@ const markOf = (value: unknown) => {
 
 export const eachSecret = (change: (value: unknown) => unknown) => (fields: Fields) => {
 	const secrets = secretsIn(fields);
-	return <R extends AnyRecord | null>(record: R): R =>
+	return <R extends Readonly<Record<string, unknown>> | null>(record: R): R =>
 		record === null || secrets.length === 0
 			? record
 			: {
@@ -28,3 +27,4 @@ export const eachSecret = (change: (value: unknown) => unknown) => (fields: Fiel
 				};
 };
 export const markedBy = eachSecret(markOf);
+export const withoutTexts = eachSecret((value) => (markOf(value) === '' ? '' : value));

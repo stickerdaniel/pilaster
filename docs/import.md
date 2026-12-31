@@ -112,6 +112,8 @@ Upper case, spaces and signs make no difference. A column that fits two fields i
 
 The browser empties a column whose heading names a secret, also when the person does not see this field. A password under any other heading, such as "PW", goes to the server as it is, and the server keeps the rows that were left out for 7 days. Take such a column out of the file first.
 
+A script that sends rows itself gives a secret as `Domain.Sealed(Schema.String).plain('Mailbox/7', text)`. The server empties every other text for a secret before it stores the rows, and leaves these rows out.
+
 ## Who may import
 
 A person needs these rights together:

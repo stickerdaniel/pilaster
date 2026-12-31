@@ -74,7 +74,7 @@ const holds =
 	({ key }: Admin.Right) =>
 		!lacks.includes(key);
 
-const Records = recordsOf({ session: SignedIn, person: Asker, holds });
+export const Records = recordsOf({ session: SignedIn, person: Asker, holds });
 
 const readable = Schema.makeFilter((text: string) => {
 	if (text.endsWith('unreadable')) throw new Error(`Nobody can read ${text}`);
@@ -149,6 +149,11 @@ const accountsAt = ({ reveals = true, closed = false }: Release) => {
 		title: 'Set password',
 		given: { id: 'id' }
 	});
+	class Letters extends Records.Lens('Letters', {
+		from: AccountRecord,
+		where: () => ({ name: { startsWith: 'Mail' } }),
+		list: ['name', 'password']
+	}) {}
 	class Accounts extends Records.Resource('Accounts', {
 		from: AccountRecord,
 		right: MayRead,
@@ -157,7 +162,9 @@ const accountsAt = ({ reveals = true, closed = false }: Release) => {
 		filters: ['name'],
 		sorts: ['id', 'name'],
 		actions: [Set],
-		exports: MayRead
+		exports: MayRead,
+		imports: MayEdit,
+		lenses: [Letters]
 	}) {}
 	const resources = Records.all(Accounts);
 	class Safe extends Domain.Model('Safe', {

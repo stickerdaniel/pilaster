@@ -1,12 +1,14 @@
+import { toToolkit } from '@alchemy.run/domain/Ai';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { decisionOn } from './origin.ts';
-import { openAccounts, plain, type OpenAccounts } from './testing/accounts.ts';
+import { openAccounts, plain, Records, type OpenAccounts } from './testing/accounts.ts';
 import { layerSecrets } from './secret-keys.ts';
 import { markedBy } from './secret-marks.ts';
 import { databaseOf, eventually, openPlaces } from './testing/erasing.ts';
@@ -128,6 +130,68 @@ test('each reader gets a mark, which another password changes and an empty one l
 			expect(empty).toBeNull();
 			const again = yield* change(ada, 'post', 1, { password: plain('post', FIRST) });
 			expect(yield* markIn('post', again.commits)).not.toEqual(first);
+		})
+	));
+
+test('a lens, a message to an open page, a notice and the tools of an agent have the mark at most', () =>
+	run(
+		Effect.gen(function* () {
+			const accounts = yield* openAccounts();
+			const { ada, here, SafeApi } = accounts;
+			const made = yield* create(ada, 'post');
+			const lens = yield* ada.AccountPage({ ...LISTING, filters: {}, lens: 'Letters' } as never, {
+				atLeast: made.commits
+			});
+			const mark = `sealed.${(yield* boxPartsOf(accounts, 'post'))[1]}`;
+			expect(lens.entries.map(({ record }) => record.password as unknown)).toEqual([mark]);
+
+			const messages = yield* Effect.forkScoped(
+				ada.AccountChanges.watch('post').pipe(Stream.take(2), Stream.runCollect)
+			);
+			yield* Effect.sleep('100 millis');
+			const changed = yield* change(ada, 'post', 1, { password: plain('post', SECOND) });
+			const heard = yield* Fiber.join(messages);
+			yield* here(
+				Effect.flatMap(Records.Notices, ({ send }) =>
+					send({
+						id: 'look',
+						to: { person: 'ada' },
+						text: 'Look at the mail',
+						opens: { resourceName: 'Accounts', id: 'post' }
+					})
+				)
+			);
+			const pulse = yield* ada.PilasterPulse({ desk: null, notices: true });
+			expect(pulse.notices?.list).toHaveLength(1);
+
+			const { toolkit, layer } = toToolkit(SafeApi, {
+				expose: ['AccountPage', 'AccountDetails', 'UpdateAccount'],
+				headers: Effect.succeed({ person: 'ada' })
+			});
+			const tool = (name: string, input: object) =>
+				Effect.gen(function* () {
+					const { handle } = yield* toolkit;
+					const answers = yield* handle(`SafeApi_${name}` as never, { input } as never);
+					return JSON.stringify(yield* Stream.runCollect(answers));
+				}).pipe(Effect.provide(layer), here);
+			yield* ada.AccountDetails({ id: 'post' }, { atLeast: changed.commits });
+			const answers = [
+				yield* tool('AccountPage_ask', { ...LISTING, filters: {} }),
+				yield* tool('AccountDetails_ask', { id: 'post' }),
+				yield* tool('UpdateAccount_send', {
+					id: 'post',
+					revision: 2,
+					changes: { name: 'Mail two' }
+				})
+			];
+			const [, second = '', ciphertext = ''] = yield* boxPartsOf(accounts, 'post');
+			for (const answer of answers.slice(0, 2)) expect(answer).toContain(`sealed.${second}`);
+			expect(answers[2]).toContain('commits');
+			const told = JSON.stringify([lens, heard, pulse, answers]);
+			expect(told).not.toContain(MARKER);
+			expect(ciphertext).not.toBe('');
+			expect(told).not.toContain(ciphertext);
+			expect(JSON.stringify([heard, pulse])).not.toContain('sealed.');
 		})
 	));
 
@@ -282,6 +346,60 @@ test('a script brings a password that lies sealed, and a row that does not fit i
 				brought: 0,
 				differs: [{ id: 'bank', fields: ['password'] }]
 			});
+		})
+	));
+
+test('a file that a script sends with a password leaves its text nowhere', () =>
+	run(
+		Effect.gen(function* () {
+			const database = yield* databaseOf(openAccounts as never)(postgres);
+			const accounts = (yield* database.serve()) as unknown as OpenAccounts;
+			const { ada, heard } = accounts;
+			const id = 'import-mail';
+			const loose = { subject: 'Account/four', box: MARKER };
+			const row = (id: string, line: number, password: unknown) => ({
+				line,
+				id,
+				revision: null,
+				met: [],
+				values: { name: `Mail ${id}`, password },
+				cells: [`Mail ${id}`, ''],
+				reason: null
+			});
+			const give = (part: number, rows: readonly object[]) =>
+				ada.PilasterImportRows({ id, part, rows } as never);
+			yield* ada.AccountImport({
+				id,
+				file: 'mail.csv',
+				columns: ['Name', 'Password'],
+				rows: 4,
+				parts: 2,
+				existing: 'leaveOut'
+			} as never);
+			yield* give(0, [
+				row('one', 1, FIRST),
+				row('two', 2, plain('two', SECOND)),
+				row('four', 4, loose)
+			]);
+			yield* eventually(database.placesOf('Mail two'), (places) =>
+				places.some((place) => place.includes('run_lines'))
+			);
+			expect(yield* database.placesOf(MARKER)).toEqual([]);
+			yield* give(1, [row('three', 3, null)]);
+			const left = yield* eventually(
+				ada.PilasterImportLeft({ id, after: null } as never) as Effect.Effect<unknown>,
+				(found) => JSON.stringify(found).includes('valid password')
+			);
+			expect(yield* database.placesOf(MARKER)).toEqual([]);
+			expect(left).toMatchObject({
+				rows: [
+					{ line: 1, reason: 'Password: Enter a valid password.' },
+					{ line: 4, reason: 'Password: Enter a valid password.' }
+				]
+			});
+			expect(JSON.stringify([left, heard])).not.toContain(MARKER);
+			const shown = ada.AccountSecret({ id: 'two', field: 'password' });
+			expect(Redacted.value((yield* eventually(shown, Boolean)) ?? Redacted.make(''))).toBe(SECOND);
 		})
 	));
 
