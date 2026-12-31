@@ -25,7 +25,8 @@ import { withRows } from './rows.ts';
 
 export const PEOPLE = {
 	office: { id: '1', name: 'Arlo Ashdown', role: 'office', teamIds: [] },
-	reception: { id: '10', name: 'Bea Birch', role: 'reception', teamIds: [] }
+	reception: { id: '10', name: 'Bea Birch', role: 'reception', teamIds: [] },
+	trainee: { id: '11', name: 'Cem Cole', role: 'office', teamIds: ['trainees'] }
 } as const;
 export type Role = keyof typeof PEOPLE;
 
@@ -66,7 +67,8 @@ const Good = Schema.Struct({
 	facts: Admin.Entries({ most: 10 }),
 	day: Schema.String.check(Schema.isNonEmpty()).pipe(Admin.lasting(LASTING)),
 	margin: Schema.Int,
-	status: Admin.Choice({ off: 'Off sale', on: 'On sale' })
+	status: Admin.Choice({ off: 'Off sale', on: 'On sale' }),
+	discount: Schema.NullOr(Schema.Int)
 }).check(
 	Schema.makeFilter(
 		({ price, amount }) =>
@@ -95,8 +97,10 @@ class GoodRecord extends Records.Aggregate('Good', {
 	right: MayListBookings,
 	access: {
 		margin: { hidden: ({ person }) => person.role === 'reception' },
-		price: { readOnly: ({ values }) => (values.price ?? 0) >= 1000 }
+		price: { readOnly: ({ values }) => (values.price ?? 0) >= 1000 },
+		discount: { hidden: ({ person }) => person.teamIds.includes('trainees') }
 	},
+	when: { discount: { while: { status: ['on'] } } },
 	commands: [PutOnSale, TakeOffSale],
 	decide: {
 		PutOnSale: () => ({ status: 'on' as const }),
@@ -202,7 +206,8 @@ export const HINGE = {
 	],
 	day: '2027-01-04',
 	margin: 3,
-	status: 'off'
+	status: 'off',
+	discount: null
 } as const;
 
 export const openStall = Effect.fn(function* (
@@ -228,7 +233,9 @@ export const openStall = Effect.fn(function* (
 		const row = { ...PEOPLE[role], role: now };
 		yield* persons.write([{ id: row.id, row, stream: 'script', seq: (seq += 1) }]);
 	});
-	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
+	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) =>
+		rank(role, PEOPLE[role].role)
+	);
 	const inProcess = besideThePage(StallApi, services);
 	const clientFor = (role: Role) =>
 		Effect.provide(
