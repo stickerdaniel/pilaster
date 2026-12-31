@@ -160,6 +160,23 @@ test('a refused move takes the ones behind it along', async ({ page }) => {
 	expect(await page.evaluate(() => window.ranks.sent())).toBe(1);
 });
 
+test('a refusal reaches a waiting move of a list that was opened again', async ({ page }) => {
+	await openFive(page);
+	await page.evaluate(() => window.ranks.hold());
+	await dragTo(page, 'Song 5', 'Song 2', -4);
+	await page.getByRole('link', { name: 'Song 3', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Song 3' })).toBeVisible();
+	await page.getByRole('link', { name: 'Songs', exact: true }).first().click();
+	await stands(page, FIVE);
+	await dragTo(page, 'Song 4', 'Song 3', -4);
+	await stands(page, ['Song 1', 'Song 2', 'Song 4', 'Song 3', 'Song 5']);
+	await page.evaluate(() => window.ranks.move('s2', null, 's1'));
+	await page.evaluate(() => window.ranks.release());
+	await expect(notice(page, 'The list has changed.')).toBeVisible();
+	await stands(page, ['Song 2', 'Song 1', 'Song 3', 'Song 4', 'Song 5']);
+	expect(await page.evaluate(() => window.ranks.sent())).toBe(1);
+});
+
 test('a neighbour that was moved meanwhile refuses the move, and the list shows the new order', async ({
 	page
 }) => {
