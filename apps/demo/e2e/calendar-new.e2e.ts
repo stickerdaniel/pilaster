@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { atNow, block, CALENDAR, drawnWeek, fromNow } from './calendar.ts';
-import { holdBack, open, tabTo, test, type Demo } from './demo.ts';
+import { holdBack, open, standsStill, tabTo, test, type Demo } from './demo.ts';
 
 test.use({ timezoneId: 'Europe/Berlin', viewport: { width: 1440, height: 900 } });
 
@@ -354,10 +354,9 @@ test.describe('on a phone', () => {
 		await room(page, 'Harbor Room').tap({ position: { x: 30, y: 14.2 * HOUR } });
 		await expect(form(page).getByRole('combobox', { name: 'Room' })).toHaveText('Harbor Room');
 		await expect.poll(() => roomNote(page)).toBe('"12 seats"');
+		await standsStill(page);
 		const topOf = async (part: Locator) => (await part.boundingBox())?.y ?? 0;
-		await expect
-			.poll(async () => (await topOf(form(page))) - (await topOf(added(page))))
-			.toBeGreaterThan(20);
+		expect((await topOf(form(page))) - (await topOf(added(page)))).toBeGreaterThan(20);
 		await fill(page);
 		await form(page).getByRole('button', { name: 'Create booking' }).tap();
 		await expect(block(page, /^Pricing talk, Harbor Room, .* 2 – 3pm/)).toBeVisible();
