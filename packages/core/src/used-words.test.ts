@@ -63,10 +63,24 @@ test.each<[string, Schema.Struct.Fields, string]>([
 	);
 });
 
-test('a part with offersUsed stops the admin at the start', () => {
-	const Stay = Schema.Struct({ id: Schema.String, wish: Used });
-	expect(() => guestsWith({ stays: Admin.Parts(Stay, { title: 'wish' }) })).toThrow(
-		'The field stays.wish of Guests has offersUsed, and it belongs to a part'
+const Stay = Schema.Struct({ id: Schema.String, wish: Used });
+const Place = Schema.Struct({ city: Used });
+
+test.each<[string, Schema.Struct.Fields, string]>([
+	['a part', { stays: Admin.Parts(Stay, { title: 'wish' }) }, 'stays.wish'],
+	['a group of fields', { home: Place }, 'home.city'],
+	['a group that may be empty', { home: Schema.NullOr(Place) }, 'home.city'],
+	['a group in a group', { home: Schema.Struct({ place: Place }) }, 'home.place.city']
+])('%s with offersUsed stops the admin at the start', (_, fields, path) => {
+	expect(() => guestsWith(fields)).toThrow(
+		`The field ${path} of Guests has offersUsed, and it belongs to a part`
+	);
+});
+
+test('a part that an action asks for stops the admin at the start', () => {
+	const stays = Admin.Parts(Stay, { title: 'wish' });
+	expect(() => guestsWith({ wish: Used }, { stays })).toThrow(
+		'The input stays.wish of Move has offersUsed, and it belongs to a part'
 	);
 });
 

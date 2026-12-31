@@ -110,7 +110,7 @@ export const Guest = Schema.Struct({
 - The offers come from the records that the person may see and that are not archived. [What the offers tell](rights.md#what-the-offers-of-a-field-tell) has the rules for hidden records. A person who may not open the list gets no offers.
 - A person for whom a [rule](rights.md#which-fields-a-person-sees) may hide the field, in all records or in some, types it without offers.
 - An [action](actions.md) that asks for the field offers the same texts. A [link](resources.md#link-two-records) offers the texts of its own fields, from the links whose two records the person sees.
-- The start refuses the word on a field of a part, on a text in several languages and on anything but one line of text. A [resource with queries of your own](dashboards.md#a-resource-with-queries-of-your-own) needs `choices` in its reads and answers there with the texts.
+- The start refuses the word on a field of a part or of a nested `Schema.Struct`, also in the input of an action, on a text in several languages and on anything but one line of text. A [resource with queries of your own](dashboards.md#a-resource-with-queries-of-your-own) needs `choices` in its reads and answers there with the texts.
 
 ## Several choices and tags
 
