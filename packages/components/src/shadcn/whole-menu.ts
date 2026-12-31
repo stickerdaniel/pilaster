@@ -112,10 +112,14 @@ export const WholeMenu = Html.component({
 									)
 								)
 								.attr('data-slot', 'dropdown-menu-content')
-								.onMount(
-									KeepSide({ trigger: h.props.id, side }).pipe(
-										Mount.map((side) => MenuMessage.TookSide({ side }))
-									)
+								.forward((popup) =>
+									open
+										? popup.onMount(
+												KeepSide({ trigger: h.props.id, side }).pipe(
+													Mount.map((side) => MenuMessage.TookSide({ side }))
+												)
+											)
+										: popup
 								)
 								.children(
 									h.props.items.flatMap(

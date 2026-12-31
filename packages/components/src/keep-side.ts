@@ -6,6 +6,16 @@ import { Mount } from 'effect/ui';
 
 export const OpenSide = Schema.NullOr(Schema.Literals(['top', 'bottom']));
 
+const MOST_APART = 8;
+
+const sideOf = (popup: Element, trigger: Element | null): typeof OpenSide.Type => {
+	if (!trigger) return null;
+	const menu = popup.getBoundingClientRect();
+	const button = trigger.getBoundingClientRect();
+	if (Math.abs(menu.top - button.bottom) < MOST_APART) return 'bottom';
+	return Math.abs(button.top - menu.bottom) < MOST_APART ? 'top' : null;
+};
+
 const hiddenIn = ({ scrollHeight, clientHeight }: Element) => scrollHeight - clientHeight;
 
 export const KeepSide = Mount.makeStream(
@@ -20,11 +30,10 @@ export const KeepSide = Mount.makeStream(
 				const look = () => {
 					cancelAnimationFrame(frame);
 					frame = requestAnimationFrame(() => {
-						const trigger = popup.ownerDocument.getElementById(current.trigger);
-						if (!trigger) return;
-						const isAbove = popup.getBoundingClientRect().top < trigger.getBoundingClientRect().top;
+						const side = sideOf(popup, popup.ownerDocument.getElementById(current.trigger));
+						if (side === null) return look();
 						hidden = hiddenIn(popup);
-						Queue.offerUnsafe(queue, isAbove ? 'top' : 'bottom');
+						Queue.offerUnsafe(queue, side);
 					});
 				};
 				yield* Effect.acquireRelease(
@@ -38,6 +47,7 @@ export const KeepSide = Mount.makeStream(
 						const forget = () => Queue.offerUnsafe(queue, null);
 						grown.observe(popup, { childList: true, subtree: true });
 						window.addEventListener('resize', forget);
+						popup.style.marginInlineEnd = '';
 						look();
 						return () => {
 							cancelAnimationFrame(frame);

@@ -286,6 +286,10 @@ for (const viewport of [
 		});
 }
 
+const blockedInTheMiddle = {
+	...requests,
+	rooms: requests.rooms.map((room) => (room.id === 'room-12' ? { ...room, icom: true } : room))
+};
 const moveTo = (button: Locator, top: number) =>
 	button.evaluate((node, top) => {
 		for (let box = node.parentElement; box; box = box.parentElement)
@@ -294,7 +298,7 @@ const moveTo = (button: Locator, top: number) =>
 
 for (const width of [1440, 390])
 	for (const [side, top, height] of [
-		['below', 296, 486],
+		['below', 290, 486],
 		['above', 180, 330]
 	] as const)
 		test(`a menu that opened ${side} its button keeps its items in place when a long reason arrives at ${width} px`, async ({
@@ -303,9 +307,12 @@ for (const width of [1440, 390])
 		}) => {
 			await page.setViewportSize({ width, height });
 			const held = ['RoomDetails'];
-			const { answer } = await open(page, await start(requests), { path: '/requests', held });
+			const { answer } = await open(page, await start(blockedInTheMiddle), {
+				path: '/requests',
+				held
+			});
 			await expect(names(page)).toHaveCount(25);
-			const button = menuOf(page, 'Room 23');
+			const button = menuOf(page, 'Room 12');
 			await expect(async () => {
 				await moveTo(button, top);
 				expect(Math.abs(((await button.boundingBox())?.y ?? 0) - top)).toBeLessThan(8);
