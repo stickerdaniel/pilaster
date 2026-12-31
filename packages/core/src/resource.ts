@@ -24,7 +24,7 @@ import type { AnyLens } from './lens.ts';
 import type { Open } from './open.ts';
 import type { OwnLensOf } from './own-lens.ts';
 import { checkLinks, type Link } from './link.ts';
-import { When } from './period.ts';
+import { TimeWord } from './period.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
 import { linesOf } from './lines.ts';
 import { checkSubtitle } from './subtitle.ts';
@@ -378,7 +378,7 @@ export const chosenFrom = (resource: FilterSetup, field: string): Schema.Constra
 	const held = schema.fields[field] ?? Schema.Never;
 	const narrowing = narrowingIn(resource, field);
 	if (narrowing !== 'time') return narrowing ? undefined : (filterAs[field] ?? held);
-	return When.annotate({ title: fieldOf(field, held).title, admin: { kind: 'when' } });
+	return TimeWord.annotate({ title: fieldOf(field, held).title, admin: { kind: 'when' } });
 };
 
 export const filterValueOf = (

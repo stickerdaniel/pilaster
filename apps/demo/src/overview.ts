@@ -87,5 +87,17 @@ export class Overview extends Admin.Dashboard('Overview', {
 		CostPerRoom
 	],
 	lists: [Overdue],
+	periods: [
+		'today',
+		'yesterday',
+		'this week',
+		'this month',
+		'this quarter',
+		'this year',
+		'last 7 days',
+		'last 30 days',
+		'last 90 days',
+		'last 12 months'
+	],
 	startsWith: 'last 30 days'
 }) {}
