@@ -1,6 +1,8 @@
 import type { Progress } from '@alchemy.run/domain/Projection';
 import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
+import { offersIn, relationsOf } from '#repo/core/internal';
+import { listedOf, offeredBy, type Listed } from './origin.ts';
 
 export interface Claim {
 	readonly holds: readonly string[];
@@ -11,6 +13,22 @@ export interface Holding {
 	readonly holds: readonly string[];
 	readonly receipt: Parameters<Progress['caughtUp']>[0];
 }
+
+export const contestedIn = (own: Listed) => {
+	const { aggregate, sighted } = own.origin;
+	const offers = Object.entries(offersIn(sighted.schema)).flatMap(([path, { has = {} }]) => {
+		const among = Object.values(has).filter(
+			(other) => offeredBy(own, other).origin.aggregate === aggregate
+		);
+		return among.length > 0 ? [{ path, through: among.map((other) => other.through) }] : [];
+	});
+	const holds = new Set(offers.flatMap(({ through }) => through));
+	return relationsOf(sighted.schema).flatMap(({ field, relation }) =>
+		holds.has(field) || offers.some(({ path }) => path === field)
+			? [{ field, isHeld: holds.has(field), table: listedOf(relation(), field).shape.name }]
+			: []
+	);
+};
 
 export const firstToClaim = <Line>(
 	lines: readonly Line[],

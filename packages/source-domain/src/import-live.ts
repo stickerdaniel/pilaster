@@ -50,9 +50,9 @@ import {
 	type ImportRow
 } from './import.ts';
 import { nameOfRead } from './named.ts';
-import { contestedIn, decisionOn } from './origin.ts';
+import { decisionOn } from './origin.ts';
 import { readerOf, type Person } from './reader.ts';
-import type { Claim } from './run-claims.ts';
+import { contestedIn, type Claim } from './run-claims.ts';
 import type { OpenLine, Settled } from './run-rows.ts';
 import { IMPORT, knownRun, PilasterRunMissing, type KnownRun, type Runs } from './run.ts';
 import { withStanding } from './standing.ts';

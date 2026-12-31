@@ -31,7 +31,7 @@ const heldFor = (viewer: Viewer, other: Other, but?: Kept): Held => {
 	const { person, holds } = viewer;
 	const listed = listedBy(other);
 	const inner = whereOfOther(other, viewer);
-	const isKept = but !== undefined && listed.origin.sighted.schema === but.schema;
+	const isKept = but && but.id !== '' && listed.origin.sighted.schema === but.schema;
 	const others = isKept ? [{ id: { notIn: [but.id] } }] : [];
 	const inUse = listed.origin.archives && !namesArchived(inner) ? [IN_USE] : [];
 	const relatedTo = (target: Listed): Related => ({
