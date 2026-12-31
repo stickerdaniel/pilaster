@@ -3,6 +3,7 @@ import type { FieldFilter } from '@alchemy.run/domain/Filter';
 import {
 	CHECKED,
 	listMistake,
+	offersIn,
 	refuse,
 	refuseUnknown,
 	relationsOf,
@@ -14,19 +15,28 @@ import {
 	type RecordSchema,
 	type ReferenceOf
 } from '#repo/core/internal';
-import { endsBeside, listedBy, listedFor, originOf, type From, type NameIn } from './origin.ts';
+import {
+	endsBeside,
+	listedBy,
+	listedFor,
+	listedOf,
+	originOf,
+	type From,
+	type Listed,
+	type NameIn
+} from './origin.ts';
 
 type SchemaIn<O> = O extends From ? O['schema'] : never;
 type Plain<S extends RecordSchema> = Omit<S['Type'], ListOf<S>>;
 
-export type WhereWith<S extends RecordSchema, Of> = {
-	readonly [Name in keyof Plain<S> | Extract<keyof Of, string>]?: FieldFilter<
+export type WhereWith<S extends RecordSchema, Of, But = never> = {
+	readonly [Name in Exclude<keyof Plain<S>, But> | Extract<keyof Of, string>]?: FieldFilter<
 		Name extends keyof Plain<S> ? Plain<S>[Name] : boolean
 	>;
 } & {
-	readonly AND?: ReadonlyArray<WhereWith<S, Of>>;
-	readonly OR?: ReadonlyArray<WhereWith<S, Of>>;
-	readonly NOT?: WhereWith<S, Of>;
+	readonly AND?: ReadonlyArray<WhereWith<S, Of, But>>;
+	readonly OR?: ReadonlyArray<WhereWith<S, Of, But>>;
+	readonly NOT?: WhereWith<S, Of, But>;
 };
 
 export type Has<Of, Person> = {
@@ -79,9 +89,19 @@ interface Declared {
 
 const KNOWN: Record<keyof Declared, true> = { of: true, through: true, where: true };
 
-const checkOther = (whose: string, name: string, from: From, { of, through }: Declared) => {
+interface Named {
+	readonly schema: RecordSchema;
+	readonly name: string;
+}
+
+const namedAs = (from: From): Named => ({
+	schema: from.schema,
+	name: originOf(from).aggregate.aggregateName
+});
+
+const checkOther = (whose: string, name: string, from: Named, { of, through }: Declared) => {
 	const other = of();
-	const [{ aggregate: asked }, { aggregate }] = [originOf(other), originOf(from)];
+	const { aggregate: asked } = originOf(other);
 	if (!listedFor(other.schema))
 		refuse(
 			`The condition ${name} of ${whose} asks ${asked.aggregateName}, and no resource of the panel shows it, so nobody would have the right to it. Make a resource for it with Records.Resource`
@@ -90,22 +110,21 @@ const checkOther = (whose: string, name: string, from: From, { of, through }: De
 		({ field, inner }) => field === through && inner === undefined
 	);
 	if (reference?.relation() !== from.schema)
-		refuse(listMistake(through, asked.aggregateName, aggregate.aggregateName));
+		refuse(listMistake(through, asked.aggregateName, from.name));
 	if (reference?.isList) refuse(severalMistake(through, asked.aggregateName));
 };
 
-const checkName = (whose: string, name: string, from: From, declared: Declared) => {
+const checkName = (whose: string, name: string, from: Named, declared: object) => {
 	refuseUnknown(`The condition ${name} of ${whose}`, declared, KNOWN);
-	if (Object.hasOwn(from.schema.fields, name))
-		refuse(namedMistake(whose, name, originOf(from).aggregate.aggregateName));
+	if (Object.hasOwn(from.schema.fields, name)) refuse(namedMistake(whose, name, from.name));
 };
 
 export const othersFrom = (whose: string, from: From, has: object = {}): Others =>
 	Object.fromEntries(
 		Object.entries(has as Readonly<Record<string, Declared>>).map(([name, declared]) => {
-			if (CHECKED) checkName(whose, name, from, declared);
+			if (CHECKED) checkName(whose, name, namedAs(from), declared);
 			const listed = () => {
-				if (CHECKED) checkOther(whose, name, from, declared);
+				if (CHECKED) checkOther(whose, name, namedAs(from), declared);
 				return listedBy(declared);
 			};
 			const { through, where } = declared;
@@ -120,3 +139,22 @@ export const othersFrom = (whose: string, from: From, has: object = {}): Others 
 			];
 		})
 	);
+
+export const checkOffered = ({ origin }: Listed) => {
+	const { aggregate, sighted } = origin;
+	for (const [path, { has = {} }] of Object.entries(offersIn(sighted.schema))) {
+		const relation = relationsOf(sighted.schema).find(({ field }) => field === path);
+		if (!relation) continue;
+		const target = listedOf(relation.relation(), path);
+		const from = {
+			schema: target.origin.sighted.schema,
+			name: target.origin.aggregate.aggregateName
+		};
+		const whose = `${path} in offers of ${aggregate.aggregateName}`;
+		for (const [name, declared] of Object.entries(has)) {
+			checkName(whose, name, from, declared);
+			const { of = () => aggregate as unknown as From } = declared;
+			checkOther(whose, name, from, { ...declared, of } as Declared);
+		}
+	}
+};

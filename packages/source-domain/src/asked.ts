@@ -8,6 +8,7 @@ import {
 	type AnyResource,
 	type Other,
 	type Others,
+	type RecordSchema,
 	type Viewer
 } from '#repo/core/internal';
 import { endsBeside, listedBy, type Listed } from './origin.ts';
@@ -21,10 +22,17 @@ const IN_USE = { archived: false } as Where;
 
 const namesArchived = (where: object) => fieldsOfWhere(where).includes('archived');
 
-const heldFor = (viewer: Viewer, other: Other): Held => {
+interface Kept {
+	readonly schema: RecordSchema;
+	readonly id: string;
+}
+
+const heldFor = (viewer: Viewer, other: Other, but?: Kept): Held => {
 	const { person, holds } = viewer;
 	const listed = listedBy(other);
 	const inner = whereOfOther(other, viewer);
+	const isKept = but && but.id !== '' && listed.origin.sighted.schema === but.schema;
+	const others = isKept ? [{ id: { notIn: [but.id] } }] : [];
 	const inUse = listed.origin.archives && !namesArchived(inner) ? [IN_USE] : [];
 	const relatedTo = (target: Listed): Related => ({
 		table: target.shape.name,
@@ -34,17 +42,22 @@ const heldFor = (viewer: Viewer, other: Other): Held => {
 	return {
 		table,
 		through: other.through,
-		where: { AND: [where, ...inUse, closedWhere(inner)] } as Held['where'],
+		where: { AND: [where, ...inUse, ...others, closedWhere(inner)] } as Held['where'],
 		within: Object.fromEntries(
 			endsBeside(listed, other.through).map(({ field, target }) => [field, relatedTo(target)])
 		)
 	};
 };
 
-const askedWith = (viewer: Viewer, where: Where, has: Others): Asked<AnyRecord> => ({
+export const askedWith = (
+	viewer: Viewer,
+	where: Where,
+	has: Others,
+	but?: Kept
+): Asked<AnyRecord> => ({
 	where: where as Asked<AnyRecord>['where'],
 	has: Object.fromEntries(
-		Object.entries(has).map(([name, other]) => [name, heldFor(viewer, other)])
+		Object.entries(has).map(([name, other]) => [name, heldFor(viewer, other, but)])
 	)
 });
 

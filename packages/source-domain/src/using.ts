@@ -41,6 +41,22 @@ interface Used extends Turned {
 	readonly sendersOf: (path: string) => readonly string[];
 }
 
+export const copyingWith =
+	(shown: RecordSchema) =>
+	(stored: Values | null, { brought, named }: Sources) => {
+		const read = new Set<string>();
+		const copyOf: CopyOf = (field, finished) => {
+			const [reference, other] = copiedFrom(shown, field) ?? ['', ''];
+			const [id, held] = [finished[reference], stored?.[field]];
+			const isMoved = stored === null || !Equal.equals(id, stored[reference]);
+			if (!isMoved && !(held === null && named.includes(reference))) return held;
+			const state = typeof id === 'string' && id !== '' && brought(reference, id);
+			if (state !== false) read.add(field);
+			return state ? state[other] : emptyValueOf(shown.fields[field] ?? Schema.Never);
+		};
+		return { read, copyOf };
+	};
+
 export const usesWith = ({
 	guarded,
 	shown
@@ -58,19 +74,7 @@ export const usesWith = ({
 	};
 	const titleOf = (field: string) => fieldOf(field, shown.fields[field] ?? Schema.Never).title;
 	const referenceOf = (field: string) => copiedFrom(shown, field)?.[0] ?? '';
-	const copying = (stored: AnyRecord | null, { brought, named }: Sources) => {
-		const read = new Set<string>();
-		const copyOf: CopyOf = (field, finished) => {
-			const [reference, other] = copiedFrom(shown, field) ?? ['', ''];
-			const [id, held] = [finished[reference], (stored as Values | null)?.[field]];
-			const isMoved = stored === null || !Equal.equals(id, (stored as Values)[reference]);
-			if (!isMoved && !(held === null && named.includes(reference))) return held;
-			const state = typeof id === 'string' && id !== '' && brought(reference, id);
-			if (state !== false) read.add(field);
-			return state ? state[other] : emptyValueOf(shown.fields[field] ?? Schema.Never);
-		};
-		return { read, copyOf };
-	};
+	const copying = copyingWith(shown);
 	const takes = (field: string, value: unknown) =>
 		Schema.is(Schema.toType(shown.fields[field] ?? Schema.Never))(value);
 

@@ -1,11 +1,12 @@
 import * as Domain from '@alchemy.run/domain';
-import type * as Context from 'effect/Context';
+import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
-import { type RecordSchema, type Right } from '#repo/core/internal';
+import { CHECKED, refuse, type RecordSchema, type Right } from '#repo/core/internal';
 import type * as GapLive from './gap-live.ts';
+import type * as HeldLive from './held-live.ts';
 import { late } from './late.ts';
 import type { Holds } from './named.ts';
 import type { Ordering } from './ordering.ts';
@@ -29,13 +30,23 @@ const Gap = Schema.Struct({
 });
 export type Gap = typeof Gap.Type;
 
+const Held = Schema.Struct({
+	record: Schema.String,
+	field: Schema.String,
+	id: Schema.String,
+	followed: Schema.String,
+	has: Schema.Record(Schema.String, Schema.Boolean)
+});
+export type Held = typeof Held.Type;
+
 export class Standing extends Domain.RequestContext<Standing>()(
 	'source-domain/Standing',
 	Schema.Struct({
 		revision: Schema.NullOr(Schema.Int),
 		lost: Schema.Array(Lost),
 		gone: Schema.Array(Gone),
-		gap: Schema.optionalKey(Schema.NullOr(Gap))
+		gap: Schema.optionalKey(Schema.NullOr(Gap)),
+		held: Schema.optionalKey(Schema.Array(Held))
 	})
 ) {}
 
@@ -43,6 +54,11 @@ export interface Asked {
 	readonly aggregate: () => Domain.Aggregate.Any;
 	readonly schema: RecordSchema;
 	readonly holds: Holds;
+}
+
+export interface Offering extends Asked {
+	readonly shown: RecordSchema;
+	readonly made?: (input: Input) => readonly Input[];
 }
 
 export interface Placing extends Asked {
@@ -65,16 +81,29 @@ const readLate = <Module>(
 };
 
 const standingModule = (): Promise<typeof StandingOf> => import('./standing-of.ts');
+const heldModule = (): Promise<typeof HeldLive> => import('./held-live.ts');
 const gapModule = (): Promise<typeof GapLive> => import('./gap-live.ts');
 
 export const standingFor = (asked: Asked) =>
 	readLate(standingModule, ({ standingOf }) => standingOf(asked));
 export const goneFor = (asked: Asked) => readLate(standingModule, ({ goneOf }) => goneOf(asked));
+export const heldFor = (offering: Offering) =>
+	readLate(heldModule, ({ heldOf }) => heldOf(offering));
 export const gapFor = (placing: Placing) => readLate(gapModule, ({ gapOf }) => gapOf(placing));
 
 export class Standings extends RpcMiddleware.Service<Standings, { provides: Standing }>()(
 	'source-domain/Standings'
 ) {}
+if (CHECKED)
+	Object.assign(
+		Standings,
+		Context.Reference(Standings.key, {
+			defaultValue: () =>
+				refuse(
+					'The server has no resources.guards, and its commands read other records before they save. Provide resources.guards beside the layer of the model'
+				)
+		})
+	);
 
 export const guardsWith = (asking: Context.Key<unknown, unknown>) =>
 	Layer.unwrap(
@@ -92,6 +121,19 @@ export const needsStanding = <C extends { readonly rpc: object }>(
 	standings.set(command.rpc, read);
 	return command;
 };
+
+export const together =
+	(...reads: readonly StandingFor[]): StandingFor =>
+	(person, input) =>
+		Effect.map(
+			Effect.forEach(reads, (read) => read(person, input)),
+			(found) => ({
+				revision: null,
+				lost: [],
+				gone: found.flatMap(({ gone }) => gone),
+				held: found.flatMap(({ held = [] }) => held)
+			})
+		);
 
 export const rightsIn = (middleware: readonly Right[]) =>
 	middleware.filter((each) => each !== Standings);
