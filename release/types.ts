@@ -9,7 +9,7 @@ try {
 	await build(join(folder, 'dist'), '--emitDeclarationOnly');
 	await cp(join(ROOT, 'release/package.json'), join(folder, 'package.json'));
 	const found = await Promise.all(
-		['shop', 'sales'].map(async (example) => {
+		['shop', 'sales', 'moving'].map(async (example) => {
 			const project = join(folder, example);
 			await cp(join(ROOT, 'examples', example), project, {
 				recursive: true,

@@ -174,6 +174,7 @@ export {
 	pathOf,
 	partAt,
 	pathOfPart,
+	pathsAt,
 	pathsOf,
 	remembered,
 	searchedPathsOf,

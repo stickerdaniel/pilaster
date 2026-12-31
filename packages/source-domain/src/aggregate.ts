@@ -1,5 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
 import type { DecisionClass } from '@alchemy.run/domain/Decision';
+import type { Key as AggregateKey } from '@alchemy.run/domain/Aggregate';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import { memoize } from 'effect/Function';
@@ -53,6 +54,7 @@ import {
 	type Attaching,
 	type FilesOf
 } from './attaching.ts';
+import type { BringTo } from './bringing.ts';
 import type { Held, Read, Snapshot, Step } from './deciding.ts';
 import {
 	DELETION_PASTS,
@@ -62,6 +64,7 @@ import {
 	type Deletion,
 	type DeletionOf
 } from './deletion.ts';
+import type { FileStore } from './files/store.ts';
 import {
 	changesOf,
 	inputsOf,
@@ -726,7 +729,7 @@ const buildAggregate = <
 			keyOf: ({ id }: { readonly id: string }) => id,
 			decide: {
 				[files.Sweep.tag]: (held: unknown, input: { readonly id: string }) =>
-					Effect.flatMap(deciding, (decide) =>
+					Effect.flatMap(deciding, ({ decide }) =>
 						decide(files.Sweep, 'sweep', { held, input, relations: [], reads: {} })
 					)
 			}
@@ -753,7 +756,22 @@ const buildAggregate = <
 				name,
 				rejects: { update: Update.rejects, archive: Archive.rejects, restore: Restore.rejects },
 				restoring: Restore.tag
-			}).decide
+			})
+	);
+	const bringing = late(
+		() => import('./bringing.ts'),
+		({ bringWith }) =>
+			bringWith({
+				name,
+				aggregate: aggregate as never,
+				schema,
+				stored: record,
+				checks,
+				checkLength: (values) => Effect.flatMap(deciding, ({ checkLength }) => checkLength(values)),
+				archives,
+				ordering: ordering || undefined,
+				events: { Created, Updated, Archived }
+			})
 	);
 
 	const decisionOn = (self: Domain.Aggregate.Any, command: Domain.Command.Any, step: Step) =>
@@ -785,7 +803,7 @@ const buildAggregate = <
 				},
 				decide: ({ record, ...reads }: { readonly record: Read }, input: object) =>
 					deciding.pipe(
-						Effect.flatMap((decide) =>
+						Effect.flatMap(({ decide }) =>
 							decide(command, step, { held: record.state, input, relations, reads })
 						),
 						Effect.map((events) => events.map(record.record))
@@ -831,6 +849,14 @@ const buildAggregate = <
 		Archived,
 		Create,
 		Update,
+		bring: ((rows, options) =>
+			Effect.flatMap(bringing, (bring) => bring(rows as never, options))) as BringTo<
+			AggregateKey<N>,
+			S,
+			Archives,
+			Orders,
+			HoldsFile<S> extends true ? FileStore : never
+		>,
 		...((archives ? { Archive } : {}) as Archives extends false
 			? object
 			: { readonly Archive: typeof Archive }),
