@@ -226,6 +226,20 @@ test.describe('on Android', () => {
 		});
 	}
 
+	test('a tag that a person taps after the keyboard opened its word again leaves no letters behind', async ({
+		page,
+		start
+	}) => {
+		await open(page, await start(crowd), { path: '/repairs/new' });
+		const input = await several('Tags')(page);
+		await page.keyboard.type('draught');
+		await expect(options(page)).toHaveText(['draughtNew tag']);
+		await input.dispatchEvent('compositionstart');
+		await options(page).first().tap();
+		await expect(chip(page, 'Tags', 'draught')).toBeVisible();
+		await emptied(input);
+	});
+
 	test('an answer in the middle of a word leaves its letters, and the next word goes on', async ({
 		page,
 		start
