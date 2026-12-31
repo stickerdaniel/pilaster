@@ -984,31 +984,31 @@ const answerOf = (
 			const person = yield* asking as unknown as Effect.Effect<Person>;
 			const run = knownRun(yield* runs.get(id));
 			if (run?.by.id !== person.id) return yield* new PilasterRunMissing();
-			const { resource, action, input } = run;
+			const { resource, action, chosen } = run;
+			const offered = offers.get(keyOf(resource, action));
+			const isOfWork = chosen === null && action !== IMPORT;
+			const rights = offered && [...rightsOfMany(session, offered), ...rightsOfLens(offered, run)];
+			const isTold =
+				action === IMPORT
+					? importing.some(
+							(each) =>
+								each.listed.resourceName === resource &&
+								mayImport(holds, person, each, existingIn(run))
+						)
+					: rights?.every(holds(person as never)) === true;
+			const input = isTold || isOfWork ? run.input : null;
 			const end = yield* rows.ended(id);
 			const { done, ...standing } = yield* rows.stands(id);
 			const stands = standsOf(end, standing);
 			const answer = { resource, action, input, stands, done, leftOut: [], again: [] };
 			if (!end) return answer satisfies RunAnswer;
 			const lines = yield* rows.leftOut(id);
-			if (action === IMPORT) {
-				const isTold = importing.some(
-					(each) =>
-						each.listed.resourceName === resource && mayImport(holds, person, each, existingIn(run))
-				);
+			if (action === IMPORT)
 				return {
 					...answer,
 					leftOut: importGroupsOf(lines, isTold),
 					made: (yield* rows.made(id)).length
 				} satisfies RunAnswer;
-			}
-			const offered = offers.get(keyOf(resource, action));
-			const isTold =
-				offered !== undefined &&
-				!lacksLens(offered.listed, run.chosen) &&
-				[...rightsOfMany(session, offered), ...rightsOfLens(offered, run)].every(
-					holds(person as never)
-				);
 			return {
 				...answer,
 				...(yield* leftOutOf(isTold ? offered : undefined, person, lines))

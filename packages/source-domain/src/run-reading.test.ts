@@ -14,6 +14,7 @@ const ofLens = (lens: string) => ({ search: '', filters: {}, lens });
 
 const reason = 'It costs us 7.';
 const told = {
+	input: { campaign: 'half price' },
 	stands: { _tag: 'Ended', how: 'done', reason: null },
 	done: 0,
 	leftOut: [
@@ -29,6 +30,7 @@ const told = {
 };
 const counted = {
 	...told,
+	input: null,
 	leftOut: [{ outcome: 'refused', text: null, rejection: null, count: 1, records: [] }],
 	again: []
 };
@@ -58,6 +60,22 @@ const refusedFor = (chosen: object) =>
 				return asBo.PilasterRunAnswer({ id: 'sale' });
 			});
 		return { ...market, asBo, answerWithout };
+	});
+
+const endedEarlier = (run: object) =>
+	Effect.gen(function* () {
+		const market = yield* openMarket();
+		const { rows, stock, startedEarlier } = market;
+		yield* stock([mug]);
+		const started = { resource: 'Products', action: 'PutOnSale', ...run };
+		yield* rows.enter('old', { person: 'ada', ...started, chosen: null });
+		const refusal = JSON.stringify({ _tag: 'PriceBelowCost', cost: 7 });
+		yield* rows.plan('old', [
+			{ id: 'mug', input: null, settled: { outcome: 'refused', reason: refusal } }
+		]);
+		yield* rows.end('old', { how: 'done', reason: null });
+		yield* startedEarlier({ id: 'old', ...started, input: { campaign: 'half price' } });
+		return market;
 	});
 
 test.each([
@@ -110,21 +128,11 @@ test('the page, the bell and a tool read no reason of a run without its right', 
 
 test.each([
 	['action', { action: 'SellByWeight', chosen: { ids: ['mug'] } }],
-	['resource', { resource: 'Baskets', chosen: { ids: ['mug'] } }],
-	['lens', { chosen: ofLens('Requests') }]
+	['resource', { resource: 'Baskets', chosen: { ids: ['mug'] } }]
 ])('a run whose %s the new version no longer has counts its records alone', (_, gone) =>
 	run(
 		Effect.gen(function* () {
-			const { ada, rows, stock, startedEarlier, panelOf } = yield* openMarket();
-			yield* stock([mug]);
-			const started = { resource: 'Products', action: 'PutOnSale', ...gone };
-			yield* rows.enter('old', { person: 'ada', ...started, chosen: null });
-			const refusal = JSON.stringify({ _tag: 'PriceBelowCost', cost: 7 });
-			yield* rows.plan('old', [
-				{ id: 'mug', input: null, settled: { outcome: 'refused', reason: refusal } }
-			]);
-			yield* rows.end('old', { how: 'done', reason: null });
-			yield* startedEarlier({ id: 'old', ...started });
+			const { ada, panelOf } = yield* endedEarlier(gone);
 			expect(yield* ada.PilasterRunAnswer({ id: 'old' })).toMatchObject(counted);
 			const { runs } = yield* panelOf('ada');
 			expect(yield* runs?.answer('old') ?? Effect.void).toMatchObject(counted);
@@ -134,3 +142,28 @@ test.each([
 		})
 	)
 );
+
+test('a person with the rights of a run reads its reasons after its lens got another name', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, people } = yield* endedEarlier({ chosen: ofLens('Requests') });
+			expect(yield* ada.PilasterRunAnswer({ id: 'old' })).toMatchObject(told);
+			people.set('ada', { ...bo('Market/MaySell'), id: 'ada' });
+			expect(yield* ada.PilasterRunAnswer({ id: 'old' })).toMatchObject(counted);
+		})
+	));
+
+test('a run under way tells what the person typed only with its rights', () =>
+	run(
+		Effect.gen(function* () {
+			const { as, people, stock } = yield* openMarket();
+			yield* stock([mug]);
+			rule.hangs = () => true;
+			const asBo = yield* as('bo');
+			yield* asBo.PutOnSaleOnMany({ id: 'sale', chosen: { ids: ['mug'] }, campaign: 'spring' });
+			const answer = asBo.PilasterRunAnswer({ id: 'sale' });
+			expect(yield* answer).toMatchObject({ input: { campaign: 'spring' }, leftOut: [] });
+			people.set('bo', bo('Market/MaySell'));
+			expect(yield* answer).toMatchObject({ action: 'PutOnSale', input: null, leftOut: [] });
+		})
+	));

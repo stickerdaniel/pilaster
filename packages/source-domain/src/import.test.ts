@@ -449,7 +449,7 @@ test('the check, the start and each part are refused without any one of five rig
 test('an import that changed records tells its rows and reasons only with the right to change', () =>
 	run(
 		Effect.gen(function* () {
-			const { as, ada, bring, lacking } = yield* openFiles();
+			const { as, ada, start, bring, lacking } = yield* openFiles();
 			const bo = yield* as('bo');
 			yield* ada.CreateProduct({ id: 'there', ...mug(1) });
 			const renamed = yield* ada.RenameProduct({ id: 'there', name: 'Cup' });
@@ -458,29 +458,42 @@ test('an import that changed records tells its rows and reasons only with the ri
 			const unread = rowOf(2, {}, { cells: ['x'], reason: 'Price: Write a number.' });
 			yield* bring('import-changes', [[change, unread]], { client: bo, existing: 'change' });
 			yield* bring('import-new', [[unread]], { client: bo });
+			const file = 'products.csv';
 			const tellsOf = (id: string) =>
 				Effect.all([
 					bo.PilasterImportLeft({ id, after: null }).pipe(
 						Effect.map(({ rows }) => rows.map(({ reason }) => reason)),
 						Effect.catchTag('PilasterImportRefused', ({ _tag }) => Effect.succeed(_tag))
 					),
-					Effect.map(bo.PilasterRunAnswer({ id }), ({ leftOut }) =>
-						leftOut.map(({ text, count }) => [text, count])
-					)
+					Effect.map(bo.PilasterRunAnswer({ id }), ({ input, leftOut }) => ({
+						file: input && (input as { readonly file: string }).file,
+						leftOut: leftOut.map(({ text, count }) => [text, count])
+					}))
 				]);
 			const met = 'Name: Ada changed it meanwhile.';
 			const odd = 'Price: Write a number.';
 			const changes = [
 				[met, odd],
-				[
-					[met, 1],
-					[odd, 1]
-				]
+				{
+					file,
+					leftOut: [
+						[met, 1],
+						[odd, 1]
+					]
+				}
 			];
 			expect(yield* tellsOf('import-changes')).toEqual(changes);
+			yield* start('import-going', 1, { client: bo, existing: 'change' });
 			lacking('bo', 'MayChange');
-			expect(yield* tellsOf('import-changes')).toEqual(['PilasterImportRefused', [[null, 2]]]);
-			expect(yield* tellsOf('import-new')).toEqual([[odd], [[odd, 1]]]);
+			expect(yield* tellsOf('import-changes')).toEqual([
+				'PilasterImportRefused',
+				{ file: null, leftOut: [[null, 2]] }
+			]);
+			expect(yield* tellsOf('import-going')).toEqual([
+				'PilasterImportRefused',
+				{ file: null, leftOut: [] }
+			]);
+			expect(yield* tellsOf('import-new')).toEqual([[odd], { file, leftOut: [[odd, 1]] }]);
 			lacking('bo');
 			expect(yield* tellsOf('import-changes')).toEqual(changes);
 		})

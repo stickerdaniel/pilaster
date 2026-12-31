@@ -122,7 +122,9 @@ A person without them sees no button, and the address of the page answers like a
 
 The server asks for them at the check, at the start, at each part and at least every second while the import works. Once one of them is gone, the import begins no other row.
 
-Reading the import asks for the same rights. Without them `PilasterImportLeft` refuses its rows, and `PilasterRunAnswer` counts the rows that stayed out and leaves their reasons empty.
+Reading the import asks for the same rights. Without them `PilasterImportLeft` refuses its rows, and `PilasterRunAnswer` counts the rows that stayed out and leaves their reasons empty, without the file name and the columns.
+
+A reason says what the person could see when the import ran. It stays as it is when a field or a record is closed to them later.
 
 Each row runs through `CreateProduct` or `UpdateProduct`, so [hidden and read-only fields](rights.md#which-fields-a-person-sees), checks and `decide` hold for it.
 
