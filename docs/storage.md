@@ -200,6 +200,8 @@ export const keys = {
 export const VaultLive = layerSecrets(keys);
 ```
 
+Give each project a key database of its own, and each copy for tests too. Two copies with one key database share the key of each record, so "Delete for good" in one removes the password of the other.
+
 Set both values in the terminal of the deploy. `VaultLive` reads them while Alchemy plans it, so the server gets them from its own layers, and the runners from the layer of their pool. This is the new content of `host.ts`:
 
 ```ts host-with-secrets.ts
