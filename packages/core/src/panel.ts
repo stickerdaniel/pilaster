@@ -5,9 +5,10 @@ import { checkDashboards, type AnyDashboard } from './dashboard.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { languagesOf, type Language } from './languages.ts';
 import { ownListsOf } from './lens.ts';
-import { checkLensRights, checkOwnLens, isOwn } from './own-lens.ts';
+import { checkOwnLens, isOwn } from './own-lens.ts';
 import { checkPages, type AnyPage } from './page.ts';
-import { actionsOf, checkLists, checkResource, checkRights, type AnyResource } from './resource.ts';
+import { checkPanelRights } from './panel-rights.ts';
+import { actionsOf, checkLists, checkResource, type AnyResource } from './resource.ts';
 import { startTagOf, type Command } from './right.ts';
 import type { Shape } from './shape.ts';
 import { checkWaits } from './waiting.ts';
@@ -82,7 +83,7 @@ const checkPanel = (
 			refuse(
 				`A resource of ${panelName} is no resource. A spread copies nothing from a class, so declare it with Admin.Resource.`
 			);
-		checkResource(resource);
+		if (CHECKED) checkResource(resource);
 		checkLists(resource, resources);
 		checkWaits(resource);
 		for (const lens of resource.lenses.filter(isOwn)) checkOwnLens(resource, lens);
@@ -117,13 +118,6 @@ const checkPanel = (
 		);
 };
 
-const checkPanelRights = ({ resources }: AnyPanel) => {
-	for (const resource of resources) {
-		checkRights(resource);
-		for (const lens of resource.lenses.filter(isOwn)) checkLensRights(resource, lens);
-	}
-};
-
 export const Panel = <
 	const Name extends string,
 	Api extends Served,
@@ -156,6 +150,6 @@ export const Panel = <
 		showsWhoIsHere: options.showsWhoIsHere ?? true
 	});
 	if (CHECKED) checkPanel(panel, options.serves);
-	checkPanelRights(panel);
+	checkPanelRights(panel.resources);
 	return panel;
 };
