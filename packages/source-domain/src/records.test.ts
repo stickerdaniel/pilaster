@@ -1185,10 +1185,10 @@ test('an aggregate written by hand gives the same resource, with many records in
 				Effect.map(session.keys.list(sorted, null), ({ entries }) =>
 					entries.map(({ record }) => record.label)
 				);
-			yield* labels(ada).pipe(
-				Effect.delay('5 millis'),
-				Effect.repeat({ until: (found) => found.length === 3 })
-			);
+			const atLeast = [{ stream: 'Key/ring', version: 6 }];
+			yield* ada.client.KeyCount(everything, { atLeast });
+			yield* ada.client.KeyDetails({ id: 'found' }, { atLeast });
+			expect(yield* labels(ada)).toHaveLength(3);
 			expect(yield* labels(gil)).toEqual(['Found again', 'Front door']);
 			expect(yield* gil.keys.get('spare')).toEqual(Option.none());
 			const melted = Option.getOrThrow(yield* gil.keys.get('old'));
