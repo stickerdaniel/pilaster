@@ -161,7 +161,7 @@ Call it in the setup of `service.ts`. Build the layer of `host.ts` once there, a
 
 3,000 new rows took 130 seconds on a machine with four cores, with Postgres and one process beside each other. The second run took 1.2 seconds. Almost all of the first run is the host that saves the events, so measure with your own.
 
-Bring the data before people work in the admin. A list follows a moment later, because it is filled from the events.
+Bring the data before people work in the admin. A list follows a moment later, because it is filled from the events. After a server that ended in the middle, the lists get the rows that it was just writing up to a minute later.
 
 ## What a second run does
 
