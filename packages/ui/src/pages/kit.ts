@@ -213,8 +213,21 @@ export const entryOf = (setup: Setup, resource: AnyResource): Entry => ({
 export const lensOf = ({ lenses }: Entry, name: string | undefined) =>
 	lenses.find(({ resource }) => resource.lens?.lensId === name);
 
-export const boardOf = ({ personOf, holds }: Setup, dashboard: AnyDashboard) => {
+export const boardOf = (setup: Setup, dashboard: AnyDashboard) => {
+	const { panel, personOf, holds } = setup;
 	const { dashboardName, title, metrics, periods, startsWith } = dashboard;
+	const lists = dashboard.lists.flatMap((lens) =>
+		panel.resources
+			.filter(({ lenses }) => lenses.includes(lens))
+			.map((whole) => ({ whole, lens, name: `${dashboardName}.${lens.lensId}` }))
+	);
+	const metricsFor = (person: string) =>
+		metrics.filter((metric) => mayCount(metric, personOf(person), holds(person)));
+	const listsFor = (person: string) =>
+		lists.filter(
+			({ whole, lens }) =>
+				mayRead(whole, 'list', holds(person)) && mayUse(whole, lens, viewerOf(setup, person))
+		);
 	return {
 		dashboardName,
 		title,
@@ -223,8 +236,10 @@ export const boardOf = ({ personOf, holds }: Setup, dashboard: AnyDashboard) => 
 		startsWith,
 		tag: dashboardTo(dashboard)._tag,
 		href: pathOf(dashboardName),
-		metricsFor: (person: string) =>
-			metrics.filter((metric) => mayCount(metric, personOf(person), holds(person)))
+		lists,
+		metricsFor,
+		listsFor,
+		isFor: (person: string) => metricsFor(person).length > 0 || listsFor(person).length > 0
 	};
 };
 export type Board = ReturnType<typeof boardOf>;

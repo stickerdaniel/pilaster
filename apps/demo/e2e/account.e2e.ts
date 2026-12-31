@@ -89,6 +89,7 @@ test.describe('at 390 px', () => {
 		await openBoard(page, '/places');
 		await page.getByRole('button', { name: 'Open sidebar' }).click();
 		await person(page).click();
+		await expect(menu(page)).toBeVisible();
 		const [popup, name] = await Promise.all([menu(page).boundingBox(), person(page).boundingBox()]);
 		if (!popup || !name) throw new Error('not on the page');
 		expect(popup.y + popup.height).toBeLessThanOrEqual(name.y);

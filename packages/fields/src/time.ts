@@ -68,13 +68,17 @@ const UNITS = [
 ] as const;
 
 const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+const CLOCKS_DIFFER = 3 * MINUTE;
 
 export const timeOrDay = (at: number, now: number) =>
 	isSameDay(at, now) ? clockTime(at) : dayOfYear(at);
 
+export const isAhead = (at: number, now: number) => at - now > CLOCKS_DIFFER;
+
 export const timeSince = (at: number, now: number) => {
-	const [unit, length] = UNITS.find(([, size]) => now - at >= size) ?? ['minute', MINUTE];
-	return relative.format(-Math.floor((now - at) / length), unit);
+	const age = Math.max(0, now - at);
+	const [unit, length] = UNITS.find(([, size]) => age >= size) ?? ['minute', MINUTE];
+	return relative.format(-Math.floor(age / length), unit);
 };
 
 export const toInput = (at: number) =>

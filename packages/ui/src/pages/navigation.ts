@@ -69,8 +69,7 @@ export const navigationOf = (
 	const calendarHref = (resource: string) => routes.print(routeTo(resource, 'calendar'));
 
 	const boardAt = ({ _tag }: RouteValue) => boards.find(({ tag }) => tag === _tag);
-	const boardsFor = (person: string) =>
-		boards.filter(({ metricsFor }) => metricsFor(person).length > 0);
+	const boardsFor = (person: string) => boards.filter(({ isFor }) => isFor(person));
 
 	const ownPagesFor = (person: string) => ownPages.filter(({ mayOpen }) => mayOpen(person));
 	const ownPageAt = ({ _tag }: RouteValue, person: string) =>
@@ -109,7 +108,7 @@ export const navigationOf = (
 
 	const visible = (route: RouteValue, person: string): RouteValue => {
 		const board = boardAt(route);
-		if (route._tag === HOME || board?.metricsFor(person).length === 0) return homeOf(person);
+		if (route._tag === HOME || board?.isFor(person) === false) return homeOf(person);
 		const spot = spotOf(route);
 		const entry = entries.get(spot?.resource ?? '');
 		if (!entry || isForm(spot) || isCalendar(route) || isImport(route)) return route;

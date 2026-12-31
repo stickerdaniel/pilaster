@@ -1,111 +1,84 @@
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Menu } from 'effect/ui/kit';
-import { Anchor, anchorLabel, Destination } from './anchor.ts';
-import { MENU_ITEM, MENU_POPUP, MENU_POSITIONER, MENU_SEPARATOR } from './shadcn/dropdown-menu.ts';
+import { Destination } from './anchor.ts';
 import { ChevronsUpDownIcon, Icon } from './shadcn/icon.ts';
+import { hasMenus, WholeAccountMenu } from './shadcn/late-menus.ts';
 import { cn } from './shadcn/utils.ts';
+import { Kept, UNTOUCHED, Waiting } from './shadcn/waiting.ts';
+
+export const AccountEvents = UiSchema.TaggedEnum({ Left: {}, AskedForKeys: {} });
+
+export const AccountProps = Schema.Struct({
+	side: Schema.Literals(['right', 'top']),
+	narrow: Schema.Boolean,
+	links: Schema.Array(Schema.Struct({ title: Schema.String, ...Destination.fields })),
+	signOut: Schema.String
+});
+
+export const accountTrigger = (narrow: boolean) =>
+	cn(
+		'flex h-12 w-full items-center gap-2 rounded-md text-left outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-expanded:bg-sidebar-accent',
+		!narrow && 'p-2'
+	);
+
+export const accountMark = <Msg>(h: Html.H<Msg>, narrow: boolean) =>
+	!narrow && Icon(h, ChevronsUpDownIcon, 'size-4 shrink-0 text-muted-foreground');
 
 const AccountMessage = UiSchema.TaggedEnum({
-	RequestedOpen: {},
-	RequestedClose: {},
-	Chose: { value: Schema.String }
+	Took: { kept: Kept },
+	Left: {},
+	AskedForKeys: {}
 });
-const AccountEvents = UiSchema.TaggedEnum({ Left: {}, AskedForKeys: {} });
-
-const [KEYS, SIGN_OUT] = ['keys', 'sign out'];
 
 export const AccountMenu = Html.component({
 	name: 'AccountMenu',
-	props: Schema.Struct({
-		side: Schema.Literals(['right', 'top']),
-		narrow: Schema.Boolean,
-		links: Schema.Array(Schema.Struct({ title: Schema.String, ...Destination.fields })),
-		signOut: Schema.String
-	}),
-	model: Schema.Struct({ open: Schema.Boolean }),
+	props: AccountProps,
+	model: Schema.Struct({ kept: Schema.NullOr(Kept) }),
 	message: AccountMessage,
 	events: AccountEvents,
 	slots: ['person'],
 	restore: false
 }).make({
-	init: () => ({ open: false }),
+	init: () => ({ kept: hasMenus() ? UNTOUCHED : null }),
 	update: {
-		RequestedOpen: ($) => $.evolve({ open: true }),
-		RequestedClose: ($) => $.evolve({ open: false }),
-		Chose: ($, { value }) =>
-			value === KEYS
-				? $.emit(AccountEvents.Left(), AccountEvents.AskedForKeys())
-				: $.emit(AccountEvents.Left())
+		Took: ($, { kept }) => $.set({ kept }),
+		Left: ($, left) => $.emit(left),
+		AskedForKeys: ($, asked) => $.emit(asked)
 	},
-	view: (h, { open }) => {
-		const { side, narrow, links, signOut } = h.props;
-		const item = cn(MENU_ITEM, side === 'top' && 'min-h-10');
-		return Menu(h, {
+	view: (h, { kept }) => {
+		const { narrow } = h.props;
+		const id = h.id('trigger');
+		if (kept)
+			return WholeAccountMenu(h, {
+				key: 'whole',
+				props: { ...h.props, id, kept },
+				slots: { person: h.slots.person },
+				onEmit: {
+					Left: () => AccountMessage.Left(),
+					AskedForKeys: () => AccountMessage.AskedForKeys()
+				},
+				fallback: () => h.el('template')
+			});
+		return Waiting(h, {
+			key: 'waiting',
 			props: {
-				open,
-				items: [
-					...links.map(({ title }) => ({ value: `link ${title}`, label: title })),
-					{ value: KEYS, label: 'Keys' },
-					{ value: SIGN_OUT, label: 'Sign out' }
-				],
-				side,
-				align: 'end',
-				sideOffset: 4
+				id,
+				look: 'menu',
+				class: accountTrigger(narrow),
+				loads: false,
+				opens: false,
+				disabled: false,
+				readonly: false,
+				invalid: false,
+				describedBy: undefined
 			},
+			slots: { face: [h.slots.person, accountMark(h, narrow)] },
 			onEmit: {
-				RequestedOpen: () => AccountMessage.RequestedOpen(),
-				RequestedClose: () => AccountMessage.RequestedClose(),
-				Picked: ({ value }) => AccountMessage.Chose({ value }),
-				Highlighted: () => undefined,
-				RequestedQuery: () => undefined,
-				Settled: () => undefined
-			},
-			view: (menu) =>
-				h.div.class('contents').children(
-					menu
-						.trigger({ element: h.button })
-						.class(
-							cn(
-								'flex h-12 w-full items-center gap-2 rounded-md text-left outline-hidden hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-expanded:bg-sidebar-accent',
-								!narrow && 'p-2'
-							)
-						)
-						.children(
-							h.slots.person,
-							!narrow && Icon(h, ChevronsUpDownIcon, 'size-4 shrink-0 text-muted-foreground')
-						),
-					menu.positioner(h.div.class(MENU_POSITIONER)).children(
-						menu
-							.popup(
-								h.div.class(
-									cn(MENU_POPUP, side === 'top' ? 'w-(--anchor-width)' : 'max-w-80 min-w-56')
-								)
-							)
-							.attr('data-slot', 'dropdown-menu-content')
-							.children(
-								links.map((link) =>
-									menu
-										.linkItem({
-											element: Anchor(h, link).class(item),
-											value: `link ${link.title}`,
-											closeOnClick: true
-										})
-										.children(anchorLabel(h, link.title, link))
-								),
-								menu.item({ element: h.div.class(item), value: KEYS }).children('Keys'),
-								menu.separator(h.div.class(MENU_SEPARATOR)),
-								menu
-									.linkItem({
-										element: h.a.attr('href', signOut).class(item),
-										value: SIGN_OUT,
-										closeOnClick: true
-									})
-									.children('Sign out')
-							)
-					)
-				)
+				Took: ({ kept }) => AccountMessage.Took({ kept }),
+				Typed: () => undefined,
+				Left: () => undefined
+			}
 		});
 	}
 });
