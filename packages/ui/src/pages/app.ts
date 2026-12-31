@@ -827,7 +827,11 @@ export const appOf = (
 						);
 			},
 			FollowedLink: ($, { route }) =>
-				$.set({ ...$.model, wanted: null }).run(Router.push(routes, route).pipe(Command.asNoop)),
+				$.set({ ...$.model, wanted: null }).run(
+					isOver($.model, $.model.page)
+						? replaceWith(route)
+						: Router.push(routes, route).pipe(Command.asNoop)
+				),
 			ToggledList: ($, { list }) => {
 				const { folded, place } = $.model;
 				const lists = folded.includes(list)
