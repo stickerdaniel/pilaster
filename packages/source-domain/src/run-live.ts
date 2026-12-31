@@ -60,6 +60,7 @@ import {
 	type Settled,
 	type SettledLine
 } from './run-rows.ts';
+import { firstToClaim, stillLate, type Claim, type Holding } from './run-claims.ts';
 import {
 	closedIn,
 	IMPORT,
@@ -147,6 +148,7 @@ interface Doing extends Pick<Offered, 'listed' | 'list'> {
 		failure: { readonly _tag: string },
 		person: Person
 	) => Effect.Effect<Settled>;
+	readonly claimOf?: ((made: Made) => Claim) | undefined;
 	readonly reads: { readonly many: Offered } | { readonly file: Importer };
 }
 
@@ -300,12 +302,13 @@ const manyDoing = (session: Right, offered: Offered): Doing => {
 };
 
 const importDoing = (importer: Importer): Doing => {
-	const { listed, list, rightsFor, begin, settledBy } = importer;
+	const { listed, list, rightsFor, begin, claimOf, settledBy } = importer;
 	return {
 		listed,
 		list,
 		rightsFor,
 		rightsOfList: () => [],
+		claimOf,
 		settledBy,
 		reads: { file: importer },
 		begin: (_, __, person, lines) =>
@@ -647,8 +650,12 @@ const workOf = (
 			return yield* attempted(key, job);
 		});
 
-		const sendTurn = Effect.fnUntraced(function* (key: string, { run, offered, person }: Allowed) {
-			const { list, listed } = offered;
+		const sendTurn = Effect.fnUntraced(function* (
+			key: string,
+			{ run, offered, person }: Allowed,
+			holding: Holding[]
+		) {
+			const { list, listed, claimOf } = offered;
 			const open = yield* rows.open(key, pace.inATurn);
 			if (open.length === 0) {
 				const { count, wait } = yield* rows.left(key);
@@ -656,6 +663,10 @@ const workOf = (
 				yield* rows.rest(key, wait);
 				return null;
 			}
+			const waitForList = Effect.map(stillLate(list, holding, pace.listed), (late) =>
+				holding.splice(0, Infinity, ...late.filter(({ holds }) => holds.length > 0))
+			);
+			yield* waitForList;
 			const until = (yield* Clock.currentTimeMillis) + pace.turn;
 			const spent = open.filter(({ tries }) => tries > waits.length);
 			const ready = open.filter((line) => !spent.includes(line));
@@ -670,6 +681,17 @@ const workOf = (
 				reason: null
 			}));
 			const settle = Effect.suspend(() => rows.settle(key, known));
+			const among = oneByOne ? ready : fresh;
+			const claims = new Map<OpenLine, Claim>();
+			if (claimOf)
+				for (const line of among) {
+					const made = yield* makes(line);
+					if (Result.isSuccess(made)) claims.set(line, claimOf(made.success));
+				}
+			const claimed = (line: OpenLine) => claims.get(line) ?? { holds: [], needs: [] };
+			const first = firstToClaim(among, claimed, holding);
+			if (among.length > 0 && first.length === 0) yield* rows.rest(key, 1);
+			const its = `${listed.origin.aggregate.aggregateName}/`;
 			let isRefused = false;
 			yield* Effect.forkScoped(
 				Effect.map(refused(key), () => {
@@ -699,7 +721,7 @@ const workOf = (
 				);
 				if (Exit.isFailure(exit)) {
 					yield* Effect.logError(`${key}/${id} died`, exit.cause);
-					return [{ id, isDead: true, commits: [] }];
+					return [id];
 				}
 				const said = exit.value;
 				const settled: Settled = Result.isSuccess(said)
@@ -707,30 +729,27 @@ const workOf = (
 					: yield* offered.settledBy(line, said.failure, person);
 				known.push({ id, mark, ...settled });
 				if (oneByOne) yield* surely(settle);
-				return [{ id, isDead: false, commits: Result.isSuccess(said) ? said.success.commits : [] }];
+				if (Result.isSuccess(said))
+					for (const receipt of said.success.commits)
+						if (receipt.stream.startsWith(its))
+							holding.push({ holds: claimed(line).holds, receipt });
+				return [];
 			});
-			const sent = yield* Effect.gen(function* () {
-				const sent = (yield* Effect.forEach(oneByOne ? ready : fresh, sendOne, {
+			yield* Effect.gen(function* () {
+				const died = (yield* Effect.forEach(first, sendOne, {
 					concurrency: oneByOne ? 1 : pace.atOnce
 				})).flat();
-				const died = sent.flatMap(({ id, isDead }) => (isDead ? [id] : []));
 				if (died.length > 0) {
 					const isAway = !(yield* databaseAnswers(key));
 					yield* surely(isAway ? rows.unsent(key, died) : rows.later(key, died, waits));
 				}
 				yield* surely(settle);
-				return sent;
 			}).pipe(Effect.onInterrupt(() => settle));
-			const its = `${listed.origin.aggregate.aggregateName}/`;
-			yield* Effect.forEach(
-				sent.flatMap(({ commits }) => commits.filter(({ stream }) => stream.startsWith(its))),
-				(receipt) => list.caughtUp(receipt, { timeout: pace.listed }),
-				{ concurrency: 'unbounded', discard: true }
-			).pipe(Effect.timeout(pace.listed), Effect.ignore);
+			yield* waitForList;
 			return null;
 		}, Effect.scoped);
 
-		const work = Effect.fnUntraced(function* (key: string, taken: number) {
+		const work = Effect.fnUntraced(function* (key: string, taken: number, holding: Holding[]) {
 			const may = yield* allowed(key);
 			if (isEnd(may)) return may;
 			if ('away' in may) return AWAY;
@@ -740,10 +759,10 @@ const workOf = (
 			const { reads } = offered;
 			return yield* total === null && 'many' in reads
 				? readRows(key, taken, { ...may, offered: reads.many })
-				: sendTurn(key, { ...may, offered });
+				: sendTurn(key, { ...may, offered }, holding);
 		});
 
-		const forAWhile = Effect.fnUntraced(function* (key: string) {
+		const forAWhile = Effect.fnUntraced(function* (key: string, holding: Holding[]) {
 			const until = (yield* Clock.currentTimeMillis) + pace.part;
 			const run = knownRun(yield* runs.get(key));
 			if (!run) return ends('canceled');
@@ -787,7 +806,7 @@ const workOf = (
 					);
 					continue;
 				}
-				const said = yield* Effect.ensuring(work(key, turn), rows.leave(key, turn));
+				const said = yield* Effect.ensuring(work(key, turn, holding), rows.leave(key, turn));
 				if (said && isEnd(said)) return said;
 				if (said) checked = 0;
 			}
@@ -823,9 +842,10 @@ const workOf = (
 		});
 
 		return Effect.fn(function* ({ key }: { readonly key: string }) {
+			const holding: Holding[] = [];
 			let end: RunEnd | null = null;
 			for (let part = 1; end === null; part += 1)
-				end = yield* step(`part ${part}`, Schema.NullOr(RunEnd), forAWhile(key));
+				end = yield* step(`part ${part}`, Schema.NullOr(RunEnd), forAWhile(key, holding));
 			yield* step('end', Schema.Void, close(key, end));
 			yield* DurableClock.sleep({ name: 'kept', duration: pace.kept });
 			const mark = yield* step(

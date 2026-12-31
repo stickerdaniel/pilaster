@@ -348,6 +348,22 @@ export const listedByOffers = (own: Listed) =>
 		.flatMap(({ has = {} }) => Object.values(has))
 		.flatMap((other) => withEnds(offeredBy(own, other), other.through));
 
+export const contestedIn = (own: Listed) => {
+	const { aggregate, sighted } = own.origin;
+	const offers = Object.entries(offersIn(sighted.schema)).flatMap(([path, { has = {} }]) => {
+		const among = Object.values(has).filter(
+			(other) => offeredBy(own, other).origin.aggregate === aggregate
+		);
+		return among.length > 0 ? [{ path, through: among.map((other) => other.through) }] : [];
+	});
+	const holds = new Set(offers.flatMap(({ through }) => through));
+	return relationsOf(sighted.schema).flatMap(({ field, relation }) =>
+		holds.has(field) || offers.some(({ path }) => path === field)
+			? [{ field, isHeld: holds.has(field), table: listedOf(relation(), field).shape.name }]
+			: []
+	);
+};
+
 export const tagsIn = ({ fields }: RecordSchema): readonly string[] =>
 	Object.entries(fields).flatMap(([field, schema]) =>
 		outlineOf(field, schema).kind === 'tags' ? [field] : []

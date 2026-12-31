@@ -5,6 +5,7 @@ import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core/internal';
 import { RecordStore } from '../index.ts';
+import { RunPace } from '../run-live.ts';
 import { carry, guardsLive, MayBorrow, MaySeeShelves, Records, type PersonId } from './workshop.ts';
 
 class RoomRecord extends Records.Aggregate('Room', {
@@ -20,13 +21,15 @@ export class StayRecord extends Records.Aggregate('Stay', {
 	schema: Schema.Struct({
 		id: Schema.String,
 		guest: Schema.String,
-		nights: Schema.Int,
+		day: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		nights: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
 		secret: Schema.Boolean,
 		roomId: Schema.NullOr(refersToRoom),
 		nextId: Schema.NullOr(refersToRoom)
 	}),
 	right: MayBorrow,
 	sees: ({ id }) => (id === 'bo' ? { secret: false } : {}),
+	when: { nights: { while: { day: [false] }, else: 0 } },
 	offers: {
 		roomId: {
 			follows: ['nights'],
@@ -88,13 +91,18 @@ class Lodge extends Domain.Model('Lodge', resources) {}
 export class LodgeApi extends Domain.Api('LodgeApi', { model: Lodge }) {}
 
 export const openLodge = Effect.fn(function* (
-	store: Layer.Layer<RecordStore> = RecordStore.layerMemory
+	store: Layer.Layer<RecordStore> = RecordStore.layerMemory,
+	pace: Partial<typeof RunPace.Service> = {}
 ) {
+	const paced = Layer.effect(
+		RunPace,
+		Effect.map(RunPace, (usual) => ({ ...usual, ...pace }))
+	);
 	const context = yield* Layer.build(
 		resources.guards.pipe(
 			Layer.provideMerge(Lodge.layer(resources.layer)),
 			Layer.provide(Domain.InMemory),
-			Layer.provideMerge(Layer.merge(store, guardsLive))
+			Layer.provideMerge(Layer.mergeAll(store, guardsLive, paced))
 		)
 	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
 	const as = (person: PersonId) =>

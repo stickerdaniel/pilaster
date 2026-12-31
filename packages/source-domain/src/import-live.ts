@@ -49,8 +49,10 @@ import {
 	type ImportParts,
 	type ImportRow
 } from './import.ts';
-import { decisionOn } from './origin.ts';
+import { nameOfRead } from './named.ts';
+import { contestedIn, decisionOn } from './origin.ts';
 import { readerOf, type Person } from './reader.ts';
+import type { Claim } from './run-claims.ts';
 import type { OpenLine, Settled } from './run-rows.ts';
 import { IMPORT, knownRun, PilasterRunMissing, type KnownRun, type Runs } from './run.ts';
 import { withStanding } from './standing.ts';
@@ -118,6 +120,25 @@ export const importerOf = (
 				);
 				return odd.length > 0 ? Result.fail(texts.nobodyWith(at)) : Result.succeed(built);
 			});
+
+		const contested = contestedIn(listed);
+		const claimOf = ({
+			action,
+			command
+		}: {
+			readonly action: AnyAction;
+			readonly command: object;
+		}) => {
+			const { keyOf } = definitions[action === create ? 'create' : 'update'];
+			const named = keyOf(command);
+			const claimed = contested.flatMap(({ field, isHeld, table }) =>
+				[named[nameOfRead(field)] ?? []].flat().map((id) => ({ isHeld, id: `${table}/${id}` }))
+			);
+			return {
+				holds: claimed.filter(({ isHeld }) => isHeld).map(({ id }) => id),
+				needs: claimed.map(({ id }) => id)
+			} satisfies Claim;
+		};
 
 		const storedAmong = (states: readonly unknown[]) =>
 			states.flatMap((state) => listed.origin.storedIn(state) ?? []);
@@ -503,6 +524,7 @@ export const importerOf = (
 			list: yield* listed.rows.Progress as Context.Key<never, Progress>,
 			rightsFor: rightsOfRun,
 			begin,
+			claimOf: contested.length > 0 ? claimOf : undefined,
 			settledBy,
 			check
 		};

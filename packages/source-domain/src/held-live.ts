@@ -1,9 +1,10 @@
 import { matches } from '@alchemy.run/domain/Filter';
 import * as Effect from 'effect/Effect';
-import { mergedInto, offersIn, refuse, relationsOf } from '#repo/core/internal';
+import * as Equal from 'effect/Equal';
+import { followedIn, mergedInto, offersIn, refuse, relationsOf, useIn } from '#repo/core/internal';
 import { askedWith } from './asked.ts';
 import { fittingFor, placesIn, printFollowed } from './fitting.ts';
-import { initialsOf } from './flat.ts';
+import { initialsOf, unsentIn } from './flat.ts';
 import { listedByOffers, listedFor, listedOf } from './origin.ts';
 import { openPlaces } from './reader.ts';
 import type { AnyRecord, Where } from './sight.ts';
@@ -14,22 +15,28 @@ type Values = Readonly<Record<string, unknown>>;
 
 interface Saved {
 	readonly record: Values & { readonly id: string };
-	readonly sent: readonly string[];
+	readonly stored?: AnyRecord;
 }
 
 const savedBy = Effect.fnUntraced(function* (
-	{ aggregate, schema, made = (input) => [input] }: Offering,
+	{ aggregate, schema, shown, made = (input) => [input] }: Offering,
 	input: Input
 ) {
 	const { id, changes } = input as Input & { readonly changes?: Values };
-	if (!changes)
+	const edited = (values: Values, before: Values, sent: Values, stored: AnyRecord | null) => {
+		const asked = { ...values, ...mergedInto(schema.fields, before, sent) } as AnyRecord;
+		return followedIn(shown, asked, stored);
+	};
+	if (!changes) {
+		const [unsent, initials] = [unsentIn(schema, useIn(shown).when), initialsOf(schema)];
 		return made(input).map((each): Saved => ({
-			record: { ...initialsOf(schema), ...each },
-			sent: Object.keys(each)
+			record: { ...edited(unsent, initials, each, null), id: each.id }
 		}));
+	}
 	const stored = yield* recordOf(aggregate(), id);
-	const record = stored && { ...(mergedInto(schema.fields, stored, changes) as AnyRecord), id };
-	return record ? [{ record, sent: Object.keys(changes) } satisfies Saved] : [];
+	return stored
+		? [{ stored, record: { ...edited(stored, stored, changes, stored), id } } satisfies Saved]
+		: [];
 });
 
 const namesIn = (path: string, record: Values, id: string) =>
@@ -41,12 +48,14 @@ export const heldOf =
 		Effect.gen(function* () {
 			const { shown, holds, aggregate } = offering;
 			const offers = Object.entries(offersIn(shown)).filter(([, { has }]) => has);
-			const isSent = ({ sent }: Saved) =>
+			const askedBy = ({ record, stored }: Saved) =>
 				offers.filter(([path, { follows = [] }]) =>
-					[path.split('.')[0] ?? '', ...follows].some((field) => sent.includes(field))
+					[path.split('.')[0] ?? '', ...follows].some(
+						(field) => !stored || !Equal.equals(stored[field], record[field])
+					)
 				);
 			const saved = yield* savedBy(offering, input);
-			if (saved.every((each) => isSent(each).length === 0)) return NOTHING;
+			if (saved.every((each) => askedBy(each).length === 0)) return NOTHING;
 			const own =
 				listedFor(shown) ??
 				refuse(
@@ -57,7 +66,7 @@ export const heldOf =
 			const questions = saved.flatMap((each, at) => {
 				const { record } = each;
 				const before = saved.slice(0, at);
-				return isSent(each).flatMap(([path, offer]) => {
+				return askedBy(each).flatMap(([path, offer]) => {
 					const relation = relationsOf(shown).find(({ field }) => field === path);
 					if (!relation) return [];
 					const target = listedOf(relation.relation(), path);

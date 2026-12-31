@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
+import * as Struct from 'effect/Struct';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { FieldClosed, RecordMissing, RecordStore, ReferenceRefused, snapshotOf } from './index.ts';
@@ -106,6 +107,20 @@ test('a stay that keeps its room is saved, although it has the room itself', () 
 			yield* saved(ada, stay('one', 'attic'));
 			const longer = { id: 'one', revision: 1, changes: { nights: 3, roomId: 'attic' } };
 			expect(yield* ada.UpdateStay(longer)).toMatchObject({ reply: { record: { revision: 2 } } });
+		})
+	));
+
+test('a stay moves to a free room, and its unused field counts as it will be saved', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* furnished();
+			yield* saved(ada, stay('one', 'attic'));
+			const move = { id: 'one', revision: 1, changes: { roomId: 'blue' } };
+			expect(yield* ada.UpdateStay(move)).toMatchObject({ reply: { record: { revision: 2 } } });
+			const shorter = { id: 'one', revision: 2, changes: { day: true, roomId: 'blue' } };
+			expect(yield* ada.UpdateStay(shorter)).toMatchObject({ reply: { record: { revision: 3 } } });
+			const visit = Struct.omit(stay('two', 'cellar', { day: true }), ['nights']);
+			expect(yield* ada.CreateStay(visit)).toMatchObject({ reply: { record: { id: 'two' } } });
 		})
 	));
 
@@ -218,3 +233,57 @@ test('one Add that links two stays with one room is refused at the room, and it 
 			yield* ada.UpdateKey({ id: 'one:blue', revision: 1, changes: { copies: 2 } });
 		})
 	));
+
+test('a condition that asks the wrong field stops the start and says what to do', () => {
+	const Shed = Schema.Struct({
+		id: Schema.String,
+		stayId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => StayRecord.schema))),
+		size: Schema.Int
+	});
+	const right = MayBorrow;
+	class DoorRecord extends Records.Aggregate('Door', {
+		schema: Schema.Struct({ id: Schema.String, stayId: Shed.fields.stayId }),
+		right
+	}) {}
+	const shed = { schema: Shed, right };
+	const declared = (has: object) =>
+		Records.Aggregate('Shed', {
+			...shed,
+			offers: { stayId: { has: has as never, where: () => ({}) } }
+		});
+	const start = (ShedRecord: ReturnType<typeof declared>) => () => {
+		const Sheds = Records.Resource('Sheds', { from: ShedRecord, right, title: 'id' });
+		const Stays = Records.Resource('Stays', { from: StayRecord, right, title: 'guest' });
+		Admin.Panel('Yard', {
+			serves: Domain.Api('YardApi', { model: Domain.Model('Yard', Records.all(Sheds, Stays)) }),
+			resources: [Sheds, Stays]
+		} as never);
+	};
+	const typed = Records.Aggregate('Shed', {
+		...shed,
+		// @ts-expect-error The field size refers to nothing
+		offers: { stayId: { has: { taken: { through: 'size' } }, where: () => ({ taken: false }) } }
+	});
+	expect(start(typed)).toThrow('The field size of Shed is no reference to the schema of Stay');
+	Records.Aggregate('Shed', {
+		...shed,
+		// @ts-expect-error No condition is called free
+		offers: { stayId: { has: { taken: { through: 'stayId' } }, where: () => ({ free: true }) } }
+	});
+	expect(start(declared({ taken: { through: 'stayId' } }))).not.toThrow();
+	const refusals = [
+		[
+			{ nights: { through: 'stayId' } },
+			'stayId in offers of Shed has a condition named nights, as a field of Stay. Give it another name'
+		],
+		[
+			{ taken: { of: () => DoorRecord, through: 'stayId' } },
+			'The condition taken of stayId in offers of Shed asks Door, and no resource of the panel shows it, so nobody would have the right to it. Make a resource for it with Records.Resource'
+		],
+		[
+			{ taken: { through: 'stayId', by: 'id' } },
+			'The condition taken of stayId in offers of Shed has no option by. It takes of, through, where'
+		]
+	] as const;
+	for (const [has, refusal] of refusals) expect(start(declared(has))).toThrow(refusal);
+});
