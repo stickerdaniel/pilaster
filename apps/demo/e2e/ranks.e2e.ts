@@ -118,10 +118,13 @@ test('a neighbour that was moved meanwhile refuses the move, and the list shows 
 	page
 }) => {
 	await openFive(page);
-	await page.evaluate(() => window.ranks.move('s2', 's5', null));
+	await page.evaluate(() => window.ranks.hold());
 	await dragTo(page, 'Song 5', 'Song 2', -4);
+	await stands(page, ['Song 1', 'Song 5', 'Song 2', 'Song 3', 'Song 4']);
+	await page.evaluate(() => window.ranks.move('s1', 's5', null));
+	await page.evaluate(() => window.ranks.release());
 	await expect(notice(page, 'The list has changed.')).toBeVisible();
-	await stands(page, ['Song 1', 'Song 3', 'Song 4', 'Song 5', 'Song 2']);
+	await stands(page, ['Song 2', 'Song 3', 'Song 4', 'Song 5', 'Song 1']);
 });
 
 test('"Move to …" takes a number on another page', async ({ page }) => {
@@ -147,9 +150,20 @@ test('"Move to …" takes a number on another page', async ({ page }) => {
 test('a filtered list and a lens without a sort have handles, others have none', async ({
 	page
 }) => {
-	await openAt(page, '/songs/lens/Played');
+	await openFive(page);
+	await page.goto('http://localhost/songs?status=open');
+	await stands(page, ['Song 1', 'Song 3', 'Song 5']);
+	await dragTo(page, 'Song 5', 'Song 3', -4);
+	await stands(page, ['Song 1', 'Song 5', 'Song 3']);
+	await page.goto('http://localhost/played');
 	await stands(page, ['Song 2', 'Song 4']);
 	await expect(handle(page, 'Song 4')).toBeVisible();
+	await page.goto('http://localhost/by-name');
+	await stands(page, FIVE);
+	await expect(ownOrder(page)).toHaveCount(0);
+	await page.goto('http://localhost/songs?archived=true');
+	await expect(page.getByText('No archived songs.')).toBeVisible();
+	await expect(ownOrder(page)).toHaveCount(0);
 });
 
 test('a person without the right to change has no handle and no "Move to …"', async ({ page }) => {

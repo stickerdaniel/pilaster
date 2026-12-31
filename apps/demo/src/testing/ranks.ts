@@ -8,7 +8,7 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { connect, RecordStore } from '#repo/source-domain';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
-import { carry, holds, MayListBookings, MayOpenRooms } from '../acting.ts';
+import { carry, holds, MayListBookings, MayChangeRooms } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
@@ -25,7 +25,7 @@ class SongRecord extends Records.Aggregate('Song', {
 		name: Schema.String,
 		status: Admin.Choice({ open: 'Open', played: 'Played' })
 	}),
-	right: MayOpenRooms,
+	right: MayChangeRooms,
 	ordered: true
 }) {}
 

@@ -768,6 +768,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			phone: Schema.Boolean,
 			wide: Schema.NullOr(Schema.Boolean),
 			numbers: Schema.NullOr(Schema.Boolean),
+			isMovable: Schema.Boolean,
 			moves: Schema.Array(Move),
 			moveTo: Schema.NullOr(MoveTo),
 			refusedMove: Schema.String
@@ -778,6 +779,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			edits: null,
 			long: null,
 			numbers: null,
+			isMovable: false,
 			moves: [],
 			moveTo: null,
 			refusedMove: ''
@@ -862,6 +864,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			phone: false,
 			wide: null,
 			numbers: null,
+			isMovable: false,
 			moves: [],
 			moveTo: null,
 			refusedMove: ''
@@ -1035,7 +1038,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				},
 				ToggledNumbers: ({ open }) =>
 					$.model.wide ? $.emit(choseNumbers(open)) : $.evolve({ numbers: () => open }),
-				OrderCame: () => $.evolve({ refusedMove: (text) => text }),
+				OrderCame: () => $.evolve({ isMovable: () => true }),
 				Moved: (moved) => {
 					const move = orderFor($.props);
 					if (!move) return $.model;
@@ -1114,7 +1117,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						}))
 					),
 				orderFor(props) &&
-					!lateOrder() &&
+					!model.isMovable &&
 					Subscription.make('order', null, () =>
 						Stream.fromEffect(Effect.as(Effect.promise(loadOrder), ListMessage.OrderCame()))
 					),
