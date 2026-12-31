@@ -269,7 +269,7 @@ export class Tags extends Records.Resource('Tags', {
 - Lists, pages, forms and the history name the tags in the order of the alphabet. On a page, each name is a link with a [preview](#the-preview-of-a-related-record).
 - The menu of a row narrows the list to one tag. The page of a tag lists its products through `lists`.
 - Give the list a field of its own. Words that a field held before stay on its records, and nobody sees them.
-- A list holds at most 50 records. `Schema.isMaxLength` sets a lower number. The list has to accept no record at all, so a minimum is refused.
+- A list holds at most 50 records. `Schema.isMaxLength` sets a lower number. The list has to accept no record at all, so a minimum is refused. With `Records.ByHand` it may have one, and a person who may see fewer of the records gets a shorter list.
 - The server checks each tag that is new in the list. An archived tag stays on the products that have it, and nobody can add it to another.
 - A person sees the tags that they may see. The others stay on the record when this person saves, and the answers of the server leave them out.
 - Of two people who change the same list, the second reads who was first. Their next save adds their changes to the list of the other.
