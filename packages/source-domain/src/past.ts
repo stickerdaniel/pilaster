@@ -11,6 +11,7 @@ import {
 	partsIn,
 	pathOf,
 	pathOfPart,
+	secretIn,
 	type Part,
 	type Stay
 } from '#repo/core/internal';
@@ -119,6 +120,8 @@ export const earlierIn = (
 
 	const answered = editable.map((field): Back & { readonly field: string } => {
 		if (hidden.has(field)) return { field, stays: [{ field, why: 'closed' }] };
+		if (secretIn(fields[field]))
+			return { field, stays: differs(field) ? [{ field, why: 'secret' }] : [] };
 		const isLocked = locked.has(field);
 		if (!isLocked && taken.includes(field)) return { field, ...back(field) };
 		const why = isLocked ? 'closed' : 'action';

@@ -48,7 +48,7 @@ export type HistoryEntry = typeof HistoryEntry.Type;
 export const Stay = Schema.Struct({
 	field: Schema.String,
 	part: Schema.optionalKey(Past),
-	why: Schema.Literals(['closed', 'gone', 'action']),
+	why: Schema.Literals(['closed', 'gone', 'action', 'secret']),
 	name: Schema.optionalKey(Schema.String),
 	now: Schema.optionalKey(Schema.Literals(['archived', 'deleted']))
 });

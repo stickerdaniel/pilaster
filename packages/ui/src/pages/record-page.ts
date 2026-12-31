@@ -31,6 +31,7 @@ import {
 	labelsOf,
 	PageEvents,
 	plainRow,
+	SECRETS_CLOSED,
 	valuesOf,
 	type AnyFound,
 	type Kit
@@ -91,7 +92,8 @@ const fieldRow = (
 	h: H,
 	{ title, size, texts }: AnyBoundField,
 	wide: boolean,
-	value: Contents[number]
+	value: Contents[number],
+	note: Contents[number] = false
 ) =>
 	h.div
 		.class(
@@ -103,7 +105,7 @@ const fieldRow = (
 		)
 		.children(
 			h.dt.class('text-muted-foreground').children(title),
-			h.dd.class('min-w-0 text-pretty wrap-anywhere').children(value)
+			h.dd.class('min-w-0 text-pretty wrap-anywhere').children(value, note)
 		);
 
 const wideAmong = (fields: readonly AnyBoundField[]) => {
@@ -255,11 +257,14 @@ export const recordPageOf = (
 							const href = relation && hrefOf(value);
 							const named = href ? h.a.class(LINK).attr('href', href).children(drawn) : drawn;
 							const isMarked = relation && typeof value === 'string' && isArchived(value);
+							const isShut = field.kind === 'secret' && found.secrets?.closed === true;
 							return fieldRow(
 								h,
 								field,
 								wide.has(id),
-								isMarked ? besideArchived(h, named) : named
+								isMarked ? besideArchived(h, named) : named,
+								isShut &&
+									h.p.class('text-xs text-pretty text-muted-foreground').children(SECRETS_CLOSED)
 							).key(id);
 						})
 					),

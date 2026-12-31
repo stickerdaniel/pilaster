@@ -1,0 +1,161 @@
+import * as Effect from 'effect/Effect';
+import type * as Scope from 'effect/Scope';
+import { HtmlLocator } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
+import { expect, test } from 'vitest';
+import { surface } from './testing/app.ts';
+import { alert, input, within } from './testing/forms.ts';
+import { CODE, FIRST, openPost } from './testing/mailboxes.ts';
+import { linesSaved, savedFiles } from './testing/saved.ts';
+
+const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(scenario));
+
+type Session = Effect.Success<ReturnType<Effect.Success<ReturnType<typeof openPost>>['open']>>;
+const textsOf = ({ root }: Session, at: Locator.Locator) => root.all(at).map(Locator.textOf);
+const facts = (session: Session) => textsOf(session, HtmlLocator.role('definition'));
+const history = (session: Session) =>
+	textsOf(session, HtmlLocator.role('region', { name: /^History/ })).join(' ');
+const remove = within(HtmlLocator.role('button', { name: 'Remove the recovery code' }));
+const NEW = ' a second word ';
+const CLOSED = 'The server cannot open or save it now.';
+const saved = savedFiles();
+
+test('a person sees whether a secret is set, types a new one, and removes one that may be empty', () =>
+	run(
+		Effect.gen(function* () {
+			const { open, read } = yield* openPost();
+			const session = yield* open('/mailboxes/info');
+			expect(facts(session).filter((text) => text === 'Set')).toHaveLength(2);
+
+			yield* session.pressButton('Edit');
+			const password = input('Password');
+			yield* session.expect(password).toHaveAttribute('type', 'password');
+			yield* session.expect(password).toHaveAttribute('autocomplete', 'new-password');
+			yield* session.expect(password).toHaveAttribute('placeholder', 'Leave empty to keep it');
+			yield* session.expect(password).toHaveValue('');
+			yield* session.type(input('Name (optional)'), 'Post');
+			yield* session.submit('Save');
+			expect(yield* read('password')).toBe(FIRST);
+			expect(yield* read('recovery')).toBe(CODE);
+
+			yield* session.pressButton('Edit');
+			yield* session.type(password, NEW);
+			yield* session.press(remove);
+			yield* session.submit('Save');
+			yield* session.expect(surface).toBeAbsent();
+			expect(yield* read('password')).toBe(NEW);
+			expect(yield* read('recovery')).toBeNull();
+			const page = yield* open('/mailboxes/info');
+			expect(facts(page).filter((text) => text === 'Empty')).toHaveLength(1);
+			const told = history(page);
+			expect(told).toContain('Password: Changed');
+			expect(told).toContain('Recovery code: Removed');
+			expect(told).toContain('Password shown');
+			expect(told).not.toContain('Quagmire');
+		})
+	));
+
+test('a person who changes their mind keeps the secret', () =>
+	run(
+		Effect.gen(function* () {
+			const { open, read } = yield* openPost();
+			const session = yield* open('/mailboxes/info/edit');
+			yield* session.press(remove);
+			yield* session.press(within(HtmlLocator.role('button', { name: 'Keep the recovery code' })));
+			yield* session.type(input('Password'), NEW);
+			yield* session.type(input('Password'), '');
+			yield* session.type(input('Name (optional)'), 'Post');
+			yield* session.submit('Save');
+			expect([yield* read('password'), yield* read('recovery')]).toEqual([FIRST, CODE]);
+		})
+	));
+
+test('an own action asks for the secret and sends nothing that the page shows', () =>
+	run(
+		Effect.gen(function* () {
+			const { open, read } = yield* openPost();
+			const session = yield* open('/mailboxes/info');
+			yield* session.pressButton('Set password');
+			yield* session.submit('Set password');
+			yield* session.expect(within(Locator.text('Enter a password.'))).toExist();
+			expect(yield* read('password')).toBe(FIRST);
+			yield* session.type(input('Password'), NEW);
+			yield* session.submit('Set password');
+			expect(yield* read('password')).toBe(NEW);
+		})
+	));
+
+test('a new record and a copy need a secret of their own', () =>
+	run(
+		Effect.gen(function* () {
+			const { open, read, records } = yield* openPost();
+			const session = yield* open('/mailboxes/new?copy=info');
+			yield* session.expect(input('Password')).toHaveValue('');
+			yield* session.expect(input('Password')).toHaveAttribute('placeholder', false);
+			yield* session.submit('Create mailbox');
+			yield* session.expect(within(Locator.text('Enter a password.'))).toExist();
+			yield* session.type(input('Password'), NEW);
+			yield* session.submit('Create mailbox');
+			const made = (yield* records).find(({ id }) => id !== 'info');
+			expect(yield* read('password', made?.id)).toBe(NEW);
+			expect(yield* read('recovery', made?.id)).toBeNull();
+		})
+	));
+
+test('page and form close a secret that the server cannot open, and say why', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, open } = yield* openPost({ closed: true });
+			const session = yield* open('/mailboxes/info');
+			expect(facts(session).filter((text) => text.includes(CLOSED))).toHaveLength(2);
+			yield* session.pressButton('Edit');
+			for (const title of ['Password', 'Recovery code']) {
+				yield* session.expect(input(title)).toHaveAttribute('readonly', '');
+				yield* session.expect(input(title)).toHaveValue('Set');
+			}
+			expect(textsOf(session, surface).join()).toContain(CLOSED);
+			yield* session.expect(remove).toBeAbsent();
+			yield* session.type(input('Name (optional)'), 'Post');
+			yield* session.submit('Save');
+			expect(textsOf(session, alert)).toEqual([]);
+			const found = yield* client.MailboxDetails({ id: 'info' });
+			expect(found?.record).toMatchObject({ name: 'Post' });
+		})
+	));
+
+test('going back brings the name back and keeps the secret of today', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, open, read } = yield* openPost();
+			const session = yield* open('/mailboxes/info/edit');
+			yield* session.type(input('Password'), NEW);
+			yield* session.type(input('Name (optional)'), 'Post');
+			yield* session.submit('Save');
+			yield* session.press(HtmlLocator.role('button', { name: /^Go back to this/ }));
+			expect(textsOf(session, surface).join()).toContain('Password will stay as it is today.');
+			yield* session.press(within(HtmlLocator.role('button', { name: /^Bring back/ })));
+			const found = yield* client.MailboxDetails({ id: 'info' });
+			expect(found?.record).toMatchObject({ name: 'Info' });
+			expect(yield* read('password')).toBe(NEW);
+		})
+	));
+
+test('a file of the list has no column for a secret', () =>
+	run(
+		Effect.gen(function* () {
+			const { open } = yield* openPost();
+			const session = yield* open('/mailboxes');
+			yield* session.press(HtmlLocator.role('button', { name: /^Export/ }));
+			yield* session.until(
+				Effect.repeat(session.answered, { until: () => saved.length > 0 }).pipe(
+					Effect.asVoid,
+					Effect.orDie
+				)
+			);
+			const [head] = yield* linesSaved(saved);
+			expect(head).toContain('Name');
+			expect(head).not.toContain('Password');
+			expect(head).not.toContain('Recovery code');
+		})
+	));

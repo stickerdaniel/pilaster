@@ -529,7 +529,10 @@ const nameOf = (id: string) =>
 export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): Field => {
 	const outline = outlineOf(id, ...schemas);
 	const { kind, relation, schema } = outline;
-	const annotations = withTexts(schemas).flatMap((schema) => annotationsOf(schema));
+	const secrets = schemas.flatMap((each) => secretIn(each)?.value ?? []);
+	const annotations = withTexts([...schemas, ...secrets]).flatMap((schema) =>
+		annotationsOf(schema)
+	);
 	const [title] = annotations.flatMap((found) =>
 		typeof found?.title === 'string' ? [found.title] : []
 	);
@@ -588,7 +591,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		currency,
 		syntax,
 		isStored: false,
-		whenEmpty,
+		whenEmpty: whenEmpty ?? (kind === 'secret' ? 'Empty' : undefined),
 		lasting,
 		initial: schemas
 			.filter((each) => !isMadeAtEachCall(each))

@@ -65,9 +65,11 @@ export const isLine = ({ within, language }: AnyBoundField) =>
 export const wholeTitleOf = ({ title, within, language }: AnyBoundField) =>
 	within && !language ? `${within.title}, ${title.toLowerCase()}` : title;
 
-const STAY_OUT: readonly string[] = ['slug', 'file'];
+const STAY_OUT: readonly string[] = ['slug', 'file', 'secret'];
 export const staysOut = ({ id, kind, madeOnSave, schema }: AnyBoundField) =>
 	id === 'id' || STAY_OUT.includes(kind) || madeOnSave || isMadeAtEachCall(schema);
+
+const isSecret = ({ field: { kind } }: Entry) => kind === 'secret';
 
 export const valueIn = (record: object, { id, within }: AnyBoundField) => {
 	const values = valuesOf(record);
@@ -228,7 +230,7 @@ const storedAs = (
 };
 
 export const sentOf = (entry: Entry, drafts: Drafts, states: readonly State[]) => {
-	const stored = storedAs(entry, drafts, states);
+	const stored = isSecret(entry) ? undefined : storedAs(entry, drafts, states);
 	if (stored && accepts(entry, stored.value)) return stored.value;
 	const { field, lines } = entry;
 	const held = states.map(({ record }) => valueIn(record, field));
@@ -419,7 +421,10 @@ export const ownProblemsIn = (open: readonly Entry[], drafts: Drafts): readonly 
 			isLine(field) &&
 			field.nullable &&
 			open.every((other) => ownerOf(other) !== ownerOf(entry) || isEmpty(other, drafts));
-		return optional || waits || isLeftOut ? [] : [{ inputs: [id], message: missing(field) }];
+		const isKept = isSecret(entry) && entry.mayBeLeftOut;
+		return optional || waits || isLeftOut || isKept
+			? []
+			: [{ inputs: [id], message: missing(field) }];
 	});
 
 export const problemsIn = (
@@ -509,6 +514,7 @@ export const sentIn = (
 
 const storedIn = (entry: Entry, access: AccessTo | undefined, record: object | null) => {
 	const { empty } = entry.field;
+	if (isSecret(entry)) return undefined;
 	if (access === 'hidden' && record !== null) return undefined;
 	const value = orNull(
 		entry,

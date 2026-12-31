@@ -73,7 +73,12 @@ import { Many } from './selection.ts';
 
 export type AnyRow = Row<AnyResource> & {
 	readonly seenAt?: { readonly [field in string]?: number };
+	readonly secrets?: Found<AnyResource>['secrets'];
 };
+
+export const SECRETS_CLOSED =
+	'The server cannot open or save it now. Whoever runs the server finds the reason in its log.';
+
 export type AnyFound = Found<AnyResource>;
 export type Values = Readonly<Record<string, unknown>>;
 export interface State {
@@ -84,7 +89,7 @@ export interface State {
 export type Labels = Readonly<Record<string, string | undefined>>;
 
 export const plainRow = (row: AnyRow): AnyRow =>
-	Struct.pick(row, ['record', 'withheld', 'locked', 'labels', 'available', 'seenAt']);
+	Struct.pick(row, ['record', 'withheld', 'locked', 'labels', 'available', 'seenAt', 'secrets']);
 
 export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
 

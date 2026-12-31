@@ -108,6 +108,7 @@ import {
 	Before,
 	doneWith,
 	labelsOf,
+	SECRETS_CLOSED,
 	surfaceTitle,
 	TypedAhead,
 	valuesOf,
@@ -235,8 +236,8 @@ const knownLabels = (labels: Labels) =>
 
 const isSame = (one: AnyRow, other: AnyRow | null) =>
 	Equal.equals(
-		[one.record, one.withheld, one.locked, one.seenAt],
-		[other?.record, other?.withheld, other?.locked, other?.seenAt]
+		[one.record, one.withheld, one.locked, one.seenAt, one.secrets],
+		[other?.record, other?.withheld, other?.locked, other?.seenAt, other?.secrets]
 	);
 
 const missedIn = (rejection: unknown, inputs: readonly string[]) =>
@@ -263,7 +264,7 @@ const NotInUse = <Msg>(h: Html.H<Msg>, text: string, used: boolean) =>
 			h.p.attr('role', 'status').children(!used && text)
 		);
 
-const WITHOUT_SHORT_TEXT: readonly string[] = ['markdown', 'code', 'file', 'relations'];
+const WITHOUT_SHORT_TEXT: readonly string[] = ['markdown', 'code', 'file', 'relations', 'secret'];
 
 const copyLabel = (label: string) => `Copy ${label.toLowerCase()}`;
 
@@ -1487,7 +1488,8 @@ export const recordFormOf = (
 				const { field, optional } = entry;
 				const { id, language, size } = field;
 				const isLost = lost.includes(id);
-				const isLocked = access.get(id) !== 'open' || isUnused(entry, section);
+				const isShut = field.kind === 'secret' && newest?.secrets?.closed === true;
+				const isLocked = access.get(id) !== 'open' || isUnused(entry, section) || isShut;
 				const lines = linesOf(entry, isAlone, isLocked);
 				if (lines) return h.div.key(id).class('grid min-w-0 xl:col-span-full').children(lines);
 				const problem = isLost
@@ -1501,7 +1503,7 @@ export const recordFormOf = (
 					optional,
 					busy,
 					autofocus: !paged && entry === first,
-					help: isLost ? undefined : help[id],
+					help: isLost ? undefined : isShut ? SECRETS_CLOSED : help[id],
 					reserved: isLost ? undefined : notes[id],
 					error: clash ? undefined : problem?.message,
 					repeats: noted !== id,
@@ -1528,6 +1530,7 @@ export const recordFormOf = (
 								label: labels[id],
 								missing: lacking.includes(field),
 								readOnly: isLocked,
+								keeps: entry.mayBeLeftOut,
 								invalid: problem !== undefined && !clash,
 								told: toldIn(id),
 								onKept: keptAt(id),
