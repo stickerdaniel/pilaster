@@ -12,6 +12,10 @@ interface Progress {
 type Command = (
 	...sent: readonly unknown[]
 ) => Effect.Effect<{ readonly commits: readonly Receipt[] }, unknown, unknown>;
+type Question = (
+	input?: unknown,
+	options?: { readonly atLeast?: readonly Receipt[] }
+) => Effect.Effect<unknown, unknown, unknown>;
 
 const written = new WeakMap<Context.Context<never>, Map<string, Receipt>>();
 
@@ -38,36 +42,35 @@ export const withRows = <Client extends object, R>(
 	const progress = model.definitions.projections.map((projection) =>
 		Context.getUnsafe(services, projection.Progress as Context.Key<unknown, Progress>)
 	);
-	const untilRead = (commits: readonly Receipt[]) =>
-		Effect.forEach(
-			commits.flatMap((receipt) => progress.map(({ caughtUp }) => caughtUp(receipt))),
-			Effect.orDie,
-			{ concurrency: 'unbounded', discard: true }
-		);
 	const receipts = writtenIn(services);
-	const pageIsRead = Effect.suspend(() => {
-		const commits = [...receipts.values()];
-		return Effect.andThen(
-			untilRead(commits),
-			Effect.sync(() => {
-				for (const receipt of commits)
-					if (receipts.get(receipt.stream) === receipt) receipts.delete(receipt.stream);
-			})
-		);
-	});
 	const calls = client as Readonly<Record<string, Command>>;
 	const reads = serves.flatMap((served) => {
 		if (served.kind !== 'Query') return [];
-		const call = calls[served.queryName];
+		const call = calls[served.queryName] as Question | undefined;
 		if (!call) return [];
-		const ask: Command = (...asked) => Effect.andThen(pageIsRead, call(...asked));
+		const ask: Question = (input, { atLeast = [], ...options } = {}) =>
+			Effect.suspend(() =>
+				call(
+					input,
+					served.definition.waitsFor?.length
+						? { ...options, atLeast: [...receipts.values(), ...atLeast] }
+						: options
+				)
+			);
 		return [[served.queryName, Object.assign(ask, call)] as const];
 	});
 	const waiting = commands.flatMap(({ tag }) => {
 		const call = calls[tag];
 		if (!call) return [];
 		const send: Command = (...sent) =>
-			Effect.tap(call(...sent), ({ commits }) => untilRead(commits));
+			Effect.tap(call(...sent), ({ commits }) => {
+				noteCommits(services, commits);
+				return Effect.forEach(
+					commits.flatMap((receipt) => progress.map(({ caughtUp }) => caughtUp(receipt))),
+					Effect.orDie,
+					{ concurrency: 'unbounded', discard: true }
+				);
+			});
 		return [[tag, send] as const];
 	});
 	return { ...client, ...Object.fromEntries([...reads, ...waiting]) };
