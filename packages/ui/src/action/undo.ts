@@ -13,10 +13,13 @@ import {
 } from '#repo/components/internal';
 import {
 	chosenIn,
+	differencesIn,
 	inLanguage,
 	mergedInto,
 	namesIn,
 	ownerOf,
+	partsHeldIn,
+	pathOfPart,
 	spread,
 	type AnyAction
 } from '#repo/core/internal';
@@ -60,11 +63,14 @@ const titleAt = (kit: Kit, path: string) => {
 	return inLanguage(wholeTitleOf(field), field.language);
 };
 
+const isListed = (kit: Kit, id: string) =>
+	kit.field(id).parts !== undefined || kit.field(id).kind === 'entries';
+
 const textAt = (kit: Kit, path: string, values: Values, labels: object) => {
 	const { fields } = kit.resource.schema;
 	const owner = ownerOf(fields, path);
 	const value = spread(fields, values)[path];
-	if (Array.isArray(value)) return undefined;
+	if (Array.isArray(value) || isListed(kit, owner)) return undefined;
 	const label = labelsOf({ labels } as Pick<AnyRow, 'labels'>)[owner];
 	const text = fieldAt(kit, path).text({ value: value as never, label });
 	return text.length > SHORT || text.includes('\n') ? undefined : text || 'empty';
@@ -83,14 +89,32 @@ const formerIn = (kit: Kit, { row, changed }: Before): Values => {
 		const owner = ownerOf(fields, path);
 		const code = path.slice(owner.length + 1);
 		former[owner] =
-			owner === path
+			owner === path || isListed(kit, owner)
 				? values[owner]
 				: { ...valuesOf(former[owner] ?? {}), [code]: texts[path] ?? '' };
 	}
 	return former;
 };
 
+const linkedAgain = (kit: Kit, { row, says }: Before) => {
+	const { create, resource } = kit;
+	const { between = [] } = resource;
+	if (!create || (row.withheld ?? []).length > 0) return undefined;
+	const stored = valuesOf(row.record);
+	const ends: Values = Object.fromEntries(between.map((id) => [id, [stored[id]]]));
+	const typed = { ...stored, ...ends };
+	return { action: create as AnyAction, record: null, typed, says, lasting: undefined };
+};
+
+const isWhole = (kit: Kit, { changed }: Before, stored: Values, saved: Values, id: string) => {
+	if (!isListed(kit, id)) return true;
+	const { fields } = kit.resource.schema;
+	const made = differencesIn(Struct.pick(fields, [id]), stored, saved);
+	return made.length === changed.filter((path) => ownerOf(fields, path) === id).length;
+};
+
 export const undoFrom = (kit: Kit, { change, before }: Pick<Back, 'change' | 'before'>) => {
+	if (before.isUnlinked) return linkedAgain(kit, before);
 	const { row, says } = before;
 	const { resource, update } = kit;
 	const owners = ownersOf(kit, before);
@@ -101,10 +125,7 @@ export const undoFrom = (kit: Kit, { change, before }: Pick<Back, 'change' | 'be
 	const withheld: readonly string[] = row.withheld ?? [];
 	const revision = revisionIn(resource, stored);
 	const isKnown = (id: string) =>
-		stored[id] !== undefined &&
-		!withheld.includes(id) &&
-		kit.field(id).parts === undefined &&
-		!['entries', 'file'].includes(kit.field(id).kind);
+		stored[id] !== undefined && !withheld.includes(id) && isWhole(kit, before, stored, sent, id);
 	if (!update || revision === undefined || owners.length === 0 || !owners.every(isKnown))
 		return undefined;
 	const record = {
@@ -116,9 +137,26 @@ export const undoFrom = (kit: Kit, { change, before }: Pick<Back, 'change' | 'be
 };
 
 const doneText = (kit: Kit, person: string, { before }: Job) => {
-	const { row, changed } = before;
-	const [path = '', ...others] = changed;
-	if (others.length > 0) return `${changed.length} values of ${kit.titleOf(row, person)} are back`;
+	const { row, changed, isUnlinked } = before;
+	const { fields } = kit.resource.schema;
+	const title = kit.titleOf(row, person);
+	if (isUnlinked) return `${title} is back`;
+	const paths = [
+		...new Set(
+			changed.map((path) => {
+				const owner = ownerOf(fields, path);
+				return isListed(kit, owner) ? owner : path;
+			})
+		)
+	];
+	const [path = '', ...others] = paths;
+	if (others.length > 0) return `${paths.length} values of ${title} are back`;
+	const { parts } = kit.field(path);
+	const held = parts ? partsHeldIn(valuesOf(row.record)[path]) : [];
+	const part = held.find(({ id }) => changed.includes(pathOfPart(path, id)));
+	const name = valuesOf(part ?? {})[parts?.title ?? ''];
+	if (typeof name === 'string' && changed.length === 1) return `${name} is back`;
+	if (isListed(kit, path)) return `${titleAt(kit, path)}: the former values are back`;
 	const text = textAt(kit, path, valuesOf(row.record), row.labels);
 	return text === undefined
 		? `${titleAt(kit, path)}: the former value is back`
@@ -134,13 +172,21 @@ const refusedText = (
 	const { row, changed } = before;
 	const offer = undoFrom(kit, { before, change });
 	const { one } = kit.noun;
+	const isLinked =
+		answer._tag === 'Refused' &&
+		(answer.rejection as { readonly _tag: string })._tag === 'LinkExists';
+	if (isLinked) return ['Somebody linked them again', 'Their link stays as it is.'];
 	if (answer._tag === 'Denied') return [STAYS, `You can no longer change this ${one}.`];
 	if (answer._tag === 'Invalid' || !offer?.action)
 		return [STAYS, 'The server does not accept the former value.'];
 	const { action, record } = offer;
-	const entries = entriesOf(kit, action, row.record);
+	const entries = entriesOf(kit, action, record && row.record);
 	const { rejection } = answer;
-	const newest = { ...row, record, labels: { ...row.labels, ...change.labels } } as AnyRow;
+	const newest = {
+		...row,
+		record: record ?? row.record,
+		labels: { ...row.labels, ...change.labels }
+	} as AnyRow;
 	const typed = { drafts: draftsOf(entries, row), labels: labelsOf(row) };
 	const { refused, told, now } = refusalOn(
 		kit,
@@ -328,7 +374,7 @@ export const undoesWith = (kitOf: (resource: string) => Kit | undefined) => {
 		const isGone =
 			answer._tag === 'Refused' &&
 			(answer.rejection as { readonly _tag: string })._tag === 'RecordMissing';
-		const opens = !isHere && !isGone && kit.mayOpen(props.person, 'record');
+		const opens = !isHere && !isGone && !before.isUnlinked && kit.mayOpen(props.person, 'record');
 		return moved.send(ToastProvider, stayedToast(String(own(turn)), title, text, opens));
 	};
 

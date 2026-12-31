@@ -21,15 +21,14 @@ import {
 	type Command,
 	type Counted,
 	type Counting,
-	type EachRefers,
 	type EditableIn,
 	type FieldOf,
 	type Filtered,
 	type Found,
 	type Link,
 	type Listing,
+	type LateListOn,
 	type ListOf,
-	type ListOn,
 	type Mistake,
 	type Note,
 	type Noun,
@@ -128,9 +127,12 @@ export type FiltersIn<O extends From, F extends string> = O extends Written
 	: O extends WrittenLink
 		? F | (O['between'][number] & FieldOf<O['schema']>)
 		: F;
-export type SortsIn<O extends From, B extends string> = O extends Written
-	? B | ('archivedAt' & FieldOf<O['schema']>)
+type SortedBy<O extends From, B extends string> = [B] extends [never]
+	? 'id' & FieldOf<O['schema']>
 	: B;
+export type SortsIn<O extends From, B extends string> = O extends Written
+	? SortedBy<O, B> | ('archivedAt' & FieldOf<O['schema']>)
+	: SortedBy<O, B>;
 type KeyField<S extends RecordSchema> = {
 	[F in FieldOf<S>]: [Exclude<S['Type'][F & keyof S['Type']], string | null>] extends [never]
 		? F
@@ -189,8 +191,7 @@ export interface Options<
 	A extends readonly AnyAction[],
 	L extends FieldOf<O['schema']>,
 	D extends FieldOf<O['schema']>,
-	Ls extends readonly ListOn[],
-	Name extends string,
+	Ls extends readonly LateListOn[],
 	M extends OnMany,
 	I extends Right,
 	K extends CalendarOptions<O['schema']>,
@@ -218,7 +219,7 @@ export interface Options<
 	readonly alsoCalled?: readonly string[];
 	readonly inSearch?: boolean;
 	readonly links?: ReadonlyArray<Link<O['schema']>>;
-	readonly lists?: Ls & EachRefers<Ls, O['schema'], Name>;
+	readonly lists?: Ls;
 	readonly create?: C;
 	readonly copies?: O extends { readonly link: unknown } ? never : boolean;
 	readonly update?: U;
@@ -352,13 +353,13 @@ export const resourceWith =
 		const O extends From,
 		R extends Right | RightPair,
 		F extends FieldOf<O['schema']> = never,
-		B extends FieldOf<O['schema']> = 'id' & FieldOf<O['schema']>,
+		B extends FieldOf<O['schema']> = never,
 		C extends AnyAction | undefined = Made<O, 'create'>,
 		U extends AnyAction | undefined = Made<O, 'update'>,
 		const A extends readonly AnyAction[] = readonly [],
 		L extends FieldOf<O['schema']> = FieldOf<O['schema']>,
 		D extends FieldOf<O['schema']> = FieldOf<O['schema']>,
-		const Ls extends readonly ListOn[] = readonly [],
+		const Ls extends readonly LateListOn[] = readonly [],
 		const M extends OnMany = never,
 		I extends Right = never,
 		const K extends CalendarOptions<O['schema']> = never,
@@ -366,7 +367,7 @@ export const resourceWith =
 		E extends Right = never
 	>(
 		resourceName: Name,
-		options: Options<O, R, F, B, C, U, A, L, D, Ls, Name, M, I, K, Ns, E> &
+		options: Options<O, R, F, B, C, U, A, L, D, Ls, M, I, K, Ns, E> &
 			Titled<O> & {
 				readonly update?: RunsAlone<U, Id>;
 				readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
@@ -540,7 +541,8 @@ export const resourceWith =
 			D,
 			Record<never, never>,
 			CalendarIn<K>,
-			Ns
+			Ns,
+			Ls
 		>;
 
 		checkLenses(listed);
