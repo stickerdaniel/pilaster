@@ -100,14 +100,14 @@ Upper case, spaces and signs make no difference. A column that fits two fields i
 
 ### What a cell can say
 
-| Field                                                                              | The cell                                                                                                     |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| a reference to another record                                                      | its ID, its title, or its email address, slug or field of `by`. A name that two records have asks for the ID |
-| an address                                                                         | one column for each line, from "Address, Street and number" to "Address, Country"                            |
-| a text in several languages                                                        | one column for each language. A column with the title alone is the first language                            |
-| several references, parts, keys and values, a text with markup, a [file](files.md) | nothing, the column is left out                                                                              |
-| a field type of your own                                                           | what its [`read`](fields.md#a-field-type-of-your-own) takes                                                  |
-| an empty cell                                                                      | nothing: a new record has the value that the form starts with, and a record that is there keeps its value    |
+| Field                                                                              | The cell                                                                                                                                                                                                                              |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a reference to another record                                                      | its ID, its title, or its email address, slug or field of `by`. A name that two records have asks for the ID                                                                                                                          |
+| an address                                                                         | one column for each line, from "Address, Street and number" to "Address, Country"                                                                                                                                                     |
+| a text in several languages                                                        | one column for each language. A column with the title alone is the first language                                                                                                                                                     |
+| several references, parts, keys and values, a text with markup, a [file](files.md) | nothing, the column is left out                                                                                                                                                                                                       |
+| a field type of your own                                                           | what its [`read`](fields.md#a-field-type-of-your-own) takes                                                                                                                                                                           |
+| an empty cell                                                                      | nothing: a new record has the value that the form starts with, and a record that is there keeps its value. A field [out of use](resources.md#fill-in-a-field-only-while-it-is-in-use) is emptied all the same, and the check names it |
 
 ## Who may import
 

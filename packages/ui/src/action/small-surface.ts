@@ -24,6 +24,7 @@ import {
 type Parts = Pick<Component.Headless.Parts<typeof PopoverPrimitive>, 'title' | 'close'>;
 
 const TAP = 'max-md:h-10';
+const SHEET = 'relative [@media(min-height:33rem)]:max-h-[min(100%,100dvh-17rem)]';
 
 export const SmallSurface = surfaceOf((h, { placed, phone, leaving }) => {
 	const { answered, anchor, dismiss, late, run, submit, title } = h.props;
@@ -111,10 +112,7 @@ export const SmallSurface = surfaceOf((h, { placed, phone, leaving }) => {
 				props: { open, virtualKeyboard: true, finalFocus: false },
 				onEmit: { ...onEmit, Snapped: () => undefined },
 				view: (drawer) =>
-					DrawerContent(h, drawer, { class: 'relative' }).children(
-						DrawerHandle(h),
-						contents(drawer)
-					)
+					DrawerContent(h, drawer, { class: SHEET }).children(DrawerHandle(h), contents(drawer))
 			})
 		: Popover(h, {
 				key: 'popover',

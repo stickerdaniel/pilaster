@@ -61,17 +61,17 @@ export const askedFor = (
 		const filter = ownFilterIn(resource, name);
 		return filter ? [{ wheres: wheresOf(filter, viewer, values), has: filter.has }] : [];
 	});
-	const opensArchive =
-		keepsArchived && !lens && own.some(({ wheres }) => wheres.some(namesArchived));
-	const each = (where: object): Where =>
-		opensArchive && !namesArchived(where)
-			? { AND: [closedWhere(where), IN_USE] }
-			: closedWhere(where);
+	const decides = (wheres: readonly object[]) =>
+		keepsArchived && !lens && wheres.some(namesArchived);
+	const inSight = (wheres: readonly object[]): Where => ({
+		OR: wheres.map((where) =>
+			decides(wheres) && !namesArchived(where)
+				? { AND: [closedWhere(where), IN_USE] }
+				: closedWhere(where)
+		)
+	});
 	return {
-		asked: [
-			...narrowed,
-			...own.map(({ wheres, has }) => askedWith(viewer, { OR: wheres.map(each) }, has))
-		],
-		keepsArchived: keepsArchived && !opensArchive
+		asked: [...narrowed, ...own.map(({ wheres, has }) => askedWith(viewer, inSight(wheres), has))],
+		keepsArchived: keepsArchived && !own.some(({ wheres }) => decides(wheres))
 	};
 };

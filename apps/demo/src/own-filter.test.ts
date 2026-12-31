@@ -116,8 +116,69 @@ test('a view with a closed filter of its own opens and names it', () =>
 			expect(notices(session)).toContain('This view also filters by Due, which is closed to you.');
 			yield* session.expect(HtmlLocator.role('combobox', { name: 'Kept by' })).toExist();
 			yield* session.expect(due).toBeAbsent();
+			yield* session.expect(Locator.text('Due')).toExist();
 			const lens = yield* open('/lent', { person: RECEPTION });
 			yield* lens.expect(due).toBeAbsent();
 			expect(itemsIn(lens)).toEqual([]);
+		})
+	));
+
+const sides = Locator.inside(
+	HtmlLocator.role('navigation', { name: /loans/i }),
+	HtmlLocator.role('link', { name: /^(Active|Archived)/ })
+);
+const offeredForAll = Effect.fn(function* (session: Session) {
+	yield* press(session, HtmlLocator.role('checkbox', { name: 'Select all rows' }));
+	yield* press(session, button(/ selected loans?$/));
+	return session.root.all(HtmlLocator.role('menuitem')).map(Locator.textOf);
+});
+
+test('a choice that names archived shows its records without "Active" and "Archived", and offers what fits them', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, open } = yield* openLending;
+			const { commits } = yield* client.ArchiveLoan({ id: 'awl' });
+			yield* client.LoanCount({ search: '', filters: {} }, { atLeast: commits });
+
+			const list = yield* open('/loans');
+			expect(list.root.all(sides).map(Locator.textOf)).toEqual(['Active 3', 'Archived 1']);
+			expect(yield* offeredForAll(list)).toEqual(['Archive 3 loans']);
+
+			const away = yield* open('/loans?archived=true&Place=away');
+			expect(addressOf(away)).toBe('/loans?Place=away');
+			expect(itemsIn(away)).toEqual(['Awl']);
+			yield* away.expect(sides).toBeAbsent();
+			expect(yield* offeredForAll(away)).toEqual(['Restore 1 loan']);
+
+			const both = yield* open('/loans?Place=away&Place=out');
+			expect(itemsIn(both)).toEqual(['Awl', 'Cap', 'Dye']);
+			yield* both.expect(sides).toBeAbsent();
+			expect(yield* offeredForAll(both)).toEqual(['Archive 3 loans', 'Restore 3 loans']);
+		})
+	));
+
+test('an address loses a filter that is closed to the person', () =>
+	run(
+		Effect.gen(function* () {
+			const { open } = yield* openLending;
+			const session = yield* open('/loans?Late=overdue&state=out', { person: RECEPTION });
+			expect(addressOf(session)).toBe('/loans?state=out');
+			expect(itemsIn(session)).toEqual(['Awl', 'Cap', 'Dye']);
+		})
+	));
+
+test('an open list takes in a loan that falls due within a minute', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, open } = yield* openLending;
+			const session = yield* open('/loans?Late=overdue');
+			const due = Date.now();
+			const loan = { state: 'out', holder: 'Cleo Crane', fee: 0 } as const;
+			const { commits } = yield* client.CreateLoan({ ...loan, id: 'eel', item: 'Eel', due });
+			yield* client.LoanCount({ search: '', filters: {} }, { atLeast: commits });
+			expect(itemsIn(session)).toEqual(['Awl', 'Cap']);
+			yield* session.wait('61 seconds');
+			yield* session.answered;
+			expect(itemsIn(session)).toEqual(['Awl', 'Cap', 'Eel']);
 		})
 	));

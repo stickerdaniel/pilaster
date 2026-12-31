@@ -8,6 +8,7 @@ import {
 	fieldsOfPart,
 	fieldsOfWhere,
 	idsIn,
+	leadingTo,
 	mayNarrow,
 	offersIn,
 	ownerOf,
@@ -16,6 +17,7 @@ import {
 	pathOf,
 	pathOfPart,
 	relationsOf,
+	useIn,
 	type Offer,
 	type RecordSchema
 } from '#repo/core/internal';
@@ -70,13 +72,16 @@ export const sentAlong = (
 	edited: Values
 ) => {
 	const isSame = (field: string) => Equal.equals(stored[field], edited[field]);
-	return Object.entries(offersIn(shown)).flatMap(([field, { follows = [] }]) =>
-		sent.includes(field) &&
-		isSame(field) &&
-		follows.some((each) => sent.includes(each) && !isSame(each))
-			? [field]
-			: []
-	);
+	const moved = sent.filter((field) => !isSame(field));
+	const isAlong = (field: string) => sent.includes(field) && isSame(field);
+	return [
+		...Object.entries(offersIn(shown)).flatMap(([field, { follows = [] }]) =>
+			isAlong(field) && follows.some((each) => moved.includes(each)) ? [field] : []
+		),
+		...Object.keys(useIn(shown).when).filter(
+			(field) => isAlong(field) && leadingTo(shown, field, moved).length > 0
+		)
+	];
 };
 
 interface Place {

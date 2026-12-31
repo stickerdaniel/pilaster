@@ -1,6 +1,7 @@
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
 import { filterableIn } from '#repo/core/internal';
+import { ARCHIVED } from './archive.ts';
 import { lensOf, type Board, type Entry } from './kit.ts';
 import type { OwnPage } from './own-page.ts';
 import {
@@ -97,8 +98,11 @@ export const navigationOf = (
 		const [filterable, isClosed] = [filterableIn(entry.resource), entry.closedTo(person)];
 		const asked = Struct.omit(given, ['cursor']);
 		const [by = ''] = String(asked['sort'] ?? '').split('.');
-		const isSeen = (key: string) =>
-			key === 'sort' ? sorts.includes(by) : !filterable.includes(key) || !isClosed(key);
+		const isDecided = !entry.resource.lens && entry.deciding(person, asked).length > 0;
+		const isSeen = (key: string) => {
+			if (key === 'sort') return sorts.includes(by);
+			return !filterable.includes(key) || !(isClosed(key) || (key === ARCHIVED && isDecided));
+		};
 		const kept = {
 			...Object.fromEntries(Object.entries(asked).filter(([key]) => isSeen(key))),
 			...(search.length === 0 && { search: '' })

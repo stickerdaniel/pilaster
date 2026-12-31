@@ -797,9 +797,9 @@ export class Loans extends Records.Resource('Loans', {
 The name of the filter and the name of the choice stand in the address, such as `/loans?Return=overdue`. The list, the count, an export, a run on everything, a saved view, a [metric](dashboards.md#options-of-a-metric) and a lens take the filter as they take a field. Two choices find the records of either, and a second filter narrows them.
 
 - A person has the filter when they may open the records and `access` hides no field of any of its conditions from them. One hidden field closes the whole filter, and the server refuses its name with `FieldUnseen`.
-- Archived records are left out. A choice whose `where` names `archived` decides for itself, and a choice beside it still finds none of them. A [lens](lenses.md#options) keeps its own rule.
+- Archived records are left out. A choice whose `where` names `archived` decides for itself, and a choice beside it still finds none of them. The list shows no "Active" and "Archived" while such a choice is set. A [lens](lenses.md#options) keeps its own rule.
 - `open` and `filterGroups` take fields alone.
-- A new title changes the words. A choice that you remove opens an address without the filter, and a saved view keeps its other choices and says that one is gone. A waiting run on this choice stops and says that its list is gone.
+- A new title changes the words. A choice that you remove opens an address without the filter, and a saved view keeps its other choices and says that one is gone. A waiting run on this choice stops and says that its list or one of its filters is no longer there for you.
 - A new condition under an old name changes saved views and waiting runs with it. Give it a new name when it means something else.
 
 The start stops when a filter has no choice or the name of a field, of a group or of a part of the address, such as `page`.
@@ -1026,7 +1026,7 @@ A panel holds at most 200 shared views, without those of a list or a lens that i
 
 ## Group the fields
 
-A section has a title and its fields. With `when`, its fields are in use only while the record has one of the values. For any other value, the form closes these inputs and shows the text in `otherwise`, and the page folds the values away. A form with such a section, or with two sections, fills a page. With `shape` set to `panel` or `dialog`, the form shows the sections that have a `when`, and the condition works there too.
+A section has a title and its fields. With `when`, its fields are in use only while the record has one of the values. For any other value, the form closes these inputs and shows the text in `otherwise`, and the page folds the values away. A form with such a section, or with two sections, fills a page. With `shape` set to `panel` or `dialog`, the form shows the sections that have a `when`, and the condition works there too. The condition of a section holds in the form and on the page alone. For a rule that the server holds as well, use [`when` on the aggregate](#fill-in-a-field-only-while-it-is-in-use).
 
 ```ts events.ts
 import * as Schema from 'effect/Schema';
@@ -1069,6 +1069,46 @@ export class Events extends Records.Resource('Events', {
 ```
 
 A link with a function stands on each record, and one with a fixed address above the list. An address starts with `https:`, `http:`, `mailto:` or a slash.
+
+## Fill in a field only while it is in use
+
+`when` on the aggregate says while which value of another field a field is used. A free event has no price, and an event for sale needs one:
+
+```ts fairs.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Fair = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	tickets: Admin.Choice({ free: 'Free', sold: 'For sale' }),
+	price: Schema.NullOr(Schema.Int),
+	seats: Schema.NullOr(Schema.Int)
+});
+
+export class FairRecord extends Records.Aggregate('Fair', {
+	schema: Fair,
+	right: SignedIn,
+	when: {
+		price: { while: { tickets: ['sold'] }, needed: true },
+		seats: { while: { tickets: ['sold'] } }
+	}
+}) {}
+```
+
+- `while` names the fields that decide and their values. A field that decides is a choice or a yes or no. With several of them, each one has to fit.
+- `needed` asks for a value while the field is in use. The server refuses an event for sale without a price, and the price says "Enter a price."
+- A field out of use is empty. The server refuses a value for it, and the field says "Leave this empty. It is only used while Tickets is For sale."
+- When a person sets the tickets to "Free", the server empties the price and the seats in the same change. When somebody else changed the price meanwhile, the person is asked first.
+- A field that decides can wait for another field itself. The server empties the whole chain.
+- A record from before the word keeps its values until somebody changes a field that decides about them. Archive and restore ask nothing. After such a change, the way back to these values is refused at the field out of use, with "Undo", with "Go back to this" and for a link that a person adds again.
+- A text of nothing but spaces counts as empty.
+
+A form, an [import](import.md), an [agent](agents.md), a script and a run on many records meet the same rule. A command of your own on this aggregate needs `RecordUnfit` in its `rejects`. The answer of a change names the emptied fields in `changed`, for a person who may open the record.
+
+The start of the server refuses a field whose schema takes no empty value, so give it `Schema.NullOr(...)`. It also refuses a list of references, because the change would drop records that the person may not see. A [link](#link-two-records) takes `when` too, for each field but its two ends. [Rights](rights.md#which-fields-a-person-sees) says what the rule does with fields that are hidden or closed.
 
 ## Check several fields together
 

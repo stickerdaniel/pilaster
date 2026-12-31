@@ -260,6 +260,8 @@ export class Pickups extends Admin.Resource('Pickups', {
 
 A command of your own that takes such a field needs `FieldClosed` in its `rejects`. The definition says so at the start of the server.
 
+A field that is [in use only for some values](resources.md#fill-in-a-field-only-while-it-is-in-use) of another field is hidden wherever the other one is hidden, and the start asks for the rule `hidden` on both. A person who may not change the price cannot empty it through the tickets either: the form is refused with "This would empty Price, and you may not change it." A command of your own may empty it, as it may write any closed field. This also happens when `decide` names only the tickets. Take a right for the command that covers the price.
+
 ## What an earlier state tells
 
 Each entry in the history of a `Records.Aggregate` has its `revision`, and `opens` says whether the person can go back to that state. The query of the page answers its values, such as `VoucherDetails({ id, past: 4 })`. A state opens for a person who may change the record now, while the record is active. The rules of today decide over the old values too:
@@ -410,6 +412,7 @@ The browser keeps the token of a session in its local storage until the person s
 ## What to watch
 
 - Write no check that compares a hidden field with one that the person may edit. The refusal tells whether their value is above or below the hidden one, so a few tries find it. The same holds for [`offers`](fields.md#offer-only-the-records-that-fit): a person who may change a booking and not open it finds its building by sending a few rooms.
+- A person from whom only the price is hidden learns that it has a value when they set the tickets to "Free", because the server refuses to empty what they cannot see. The refusal names no field and no value.
 - A `readOnly` rule that reads a hidden field tells something about its value, because the page shows the lock.
 - A person can send the command of an action that they are not offered, and its refusal tells the reason. Give the command a right that they lack.
 - A shared view has the search text that its author typed, and everybody who may open the list reads it. The server removes the filters of hidden fields, and it cannot know that a search text came from a hidden field.
