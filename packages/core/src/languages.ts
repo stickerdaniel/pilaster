@@ -3,6 +3,7 @@ import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import { hasDefault, present } from './ast.ts';
+import { CHECKED } from './checked.ts';
 import { refuse, type Mistake } from './declare.ts';
 import { linesOf } from './lines.ts';
 
@@ -79,16 +80,18 @@ export const Languages = <const Names extends Readonly<Record<string, string>>>(
 		own?: Own & EachKnown<Own, Code>
 	) => {
 		const each: { readonly [code in string]?: AnyText } = own ?? {};
-		if ([text, ...Object.values(each)].some(isTheSameEverywhere))
-			refuse(
-				'An address, a slug or a country is the same in every language. Declare it once, beside the text. A slug can follow a text in several languages'
-			);
-		if (!isMissable(text) && !hasDefault(text))
-			refuse(
-				'A text that every language needs would lock the old records as soon as the admin gets another language. Name each language that needs one, such as Languages.text(Title, { en: NeededTitle })'
-			);
-		const unknown = Object.keys(each).find((code) => !(code in names));
-		if (unknown) refuse(unknownMistake(unknown, Object.keys(names).join(', ')));
+		if (CHECKED) {
+			if ([text, ...Object.values(each)].some(isTheSameEverywhere))
+				refuse(
+					'An address, a slug or a country is the same in every language. Declare it once, beside the text. A slug can follow a text in several languages'
+				);
+			if (!isMissable(text) && !hasDefault(text))
+				refuse(
+					'A text that every language needs would lock the old records as soon as the admin gets another language. Name each language that needs one, such as Languages.text(Title, { en: NeededTitle })'
+				);
+			const unknown = Object.keys(each).find((code) => !(code in names));
+			if (unknown) refuse(unknownMistake(unknown, Object.keys(names).join(', ')));
+		}
 		return Schema.Struct(
 			Object.fromEntries(languages.map(({ code }) => [code, orMissing(each[code] ?? text)]))
 		).annotate({ languages }) as unknown as InLanguages<{

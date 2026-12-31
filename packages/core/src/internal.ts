@@ -1,3 +1,4 @@
+export { CHECKED } from './checked.ts';
 export * from './index.ts';
 export {
 	Access,

@@ -6,6 +6,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type * as Schema from 'effect/Schema';
 import {
+	CHECKED,
 	followingIn,
 	inputNamesOf,
 	LIST_PLACE,
@@ -408,23 +409,25 @@ export const resourceWith =
 		const create = withTexts(options.create, noun) ?? made?.create;
 		const update = withTexts(options.update, noun) ?? made?.update;
 		const own = (options.actions ?? []).map((action) => withTexts(action, noun));
-		if (made?.restore) checkOneWayBack(resourceName, origin, own);
+		if (CHECKED && made?.restore) checkOneWayBack(resourceName, origin, own);
 		const actions = [
 			...own,
 			...(made ? [made.archive ?? [], made.restore ?? [], made.remove ?? []].flat() : [])
 		];
 		const move = written && moveFor(from as unknown as Written, noun);
 		const all = [create, update, ...actions, move].filter((action) => action !== undefined);
-		if (!made) checkUnfit(origin, all);
-		const [following] = [schema, ...all.map(({ command }) => command)].flatMap(({ fields }) =>
-			followingIn(fields as Schema.Struct.Fields)
-		);
-		if (following !== undefined)
-			refuse(
-				`The field ${following} of ${resourceName} has follows in its annotation, and nobody would say which records fit. Name it in offers of the aggregate, with follows and where`
+		if (CHECKED) {
+			if (!made) checkUnfit(origin, all);
+			const [following] = [schema, ...all.map(({ command }) => command)].flatMap(({ fields }) =>
+				followingIn(fields as Schema.Struct.Fields)
 			);
-		for (const action of [update, ...own.filter(({ on }) => on)])
-			if (action) checkWhole(action.command, schema);
+			if (following !== undefined)
+				refuse(
+					`The field ${following} of ${resourceName} has follows in its annotation, and nobody would say which records fit. Name it in offers of the aggregate, with follows and where`
+				);
+			for (const action of [update, ...own.filter(({ on }) => on)])
+				if (action) checkWhole(action.command, schema);
+		}
 		const filters = [
 			...new Set([
 				...(options.filters ?? []),
@@ -573,7 +576,7 @@ export const resourceWith =
 			Ls
 		>;
 
-		checkLenses(listed);
+		if (CHECKED) checkLenses(listed);
 
 		const pageOf = (listing: Listing<AnyResource>, after: After) => ({
 			...listingOf(listing),
@@ -626,11 +629,11 @@ export const resourceWith =
 			.filter((action) => action.many)
 			.map((action) => startOf({ listed, log: views.Log as never }, action, asked));
 		const works = all.filter(isWork).map((action) => workOf(listed, action));
-		if (declared && !written)
+		if (CHECKED && declared && !written)
 			refuse(
 				`${resourceName} imports records that Records.Aggregate does not write. Make its aggregate with Records.Aggregate, or leave imports out`
 			);
-		if (link && options.copies)
+		if (CHECKED && link && options.copies)
 			refuse(
 				`${resourceName} has copies, and its records are links. A pair has one link, so leave copies out`
 			);

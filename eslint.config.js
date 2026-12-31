@@ -90,7 +90,7 @@ export default defineConfig(
 			'local/effect-no-manual-retry': ['error', sources],
 			'local/effect-leaf-imports': [
 				'error',
-				{ files: ['packages/core/src/**'], allow: ['**/*.test.ts'] }
+				{ files: ['packages/core/src/**'], allow: ['**/*.test.ts', '**/checked.ts'] }
 			]
 		}
 	},
