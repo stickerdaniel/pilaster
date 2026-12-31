@@ -1,0 +1,24 @@
+{
+	"name": "moving",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"try": "node src/try.ts",
+		"types": "tsc"
+	},
+	"dependencies": {
+		"@alchemy.run/docker": "2.0.0-beta.88",
+		"@alchemy.run/domain": "2.0.0-beta.88",
+		"@alchemy.run/effect-cluster": "2.0.0-beta.88",
+		"@effect/platform-bun": "4.2.1",
+		"@effect/platform-node": "4.2.1",
+		"@effect/sql-pg": "4.2.1",
+		"alchemy": "2.0.0-beta.88",
+		"pilaster": "file:../../release/dist/pilaster-0.0.0.tgz",
+		"effect": "4.2.1"
+	},
+	"devDependencies": {
+		"@types/node": "26.6.12",
+		"typescript": "6.0.3"
+	}
+}

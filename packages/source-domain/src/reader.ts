@@ -257,7 +257,7 @@ export const readerOf = <N extends string>(
 ) => {
 	const { origin, resourceName } = listed;
 	const { recordOf } = origin;
-	const { needsPast, newestIn } = stampsOf(origin);
+	const { isFirst, needsPast, newestIn } = stampsOf(origin);
 	const { aggregateName } = origin.aggregate;
 	const resource = listed.resource();
 	const sighted = sightedOf(listed);
@@ -1175,6 +1175,16 @@ export const readerOf = <N extends string>(
 				recordOf(event)['archived'] === false &&
 				sees(event);
 			const asked = entries.find(({ event }) => revisionOf(event) === past && opens(event));
+			const isFirstPlace = (at: number) => {
+				const [move, created] = entries.slice(at, at + 2);
+				return (
+					move !== undefined &&
+					created !== undefined &&
+					isMove(move.event._tag) &&
+					isFirst(created) &&
+					move.envelope.commandId === created.envelope.commandId
+				);
+			};
 			const linkedAt = origin.link
 				? entries.findIndex(({ event }) => event._tag === origin.link?.Added.tag)
 				: entries.length;
@@ -1190,7 +1200,7 @@ export const readerOf = <N extends string>(
 					},
 					(before, after) => changesOf(recordOf(before), recordOf(after))
 				)
-					.filter(({ event }, at) => at <= linkedAt || sees(event))
+					.filter(({ event }, at) => (at <= linkedAt || sees(event)) && !isFirstPlace(at))
 					.map(({ event, ...entry }) => ({
 						...entry,
 						title: titleOf(event),

@@ -600,5 +600,5 @@ export const decidingWith = ({
 		);
 	};
 
-	return { decide: decideStep, begin, checkValues, choicesIn, guarded };
+	return { decide: decideStep, begin, checkValues, checkLength, choicesIn, guarded };
 };
