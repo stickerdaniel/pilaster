@@ -1,5 +1,5 @@
 import * as Effect from 'effect/Effect';
-import { LIST_PLACE, refuse } from '#repo/core/internal';
+import { LIST_PLACE, mayHide, refuse } from '#repo/core/internal';
 import { listedFor } from './origin.ts';
 import { cellOf, positionOf, print } from './paging.ts';
 import { openPlaces } from './reader.ts';
@@ -38,6 +38,7 @@ export const gapOf =
 				refuse(
 					`${own.aggregateName} is ordered, and no resource shows its records. Make one with Records.Resource`
 				);
+			if (within !== null && mayHide(listed.resource(), person)(within)) return changed;
 			const host = yield* hostOf(own);
 			const states = new Map(
 				yield* Effect.forEach(

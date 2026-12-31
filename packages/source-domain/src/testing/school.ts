@@ -56,6 +56,7 @@ const schoolAt = ({ version = 0, isOrdered = true }: Release) => {
 	class CourseRecord extends Records.Aggregate('Course', {
 		schema: Course,
 		right: MaySeeShelves,
+		access: { buildingId: { hidden: ({ person }) => person.role === 'guest' } },
 		...within
 	}) {}
 	class Tasks extends Records.Resource('Tasks', {
@@ -66,6 +67,7 @@ const schoolAt = ({ version = 0, isOrdered = true }: Release) => {
 		filters: ['hidden'],
 		sorts: ['name'],
 		imports: MaySeeShelves,
+		exports: MaySeeShelves,
 		version
 	}) {}
 	class Courses extends Records.Resource('Courses', {

@@ -23,6 +23,7 @@ import {
 	labelIn,
 	labelOfList,
 	LIST_PLACE,
+	orderOf,
 	lengthOf,
 	lineOf,
 	mayExport,
@@ -634,11 +635,13 @@ export const readerOf = <N extends string>(
 		const withoutPlace = (cursor: string | null) =>
 			cursor && print({ value: null, id: parse(cursor, 'string')?.id ?? '' });
 
-		const placed = Effect.fnUntraced(function* (after: After) {
+		const placed = Effect.fnUntraced(function* (asker: Person, after: After) {
 			const cursor = cursorIn(after);
 			if (cursor === undefined) return after;
 			const id = parse(cursor, 'string')?.id ?? '';
-			const [row] = yield* own.all({ where: { id: { in: [id] } } as Where });
+			const [row] = yield* own.all({
+				where: { AND: [rowsFor(sighted, asker), { id: { in: [id] } }] }
+			});
 			const place = row?.[LIST_PLACE];
 			if (typeof place !== 'string') return yield* new CursorRefused();
 			const at = print({ value: place, id });
@@ -653,7 +656,7 @@ export const readerOf = <N extends string>(
 			const { entries, previous, before, next } = yield* own.page(
 				yield* select(asker, filtered, { sort }),
 				sort,
-				isPlaced ? yield* placed(after) : after,
+				isPlaced ? yield* placed(asker, after) : after,
 				take
 			);
 			const told = isPlaced ? withoutPlace : (cursor: string | null) => cursor;
@@ -706,6 +709,20 @@ export const readerOf = <N extends string>(
 			return entries.map((record) => names.seen(seenPartOf(sighted, asker, record)));
 		});
 
+		const ranksOf = new Map<string, ReadonlyMap<string, number>>();
+		const ranked = Effect.fnUntraced(function* (asker: Person, ids: readonly string[]) {
+			const known = ranksOf.get(asker.id);
+			if (known && ids.every((id) => known.has(id))) return known;
+			const rows = yield* own.all({ where: rowsFor(sighted, asker) });
+			const places = rows.map((row) => ({
+				value: (row[LIST_PLACE] ?? null) as Cell,
+				id: row.id
+			}));
+			const ranks = new Map(places.sort(orderOf(false)).map(({ id }, rank) => [id, rank]));
+			ranksOf.set(asker.id, ranks);
+			return ranks;
+		});
+
 		const exported = Effect.fn(function* (
 			asker: Person,
 			{ after: id, fields, sort, ...filtered }: ExportAsked
@@ -719,18 +736,24 @@ export const readerOf = <N extends string>(
 			);
 			const among = references.filter(({ input }) => fields.includes(input));
 			const names = yield* namesFor(asker, entries, among);
+			const isPlaced = sort.by === LIST_PLACE;
+			if (id === null) ranksOf.delete(asker.id);
+			const ranks = isPlaced
+				? yield* ranked(
+						asker,
+						entries.map((record) => record.id)
+					)
+				: undefined;
+			if (next === null) ranksOf.delete(asker.id);
 			const rows = entries.map((record): ExportPage['rows'][number] => {
 				const withheld = withheldFrom(sighted, asker, record);
 				const seen = seenPartOf(sighted, asker, record);
 				return {
 					record: Struct.pick(names.seen(seen), ['id', ...fields]),
 					labels: labelsFor(record, withheld, names).labels,
-					place: positionOf(
-						sort.by === LIST_PLACE
-							? ((record[LIST_PLACE] ?? null) as Cell)
-							: sortedIn(sighted.schema.fields, seen, sort.by),
-						record.id
-					).value
+					place: ranks
+						? (ranks.get(record.id) ?? null)
+						: positionOf(sortedIn(sighted.schema.fields, seen, sort.by), record.id).value
 				};
 			});
 			return { rows, next: next === null ? null : (entries.at(-1)?.id ?? null) };

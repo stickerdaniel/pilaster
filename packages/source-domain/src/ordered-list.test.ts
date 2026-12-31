@@ -181,6 +181,66 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 			})
 		));
 
+	test('a cursor of a hidden record is refused like one of no record', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil, Tasks, createTasks, listed } = yield* opened;
+				yield* createTasks('a', 'h', 'b');
+				const { commits } = yield* ada.UpdateTask({
+					id: 'h',
+					revision: 1,
+					changes: { hidden: true }
+				});
+				const after = (id: string) => ({ ...listed(Tasks, {}), after: `:${id}` });
+				const { entries } = yield* ada.TaskPage(after('h'), { atLeast: commits });
+				expect(entries.map(({ record }) => record.id)).toEqual(['b']);
+				for (const id of ['h', 'nobody'])
+					expect(yield* Effect.flip(gil.TaskPage(after(id)))).toMatchObject({
+						_tag: 'CursorRefused'
+					});
+			})
+		));
+
+	test('an export has the order and tells the number of a row among the visible ones', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, bo, createTasks } = yield* opened;
+				yield* createTasks('c', 'h', 'a', 'b');
+				const { commits } = yield* ada.ReorderTask({ id: 'b', after: 'c', before: 'h' });
+				const { rows } = yield* bo.TaskExport(
+					{
+						search: '',
+						filters: {},
+						sort: { by: 'listPlace', descending: false },
+						fields: ['name'],
+						after: null
+					},
+					{ atLeast: commits }
+				);
+				expect(rows.map(({ record, place }) => [record['id'], place])).toEqual([
+					['a', 3],
+					['b', 1],
+					['c', 0],
+					['h', 2]
+				]);
+			})
+		));
+
+	test('a person who may not see the parent moves nothing and learns nothing about it', () =>
+		run(
+			Effect.gen(function* () {
+				const { gil, createCourses } = yield* opened;
+				yield* createCourses(['a', 'x'], ['b', 'x'], ['c', 'x'], ['z', 'y']);
+				for (const [after, before] of [
+					['a', 'b'],
+					['a', 'z']
+				] as const)
+					expect(yield* Effect.flip(gil.ReorderCourse({ id: 'c', after, before }))).toMatchObject({
+						_tag: 'OrderChanged'
+					});
+			})
+		));
+
 	test('a neighbour that was moved, archived, deleted or hidden meanwhile refuses the move', () =>
 		run(
 			Effect.gen(function* () {
@@ -274,10 +334,10 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 		run(
 			Effect.gen(function* () {
 				const { pia, createTasks, tasks } = yield* opened;
-				yield* createTasks('a', 'b');
+				const atLeast = yield* createTasks('a', 'b');
 				const refused = yield* Effect.flip(pia.ReorderTask({ id: 'b', after: null, before: 'a' }));
 				expect(refused).toMatchObject({ _tag: 'NotAllowed' });
-				expect(yield* tasks([], pia)).toEqual(['a', 'b']);
+				expect(yield* tasks(atLeast, pia)).toEqual(['a', 'b']);
 			})
 		));
 
