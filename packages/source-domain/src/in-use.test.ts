@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import { describe, expect, test } from 'vitest';
 import { PlanningApi } from './testing/events.ts';
-import { eventOf, importRow, planned, refusal, sold, unfit } from './testing/planning.ts';
+import { eventOf, importRow, planned, refusal, sold, unfit, walk } from './testing/planning.ts';
 
 const plan = <A, E>(scenario: Parameters<typeof planned<A, E>>[0]) =>
 	Effect.runPromise(planned(scenario));
@@ -85,6 +85,37 @@ test('a change to free empties the price and the seats in one event, and names a
 			]);
 		})
 	));
+
+describe.each(['', '  '])('a text of %j', (blank) => {
+	const lacking = unfit([['region'], 'Enter a region.']);
+
+	test('does not fill in a needed field', () =>
+		plan(({ ada }) =>
+			Effect.gen(function* () {
+				const regional = { ...walk, scope: 'regional' } as const;
+				expect(yield* refusal(ada.CreateTour({ ...regional, region: blank }))).toEqual(lacking);
+				yield* ada.CreateTour({ ...regional, region: 'north' });
+				const changes = { region: blank };
+				expect(yield* refusal(ada.UpdateTour({ id: 'walk', revision: 1, changes }))).toEqual(
+					lacking
+				);
+			})
+		));
+
+	test('is an empty value for a field out of use', () =>
+		plan(({ ada }) =>
+			Effect.gen(function* () {
+				const values = { region: blank, guide: { en: blank, de: blank } };
+				const empty = { region: null, guide: { en: '', de: '' } };
+				const tourOf = ({ commits: atLeast }: Effect.Success<ReturnType<typeof ada.CreateTour>>) =>
+					Effect.map(ada.TourDetails({ id: 'walk' }, { atLeast }), (found) => found?.record);
+				const made = yield* ada.CreateTour({ ...walk, scope: 'national', ...values });
+				expect(yield* tourOf(made)).toMatchObject(empty);
+				const { reply } = yield* ada.UpdateTour({ id: 'walk', revision: 1, changes: values });
+				expect(reply).toEqual({ record: null, changed: [] });
+			})
+		));
+});
 
 test('a new event that is free starts without the default of its seats', () =>
 	plan(({ ada }) =>

@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import {
 	fieldOf,
 	followedIn,
+	isEmptyAt,
 	leadingTo,
 	partsChange,
 	partsHeldIn,
@@ -88,8 +89,7 @@ export const usesWith = ({
 			lost: emptied.filter(isClosed).map(lossOf(moved)),
 			opened: ruled.filter((field) => before.has(field) && !after.has(field)),
 			left: ruled.filter(
-				(field) =>
-					after.has(field) && !before.has(field) && Equal.equals(asked[field], record[field])
+				(field) => after.has(field) && !before.has(field) && isEmptyAt(shown, field, asked[field])
 			),
 			causeOf: (field) => causeIn(field, moved)
 		};

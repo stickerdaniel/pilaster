@@ -4,6 +4,7 @@ import * as Schema from 'effect/Schema';
 import type { Unfit } from './check.ts';
 import { labelOf } from './choice.ts';
 import { emptyValueOf, fieldOf } from './field.ts';
+import { languagesOf } from './languages.ts';
 import { missingIn } from './missing.ts';
 import { pathsOf } from './paths.ts';
 import type { RecordSchema } from './record.ts';
@@ -29,6 +30,15 @@ const orderIn = memoize((record: RecordSchema): readonly string[] => {
 
 const emptyAt = ({ fields }: RecordSchema, field: string) =>
 	emptyValueOf(fields[field] ?? Schema.Never);
+
+const isBlank = (value: unknown) => typeof value === 'string' && value.trim() === '';
+
+export const isEmptyAt = (record: RecordSchema, field: string, value: unknown) => {
+	const empty = emptyAt(record, field);
+	if (Equal.equals(value, empty) || isBlank(value)) return true;
+	const isByLanguage = languagesOf(record.fields[field] ?? Schema.Never) !== undefined;
+	return isByLanguage && Object.values(value ?? {}).every(isBlank);
+};
 
 const fieldAt = ({ fields }: RecordSchema, field: string) =>
 	fieldOf(field, fields[field] ?? Schema.Never);
@@ -76,8 +86,11 @@ const passOf = (record: RecordSchema, values: Values, stored: Values | null) => 
 				!Equal.equals(finished[deciding], stored[deciding]) ||
 				unused.has(deciding) !== before.has(deciding)
 		);
+	const isBlanked = (field: string) =>
+		!Equal.equals(values[field], stored?.[field]) && isEmptyAt(record, field, values[field]);
 	for (const field of orderIn(record))
-		if (unused.has(field) && hasMoved(field)) finished[field] = emptyAt(record, field);
+		if ((unused.has(field) && hasMoved(field)) || isBlanked(field))
+			finished[field] = emptyAt(record, field);
 	return { unused, before, finished: finished as Values, hasMoved };
 };
 
@@ -118,9 +131,9 @@ export const useProblemsIn = (
 ): readonly Unfit[] => {
 	const { unused, before, hasMoved } = passOf(record, values, stored);
 	return Object.entries(useIn(record).when).flatMap(([field, { needed }]) => {
-		const [value, empty, isSent] = [values[field], emptyAt(record, field), sent.includes(field)];
+		const [value, isSent] = [values[field], sent.includes(field)];
 		if (value === undefined) return [];
-		const isEmpty = Equal.equals(value, empty);
+		const isEmpty = isEmptyAt(record, field, value);
 		const isKept = stored !== null && Equal.equals(value, stored[field]);
 		const found = (text: string): readonly Unfit[] => [
 			{
