@@ -31,6 +31,7 @@ import {
 	mayUse,
 	narrowedOf,
 	offersIn,
+	offersUsedIn,
 	narrowingIn,
 	ownerOf,
 	partsIn,
@@ -105,6 +106,7 @@ import {
 } from './store.ts';
 import { trendOf } from './steps.ts';
 import { eachAmong, lastOf, tallyOf } from './tally.ts';
+import { usedWordsOf } from './used-words.ts';
 
 declare const asks: unique symbol;
 export type Person = { readonly id: string; readonly name: string; readonly [asks]: true };
@@ -260,6 +262,7 @@ export const readerOf = <N extends string>(
 	const resource = listed.resource();
 	const sighted = sightedOf(listed);
 	const tagged = tagsIn(sighted.schema);
+	const used = offersUsedIn(sighted.schema.fields);
 	const files = new Set(fileFieldsOf(sighted.schema.fields).map(([field]) => field));
 	const pictureFields = new Set(pictureFieldsOf(sighted.schema.fields));
 	const isOpen = ({ resource }: Listed, person: Person) =>
@@ -1219,6 +1222,8 @@ export const readerOf = <N extends string>(
 			};
 		});
 
+		const usedWords = usedWordsOf(own, resource);
+
 		const mayFilterBy = (field: string, viewer: Viewer) =>
 			viewer.holds(resource.right.list) &&
 			(resource.filters.includes(field) ||
@@ -1272,6 +1277,11 @@ export const readerOf = <N extends string>(
 				readonly chosen?: string;
 			}
 		) {
+			if (used.includes(field)) {
+				const term = holds(asker as never)(resource.right.list) ? termIn(search) : '';
+				const selection = yield* select(asker, { search: '', filters: {} });
+				return yield* usedWords({ asker, field, term, selection });
+			}
 			const reference = offers.find((each) => each.field === field);
 			const isTagged = !reference && tagged.includes(field);
 			const owner = ownerOf(sighted.schema.fields, field);

@@ -124,6 +124,7 @@ export {
 	languagesMistake,
 	limitOf,
 	emptyValueOf,
+	offersUsedIn,
 	everyValueOf,
 	initialOf,
 	isMadeAtEachCall,

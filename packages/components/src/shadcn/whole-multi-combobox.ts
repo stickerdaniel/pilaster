@@ -22,7 +22,7 @@ const MultiComboboxMessage = UiSchema.TaggedEnum({
 	PressedEscape: {}
 });
 
-const PassEscapeOn = Command.make('PassEscapeOn', {}, () =>
+export const PassEscapeOn = Command.make('PassEscapeOn', {}, () =>
 	Effect.sync(() => {
 		document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
 	})
