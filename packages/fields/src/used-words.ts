@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
+import * as Stream from 'effect/Stream';
 import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Autocomplete, ComboboxPopup, Input, PassEscapeOn, ROW } from '#repo/components/internal';
@@ -29,16 +30,16 @@ const TakeCaret = Mount.make('TakeCaret', { beforeCommit: true }, (box: HTMLElem
 	})
 );
 
-const EndWord = Command.make(
-	'EndWord',
-	{ args: { id: Schema.String, text: Schema.String } },
-	({ id, text }) =>
-		Effect.sync(() => {
-			const input = document.getElementById(id);
-			if (!(input instanceof HTMLInputElement)) return;
-			input.value = text;
-			input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: text }));
-		})
+const HearWord = Mount.makeStream('HearWord', {}, (input: HTMLElement) =>
+	Stream.fromEventListener(input, 'compositionstart')
+);
+
+const EndWord = Command.make('EndWord', { args: { id: Schema.String } }, ({ id }) =>
+	Effect.sync(() => {
+		document
+			.getElementById(id)
+			?.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+	})
 );
 
 const WordMessage = UiSchema.TaggedEnum({
@@ -46,6 +47,7 @@ const WordMessage = UiSchema.TaggedEnum({
 	Picked: { text: Schema.String },
 	Asked: {},
 	Entered: {},
+	Began: {},
 	Given: {},
 	Left: {},
 	Closed: {},
@@ -123,20 +125,20 @@ export const UsedWords = Html.component({
 	onPropsChange: ({ draft, busy }, previous) =>
 		draft !== previous.draft || busy !== previous.busy ? WordMessage.Given() : undefined,
 	update: {
-		Typed: ($, { text, composing }) =>
-			$.evolve({ composing, term: $.model.focused ? text.trim() : '' }).emit(
-				WordEvents.Changed({ text })
-			),
+		Typed: ($, { text, composing }) => {
+			const { focused, term } = $.model;
+			const asks = text === $.props.draft ? term : text.trim();
+			return $.evolve({ composing, term: focused ? asks : '' }).emit(WordEvents.Changed({ text }));
+		},
 		Picked: ($, { text }) =>
 			$.model.composing
 				? $.evolve({ composing: false }).run(
-						EndWord.make({ id: $.props.id, text }).pipe(
-							Command.map(() => WordMessage.Picked({ text }))
-						)
+						EndWord.make({ id: $.props.id }).pipe(Command.map(() => WordMessage.Picked({ text })))
 					)
 				: $.set(closed($)).emit(WordEvents.Changed({ text })),
 		Asked: ($) => $.evolve({ term: $.props.draft.trim() }),
 		Entered: ($) => $.evolve({ focused: true }),
+		Began: ($) => $.evolve({ composing: true }),
 		Given: ($) => {
 			const { draft, busy } = $.props;
 			return busy || draft.trim() !== $.model.term ? closed($) : $.model;
@@ -188,6 +190,7 @@ export const UsedWords = Html.component({
 						parts
 							.input(
 								Input(h, { class: draft === '' ? 'text-muted-foreground' : '', props: {} })
+									.onMount(HearWord().pipe(Mount.map(() => WordMessage.Began())))
 									.on('focus', WordMessage.Entered())
 									.on('blur', WordMessage.Left())
 									.on('input', ({ composing, value }) =>

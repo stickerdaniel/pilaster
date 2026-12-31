@@ -17,8 +17,10 @@ import {
 	filesIn,
 	hitOf,
 	holdsReferences,
+	holdsSeveral,
 	inOrder,
 	inputOutlinesOf,
+	isPresent,
 	labelIn,
 	labelOfList,
 	LIST_PLACE,
@@ -51,6 +53,7 @@ import {
 	type ExportAsked,
 	type ExportPage,
 	type ForEach,
+	type Present,
 	type Viewer
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
@@ -83,6 +86,7 @@ import {
 	closedWhere,
 	isInSight,
 	lockedFor,
+	nothing,
 	rowsFor,
 	seenPartOf,
 	withheldFrom,
@@ -538,7 +542,7 @@ export const readerOf = <N extends string>(
 			const reference = references.find((each) => each.field === field);
 			if (!reference) return values;
 			const { target, table } = reference;
-			if (!isOpen(target, person)) return values.filter((value) => value === null);
+			if (!isOpen(target, person)) return values.filter((value) => typeof value !== 'string');
 			if (!target.origin.sighted.sees) return values;
 			const seen = yield* table.all({
 				where: {
@@ -548,7 +552,19 @@ export const readerOf = <N extends string>(
 					]
 				}
 			});
-			return values.filter((value) => value === null || seen.some(({ id }) => id === value));
+			return values.filter(
+				(value) => typeof value !== 'string' || seen.some(({ id }) => id === value)
+			);
+		});
+
+		const knownIn = Effect.fn(function* (
+			person: Person,
+			{ target, table }: (typeof references)[number]
+		) {
+			const { sighted: aimed, removedBy } = target.origin;
+			if (!aimed.sees && removedBy.length === 0) return undefined;
+			const rows = yield* table.all({ where: rowsFor(aimed, person) });
+			return [...rows.map(({ id }) => id), ...(yield* deletedAmong(person, target))];
 		});
 
 		const holding = Effect.fn(function* (
@@ -558,17 +574,18 @@ export const readerOf = <N extends string>(
 		) {
 			const reference = references.find((each) => each.field === field && each.isList);
 			const seen = yield* inSightAmong(person, field, values);
-			if (!reference) return oneOf({ [field]: seen }).where as Where;
-			const { target, table } = reference;
-			const given = seen.flatMap((id) => (id === null ? [] : [{ [field]: { has: id } }]));
-			if (!values.includes(null)) return { OR: given } as Where;
-			if (!isOpen(target, person)) return {};
-			const { sighted: aimed, removedBy } = target.origin;
-			const isWhole = !aimed.sees && removedBy.length === 0;
-			const rows = isWhole ? [] : yield* table.all({ where: rowsFor(aimed, person) });
-			const deleted = yield* deletedAmong(person, target);
-			const known = [...rows.map(({ id }) => id), ...deleted];
-			const none = isWhole ? { isEmpty: true } : { none: { in: known } };
+			if (!reference && !holdsSeveral(sighted.schema.fields[field] ?? Schema.Never))
+				return oneOf({ [field]: seen }).where as Where;
+			const given = seen.flatMap((value) =>
+				value === null || isPresent(value) ? [] : [{ [field]: { has: value } }]
+			);
+			const asksNone = values.includes(null);
+			if (!asksNone && !values.some(isPresent)) return { OR: given } as Where;
+			if (reference && !isOpen(reference.target, person)) return asksNone ? {} : nothing;
+			const known = reference && (yield* knownIn(person, reference));
+			if (!asksNone)
+				return { [field]: known ? { some: { in: known } } : { isEmpty: false } } as Where;
+			const none = known ? { none: { in: known } } : { isEmpty: true };
 			return { OR: [...given, { [field]: null }, { [field]: none }] } as Where;
 		});
 
@@ -587,9 +604,11 @@ export const readerOf = <N extends string>(
 				readonly waits?: object | undefined;
 			} = {}
 		) {
-			const asked = Object.entries(filters).flatMap(([field, values]) =>
-				values ? [[field, values] as const] : []
-			);
+			const asked = Object.entries(filters).flatMap(([field, values]) => {
+				const filled = values?.filter(isPresent) ?? [];
+				if (!values || (filled.length > 0 && values.includes(null))) return [];
+				return [[field, filled.length > 0 ? filled : values] as const];
+			});
 			const now = at ?? (yield* Clock.currentTimeMillis);
 			const viewer = { person, holds: holds(person as never), now };
 			const shown = yield* listAsked(
@@ -600,7 +619,7 @@ export const readerOf = <N extends string>(
 			const task = shown.lens ? whereOf(shown.lens, viewer) : waits;
 			const timed: Where[] = [];
 			const held: Array<(typeof asked)[number]> = [];
-			const contains: Record<string, ReadonlyArray<Contains | null>> = {};
+			const contains: Record<string, ReadonlyArray<Contains | null | Present>> = {};
 			for (const [field, values] of asked) {
 				const narrowing = narrowingIn(resource, field);
 				if (narrowing === 'text') contains[field] = values as (typeof contains)[string];

@@ -38,4 +38,7 @@ test('a list filters by a time of its schema, and the address keeps the choice',
 		const link = yield* visit('/loans?due=last+30+days');
 		yield* link.expect(button('Due back: Last 30 days')).toExist();
 		expect(link.rows()).toHaveLength(2);
+		const filled = yield* visit('/loans?due=..');
+		yield* filled.expect(button('Due back: has a value')).toExist();
+		expect(filled.rows()).toHaveLength(3);
 	}).pipe(Effect.scoped, Effect.runPromise));
