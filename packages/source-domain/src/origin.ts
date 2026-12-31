@@ -10,6 +10,7 @@ import {
 	itemsOf,
 	mayRead,
 	NO_CHECKS,
+	othersOf,
 	outlineOf,
 	refuse,
 	refuseUnknown,
@@ -175,6 +176,12 @@ export type From = { readonly schema: RecordSchema } & (
 	{ readonly aggregateName: string } | { readonly aggregate: { readonly aggregateName: string } }
 );
 
+export type NameIn<O extends From> = O extends { readonly aggregateName: infer N extends string }
+	? N
+	: O extends { readonly aggregate: { readonly aggregateName: infer N extends string } }
+		? N
+		: never;
+
 export const originOf = (from: From): Origin => {
 	if ('between' in from) {
 		const { link, checks } = from as unknown as {
@@ -326,6 +333,20 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 	known.set(resource, references);
 	return references;
 };
+
+export const endsBeside = (link: Listed, through: string) =>
+	referencesOf(link).filter(
+		({ field }) => field !== through && link.origin.link?.between.includes(field)
+	);
+
+export const listedBy = ({ of }: { readonly of: () => { readonly schema: RecordSchema } }) =>
+	listed.get(of().schema) ?? refuse('Nobody lists it');
+
+export const listedByConditions = ({ resource }: Listed) =>
+	othersOf(resource()).flatMap((other) => {
+		const listed = listedBy(other);
+		return [listed, ...endsBeside(listed, other.through).map(({ target }) => target)];
+	});
 
 export const tagsIn = ({ fields }: RecordSchema): readonly string[] =>
 	Object.entries(fields).flatMap(([field, schema]) =>

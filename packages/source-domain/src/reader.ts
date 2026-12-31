@@ -66,6 +66,7 @@ import { deletionIn } from './deletion.ts';
 import { changesWith } from './history-changes.ts';
 import { entriesOf, type Past } from './history.ts';
 import {
+	listedByConditions,
 	offersOf,
 	referencesOf,
 	tagsIn,
@@ -334,6 +335,7 @@ export const readerOf = <N extends string>(
 		const offers = yield* Effect.forEach(offersOf(listed), ({ field, target }) =>
 			Effect.map(openRows(target), (table) => ({ field, target, table }))
 		);
+		yield* Effect.forEach(listedByConditions(listed), openRows, { discard: true });
 		const references = referencesOf(listed).flatMap((reference) =>
 			offers.flatMap(({ field, table }) =>
 				field === reference.field ? [{ ...reference, table }] : []
@@ -646,15 +648,14 @@ export const readerOf = <N extends string>(
 			const where: Where = {
 				AND: [
 					rowsFor(sighted, person),
-					...(task ? [closedWhere(task)] : []),
+					...(waits && !shown.lens ? [closedWhere(waits)] : []),
 					...(kept as readonly Where[]),
-					...conditions.wheres,
 					...timed,
 					...given
 				]
 			};
 			const term = termIn(search);
-			const kin = { where, contains, ...within(person) };
+			const kin = { where, contains, asked: conditions.asked, ...within(person) };
 			if (term === '') return kin;
 			const searched = resource.search.filter((id) => !mayHide(resource, person)(id));
 			const refers = refersTo(person, term, searched);
