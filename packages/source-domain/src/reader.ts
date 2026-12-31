@@ -99,7 +99,7 @@ import {
 	type Table
 } from './store.ts';
 import { trendOf } from './steps.ts';
-import { eachOf, tallyOf } from './tally.ts';
+import { eachOf, lastOf, tallyOf } from './tally.ts';
 
 declare const asks: unique symbol;
 export type Person = { readonly id: string; readonly name: string; readonly [asks]: true };
@@ -859,12 +859,13 @@ export const readerOf = <N extends string>(
 				by,
 				sum,
 				average,
+				last,
 				trend: asked,
 				each,
 				...filtered
-			}: Filtered & Pick<Counted<AnyResource>, 'by' | 'sum' | 'average' | 'trend' | 'each'>
+			}: Filtered & Pick<Counted<AnyResource>, 'by' | 'sum' | 'average' | 'last' | 'trend' | 'each'>
 		) {
-			const hidden = [by, sum, average, asked?.by, each?.by].find(
+			const hidden = [by, sum, average, last?.of, last?.by, asked?.by, each?.by].find(
 				(field) => field && mayHide(resource, asker)(field)
 			);
 			if (hidden) return yield* new FieldUnseen({ field: hidden });
@@ -884,9 +885,11 @@ export const readerOf = <N extends string>(
 					? select(asker, { ...filtered, filters: { ...filters, [by]: [before] } }, { at })
 					: undefined;
 			};
+			const before = yield* earlier() ?? Effect.succeed(null);
+			if (last) return yield* lastOf<AnyRecord>(own, { selection, before, last, trend });
 			const { parts, ...counted } = yield* tallyOf<AnyRecord>(own, {
 				selection,
-				before: yield* earlier() ?? Effect.succeed(null),
+				before,
 				by,
 				sum,
 				average,

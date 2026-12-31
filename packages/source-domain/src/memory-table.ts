@@ -74,10 +74,10 @@ const amountOf = (rows: readonly AnyRow[], field: string | undefined): Amount =>
 	return { count: rows.length, held: values.length, sum: sumOf(values) };
 };
 
-const stepIn = (row: AnyRow, { by, starts }: Steps) => {
-	const at = Number(cellOf(row, by));
-	return starts.findLastIndex((start) => start <= at);
-};
+const stepAt = (at: number, starts: readonly number[]) =>
+	starts.findLastIndex((start) => start <= at);
+
+const stepIn = (row: AnyRow, { by, starts }: Steps) => stepAt(Number(cellOf(row, by)), starts);
 
 export const memoryTable = <Row extends AnyRow>(
 	{ fields }: RecordSchema,
@@ -169,6 +169,26 @@ export const memoryTable = <Row extends AnyRow>(
 						)
 				).flat()
 			),
+		readings: (selection, { of, by, among }) =>
+			Effect.sync(() => {
+				const found = rowsIn(selection)
+					.flatMap((row) => {
+						const [at, amount] = [cellOf(row, by), cellOf(row, of)];
+						return typeof at === 'number' && typeof amount === 'number'
+							? [{ id: row.id, at, amount }]
+							: [];
+					})
+					.sort((one, other) => one.at - other.at || byId(one, other));
+				const newest =
+					'most' in among
+						? found.slice(-among.most)
+						: found.filter(
+								({ at }, index) =>
+									stepAt(at, among.starts) !==
+									stepAt(found[index + 1]?.at ?? Infinity, [...among.starts, Infinity])
+							);
+				return newest.map(({ at, amount }) => ({ at, amount }));
+			}),
 		words: (selection, field) =>
 			Effect.sync(() => [...new Set(rowsIn(selection).flatMap((row) => wordsIn(row, field)))]),
 		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId))

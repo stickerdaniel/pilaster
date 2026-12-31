@@ -26,6 +26,7 @@ import {
 	mayCount,
 	mayExport,
 	mayShareViews,
+	measuredBy,
 	mayImport,
 	listsFor,
 	refusalText,
@@ -401,9 +402,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		return Object.fromEntries(eachText(inputs).map((field) => [field.id, field]));
 	});
 
-	const measuredIn = ({ of, sum, average }: AnyMetric) => {
-		const measured = sum ?? average;
-		return measured === undefined ? undefined : bound.field(of, measured);
+	const measuredIn = (metric: AnyMetric) => {
+		const measured = measuredBy(metric);
+		return measured === undefined ? undefined : bound.field(metric.of, measured);
 	};
 
 	const cardsOn = (place: 'inRowsOf' | 'besideListOf' | 'onRecordsOf') =>

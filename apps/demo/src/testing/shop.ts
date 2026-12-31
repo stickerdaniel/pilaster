@@ -137,12 +137,32 @@ class Pots extends Records.Resource('Pots', {
 }) {}
 
 const resources = Records.all(Products, Suppliers, Labels, Pots);
+class LastPrice extends Admin.Metric('LastPrice', {
+	of: Products,
+	last: 'price',
+	period: 'soldAt'
+}) {}
+class EachPrice extends Admin.Metric('EachPrice', {
+	of: Products,
+	title: 'Price of each sale',
+	last: 'price',
+	trend: 'soldAt'
+}) {}
+
 class Shop extends Domain.Model('Shop', resources) {}
 class ShopApi extends Domain.Api('ShopApi', { model: Shop }) {}
 class ShopAdmin extends Admin.Panel('ShopAdmin', {
 	serves: ShopApi,
 	resources: [Products, Suppliers, Labels, Pots],
-	leftOut: [SupplierRecord.Update]
+	leftOut: [SupplierRecord.Update],
+	cards: [
+		{
+			onRecordsOf: Suppliers,
+			through: 'supplierId',
+			metrics: [LastPrice, EachPrice],
+			startsWith: 'today'
+		}
+	]
 }) {}
 
 const shop = connect(ShopApi);

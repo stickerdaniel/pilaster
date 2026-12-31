@@ -13,6 +13,7 @@ import {
 	isNamed,
 	isPeriod,
 	lengthOf,
+	measuredBy,
 	narrowingIn,
 	samePointBefore,
 	type AnyMetric,
@@ -202,7 +203,7 @@ export const dashboardPageOf = ({ bound, routes }: Setup, boards: readonly Board
 			const cardOf = (metric: AnyMetric) => {
 				const counted = countedBy(metric, period);
 				const result = resultOf(board, metric);
-				const measured = metric.sum ?? metric.average;
+				const measured = measuredBy(metric);
 				return {
 					metric,
 					result,

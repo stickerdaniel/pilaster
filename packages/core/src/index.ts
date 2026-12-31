@@ -71,6 +71,7 @@ export {
 	Deletion,
 	After,
 	ForEach,
+	Last,
 	HistoryEntry,
 	Stay,
 	Tally,

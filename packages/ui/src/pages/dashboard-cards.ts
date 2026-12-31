@@ -12,7 +12,7 @@ import {
 	Skeleton
 } from '#repo/components/internal';
 import type { AnyMetric, AnyResource, Figure, TallyWithFigure } from '#repo/core';
-import { isFigure } from '#repo/core/internal';
+import { isFigure, measuredBy } from '#repo/core/internal';
 import type { Amounts } from '#repo/fields/internal';
 import { refusalIn, type queriesOf } from '../resource/resource-queries.ts';
 import { Change, GoalBadge, GoalBar, shareOf, trendOver } from './figures.ts';
@@ -86,7 +86,9 @@ const readingOf = (metric: AnyMetric, tally: TallyWithFigure): Figure | undefine
 	const { count, before, parts, figure } = tally;
 	if (!isFigure(metric))
 		return { now: count, before, parts: parts.map((part) => part.count), steps: [] };
-	const isWhole = figure?.parts.length === parts.length && (!metric.trend || figure.steps[0]);
+	const isWhole =
+		figure?.parts.length === parts.length &&
+		(!metric.trend || metric.readings !== undefined || figure.steps[0]);
 	return isWhole ? figure : undefined;
 };
 
@@ -100,7 +102,7 @@ const stateOf = ({ metric, result, isOfAnother }: Shown<unknown>) => {
 };
 type State = ReturnType<typeof stateOf>;
 
-const counts = ({ sum, average }: AnyMetric) => sum === undefined && average === undefined;
+const counts = (metric: AnyMetric) => measuredBy(metric) === undefined;
 
 const nounFor = ({ of: { noun } }: AnyMetric, count: number) =>
 	count === 1 ? noun.one : noun.other;
@@ -388,8 +390,9 @@ export const columnCard = <Msg>(h: Html.H<Msg>, card: ColumnCard<Msg>) => {
 					beside && h.span.class('text-sm font-normal text-muted-foreground').children(beside),
 					'mt-1 gap-2'
 				);
-	const chart = () =>
-		reading
+	const chart = () => {
+		if (reading?.steps.length === 0) return `No ${metric.of.noun.other}`;
+		return reading
 			? TrendChart(h, {
 					key: `trend ${metric.metricName}`,
 					props: trendOver(reading.steps, {
@@ -400,6 +403,7 @@ export const columnCard = <Msg>(h: Html.H<Msg>, card: ColumnCard<Msg>) => {
 					})
 				})
 			: h.div.class('h-full pb-6 pl-5').children(Skeleton(h, { class: 'h-full' }));
+	};
 	const meter = (goal: number) => [
 		h.div.class('mt-3 h-1.5').children(
 			reading

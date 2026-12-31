@@ -281,7 +281,7 @@ test('a sum over a time, a goal of nothing and a trend over words of its own sto
 		() =>
 			Admin.Metric('Late', { of, ...options } as { of: typeof Offers });
 	expect(metric({ sum: 'createdAt' })).toThrow(
-		'Late adds up createdAt, which is a time. Use a field with an amount.'
+		'Late measures createdAt, which is a time. Use a field with an amount.'
 	);
 	expect(metric({ average: 'price', goal: 0 })).toThrow(
 		'Late has the goal 0, and a goal is a number above 0.'

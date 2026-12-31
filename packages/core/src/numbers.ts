@@ -26,8 +26,9 @@ export const askedBy = (
 	return { ...filters, [period]: [span] };
 };
 
-export const isFigure = ({ sum, average, trend }: AnyMetric) =>
-	trend || sum !== undefined || average !== undefined;
+export const measuredBy = ({ sum, average, last }: AnyMetric) => sum ?? average ?? last;
+
+export const isFigure = (metric: AnyMetric) => metric.trend || measuredBy(metric) !== undefined;
 
 const countedAs = <M extends AnyMetric>(
 	metric: M,
@@ -43,7 +44,7 @@ const countedAs = <M extends AnyMetric>(
 		readonly trend: string | undefined;
 	}
 ): Counted<M['of']> => {
-	const { of, by = null, sum, average } = metric;
+	const { of, by = null, sum, average, last, period, readings } = metric;
 	return {
 		search,
 		filters: sentAs(of, asked),
@@ -51,6 +52,7 @@ const countedAs = <M extends AnyMetric>(
 		by,
 		...(sum !== undefined && { sum }),
 		...(average !== undefined && { average }),
+		...(last !== undefined && { last: { of: last, by: readings ?? period } }),
 		...(trend !== undefined && { trend: { by: trend, zone: zoneHere() } })
 	} as unknown as Counted<M['of']>;
 };
@@ -58,7 +60,7 @@ const countedAs = <M extends AnyMetric>(
 export const countedBy = <M extends AnyMetric>(metric: M, chosen: Period, now = Date.now()) =>
 	countedAs(metric, {
 		asked: askedBy(metric, chosen, now),
-		trend: metric.trend ? metric.period : undefined
+		trend: metric.trend ? (metric.readings ?? metric.period) : undefined
 	});
 
 type Asked = AnyMetric['filters'];
@@ -110,7 +112,7 @@ export const countedHere = (
 	},
 	now = Date.now()
 ): CountedHere => {
-	const { of, period, filters } = metric;
+	const { of, period, filters, readings } = metric;
 	const isOwn = period !== undefined && asked[period] === undefined;
 	const own = isOwn ? askedBy(metric, startsWith, now) : filters;
 	const missing = Object.fromEntries(
@@ -120,7 +122,7 @@ export const countedHere = (
 		Object.entries({ ...asked, ...missing }).sort(([one], [other]) => (one < other ? -1 : 1))
 	);
 	const span = period === undefined ? undefined : spanIn(counts[period]);
-	const trend = metric.trend && span !== undefined;
+	const trend = metric.trend && (readings ?? span) !== undefined;
 	const compares =
 		typeof span === 'object' &&
 		period !== undefined &&
@@ -132,7 +134,7 @@ export const countedHere = (
 			asked: counts,
 			...(search !== undefined && { search }),
 			lens,
-			trend: trend || compares ? period : undefined
+			trend: readings ?? (trend || compares ? period : undefined)
 		}),
 		asked: counts,
 		missing,

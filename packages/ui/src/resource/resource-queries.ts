@@ -175,6 +175,7 @@ const schemasOf = <R extends Admin.AnyResource>(resource: R) => {
 		by: Schema.NullOr(Schema.String),
 		sum: Schema.optionalKey(Schema.String),
 		average: Schema.optionalKey(Schema.String),
+		last: Schema.optionalKey(Admin.Last),
 		trend: Schema.optionalKey(Admin.Trend),
 		each: Schema.optionalKey(Admin.ForEach)
 	});

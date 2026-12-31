@@ -8,7 +8,7 @@ import {
 	cn
 } from '#repo/components/internal';
 import type { AnyMetric, Figure } from '#repo/core';
-import { dayOfYear, daysIn, type Amounts } from '#repo/fields/internal';
+import { dayAndTime, dayOfYear, daysIn, type Amounts } from '#repo/fields/internal';
 import type { TrendProps } from './trend-chart.ts';
 
 const DAY = 86_400_000;
@@ -80,6 +80,8 @@ const spreadOver = (count: number) => {
 	return Array.from({ length: gaps + 1 }, (_, gap) => Math.round((gap * last) / gaps));
 };
 
+const isReading = ({ from, to }: Figure['steps'][number]) => from === to;
+
 const stepIn = (steps: Figure['steps']) => {
 	const longest = Math.max(...steps.map(({ from, to }) => to - from));
 	if (longest < 1.5 * DAY) return 'day';
@@ -105,14 +107,16 @@ export const trendOver = (
 	const bottom = 0 - niceOver(-Math.min(...known, 0), parts);
 	const top = niceOver(Math.max(...known, 0), parts) || (bottom === 0 ? parts : 0);
 	const between = bottom < 0 && top > 0 ? [0] : narrow ? [] : [(bottom + top) / 2];
+	const isEach = steps.every(isReading);
 	const names = daysIn(steps.flatMap(({ from, to }) => [from, to]));
 	return {
-		label: `${label}, per ${stepIn(steps)}`,
+		label: `${label}, ${isEach ? 'each reading' : `per ${stepIn(steps)}`}`,
 		bottom,
 		top,
-		bars: steps.map(({ amount }, index) => {
+		bars: steps.map(({ from: at, amount }, index) => {
 			const [from, to] = names.slice(2 * index);
-			return { amount, text: `${from === to ? from : `${from} to ${to}`}, ${textOf(amount)}` };
+			const during = from === to ? from : `${from} to ${to}`;
+			return { amount, text: `${isEach ? dayAndTime(at) : during}, ${textOf(amount)}` };
 		}),
 		ticks: [bottom, ...between, top].map((value) => ({
 			at: (value - bottom) / (top - bottom),

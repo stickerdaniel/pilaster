@@ -213,7 +213,14 @@ export {
 } from './own-lens.ts';
 export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
 export { countedForEach, mayCount, takesHere } from './metric.ts';
-export { askedBy, countedBy, countedHere, isFigure, type CountedHere } from './numbers.ts';
+export {
+	askedBy,
+	countedBy,
+	countedHere,
+	isFigure,
+	measuredBy,
+	type CountedHere
+} from './numbers.ts';
 export { MOST_PINS, pinsAfter } from './pins.ts';
 export { MOST_COUNTED, tellsWaiting, Waiting, waitingText } from './waiting.ts';
 export {
