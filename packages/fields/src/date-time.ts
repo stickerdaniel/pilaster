@@ -1,6 +1,14 @@
 import { ClippedText } from '#repo/components/internal';
 import { LineInput, LockedInput, TextSkeleton } from './parts.ts';
-import { clockTime, dayAndTime, fromInput, fullTime, isSameDay, toInput } from './time.ts';
+import {
+	clockTime,
+	dayAndTime,
+	fromInput,
+	fullTime,
+	isSameDay,
+	toInput,
+	zoneHere
+} from './time.ts';
 import type { FieldType } from './type.ts';
 
 export const dateTime: FieldType<number> = {
@@ -15,8 +23,14 @@ export const dateTime: FieldType<number> = {
 		const show = isSameDay(before.value, after.value) ? clockTime : dayAndTime;
 		return [show(before.value), show(after.value)];
 	},
-	input: (h, entered) =>
-		entered.readOnly ? LockedInput(h, entered) : LineInput(h, entered, { type: 'datetime-local' }),
+	input: (h, entered) => {
+		if (entered.readOnly) return LockedInput(h, entered);
+		const type = 'datetime-local';
+		const zone = zoneHere();
+		return entered.bare
+			? LineInput(h, entered, { type, ...(zone && { title: zone }) })
+			: LineInput(h, { ...entered, ...(zone && { read: zone }) }, { type });
+	},
 	draft: toInput,
 	parse: (draft) => {
 		const at = fromInput(draft);

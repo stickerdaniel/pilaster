@@ -42,6 +42,8 @@ The schema of a field decides how a person sees it and how they enter it.
 | `{ kind: 'time' }`                      | a time of the day                     | a string such as `09:30`              |
 | `{ kind: 'duration', unit: 'minutes' }` | a length such as `1 h 30 min`         | a number in the unit                  |
 
+A person reads and types a day with a time in the time zone of their browser. The form names it at the input, such as "Taipei time".
+
 Four annotations change the look of a value alone:
 
 - `{ as: 'id' }` adds a button to copy it.

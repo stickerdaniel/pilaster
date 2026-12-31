@@ -3,6 +3,7 @@ import { Component, Mount, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { cn, dressIn, Field, FieldNotes, inColor, Input, noteOf } from '#repo/components/internal';
 import type { Calendar } from '#repo/core/internal';
+import { zoneHere } from '#repo/fields/internal';
 import { SmallSurface } from '../action/small-surface.ts';
 import { ownerOf, type Entry } from './entries.ts';
 import { partsOf, withDay, withEnd, withStart, type EnteredTimes } from './entered-times.ts';
@@ -125,7 +126,7 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 							type,
 							readonly: busy ? '' : undefined,
 							'aria-invalid': isInvalid ? 'true' : undefined,
-							'aria-describedby': error === undefined ? undefined : noteOf(idOf(start))
+							'aria-describedby': noteOf(idOf(start))
 						})
 					)
 				);
@@ -153,7 +154,7 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 					error !== undefined && !isUndated && (isWrong(end) || last.time === ''),
 					(time) => typed(withEnd(times, time))
 				),
-				error !== undefined && h.div.class(ROW).children(FieldNotes(h, { id: idOf(start), error }))
+				h.div.class(ROW).children(FieldNotes(h, { id: idOf(start), help: zoneHere(), error }))
 			);
 	};
 

@@ -63,6 +63,7 @@ test('a click on free time books it, and the booking stands where it was drawn',
 	await pressAt(day(page, '2026-12-30'), 14.2);
 	await expect(added(page)).toHaveText('New booking2 – 3pm');
 	await expect(form(page).getByLabel('Reason')).toBeFocused();
+	await expect(form(page).getByLabel('Start')).toHaveAccessibleDescription('Berlin time');
 	await fill(page);
 	await choose(page, 'Room', 'Harbor Room');
 	await expect(added(page)).toHaveText('Pricing talk2 – 3pm');
@@ -168,6 +169,7 @@ test('"More options" takes along what is typed, and Cancel leads back to the wee
 	await expect(whole.getByRole('combobox', { name: 'Team' })).toHaveText(TEAM);
 	await expect(whole.getByLabel('Start')).toHaveValue('2027-01-07T14:00');
 	await expect(whole.getByLabel('End')).toHaveValue('2027-01-07T15:00');
+	await expect(whole.getByLabel('End')).toHaveAccessibleDescription('Berlin time');
 	await expect(whole.getByLabel('Reason')).toHaveValue('Pricing talk');
 	await whole.getByRole('button', { name: 'Cancel' }).click();
 	await page

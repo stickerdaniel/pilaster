@@ -77,6 +77,16 @@ export const timeSince = (at: number, now: number) => {
 	return relative.format(-Math.floor((now - at) / length), unit);
 };
 
+export const zoneNamed = (timeZone: string) => {
+	const place = timeZone.startsWith('Etc/') ? undefined : timeZone.split('/').slice(1).at(-1);
+	if (place) return `${place.replaceAll('_', ' ')} time`;
+	return new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'short' })
+		.formatToParts()
+		.find(({ type }) => type === 'timeZoneName')?.value;
+};
+
+export const zoneHere = () => zoneNamed(new Intl.DateTimeFormat('en').resolvedOptions().timeZone);
+
 export const toInput = (at: number) =>
 	new Date(at - new Date(at).getTimezoneOffset() * MINUTE).toISOString().slice(0, 16);
 
