@@ -7,7 +7,14 @@ import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { WorkflowEngine } from 'effect/workflow/WorkflowEngine';
-import { refuse, repeatedIn, type Mistake, type Right, type RightPair } from '#repo/core/internal';
+import {
+	CHECKED,
+	refuse,
+	repeatedIn,
+	type Mistake,
+	type Right,
+	type RightPair
+} from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { ServerOnlyLive, type ServerOnly } from './attaching.ts';
 import type { DeskForget, DeskKeep, DeskStore, DeskTidy, deskOf } from './desk.ts';
@@ -242,16 +249,18 @@ export const allWith =
 		const searched = resources.map(({ searched }) => searched);
 		const links = resources.flatMap(({ from, searched }) => ('between' in from ? [searched] : []));
 		const linkedPast = pastFor(links);
-		const twice = repeatedIn(many.map(({ start }) => start.command.tag));
-		if (twice)
-			refuse(
-				`Two actions on many records would start with ${twice}. Let one of them run on one record, or give it a command of its own`
-			);
-		const worked = repeatedIn(works.map(({ action }) => action.actionName));
-		if (worked) refuse(`Two resources offer the work ${worked}. Keep it in one of them`);
-		const imported = repeatedIn(importing.map(({ start }) => start.command.tag));
-		if (imported)
-			refuse(`Two resources would import with ${imported}. Leave imports out of one of them`);
+		if (CHECKED) {
+			const twice = repeatedIn(many.map(({ start }) => start.command.tag));
+			if (twice)
+				refuse(
+					`Two actions on many records would start with ${twice}. Let one of them run on one record, or give it a command of its own`
+				);
+			const worked = repeatedIn(works.map(({ action }) => action.actionName));
+			if (worked) refuse(`Two resources offer the work ${worked}. Keep it in one of them`);
+			const imported = repeatedIn(importing.map(({ start }) => start.command.tag));
+			if (imported)
+				refuse(`Two resources would import with ${imported}. Leave imports out of one of them`);
+		}
 		const rights = new Map(resources.map(({ resourceName, right }) => [resourceName, right.list]));
 		const readings = new Map(resources.map(({ resourceName, reading }) => [resourceName, reading]));
 		const notices = Layer.unwrap(

@@ -6,6 +6,7 @@ import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	CHECKED,
 	checkCarries,
 	checksOf,
 	differencesIn,
@@ -77,7 +78,7 @@ import {
 	type Recorded
 } from './flat.ts';
 import { late } from './late.ts';
-import { checkOffers, type OffersOn } from './offers.ts';
+import { checkOffers, checkTold, type OffersOn } from './offers.ts';
 import { chosenFrom, mayOpenWith } from './origin.ts';
 import { checkWhole, namedIn, nameOfRead, type Holds } from './named.ts';
 import { Place, reorderedOf, withinOf, withPlace, type Ordered } from './ordering.ts';
@@ -315,12 +316,25 @@ const evolveWith =
 		};
 	};
 
+const checkGuards = (
+	command: OwnCommand & Command,
+	{ right, access = {} }: { readonly right: Right; readonly access?: object },
+	session: Right
+) => {
+	const { tag, rejects, middleware } = command;
+	const unread = Object.keys(access).find((field) => takesUnread(command, field));
+	if (unread !== undefined) refuse(unreadMistake(tag, unread));
+	const ruled = inputNamesOf(command).find((field) => field in access);
+	if (ruled !== undefined && !rejects.includes(FieldClosed)) refuse(closedMistake(tag, ruled));
+	checkCarries(command, session);
+	if (right !== session && middleware.every((each) => each === session)) refuse(rightMistake(tag));
+};
+
 const checkOwn = (
 	command: OwnCommand & Command,
 	name: string,
 	{
 		schema,
-		right,
 		access = {},
 		offers = {},
 		decide = {},
@@ -330,7 +344,6 @@ const checkOwn = (
 		ordered
 	}: {
 		readonly schema: RecordSchema;
-		readonly right: Right;
 		readonly access?: object;
 		readonly offers?: OffersIn;
 		readonly decide?: object;
@@ -338,10 +351,9 @@ const checkOwn = (
 		readonly restores?: boolean;
 		readonly deletes?: Right;
 		readonly ordered?: Ordered;
-	},
-	session: Right
+	}
 ) => {
-	const { tag, events, rejects, reply, middleware } = command;
+	const { tag, events, rejects, reply } = command;
 	const [event, ...others] = events as ReadonlyArray<
 		Domain.Event.Any & { readonly fields: Schema.Struct.Fields }
 	>;
@@ -372,13 +384,9 @@ const checkOwn = (
 	if (!rejects.includes(RecordMissing)) refuse(missingMistake(tag));
 	if (checksOf(schema).filters.length > 0 && !rejects.includes(RecordUnfit))
 		refuse(unfitMistake(tag));
-	const unread = Object.keys(access).find((field) => takesUnread(command, field));
-	if (unread !== undefined) refuse(unreadMistake(tag, unread));
 	const guarded = inputNamesOf(command).filter((field) => field in access);
 	const twice = repeatedIn(guarded);
 	if (twice) refuse(twiceMistake(tag, twice));
-	const [ruled] = guarded;
-	if (ruled !== undefined && !rejects.includes(FieldClosed)) refuse(closedMistake(tag, ruled));
 	const text = strayTextIn(command, schema);
 	if (text !== undefined) refuse(textMistake(tag, text));
 	checkWhole(command, schema);
@@ -406,8 +414,6 @@ const checkOwn = (
 			refuse(held.isParts ? longMistake(tag, held.field, 'parts') : heldMistake(tag, held.field));
 	}
 	if (reply) refuse(replyMistake(tag));
-	checkCarries(command, session);
-	if (right !== session && middleware.every((each) => each === session)) refuse(rightMistake(tag));
 	if (typeof (decide as Readonly<Record<string, unknown>>)[tag] !== 'function')
 		refuse(decideMistake(tag));
 };
@@ -459,7 +465,7 @@ const buildAggregate = <
 	options: Options<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders> &
 		WithAccess<S, Person, Ac>
 ) => {
-	refuseUnknown(name, options, OPTIONS);
+	if (CHECKED) refuseUnknown(name, options, OPTIONS);
 	const {
 		right,
 		sees,
@@ -476,7 +482,8 @@ const buildAggregate = <
 	const schema: S = options.schema;
 	const record = recordOf<S>(options.schema);
 	const shown = keepOffers(stampedOf<S>(record), offers);
-	checkOffers(name, shown, access);
+	if (CHECKED) checkOffers(name, shown);
+	checkTold(name, shown, access);
 	const snapshot = snapshotOf<S>(options.schema);
 	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
 	const checks = checksOf(schema);
@@ -488,8 +495,10 @@ const buildAggregate = <
 	};
 	const changed = Schema.optionalKey(Schema.Array(Schema.String));
 	const guarded = { schema: record, sees, access: access ?? {} } as never;
-	for (const command of commands as readonly unknown[])
-		checkOwn(command as OwnCommand & Command, name, options, session);
+	for (const command of commands as ReadonlyArray<OwnCommand & Command>) {
+		if (CHECKED) checkOwn(command, name, options);
+		checkGuards(command, options, session);
+	}
 	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
 	if (ruled !== undefined) refuse(ruleMistake(ruled));
 

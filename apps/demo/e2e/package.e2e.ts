@@ -1,9 +1,10 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { appendFile, cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { expect } from '@playwright/test';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import { pack, runWithin, typeErrors } from '../../../release/pack.ts';
@@ -27,6 +28,17 @@ const copyDocs = async (src: string) => {
 		for (const [, file = '', code = ''] of blocks) await appendFile(join(folder, file), code);
 	}
 };
+
+const NEEDS_ID = 'The field id is the key of the record';
+const UNNAMED = `import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+Records.Aggregate('Unnamed', {
+	schema: Schema.Struct({ name: Schema.String }),
+	right: SignedIn
+} as never);
+`;
 
 const freePort = async () => {
 	const server = createServer().listen(0, '127.0.0.1');
@@ -83,6 +95,17 @@ test('a project of its own installs the package, checks its types and those of t
 		await Promise.allSettled(checks);
 		const found = await Promise.all(checks);
 		expect(found.slice(0, 2)).toEqual([[], []]);
+		await writeFile(join(shop, 'src/unnamed.ts'), UNNAMED);
+		const refused = await promisify(execFile)('node', ['src/unnamed.ts'], { cwd: shop }).then(
+			() => 'nothing',
+			({ stderr }: { readonly stderr: string }) => stderr
+		);
+		expect(refused).toContain(NEEDS_ID);
+		const assets = join(shop, 'dist/assets');
+		const built = await Promise.all(
+			(await readdir(assets)).map((file) => readFile(join(assets, file), 'utf8'))
+		);
+		expect(built.filter((code) => code.includes(NEEDS_ID))).toEqual([]);
 		const [api, web] = [await freePort(), await freePort()];
 		const env = { ...process.env, PORT: String(api) };
 		for (const command of [

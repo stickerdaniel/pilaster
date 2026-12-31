@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	CHECKED,
 	IMPORT,
 	refuse,
 	RunAnswer,
@@ -377,11 +378,13 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 		asked: ReadonlyArray<AskedBy<Filtered['filters']>>
 	): ManyAction => {
 		const { actionName } = action;
-		const taken = ['id', 'chosen'].find((name) => name in askedFields(action));
-		if (taken)
-			refuse(
-				`${actionName} runs on many records and asks the person for ${taken}, which is the name of a part of its start. Fill ${taken} with given, or give the input another name`
-			);
+		if (CHECKED) {
+			const taken = ['id', 'chosen'].find((name) => name in askedFields(action));
+			if (taken)
+				refuse(
+					`${actionName} runs on many records and asks the person for ${taken}, which is the name of a part of its start. Fill ${taken} with given, or give the input another name`
+				);
+		}
 		const chosen = chosenOf(asked);
 		const { right, noun } = listed.resource();
 		const command = startCommand(session, right, action, chosen as never, noun.other);

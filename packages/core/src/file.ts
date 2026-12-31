@@ -2,6 +2,7 @@ import * as ByteSize from 'effect/ByteSize';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { present } from './ast.ts';
+import { CHECKED } from './checked.ts';
 import { refuse } from './declare.ts';
 import { fieldsOfPart, partsIn, partsOf, type PartHeldIn } from './part-list.ts';
 import { pathOf } from './paths.ts';
@@ -79,6 +80,14 @@ const bytesOf = (most: ByteSize.Input) => {
 			);
 };
 
+const checkTypes = (accept: readonly string[]) => {
+	const unfit = accept.find((type) => !TYPE.test(type));
+	if (unfit !== undefined)
+		refuse(
+			`A file field accepts types such as application/pdf or image/*, and ${unfit} is none of them. Leave accept out to take every type`
+		);
+};
+
 export const Attachment = ({
 	accept = [],
 	most
@@ -86,11 +95,7 @@ export const Attachment = ({
 	readonly accept?: readonly string[];
 	readonly most: ByteSize.Input;
 }): AttachmentField => {
-	const unfit = accept.find((type) => !TYPE.test(type));
-	if (unfit !== undefined)
-		refuse(
-			`A file field accepts types such as application/pdf or image/*, and ${unfit} is none of them. Leave accept out to take every type`
-		);
+	if (CHECKED) checkTypes(accept);
 	return StoredFile.annotate({
 		admin: { kind: 'file' },
 		file: { accept, most: bytesOf(most) }

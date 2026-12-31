@@ -3,6 +3,7 @@ import * as SchemaAST from 'effect/SchemaAST';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
 import {
+	CHECKED,
 	acceptsNull,
 	changesOf as changesIn,
 	type ChangeIn,
@@ -243,7 +244,7 @@ export const withListPlace = ({ fields }: RecordSchema): RecordSchema =>
 const flatOf = new WeakMap<Schema.Constraint, RecordSchema>();
 
 export const recordOf = <S extends RecordSchema>(schema: S & Flat<S>): Recorded<S> => {
-	checkFlat(schema);
+	if (CHECKED) checkFlat(schema);
 	const record = Schema.Struct({ ...storedIn(schema.fields), ...KEPT }) as unknown as Recorded<S>;
 	flatOf.set(record, schema);
 	return record;
@@ -255,7 +256,7 @@ export type Linked<F extends Schema.Struct.Fields> = Schema.Struct<
 	RecordSchema;
 
 export const linkedOf = <F extends Schema.Struct.Fields>(schema: RecordSchema) => {
-	checkFlat(schema);
+	if (CHECKED) checkFlat(schema);
 	return Schema.Struct({
 		...storedIn(schema.fields),
 		revision: KEPT.revision

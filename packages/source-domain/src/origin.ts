@@ -2,6 +2,7 @@ import type * as Domain from '@alchemy.run/domain';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import {
+	CHECKED,
 	actionsOf,
 	checksOf,
 	fileFieldsOf,
@@ -79,13 +80,15 @@ export const byHandWith =
 			readonly access?: Checked<Ac, keyof S['fields'], Person, S['Type']>;
 		}
 	): Omit<ByHand<A, S, Person>, 'access'> & { readonly access?: Ac } => {
-		refuseUnknown('Records.ByHand', withoutRules(origin), OPTIONS);
-		refuseChecked(origin.schema);
-		const [file] = fileFieldsOf(origin.schema.fields);
-		if (file)
-			refuse(
-				`The field ${file[0]} holds a file, and an aggregate by hand keeps no list of its files, so they would stay in the storage for good. Declare it with Records.Aggregate`
-			);
+		if (CHECKED) {
+			refuseUnknown('Records.ByHand', withoutRules(origin), OPTIONS);
+			refuseChecked(origin.schema);
+			const [file] = fileFieldsOf(origin.schema.fields);
+			if (file)
+				refuse(
+					`The field ${file[0]} holds a file, and an aggregate by hand keeps no list of its files, so they would stay in the storage for good. Declare it with Records.Aggregate`
+				);
+		}
 		return origin as typeof origin & { readonly access?: Ac };
 	};
 
@@ -103,7 +106,7 @@ export const rulesWith =
 	<Id, Person>(asker: Context.Key<Id, Person>, holds: Holds) =>
 	<S extends RecordSchema>(ruled: Ruled<S, Person>) => {
 		const { schema, checks = NO_CHECKS } = ruled;
-		refuseChecked(schema);
+		if (CHECKED) refuseChecked(schema);
 		const sighted = ruled as unknown as AnySighted;
 		const ruling = late(
 			() => import('./ruling.ts'),
@@ -293,12 +296,16 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 	const found = known.get(resource);
 	if (found) return found;
 	const { schema } = origin.sighted;
-	const listed = shape.sorts.find((field) => itemsOf((schema.fields[field] ?? schema).ast).length);
-	if (listed) refuse(`${resourceName} cannot sort by ${listed}, because it holds a list`);
+	if (CHECKED) {
+		const listed = shape.sorts.find(
+			(field) => itemsOf((schema.fields[field] ?? schema).ast).length
+		);
+		if (listed) refuse(`${resourceName} cannot sort by ${listed}, because it holds a list`);
+	}
 	const references = relationsOf(schema).map(({ relation, ...reference }) => {
 		const { field } = reference;
 		const target = listedOf(relation(), `The field ${field} of ${resourceName}`);
-		if (shape.sorts.includes(field))
+		if (CHECKED && shape.sorts.includes(field))
 			refuse(
 				`${resourceName} cannot sort by ${field}, because the table holds the id of the reference and not its name`
 			);

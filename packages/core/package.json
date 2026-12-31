@@ -8,6 +8,15 @@
 		"./internal": "./src/internal.ts"
 	},
 	"imports": {
+		"#checked": {
+			"workerd": "./src/checked-on.ts",
+			"worker": "./src/checked-on.ts",
+			"browser": {
+				"production": "./src/checked-off.ts",
+				"default": "./src/checked-on.ts"
+			},
+			"default": "./src/checked-on.ts"
+		},
 		"#repo/*": "@pilaster/*"
 	},
 	"scripts": {
