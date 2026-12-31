@@ -303,6 +303,32 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 			})
 		));
 
+	test('an export in two parts numbers each row once, although a row moved in between', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, Tasks, listed } = yield* opened;
+				const ids = Array.from({ length: 1003 }, (_, at) => `t${String(at).padStart(4, '0')}`);
+				const made = yield* Effect.forEach(ids, (id) => ada.CreateTask({ id, name: id }), {
+					concurrency: 8
+				});
+				const { sort } = listed(Tasks, {});
+				const part = (after: string | null, atLeast: Commits) =>
+					ada.TaskExport({ search: '', filters: {}, sort, fields: ['name'], after }, { atLeast });
+				const first = yield* part(
+					null,
+					made.flatMap(({ commits }) => commits)
+				);
+				const top = yield* ada.TaskPage({ ...listed(Tasks, {}), take: 5 });
+				const before = String(top.entries[0]?.record.id);
+				const id = ids.findLast((each) => each !== before) ?? '';
+				const { commits } = yield* ada.ReorderTask({ id, after: null, before });
+				const second = yield* part(first.next, commits);
+				expect([first.rows.length, second.rows.length, second.next]).toEqual([1000, 3, null]);
+				const places = [...first.rows, ...second.rows].map(({ place }) => Number(place));
+				expect(places.toSorted((a, b) => a - b)).toEqual(ids.map((_, at) => at));
+			})
+		));
+
 	test('a person who may not see the parent moves nothing and learns nothing about it', () =>
 		run(
 			Effect.gen(function* () {

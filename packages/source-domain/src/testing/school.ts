@@ -71,6 +71,7 @@ const schoolAt = ({ version = 0, isOrdered = true, within: parent = 'buildingId'
 		sorts: ['name'],
 		imports: MaySeeShelves,
 		exports: MaySeeShelves,
+		onMany: ['Archive', 'Restore'],
 		version
 	}) {}
 	class Courses extends Records.Resource('Courses', {

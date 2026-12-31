@@ -79,6 +79,29 @@ test(
 );
 
 test(
+	'a run on many takes moved records, and they come back to their places',
+	() =>
+		run((database) =>
+			Effect.gen(function* () {
+				const { ada, createTasks, tasks } = yield* database.serve();
+				yield* createTasks('a', 'b', 'c', 'd');
+				const first = yield* ada.ReorderTask({ id: 'd', after: null, before: 'a' });
+				const second = yield* ada.ReorderTask({ id: 'c', after: 'd', before: 'a' });
+				const moved = [...first.commits, ...second.commits];
+				expect(yield* tasks(moved)).toEqual(['d', 'c', 'a', 'b']);
+				const chosen = { ids: ['c', 'd', 'b'] };
+				yield* ada.ArchiveTaskOnMany({ id: 'away', chosen });
+				yield* eventually(tasks([]), (all) => all.length === 1);
+				expect(yield* tasks([])).toEqual(['a']);
+				yield* ada.RestoreTaskOnMany({ id: 'back', chosen });
+				yield* eventually(tasks([]), (all) => all.length === 4);
+				expect(yield* tasks([])).toEqual(['d', 'c', 'a', 'b']);
+			})
+		),
+	LONG
+);
+
+test(
 	'the deletion of a moved record leaves none of its values in the database',
 	() =>
 		run((database) =>
