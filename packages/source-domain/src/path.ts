@@ -35,7 +35,6 @@ export type PathFits<S extends RecordSchema, F, Path> = Path extends `${infer R}
 export interface Target {
 	readonly name: string;
 	readonly schema: RecordSchema;
-	readonly access?: object | undefined;
 }
 
 export const referenceIn = (path: string) => path.split('.')[0] ?? '';
@@ -57,28 +56,25 @@ export const checkReference = (at: string, { fields }: RecordSchema, path: strin
 };
 
 export const checkOpen = (
-	word: string,
 	name: string,
 	field: string,
 	path: string,
-	{ name: from, access = {} }: Target
+	access: { readonly [field in string]?: { readonly hidden?: unknown } } = {}
 ) => {
-	const other = otherIn(path);
-	if (ownIn(access as Readonly<Record<string, { readonly hidden?: unknown }>>, other)?.hidden)
+	if (ownIn(access, otherIn(path))?.hidden)
 		refuse(
-			`${word} of ${name} has ${field} from ${path}, and ${other} of ${from} has the rule hidden. The copy would tell its value, so leave one of the two out`
+			`derives of ${name} has ${field} from ${path}, and ${path} has the rule hidden. The copy would tell its value, so leave one of the two out`
 		);
 };
 
 export const checkPath = (
-	word: string,
 	{ name, schema }: Target,
 	field: string,
 	path: string,
 	target: Target
 ) => {
 	const other = otherIn(path);
-	const at = `${word} of ${name} has ${field} from ${path}`;
+	const at = `derives of ${name} has ${field} from ${path}`;
 	const [from, to] = [ownIn(target.schema.fields, other), ownIn(schema.fields, field)];
 	if (!from) return refuse(`${at}, and ${target.name} has no field ${other}`);
 	if (!to || isUncopied(from) || isUncopied(to))

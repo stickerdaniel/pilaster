@@ -213,7 +213,7 @@ test.each([
 		'a hidden field',
 		'load',
 		'cost',
-		', and cost of Model has the rule hidden. The copy would tell its value, so leave one of the two out'
+		', and modelId.cost has the rule hidden. The copy would tell its value, so leave one of the two out'
 	]
 ])('the first read refuses %s from the other record', (_, field, other, reason) => {
 	expect(() => start({ [field]: `modelId.${other}` })).toThrow(

@@ -314,14 +314,17 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 			);
 		return { ...reference, target };
 	});
-	const own = { name: origin.aggregate.aggregateName, schema };
+	const name = origin.aggregate.aggregateName;
 	for (const [copy, path] of Object.entries(useIn(schema).derives)) {
 		const chosen = references.find(({ field }) => field === referenceIn(path))?.target.origin;
 		if (!chosen) continue;
-		const { schema: record, access } = chosen.sighted;
-		const target = { name: chosen.aggregate.aggregateName, schema: record, access };
-		checkOpen('derives', own.name, copy, path, target);
-		if (CHECKED) checkPath('derives', own, copy, path, target);
+		const { sighted, aggregate } = chosen;
+		checkOpen(name, copy, path, sighted.access);
+		if (CHECKED)
+			checkPath({ name, schema }, copy, path, {
+				name: aggregate.aggregateName,
+				schema: sighted.schema
+			});
 	}
 	known.set(resource, references);
 	return references;

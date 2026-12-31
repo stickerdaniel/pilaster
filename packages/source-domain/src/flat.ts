@@ -357,15 +357,15 @@ export const isNeededInUse = (
 	condition: Conditions[string] | undefined
 ) => !isFilledIn(field) && condition !== undefined && 'else' in condition;
 
-const withoutCopies = (schema: RecordSchema, copies: Use['derives']): RecordSchema =>
-	Schema.Struct(Struct.omit(schema.fields, Object.keys(copies))) as unknown as RecordSchema;
-
 export const inputsOf = <S extends RecordSchema, Copied = never>(
 	schema: S,
-	{ when, derives }: Use = { when: {}, derives: {} }
+	{ when, derives }: Use
 ) =>
-	mapFields(withoutCopies(schema, derives), (field, name) =>
-		isFilledIn(field) || isNeededInUse(field, when[name]) ? mayLack(field) : field
+	Struct.omit(
+		mapFields(schema, (field, name) =>
+			isFilledIn(field) || isNeededInUse(field, when[name]) ? mayLack(field) : field
+		),
+		Object.keys(derives)
 	) as unknown as Inputs<S, Copied>;
 
 export const unsentIn = (
@@ -384,6 +384,6 @@ export const unsetIn = (schema: RecordSchema): Readonly<Record<string, unknown>>
 
 export const changesOf = <S extends RecordSchema, Copied = never>(
 	{ fields }: S,
-	copies: Use['derives'] = {}
+	copies: Use['derives']
 ) =>
 	changesIn(Struct.omit(fields, ['id', ...Object.keys(copies)])) as unknown as Changes<S, Copied>;

@@ -57,14 +57,19 @@ type Access = { readonly [field in string]?: Rule };
 
 const OPTIONS = ['while', 'needed', 'else'];
 
+export const useOf = ({ when = {}, derives = {} }: { readonly [word in keyof Use]?: object }) =>
+	({ when, derives }) as Use;
+
 const holdsAnyReference = (schema: Schema.Constraint) =>
 	holdsReferences(schema) ||
 	Object.values(partsIn(schema)?.part.fields ?? {}).some((field) => relationOf(field));
 
-const followsOf = ({ when, derives }: Use, field: string): readonly string[] => [
-	...Object.keys(ownIn(when, field)?.while ?? {}),
-	...(ownIn(derives, field)?.split('.').slice(0, 1) ?? [])
-];
+const followersIn = ({ when, derives }: Use) => Object.keys({ ...when, ...derives });
+
+const followsOf = ({ when, derives }: Use, field: string): readonly string[] => {
+	const path = ownIn(derives, field);
+	return path ? [referenceIn(path)] : Object.keys(ownIn(when, field)?.while ?? {});
+};
 
 const circleIn = (use: Use): readonly string[] | undefined => {
 	const from = (path: readonly string[]): readonly string[] | undefined => {
@@ -75,7 +80,7 @@ const circleIn = (use: Use): readonly string[] | undefined => {
 		}
 		return undefined;
 	};
-	return [...Object.keys(use.when), ...Object.keys(use.derives)]
+	return followersIn(use)
 		.map((field) => from([field]))
 		.find((found) => found !== undefined);
 };
@@ -214,7 +219,7 @@ export const checkUse = (
 const wordOf = ({ derives }: Use, field: string) => (ownIn(derives, field) ? 'derives' : 'when');
 
 export const checkHiddenUse = (name: string, use: Use, access: Access = {}) => {
-	for (const field of [...Object.keys(use.when), ...Object.keys(use.derives)])
+	for (const field of followersIn(use))
 		for (const deciding of followsOf(use, field))
 			if (ownIn(access, deciding)?.hidden && !ownIn(access, field)?.hidden)
 				refuse(
@@ -232,7 +237,7 @@ export const withHiddenUse = <Ac extends object>(access: Ac, use: Use): Ac => {
 		{
 			...Object.getOwnPropertyDescriptors(access),
 			...Object.fromEntries(
-				[...Object.keys(use.when), ...Object.keys(use.derives)]
+				followersIn(use)
 					.filter((field) => ownIn(rules, field)?.hidden)
 					.map((field) => [
 						field,

@@ -23,7 +23,6 @@ import {
 	MOST_REFERENCES,
 	heldTakenIn,
 	ownerOf,
-	type Use,
 	type HoldsFile,
 	type OffersIn,
 	type Command,
@@ -115,6 +114,7 @@ import {
 	checkHiddenUse,
 	checkUse,
 	linesOfUse,
+	useOf,
 	withHiddenUse,
 	type DerivesOn,
 	type WhenOn
@@ -500,7 +500,7 @@ const buildAggregate = <
 		ordered,
 		offers = {}
 	} = options;
-	const use = { when: options.when ?? {}, derives: options.derives ?? {} } as Use;
+	const use = useOf(options);
 	const asking = asker as Context.Key<never, Person>;
 	const schema: S = options.schema;
 	const record = recordOf<S>(options.schema);

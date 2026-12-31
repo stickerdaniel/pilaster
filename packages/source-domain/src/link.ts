@@ -28,7 +28,6 @@ import {
 	withArticle,
 	wordsOf,
 	type Command,
-	type Use,
 	type ListedIn,
 	type Mistake,
 	type OffersIn,
@@ -74,6 +73,7 @@ import {
 	checkHiddenUse,
 	checkUse,
 	linesOfUse,
+	useOf,
 	withHiddenUse,
 	type DerivesOn,
 	type WhenOn
@@ -312,7 +312,7 @@ const buildLink = <
 ) => {
 	if (CHECKED) refuseUnknown(name, options, OPTIONS);
 	const { right, sees, offers = {} } = options;
-	const use = { when: options.when ?? {}, derives: options.derives ?? {} } as Use;
+	const use = useOf(options);
 	const between: B = options.between;
 	const own: Fields = options.schema.fields;
 	if (CHECKED) checkOwn(name, own);
@@ -330,7 +330,8 @@ const buildLink = <
 	const rest = Struct.omit(schema.fields, between as never) as unknown as Fields;
 	const editing = Schema.Struct(rest) as unknown as RestWithId<F, B>;
 	const edits = Struct.omit(rest, ['id']);
-	const editable = Object.keys(edits).filter((field) => !(field in use.derives));
+	const changes = changesOf<RestWithId<F, B>, keyof De>(editing, use.derives);
+	const editable = Object.keys(changes);
 	for (const field of Object.keys(access ?? {})) {
 		if (between.includes(field)) refuse(ruledEndMistake(name, field));
 		if (!(field in own)) refuse(ruleMistake(field));
@@ -389,7 +390,7 @@ const buildLink = <
 			input: {
 				id: Schema.String,
 				revision: Schema.Int,
-				changes: onlyThese(changesOf<RestWithId<F, B>, keyof De>(editing, use.derives))
+				changes: onlyThese(changes)
 			},
 			events: [Updated],
 			rejects: [
