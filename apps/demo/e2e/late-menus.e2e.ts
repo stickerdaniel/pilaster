@@ -270,6 +270,62 @@ test('the keys take back an archive that a person picked ahead of the code', asy
 	await expect(enabled(page).first()).toBeFocused();
 });
 
+const opensLate = (page: Page) =>
+	page.evaluate(() => {
+		const later = (event: MouseEvent) => {
+			const { target } = event;
+			if (event.isTrusted || !(target instanceof HTMLElement) || target.ariaHasPopup !== 'menu')
+				return;
+			window.removeEventListener('click', later, true);
+			event.stopImmediatePropagation();
+			setTimeout(() => target.click(), 1500);
+		};
+		window.addEventListener('click', later, true);
+	});
+
+const focusesLate = (page: Page) =>
+	page.evaluate(() => {
+		const focus = HTMLElement.prototype.focus;
+		HTMLElement.prototype.focus = function (options) {
+			const moves = [this, document.activeElement].every((each) => each?.role === 'menuitem');
+			if (moves) setTimeout(() => this.isConnected && focus.call(this, options), 500);
+			else focus.call(this, options);
+		};
+	});
+
+test('the keys of a person reach a menu that opens late', async ({ page, start: serve }) => {
+	const { settled } = await open(page, await serve(withoutQuotes), { path: '/repairs' });
+	await settled();
+	const name = (await firstRepair(page).textContent()) ?? '';
+	const { release } = await holdMenus(page);
+	await opensLate(page);
+	await firstRepairMenu(page).press('Enter');
+	await page.keyboard.type('ar');
+	release();
+	await expect(firstRepairMenu(page)).toHaveAttribute('data-slot', 'button');
+	await page.keyboard.type('ch');
+	await page.keyboard.press('Enter');
+	await expect(messages(page)).toContainText('archived');
+	await expect(firstRepair(page)).not.toHaveText(name);
+});
+
+test('Enter ahead of the code picks the marked entry while the focus is still on its way', async ({
+	page,
+	start: serve
+}) => {
+	const { settled } = await open(page, await serve(withoutQuotes), { path: '/repairs' });
+	await settled();
+	const name = (await firstRepair(page).textContent()) ?? '';
+	const { release } = await holdMenus(page);
+	await focusesLate(page);
+	await firstRepairMenu(page).press('Enter');
+	await page.keyboard.type('arch');
+	await page.keyboard.press('Enter');
+	release();
+	await expect(messages(page)).toContainText('archived');
+	await expect(firstRepair(page)).not.toHaveText(name);
+});
+
 test('the keys take back a save from the menu of a row', async ({ page, start: serve }) => {
 	const { settled } = await open(page, await serve(withoutQuotes), { path: '/repairs' });
 	await settled();
