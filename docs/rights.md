@@ -299,8 +299,7 @@ A field with [`offersUsed`](fields.md#offer-the-texts-in-use) offers the texts o
 
 - The answer has at most eight texts and no number.
 - A record outside of `sees` and an archived record count for nothing, also in the order of the offers.
-- A field that is `hidden` from the person asks nothing, and the server refuses the question with `FieldUnseen`.
-- A rule `hidden` that depends on the record leaves out the records it applies to. For such a rule the server reads every row that the person sees, whatever was typed.
+- A person for whom a rule `hidden` may hide the field, in all records or in some, gets no offers. The server refuses each question with `FieldUnseen`, whatever was typed, as it does for tags.
 
 ## Who a run works for
 

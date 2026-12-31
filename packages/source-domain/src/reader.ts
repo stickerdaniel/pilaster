@@ -1212,7 +1212,7 @@ export const readerOf = <N extends string>(
 			};
 		});
 
-		const usedWords = usedWordsOf(own, sighted, resource);
+		const usedWords = usedWordsOf(own, resource);
 
 		const mayFilterBy = (field: string, viewer: Viewer) =>
 			viewer.holds(resource.right.list) &&

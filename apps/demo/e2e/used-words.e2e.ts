@@ -119,20 +119,27 @@ test('a person who types before the code of the offers is there keeps the text, 
 	await expect(offers(page)).toHaveText(['Berlin']);
 });
 
-test('a street that a rule hides from this person is offered to the office alone', async ({
+test('a person who does not see the street of each guest types it without offers', async ({
 	page,
 	context
 }) => {
-	const offered = async (page: Page, person: string, streets: readonly string[]) => {
-		await openForm(page, person);
-		const street = field(form(page), 'Street');
-		await street.fill('hidden');
-		await expect.poll(() => asked(page)).toEqual(['hidden']);
-		await street.fill('hi');
-		await expect(offers(page)).toHaveText(streets);
-	};
-	await offered(page, '1', ['Hill Road', 'High Street', 'Hidden Lane']);
-	await offered(await context.newPage(), '10', ['Hill Road', 'High Street']);
+	const street = (page: Page) => field(form(page), 'Street');
+	await openForm(page, '1');
+	await street(page).fill('hi');
+	await expect(offers(page)).toHaveText(['Hill Road', 'High Street', 'Hidden Lane']);
+	const other = await context.newPage();
+	await openForm(other, '10');
+	for (const text of ['hi', 'hidden', 'nobody has it']) {
+		await street(other).fill(text);
+		await expect.poll(() => lastAsked(other)).toBe(text);
+	}
+	await expect(street(other)).toHaveAttribute('aria-expanded', 'false');
+	await expect(street(other)).not.toHaveAttribute('aria-invalid', 'true');
+	await expect(other.getByRole('listbox')).toHaveCount(0);
+	await expect(other.getByRole('alert')).toHaveCount(0);
+	await street(other).press('Enter');
+	await expect(form(other)).toHaveCount(0);
+	await expect(other.getByRole('row').filter({ hasText: 'Ivo' })).toHaveCount(1);
 });
 
 test('in a row of the list, Enter saves the text as typed or the offer that is marked, and goes on', async ({

@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { FieldUnseen } from './refusals.ts';
 import { RecordStore } from './store.ts';
 import { openInn } from './testing/inn.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -122,32 +123,18 @@ describe.each(['memory', 'Postgres'] as const)('from %s', (kind) => {
 			})
 		));
 
-	test('a rule that hides the field for some guests leaves their texts and their number out', () =>
+	test('a person who does not see the field of each guest gets one answer for every text', () =>
 		run(
 			Effect.gen(function* () {
 				const { ada, gil } = yield* openWith([
 					{ street: 'High Street', host: 'gil' },
-					{ street: 'Hill Road', host: 'gil' },
-					{ street: 'Hill Road', host: 'gil' },
-					{ street: 'High Street' },
-					{ street: 'High Street' },
-					{ street: 'Hidden Lane' },
-					{ street: 'Highway', host: 'gil', secret: true }
+					{ street: 'Hidden Lane' }
 				]);
-				expect(yield* offered(ada, 'hi', 'street')).toEqual([
-					'High Street',
-					'Hill Road',
-					'Hidden Lane',
-					'Highway'
-				]);
-				expect(yield* offered(gil, 'HI', 'street')).toEqual(['Hill Road', 'High Street']);
-				const asked = (search: string) => gil.GuestChoices({ field: 'street', search });
-				expect(yield* asked('hidden')).toEqual(yield* asked('nobody has it'));
-				const { gil: later } = yield* openWith([
-					{ street: 'Hidden Lane' },
-					{ street: 'Hidden Lane', host: 'gil' }
-				]);
-				expect(yield* offered(later, 'hidden', 'street')).toEqual(['Hidden Lane']);
+				expect(yield* offered(ada, 'hi', 'street')).toEqual(['Hidden Lane', 'High Street']);
+				for (const search of ['high', 'hidden', 'nobody has it', ''])
+					expect(yield* Effect.flip(gil.GuestChoices({ field: 'street', search }))).toEqual(
+						new FieldUnseen({ field: 'street' })
+					);
 			})
 		));
 
