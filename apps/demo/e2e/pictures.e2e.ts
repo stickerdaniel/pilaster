@@ -168,17 +168,13 @@ test('a reload takes the small pictures from the browser', async ({ page, few })
 	await open(page, few, { path });
 	await isDrawn(page, name);
 	const first = await srcOf(page, name);
+	const { pathname, search } = new URL(first, page.url());
+	const opened = () => few.filesOpened.filter((path) => path === pathname + search);
+	expect(opened()).toHaveLength(1);
 	await page.reload();
 	await isDrawn(page, name);
 	expect(await srcOf(page, name)).toBe(first);
-	const sent = await page.evaluate(
-		(src) =>
-			performance
-				.getEntriesByName(new URL(src, location.href).href)
-				.map((entry) => (entry instanceof PerformanceResourceTiming ? entry.transferSize : -1)),
-		first
-	);
-	expect(sent).toEqual([0]);
+	expect(opened()).toHaveLength(1);
 });
 
 test('a picture that the storage lost leaves a mark with its name', async ({ page, few }) => {

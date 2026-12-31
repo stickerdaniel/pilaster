@@ -4,7 +4,8 @@ import * as Schema from 'effect/Schema';
 import { describe, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { RecordArchived, RecordMissing, RecordUnfit, snapshotOf } from './index.ts';
-import { MakerRecord, MayPlan, Records, SignedIn } from './testing/events.ts';
+import { MayPlan, Records, SignedIn } from './testing/asking.ts';
+import { MakerRecord } from './testing/events.ts';
 
 const makerId = Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema));
 const Named = { id: Schema.String, name: Schema.String };

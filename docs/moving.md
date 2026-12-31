@@ -41,6 +41,8 @@ A field with a default may stay out. `bring` reads the values as the schema has 
 
 When the aggregate has [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use), a row stays out with its reason while it has a value for a field out of use other than its fixed one, or lacks one that is needed.
 
+When the aggregate has [`derives`](fields.md#copy-a-field-of-a-chosen-record), `bring` copies nothing. Give the row its copies, because the old system knows what was true then.
+
 `commandId` names the move, and `by` is the name that the history shows:
 
 ```ts src/move.ts
@@ -50,7 +52,7 @@ const MOVE = {
 };
 ```
 
-`bring` works with the rights of your server. It asks for no session and no right, and it leaves out [`offers`](fields.md) and [`access`](rights.md), because both depend on the person. The API has no command for it, so no browser and no agent reaches it.
+`bring` works with the rights of your server. It asks for no session and no right, and it leaves out [`offers`](fields.md) and [`access`](rights.md), because both depend on the person. Two rows that name one room both go in, also when `offers` gives a room to one booking alone. The API has no command for it, so no browser and no agent reaches it.
 
 ## Read page by page
 

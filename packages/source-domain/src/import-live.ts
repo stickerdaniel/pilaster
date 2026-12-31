@@ -11,7 +11,7 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
-	followedIn,
+	passedIn,
 	isUnusedValue,
 	leadingTo,
 	offersIn,
@@ -49,10 +49,13 @@ import {
 	type ImportParts,
 	type ImportRow
 } from './import.ts';
+import { nameOfRead } from './named.ts';
 import { decisionOn } from './origin.ts';
 import { readerOf, type Person } from './reader.ts';
+import { contestedIn, type Claim } from './run-claims.ts';
 import type { OpenLine, Settled } from './run-rows.ts';
 import { IMPORT, knownRun, PilasterRunMissing, type KnownRun, type Runs } from './run.ts';
+import { withheldFrom, type AnyRecord } from './sight.ts';
 import { withStanding } from './standing.ts';
 import { openRunRows } from './store.ts';
 
@@ -118,6 +121,25 @@ export const importerOf = (
 				);
 				return odd.length > 0 ? Result.fail(texts.nobodyWith(at)) : Result.succeed(built);
 			});
+
+		const contested = contestedIn(listed);
+		const claimOf = ({
+			action,
+			command
+		}: {
+			readonly action: AnyAction;
+			readonly command: object;
+		}) => {
+			const { keyOf } = definitions[action === create ? 'create' : 'update'];
+			const named = keyOf(command);
+			const claimed = contested.flatMap(({ field, isHeld, table }) =>
+				[named[nameOfRead(field)] ?? []].flat().map((id) => ({ isHeld, id: `${table}/${id}` }))
+			);
+			return {
+				holds: claimed.filter(({ isHeld }) => isHeld).map(({ id }) => id),
+				needs: claimed.map(({ id }) => id)
+			} satisfies Claim;
+		};
 
 		const storedAmong = (states: readonly unknown[]) =>
 			states.flatMap((state) => listed.origin.storedIn(state) ?? []);
@@ -223,7 +245,9 @@ export const importerOf = (
 				Effect.provideService(asking, person),
 				Effect.result
 			);
-			return Result.isFailure(said) ? said.failure : null;
+			if (Result.isFailure(said)) return { rejection: said.failure, record: undefined };
+			const [event] = said.success as ReadonlyArray<{ readonly record?: AnyRecord }>;
+			return { rejection: null, record: event?.record };
 		});
 
 		const fits = (field: string, value: unknown) =>
@@ -347,6 +371,7 @@ export const importerOf = (
 				return state;
 			});
 			const mayChange = mayImport(setup.holds, person, importing, 'change');
+			const copies = Object.keys(useIn(listed.origin.sighted.schema).derives);
 
 			const answerOf = Effect.fnUntraced(function* ({ row, met, how }: (typeof meetings)[number]) {
 				const { line, values, lost, matched, unread } = row;
@@ -357,35 +382,41 @@ export const importerOf = (
 						how,
 						...told(texts.severalWith(keyIn(by, values), met.length))
 					} satisfies ImportChecked;
+				let made: AnyRecord | undefined;
+				const isShown = (field: string) =>
+					!made || !withheldFrom(listed.origin.sighted, person, made).includes(field);
 				const refused = Effect.fnUntraced(function* (
 					given: Parameters<typeof texts.commandFor>[0],
 					lost: Refusals,
 					[closed]: readonly string[] = []
 				) {
-					const made = builtFrom(given, today?.record);
+					const built = builtFrom(given, today?.record);
 					const isKnown = (at: readonly string[]) =>
 						at.length > 0 &&
 						at.every(
 							(field) => unread.includes(field) || lost.some(({ fields }) => fields.includes(field))
 						);
-					if (Result.isFailure(made)) {
-						const found = [...lost, ...made.failure.filter(({ fields }) => !isKnown(fields))];
+					if (Result.isFailure(built)) {
+						const found = [...lost, ...built.failure.filter(({ fields }) => !isKnown(fields))];
 						if (found.length > 0) return found;
 					}
 					if (closed !== undefined) return [texts.closed(closed)];
-					if (lost.length > 0 || Result.isFailure(made)) return lost;
-					const rejection = yield* refusalOf(person, made.success, stateOf);
+					if (lost.length > 0 || Result.isFailure(built)) return lost;
+					const { rejection, record } = yield* refusalOf(person, built.success, stateOf);
+					made = record;
 					return rejection ? texts.refusalsOf(rejection) : [];
 				});
 				const [id] = met;
 				const today = id === undefined ? undefined : seen.get(id);
 				if (id === undefined || !today) {
 					const given = { id: row.id ?? row.own, revision: null, values };
+					const refusals = yield* refused(given, lost);
 					return {
 						...fresh,
 						id: given.id,
 						values,
-						...told(yield* refused(given, lost))
+						followed: Struct.pick((made ?? {}) as ImportRow['values'], copies.filter(isShown)),
+						...told(refusals)
 					} satisfies ImportChecked;
 				}
 				const { record, withheld, locked, labels } = today;
@@ -447,11 +478,13 @@ export const importerOf = (
 							closed
 						)
 					: [];
-				const after = followedIn(sighted, { ...record, ...changes }, record);
+				const after: Readonly<Record<string, unknown>> =
+					made ?? passedIn(sighted, { ...record, ...changes }, record).finished;
 				const unused = unusedIn(sighted, after);
-				const followed = Object.keys(useIn(sighted).when).filter(
+				const followed = [...Object.keys(useIn(sighted).when), ...copies].filter(
 					(field) =>
 						!withheld.includes(field) &&
+						isShown(field) &&
 						(!(field in changes) || unused.has(field)) &&
 						!Equal.equals(after[field], record[field])
 				);
@@ -503,6 +536,7 @@ export const importerOf = (
 			list: yield* listed.rows.Progress as Context.Key<never, Progress>,
 			rightsFor: rightsOfRun,
 			begin,
+			claimOf: contested.length > 0 ? claimOf : undefined,
 			settledBy,
 			check
 		};

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { holdBack, open, returnToTab, set, test, type Demo } from './demo.ts';
+import { drawn, holdBack, open, returnToTab, set, test, type Demo } from './demo.ts';
 
 const HOUR = 3_600_000;
 const ROUND = 16_000;
@@ -271,9 +271,12 @@ for (const viewport of [
 			const waiting = await placesOf(page);
 			answer();
 			await expect(edit).not.toHaveAttribute('aria-disabled', 'true');
+			await drawn(page);
 			const reason = 'The intercom rings in this room.';
 			const arrived = await placesOf(page);
 			expect(arrived.filter(([text]) => !`${text}`.startsWith(reason))).toEqual(waiting);
+			await expect(items.last()).toBeInViewport();
+			await page.keyboard.press('End');
 			await expect(items.last()).toBeInViewport({ ratio: 1 });
 			if (name === 'Room 23') {
 				await expect(items.filter({ hasText: reason })).toBeInViewport({ ratio: 1 });
@@ -284,3 +287,54 @@ for (const viewport of [
 			await expect(page.getByRole('dialog')).toContainText(name);
 		});
 }
+
+const blockedInTheMiddle = {
+	...requests,
+	rooms: requests.rooms.map((room) => (room.id === 'room-12' ? { ...room, icom: true } : room))
+};
+const moveTo = (button: Locator, top: number) =>
+	button.evaluate((node, top) => {
+		for (let box = node.parentElement; box; box = box.parentElement)
+			box.scrollTop += node.getBoundingClientRect().top - top;
+	}, top);
+
+for (const width of [1440, 390])
+	for (const [side, top, height] of [
+		['below', 330, 540],
+		['above', 180, 330]
+	] as const)
+		test(`a menu that opened ${side} its button keeps its items in place when a long reason arrives at ${width} px`, async ({
+			page,
+			start
+		}) => {
+			await page.setViewportSize({ width, height });
+			const held = ['RoomDetails'];
+			const { answer } = await open(page, await start(blockedInTheMiddle), {
+				path: '/requests',
+				held
+			});
+			await expect(names(page)).toHaveCount(25);
+			const button = menuOf(page, 'Room 12');
+			await expect(async () => {
+				await moveTo(button, top);
+				expect(Math.abs(((await button.boundingBox())?.y ?? 0) - top)).toBeLessThan(8);
+			}).toPass();
+			await button.click();
+			const items = page.getByRole('menuitem');
+			await expect(items).toHaveCount(4);
+			await drawn(page);
+			const waiting = await placesOf(page);
+			const at = (await button.boundingBox())?.y ?? 0;
+			expect(Number(waiting[0]?.[2]) > at).toBe(side === 'below');
+			answer();
+			const reason = items.filter({ hasText: 'The intercom rings in this room.' });
+			await expect(reason).toHaveCount(1);
+			await drawn(page);
+			expect((await placesOf(page)).slice(0, 4)).toEqual(waiting);
+			await page.keyboard.press('End');
+			await expect(reason).toBeFocused();
+			await expect(reason).toBeInViewport({ ratio: 1 });
+			await page.setViewportSize({ width, height: side === 'below' ? 440 : 700 });
+			await expect(items.first()).toBeInViewport({ ratio: 1 });
+			await expect(reason).toBeInViewport({ ratio: 1 });
+		});

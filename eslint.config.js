@@ -47,6 +47,22 @@ const REAL_DAY = {
 	message:
 		'Take test from demo.ts or day.ts, so that the test, its server and its page begin on the same day. A test that needs the day of the machine takes testOnRealDay.'
 };
+const ONE_ON_MOUNT = {
+	create: (context) => ({
+		'CallExpression[callee.property.name="onMount"]'(node) {
+			let link = node.callee.object;
+			while (link) {
+				if (link.type === 'CallExpression' && link.callee.property?.name === 'onMount')
+					return context.report({
+						node: node.callee.property,
+						message:
+							'An element takes one onMount. The second one passes the types and throws in the browser, so do both in one Mount.'
+					});
+				link = link.callee ?? link.object;
+			}
+		}
+	})
+};
 const guarded = (files, ...patterns) => ({
 	files: files.map((file) => `packages/source-domain/src/${file}.ts`),
 	rules: { '@typescript-eslint/no-restricted-imports': ['error', { patterns }] }
@@ -57,7 +73,7 @@ export default defineConfig(
 	js.configs.recommended,
 	ts.configs.recommended,
 	{
-		plugins: { local: saasStarter },
+		plugins: { local: saasStarter, view: { rules: { 'one-on-mount': ONE_ON_MOUNT } } },
 		rules: {
 			'no-restricted-syntax': [
 				'error',
@@ -70,6 +86,7 @@ export default defineConfig(
 			],
 			'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }],
 			'@typescript-eslint/no-namespace': ['error', { allowDeclarations: true }],
+			'view/one-on-mount': 'error',
 			'local/no-literal-control-char': 'error',
 			'local/effect-subpath-import': ['error', sources],
 			'local/effect-run-boundary': [

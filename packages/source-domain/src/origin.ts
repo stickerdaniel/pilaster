@@ -10,12 +10,15 @@ import {
 	itemsOf,
 	mayRead,
 	NO_CHECKS,
+	offersIn,
 	othersOf,
 	outlineOf,
 	refuse,
 	refuseUnknown,
 	relationsOf,
+	useIn,
 	type AnyResource,
+	type OfferedOther,
 	type ListedIn,
 	type RecordChecks,
 	type RecordSchema,
@@ -25,6 +28,7 @@ import {
 import { FILE_PASTS, type Attaching } from './attaching.ts';
 import { DELETION_PASTS, type Deletion } from './deletion.ts';
 import type { PartOf } from './flat.ts';
+import { checkOpen, checkPath, referenceIn } from './path.ts';
 import { late } from './late.ts';
 import type { LinkParts } from './link.ts';
 import type { Holds } from './named.ts';
@@ -319,6 +323,18 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 			);
 		return { ...reference, target };
 	});
+	const name = origin.aggregate.aggregateName;
+	for (const [copy, path] of Object.entries(useIn(schema).derives)) {
+		const chosen = references.find(({ field }) => field === referenceIn(path))?.target.origin;
+		if (!chosen) continue;
+		const { sighted, aggregate } = chosen;
+		checkOpen(name, copy, path, sighted.access);
+		if (CHECKED)
+			checkPath({ name, schema }, copy, path, {
+				name: aggregate.aggregateName,
+				schema: sighted.schema
+			});
+	}
 	known.set(resource, references);
 	return references;
 };
@@ -331,11 +347,20 @@ export const endsBeside = (link: Listed, through: string) =>
 export const listedBy = ({ of }: { readonly of: () => { readonly schema: RecordSchema } }) =>
 	listed.get(of().schema) ?? refuse('Nobody lists it');
 
+const withEnds = (listed: Listed, through: string) => [
+	listed,
+	...endsBeside(listed, through).map(({ target }) => target)
+];
+
 export const listedByConditions = ({ resource }: Listed) =>
-	othersOf(resource()).flatMap((other) => {
-		const listed = listedBy(other);
-		return [listed, ...endsBeside(listed, other.through).map(({ target }) => target)];
-	});
+	othersOf(resource()).flatMap((other) => withEnds(listedBy(other), other.through));
+
+export const offeredBy = (own: Listed, { of }: OfferedOther) => (of ? listedBy({ of }) : own);
+
+export const listedByOffers = (own: Listed) =>
+	Object.values(offersIn(own.origin.sighted.schema))
+		.flatMap(({ has = {} }) => Object.values(has))
+		.flatMap((other) => withEnds(offeredBy(own, other), other.through));
 
 export const tagsIn = ({ fields }: RecordSchema): readonly string[] =>
 	Object.entries(fields).flatMap(([field, schema]) =>

@@ -106,6 +106,7 @@ Upper case, spaces and signs make no difference. A column that fits two fields i
 | an address                                                                         | one column for each line, from "Address, Street and number" to "Address, Country"                                                                                                                                                                               |
 | a text in several languages                                                        | one column for each language. A column with the title alone is the first language                                                                                                                                                                               |
 | several references, parts, keys and values, a text with markup, a [file](files.md) | nothing, the column is left out                                                                                                                                                                                                                                 |
+| a value [copied from another record](fields.md#copy-a-field-of-a-chosen-record)    | nothing, the column is left out. The server copies the value, and the check names it                                                                                                                                                                            |
 | a field type of your own                                                           | what its [`read`](fields.md#a-field-type-of-your-own) takes                                                                                                                                                                                                     |
 | an empty cell                                                                      | nothing: a new record has the value that the form starts with, and a record that is there keeps its value. A field [out of use](resources.md#fill-in-a-field-only-while-it-is-in-use) is emptied or set to its fixed value all the same, and the check names it |
 
@@ -245,6 +246,8 @@ The check answers with what this person may see. A record that is hidden from th
 `names` takes the ID of the other record or its title. When neither fits, one record with this email address, slug or value of `by` does, if the person may see that field.
 
 A row stays out when two records share its SKU, or when a name fits two records. Its reason asks for the ID.
+
+The check asks about each row alone. Three rows that name one [free locker](fields.md#offer-the-records-that-are-still-free) all pass it. The import then saves the first and names the other two among the rows that stayed out. [Limits](limits.md#import-a-file) names how long many such rows take.
 
 ## Rows whose record is there
 

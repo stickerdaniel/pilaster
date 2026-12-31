@@ -44,7 +44,7 @@ export const hostOf = (aggregate: Domain.Aggregate.Any) =>
 
 export const NOTHING = { revision: null, lost: [], gone: [] };
 
-const recordOf = (own: Domain.Aggregate.Any, id: string) =>
+export const recordOf = (own: Domain.Aggregate.Any, id: string) =>
 	Effect.gen(function* () {
 		const held = yield* (yield* hostOf(own)).get(id);
 		return (held as Partial<Held> | null)?.record;

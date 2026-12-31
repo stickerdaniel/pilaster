@@ -541,6 +541,111 @@ export class BookingRecord extends Records.Aggregate('Booking', {
 
 A command of your own that takes or changes one of these fields needs `ReferenceRefused` in `rejects`.
 
+### Offer the records that are still free
+
+`has` asks whether another record names the offered one. This form offers the lockers that no rental has yet:
+
+```ts rentals.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+export class LockerRecord extends Records.Aggregate('Locker', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: SignedIn
+}) {}
+
+export class RentalRecord extends Records.Aggregate('Rental', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		tenant: Schema.String,
+		lockerId: Schema.String.pipe(Admin.refersTo(() => LockerRecord.schema))
+	}),
+	right: SignedIn,
+	offers: {
+		lockerId: {
+			has: { taken: { through: 'lockerId' } },
+			where: () => ({ taken: false })
+		}
+	}
+}) {}
+```
+
+`through` is the field that names the locker, here the one of a rental. `of: () => RepairRecord` asks another kind of record. An inner `where` narrows the records that count, and it has the same `record` as the outer one. The answers follow the rules of a [filter over other records](resources.md#ask-the-records-that-name-this-one).
+
+- It helps the person who chooses. It is no lock: two people who save at the same moment can both get the locker.
+- A rental never stands in its own way. When another rental has the locker too, it keeps the locker until a field changes that the offer follows.
+- A person is offered a locker whose only rental is hidden from them, and the save takes it. A refusal would tell them about the rental.
+- A person who may not list and open the rentals is offered nothing.
+- "Restore" does not ask the condition, because a refusal would leave an archived rental that nobody can change or bring back.
+- An [import](import.md#what-the-check-says) gives a locker to the first of its rows, and one "Add" of a [link](resources.md#link-two-records) gives a record to one pair alone.
+- An offer can follow a field from [`derives`](#copy-a-field-of-a-chosen-record). The server copies the value at the save. The form of a new record, or of one whose reference changes, offers every locker until then, and the save refuses a taken one.
+- A command of your own cannot take a field with `has` or a field that it follows, and its `decide` cannot change such a field. Leave both to the form.
+- The server needs `resources.guards` beside the layer of the model. Without it, the start stops and says so.
+- While servers of the release before `has` still run, a save with such a field is refused, and nothing is lost.
+
+## Copy a field of a chosen record
+
+`derives` copies a value from the record that a reference names. A repair then has the drive of its machine, and it asks for the battery when this drive is electric:
+
+```ts battery-repairs.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Drive = Admin.Choice({ electric: 'Electric', fuel: 'Fuel' });
+
+export class MachineRecord extends Records.Aggregate('Machine', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String, drive: Drive }),
+	right: SignedIn
+}) {}
+
+export class RepairRecord extends Records.Aggregate('Repair', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String,
+		machineId: Schema.String.pipe(Admin.refersTo(() => MachineRecord.schema)),
+		drive: Schema.NullOr(Drive),
+		battery: Schema.NullOr(Admin.Choice({ full: 'Full', half: 'Half full', flat: 'Flat' }))
+	}),
+	right: SignedIn,
+	derives: { drive: 'machineId.drive' },
+	when: { battery: { while: { drive: ['electric'] }, needed: true } }
+}) {}
+```
+
+- The path names a reference to one record, and a field of the record chosen there. Both fields are of the same kind, with the same unit or currency. References, files and lists of parts stay out.
+- The server copies the value when a record is made and when its reference changes. A machine that gets another drive later changes no repair.
+- The copy is no input. `CreateRepair` and `UpdateRepair` lack it, so a form, an [import](import.md), an [agent](agents.md) and a script cannot send it. The page shows it, and the list filters and sorts by it.
+- An empty reference has an empty copy. The start asks for `Schema.NullOr(...)` when the reference can be empty.
+- The form learns the drive at the save. An electric machine without a battery is refused then, and the battery says "Choose a battery."
+- The new repair is refused at the machine when the schema of the repair does not take the value: "Longest does not take the value of this Machine. Choose another one."
+- A change of the machine has no "Undo", because the former machine can have another drive by now. ["Go back to this"](resources.md#go-back-to-an-earlier-state) brings the former machine back with its drive of today, and says so.
+- A command of your own that changes the machine takes `machineId` as an input, and its `decide` leaves the drive as it is. It needs `RecordUnfit` in `rejects`. The server stops any other one with an error for you. A command that empties the reference needs no input for it.
+- A [link](resources.md#link-two-records) takes `derives` too, over each of its two ends.
+
+[Rights](rights.md#which-fields-a-person-sees) says who reads a copy.
+
+### Records from before the copy
+
+Give the new field `null` as its first value, and [raise `version`](storage.md#change-a-schema) of the resource:
+
+```ts first-drive.ts
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+
+const Drive = Admin.Choice({ electric: 'Electric', fuel: 'Fuel' });
+
+export const drive = Schema.NullOr(Drive).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null)));
+```
+
+A script then sends each repair its own machine once: `UpdateRepair` with `changes: { machineId }`. The server reads the drive, because the copy is `null`. When this drive needs a battery, the same command brings the battery, or the repair is refused there.
+
+This also holds later. A machine without a drive leaves the copy empty, and the next change that names the machine reads it again. A machine that the form sends along with another field, because [`offers`](#offer-only-the-records-that-fit) follows this field, reads nothing.
+
 ## Create a missing record
 
 The list of a reference ends with a row such as "New factory" when the person may create one. After a search for "Harbour" the row reads "New factory “Harbour”". It opens the form of the factory over the form that the person is filling in, with "Harbour" as its title. The new factory is saved at once and chosen in the field, and the first form keeps what was typed. When the person cancels the first form, the factory stays.

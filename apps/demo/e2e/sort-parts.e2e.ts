@@ -198,7 +198,7 @@ test('only the handle lifts: a mouse selects text in an open question and leaves
 		await page.mouse.move(box.x + 2, box.y + box.height / 2);
 		await page.mouse.down();
 		await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2, { steps: 4 });
-		expect(await page.evaluate(() => getSelection()?.toString())).not.toBe('');
+		expect(await page.evaluate(() => String(getSelection()?.getRangeAt(0)))).not.toBe('');
 		await page.mouse.move(box.x + 2, box.y + 200, { steps: 4 });
 		await page.mouse.up();
 	}

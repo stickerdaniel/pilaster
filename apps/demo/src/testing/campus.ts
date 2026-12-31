@@ -89,7 +89,8 @@ class CourseRecord extends Records.Aggregate('Course', {
 		},
 		'exams.roomId': {
 			follows: ['buildingId'],
-			where: ({ record }) => ({ state: 'open', buildingId: record.buildingId })
+			has: { taken: { through: 'roomId' } },
+			where: ({ record }) => ({ state: 'open', buildingId: record.buildingId, taken: false })
 		}
 	},
 	commands: [SeatCourse],

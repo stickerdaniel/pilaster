@@ -8,6 +8,7 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	copiedFrom,
 	differencesIn,
 	hasDefault,
 	holdsEntries,
@@ -18,9 +19,11 @@ import {
 	mergedInto,
 	MOST_REFERENCES,
 	NO_CHECKS,
+	offersIn,
 	ownerOf,
 	partsHeldIn,
 	partsIn,
+	pathOf,
 	referredIn,
 	refuse,
 	statesInUse,
@@ -34,7 +37,7 @@ import {
 } from '#repo/core/internal';
 import { heldFilesIn, lastAskedIn, type Attaching, type HeldFile } from './attaching.ts';
 import { deletedIn, type DeletedState, type Deletion } from './deletion.ts';
-import { checkChosen, seesDeletion, type Chosen } from './references.ts';
+import { checkChosen, isShownTo, seesDeletion, type Chosen } from './references.ts';
 import { initialsOf, unsentIn, type Actor } from './flat.ts';
 import { filingOf, type Announced } from './files/filing.ts';
 import { fitOf, type Beside } from './fit.ts';
@@ -42,7 +45,7 @@ import { fitsWith, sentAlong } from './fitting.ts';
 import { guardOf } from './guard.ts';
 import { touchedMeanwhile } from './meanwhile.ts';
 import type { Ordering } from './ordering.ts';
-import { listedFor, mayOpenWith, type Listed } from './origin.ts';
+import { listedFor, mayOpenWith, type Listed, type Reference } from './origin.ts';
 import { LONGEST_PLACE, placeBetween } from './place-between.ts';
 import { addedIn, namedIn, nameOfRead, type Holds } from './named.ts';
 import {
@@ -72,7 +75,7 @@ import {
 } from './sight.ts';
 import { Standing, type Gone, type Lost } from './standing.ts';
 import { tell } from './told.ts';
-import { usesWith } from './using.ts';
+import { usesWith, type Sources } from './using.ts';
 
 export interface Held {
 	readonly record: AnyRecord & { readonly revision: number; readonly archived?: boolean };
@@ -91,6 +94,8 @@ export interface Read {
 	readonly version: number;
 	readonly record: (event: unknown) => unknown;
 }
+
+type Reads = Readonly<Record<string, readonly Read[]>>;
 
 export interface Asked extends Relation {
 	readonly name: string;
@@ -111,6 +116,7 @@ export interface Choices {
 		stored?: AnyRecord
 	) => Effect.Effect<void, ReferenceRefused>;
 	readonly files: readonly HeldFile[];
+	readonly brought: (person: Actor) => Sources['brought'];
 }
 
 type Decider = (
@@ -126,7 +132,7 @@ export interface Sent {
 	readonly held: unknown;
 	readonly input: object;
 	readonly relations: readonly Asked[];
-	readonly reads: Readonly<Record<string, readonly Read[]>>;
+	readonly reads: Reads;
 }
 
 type EventClass = new (snapshot: Snapshot) => object;
@@ -181,6 +187,15 @@ const standingNow = (tag: string, revision: number) =>
 				);
 	});
 
+const offerAt = (field: string) => {
+	const [list = '', , inner] = field.split('.');
+	return inner === undefined ? list : pathOf(list, inner);
+};
+
+const heldNow = Effect.map(Effect.serviceOption(Standing), (standing) =>
+	standing._tag === 'None' ? undefined : (standing.value.held ?? [])
+);
+
 const goneNow = Effect.map(Effect.serviceOption(Standing), (standing): readonly Gone[] =>
 	standing._tag === 'None' ? [] : standing.value.gone
 );
@@ -204,6 +219,7 @@ export const decidingWith = ({
 	restoring
 }: Rules) => {
 	const editable = Object.keys(edits);
+	const copies = Object.keys(useIn(shown).derives);
 	const guard = guardOf({ schema, access: guarded.access } as never);
 	const readId = Schema.decodeUnknownResult(Schema.toType(schema.fields['id'] ?? Schema.String));
 	const withDefault = editable.filter((field) => hasDefault(schema.fields[field] ?? Schema.Never));
@@ -241,11 +257,15 @@ export const decidingWith = ({
 	const checkSight = (
 		person: Actor,
 		record: AnyRecord,
-		{ followed, causeOf }: Pick<ReturnType<typeof uses>, 'followed' | 'causeOf'>
+		{
+			followed,
+			causeOf,
+			sendersOf
+		}: Pick<ReturnType<typeof uses>, 'followed' | 'causeOf' | 'sendersOf'>
 	) => {
 		if (isInSight(guarded, person, record)) return Effect.void;
 		const fields = outOfSightBy(guarded, person, record).flatMap((field) =>
-			followed.includes(field) ? causeOf(field) : [field]
+			followed.includes(field) ? causeOf(field) : sendersOf(field)
 		);
 		return new RecordOutOfSight({ fields: [...new Set(fields)] });
 	};
@@ -294,7 +314,7 @@ export const decidingWith = ({
 	const fixedFor = (fields: readonly string[]) =>
 		Object.fromEntries(fields.map((field) => [field, unusedValueOf(shown, field)]));
 	const checkStored = fitOf(guarded, checks, mayOpen);
-	const fits = fitsWith({ guarded, shown, holds, mayOpen });
+	const fits = fitsWith({ name, guarded, shown, holds, mayOpen });
 	const uses = usesWith({ guarded, shown });
 
 	const refusalOf = (id: string) => {
@@ -306,7 +326,8 @@ export const decidingWith = ({
 	const begin = Effect.fnUntraced(function* (
 		person: Actor,
 		input: AnyRecord,
-		kept: { readonly revision: number; readonly archived?: boolean }
+		kept: { readonly revision: number; readonly archived?: boolean },
+		brought: Sources['brought']
 	) {
 		const untouched = initialsOf(schema);
 		const sent = editable.filter((field) => input[field] !== undefined);
@@ -316,7 +337,7 @@ export const decidingWith = ({
 			id: input.id,
 			...kept
 		};
-		const { unfit, ...used } = uses(person, asked, null, sent);
+		const { unfit, ...used } = uses(person, asked, null, sent, { brought, named: [] });
 		const record = used.record as typeof asked;
 		const given = Struct.pick(record as Values, Object.keys(untouched));
 		const lacks = Object.keys(given).filter((field) => given[field] === undefined);
@@ -334,7 +355,7 @@ export const decidingWith = ({
 		yield* checkSight(person, record, used);
 		return {
 			record,
-			beside: { asked, problems: unfit },
+			beside: { asked, problems: unfit, sendersOf: used.sendersOf },
 			chosen: sent.filter((field) => filled.includes(field) || guard.opens(person, given, field))
 		};
 	});
@@ -348,7 +369,12 @@ export const decidingWith = ({
 		const refused = refusalOf(input.id);
 		if (refused !== undefined) return yield* new RecordIdRefused({ reason: refused });
 		const person = yield* asking;
-		const { chosen, ...begun } = yield* begin(person, input, { revision: 1, archived: false });
+		const { chosen, ...begun } = yield* begin(
+			person,
+			input,
+			{ revision: 1, archived: false },
+			choices.brought(person)
+		);
 		const { record } = begun;
 		yield* choices.check(person, chosen);
 		yield* choices.fit(person, record);
@@ -375,14 +401,16 @@ export const decidingWith = ({
 		const sent = Object.keys(input.changes);
 		yield* checkLists(person, found.record, input.changes, choices);
 		const asked = next(found, withoutGone(settled(found.record, input.changes), yield* goneNow));
-		const used = uses(person, asked, found.record, sent);
+		const followers = sentAlong(shown, sent, found.record, asked);
+		const used = uses(person, asked, found.record, sent, {
+			brought: choices.brought(person),
+			named: sent.filter((field) => !followers.includes(field))
+		});
 		const edited = used.record as typeof asked;
 		const unseen = [found.record, edited].flatMap((record) =>
 			withheldFrom(guarded, person, record)
 		);
-		const along = mayOpen(person)
-			? sentAlong(shown, sent, found.record, asked).filter((field) => !unseen.includes(field))
-			: [];
+		const along = mayOpen(person) ? followers.filter((field) => !unseen.includes(field)) : [];
 		yield* guard.changes(
 			person,
 			found.record,
@@ -423,10 +451,16 @@ export const decidingWith = ({
 		yield* checkLength(edited, found.record);
 		yield* checkFit(person, edited, found.record, input.changes, {
 			asked,
-			problems: [...used.unfit, ...used.lost]
+			problems: [...used.unfit, ...used.lost],
+			sendersOf: used.sendersOf
 		});
 		return signed(Updated, edited, person).map((event) =>
-			tell(event, mayOpen(person) ? editable : sent)
+			tell(
+				event,
+				mayOpen(person)
+					? editable.filter((field) => !copies.includes(field) || !unseen.includes(field))
+					: sent
+			)
 		);
 	});
 
@@ -543,7 +577,8 @@ export const decidingWith = ({
 			const fields = Object.keys(sent).filter((field) => sent[field] !== found.record[field]);
 			yield* checkLists(person, found.record, Struct.pick(sent, fields), choices);
 			const wanted = settled(found.record, sent);
-			const turned = uses(person, { ...found.record, ...wanted }, found.record, fields);
+			const sources: Sources = { brought: choices.brought(person), named: [] };
+			const turned = uses(person, { ...found.record, ...wanted }, found.record, fields, sources);
 			yield* guard.sets(person, found.record, wanted, turned);
 			yield* choices.check(
 				person,
@@ -562,9 +597,30 @@ export const decidingWith = ({
 			const answered = editable.filter(
 				(field) => !Equal.equals((asked as Values)[field], (found.record as Values)[field])
 			);
-			const used = uses(person, asked, found.record, answered);
+			const used = uses(person, asked, found.record, answered, sources);
 			const edited = used.record as typeof asked;
-			const unfit = choices.fit(person, edited, found.record);
+			for (const field of copies) {
+				const [reference = ''] = copiedFrom(shown, field) ?? [];
+				const [answer, former, now] = [asked, found.record, edited].map(
+					(values: Values) => values[field]
+				);
+				if (used.unread.includes(field))
+					refuse(
+						`${command.tag} changes ${reference} of ${name}, and ${field} follows from it. Take ${reference} as an input of the command`
+					);
+				if (!Equal.equals(answer, former) && !Equal.equals(answer, now))
+					refuse(
+						`${command.tag} changes ${field} of ${name}, and ${field} follows from ${reference}. Take ${field} out of its answer`
+					);
+			}
+			const unfit = Effect.tapError(choices.fit(person, edited, found.record), ({ chosen }) => {
+				const weighed = chosen.find(({ field }) => offersIn(shown)[offerAt(field)]?.has);
+				return weighed
+					? refuse(
+							`${command.tag} changes ${weighed.unfit?.follows.join(' or ')}, and ${weighed.field} follows it in offers of ${name} with has. The server weighs has in Create and Update alone, so change the field in Update alone, or leave has out`
+						)
+					: Effect.void;
+			});
 			yield* command.rejects.includes(ReferenceRefused as never)
 				? unfit
 				: Effect.catch(unfit, ({ chosen: [first] }) =>
@@ -581,15 +637,31 @@ export const decidingWith = ({
 						)
 					);
 			if (command.rejects.includes(RecordUnfit as never)) yield* checkLength(edited, found.record);
-			yield* checkFit(person, edited, found.record, sent, { asked, problems: used.unfit });
+			yield* checkFit(person, edited, found.record, sent, {
+				asked,
+				problems: used.unfit,
+				sendersOf: used.sendersOf
+			});
 			return signed(command.events[0], edited, person);
 		});
+
+	const broughtFrom =
+		(relations: ReadonlyArray<Pick<Reference, 'field' | 'target'>>, reads: Reads) =>
+		(person: Actor): Sources['brought'] =>
+		(reference, id) => {
+			const target = relations.find(({ field }) => field === reference)?.target;
+			const read = reads[nameOfRead(reference)]?.find((each) => each.id === id);
+			if (!target || !read) return undefined;
+			return isShownTo(holds, person, target, read.state)
+				? (target.origin.storedIn(read.state) as Values | null)
+				: null;
+		};
 
 	const choicesIn = (
 		command: Command,
 		relations: readonly Asked[],
 		input: object,
-		reads: Readonly<Record<string, readonly Read[]>>,
+		reads: Reads,
 		files: readonly HeldFile[]
 	): Choices => {
 		const values = new Map(inputValuesOf(command, input));
@@ -598,11 +670,19 @@ export const decidingWith = ({
 			reads[name]?.find((read) => read.id === id)?.state ?? null;
 		return {
 			files,
+			brought: broughtFrom(relations, reads),
 			fit: (person, edited, stored) =>
-				fits(person, edited, stored, (path, id) =>
-					Option.map(
-						Option.fromUndefinedOr(reads[nameOfRead(path)]?.find((read) => read.id === id)),
-						({ state }) => state
+				Effect.flatMap(heldNow, (held) =>
+					fits(
+						person,
+						edited,
+						stored,
+						(path, id) =>
+							Option.map(
+								Option.fromUndefinedOr(reads[nameOfRead(path)]?.find((read) => read.id === id)),
+								({ state }) => state
+							),
+						held
 					)
 				),
 			check: (person, fields, stored) => {
@@ -663,5 +743,5 @@ export const decidingWith = ({
 		);
 	};
 
-	return { decide: decideStep, begin, checkValues, checkLength, choicesIn, guarded };
+	return { decide: decideStep, begin, checkValues, checkLength, choicesIn, broughtFrom, guarded };
 };

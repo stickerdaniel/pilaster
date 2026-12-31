@@ -461,7 +461,11 @@ test.each([
 	['deskId', { deskId: undefined }, 'without where'],
 	['constructor', { constructor: { where } }, 'refers to no other record'],
 	['deskId', { deskId: { where, follows: ['constructor'] } }, 'which follows constructor'],
-	['deskId', { deskId: { where, follow: ['floor'] } }, 'with follow. It takes follows and where'],
+	[
+		'deskId',
+		{ deskId: { where, follow: ['floor'] } },
+		'with follow. It takes follows, has and where'
+	],
 	['deskIds', { deskIds: { where, follows: ['floor'] } }, 'a list of references'],
 	['deskId', { deskId: { where, follows: ['flor'] } }, 'which follows flor'],
 	['deskId', { deskId: { where, follows: ['floor'] } }, 'floor has the rule hidden'],
