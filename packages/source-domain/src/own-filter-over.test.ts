@@ -155,6 +155,11 @@ class Free extends Records.Lens('Free', {
 	filters: [Keys],
 	waits: true
 }) {}
+class Vacant extends Records.Lens('Vacant', {
+	from,
+	has: { booking: bookings },
+	where: () => ({ booking: false })
+}) {}
 class Inner extends Records.Filter('Inner', {
 	from: FolderRecord,
 	has: {
@@ -176,7 +181,7 @@ class Rooms extends Records.Resource('Rooms', {
 	title: 'id',
 	sorts: ['id'],
 	filters: ['state', Bookings, Used, Repairs, Keys, Shifts],
-	lenses: [Free],
+	lenses: [Free, Vacant],
 	onMany: ['Archive'],
 	exports: MayBorrow
 }) {}
@@ -594,11 +599,11 @@ test('a person without the right to the bookings gets LensMissing for a lens tha
 	run(
 		Effect.gen(function* () {
 			const { ada, pia } = yield* furnished('memory', { attic: 'open' });
-			const free = asking({}, { lens: 'Free' });
-			expect(yield* roomsIn(ada, {}, free)).toEqual(['attic']);
-			expect(yield* refusalsOf(pia, free)).toEqual(
-				eachRefuses({ _tag: 'LensMissing', lens: 'Free' })
-			);
+			for (const lens of ['Free', 'Vacant'] as const) {
+				const asked = asking({}, { lens });
+				expect(yield* roomsIn(ada, {}, asked)).toEqual(['attic']);
+				expect(yield* refusalsOf(pia, asked)).toEqual(eachRefuses({ _tag: 'LensMissing', lens }));
+			}
 		})
 	));
 
