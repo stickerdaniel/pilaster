@@ -79,6 +79,7 @@ class Albums extends Records.Resource('Albums', {
 	from: AlbumRecord,
 	right: MayListBookings,
 	title: 'name',
+	sorts: ['name'],
 	lists: [{ of: () => Tracks, through: 'albumId' }]
 }) {}
 
