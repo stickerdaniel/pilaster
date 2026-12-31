@@ -408,7 +408,7 @@ class Loans extends Records.Resource('Loans', {
 	from: LoanRecord,
 	right: MayOpenRooms,
 	title: 'museum',
-	list: ['id', 'museum', 'due', 'exhibitId'],
+	list: ['museum', 'due', 'exhibitId'],
 	filters: ['due', 'insurance', 'exhibitId']
 }) {}
 
