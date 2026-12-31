@@ -174,7 +174,26 @@ describe('without the root key', () => {
 					'VAULT_ROOT_KEY',
 					'VAULT_DATABASE_URL'
 				].entries())
-					expect(heard[at]).toContain(`["${setting}"]`);
+					expect(heard[at]).toContain(`The setting ${setting} is missing`);
+			})
+		));
+
+	test('an address that cannot be read stands in no log', () =>
+		run(
+			Effect.gen(function* () {
+				const heard: string[] = [];
+				const vars = {
+					VAULT_ROOT_KEY: 'made up',
+					VAULT_DATABASE_URL: 'postgres://keys:made-up-word@[nowhere/keys'
+				};
+				const client = PgClient.layerConfig({ url: Config.Redacted('VAULT_DATABASE_URL') });
+				yield* Effect.flatMap(
+					Layer.build(layerSecrets({ root: { name: '2026', key }, client })),
+					(built) =>
+						Effect.exit(Context.get(built, Domain.Vault).seal(Password, 'Account/post', 'x'))
+				).pipe(Effect.provide([Logger.layer([writingTo(heard)]), withKey(vars)]));
+				expect(heard.join('\n')).toContain('Nobody can reach the root key or the database');
+				expect(heard.join('\n')).not.toContain('made-up-word');
 			})
 		));
 

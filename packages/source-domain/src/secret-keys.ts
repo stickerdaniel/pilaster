@@ -1,7 +1,8 @@
 import * as Domain from '@alchemy.run/domain';
 import { KeyStore } from '@alchemy.run/domain/KeyStore';
 import { SqlKeyStore } from '@alchemy.run/domain/SqlKeyStore';
-import type * as Config from 'effect/Config';
+import * as Cause from 'effect/Cause';
+import * as Config from 'effect/Config';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Context from 'effect/Context';
 import * as Duration from 'effect/Duration';
@@ -11,6 +12,7 @@ import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
+import * as SchemaIssue from 'effect/SchemaIssue';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { PRODUCT_NAME, refuse } from '#repo/core/internal';
 import { SecretKeys } from './secret-service.ts';
@@ -51,6 +53,18 @@ const RecordKey = Domain.Sealed(Schema.Struct({ subject: Schema.String, key: Sch
 const rootOf = (name: string) => ROOT + name;
 const failed = (subject: string, reason: string) => Domain.VaultError.make({ subject, reason });
 
+const issuesOf = SchemaIssue.makeFormatterStandardSchemaV1();
+const unreadyIn = (failure: unknown) => {
+	const found =
+		failure instanceof Config.ConfigError && Schema.isSchemaError(failure.cause)
+			? issuesOf(failure.cause.issue).issues
+			: [];
+	const names = found.map(({ path = [] }) => path.map(String).join('_'));
+	return names.length > 0
+		? `The setting ${names.join(' and ')} is missing or does not fit`
+		: 'Nobody can reach the root key or the database of the keys';
+};
+
 const checkNames = ({ root, former = [] }: Pick<KeysSetup, 'root' | 'former'>) => {
 	const names = [root, ...former].map(({ name }) => name);
 	const odd = names.find((name) => !NAME.test(name));
@@ -74,6 +88,7 @@ const openRows = Effect.fnUntraced(function* <E, R>(client: Layer.Layer<SqlClien
 	const connected = yield* Layer.buildWithScope(client, scope).pipe(
 		Effect.map((built) => Context.get(built, SqlClient).withoutTransforms()),
 		Effect.provideContext(yield* Effect.context<R>()),
+		Effect.catchDefect(Effect.fail),
 		onceDone
 	);
 	const rows = yield* Effect.gen(function* () {
@@ -201,7 +216,7 @@ const openKeys = Effect.fnUntraced(function* <E, R>({
 		[...roots.map(settingOf), Effect.timeout(connected, '2 seconds')],
 		(reading: Effect.Effect<unknown, unknown>) =>
 			Effect.catchCause(reading, (cause) =>
-				Effect.logWarning('The keys are not ready, so nobody can open or save a secret', cause)
+				Effect.logWarning(`${unreadyIn(Cause.squash(cause))}, so nobody can open or save a secret`)
 			),
 		{ discard: true }
 	);
