@@ -52,13 +52,13 @@ const isForMenu = ({ key, isTrusted, isComposing, altKey, ctrlKey, metaKey }: Ke
 	!(altKey || ctrlKey || metaKey) &&
 	(isLetter(key) || ['Enter', 'ArrowDown', 'ArrowUp'].includes(key));
 
-const keysFor = (box: HTMLElement, typed: readonly string[]) =>
+const keysFor = (box: HTMLElement, typed: readonly string[], isOver: () => boolean) =>
 	Effect.acquireRelease(
 		Effect.sync(() => {
 			const keys = [...typed];
 			const keep = (event: KeyboardEvent) => {
-				if (event.key === 'Escape') keys.length = 0;
-				if (!isForMenu(event)) return;
+				if (event.key === 'Escape' || isOver()) keys.length = 0;
+				if (!isForMenu(event) || isOver()) return;
 				event.preventDefault();
 				event.stopImmediatePropagation();
 				if (event.key !== 'Enter' || !event.repeat) keys.push(event.key);
@@ -72,16 +72,19 @@ const keysFor = (box: HTMLElement, typed: readonly string[]) =>
 const typeInMenu = (box: HTMLElement, control: HTMLElement, typed: readonly string[]) =>
 	Effect.scoped(
 		Effect.gen(function* () {
-			const { keys } = yield* keysFor(box, typed);
 			const isOpen = () => control.getAttribute('aria-expanded') === 'true';
 			const focused = () => {
 				const { activeElement } = control.ownerDocument;
 				return box.contains(activeElement) ? activeElement : null;
 			};
+			let hasOpened = false;
+			const isOver = () => hasOpened && (!isOpen() || focused() === control);
+			const { keys } = yield* keysFor(box, typed, isOver);
 			for (let wasOpen = false; !isOpen() || focused() === control; wasOpen ||= isOpen()) {
 				if (focused() === null || (wasOpen && !isOpen())) return;
 				yield* nextFrame;
 			}
+			hasOpened = true;
 			while (keys.length > 0 && isOpen()) {
 				const at = focused();
 				const entry =
