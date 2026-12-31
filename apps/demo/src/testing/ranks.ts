@@ -163,9 +163,12 @@ export const openRanks = Effect.fn(function* (count: number, albums: readonly nu
 	});
 	const move = (id: string, after: string | null, before: string | null) =>
 		client.ReorderSong({ id, after, before });
+	const [{ id }] = PEOPLE;
+	const lowered = { ...PEOPLE[0], role: 'reception' as const };
 	return {
 		views,
 		moves,
+		lower: persons.write([{ id, row: lowered, stream: 'script', seq: PEOPLE.length + 1 }]),
 		move,
 		sent: () => sent,
 		archive: (id: string) => client.ArchiveSong({ id })

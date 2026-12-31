@@ -270,6 +270,19 @@ test('a person without the right to change has no handle and no "Move to …"', 
 	await expect(handle(page, 'Song 1')).toHaveCount(0);
 });
 
+test('a person whose right ended meanwhile reads it, and the list goes back', async ({ page }) => {
+	await openFive(page);
+	await page.evaluate(() => window.ranks.hold());
+	await dragTo(page, 'Song 5', 'Song 2', -4);
+	await dragTo(page, 'Song 4', 'Song 5', -4);
+	await stands(page, ['Song 1', 'Song 4', 'Song 5', 'Song 2', 'Song 3']);
+	await page.evaluate(() => window.ranks.lower());
+	await page.evaluate(() => window.ranks.release());
+	await expect(notice(page, 'You do not have the right to do this.')).toBeVisible();
+	await stands(page, FIVE);
+	expect(await page.evaluate(() => window.ranks.sent())).toBe(1);
+});
+
 test.describe('on a phone', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
