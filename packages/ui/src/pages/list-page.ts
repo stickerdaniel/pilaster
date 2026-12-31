@@ -105,6 +105,7 @@ import { rowTrendColumn, rowTrendQueries, trendResults, type Results } from './r
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
 import { rowMenuOf } from './row-menu.ts';
 import { SavedChange } from './saved.ts';
+import { NEW_KEY } from './search-keys.ts';
 import {
 	allOf,
 	boxFor,
@@ -634,6 +635,21 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		};
 	};
 
+	const mayCreate = (props: RowsProps) => {
+		const { person, within } = props;
+		return (
+			sideIn(props) !== 'archived' &&
+			kit.mayCreate(person) &&
+			!(resource.between && within?.archived) &&
+			(!within || (kit.create !== undefined && within.through in kit.inputs(kit.create)))
+		);
+	};
+
+	const takesNew = (props: RowsProps) => {
+		const offer = props.available && mayCreate(props) && kit.createOffer(props.available);
+		return offer ? offer.reason === undefined : false;
+	};
+
 	const totalIn = (result: Query.Result<typeof queries.CountRecords>) =>
 		Option.getOrUndefined(AsyncResult.value(result))?.count;
 
@@ -965,16 +981,24 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const position = positionIn(props);
 			const page = Option.getOrUndefined(AsyncResult.value(pageAfter(queries.page, saved)));
 			const next = selects(props.person) ? followedIn(selection, props, queries) : selection;
+			const openedFilter = () =>
+				ListMessage.MovedFilter({
+					state: openedBy(filter, null, openerId('', null), chosenIn(props))
+				});
+			const keys: ReadonlyArray<readonly [string, typeof ListMessage.Type]> = props.letters
+				? [
+						...(needsButton(entriesOf(kit, filtersIn(props)))
+							? [[FILTER_KEY, openedFilter()] as const]
+							: []),
+						...(takesNew(props) ? [[NEW_KEY, ListMessage.ClickedNew()] as const] : [])
+					]
+				: [];
 			return [
-				props.letters &&
-					needsButton(entriesOf(kit, filtersIn(props))) &&
+				keys.length > 0 &&
 					HtmlSubscription.shortcuts(
-						[FILTER_KEY, FILTER_KEY.toLowerCase()].map((key) => ({
-							key,
-							message: ListMessage.MovedFilter({
-								state: openedBy(filter, null, openerId('', null), chosenIn(props))
-							})
-						}))
+						keys.flatMap(([key, message]) =>
+							[key, key.toLowerCase()].map((each) => ({ key: each, message }))
+						)
 					),
 				longUnder(props) !== '' &&
 					Subscription.make('long', queries.follows ?? '', () =>
@@ -1070,11 +1094,6 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					onPick: (each) => ListMessage.PickedSide({ side: each })
 				});
 			const failed = AsyncResult.fail<unknown, Page<TableRow>>(refusal);
-			const mayCreate =
-				side !== 'archived' &&
-				kit.mayCreate(person) &&
-				!(resource.between && within?.archived) &&
-				(!within || (kit.create !== undefined && within.through in kit.inputs(kit.create)));
 			const countIn = (result: typeof h.queries.total) =>
 				Option.map(AsyncResult.value(result), ({ count }) => count);
 			const total = countIn(h.queries.total);
@@ -1225,7 +1244,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									fallback: ({ _tag }) => popupFallback(h, 'The columns', _tag === 'Failure')
 								})
 						]),
-				mayCreate &&
+				mayCreate(h.props) &&
 					(!available || create) &&
 					Button(h, {
 						variant: within ? 'outline' : 'default',
@@ -1234,7 +1253,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						...(create?.reason !== undefined && { props: BLOCKED }),
 						onPress: ListMessage.ClickedNew()
 					})
-						.attr('title', create?.reason)
+						.attrs({
+							title: create?.reason,
+							'aria-keyshortcuts': h.props.letters ? NEW_KEY : undefined
+						})
 						.children(
 							Icon(h, PlusIcon),
 							resource.between

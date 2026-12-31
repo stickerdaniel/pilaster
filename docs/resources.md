@@ -724,7 +724,7 @@ Beside the title a row shows three short fields, such as a name, a number or a d
 | `Esc`                      | closes the search, and the page is as it was             |
 | `?`                        | shows all keys                                           |
 
-The list behind `?` has a switch that turns off `/`, `?`, `F` and every other key with one letter. A person also finds this list as "Keys" in the menu under their name.
+The list behind `?` has a switch that turns off `/`, `?`, `F`, `C` and every other key with one letter. A person also finds this list as "Keys" in the menu under their name.
 
 The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too, and [Run a script](import.md#run-a-script) shows how it connects. This is `find-lamp.ts`:
 
