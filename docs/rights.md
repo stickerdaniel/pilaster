@@ -260,7 +260,7 @@ export class Pickups extends Admin.Resource('Pickups', {
 
 A command of your own that takes such a field needs `FieldClosed` in its `rejects`. The definition says so at the start of the server.
 
-A field that is [in use only for some values](resources.md#fill-in-a-field-only-while-it-is-in-use) of another field is hidden wherever the other one is hidden, and the start asks for the rule `hidden` on both. A person who may not change the price cannot empty it through the tickets either: the form is refused with "This would empty Price, and you may not change it." A command of your own may empty it, as it may write any closed field. This also happens when `decide` names only the tickets. Take a right for the command that covers the price.
+A field that is [in use only for some values](resources.md#fill-in-a-field-only-while-it-is-in-use) of another field is hidden wherever the other one is hidden, and the start asks for the rule `hidden` on both. A person who may not change the price cannot empty it through the tickets either: the form is refused with "This would empty Price, and you may not change it.", or with "This would set Place to In the house, and you may not change it." for a fixed value. A command of your own may empty it, as it may write any closed field. This also happens when `decide` names only the tickets. Take a right for the command that covers the price.
 
 ## What an earlier state tells
 
