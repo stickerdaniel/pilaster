@@ -10,7 +10,13 @@ import {
 	type TableRow
 } from '#repo/components/internal';
 import { DragByHandle } from '../pages/drag-by-handle.ts';
-import type { Move } from './late-order.ts';
+
+export interface Move {
+	readonly id: string;
+	readonly name: string;
+	readonly after: string | null;
+	readonly before: string | null;
+}
 
 type Tr<Msg> = ReturnType<typeof TableRow<Msg>>;
 

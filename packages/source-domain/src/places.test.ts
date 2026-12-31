@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { LONGEST_PLACE, placeAt, placeBetween } from './places.ts';
+import { LONGEST_PLACE, placeBetween } from './place-between.ts';
+import { placeAt } from './places.ts';
 
 const START = Date.UTC(2026, 0, 1);
 const NOW = Date.UTC(2027, 0, 1);

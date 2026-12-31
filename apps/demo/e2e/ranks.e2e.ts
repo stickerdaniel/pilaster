@@ -31,10 +31,11 @@ const middleOf = async (page: Page, name: string) => {
 };
 
 const dragTo = async (page: Page, name: string, other: string, past: number) => {
-	const [from, to] = [await middleOf(page, name), await middleOf(page, other)];
-	await page.mouse.move(from.x, from.y);
+	for (const each of [other, name]) await handle(page, each).hover();
+	const to = await middleOf(page, other);
 	await page.mouse.down();
 	await page.mouse.move(to.x, to.y + past, { steps: 8 });
+	await expect(page.locator('tr[data-dragging]')).toHaveCount(1);
 	await page.mouse.up();
 };
 
@@ -55,6 +56,21 @@ test('a person drags a row to its place, and it stands there after the list was 
 	await expect(handle(page, 'Song 1')).toHaveCount(0);
 	await ownOrder(page).click();
 	await stands(page, moved);
+});
+
+test('a row that a person holds over the gap goes there once the others stand still', async ({
+	page
+}) => {
+	await openFive(page);
+	const [from, to] = [await middleOf(page, 'Song 4'), await middleOf(page, 'Song 2')];
+	await handle(page, 'Song 4').hover();
+	await page.mouse.down();
+	await page.mouse.move(to.x, to.y - 4, { steps: 8 });
+	const row = (from.y - to.y) / 2;
+	await expect.poll(async () => Math.round((await middleOf(page, 'Song 2')).y - to.y)).toBe(row);
+	await page.mouse.move(to.x, to.y - 5);
+	await page.mouse.up();
+	await stands(page, ['Song 1', 'Song 4', 'Song 2', 'Song 3', 'Song 5']);
 });
 
 test('the cells of a row on its way stay under their heads', async ({ page }) => {

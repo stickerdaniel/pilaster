@@ -581,7 +581,7 @@ const buildAggregate = <
 			rejects: [RecordMissing, RecordArchived, OrderChanged, GapFull]
 		},
 		{
-			description: `Move ${one} to another place in the order of its list. after is the id of the record that will stand above it, before the id of the one below. Send null for after at the top, and null for before at the end.`
+			description: `Move ${one} in the order of its list. after is the id of the record above its new place, or null at the top. before is the id of the one below, or null at the end.`
 		}
 	);
 	const Reorder = ordering

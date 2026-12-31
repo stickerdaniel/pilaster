@@ -13,6 +13,12 @@ const EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const LOOKS = `@layer components {
 	[data-slot='sortable-list'] {
 		overflow-anchor: none;
+		&:is(tbody)::before {
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			content: '';
+		}
 	}
 	[data-slot='sortable-list-item'] {
 		translate: 0 var(${OFFSET});

@@ -38,7 +38,7 @@ import { guardOf } from './guard.ts';
 import { touchedMeanwhile } from './meanwhile.ts';
 import type { Ordering } from './ordering.ts';
 import { listedFor, mayOpenWith, type Listed } from './origin.ts';
-import { LONGEST_PLACE, placeBetween } from './places.ts';
+import { LONGEST_PLACE, placeBetween } from './place-between.ts';
 import { addedIn, namedIn, type Holds } from './named.ts';
 import {
 	FileRefused,
