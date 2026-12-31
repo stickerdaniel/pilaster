@@ -130,7 +130,7 @@ const MOST_ROWS = Math.max(...PageSize.literals);
 
 export const ForEach = Schema.Struct({
 	through: Schema.String,
-	by: Schema.String,
+	by: Schema.optionalKey(Schema.String),
 	ids: Schema.Array(Schema.String).check(Schema.isMaxLength(MOST_ROWS))
 });
 export type ForEach = typeof ForEach.Type;

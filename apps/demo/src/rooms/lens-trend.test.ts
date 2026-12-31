@@ -43,12 +43,13 @@ class Shelves extends Records.Resource('Shelves', {
 	lenses: [Upstairs]
 }) {}
 class Due extends Admin.Metric('Due', { of: Loans, title: 'Loans due', period: 'due' }) {}
+class All extends Admin.Metric('All', { of: Loans, title: 'All loans' }) {}
 class Store extends Domain.Model('Store', Records.all(Shelves, Loans)) {}
 class StoreApi extends Domain.Api('StoreApi', { model: Store }) {}
 class ShelfAdmin extends Admin.Panel('ShelfAdmin', {
 	serves: StoreApi,
 	resources: [Shelves, Loans],
-	cards: [{ inRowsOf: Shelves, through: 'shelfId', metrics: [Due] }]
+	cards: [{ inRowsOf: Shelves, through: 'shelfId', metrics: [Due, All] }]
 }) {}
 
 const absent = { _tag: 'Absent' } as const;
@@ -66,7 +67,13 @@ const views = pagesOf(ShelfAdmin, {
 		Layer.succeed(queriesOf(Loans).Source, {
 			...sourceOf('Loans', [{ id: 'l-1', shelfId: 'oak', due: 0 }], [], onRow),
 			available,
-			tally: () => Effect.succeed({ count: 2, before: null, parts: [], each })
+			tally: ({ each: asked }) =>
+				Effect.succeed({
+					count: 2,
+					before: null,
+					parts: [],
+					each: asked?.by ? each : [{ id: 'oak', now: 31, steps: [] }]
+				})
 		})
 	),
 	person: personWith,
@@ -76,7 +83,7 @@ const views = pagesOf(ShelfAdmin, {
 
 const COLUMN = 'Loans due, last 7 days';
 
-test('a lens has the seven days of a metric in its rows, until a person hides them there', () =>
+test('a lens has the seven days and the number of a metric in its rows, until a person hides them there', () =>
 	Effect.runPromise(
 		Effect.scoped(
 			Effect.gen(function* () {
@@ -93,6 +100,8 @@ test('a lens has the seven days of a metric in its rows, until a person hides th
 				const lens = yield* tableAt('/upstairs');
 				expect(lens.headers).toContain(COLUMN);
 				expect(lens.rows).toContain('2 loans in 7 days');
+				expect(lens.headers).toContain('All loans');
+				expect(lens.rows).toContain('31');
 				expect((yield* tableAt('/shelves')).headers).not.toContain(COLUMN);
 				yield* store.set('1/columns.Upstairs', '{"card Due":false}');
 				const hidden = yield* tableAt('/upstairs');

@@ -86,7 +86,7 @@ test('a row reads out its seven days and their sum, and the list behind it has a
 		Effect.gen(function* () {
 			const demo = yield* startDemo(few);
 			const session = yield* opens(demo, { url: '/rooms' });
-			expect(headers(session).slice(0, 4)).toEqual(['', 'Name', COLUMN, 'Capacity']);
+			expect(headers(session).slice(0, 4)).toEqual(['', 'Name', COLUMN, 'Open repairs']);
 			expect(readIn(session, red)).toBe(FULL);
 			expect(readIn(session, blue)).toBe('1 booking in 7 days, day by day: 0, 0, 0, 0, 0, 0, 1');
 			const asked = askedIn(session);

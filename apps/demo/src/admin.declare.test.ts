@@ -374,17 +374,12 @@ test.each<[string, () => unknown, string]>([
 	[
 		'an average in the rows of a list',
 		() => inRows({ ...Ended, average: 'start' }),
-		'Ended has an average of start, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
+		'Ended has an average, and a row of Rooms shows a count or a sum. Use a metric that counts or has a sum'
 	],
 	[
 		'a metric in parts in the rows of a list',
 		() => inRows(Admin.Metric('PerStatus', { of: Bookings, period: 'end', by: 'status' })),
-		'PerStatus has parts by status, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
-	],
-	[
-		'a metric without a period in the rows of a list',
-		() => inRows(All),
-		'All has no period, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
+		'PerStatus has parts, and a row of Rooms shows a count or a sum. Use a metric that counts or has a sum'
 	],
 	[
 		'a last value without a time that says which one is the last',
@@ -394,7 +389,7 @@ test.each<[string, () => unknown, string]>([
 	[
 		'the last value in the rows of a list',
 		() => inRows({ ...Ended, last: 'start' }),
-		'Ended has the last start, and a row of Rooms shows seven days and their sum. Use a metric with a period that counts or has a sum.'
+		'Ended has a last value, and a row of Rooms shows a count or a sum. Use a metric that counts or has a sum'
 	],
 	[
 		'each reading on a dashboard',

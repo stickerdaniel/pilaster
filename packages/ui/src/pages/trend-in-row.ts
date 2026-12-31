@@ -2,7 +2,7 @@ import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { cn } from '#repo/components/internal';
+import { ClippedText, cn } from '#repo/components/internal';
 import { amountsOf } from '#repo/fields/internal';
 import type { Numbers, Result, RowTrend } from './row-trends.ts';
 
@@ -57,24 +57,14 @@ const TrendInRow = <Msg>(
 		);
 };
 
-export const numbersIn = (
-	trend: RowTrend,
-	results: readonly Result[],
-	skeleton: <Msg>(h: Html.H<Msg>) => View.Content<Msg>
-) => {
+export const numbersIn = (trend: RowTrend, results: readonly Result[]) => {
+	const { metric, measured } = trend;
 	const each = results.flatMap(
 		(result) => Option.getOrUndefined(AsyncResult.value(result))?.each ?? []
 	);
-	const isLost = results.some(
-		(result) =>
-			!AsyncResult.isInitial(result) && !(AsyncResult.isSuccess(result) && result.value.each)
-	);
-	return {
-		...(!isLost && { again: undefined }),
-		cell: <Msg>(h: Html.H<Msg>, row: { readonly id: string }) => {
-			const numbers = each.find(({ id }) => id === row.id);
-			if (numbers) return TrendInRow(h, trend, numbers);
-			return isLost ? h.span : skeleton(h);
-		}
+	return <Msg>(h: Html.H<Msg>, row: { readonly id: string }) => {
+		const numbers = each.find(({ id }) => id === row.id);
+		if (!numbers || metric.period !== undefined) return numbers && TrendInRow(h, trend, numbers);
+		return ClippedText(h, amountsOf(measured).full(numbers.now)).class('tabular-nums');
 	};
 };

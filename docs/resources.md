@@ -425,7 +425,7 @@ A person who changes a task from an order to a supplier is asked to empty the or
 - The columns of `list` have a tick, and every other field of the record follows without one.
 - The `title` always shows. When it is not in `list`, the first column does.
 - A field that [`access`](rights.md) always hides from the person is not offered.
-- [Seven days of a metric](dashboards.md#show-seven-days-in-each-row) are a column with a tick.
+- A [number of a metric](dashboards.md#show-numbers-in-each-row) is a column with a tick.
 - "Reset" brings the columns of `list` back.
 
 The browser keeps what the person changed, for this person and this device. A column that you add to `list` later shows itself, and a field that you remove is forgotten. The page size stays too. The address of the second page and each later one holds its size, so a link opens the same rows for everybody.
@@ -705,7 +705,7 @@ A value stands in the file as a spreadsheet reads it:
 | every other value                                                | the text of the list                                                     |
 
 - A row has the values of the moment that it was read. A record that is added, changed or archived meanwhile moves no other row.
-- A [cell of your own](#change-a-cell-or-a-page) and [seven days of a metric](dashboards.md#show-seven-days-in-each-row) are drawings. The file has the value of the field for the first and leaves the second out.
+- A [cell of your own](#change-a-cell-or-a-page) and the [seven days or the number of a metric](dashboards.md#show-numbers-in-each-row) are drawings. The file has the value of the field for the first and leaves the others out.
 - A text that a spreadsheet would run as a formula gets a `'` in front. The [import](import.md) takes it away again.
 - A lens with [rows of your own queries](lenses.md#rows-of-your-own-queries) has no export.
 

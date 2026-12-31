@@ -69,15 +69,21 @@ export const rowTrendColumn = (
 	results: readonly Result[] = []
 ): Column<{ readonly id: string }, never> => {
 	const { id, title, metric } = trend;
-	const skeleton = <Msg>(h: Html.H<Msg>) => Skeleton(h, { class: 'h-6 w-24' });
-	const isLost = results.some((result) => !AsyncResult.isInitial(result));
+	const isPlain = metric.period === undefined;
+	const skeleton = <Msg>(h: Html.H<Msg>) =>
+		Skeleton(h, { class: isPlain ? 'h-4 w-8' : 'h-6 w-24' });
+	const isLost = results.some(
+		(result) =>
+			!AsyncResult.isInitial(result) &&
+			!(drawn && AsyncResult.isSuccess(result) && result.value.each)
+	);
+	const drawnIn = drawn?.numbersIn(trend, results);
 	return {
 		id,
 		title,
-		width: Math.max(208, title.length * 8 + 16),
+		width: Math.max(isPlain && !isLost ? 100 : 208, title.length * 8 + 16),
 		skeleton,
-		cell: isLost ? (h) => h.span : skeleton,
-		...(isLost && { again: metric.of.resourceName }),
-		...drawn?.numbersIn(trend, results, skeleton)
+		cell: (h, row) => drawnIn?.(h, row) ?? (isLost ? h.span : skeleton(h)),
+		...(isLost && { again: metric.of.resourceName })
 	};
 };

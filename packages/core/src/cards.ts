@@ -1,3 +1,4 @@
+import * as Struct from 'effect/Struct';
 import type { ListOf } from './address.ts';
 import { refuse, repeatedIn, type Mistake } from './declare.ts';
 import { holdsReferences, targetOf } from './field.ts';
@@ -43,6 +44,16 @@ const strangerMistake = <Name extends string, Of extends string, List extends st
 ) =>
 	`${name} counts ${of}, and the search and the filters of ${list} say nothing about them. Put it on a dashboard` as const;
 
+const NOT_IN_A_ROW = { average: 'an average', last: 'a last value', by: 'parts' } as const;
+type NotInARow = typeof NOT_IN_A_ROW;
+
+const rowMistake = <Name extends string, Has extends string, List extends string>(
+	name: Name,
+	has: Has,
+	list: List
+) =>
+	`${name} has ${has}, and a row of ${list} shows a count or a sum. Use a metric that counts or has a sum` as const;
+
 type Refers<Field extends string, Of extends AnyResource, To extends AnyResource> =
 	Field extends ReferenceOf<Of['schema'], To['schema']>
 		? unknown
@@ -62,8 +73,16 @@ type AnswersEach<M> = M extends { readonly of: infer Of extends AnyResource }
 		: Mistake<`The query tally of ${Of['resourceName']} gives no numbers for each row. Answer it with Admin.TallyWithEach`>
 	: unknown;
 
-type EachAnswers<Ms extends readonly AnyMetric[]> = {
-	readonly [I in keyof Ms]: AnswersEach<Ms[I]>;
+type HasIn<M, Options> = {
+	[Option in keyof M & keyof Options]: undefined extends M[Option] ? never : Options[Option];
+}[keyof M & keyof Options];
+
+type InRow<M extends AnyMetric, List extends string> = [HasIn<M, NotInARow>] extends [never]
+	? AnswersEach<M>
+	: Mistake<ReturnType<typeof rowMistake<M['metricName'], HasIn<M, NotInARow> & string, List>>>;
+
+type EachInRow<Ms extends readonly AnyMetric[], List extends string> = {
+	readonly [I in keyof Ms]: InRow<Ms[I], List>;
 };
 
 type OfTheList<Ms extends readonly AnyMetric[], List extends AnyResource> = {
@@ -84,7 +103,7 @@ type Fits<C extends AnyCard> = C extends CardInRows
 	? {
 			readonly inRowsOf: unknown;
 			readonly through: Through<C, C['metrics'][number]['of']>;
-			readonly metrics: EachAnswers<C['metrics']>;
+			readonly metrics: EachInRow<C['metrics'], C['inRowsOf']['resourceName']>;
 		}
 	: C extends CardOnRecord
 		? {
@@ -107,20 +126,15 @@ export type EachFits<Cs extends readonly AnyCard[]> = {
 	readonly [I in keyof Cs]: Fits<Cs[I]>;
 };
 
-const whyNoRow = ({ average, last, by, period }: AnyMetric) => {
-	if (average !== undefined) return `has an average of ${average}`;
-	if (last !== undefined) return `has the last ${last}`;
-	if (by !== undefined) return `has parts by ${by}`;
-	return period === undefined ? 'has no period' : undefined;
-};
+const hasIn = <Options extends Partial<Record<keyof AnyMetric, string>>>(
+	metric: AnyMetric,
+	options: Options
+) => Struct.keys(options).find((option) => metric[option as keyof AnyMetric] !== undefined);
 
 const checkInRows = (metric: AnyMetric, through: string, resourceName: string) => {
 	const { metricName, of } = metric;
-	const reason = whyNoRow(metric);
-	if (reason !== undefined)
-		refuse(
-			`${metricName} ${reason}, and a row of ${resourceName} shows seven days and their sum. Use a metric with a period that counts or has a sum.`
-		);
+	const unfit = hasIn(metric, NOT_IN_A_ROW);
+	if (unfit) refuse(rowMistake(metricName, NOT_IN_A_ROW[unfit], resourceName));
 	const field = of.schema.fields[through];
 	if (field && holdsReferences(field)) refuse(severalMistake(through, of.resourceName));
 };

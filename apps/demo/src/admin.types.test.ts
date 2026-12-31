@@ -294,6 +294,8 @@ export const panel = Admin.Panel('Shop', {
 });
 `;
 
+const COUNTS = "of: ByHand, filters: { state: ['open'] }";
+
 const BESIDE = IN_ROWS.replace(
 	`{
 			inRowsOf: Buyers,
@@ -1044,6 +1046,23 @@ const CASES: readonly Case[] = [
 		line: 'metrics: [Hand]',
 		message:
 			'The query tally of SalesByHand gives no numbers for each row. Answer it with Admin.TallyWithEach'
+	},
+	...[
+		['an average', "of: ByHand, average: 'price'"],
+		['a last value', "of: ByHand, last: 'price', period: 'at'"],
+		['parts', "of: ByHand, by: 'state'"]
+	].map(([has, options]) => ({
+		name: `${has} in rows`,
+		valid: IN_ROWS.replace("of: ByHand, sum: 'price', period: 'at', trend: true", COUNTS),
+		change: [COUNTS, String(options)] as const,
+		line: 'metrics: [Hand]',
+		message: `Hand has ${has}, and a row of Buyers shows a count or a sum. Use a metric that counts or has a sum`
+	})),
+	{
+		name: 'a metric with an option that it does not know',
+		valid: FIGURES,
+		change: ["average: 'price', goal: 100 }", "average: 'price', goal: 100, titel: 'Aim' }"],
+		message: 'A metric has no option titel'
 	},
 	{
 		name: 'a number in rows through a field that refers to nothing',

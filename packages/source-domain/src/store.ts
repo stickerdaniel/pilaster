@@ -144,8 +144,8 @@ export interface Table<Row> {
 	readonly amountsInRows: (
 		selection: Selection<Row>,
 		through: string,
-		steps: Steps,
-		field?: string
+		field?: string,
+		steps?: Steps
 	) => Effect.Effect<readonly InRow[]>;
 	readonly readings: (
 		selection: Selection<Row>,

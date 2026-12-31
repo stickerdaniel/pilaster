@@ -170,13 +170,15 @@ export const eachOf = <Row>(
 	const where = {
 		AND: [selection.where, { [through]: { in: ids } }]
 	} as unknown as Selection<Row>['where'];
-	const steps = { by, starts: DAYS.map((day) => now - WEEK + day) };
+	const steps = by === undefined ? undefined : { by, starts: DAYS.map((day) => now - WEEK + day) };
 	return Effect.map(
-		table.amountsInRows({ ...selection, where }, through, steps, field),
+		table.amountsInRows({ ...selection, where }, through, field, steps),
 		(found): TallyWithEach & { readonly parts: readonly [] } => {
 			const rows = Map.groupBy(found, ({ id }) => id);
 			const amountsOf = (id: string) =>
-				DAYS.map((_, day) => rows.get(id)?.find(({ step }) => step === day) ?? NOTHING);
+				(steps?.starts ?? [0]).map(
+					(_, at) => rows.get(id)?.find(({ step }) => step === at) ?? NOTHING
+				);
 			return {
 				count: together(found).count,
 				before: null,
@@ -187,7 +189,7 @@ export const eachOf = <Row>(
 					return {
 						id,
 						now: measure ? sum : count,
-						steps: amounts.map((amount) => (measure ? amount.sum : amount.count))
+						steps: steps ? amounts.map((amount) => (measure ? amount.sum : amount.count)) : []
 					};
 				})
 			};

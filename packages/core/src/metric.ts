@@ -27,13 +27,29 @@ export interface AnyMetric {
 	readonly goal: number | undefined;
 }
 
-export interface MetricClass<Name extends string, R extends AnyResource> extends AnyMetric {
+export interface MetricClass<
+	Name extends string,
+	R extends AnyResource,
+	Has extends Option
+> extends AnyMetric {
 	new (_: never): object;
 	readonly metricName: Name;
 	readonly of: R;
 	readonly filters: AskedFilters<R>;
-	readonly by: PartOf<R> | undefined;
+	readonly period: 'period' extends Has ? string : undefined;
+	readonly by: 'by' extends Has ? PartOf<R> : undefined;
+	readonly sum: 'sum' extends Has ? string : undefined;
+	readonly average: 'average' extends Has ? string : undefined;
+	readonly last: 'last' extends Has ? string : undefined;
 }
+
+type Option = Exclude<keyof AnyMetric, 'kind' | 'metricName' | 'readings'>;
+
+type EachKnown<Given> = {
+	readonly [Key in keyof Given]: Key extends Option
+		? unknown
+		: Mistake<`A metric has no option ${Key & string}`>;
+};
 
 type Tallies<R extends AnyResource> = R['reads']['tally'] extends Query
 	? unknown
@@ -100,7 +116,7 @@ type Drawn<R extends AnyResource> =
 
 const DAYS_OF_A_SPAN = [{ from: '2026-01-01', to: '2026-01-02' }];
 
-export const Metric = <const Name extends string, R extends AnyResource>(
+export const Metric = <const Name extends string, R extends AnyResource, Given>(
 	metricName: Name,
 	options: {
 		readonly of: R & Tallies<R>;
@@ -109,8 +125,9 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 		readonly filters?: AskedFilters<R>;
 		readonly better?: 'more' | 'less';
 	} & Drawn<R> &
-		Measure<R>
-): MetricClass<Name, R> => {
+		Measure<R> &
+		EachKnown<Given>
+): MetricClass<Name, R, keyof Given & Option> => {
 	const filters: AnyMetric['filters'] = options.filters ?? {};
 	const period = options.period as PeriodIn<R> | undefined;
 	if (period !== undefined && filters[period] !== undefined)
@@ -150,7 +167,8 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 		refuse(`${metricName} measures ${measured}, which is a time. Use a field with an amount.`);
 	if (goal !== undefined && !(goal > 0 && Number.isFinite(goal)))
 		refuse(`${metricName} has the goal ${goal}, and a goal is a number above 0.`);
-	return declare({
+	const metric: Omit<AnyMetric, 'of' | 'filters'> &
+		Pick<MetricClass<Name, R, never>, 'of' | 'filters' | 'metricName'> = {
 		kind: 'Metric' as const,
 		metricName,
 		title: options.title ?? wordsOf(metricName),
@@ -166,7 +184,8 @@ export const Metric = <const Name extends string, R extends AnyResource>(
 		trend,
 		readings,
 		goal
-	});
+	};
+	return declare(metric) as never;
 };
 
 export const measuredBy = ({ sum, average, last }: AnyMetric) => sum ?? average ?? last;
@@ -184,7 +203,7 @@ export const countedForEach = <M extends AnyMetric>(
 		}),
 		by: null,
 		...(sum !== undefined && { sum }),
-		each: { through, by: period, ids }
+		each: { through, ...(period !== undefined && { by: period }), ids }
 	}) as unknown as Counted<M['of']>;
 
 export const mayCount = (

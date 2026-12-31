@@ -437,7 +437,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		});
 	const trends = cardsOn('inRowsOf').map(({ metric, through = '' }): RowTrend => ({
 		id: `card ${metric.metricName}`,
-		title: `${metric.title}, last 7 days`,
+		title: metric.period === undefined ? metric.title : `${metric.title}, last 7 days`,
 		metric,
 		through,
 		measured: measuredIn(metric)
