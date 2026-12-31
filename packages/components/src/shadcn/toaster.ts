@@ -1,6 +1,7 @@
 import type { Component } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { ToastProvider } from 'effect/ui/kit';
+import { HoldPress } from '../hold-press.ts';
 import { PopupsFirst } from '../popups-first.ts';
 import { cn } from './utils.ts';
 import { Button } from './button.ts';
@@ -91,6 +92,7 @@ export const Toaster = <Msg>(
 								),
 								toast
 							})
+							.onMount(HoldPress())
 							.children(
 								Icon(
 									h,

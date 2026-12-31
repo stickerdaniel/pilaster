@@ -10,6 +10,7 @@ import {
 } from '#repo/core/internal';
 import { FILE_PASTS, type Attaching } from './attaching.ts';
 import { DELETION_PASTS } from './deletion.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import type { AnyEvent, Origin } from './origin.ts';
 import { FileRefused } from './refusals.ts';
 import { StrictQuery } from './strict.ts';
@@ -80,7 +81,9 @@ export const filePartsOf = <
 			rejects: [FileRefused] as const
 		},
 		{
-			description: `The address for a file that Request${name}File announced, and the headers to send. Send the file there with PUT within 5 minutes. Only the person who announced the file gets it, for 2 minutes.`
+			description: FOR_TOOLS
+				? `The address for a file that Request${name}File announced, and the headers to send. Send the file there with PUT within 5 minutes. Only the person who announced the file gets it, for 2 minutes.`
+				: ''
 		}
 	);
 	const Open = StrictQuery(
@@ -99,7 +102,9 @@ export const filePartsOf = <
 			waitsFor: [log] as const
 		},
 		{
-			description: `The address that opens a file of ${withArticle(one)}, by the key in its field. It will end after 15 to 30 minutes, and whoever has it can open the file. null when the ${one} names no such file. With saves: true a picture is a download.`
+			description: FOR_TOOLS
+				? `The address that opens a file of ${withArticle(one)}, by the key in its field. It will end after 15 to 30 minutes, and whoever has it can open the file. null when the ${one} names no such file. With saves: true a picture is a download.`
+				: ''
 		}
 	);
 	const Pictures = StrictQuery(
@@ -113,7 +118,9 @@ export const filePartsOf = <
 			waitsFor: [rows, log] as const
 		},
 		{
-			description: `The addresses of up to ${MOST_PICTURES} small JPEGs, by the id of the ${one} and the key in its field, for 15 to 30 minutes. A picture that the person may not see is left out.`
+			description: FOR_TOOLS
+				? `The addresses of up to ${MOST_PICTURES} small JPEGs, by the id of the ${one} and the key in its field, for 15 to 30 minutes. A picture that the person may not see is left out.`
+				: ''
 		}
 	);
 	return { Policy, Upload, Open, Pictures };
