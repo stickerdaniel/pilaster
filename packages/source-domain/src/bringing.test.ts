@@ -339,6 +339,8 @@ test('a row brings its files, and one that the storage lacks or holds otherwise 
 			const photo = yield* put('c1', 'photo', 'image/png', 300);
 			yield* put('c1', 'photo.small', 'image/jpeg', 30);
 			const bare = yield* put('c2', 'bare', 'image/png', 300);
+			const heavy = yield* put('c5', 'heavy', 'image/png', 300);
+			yield* put('c5', 'heavy.small', 'image/jpeg', 200_001);
 			const { left, brought } = yield* here(
 				CustomerRecord.bring(
 					[
@@ -346,7 +348,8 @@ test('a row brings its files, and one that the storage lacks or holds otherwise 
 						customer('c2', { photo: bare }),
 						customer('c3', { contract }),
 						customer('c4', { contract: { ...contract, key: 'Customer/c4/gone' } }),
-						customer('c1b', { contract: { ...contract, type: 'text/csv' } })
+						customer('c1b', { contract: { ...contract, type: 'text/csv' } }),
+						customer('c5', { photo: heavy })
 					],
 					MOVE
 				)
@@ -365,7 +368,14 @@ test('a row brings its files, and one that the storage lacks or holds otherwise 
 					{ fields: ['contract'], text: 'The key of this file has to begin with Customer/c3/' }
 				],
 				['c4', { fields: ['contract'], text: 'The storage has no file Customer/c4/gone.' }],
-				['c1b', { fields: ['contract'], text: 'This field takes application/pdf.' }]
+				['c1b', { fields: ['contract'], text: 'This field takes application/pdf.' }],
+				[
+					'c5',
+					{
+						fields: ['photo'],
+						text: 'This field takes a picture with a small copy of up to 200 kB.'
+					}
+				]
 			]);
 			yield* settled(customers, (found) => found.length === 1);
 			const opened = yield* ada.CustomerFile({ id: 'c1', key: contract.key });

@@ -44,6 +44,11 @@ export const unfitFile = (
 		: undefined;
 };
 
+export const unfitSmall = (size: number | undefined) =>
+	size === undefined || size > LARGEST_SMALL
+		? `This field takes a picture with a small copy of up to ${sizeText(LARGEST_SMALL)}.`
+		: undefined;
+
 export const filingOf = ({
 	name,
 	guarded: {
@@ -63,8 +68,8 @@ export const filingOf = ({
 		const text = unfitFile(setup, { type, size });
 		if (text !== undefined) return text;
 		if (!setup.small && small !== undefined) return 'This field takes no small copy.';
-		if (setup.small && (small === undefined || small > LARGEST_SMALL))
-			return `This field takes a picture with a small copy of up to ${sizeText(LARGEST_SMALL)}.`;
+		const tooLarge = setup.small ? unfitSmall(small) : undefined;
+		if (tooLarge !== undefined) return tooLarge;
 		return isKey(setup.small ? smallOf(key) : key)
 			? undefined
 			: `The id ${id.slice(0, 40)}... is too long for a file.`;

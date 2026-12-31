@@ -22,7 +22,7 @@ import {
 } from '#repo/core/internal';
 import type { Held } from './deciding.ts';
 import { deletedIn } from './deletion.ts';
-import { unfitFile } from './files/filing.ts';
+import { unfitFile, unfitSmall } from './files/filing.ts';
 import { FileStore, folderOf, isKey, SMALL_TYPE, smallOf } from './files/store.ts';
 import { initialsOf, inputsOf, type Actor, type Inputs } from './flat.ts';
 import { isUsableId } from './import.ts';
@@ -288,10 +288,12 @@ export const bringWith = ({
 				if (!held) return [at(field, `The storage has no file ${key}.`)];
 				if (held.type !== type || held.size !== size)
 					return [at(field, `The storage has ${key} as ${held.type} with ${held.size} bytes.`)];
-				const small = setup?.small ? yield* headOf(smallOf(key)) : undefined;
-				return small === null || (small && small.type !== SMALL_TYPE)
-					? [at(field, `The storage has no small ${SMALL_TYPE} at ${smallOf(key)}.`)]
-					: [];
+				if (!setup?.small) return [];
+				const small = yield* headOf(smallOf(key));
+				if (small?.type !== SMALL_TYPE)
+					return [at(field, `The storage has no small ${SMALL_TYPE} at ${smallOf(key)}.`)];
+				const tooLarge = unfitSmall(small.size);
+				return tooLarge === undefined ? [] : [at(field, tooLarge)];
 			})
 		);
 		return found.flat();
