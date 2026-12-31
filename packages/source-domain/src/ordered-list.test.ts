@@ -4,11 +4,12 @@ import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
+import * as Struct from 'effect/Struct';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { seenBy } from '#repo/core/internal';
 import { RecordStore } from './index.ts';
 import { startPostgres } from './testing/postgres.ts';
-import { later, openSchool } from './testing/school.ts';
+import { later, openSchool, type Commits } from './testing/school.ts';
 
 const scope = Scope.makeUnsafe();
 let database: Effect.Success<typeof startPostgres>;
@@ -49,12 +50,17 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 				const names = ({ entries }: typeof first) => entries.map(({ record }) => record.id);
 				expect(names(second)).toEqual(['c', 'b', 'a', 'i', 'k']);
 				expect(names(back)).toEqual(['h', 'g', 'f', 'e', 'd']);
-				expect([first.next, second.before]).toEqual([':d', ':c']);
+				expect([first.next, second.before]).toEqual(['5', '5']);
 				expect(first.entries[0]?.record).not.toHaveProperty('listPlace');
 				const details = yield* ada.TaskDetails({ id: 'c' });
 				expect(details?.record).not.toHaveProperty('listPlace');
-				const lost = yield* Effect.flip(ada.TaskPage({ ...whole, after: ':nobody' }));
-				expect(lost).toMatchObject({ _tag: 'CursorRefused' });
+				const last = yield* ada.TaskLastPage(Struct.omit(whole, ['after']));
+				const end = yield* ada.TaskPage({ ...whole, after: last });
+				expect([names(end), end.previous, end.next]).toEqual([['l'], '5', null]);
+				for (const after of [':d', '-1', '1.5', ''])
+					expect(yield* Effect.flip(ada.TaskPage({ ...whole, after }))).toMatchObject({
+						_tag: 'CursorRefused'
+					});
 			})
 		));
 
@@ -186,23 +192,40 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 			})
 		));
 
-	test('a cursor of a hidden record is refused like one of no record', () =>
+	test('a page keeps its number when a row of another page moves or leaves', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, Tasks, createTasks, listed } = yield* opened;
+				yield* createTasks(...'abcdefghijkl');
+				const second = (atLeast: Commits) =>
+					Effect.map(
+						ada.TaskPage({ ...listed(Tasks, {}), take: 5, after: '5' }, { atLeast }),
+						({ entries }) => entries.map(({ record }) => record.id).join('')
+					);
+				const down = yield* ada.ReorderTask({ id: 'e', after: 'l', before: null });
+				expect(yield* second(down.commits)).toBe('ghijk');
+				const up = yield* ada.ReorderTask({ id: 'e', after: null, before: 'a' });
+				expect(yield* second(up.commits)).toBe('fghij');
+				const { commits } = yield* ada.ArchiveTask({ id: 'e' });
+				expect(yield* second(commits)).toBe('ghijk');
+			})
+		));
+
+	test('a cursor counts the rows that the person may see', () =>
 		run(
 			Effect.gen(function* () {
 				const { ada, gil, Tasks, createTasks, listed } = yield* opened;
-				yield* createTasks('a', 'h', 'b');
+				yield* createTasks('a', 'h', 'b', 'c');
 				const { commits } = yield* ada.UpdateTask({
 					id: 'h',
 					revision: 1,
 					changes: { hidden: true }
 				});
-				const after = (id: string) => ({ ...listed(Tasks, {}), after: `:${id}` });
-				const { entries } = yield* ada.TaskPage(after('h'), { atLeast: commits });
-				expect(entries.map(({ record }) => record.id)).toEqual(['b']);
-				for (const id of ['h', 'nobody'])
-					expect(yield* Effect.flip(gil.TaskPage(after(id)))).toMatchObject({
-						_tag: 'CursorRefused'
-					});
+				const { entries } = yield* gil.TaskPage(
+					{ ...listed(Tasks, {}), after: '1' },
+					{ atLeast: commits }
+				);
+				expect(entries.map(({ record }) => record.id)).toEqual(['b', 'c']);
 			})
 		));
 

@@ -163,6 +163,12 @@ test('"Move to …" takes a number on another page', async ({ page }) => {
 	await expect(handle(page, 'Song 26')).toBeVisible();
 	await page.getByRole('button', { name: 'Go to next page' }).click();
 	await stands(page, ['Song 27', 'Song 28', 'Song 3', 'Song 29', 'Song 30']);
+	await dragTo(page, 'Song 30', 'Song 28', -4);
+	await stands(page, ['Song 27', 'Song 30', 'Song 28', 'Song 3', 'Song 29']);
+	await page.goBack();
+	await expect(handle(page, 'Song 26')).toBeVisible();
+	await page.goForward();
+	await stands(page, ['Song 27', 'Song 30', 'Song 28', 'Song 3', 'Song 29']);
 });
 
 test('the list on the page of a parent has its own order, handles and "Move to …"', async ({

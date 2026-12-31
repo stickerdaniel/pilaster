@@ -72,7 +72,7 @@ import type { Holds } from './named.ts';
 import { earlierIn } from './past.ts';
 import { pastReaderOf } from './past-reader.ts';
 import { pastShapeOf } from './past-rows.ts';
-import { cursorIn, parse, positionOf, print, type Cell } from './paging.ts';
+import { cursorIn, positionOf, print, type Cell } from './paging.ts';
 import { orLeftOut } from './pulse-part.ts';
 import { fittingFor, followedFrom } from './fitting.ts';
 import { offeredTo, seesDeletion, shownTo } from './references.ts';
@@ -633,45 +633,47 @@ export const readerOf = <N extends string>(
 			return records.map((record) => rowFor(asker, record, names, now));
 		});
 
-		const withoutPlace = (cursor: string | null) =>
-			cursor && print({ value: null, id: parse(cursor, 'string')?.id ?? '' });
-
-		const placed = Effect.fnUntraced(function* (asker: Person, after: After) {
+		const numbered = Effect.fnUntraced(function* (
+			selection: Selection<AnyRecord>,
+			sort: Sorted['sort'],
+			after: After,
+			take: number
+		) {
 			const cursor = cursorIn(after);
-			if (cursor === undefined) return after;
-			const id = parse(cursor, 'string')?.id ?? '';
-			const [row] = yield* own.all({
-				where: { AND: [rowsFor(sighted, asker), { id: { in: [id] } }] }
-			});
-			const place = row?.[LIST_PLACE];
-			if (typeof place !== 'string') return yield* new CursorRefused();
-			const at = print({ value: place, id });
-			return typeof after === 'string' ? at : { before: at };
+			if (cursor !== undefined && !/^\d{1,15}$/.test(cursor)) return yield* new CursorRefused();
+			const asked = Number(cursor ?? after);
+			const isUp = cursor !== undefined && cursor !== after;
+			const start = isUp ? Math.max(0, asked - take) : asked;
+			const { entries, next } = yield* own.page(
+				selection,
+				sort,
+				start,
+				isUp ? asked - start : take
+			);
+			return {
+				entries,
+				previous: start > take ? String(start - take) : null,
+				before: start > 0 ? String(start) : null,
+				next: next && String(start + entries.length)
+			};
 		});
 
 		const page = Effect.fn(function* (
 			asker: Person,
 			{ after, take, sort, ...filtered }: Sorted & { readonly after: After }
 		) {
-			const isPlaced = sort.by === LIST_PLACE;
-			const { entries, previous, before, next } = yield* own.page(
-				yield* select(asker, filtered, { sort }),
-				sort,
-				isPlaced ? yield* placed(asker, after) : after,
-				take
-			);
-			const told = isPlaced ? withoutPlace : (cursor: string | null) => cursor;
-			return {
-				entries: yield* rowsOf(asker, entries),
-				previous: told(previous),
-				before: told(before),
-				next: told(next)
-			};
+			const selection = yield* select(asker, filtered, { sort });
+			const { entries, ...cursors } = yield* sort.by === LIST_PLACE
+				? numbered(selection, sort, after, take)
+				: own.page(selection, sort, after, take);
+			return { entries: yield* rowsOf(asker, entries), ...cursors };
 		});
 
 		const lastPage = Effect.fn(function* (asker: Person, { take, sort, ...filtered }: Sorted) {
-			const last = yield* own.lastCursor(yield* select(asker, filtered, { sort }), sort, take);
-			return sort.by === LIST_PLACE ? withoutPlace(last) : last;
+			const selection = yield* select(asker, filtered, { sort });
+			if (sort.by !== LIST_PLACE) return yield* own.lastCursor(selection, sort, take);
+			const total = yield* own.count(selection);
+			return total > take ? String(Math.floor((total - 1) / take) * take) : null;
 		});
 
 		const byIdAfter = (selection: Selection<AnyRecord>, id: string | null, take: number) => {
