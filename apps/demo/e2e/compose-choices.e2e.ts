@@ -3,14 +3,16 @@ import { firstFocus, holdBack, open, set, test } from './demo.ts';
 
 const { userAgent, viewport, deviceScaleFactor, isMobile, hasTouch } = devices['Pixel 7'];
 
-const [person] = set.persons as [(typeof set.persons)[number]];
+const [room] = set.rooms as [(typeof set.rooms)[number]];
+const nook = (name: string, at: number) => ({ ...room, id: `9${at}`, name: `${name} Nook` });
 const crowd = {
 	...set,
 	bookings: set.bookings.slice(0, 40),
-	persons: [
-		...set.persons,
-		{ ...person, id: '901', name: 'Zelda Quill' },
-		{ ...person, id: '902', name: 'Zoe Quill' }
+	rooms: [
+		...set.rooms,
+		...Array.from({ length: 20 }, (_, at) => nook(`Ivory ${at + 1}`, at + 10)),
+		nook('Zelda', 1),
+		nook('Zoe', 2)
 	]
 };
 
@@ -96,14 +98,14 @@ const kinds: Record<string, Kind> = {
 		taken: (page) => choice(page, 'Room').filter({ hasText: 'Lantern Lab' }),
 		after: gone
 	},
-	'a person that the first answer lacks': {
-		path: '/bookings/new',
-		open: reference('Person'),
+	'a room that the first answer lacks': {
+		path: '/repairs/new',
+		open: reference('Room'),
 		letters: [
-			['z', ['ZQZelda Quill', 'ZQZoe Quill']],
-			['zel', ['ZQZelda Quill']]
+			['z', ['Zelda Nook', 'Zoe Nook', 'New room “z”']],
+			['zel', ['Zelda Nook', 'New room “zel”']]
 		],
-		taken: (page) => choice(page, 'Person').filter({ hasText: 'Zelda Quill' }),
+		taken: (page) => choice(page, 'Room').filter({ hasText: 'Zelda Nook' }),
 		after: gone
 	},
 	'the parts of a repair': {
@@ -175,7 +177,7 @@ const kinds: Record<string, Kind> = {
 			['calen', ['Calendar Bookings', 'Calendar link Will open the list of rooms first']],
 			['calendar', ['Calendar Bookings', 'Calendar link Will open the list of rooms first']]
 		],
-		taken: (page) => page.getByRole('heading', { level: 1, name: /20\d\d/ }),
+		taken: (page) => page.getByRole('heading', { level: 1, name: 'Mon, Dec 28' }),
 		after: gone
 	}
 };
@@ -228,24 +230,24 @@ test.describe('on Android', () => {
 		page,
 		start
 	}) => {
-		await open(page, await start(crowd), { path: '/bookings/new' });
-		const input = await reference('Person')(page);
-		const asked = await holdBack(page, 'BookingChoices', '"search":"ze"');
+		await open(page, await start(crowd), { path: '/repairs/new' });
+		const input = await reference('Room')(page);
+		const asked = await holdBack(page, 'RepairChoices', '"search":"ze"');
 		const word = await compose(page);
 		await word.say('ze');
 		await expect.poll(() => asked.held.length).toBe(1);
 		await word.say('zel');
 		asked.release();
-		await expect(options(page)).toHaveText(['ZQZelda Quill']);
+		await expect(options(page)).toHaveText(['Zelda Nook', 'New room “zel”']);
 		await word.say('zelda');
 		await word.keep();
 		await expect(input).toHaveValue('zelda');
 		await page.keyboard.type(' ');
-		await word.say('qui');
-		await expect(input).toHaveValue('zelda qui');
-		await expect(options(page)).toHaveText(['ZQZelda Quill']);
+		await word.say('noo');
+		await expect(input).toHaveValue('zelda noo');
+		await expect(options(page)).toHaveText(['Zelda Nook', 'New room “zelda noo”']);
 		await page.keyboard.press('Backspace');
-		await expect(input).toHaveValue('zelda qu');
+		await expect(input).toHaveValue('zelda no');
 	});
 });
 
