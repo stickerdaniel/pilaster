@@ -9,6 +9,7 @@ import {
 } from '#repo/core/internal';
 import { ServerOnly } from './attaching.ts';
 import { Actor } from './flat.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import { FieldUnseen, RecordMissing, SecretClosed } from './refusals.ts';
 import { StrictQuery } from './strict.ts';
 
@@ -32,7 +33,11 @@ export const secretPartsOf = <const N extends string, V extends Right>(
 				events: [SecretShown],
 				rejects: [RecordMissing, FieldUnseen]
 			},
-			{ description: `The server sends this to itself, and refuses it from everybody else.` }
+			{
+				description: FOR_TOOLS
+					? 'The server sends this to itself, and refuses it from everybody else.'
+					: ''
+			}
 		),
 		{ servesPanel: true as const }
 	);
@@ -72,7 +77,9 @@ export const revealingOf = <
 			waitsFor: [log] as const
 		},
 		{
-			description: `The text of a secret of ${withArticle(wordsOf(name).toLowerCase())}, or null when it is empty. The history will name the person who asked, and the field.`
+			description: FOR_TOOLS
+				? `The text of a secret of ${withArticle(wordsOf(name).toLowerCase())}, or null when it is empty. The history will name the person who asked, and the field.`
+				: ''
 		}
 	);
 export type RevealingOf<

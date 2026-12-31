@@ -542,9 +542,11 @@ const buildAggregate = <
 	const changed = Schema.optionalKey(Schema.Array(Schema.String));
 	const guarded = { schema: record, sees, access: access ?? {} } as never;
 	for (const command of commands as ReadonlyArray<OwnCommand & Command>) {
-		if (CHECKED) checkOwn(command, name, options);
+		if (CHECKED) {
+			checkOwn(command, name, options);
+			checkSecretsOf(name, command);
+		}
 		checkGuards(command, options, session);
-		checkSecretsOf(name, command);
 	}
 	const ruled = Object.keys(access ?? {}).find((field) => !editable.includes(field));
 	if (ruled !== undefined) refuse(ruleMistake(ruled));

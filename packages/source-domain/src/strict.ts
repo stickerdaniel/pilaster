@@ -3,7 +3,7 @@ import type * as Rpc from 'effect/rpc/Rpc';
 import * as Schema from 'effect/Schema';
 import * as SchemaIssue from 'effect/SchemaIssue';
 import * as SchemaTransformation from 'effect/SchemaTransformation';
-import type { Command } from '#repo/core/internal';
+import { CHECKED, type Command } from '#repo/core/internal';
 import { secretsCheck } from './secrets.ts';
 
 type Fields = Schema.Struct.Fields;
@@ -47,7 +47,7 @@ const strict = (call: unknown, takes?: Command) => {
 	let served: Served | undefined;
 	const refusing = () => {
 		const { input, ...rest } = Declared.rpc.payloadSchema.fields;
-		const fitting = takes && secretsCheck(takes);
+		const fitting = CHECKED && takes && secretsCheck(takes);
 		const only = onlyThese(input.fields);
 		const payload = Schema.Struct({
 			...rest,
