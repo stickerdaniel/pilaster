@@ -38,11 +38,13 @@ export class MemberRecord extends Records.Aggregate('Member', {
 
 class Teams extends Records.Resource('Teams', {
 	from: TeamRecord,
+	right: SignedIn,
 	title: 'name'
 }) {}
 
 class Members extends Records.Resource('Members', {
 	from: MemberRecord,
+	right: SignedIn,
 	title: 'name',
 	search: ['name'],
 	filters: ['teamId'],
