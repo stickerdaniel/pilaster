@@ -167,18 +167,10 @@ const timesIn = (row: Row, archives: boolean, now: number) => {
 	});
 };
 
-const placesIn = ({ listPlace }: Row, ordering: Ordering | undefined): readonly Problem[] => {
-	const isPlace = Number.isSafeInteger(listPlace) && Number(listPlace) >= 0;
-	if (ordering ? isPlace && Number(listPlace) < MOST_PLACES : listPlace === undefined) return [];
-	return [
-		at(
-			'listPlace',
-			ordering
-				? 'Give the place in the order as a whole number from 0.'
-				: 'This aggregate has no order.'
-		)
-	];
-};
+const placesIn = ({ listPlace }: Row): readonly Problem[] =>
+	Number.isSafeInteger(listPlace) && Number(listPlace) >= 0 && Number(listPlace) < MOST_PLACES
+		? []
+		: [at('listPlace', 'Give the place in the order as a whole number from 0.')];
 
 export const bringWith = ({
 	name,
@@ -193,7 +185,7 @@ export const bringWith = ({
 }: Rules) => {
 	const inputs = Schema.Struct({ id: schema.fields['id'] ?? Schema.String, ...inputsOf(schema) });
 	const decode = Schema.decodeUnknownEffect(Schema.toType(inputs) as Schema.Codec<Values>);
-	const own = new Set<string>([...TIMES, 'listPlace']);
+	const own = new Set<string>([...TIMES, ...(ordering ? ['listPlace'] : [])]);
 	const lists = Object.keys(schema.fields).filter((field) =>
 		holdsReferences(schema.fields[field] ?? Schema.Never)
 	);
@@ -387,7 +379,7 @@ export const bringWith = ({
 					const problems = [
 						...(yield* unfit(values, record)),
 						...timesIn(row, archives, now),
-						...placesIn(row, ordering)
+						...(ordering ? placesIn(row) : [])
 					];
 					if (isHeld(state)) return { id, row, record, problems, held: state.record };
 					if (problems.length === 0) problems.push(...(yield* strayFiles(record)));

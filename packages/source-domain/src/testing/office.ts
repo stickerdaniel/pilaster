@@ -42,7 +42,8 @@ const Ticket = Schema.Struct({
 	id: Schema.String,
 	code: Schema.String.pipe(
 		Schema.withDecodingDefaultKey(Effect.sync(() => crypto.randomUUID().slice(0, 8)))
-	)
+	),
+	listPlace: Schema.NullOr(Schema.Int)
 });
 
 const right = MaySeeShelves;

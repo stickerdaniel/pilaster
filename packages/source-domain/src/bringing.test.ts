@@ -227,7 +227,7 @@ test('a second run writes nothing over a record and names the rows that differ',
 test('a value that the default makes for each record is no difference, and one of the row is', () =>
 	run(({ here }) =>
 		Effect.gen(function* () {
-			const row = { id: 't1', createdAt: LONG_AGO };
+			const row = { id: 't1', listPlace: 3, createdAt: LONG_AGO };
 			yield* here(TicketRecord.bring([row], MOVE));
 			const second = yield* here(TicketRecord.bring([row], MOVE));
 			expect(second).toMatchObject({ brought: 0, left: [], differs: [] });
@@ -329,6 +329,22 @@ test('the rows of an ordered list stand by their old places, also one that comes
 			expect(page?.history).toMatchObject([{ title: 'Created', person: MOVE.by.name }]);
 			const own = yield* ada.StepDetails({ id: 'own' });
 			expect(own?.history.map(({ title }) => title)).toEqual(['Moved', 'Created']);
+		})
+	));
+
+test('a field with the name listPlace is a field where people make no order', () =>
+	run(({ here }) =>
+		Effect.gen(function* () {
+			const row = { id: 't1', code: 'a', listPlace: 3, createdAt: LONG_AGO };
+			const { left } = yield* here(
+				CustomerRecord.bring([customer('c1', { listPlace: 3 } as never)], MOVE)
+			);
+			expect(left).toMatchObject([
+				{ id: 'c1', problems: [{ fields: ['listPlace'], text: 'Customer has no such field.' }] }
+			]);
+			expect(yield* here(TicketRecord.bring([row], MOVE))).toMatchObject({ brought: 1, left: [] });
+			const other = yield* here(TicketRecord.bring([row, { ...row, listPlace: 4 }], MOVE));
+			expect(other.differs).toEqual([{ of: 'Ticket', id: 't1', fields: ['listPlace'] }]);
 		})
 	));
 
