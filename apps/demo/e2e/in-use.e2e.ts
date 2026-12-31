@@ -272,15 +272,15 @@ test('"Free" in a cell stays unsaved after another cell of the row was saved ove
 }) => {
 	await openList(page);
 	await page.evaluate(() => window.events.change('lanterns', { seats: 90 }, 'reception'));
-	await cell(page, 'lanterns', 'name').focus();
+	await cell(page, 'lanterns', 'price').focus();
 	await page.keyboard.press('Enter');
 	await page.keyboard.press('ControlOrMeta+a');
-	await page.keyboard.type('Lantern night');
+	await page.keyboard.type('14');
 	await page.keyboard.press('Enter');
-	await expect.poll(() => stored(page, 'lanterns')).toMatchObject({ name: 'Lantern night' });
+	await expect.poll(() => stored(page, 'lanterns')).toMatchObject({ price: 14 });
 	await freeInCell(page, 'lanterns');
 	await expect(page.getByText('Bea Birch changed Seats to 90.').first()).toBeVisible();
-	expect(await stored(page, 'lanterns')).toMatchObject({ tickets: 'sold', seats: 90 });
+	expect(await stored(page, 'lanterns')).toMatchObject({ tickets: 'sold', price: 14, seats: 90 });
 });
 
 test('"Free" in a cell is refused before the save for a person who may not change the price', async ({
