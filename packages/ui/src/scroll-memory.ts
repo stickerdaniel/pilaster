@@ -43,7 +43,10 @@ export const rememberScroll = Layer.effectDiscard(
 			if (page() === drawn) return;
 			drawn = page();
 			const { action, index, seq: next } = router.location();
-			if (action === 'pop' && next !== seq) scrollAll(entries.get(index));
+			if (action !== 'pop' || next === seq) return;
+			[shown, entry, seq] = [drawn, index, next];
+			scrollAll(entries.get(index));
+			remember();
 		};
 		yield* Effect.acquireRelease(
 			Effect.sync(() => {

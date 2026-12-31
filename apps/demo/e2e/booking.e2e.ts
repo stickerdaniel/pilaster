@@ -135,10 +135,10 @@ for (const { width } of [DESKTOP, PHONE])
 		await expect(firstCode(page)).toHaveText(code);
 		await drawn(page);
 		expect(await offsets(page)).toEqual(before);
+		await scrollTo(boxes(page).last(), 200);
 		await tasks.release();
-		await expect(page).toHaveURL(/status=confirmed/);
-		await drawn(page);
-		expect(await offsets(page)).toEqual(before);
+		await expect(heading(page)).toBeFocused();
+		expect(await offsets(page)).toEqual([before[0], 200]);
 	});
 
 test('Back between two pages of the list returns the offsets of each', async ({ page, full }) => {
