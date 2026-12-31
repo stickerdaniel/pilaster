@@ -48,6 +48,45 @@ describe('what a file field declares', () => {
 		}
 	);
 
+	test('the shape of a picture and its smallest part', () => {
+		const shape = { width: 3, height: 2 };
+		const setupOf = (field: Schema.Constraint) => Admin.fileIn(Schema.NullOr(field));
+		expect(setupOf(Admin.Picture({ most: 1, shape, leastWidth: 600 }))).toMatchObject({
+			shape,
+			leastWidth: 600
+		});
+		expect(setupOf(Admin.Picture({ most: 1, shape }))).not.toHaveProperty('leastWidth');
+		expect(setupOf(Admin.Picture({ most: 1 }))).not.toHaveProperty('shape');
+	});
+
+	test.each([
+		[0, 2],
+		[3, -2],
+		[1.5, 1],
+		[3, Infinity]
+	])('the start refuses the shape %s to %s', (width, height) => {
+		expect(() => Admin.Picture({ most: 1, shape: { width, height } })).toThrow(
+			`The shape of a picture has whole numbers above 0, and ${width} to ${height} is none`
+		);
+	});
+
+	test.each([0, 600.5, 6000])('the start refuses a smallest part %s pixels wide', (leastWidth) => {
+		const shape = { width: 3, height: 2 };
+		expect(() => Admin.Picture({ most: 1, shape, leastWidth })).toThrow(
+			`at most 16 megapixels, and leastWidth: ${leastWidth} is none`
+		);
+	});
+
+	test.each([{ shape: { width: 3, height: 2 } }, { leastWidth: 600 }])(
+		'the start refuses %j on a field that takes other files',
+		(options) => {
+			const given = { accept: ['image/*'], most: 1, ...options };
+			expect(() => Admin.Attachment(given)).toThrow(
+				'Admin.Attachment takes no shape and no leastWidth'
+			);
+		}
+	);
+
 	test.each([0, -1, '0 MB', '6 GB', 1.5] as const)('the start refuses at most %s', (most) => {
 		expect(() => Admin.Attachment({ most })).toThrow('A file has 1 byte to 5 GB');
 	});

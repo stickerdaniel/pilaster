@@ -155,13 +155,15 @@ export {
 	fileNameIn,
 	filesIn,
 	isAccepted,
+	MOST_PIXELS,
 	PICTURE_TYPES,
 	pictureFieldsOf,
 	StoredFile,
 	type FileSetup,
 	type HeldFile,
 	type HoldsFile,
-	type IsAttachment
+	type IsAttachment,
+	type PictureShape
 } from './file.ts';
 export { inPlaceOf, plainSecret, secretIn, secretsIn, SecretBox, type SecretOf } from './secret.ts';
 export {
