@@ -22,6 +22,7 @@ import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { visit } from './app.ts';
+import { withRows } from './rows.ts';
 
 const PEOPLE = {
 	office: personWith('1'),
@@ -353,9 +354,13 @@ export const openTrade = Effect.gen(function* () {
 	const inProcess = TradeApi.layerClientInProcess.pipe(
 		Layer.provide(Layer.succeedContext(services))
 	);
-	const client = yield* Effect.provide(
-		TradeApi.clientInProcess,
-		Layer.merge(Layer.succeedContext(services), carry(Effect.succeed('1:script')))
+	const client = withRows(
+		yield* Effect.provide(
+			TradeApi.clientInProcess,
+			Layer.merge(Layer.succeedContext(services), carry(Effect.succeed('1:script')))
+		),
+		TradeApi,
+		services
 	);
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
