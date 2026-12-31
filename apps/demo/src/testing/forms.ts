@@ -25,7 +25,7 @@ export const openForms = Effect.gen(function* () {
 				Effect.andThen(session.click(locator), session.answered);
 			return {
 				...session,
-				press: (name: string) => click(button(name)),
+				pressButton: (name: string) => click(button(name)),
 				submit: (name: string) => click(within(button(name))),
 				pick: (field: string, choice: string) =>
 					Effect.andThen(

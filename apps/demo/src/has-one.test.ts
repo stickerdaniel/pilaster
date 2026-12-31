@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
-import { openStreet } from './testing/street.ts';
+import { openStreet } from './testing/open-street.ts';
 
 test.each([
 	['who may change it', '1'],

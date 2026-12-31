@@ -40,7 +40,7 @@ test('a group asks yes, no or any per field, and the address is the one of singl
 			const address = () => list.history.current().url;
 			const press = (name: string, text: string) =>
 				Effect.andThen(list.click(answer(name, text)), list.answered);
-			yield* list.press('Delivery: any');
+			yield* list.pressButton('Delivery: any');
 			yield* list.expect(answer('Fragile', 'Any')).toHaveAttribute('aria-checked', 'true');
 			yield* press('Fragile', 'Yes');
 			yield* press('Oversized', 'No');
@@ -50,7 +50,7 @@ test('a group asks yes, no or any per field, and the address is the one of singl
 
 			yield* press('Fragile', 'Any');
 			expect(address()).toBe('/parcels?oversized=false');
-			yield* list.press('Remove the filter Delivery: Not oversized');
+			yield* list.pressButton('Remove the filter Delivery: Not oversized');
 			expect(address()).toBe('/parcels');
 			expect(names()).toEqual(['Cup', 'Lamp', 'Sofa']);
 		})
@@ -62,7 +62,7 @@ test('one press takes back all fields of a group and leaves the other filters', 
 			const visit = yield* parcels;
 			const list = yield* visit('/parcels?fragile=true&oversized=true&signed=true');
 			expect(list.rows()).toHaveLength(1);
-			yield* list.press('Remove the filter Delivery: Fragile, oversized');
+			yield* list.pressButton('Remove the filter Delivery: Fragile, oversized');
 			expect(list.history.current().url).toBe('/parcels?signed=true');
 			yield* list.expect(button('Cover: Signed')).toExist();
 		})
@@ -74,7 +74,7 @@ test('a group leaves out a field that a person may not see, and goes with its la
 			const visit = yield* parcels;
 			const rowsOf = Effect.fn(function* (person?: string) {
 				const list = yield* visit('/parcels?signed=true', person);
-				yield* list.press('Delivery: any');
+				yield* list.pressButton('Delivery: any');
 				const rows = list.root.all(HtmlLocator.role('radiogroup'));
 				return { list, rows: rows.map(({ attrs }) => attrs?.['aria-label']) };
 			});

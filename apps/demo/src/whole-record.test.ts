@@ -69,7 +69,7 @@ test('the answer of an own command that breaks the check is refused', () =>
 	Effect.gen(function* () {
 		const { visit, record } = yield* stored;
 		const session = yield* visit('/trips/sea');
-		yield* session.press('Extend');
+		yield* session.pressButton('Extend');
 		yield* session.type(input('Days'), '-9');
 		yield* session.submit('Extend trip');
 		yield* session.expect(alert).toHaveText(`Sea was not updated${ENDS}`);
@@ -84,7 +84,7 @@ test('an own action without an input offers only to close after a refusal', () =
 	Effect.gen(function* () {
 		const { visit } = yield* stored;
 		const session = yield* visit('/trips/sea');
-		yield* session.press('Shorten');
+		yield* session.pressButton('Shorten');
 		yield* session.submit('Shorten trip');
 		yield* session.expect(alert).toHaveText(`Sea was not updated${ENDS}`);
 		yield* session.expect(within(button('Shorten trip'))).toBeAbsent();
@@ -139,11 +139,11 @@ test('an old record that breaks the check takes every change that leaves its fie
 		yield* client.TripDetails({ id: 'sea' }, { atLeast });
 		tripChecks.current = true;
 		const session = yield* visit('/trips/sea');
-		yield* session.press('Edit');
+		yield* session.pressButton('Edit');
 		yield* session.type(input('Name (optional)'), 'Ocean');
 		yield* session.submit('Save');
 		yield* session.expect(surface).toBeAbsent();
-		yield* session.press('Edit');
+		yield* session.pressButton('Edit');
 		yield* session.type(input('To'), '2');
 		yield* session.submit('Save');
 		yield* session.expect(text(ENDS)).toExist();

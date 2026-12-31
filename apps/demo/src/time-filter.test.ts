@@ -23,17 +23,17 @@ test('a list filters by a time of its schema, and the address keeps the choice',
 		const list = yield* visit('/loans');
 		const museums = () => list.rows().map((row) => /^[A-Z][a-z]+/.exec(row)?.[0]);
 		expect(museums()).toHaveLength(4);
-		yield* list.press('Due back: any');
+		yield* list.pressButton('Due back: any');
 		for (const [option, shown] of [
 			['Upcoming', ['North']],
 			['Past', ['East', 'South']],
 			['Last 7 days', ['South']]
 		] as const) {
-			yield* list.press(option);
+			yield* list.pressButton(option);
 			yield* list.expect(button(`Due back: ${option}`)).toExist();
 			expect(museums()).toEqual(shown);
 		}
-		yield* list.press('Last 7 days');
+		yield* list.pressButton('Last 7 days');
 		expect(museums()).toHaveLength(4);
 		const link = yield* visit('/loans?due=last+30+days');
 		yield* link.expect(button('Due back: Last 30 days')).toExist();

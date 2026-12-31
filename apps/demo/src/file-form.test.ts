@@ -43,7 +43,7 @@ const recordsIn = (hall: Hall, count: number) =>
 	);
 const textsIn = (session: Opened, target: Locator.Locator) =>
 	session.root.all(target).map(Locator.textOf);
-const said = (session: Session) => textsIn(session, alert);
+const said = (session: Opened) => textsIn(session, alert);
 const eventually = (session: Opened, isTrue: () => boolean) =>
 	session.until(
 		Effect.asVoid(
@@ -53,25 +53,25 @@ const eventually = (session: Opened, isTrue: () => boolean) =>
 			)
 		)
 	);
-const passes = (session: Session, isTrue: () => boolean) =>
+const passes = (session: Opened, isTrue: () => boolean) =>
 	Effect.repeat(session.wait('1 second'), { until: () => isTrue(), times: 60 });
-const statuses = (session: Session) =>
+const statuses = (session: Opened) =>
 	textsIn(session, HtmlLocator.role('status')).filter((text) => text !== '');
-const asked = (session: Session) => textsIn(session, HtmlLocator.role('alertdialog')).join();
-const comesBack = (session: Session) =>
+const asked = (session: Opened) => textsIn(session, HtmlLocator.role('alertdialog')).join();
+const comesBack = (session: Opened) =>
 	session
 		.setVisible(false)
 		.pipe(Effect.andThen(session.setVisible(true)), Effect.andThen(session.answered));
 const isOpen = (session: Opened) => session.root.all(surface).length > 0;
 const onItsWay = within(HtmlLocator.role('progressbar'));
-const arrives = (session: Session) =>
+const arrives = (session: Opened) =>
 	eventually(session, () => session.root.all(onItsWay).length === 0 || said(session).length > 0);
 const saves = (session: Session, name = 'Save') =>
 	Effect.andThen(
-		session.press(name),
+		session.pressButton(name),
 		eventually(session, () => !isOpen(session))
 	);
-const chosen = (session: Session, field: Locator.Locator = manual) =>
+const chosen = (session: Opened, field: Locator.Locator = manual) =>
 	textsIn(session, Locator.inside(field, HtmlLocator.role('listitem')));
 
 const replacedBySomebody = ({ client }: Hall, id: string) =>
@@ -132,11 +132,11 @@ test('a failed file keeps the save back until a person tries again or removes it
 			yield* session.drop(manual, { files: [pdf('saw.pdf')] });
 			yield* arrives(session);
 			expect(chosen(session)).toEqual([expect.stringContaining('The connection was lost.')]);
-			yield* session.press('Create machine');
+			yield* session.pressButton('Create machine');
 			expect(said(session)).toContain('Try this file again, or remove it.');
 			expect(yield* recordsOf(hall)).toEqual([]);
 			yield* hall.uploads.recover;
-			yield* session.press('Try again: saw.pdf');
+			yield* session.pressButton('Try again: saw.pdf');
 			yield* arrives(session);
 			expect(said(session)).toEqual([]);
 			yield* saves(session, 'Create machine');
@@ -153,7 +153,7 @@ test('a canceled upload ends its request, and the file from before is back', () 
 			yield* session.drop(manual, { files: [pdf('second.pdf')] });
 			yield* eventually(session, () => hall.uploads.sent.includes('second.pdf'));
 			expect(chosen(session)).toEqual([expect.stringMatching(/^second\.pdf/)]);
-			yield* session.press('Cancel second.pdf');
+			yield* session.pressButton('Cancel second.pdf');
 			expect(hall.uploads.cut).toHaveLength(1);
 			expect(chosen(session)).toEqual([expect.stringMatching(/^first\.pdf/)]);
 			yield* session.expect(within(Locator.text('No unsaved changes'))).toExist();
@@ -166,13 +166,13 @@ test('a person takes a file out, brings it back, and takes it out for good', () 
 		Effect.gen(function* () {
 			const { kept, record, edit } = yield* made;
 			const session = yield* edit;
-			yield* session.press('Remove first.pdf');
+			yield* session.pressButton('Remove first.pdf');
 			expect(chosen(session)).toEqual([expect.stringContaining('Removed on save')]);
-			yield* session.press('Undo: first.pdf');
+			yield* session.pressButton('Undo: first.pdf');
 			yield* session.expect(within(Locator.text('No unsaved changes'))).toExist();
-			yield* session.press('Remove first.pdf');
+			yield* session.pressButton('Remove first.pdf');
 			expect((yield* kept)?.manual).toEqual(record.manual);
-			yield* session.press('Save');
+			yield* session.pressButton('Save');
 			expect((yield* kept)?.manual).toBeNull();
 		})
 	));
@@ -184,7 +184,7 @@ test('the history says which file came, and which one went', () =>
 			const session = yield* edit;
 			yield* session.drop(manual, { files: [pdf('second.pdf')] });
 			yield* arrives(session);
-			yield* session.press('Save');
+			yield* session.pressButton('Save');
 			const page = yield* hall.open(`/machines/${record.id}`);
 			expect(
 				textsIn(page, Locator.inside(HtmlLocator.role('list'), HtmlLocator.role('listitem')))
@@ -197,7 +197,7 @@ test('a part that may have a photo is added without one', () =>
 		Effect.gen(function* () {
 			const { kept, edit } = yield* made;
 			const session = yield* edit;
-			yield* session.press('Add defect');
+			yield* session.pressButton('Add defect');
 			yield* session.type(input('Text (optional)'), 'The guard is loose');
 			yield* saves(session);
 			expect((yield* kept)?.defects).toMatchObject([
@@ -212,7 +212,7 @@ test('a copy takes a defect along without its photo, and starts without pictures
 			const { hall, kept, record, edit } = yield* made;
 			const session = yield* edit;
 			yield* session.drop(placeFor('Pictures'), { files: [png('front.png')] });
-			yield* session.press('Add defect');
+			yield* session.pressButton('Add defect');
 			yield* session.type(input('Text (optional)'), 'The guard is loose');
 			yield* session.drop(placeFor('Photo (optional)'), { files: [png('guard.png')] });
 			yield* arrives(session);
@@ -237,7 +237,7 @@ test('a part that needs a title takes a file of its own', () =>
 			const session = yield* edit;
 			const picture = placeFor('File (optional)');
 			for (const name of ['front', 'back']) {
-				yield* session.press('Add drawing');
+				yield* session.pressButton('Add drawing');
 				yield* session.type(input('Title'), name);
 				yield* session.drop(picture, { files: [png(`${name}.png`)] });
 				yield* arrives(session);
@@ -317,7 +317,7 @@ test('a file that somebody replaced meanwhile is named at the field, and the nex
 			yield* session.drop(manual, { files: [pdf('mine.pdf')] });
 			yield* arrives(session);
 			yield* replacedBySomebody(hall, record.id);
-			yield* session.press('Save');
+			yield* session.pressButton('Save');
 			expect(said(session)).toEqual([expect.stringMatching(/changed it.* while you typed\.$/)]);
 			expect(chosen(session)).toEqual([expect.stringMatching(/^mine\.pdf/)]);
 			yield* saves(session);
@@ -432,7 +432,7 @@ test('a save without an answer goes through the second time, on one record and w
 const withPicture = Effect.gen(function* () {
 	const machine = yield* made;
 	const session = yield* machine.edit;
-	yield* session.press('Add drawing');
+	yield* session.pressButton('Add drawing');
 	yield* session.type(input('Title'), 'front');
 	yield* session.drop(placeFor('File (optional)'), { files: [png('front.png')] });
 	yield* arrives(session);
@@ -574,7 +574,7 @@ test('two parts with one file stand on the page of their record', () =>
 	run(
 		Effect.gen(function* () {
 			const { session, saved, page: opened } = yield* withPicture;
-			yield* session.press('Duplicate drawing 1');
+			yield* session.pressButton('Duplicate drawing 1');
 			yield* saved(2);
 			const page = yield* opened;
 			expect(page.root.all(button('Download front.png'))).toHaveLength(2);
@@ -664,7 +664,7 @@ test('"Cancel" goes back to the file that the record has by now', () =>
 			yield* replacedBySomebody(hall, record.id);
 			yield* comesBack(session);
 			yield* passes(session, () => textsIn(session, surface).join().includes('theirs.pdf'));
-			yield* session.press('Cancel mine.pdf');
+			yield* session.pressButton('Cancel mine.pdf');
 			expect(chosen(session)).toEqual([expect.stringMatching(/^theirs\.pdf/)]);
 			expect(statuses(session)).toContain('No unsaved changes');
 			yield* saves(session);
@@ -752,7 +752,7 @@ test('a refused file is gone in the next form', () =>
 			yield* session.type(input('Name (optional)'), 'Drill');
 			yield* session.drop(manual, { files: [png('private.png')] });
 			expect(chosen(session)).toEqual([expect.stringContaining('private.png')]);
-			yield* session.press('Create machine');
+			yield* session.pressButton('Create machine');
 			yield* session.wait('1 second');
 			expect(yield* recordsIn(hall, 1)).toHaveLength(1);
 			expect(chosen(session)).toEqual([]);
