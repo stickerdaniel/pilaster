@@ -124,6 +124,8 @@ An open lens asks for its rows and its number every 15 seconds. A record that so
 
 The rows and their number stand still while a person works: while a row is ticked, while they type in the search or in a cell, and while a dialog or a menu is open. The number in the menu goes on. The next round after that brings the new rows. What the person saves themselves shows at once.
 
+An action from the menu of a row runs on the record that the person reads there, also when somebody else gave the row another one meanwhile. A change of their own can bring such a row under an open menu. The menu closes then, and nothing runs.
+
 A lens of several pages asks for the page before and the page after too, so that the next page opens at once.
 
 ## The address
