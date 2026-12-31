@@ -162,6 +162,14 @@ const columnsOf = (record: RecordSchema): readonly Column[] => {
 };
 
 const UNCOMPRESSED_BYTES = 8160;
+const LONGEST_HOLD = '1s';
+
+interface Index {
+	readonly name: string;
+	readonly columns: readonly string[];
+	readonly beside?: readonly string[];
+	readonly insteadOf?: string;
+}
 
 const PLANNED_EACH_TIME =
 	"SELECT set_config('jit', 'off', true), set_config('plan_cache_mode', 'force_custom_plan', true)";
@@ -214,37 +222,62 @@ const openTable = Effect.fnUntraced(function* (
 			if (unfit) return yield* new PartUnfit({ table: name, list, field });
 		}
 		const first = sorts.slice(0, 1);
-		const orders: ReadonlyArray<{
-			readonly name: string;
-			readonly columns: readonly string[];
-			readonly beside?: string;
-			readonly before?: string;
-		}> = [
-			...sorts.map((by) => ({ name: by, columns: [sortNameOf(schema, by)] })),
+		const isArchivable = kindOf(schema.fields['archived'] ?? Schema.Never) === 'boolean';
+		const orders: readonly Index[] = [
+			...sorts.map((by, place) => ({
+				name: by,
+				columns: [sortNameOf(schema, by)],
+				...(isArchivable &&
+					place === 0 && {
+						name: `${by} beside archived`,
+						beside: ['value.archived', 'value.id'],
+						insteadOf: by
+					})
+			})),
 			...referencesIn(schema)
 				.filter((field) => !holdsList(field))
 				.map((field) => {
 					const inside = field === placedWithin ? [LIST_PLACE] : first;
 					const plain = [field, ...inside].join(' ');
-					const [other] = ends.includes(field) ? ends.filter((end) => end !== field) : [];
+					const beside = [
+						...(isArchivable ? ['archived'] : []),
+						...(ends.includes(field) ? ends.filter((end) => end !== field) : [])
+					];
 					return {
-						name: other === undefined ? plain : `${plain} beside ${other}`,
+						name: beside.length > 0 ? `${plain} beside ${beside.join(' ')}` : plain,
 						columns: [`value.${field}`, ...inside.map((by) => sortNameOf(schema, by))],
-						...(other !== undefined && { beside: `value.${other}`, before: plain })
+						...(beside.length > 0 && {
+							beside: beside.map((each) => `value.${each}`),
+							insteadOf: plain
+						})
 					};
 				})
 		];
-		for (const { name: by, columns, beside, before } of orders) {
+		for (const { name: by, columns, beside } of orders)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, by))}
 				ON ${table} (${sql.csv([...columns.map(named), id])})
-				${beside === undefined ? sql`` : sql`INCLUDE (${named(beside)})`} WHERE ${row} IS NOT NULL`;
-			if (before !== undefined) yield* sql`DROP INDEX IF EXISTS ${raw(indexName(name, before))}`;
-		}
+				${beside ? sql`INCLUDE (${sql.csv(beside.map(named))})` : sql``} WHERE ${row} IS NOT NULL`;
 		if (key !== undefined)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${key} exactly`))}
 				ON ${table} USING hash (${named(`value.${key}`)}) WHERE ${row} IS NOT NULL`;
+		const replaced = orders.flatMap(({ insteadOf }) =>
+			insteadOf === undefined ? [] : [indexName(name, insteadOf)]
+		);
+		return yield* sql<{ readonly index: string }>`
+			SELECT index FROM unnest(${replaced}::text[]) AS index WHERE to_regclass(index) IS NOT NULL`;
 	});
-	yield* sql.withTransaction(prepare);
+	const drop = Effect.fnUntraced(function* (index: string) {
+		yield* sql`SELECT set_config('lock_timeout', ${LONGEST_HOLD}, true)`;
+		yield* sql`DROP INDEX IF EXISTS ${raw(index)}`;
+	});
+	for (const { index } of yield* sql.withTransaction(prepare))
+		yield* sql
+			.withTransaction(drop(index))
+			.pipe(
+				Effect.catchCause((cause) =>
+					Effect.logWarning(`The index ${index} is of no use and stays until the next start`, cause)
+				)
+			);
 
 	const { matching, every, some } = filtersOn(sql, (field) => {
 		const schemaOf = schema.fields[field];
