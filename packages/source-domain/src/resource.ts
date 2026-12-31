@@ -528,6 +528,7 @@ export const resourceWith =
 					])
 				],
 				...(ordering?.within != null && { placedWithin: ordering.within }),
+				...(link && { ends: link.between }),
 				...(declared?.by !== undefined && { by: declared.by })
 			},
 			rows: views.Rows as unknown as Domain.Projection.Any,

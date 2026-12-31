@@ -170,6 +170,37 @@ test('a table with a reference and without a sort opens and finds its rows', asy
 	expect(await run(table.all({ where: { shelfId: '7' } }))).toEqual([row]);
 });
 
+test('a panel on an older table gets the new index of a link and loses the old one', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const sql = Context.get(await run(Layer.build(client)), SqlClient);
+	const refers = Schema.String.pipe(refersTo(() => Part));
+	const schema = Schema.Struct({ id: Schema.String, roomId: refers, personId: refers });
+	const row = { id: 'k', roomId: 'attic', personId: 'ann' };
+	const open = async (more: Partial<TableShape<typeof schema>>) => {
+		const of = { name: 'Keys', schema, search: [], sorts: ['id'], ...more };
+		const table = await openTable(layerPostgres(Layer.fresh(client)), of);
+		expect(await run(table.all({ where: { roomId: 'attic' } }))).toEqual(more.ends ? [row] : []);
+		const found = await run(
+			sql<{ readonly made: string }>`SELECT indexdef AS made FROM pg_indexes
+				WHERE tablename = 'Keys' AND indexdef LIKE '%value.%'`
+		);
+		const columns = found.map(({ made }) => made.replace(/^.*USING btree /su, ''));
+		return { table, columns };
+	};
+	const old = await open({});
+	const [byRoom, byPerson] = ['roomId', 'personId'].map(
+		(field) => `("value.${field}", "sort.id", id)`
+	);
+	const kept = 'WHERE ("row" IS NOT NULL)';
+	expect(old.columns.toSorted()).toEqual([`${byPerson} ${kept}`, `${byRoom} ${kept}`]);
+	await run(old.table.write([{ id: 'k', row, stream: 'Key/k', seq: 1 }]));
+	const { columns } = await open({ ends: ['roomId', 'personId'] });
+	expect(columns.toSorted()).toEqual([
+		`${byPerson} INCLUDE ("value.roomId") ${kept}`,
+		`${byRoom} INCLUDE ("value.personId") ${kept}`
+	]);
+});
+
 test('the store opens no connection before the first call, and finds a database that comes later', async () => {
 	let isUp = false;
 	const { client } = await run(postgres.emptyDatabase);

@@ -6,7 +6,7 @@ import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import type { After, RecordSchema } from '#repo/core/internal';
+import { refersTo, type After, type RecordSchema } from '#repo/core/internal';
 import type { Settled, TakenLine } from './run-rows.ts';
 import { RecordStore, type Selection, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -819,6 +819,128 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(await among({ within, where: { left: 'mug' } })).toBe(1);
 		const all = await run(links.all({ where: { left: 'mug' }, within }));
 		expect(all.map(({ id }) => id)).toEqual(['mug:acme']);
+	});
+
+	const renting = async () => {
+		const store = openStore();
+		const table = (
+			name: string,
+			fields: Schema.Struct.Fields,
+			rows: ReadonlyArray<{ readonly id: string; readonly [field: string]: unknown }>
+		) =>
+			openTable(
+				{
+					name,
+					schema: Schema.Struct({ id: Schema.String, ...fields }),
+					search: [],
+					filters: [],
+					sorts: ['id'],
+					...(name === 'Keys' && { ends: ['roomId', 'personId'] as const })
+				},
+				rows,
+				store
+			);
+		const refers = Schema.NullOr(
+			Schema.String.pipe(refersTo(() => Schema.Struct({ id: Schema.String })))
+		);
+		const rooms = await table('Rooms', { state: Schema.String, partOf: refers }, [
+			{ id: 'attic', state: 'open', partOf: null },
+			{ id: 'cellar', state: 'closed', partOf: 'attic' },
+			{ id: 'hall', state: 'open', partOf: 'hall' },
+			{ id: 'null', state: 'closed', partOf: null },
+			{ id: 'wide \uE001', state: 'open', partOf: 'cellar' }
+		]);
+		await table('Bookings', { roomId: refers, until: Schema.Number }, [
+			{ id: 'b1', roomId: 'attic', until: 5 },
+			{ id: 'b2', roomId: 'attic', until: 9 },
+			{ id: 'b3', roomId: 'hall', until: 1 },
+			{ id: 'b4', roomId: null, until: 9 },
+			{ id: 'b5', roomId: 'wide \uE001', until: 9 }
+		]);
+		await table('People', { shop: Schema.String }, [
+			{ id: 'ann', shop: 'north' },
+			{ id: 'attic', shop: 'north' },
+			{ id: 'bob', shop: 'south' }
+		]);
+		await table('Keys', { roomId: refers, personId: refers }, [
+			{ id: 'k1', roomId: 'attic', personId: 'bob' },
+			{ id: 'k2', roomId: 'cellar', personId: 'ann' },
+			{ id: 'k3', roomId: 'hall', personId: 'gone' }
+		]);
+		return { store: await store, rooms };
+	};
+	const heldBy = (table: string, where: object = {}, through = 'roomId') => ({
+		table,
+		through,
+		where
+	});
+
+	test.each([
+		['a yes', { booked: true }, ['attic', 'hall', 'wide \uE001']],
+		['a no', { booked: false }, ['cellar', 'null']],
+		['a no in other words', { booked: { not: true } }, ['cellar', 'null']],
+		['both', { booked: { in: [true, false] } }, ['attic', 'cellar', 'hall', 'null', 'wide \uE001']],
+		['neither', { booked: null }, []],
+		['a condition on the other row', { later: true }, ['attic', 'wide \uE001']],
+		['its opposite', { NOT: { later: true } }, ['cellar', 'hall', 'null']],
+		['two of them', { booked: true, later: false }, ['hall']],
+		['one beside a field', { booked: true, state: 'open' }, ['attic', 'hall', 'wide \uE001']],
+		[
+			'one or a field',
+			{ OR: [{ booked: false }, { state: 'open' }] },
+			['attic', 'cellar', 'hall', 'null', 'wide \uE001']
+		],
+		[
+			'one or the other',
+			{ OR: [{ later: true }, { booked: false }] },
+			['attic', 'cellar', 'null', 'wide \uE001']
+		],
+		['neither one nor a field', { NOT: { OR: [{ later: true }, { state: 'closed' }] } }, ['hall']],
+		['a table that names itself', { parted: true }, ['attic', 'cellar', 'hall']],
+		['a link', { kept: true }, ['attic', 'cellar', 'hall']],
+		['a link whose other side counts', { keptNorth: true }, ['cellar']],
+		[
+			'no link whose other side counts',
+			{ keptNorth: false },
+			['attic', 'hall', 'null', 'wide \uE001']
+		]
+	] as const)('rows are found by the rows that name them: %s', async (_, where, expected) => {
+		const { store, rooms } = await renting();
+		const has = {
+			booked: heldBy('Bookings'),
+			later: heldBy('Bookings', { until: { gt: 4 } }),
+			parted: heldBy('Rooms', {}, 'partOf'),
+			kept: heldBy('Keys'),
+			keptNorth: {
+				...heldBy('Keys'),
+				within: { personId: { table: 'People', where: { shop: 'north' } as object } }
+			}
+		};
+		const selection = { where: {}, asked: [{ where: where as object, has }] };
+		const byId = { by: 'id', descending: false } as const;
+		const idsOf = (rows: ReadonlyArray<{ readonly id: string }>) => rows.map(({ id }) => id);
+		expect(idsOf(await run(rooms.all(selection)))).toEqual(expected);
+		expect(await run(rooms.count(selection))).toBe(expected.length);
+		expect(idsOf((await run(rooms.page(selection, byId, null, 9))).entries)).toEqual(expected);
+		expect((await run(rooms.find(selection, 'id', 9))).count).toBe(expected.length);
+		expect((await run(rooms.tally(selection, 'state' as 'id', 9))).count).toBe(expected.length);
+		const open = Effect.map(RecordStore, ({ counts }) => counts);
+		const counts = await run(Effect.provide(open, store));
+		const twice = [
+			{ table: 'Rooms', selection },
+			{ table: 'Rooms', selection: { where: {} } }
+		];
+		expect(await run(counts(twice, 9))).toEqual([expected.length, 5]);
+	});
+
+	test('two lists of conditions narrow each other, and each keeps its own names', async () => {
+		const { rooms } = await renting();
+		const asked = [
+			{ where: { held: true } as object, has: { held: heldBy('Bookings') } },
+			{ where: { held: false } as object, has: { held: heldBy('Keys') } }
+		];
+		const found = await run(rooms.all({ where: {}, asked }));
+		expect(found.map(({ id }) => id)).toEqual(['wide \uE001']);
 	});
 
 	test('a table names the links of a record, also those that were removed', async () => {

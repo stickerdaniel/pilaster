@@ -10,9 +10,10 @@ import type { AnyRow, RecordStore, Table, TableShape } from './store.ts';
 
 export const memoryStore = (): typeof RecordStore.Service => {
 	const tables = new Map<string, ReturnType<typeof memoryTable<AnyRow>>>();
-	const rowsOf: RowsOf = ({ table, where, search }) =>
-		tables.get(table)?.rowsIn({ where, ...(search && { search: { ...search, refers: {} } }) }) ??
-		[];
+	const rowsOf: RowsOf = ({ table, where, within = {}, search }) =>
+		tables
+			.get(table)
+			?.rowsIn({ where, within, ...(search && { search: { ...search, refers: {} } }) }) ?? [];
 	const opened = new Map<string, OpenedTable>();
 	const { rows, deletedFrom, isDeleted } = memoryDeletions(opened);
 	return {
