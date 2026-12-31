@@ -13,6 +13,7 @@ import { expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { countedBy, type RecordSchema } from '#repo/core/internal';
 import { RecordStore, type Table, type TableShape, type Write } from './store.ts';
+import { receiptsOf } from './testing/receipts.ts';
 import {
 	Asker,
 	guardsLive,
@@ -67,17 +68,16 @@ const stocked = Effect.fn(function* (store?: Layer.Layer<RecordStore>) {
 	const { as } = yield* openWorkshop(store);
 	const [ada, bo, gil] = yield* Effect.all((['ada', 'bo', 'gil'] satisfies PersonId[]).map(as));
 	const { client } = ada as Session;
-	yield* client.CreateShelf(wall);
-	yield* client.CreateShelf({ id: 'locked', name: 'Safe', locked: true });
-	yield* client.CreateTool({ id: 'drill', ...tool });
-	yield* client.CreateTool({ id: 'saw', ...tool, name: 'Saw', shelfId: 'locked', price: 60 });
-	const { commits } = yield* client.CreateTool({
-		id: 'laser',
-		...tool,
-		name: 'Laser',
-		secret: true
-	});
-	yield* client.ToolPage({ ...listing, after: null }, { atLeast: commits });
+	const atLeast = receiptsOf(
+		yield* Effect.all([
+			client.CreateShelf(wall),
+			client.CreateShelf({ id: 'locked', name: 'Safe', locked: true }),
+			client.CreateTool({ id: 'drill', ...tool }),
+			client.CreateTool({ id: 'saw', ...tool, name: 'Saw', shelfId: 'locked', price: 60 }),
+			client.CreateTool({ id: 'laser', ...tool, name: 'Laser', secret: true })
+		])
+	);
+	yield* client.ToolPage({ ...listing, after: null }, { atLeast });
 	const after = <A extends Receipt, E>(sent: Effect.Effect<A, E>) =>
 		Effect.tap(sent, ({ commits: atLeast }) =>
 			Effect.orDie(
@@ -644,8 +644,13 @@ test('a change of one field closes another that is sent with it', () =>
 const shelved = Effect.fn(function* () {
 	const session = yield* stocked();
 	const { client } = session.ada;
-	yield* client.CreateShelf({ id: 'gone', name: 'Old wall', locked: false });
-	yield* client.ArchiveShelf({ id: 'gone' });
+	const atLeast = receiptsOf(
+		yield* Effect.all([
+			client.CreateShelf({ id: 'gone', name: 'Old wall', locked: false }),
+			client.ArchiveShelf({ id: 'gone' })
+		])
+	);
+	yield* client.ShelfCount(everything, { atLeast });
 	return session;
 });
 const byGuest = { name: 'Drill', supplier: '', note: null, secret: false };
@@ -1190,10 +1195,10 @@ test('an aggregate written by hand gives the same resource, with many records in
 				Effect.map(session.keys.list(sorted, null), ({ entries }) =>
 					entries.map(({ record }) => record.label)
 				);
-			yield* labels(ada).pipe(
-				Effect.delay('5 millis'),
-				Effect.repeat({ until: (found) => found.length === 3 })
-			);
+			const atLeast = [{ stream: 'Key/ring', version: 6 }];
+			yield* ada.client.KeyCount(everything, { atLeast });
+			yield* ada.client.KeyDetails({ id: 'found' }, { atLeast });
+			expect(yield* labels(ada)).toHaveLength(3);
 			expect(yield* labels(gil)).toEqual(['Found again', 'Front door']);
 			expect(yield* gil.keys.get('spare')).toEqual(Option.none());
 			const melted = Option.getOrThrow(yield* gil.keys.get('old'));
@@ -1249,16 +1254,14 @@ const planned = Effect.fn(function* () {
 	const [ada, bo, gil] = yield* Effect.all((['ada', 'bo', 'gil'] satisfies PersonId[]).map(as));
 	const { client } = ada as Session;
 	planRule.current = () => ({});
-	yield* client.CreateBrand({ id: 'b', name: 'Hartwell' });
-	yield* client.CreateLabel({ id: 'l', name: 'urgent' });
-	yield* client.CreatePlan({ id: 'P-1', name: 'Red plan', ...plan });
-	const { commits: atLeast } = yield* client.CreatePlan({
-		id: 'P-2',
-		name: 'Blue plan',
-		...plan,
-		team: 'blue',
-		brandId: 'b'
-	});
+	const atLeast = receiptsOf(
+		yield* Effect.all([
+			client.CreateBrand({ id: 'b', name: 'Hartwell' }),
+			client.CreateLabel({ id: 'l', name: 'urgent' }),
+			client.CreatePlan({ id: 'P-1', name: 'Red plan', ...plan }),
+			client.CreatePlan({ id: 'P-2', name: 'Blue plan', ...plan, team: 'blue', brandId: 'b' })
+		])
+	);
 	yield* client.PlanPage({ ...byName, after: null }, { atLeast });
 	return { ada, bo, gil } as {
 		readonly ada: Session;

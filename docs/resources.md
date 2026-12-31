@@ -213,6 +213,8 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 }) {}
 ```
 
+While the form of a stored record with a relation is open, the page reads this record again every 15 seconds. When somebody lets the person see a related record again, it comes back into the form, and the message that the person can no longer remove it goes. What the person typed stays. A tab in the background asks for nothing.
+
 ## Tell two records of one name apart
 
 `subtitle` names a field that stands in small letters below the title. Two customers with the name Kim Lee then have their email addresses to tell them apart. This is `customers.ts`:

@@ -20,6 +20,7 @@ import {
 	TAGS
 } from './testing/gallery.ts';
 import { startPostgres } from './testing/postgres.ts';
+import { receiptsOf } from './testing/receipts.ts';
 
 const scope = Scope.makeUnsafe();
 const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
@@ -503,15 +504,15 @@ test('a list that held more words than it takes references keeps its record in u
 				yield* Effect.flip(change(2, { labelIds: { ...NONE, added: ['red'] } }))
 			).toMatchObject({ _tag: 'RecordUnfit' });
 
-			yield* after.CreateBook({ id: 'blank', name: 'Blank', labelIds: [] });
-			const { commits } = yield* after.CreateBook({
-				id: 'novel',
-				name: 'Novel',
-				labelIds: ['red']
-			});
+			const atLeast = receiptsOf(
+				yield* Effect.all([
+					after.CreateBook({ id: 'blank', name: 'Blank', labelIds: [] }),
+					after.CreateBook({ id: 'novel', name: 'Novel', labelIds: ['red'] })
+				])
+			);
 			const page = yield* after.BookPage(
 				{ search: '', filters: { labelIds: [null] as never }, ...listing },
-				{ atLeast: commits }
+				{ atLeast }
 			);
 			expect(page.entries.map(({ record }) => record.id)).toEqual(['blank']);
 		})

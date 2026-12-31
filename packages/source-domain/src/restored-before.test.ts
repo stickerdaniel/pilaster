@@ -55,6 +55,10 @@ const page = {
 	after: null
 } as const;
 const by = { id: 'bo', name: 'Bo' };
+const atLeast = [
+	{ stream: 'Lamp/floor', version: 3 },
+	{ stream: 'Lamp/wall', version: 4 }
+];
 
 const restoredBefore = Effect.gen(function* () {
 	const host = Layer.succeedContext(
@@ -112,17 +116,11 @@ test('a record that somebody restored before stays readable without the generate
 			);
 			expect(Object.keys(client)).not.toContain('RestoreLamp');
 
-			const found = yield* eventually(
-				client.LampDetails({ id: 'floor' }),
-				(found) => found !== null
-			);
+			const found = yield* client.LampDetails({ id: 'floor' }, { atLeast });
 			expect(found?.record).toMatchObject({ name: 'floor', archived: false });
 			expect(found?.history.map(({ title }) => title)).toEqual(['Restored', 'Archived', 'Created']);
 
-			const { entries } = yield* eventually(
-				client.LampPage(page),
-				({ entries }) => entries.length === 2
-			);
+			const { entries } = yield* client.LampPage(page, { atLeast });
 			expect(entries.map(({ record }) => [record.id, record.archived])).toEqual([
 				['floor', false],
 				['wall', true]
