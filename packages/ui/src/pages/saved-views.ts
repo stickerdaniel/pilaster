@@ -42,7 +42,7 @@ import {
 	type AnyView,
 	type Content
 } from './view-store.ts';
-import { linesOf, savedText, whyClosed } from './view-words.ts';
+import { linesOf, orderNamed, savedText, whyClosed } from './view-words.ts';
 
 export { ViewBar } from './view-bar.ts';
 export { addressOf } from './view-store.ts';
@@ -194,7 +194,7 @@ export const viewOn = (
 	const keeps = [
 		now.search !== '' && `the search for "${now.search}"`,
 		set > 0 && count(set, 'filter', 'filters'),
-		now.sort && `the order by ${kit.field(now.sort.by).title.toLowerCase()}`,
+		now.sort && orderNamed(kit, now.sort).inText,
 		count(shown.length, 'column', 'columns')
 	].filter((part) => typeof part === 'string');
 

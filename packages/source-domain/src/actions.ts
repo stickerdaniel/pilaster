@@ -4,7 +4,9 @@ import { pairIn } from './link-ids.ts';
 import {
 	FieldClosed,
 	FileRefused,
+	GapFull,
 	LinkExists,
+	OrderChanged,
 	RecordArchived,
 	RecordExists,
 	RecordIdRefused,
@@ -27,6 +29,7 @@ export interface Written {
 	readonly Restore?: Admin.Command;
 	readonly deletes?: Admin.Right;
 	readonly Delete?: Admin.Command;
+	readonly Reorder?: Admin.Command;
 }
 
 export type OnMany = 'Archive' | 'Restore' | 'Delete';
@@ -205,6 +208,8 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 		text: ({ reason }: { readonly reason: string }) => `A ${one} cannot have this ID: ${reason}.`
 	},
 	RecordMissing: { current: () => null, text: () => `This ${one} is gone.` },
+	OrderChanged: { text: () => 'The list has changed.' },
+	GapFull: { text: () => 'Move one of the two neighbours first.' },
 	RecordArchived: {
 		current: () => ({ archived: true }),
 		text: ({ by }: { readonly by: string }) =>
@@ -334,7 +339,9 @@ const refusalsOf = (
 const OURS: readonly unknown[] = [
 	FieldClosed,
 	FileRefused,
+	GapFull,
 	LinkExists,
+	OrderChanged,
 	RecordArchived,
 	RecordExists,
 	RecordIdRefused,
@@ -443,6 +450,19 @@ const restoreWith = (
 		restores: true,
 		refusals: refusalsOf(command, noun, on.fields, refusalsToRestore)
 	} as never);
+
+export const moveFor = ({ Reorder, writes, schema }: Written, noun: Admin.Noun) =>
+	Reorder &&
+	(Admin.Action('Reorder', {
+		command: Reorder,
+		right: writes,
+		on: schema,
+		title: 'Move to …',
+		submit: 'Move',
+		when: { archived: [false] },
+		given: { id: 'id' },
+		refusals: refusalsOf(Reorder, noun)
+	} as never) as Admin.AnyAction);
 
 const deleteWith = (
 	command: Admin.Command,

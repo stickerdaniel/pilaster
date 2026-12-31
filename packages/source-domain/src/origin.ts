@@ -26,6 +26,7 @@ import type { PartOf } from './flat.ts';
 import { late } from './late.ts';
 import type { LinkParts } from './link.ts';
 import type { Holds } from './named.ts';
+import type { Ordering } from './ordering.ts';
 import type { TableShape } from './store.ts';
 import type { AnyRecord, AnySighted, Checked, Rules, RulesOn, Where } from './sight.ts';
 
@@ -146,6 +147,7 @@ export interface Origin {
 	readonly messageOf: (event: AnyEvent) => string | null;
 	readonly storedIn: (state: unknown) => AnyRecord | null;
 	readonly deletion?: Deletion | undefined;
+	readonly ordering?: Ordering | undefined;
 	readonly link?: LinkParts | undefined;
 	readonly empties?: Pick<Deletion, 'Deleted' | 'Emptied'> | LinkParts | undefined;
 	readonly attaching?: Attaching | undefined;
@@ -195,6 +197,7 @@ export const originOf = (from: From): Origin => {
 			checks: (from as unknown as { readonly checks: RecordChecks }).checks,
 			choosable: { archived: false } as Where,
 			deletion,
+			ordering: (from as { readonly ordering?: Ordering }).ordering,
 			empties: deletion,
 			attaching,
 			removedBy: deletion ? DELETION_PASTS.map((past) => deletion[past].tag) : [],

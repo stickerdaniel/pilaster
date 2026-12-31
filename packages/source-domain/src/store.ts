@@ -20,6 +20,7 @@ export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly filters: readonly string[];
 	readonly sorts: readonly string[];
 	readonly by?: string;
+	readonly placedWithin?: string;
 }
 
 interface Text {

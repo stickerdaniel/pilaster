@@ -1,4 +1,4 @@
-import type { TeamView } from '#repo/core/internal';
+import { LIST_PLACE, type TeamView } from '#repo/core/internal';
 import { clockTime, isSameDay, pastDay } from '#repo/fields/internal';
 import { entryOf, entryWords, type Names } from '../filters/filter-words.ts';
 import { capital, type Kit } from './kit.ts';
@@ -24,6 +24,15 @@ export const whyClosed = ({ whole, noun }: Kit, mayShare: boolean) => {
 
 const NOT_SET = 'not set';
 
+export const orderNamed = (kit: Kit, { by, descending }: NonNullable<Whole['sort']>) => {
+	if (by === LIST_PLACE) return { inText: 'the own order', alone: 'Own order' };
+	const { title } = kit.field(by);
+	return {
+		inText: `the order by ${title.toLowerCase()}`,
+		alone: `${title}, ${descending ? 'descending' : 'ascending'}`
+	};
+};
+
 export const linesOf = (
 	kit: Kit,
 	{
@@ -44,9 +53,7 @@ export const linesOf = (
 							'another value';
 			if (key === 'search') return side.search === '' ? NOT_SET : `"${side.search}"`;
 			if (key === 'sort')
-				return side.sort
-					? `${title(side.sort.by)}, ${side.sort.descending ? 'descending' : 'ascending'}`
-					: 'as the list starts';
+				return side.sort ? orderNamed(kit, side.sort).alone : 'as the list starts';
 			const missing = (a: Whole, b: Whole) =>
 				a.columns.filter((id) => !b.columns.includes(id)).map(title);
 			return [

@@ -13,6 +13,12 @@ const EASING = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const LOOKS = `@layer components {
 	[data-slot='sortable-list'] {
 		overflow-anchor: none;
+		&:is(tbody)::before {
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			content: '';
+		}
 	}
 	[data-slot='sortable-list-item'] {
 		translate: 0 var(${OFFSET});
@@ -20,7 +26,8 @@ const LOOKS = `@layer components {
 			position: relative;
 			z-index: 1;
 			border-radius: calc(var(--radius) - 2px);
-			&::before {
+			&:not(tr)::before,
+			&:is(tr) > :first-child::before {
 				position: absolute;
 				inset: 0;
 				border-radius: inherit;
@@ -35,14 +42,16 @@ const LOOKS = `@layer components {
 					transition: opacity ${DURATION}ms;
 				}
 			}
-			&:is(.dark *)::before {
+			&:is(.dark *):not(tr)::before,
+			&:is(.dark tr) > :first-child::before {
 				background: color-mix(in oklab, var(--foreground) 5%, transparent);
 				box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 20%, transparent);
 			}
 		}
 		&[data-moving] {
 			z-index: 2;
-			&::before {
+			&:not(tr)::before,
+			&:is(tr) > :first-child::before {
 				opacity: 1;
 				@starting-style {
 					opacity: 0;

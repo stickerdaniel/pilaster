@@ -87,9 +87,65 @@ export class Tickets extends Records.Resource('Tickets', {
 
 `sort` takes each field that can sort, also one that `sorts` leaves out. A lens without a `sort` of its own starts in the same order.
 
-- "Updated" is the time of the newest entry in the history. A save, an archive, a restore, "Undo" and an [action of your own](actions.md) move it.
+- "Updated" is the time of the newest entry in the history. A save, an archive, a restore, "Undo" and an [action of your own](actions.md) move it. A move in the [order of the list](#an-order-that-people-make) leaves it as it is, although the history names the move.
 - A [link](#link-two-records) has both times. A link that was removed and made again was created on the day it was made again.
 - A resource over `Records.ByHand` has neither field, and its page reads both times from the history.
+
+## An order that people make
+
+With `ordered` on the aggregate, people put the records of a list in an order, and everybody finds this order. This is `chapters.ts`:
+
+```ts chapters.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Book = Schema.Struct({ id: Schema.String, name: Schema.String });
+
+export class BookRecord extends Records.Aggregate('Book', {
+	schema: Book,
+	right: SignedIn,
+	ordered: true
+}) {}
+
+const Chapter = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	bookId: Schema.String.pipe(Admin.refersTo(() => BookRecord.schema))
+});
+
+export class ChapterRecord extends Records.Aggregate('Chapter', {
+	schema: Chapter,
+	right: SignedIn,
+	ordered: { within: 'bookId' }
+}) {}
+
+export class Books extends Records.Resource('Books', {
+	from: BookRecord,
+	right: SignedIn,
+	title: 'name',
+	lists: [{ of: () => Chapters, through: 'bookId' }]
+}) {}
+
+export class Chapters extends Records.Resource('Chapters', {
+	from: ChapterRecord,
+	right: SignedIn,
+	title: 'name',
+	filters: ['bookId']
+}) {}
+```
+
+`true` makes one order of all records. `within` names a reference to one other record and makes an order for each of them: the list on the page of a book has it, and so has the list of chapters under a filter by one book.
+
+- A person drags a row by its handle, or lifts it with Enter, moves it with the arrows and places it with Enter. "Move to …" in the menu of the row takes a number, also one on another page.
+- A new record stands at the end, and so does one that gets another book. A restored record comes back to its place.
+- Under a filter, a record stands directly behind the row above it, before the records that the filter hides.
+- When somebody moved or archived a neighbour in the meantime, the person reads "The list has changed." and sees the new order. The record stays where it was.
+- The head of the first column brings the own order back after a sort by another column.
+- A [lens](lenses.md) has the order and the handles when it has no `sort`. The list of the archived records and a list with [all rows on one page](#all-rows-on-one-page) have no handles.
+
+When records exist already, add `ordered`, [raise `version`](storage.md#change-a-schema) by one, and they stand in the order of their creation. Raise it again when `true` becomes `{ within }`, or the other way round. `Records.ByHand` and `Records.Link` do not take `ordered`.
 
 ## Refer to another record
 

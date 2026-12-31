@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { everyValueOf } from './field.ts';
 import type { FieldOf, RecordOf, RecordSchema } from './record.ts';
-import { listsOf, type AnyResource } from './resource.ts';
+import { LIST_PLACE, listsOf, type AnyResource } from './resource.ts';
 
 export const Access = Schema.Literals(['hidden', 'readOnly', 'open']);
 export type Access = typeof Access.Type;
@@ -132,7 +132,11 @@ export const answersAfter = (
 	);
 
 export const mayHide = (resource: AnyResource, person: unknown) => (field: string) =>
-	hidingOver(resource, person, field).includes(true);
+	hidingOver(
+		resource,
+		person,
+		field === LIST_PLACE ? (resource.ordered?.within ?? field) : field
+	).includes(true);
 
 export const mayShow = (resource: AnyResource, person: unknown) => (field: string) =>
 	hidingOver(resource, person, field).includes(false);

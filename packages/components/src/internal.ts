@@ -159,7 +159,9 @@ export {
 	SortableListHandle,
 	SortableListItem,
 	SortableListStatus,
-	SortableListSteps
+	SortableListSteps,
+	SortableRow,
+	SortableRows
 } from './shadcn/sortable-list.ts';
 export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './shadcn/table.ts';
 export { Switch } from './shadcn/switch.ts';

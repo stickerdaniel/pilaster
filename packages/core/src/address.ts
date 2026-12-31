@@ -182,11 +182,15 @@ export const sentAs = <R extends AnyResource>(resource: R, asked: Values) =>
 		])
 	) as unknown as Filtered<R>['filters'];
 
-export const listingOf = <R extends AnyResource>(resource: R, address: Address<R>): Listing<R> => {
+export const listingOf = <R extends AnyResource>(
+	resource: R,
+	address: Address<R>,
+	fixed: Values = {}
+): Listing<R> => {
 	const { search, sorts, lens } = resource;
 	const [by, order] = address.sort?.split('.') ?? [];
 	const known = sorts.find((field) => field === by);
-	const filters = sentAs(resource, askedIn(resource, address));
+	const filters = { ...sentAs(resource, askedIn(resource, address)), ...fixed };
 	return {
 		search: search.length > 0 ? address.search.trim() : '',
 		filters,

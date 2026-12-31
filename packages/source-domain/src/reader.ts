@@ -21,6 +21,8 @@ import {
 	inputOutlinesOf,
 	labelIn,
 	labelOfList,
+	LIST_PLACE,
+	orderOf,
 	lineOf,
 	mayExport,
 	mayHide,
@@ -71,11 +73,11 @@ import type { Holds } from './named.ts';
 import { earlierIn } from './past.ts';
 import { pastReaderOf } from './past-reader.ts';
 import { pastShapeOf } from './past-rows.ts';
-import { positionOf, print } from './paging.ts';
+import { cursorIn, positionOf, print, type Cell } from './paging.ts';
 import { orLeftOut } from './pulse-part.ts';
 import { fittingFor, followedFrom } from './fitting.ts';
 import { offeredTo, seesDeletion, shownTo } from './references.ts';
-import { FieldUnseen } from './refusals.ts';
+import { CursorRefused, FieldUnseen } from './refusals.ts';
 import {
 	closedWhere,
 	isInSight,
@@ -95,7 +97,7 @@ import {
 	openTable,
 	termIn,
 	type Order,
-	type RecordStore,
+	RecordStore,
 	type Related,
 	type Selection,
 	type Sought,
@@ -174,6 +176,30 @@ const byTitle = (title: string, term: string): Pick<Selection<AnyRecord>, 'searc
 
 export const openRows = ({ shape }: Listed) =>
 	openTable(shape) as unknown as Effect.Effect<Rows, never, RecordStore>;
+
+const opened = new WeakMap<object, Map<Listed, Rows>>();
+
+export const openPlaces = Effect.fnUntraced(function* (listed: Listed) {
+	const store = yield* Effect.flatMap(
+		Effect.serviceOption(RecordStore),
+		Option.match({
+			onNone: () =>
+				Effect.die(
+					new Error(
+						'The guards read the order of a list. Provide them with the layer of RecordStore'
+					)
+				),
+			onSome: Effect.succeed
+		})
+	);
+	const tables = opened.get(store) ?? new Map<Listed, Rows>();
+	opened.set(store, tables);
+	const known = tables.get(listed);
+	if (known) return known;
+	const table = yield* Effect.provideService(openRows(listed), RecordStore, store);
+	tables.set(listed, table);
+	return table;
+});
 
 export const openPast = (listed: Listed) => {
 	const shape = pastShapeOf(listed);
@@ -607,21 +633,47 @@ export const readerOf = <N extends string>(
 			return records.map((record) => rowFor(asker, record, names, now));
 		});
 
+		const numbered = Effect.fnUntraced(function* (
+			selection: Selection<AnyRecord>,
+			sort: Sorted['sort'],
+			after: After,
+			take: number
+		) {
+			const cursor = cursorIn(after);
+			if (cursor !== undefined && !/^\d{1,15}$/.test(cursor)) return yield* new CursorRefused();
+			const asked = Number(cursor ?? after);
+			const isUp = cursor !== undefined && cursor !== after;
+			const start = isUp ? Math.max(0, asked - take) : asked;
+			const { entries, next } = yield* own.page(
+				selection,
+				sort,
+				start,
+				isUp ? asked - start : take
+			);
+			return {
+				entries,
+				previous: start > take ? String(start - take) : null,
+				before: start > 0 ? String(start) : null,
+				next: next && String(start + entries.length)
+			};
+		});
+
 		const page = Effect.fn(function* (
 			asker: Person,
 			{ after, take, sort, ...filtered }: Sorted & { readonly after: After }
 		) {
-			const { entries, ...cursors } = yield* own.page(
-				yield* select(asker, filtered, { sort }),
-				sort,
-				after,
-				take
-			);
+			const selection = yield* select(asker, filtered, { sort });
+			const { entries, ...cursors } = yield* sort.by === LIST_PLACE
+				? numbered(selection, sort, after, take)
+				: own.page(selection, sort, after, take);
 			return { entries: yield* rowsOf(asker, entries), ...cursors };
 		});
 
 		const lastPage = Effect.fn(function* (asker: Person, { take, sort, ...filtered }: Sorted) {
-			return yield* own.lastCursor(yield* select(asker, filtered, { sort }), sort, take);
+			const selection = yield* select(asker, filtered, { sort });
+			if (sort.by !== LIST_PLACE) return yield* own.lastCursor(selection, sort, take);
+			const total = yield* own.count(selection);
+			return total > take ? String(Math.floor((total - 1) / take) * take) : null;
 		});
 
 		const byIdAfter = (selection: Selection<AnyRecord>, id: string | null, take: number) => {
@@ -660,6 +712,20 @@ export const readerOf = <N extends string>(
 			return entries.map((record) => names.seen(seenPartOf(sighted, asker, record)));
 		});
 
+		const ranksOf = new Map<string, ReadonlyMap<string, number>>();
+		const ranked = Effect.fnUntraced(function* (asker: Person, ids: readonly string[]) {
+			const known = ranksOf.get(asker.id);
+			if (known && ids.every((id) => known.has(id))) return known;
+			const rows = yield* own.all({ where: rowsFor(sighted, asker) });
+			const places = rows.map((row) => ({
+				value: (row[LIST_PLACE] ?? null) as Cell,
+				id: row.id
+			}));
+			const ranks = new Map(places.sort(orderOf(false)).map(({ id }, rank) => [id, rank]));
+			ranksOf.set(asker.id, ranks);
+			return ranks;
+		});
+
 		const exported = Effect.fn(function* (
 			asker: Person,
 			{ after: id, fields, sort, ...filtered }: ExportAsked
@@ -673,13 +739,24 @@ export const readerOf = <N extends string>(
 			);
 			const among = references.filter(({ input }) => fields.includes(input));
 			const names = yield* namesFor(asker, entries, among);
+			const isPlaced = sort.by === LIST_PLACE;
+			if (id === null) ranksOf.delete(asker.id);
+			const ranks = isPlaced
+				? yield* ranked(
+						asker,
+						entries.map((record) => record.id)
+					)
+				: undefined;
+			if (next === null) ranksOf.delete(asker.id);
 			const rows = entries.map((record): ExportPage['rows'][number] => {
 				const withheld = withheldFrom(sighted, asker, record);
 				const seen = seenPartOf(sighted, asker, record);
 				return {
 					record: Struct.pick(names.seen(seen), ['id', ...fields]),
 					labels: labelsFor(record, withheld, names).labels,
-					place: positionOf(sortedIn(sighted.schema.fields, seen, sort.by), record.id).value
+					place: ranks
+						? (ranks.get(record.id) ?? null)
+						: positionOf(sortedIn(sighted.schema.fields, seen, sort.by), record.id).value
 				};
 			});
 			return { rows, next: next === null ? null : (entries.at(-1)?.id ?? null) };
@@ -1030,10 +1107,13 @@ export const readerOf = <N extends string>(
 
 		const edit = resource.update?.command as Domain.Command.Any | undefined;
 		const edits = edit?.events.map(({ tag }) => tag) ?? [];
+		const isMove = (tag: string) => tag === origin.ordering?.Reordered.tag;
 		const titleOf = ({ _tag }: AnyEvent) =>
 			edits.includes(_tag)
 				? null
-				: wordsOf(_tag.startsWith(aggregateName) ? _tag.slice(aggregateName.length) : _tag);
+				: isMove(_tag)
+					? 'Moved'
+					: wordsOf(_tag.startsWith(aggregateName) ? _tag.slice(aggregateName.length) : _tag);
 
 		const deletedFor = (
 			asker: Person,
@@ -1086,7 +1166,11 @@ export const readerOf = <N extends string>(
 				available[resource.update?.actionName ?? '']?._tag === 'Open';
 			const sees = (event: AnyEvent) => isInSight(sighted, asker, recordOf(event));
 			const opens = (event: AnyEvent) =>
-				mayGoBack && event !== latest.event && recordOf(event)['archived'] === false && sees(event);
+				mayGoBack &&
+				!isMove(event._tag) &&
+				revisionOf(event) !== revisionOf(latest.event) &&
+				recordOf(event)['archived'] === false &&
+				sees(event);
 			const asked = entries.find(({ event }) => revisionOf(event) === past && opens(event));
 			const linkedAt = origin.link
 				? entries.findIndex(({ event }) => event._tag === origin.link?.Added.tag)

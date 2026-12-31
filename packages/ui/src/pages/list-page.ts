@@ -18,6 +18,7 @@ import {
 	DropdownMenu,
 	Icon,
 	PlusIcon,
+	ToastProvider,
 	UploadIcon,
 	XIcon
 } from '#repo/components/internal';
@@ -27,6 +28,7 @@ import {
 	askedIn,
 	filterableIn,
 	idsIn,
+	LIST_PLACE,
 	listingOf,
 	PAGE_SIZES,
 	PageSize,
@@ -99,6 +101,7 @@ import {
 } from './kit.ts';
 import { exportClosed } from './exporting.ts';
 import { popupFallback } from './fallbacks.ts';
+import { KeptOrder, loadOrder, orderIn, OrderStep, withoutRefusal } from './late-order.ts';
 import { lateViews } from './late-views.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
 import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn, twoLines } from './parts.ts';
@@ -209,7 +212,8 @@ const ListMessage = UiSchema.TaggedEnum({
 	Edited: { act: AnyAct },
 	ChangedPhone: { phone: Schema.Boolean },
 	ChangedWide: { wide: Schema.Boolean },
-	ToggledNumbers: { open: Schema.NullOr(Schema.Boolean) }
+	ToggledNumbers: { open: Schema.NullOr(Schema.Boolean) },
+	Ordered: { step: OrderStep }
 });
 
 const Acted = Schema.Struct({ id: Schema.String, row: Schema.Int, landed: Schema.Boolean });
@@ -285,10 +289,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	const listingIn = (props: RowsProps) => {
 		const { person, within } = props;
-		const listing = listingOf(kit.seenBy(person), addressOf(props));
-		return within
-			? { ...listing, filters: { ...listing.filters, [within.through]: [within.id] } }
-			: listing;
+		const fixed = within && { [within.through]: [within.id] };
+		return listingOf(kit.seenBy(person), addressOf(props), fixed);
 	};
 
 	const longUnder = (props: RowsProps) =>
@@ -548,6 +550,23 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		return `${by}.${descending ? 'desc' : 'asc'}`;
 	};
 
+	const orderFor = (props: RowsProps) => {
+		const { within = null } = kit.whole.ordered ?? {};
+		const { filters, sort } = listingIn(props);
+		const [side, parents] = [sideIn(props), within && valuesOf(filters)[within]];
+		const isOffered =
+			side !== 'archived' &&
+			side !== null &&
+			kit.seenBy(props.person).sorts.includes(LIST_PLACE) &&
+			(within === null || (Array.isArray(parents) && parents.length === 1));
+		const move = isOffered ? kit.moveFor(props.person) : undefined;
+		return move && { move, isShown: sort.by === LIST_PLACE && !sort.descending };
+	};
+
+	const lookOf = (props: RowsProps) => JSON.stringify([listingIn(props), positionIn(props)]);
+	const orderNow = orderIn(kit);
+	const ordered = (step: typeof OrderStep.Type) => ListMessage.Ordered({ step });
+
 	const underOf = (props: RowsProps) => {
 		const { search, filters } = listingIn(props);
 		return JSON.stringify([search, filters]);
@@ -727,10 +746,17 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			long: KeptLong,
 			phone: Schema.Boolean,
 			wide: Schema.NullOr(Schema.Boolean),
-			numbers: Schema.NullOr(Schema.Boolean)
+			numbers: Schema.NullOr(Schema.Boolean),
+			order: KeptOrder
 		}),
 		reads: { cells: { provider: TypedCells, optional: true } },
-		restore: (model) => ({ ...model, edits: null, long: null, numbers: null }),
+		restore: (model) => ({
+			...model,
+			edits: null,
+			long: null,
+			numbers: null,
+			order: null
+		}),
 		message: ListMessage,
 		events: PageEvents,
 		queries: {
@@ -810,13 +836,15 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			long: null,
 			phone: false,
 			wide: null,
-			numbers: null
+			numbers: null,
+			order: null
 		}),
-		onPropsChange: ({ landings, route }, previous) => {
+		onPropsChange: (props, previous) => {
+			const { landings, route } = props;
 			if (landings !== previous.landings) return ListMessage.Landed();
-			return route.search[SAVED_VIEW] === previous.route.search[SAVED_VIEW]
-				? undefined
-				: ListMessage.LeftView();
+			if (route.search[SAVED_VIEW] !== previous.route.search[SAVED_VIEW])
+				return ListMessage.LeftView();
+			return lookOf(props) === lookOf(previous) ? undefined : ordered({ _tag: 'Looked' });
 		},
 		update: ($, message) => {
 			const { route, within } = $.props;
@@ -902,7 +930,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					$.evolve({ onView: () => null }).run(
 						patch(viewing($.props, $.model.onView).viewed?.back ?? {})
 					),
-				LeftView: () => $.evolve({ onView: () => null }),
+				LeftView: () => $.evolve({ onView: () => null, order: withoutRefusal }),
 				MovedPage: ({ page, cursor }) => $.run(patch({ page, cursor: cursor ?? undefined })),
 				MovedLong: ({ view }) => $.set(lateLong()?.longMoved($.model, now(), view) ?? $.model),
 				RefusedCursor: () => $.run(patch({}, 'replace')),
@@ -962,6 +990,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					const next = rowAfter($.model.acted, now().page, $.props.saved);
 					return $.evolve({
 						limit: () => null,
+						order: withoutRefusal,
 						acted: (acted) => (next ? null : acted && { ...acted, landed: true })
 					}).run(
 						FocusIfLost.make({
@@ -982,6 +1011,17 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				},
 				ToggledNumbers: ({ open }) =>
 					$.model.wide ? $.emit(choseNumbers(open)) : $.evolve({ numbers: () => open }),
+				Ordered: ({ step }) => {
+					const late = orderNow();
+					if (!late) return $.model;
+					const asked = { move: orderFor($.props)?.move, person: $.props.person, on: ordered };
+					const { order, command, toast, left } = late.update($.model.order, step, asked);
+					const next = $.evolve({ order: () => order }).run(
+						...(command ? [command] : []),
+						...(left ? [FocusIfLost.make({ ref: heading }).pipe(Command.asNoop)] : [])
+					);
+					return toast ? next.send(ToastProvider, toast) : next;
+				},
 				Edited: ({ act }) => {
 					const editors = editorsFor($.props.person);
 					if (!editors) return $.model;
@@ -999,10 +1039,11 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			});
 		},
 		subscriptions: ({ model, props, queries: asked }) => {
-			const { isRead, typing, acted, limit, filter, selection } = model;
+			const { isRead, typing, acted, limit, filter, selection, order } = model;
 			const { saved } = props;
 			const queries = readNow(props, model, asked);
 			const position = positionIn(props);
+			const movedAt = order ? orderNow()?.settledAt(order, asked.page) : undefined;
 			const page = Option.getOrUndefined(AsyncResult.value(pageAfter(queries.page, saved)));
 			const next = selects(props.person) ? followedIn(selection, props, queries) : selection;
 			const openedFilter = () =>
@@ -1023,6 +1064,15 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						keys.flatMap(([key, message]) =>
 							[key, key.toLowerCase()].map((each) => ({ key: each, message }))
 						)
+					),
+				orderFor(props) &&
+					!order &&
+					Subscription.make('order', null, () =>
+						Stream.fromEffect(Effect.as(Effect.promise(loadOrder), ordered({ _tag: 'Came' })))
+					),
+				movedAt !== undefined &&
+					Subscription.make('moved', movedAt, () =>
+						Stream.succeed(ordered({ _tag: 'Settled', at: movedAt }))
 					),
 				longUnder(props) !== '' &&
 					Subscription.make('long', queries.follows ?? '', () =>
@@ -1081,7 +1131,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const seen = kit.seenBy(person);
 			const { viewed, props: drawn } = viewing(h.props, model.onView);
 			const shown = shownIn(drawn);
-			const listing = listingOf(seen, address);
+			const listing = listingIn(h.props);
 			const { search, sort } = listing;
 			const side = sideIn(h.props);
 			const chosen = chosenIn(h.props);
@@ -1152,6 +1202,18 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const listed = listedIn(drawn, queries);
 			const editors = editorsFor(person)?.view(h, edits, listed, h.reads.cells, edited);
 			const page = pageAfter(queries.page, saved);
+			const order = orderFor(h.props);
+			const movable =
+				model.order &&
+				orderNow()?.view(h, model.order, {
+					rows: editors?.rows ?? Option.getOrUndefined(AsyncResult.value(page))?.entries ?? [],
+					move: order?.isShown ? order.move : undefined,
+					person,
+					first: (positionIn(h.props).page - 1) * listing.take + 1,
+					total: known ?? 0,
+					listing,
+					on: ordered
+				});
 			const places = Option.getOrUndefined(AsyncResult.value(h.queries.page))?.places;
 			const offered =
 				(places ?? longUnder(h.props) !== '') && ((known ?? 0) > ALL_ROWS ? 'over' : 'offered');
@@ -1356,7 +1418,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							? failed
 							: AsyncResult.map(page, (page) => ({
 									...page,
-									entries: editors?.rows ?? page.entries
+									entries: movable?.rows ?? editors?.rows ?? page.entries
 								})),
 						editors,
 						pencils: side !== 'archived' && {
@@ -1425,7 +1487,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						searches,
 						empty: emptyLens(h, kit, unfound) ?? `No ${unfound}.`,
 						narrowed: search !== '' || Object.keys(chosen).length > 0,
-						notice: noticeOn('The list', h.queries.page, saved),
+						notice: model.order?.refused || noticeOn('The list', h.queries.page, saved),
 						failure:
 							refusal &&
 							(refusal === 'Denied'
@@ -1452,7 +1514,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						toolbar: within ? [] : buttons,
 						selecting: selecting || undefined,
 						actions:
-							offersMenu(person, within?.through) &&
+							(offersMenu(person, within?.through) || order?.isShown === true) &&
 							((row, index) => {
 								const narrowings = narrowingsOn(row, h.props);
 								return RowMenu(h, {
@@ -1460,12 +1522,17 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									row,
 									person,
 									saved,
-									others: narrowings.map(({ label }, index) => ({
-										value: `${ONLY}${index}`,
-										label,
-										danger: false
-									})),
+									others: [
+										...(movable?.choices ?? []),
+										...narrowings.map(({ label }, index) => ({
+											value: `${ONLY}${index}`,
+											label,
+											danger: false
+										}))
+									],
 									onPicked: (value) => {
+										const asked = movable?.asked(value, row, index);
+										if (asked) return asked;
 										const picked = narrowings.find((_, index) => value === `${ONLY}${index}`);
 										return ListMessage.PickedLimit({
 											field: picked?.field ?? '',
@@ -1475,6 +1542,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									onAction: (action, row) => ListMessage.PickedAction({ action, row, index })
 								});
 							}),
+						order: order && !long ? { sort: LIST_PLACE, draw: movable?.draw } : undefined,
 						long: {
 							offered: !within && offered,
 							size: offered === 'offered' ? address.page_size : listing.take,
@@ -1508,7 +1576,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						onSort: (sort) => ListMessage.PickedSort({ sort }),
 						onPageSize: (size) => ListMessage.PickedPageSize({ size }),
 						onMove: (position) => ListMessage.MovedPage(position)
-					})
+					}),
+					movable?.dialog
 				);
 		}
 	});
