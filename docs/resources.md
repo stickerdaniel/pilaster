@@ -31,6 +31,7 @@ A resource is one kind of record in the admin, such as the products of the shop.
 | `detail`           | the rows of the page                                                                                               | every field, and the `id` at the end        |
 | `sections`         | groups of fields on the page and in the form                                                                       | one group                                   |
 | `widths`           | the width of a column in pixels                                                                                    | the width of its field type                 |
+| `suggests`         | the [first value](#suggest-a-first-value) of an input, such as the price of the chosen kind                        | an input starts empty                       |
 | `noun`             | the words for one record and for many                                                                              | made from the name of the resource          |
 | `group`            | a heading in the menu above the resource                                                                           | no heading                                  |
 | `inMenu`           | `false` takes the list out of the menu                                                                             | in the menu                                 |
@@ -1182,6 +1183,67 @@ In the admin panel, a field out of use is absent:
 A form, an [import](import.md), an [agent](agents.md), a script and a run on many records meet the same rule. A command of your own on this aggregate needs `RecordUnfit` in its `rejects`. The answer of a change names the fields that followed in `changed`, for a person who may open the record.
 
 The start of the server refuses a field whose schema takes no empty value, so give it `Schema.NullOr(...)` or an `else`. It refuses an `else` that the schema of the field refuses, and one for a reference, a file or a list of parts. It also refuses a list of references, because the change would drop records that the person may not see. A [link](#link-two-records) takes `when` too, for each field but its two ends. [Rights](rights.md#which-fields-a-person-sees) says what the rule does with fields that are hidden or closed.
+
+## Suggest a first value
+
+`suggests` on the resource fills in an input that is still empty. The price of a bike stands on its kind, so a new ride starts with it, and the end follows the start:
+
+```ts rides.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const HOUR = 3_600_000;
+const Time = Schema.Int.annotate({ admin: { kind: 'dateTime' } });
+
+export class KindRecord extends Records.Aggregate('Kind', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String.check(Schema.isNonEmpty()),
+		price: Schema.Int
+	}),
+	right: SignedIn
+}) {}
+
+export class Kinds extends Records.Resource('Kinds', {
+	from: KindRecord,
+	right: SignedIn,
+	title: 'name'
+}) {}
+
+export class RideRecord extends Records.Aggregate('Ride', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String.check(Schema.isNonEmpty()),
+		kindId: Schema.String.pipe(Admin.refersTo(() => KindRecord.schema)),
+		price: Schema.Int,
+		start: Time,
+		end: Time
+	}),
+	right: SignedIn
+}) {}
+
+export class Rides extends Records.Resource('Rides', {
+	from: RideRecord,
+	right: SignedIn,
+	title: 'name',
+	suggests: {
+		price: 'kindId.price',
+		end: ({ start }) => (start === undefined ? undefined : start + HOUR)
+	}
+}) {}
+```
+
+- A path such as `'kindId.price'` names a field of the record that a person chooses. The form asks the server once after the choice, and a save waits for the answer. When the answer fails, the save goes on without a suggestion.
+- A function gets the values that the form holds, and each of them can be missing. It runs after the paths, so it can count with a price that the kind has brought. On a [link](#link-two-records) it gets no value for the two ends.
+- Another kind replaces the price of the first one. What a person has typed stays, and so does a stored value in "Edit". An emptied kind leaves the price as it is.
+- A form that starts with a kind, from the page of this kind or as a [copy](#copy-a-record), fills in its price when it opens.
+- A field that [comes into use](#fill-in-a-field-only-while-it-is-in-use) gets its suggestion at that moment.
+- A suggestion is a help in the form alone. An [import](import.md), an [agent](agents.md) and a script send their own values. [`derives`](fields.md#copy-a-field-of-a-chosen-record) makes a copy that nobody can change.
+- The server sends the value only to a person who may see the chosen record, may choose it in a form and may set the field. It leaves out a value that the schema of the field refuses.
+
+`suggests` reaches the forms that are made from the schema: "Create", "Edit", and "Add" of a link. An action of your own has its [own `suggests`](actions.md#offer-it-on-a-record), with functions. A yes or no is never empty, so it needs `Schema.NullOr(Schema.Boolean)`. The start of the server refuses a path to a field of another kind, unit or currency, to one with the rule `hidden`, and to a reference, a file or a list. It also refuses a path over an end of a link, because one "Add" can take several records there.
 
 ## Check several fields together
 
