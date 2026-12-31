@@ -230,14 +230,17 @@ export const checkOffered = (
 		);
 };
 
+export const checkLensRights = ({ right }: AnyResource, { reads, ...lens }: OwnLens) => {
+	for (const needed of [right.list, right.record, ...(lens.right ? [lens.right] : [])])
+		for (const query of [reads.list, reads.total, reads.lastPage]) checkCarries(query, needed);
+};
+
 export const checkOwnLens = (whole: AnyResource, lens: OwnLens) => {
-	const { resourceName, schema, right } = whole;
-	const { lensId, record, reads } = lens;
+	const { resourceName, schema } = whole;
+	const { lensId, record } = lens;
 	if (record.of !== schema || targetOf(lens.schema.fields[record.by]) !== schema)
 		refuse(
 			`The lens ${lensId} opens the record that ${record.by} refers to, and this is none of ${resourceName}. Add the lens to the resource of that record`
 		);
-	for (const needed of [right.list, right.record, ...(lens.right ? [lens.right] : [])])
-		for (const query of [reads.list, reads.total, reads.lastPage]) checkCarries(query, needed);
 	checkOffered(whole, lens);
 };

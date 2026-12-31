@@ -3,7 +3,6 @@ import type { AnyAction, During } from './action.ts';
 import type { RecordOf } from './record.ts';
 import { actionsOf, type AnyResource } from './resource.ts';
 import type { Right } from './right.ts';
-import { readSeen } from './seen.ts';
 
 const Changes = { changesAt: Schema.optionalKey(Schema.Number) };
 
@@ -25,9 +24,9 @@ export type Availability<Reason = { readonly _tag: string }> = MayChange &
 		| { readonly _tag: 'Absent' }
 	);
 
-type Reason = { readonly _tag: string };
+export type Reason = { readonly _tag: string };
 
-const ABSENT = { _tag: 'Absent' } as const;
+export const ABSENT = { _tag: 'Absent' } as const;
 
 export type ActionOf<R extends AnyResource> = Extract<
 	R['create'] | R['update'] | R['actions'][number],
@@ -38,7 +37,7 @@ type Alone<A extends AnyAction> = A extends { readonly on: undefined } ? A : nev
 
 type EarlyIn<D> = D extends (record: never) => During<infer Reason> ? Reason : never;
 
-type Blocks<A extends AnyAction> =
+export type Blocks<A extends AnyAction> =
 	NonNullable<ReturnType<NonNullable<A['blockedBy']>>> | EarlyIn<NonNullable<A['during']>>;
 
 type AvailabilityOf<A extends AnyAction> = {
@@ -91,72 +90,15 @@ export const stateAvailability = (
 	return { _tag: belongs ? 'Open' : 'Absent' };
 };
 
-type Holds = (right: Right) => boolean;
+export type Holds = (right: Right) => boolean;
 
-const answer = (
+export const answer = (
 	actions: readonly AnyAction[],
 	of: (action: AnyAction) => Availability
 ): Readonly<Record<string, Availability>> =>
 	Object.fromEntries(actions.map((action) => [action.actionName, of(action)]));
 
-export const availableAlone = <R extends AnyResource>(resource: R, holds: Holds) =>
-	answer(
-		actionsOf(resource).filter(({ on }) => !on),
-		({ right }) => ({ _tag: holds(right) ? 'Open' : 'Absent' })
-	) as AvailableAlone<R>;
-
-const actionsOn = (resource: AnyResource) => actionsOf(resource).filter(({ on }) => on);
-
-type BlocksOf<R extends AnyResource> = {
-	readonly [A in ActionOf<R> as [Blocks<A>] extends [never] ? never : A['actionName']]?: (
-		record: RecordOf<R['schema']>
-	) => Blocks<A> | undefined;
-};
-
-const inTime = (
-	{ from = -Infinity, until = Infinity, early }: During<Reason>,
-	now: number,
-	blocked: () => Reason | undefined
-): Availability => {
-	if (now >= until) return ABSENT;
-	const isEarly = now < from;
-	const changesAt = isEarly ? from : until;
-	const change = changesAt === Infinity ? {} : { changesAt };
-	const reason = isEarly ? early : blocked();
-	if (reason) return { _tag: 'Blocked', reason, ...change };
-	return { _tag: isEarly ? 'Absent' : 'Open', ...change };
-};
-
-export const availableOn = <R extends AnyResource>(
-	resource: R,
-	record: RecordOf<R['schema']>,
-	{
-		holds,
-		now,
-		withheld = [],
-		blocks = {}
-	}: {
-		readonly holds: Holds;
-		readonly now: number;
-		readonly withheld?: readonly string[];
-		readonly blocks?: BlocksOf<R>;
-	}
-) => {
-	const reasons = new Map<string, (record: never) => Reason | undefined>(Object.entries(blocks));
-	return answer(actionsOn(resource), (action) => {
-		if (!holds(action.right)) return ABSENT;
-		const blockedBy = reasons.get(action.actionName) ?? action.blockedBy;
-		const answered = readSeen(
-			record,
-			(field) => withheld.includes(field),
-			(seen) =>
-				stateAvailability(action, seen)._tag === 'Absent'
-					? ABSENT
-					: inTime(action.during?.(seen) ?? {}, now, () => blockedBy?.(seen))
-		);
-		return answered ?? ABSENT;
-	}) as AvailableOn<R>;
-};
+export const actionsOn = (resource: AnyResource) => actionsOf(resource).filter(({ on }) => on);
 
 export const nextChangeIn = (answers: readonly object[]) => {
 	const times = answers.flatMap((available) =>

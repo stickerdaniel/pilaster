@@ -2,6 +2,7 @@ import type * as Domain from '@alchemy.run/domain';
 import * as Schema from 'effect/Schema';
 import type { AnyResource, ExportPage, Noun, Right, RightPair } from '#repo/core/internal';
 import { partOf } from './flat.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import type { Listed } from './origin.ts';
 import { filteredBy, guards, sortedBy } from './reads.ts';
 import { FieldUnseen, LensMissing } from './refusals.ts';
@@ -60,7 +61,9 @@ export const exportQueryOf = <
 			}
 		},
 		{
-			description: `The ${noun.other} of a list for a file, by id. Pass next as after.`
+			description: FOR_TOOLS
+				? `The ${noun.other} of a list for a file, by id. Pass next as after.`
+				: ''
 		}
 	);
 };

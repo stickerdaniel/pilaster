@@ -160,6 +160,13 @@ const columnsOf = (record: RecordSchema): readonly Column[] => {
 };
 
 const UNCOMPRESSED_BYTES = 8160;
+const LONGEST_HOLD = '1s';
+
+interface Index {
+	readonly name: string;
+	readonly columns: readonly string[];
+	readonly beside?: readonly string[];
+}
 
 const openTable = Effect.fnUntraced(function* (
 	sql: SqlClient,
@@ -207,8 +214,17 @@ const openTable = Effect.fnUntraced(function* (
 			if (unfit) return yield* new PartUnfit({ table: name, list, field });
 		}
 		const first = sorts.slice(0, 1);
-		const orders = [
-			...sorts.map((by) => ({ name: by, columns: [sortNameOf(schema, by)] })),
+		const isArchivable = kindOf(schema.fields['archived'] ?? Schema.Never) === 'boolean';
+		const orders: readonly Index[] = [
+			...sorts.map((by, place) => ({
+				name: by,
+				columns: [sortNameOf(schema, by)],
+				...(isArchivable &&
+					place === 0 && {
+						name: besideArchived(by),
+						beside: ['value.archived']
+					})
+			})),
 			...referencesIn(schema)
 				.filter((field) => !holdsList(field))
 				.map((field) => {
@@ -219,14 +235,36 @@ const openTable = Effect.fnUntraced(function* (
 					};
 				})
 		];
-		for (const { name: by, columns } of orders)
+		for (const { name: by, columns, beside } of orders)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, by))}
-				ON ${table} (${sql.csv([...columns.map(named), id])}) WHERE ${row} IS NOT NULL`;
+				ON ${table} (${sql.csv([...columns.map(named), id])})
+				${beside ? sql`INCLUDE (${sql.csv(beside.map(named))})` : sql``} WHERE ${row} IS NOT NULL`;
 		if (key !== undefined)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${key} exactly`))}
 				ON ${table} USING hash (${named(`value.${key}`)}) WHERE ${row} IS NOT NULL`;
+		const kept = orders.map((order) => order.name);
+		const replaced = (isArchivable ? sorts : [])
+			.flatMap((by) => [by, besideArchived(by)])
+			.filter((by) => !kept.includes(by))
+			.map((by) => wholeName(name, by));
+		return yield* sql<{ readonly index: string }>`
+			SELECT format('%I.%I', nspname, relname) AS index FROM pg_index
+			JOIN pg_class ON pg_class.oid = indexrelid
+			JOIN pg_namespace ON pg_namespace.oid = relnamespace
+			WHERE indrelid = to_regclass(${quoted(name)}) AND relname = ANY(${replaced}::text[]::name[])`;
 	});
-	yield* sql.withTransaction(prepare);
+	const drop = Effect.fnUntraced(function* (index: string) {
+		yield* sql`SELECT set_config('lock_timeout', ${LONGEST_HOLD}, true)`;
+		yield* sql`DROP INDEX IF EXISTS ${raw(index)}`;
+	});
+	for (const { index } of yield* sql.withTransaction(prepare))
+		yield* sql
+			.withTransaction(drop(index))
+			.pipe(
+				Effect.catchCause((cause) =>
+					Effect.logWarning(`The index ${index} is of no use and stays until the next start`, cause)
+				)
+			);
 
 	const { matching, every, some } = filtersOn(sql, (field) => {
 		const schemaOf = schema.fields[field];
@@ -587,8 +625,12 @@ const openTable = Effect.fnUntraced(function* (
 
 const isAmong = Schema.is(Schema.Struct({ in: Schema.Array(Schema.String) }));
 
-const indexName = (table: string, by: string) =>
-	`"${`${Hash.string(JSON.stringify([table, by])) >>> 0} ${table} ${by}`.replaceAll('"', '""')}"`;
+const wholeName = (table: string, by: string) =>
+	`${Hash.string(JSON.stringify([table, by])) >>> 0} ${table} ${by}`;
+
+const indexName = (table: string, by: string) => `"${wholeName(table, by).replaceAll('"', '""')}"`;
+
+const besideArchived = (by: string) => `${by} beside archived`;
 
 const onceDone = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	Effect.cachedWithTTL(effect, (exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0));
