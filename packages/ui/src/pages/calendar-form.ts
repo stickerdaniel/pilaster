@@ -36,7 +36,7 @@ const dress = dressIn(`
 		}
 		@media (width >= 48rem) {
 			[data-times] {
-				grid-template-columns: 1.11fr 1fr 1fr;
+				grid-template-columns: 1.1fr 0.95fr 1.06fr;
 			}
 		}
 		@media (width < 48rem) {
@@ -107,7 +107,7 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 		const error = told.length === 0 ? undefined : texts.join(' ');
 		const isWrong = (id: string) => told.some(({ inputs }) => inputs.includes(id));
 		const zone = zoneHere();
-		const about = [zone && leftOf(idOf('day')), error !== undefined && noteOf(idOf(start))]
+		const about = [zone && leftOf(idOf(end)), error !== undefined && noteOf(idOf(start))]
 			.filter(Boolean)
 			.join(' ');
 		const typed = (next: EnteredTimes) =>
@@ -149,14 +149,8 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 			.class(cn(ROW, 'grid grid-cols-2 gap-y-4'))
 			.attr('data-times', '')
 			.children(
-				input(
-					idOf('day'),
-					'Day',
-					'date',
-					first.day,
-					error !== undefined && isUndated,
-					(day) => typed(withDay(times, day)),
-					zone
+				input(idOf('day'), 'Day', 'date', first.day, error !== undefined && isUndated, (day) =>
+					typed(withDay(times, day))
 				),
 				input(
 					idOf(start),
@@ -172,7 +166,8 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 					'time',
 					last.time,
 					error !== undefined && !isUndated && (isWrong(end) || last.time === ''),
-					(time) => typed(withEnd(times, time))
+					(time) => typed(withEnd(times, time)),
+					zone
 				),
 				error !== undefined && h.div.class(ROW).children(FieldNotes(h, { id: idOf(start), error }))
 			);
