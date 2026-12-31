@@ -31,6 +31,7 @@ import {
 	mayUse,
 	narrowedOf,
 	offersIn,
+	offersUsedIn,
 	narrowingIn,
 	ownerOf,
 	partsIn,
@@ -105,6 +106,7 @@ import {
 } from './store.ts';
 import { trendOf } from './steps.ts';
 import { eachAmong, lastOf, tallyOf } from './tally.ts';
+import { usedWordsOf } from './used-words.ts';
 
 declare const asks: unique symbol;
 export type Person = { readonly id: string; readonly name: string; readonly [asks]: true };
@@ -255,11 +257,12 @@ export const readerOf = <N extends string>(
 ) => {
 	const { origin, resourceName } = listed;
 	const { recordOf } = origin;
-	const { needsPast, newestIn } = stampsOf(origin);
+	const { isFirst, needsPast, newestIn } = stampsOf(origin);
 	const { aggregateName } = origin.aggregate;
 	const resource = listed.resource();
 	const sighted = sightedOf(listed);
 	const tagged = tagsIn(sighted.schema);
+	const used = offersUsedIn(sighted.schema.fields);
 	const files = new Set(fileFieldsOf(sighted.schema.fields).map(([field]) => field));
 	const pictureFields = new Set(pictureFieldsOf(sighted.schema.fields));
 	const isOpen = ({ resource }: Listed, person: Person) =>
@@ -1172,6 +1175,16 @@ export const readerOf = <N extends string>(
 				recordOf(event)['archived'] === false &&
 				sees(event);
 			const asked = entries.find(({ event }) => revisionOf(event) === past && opens(event));
+			const isFirstPlace = (at: number) => {
+				const [move, created] = entries.slice(at, at + 2);
+				return (
+					move !== undefined &&
+					created !== undefined &&
+					isMove(move.event._tag) &&
+					isFirst(created) &&
+					move.envelope.commandId === created.envelope.commandId
+				);
+			};
 			const linkedAt = origin.link
 				? entries.findIndex(({ event }) => event._tag === origin.link?.Added.tag)
 				: entries.length;
@@ -1187,7 +1200,7 @@ export const readerOf = <N extends string>(
 					},
 					(before, after) => changesOf(recordOf(before), recordOf(after))
 				)
-					.filter(({ event }, at) => at <= linkedAt || sees(event))
+					.filter(({ event }, at) => (at <= linkedAt || sees(event)) && !isFirstPlace(at))
 					.map(({ event, ...entry }) => ({
 						...entry,
 						title: titleOf(event),
@@ -1208,6 +1221,8 @@ export const readerOf = <N extends string>(
 				complete: term === '' && found.length <= FIRST_CHOICES
 			};
 		});
+
+		const usedWords = usedWordsOf(own, resource);
 
 		const mayFilterBy = (field: string, viewer: Viewer) =>
 			viewer.holds(resource.right.list) &&
@@ -1262,6 +1277,11 @@ export const readerOf = <N extends string>(
 				readonly chosen?: string;
 			}
 		) {
+			if (used.includes(field)) {
+				const term = holds(asker as never)(resource.right.list) ? termIn(search) : '';
+				const selection = yield* select(asker, { search: '', filters: {} });
+				return yield* usedWords({ asker, field, term, selection });
+			}
 			const reference = offers.find((each) => each.field === field);
 			const isTagged = !reference && tagged.includes(field);
 			const owner = ownerOf(sighted.schema.fields, field);

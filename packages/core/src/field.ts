@@ -48,6 +48,7 @@ declare module 'effect/Schema' {
 						readonly relation?: () => RecordSchema;
 						readonly creates?: boolean;
 						readonly follows?: readonly string[];
+						readonly offersUsed?: true;
 						readonly help?: string;
 						readonly headings?: readonly string[];
 						readonly from?: string;
@@ -73,6 +74,7 @@ export interface FieldOutline {
 	readonly creates: boolean | undefined;
 	readonly follows: readonly string[];
 	readonly offered?: boolean;
+	readonly offersUsed?: true | undefined;
 	readonly from: string | undefined;
 	readonly schema: Schema.Constraint;
 }
@@ -501,9 +503,17 @@ export const outlineOf = (id: string, ...schemas: readonly Schema.Constraint[]):
 			: text && kindOf(present(text.ast)));
 	if (!schema || !kind) throw new KindUnknown({ field: id });
 	if (kind === 'duration' && !admin.unit) throw new UnitMissing({ field: id });
-	const { as, from, follows = [], creates } = admin;
-	return { id, kind, as, relation, creates, follows, from, schema };
+	const { as, from, follows = [], creates, offersUsed } = admin;
+	return { id, kind, as, relation, creates, follows, offersUsed, from, schema };
 };
+
+export const offersUsedIn = (fields: Schema.Struct.Fields): readonly string[] =>
+	Object.entries(fields).flatMap(([id, schema]) => {
+		const isAsked =
+			adminIn(withTexts([schema])).offersUsed ||
+			inItemsOf(schema).some((found) => found?.admin?.offersUsed);
+		return isAsked ? [id] : [];
+	});
 
 const eachCheck = (schemas: readonly Schema.Constraint[]) =>
 	schemas.flatMap(({ ast }) => checksOf(present(ast)));

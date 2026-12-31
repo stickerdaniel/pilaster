@@ -407,7 +407,12 @@ const openTable = Effect.fnUntraced(function* (
 			(found): Tallied => {
 				const [{ counts, holds, sums } = { counts: 0, holds: 0, sums: 0 }] = found;
 				const parts = found.map(({ value, count, held, sum }) =>
-					exactly({ value, count, held, sum })
+					exactly({
+						value: typeof value === 'string' ? restored(value) : value,
+						count,
+						held,
+						sum
+					})
 				);
 				return {
 					...exactly({ count: counts, held: holds, sum: sums }),

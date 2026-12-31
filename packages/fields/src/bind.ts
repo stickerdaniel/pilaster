@@ -379,7 +379,7 @@ export const bindField = <Value>(
 				autofocus
 			});
 		},
-		preload: type.preload,
+		preload: async () => type.preload?.(field),
 		filter: (h, filtered) =>
 			type.filter?.(h, { ...filtered, field } as Filtered<never, unknown>) ?? null,
 		draft: (value) => (isEmpty(value) ? '' : type.draft(value, field)),

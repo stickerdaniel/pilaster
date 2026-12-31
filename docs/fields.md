@@ -91,6 +91,27 @@ export const Room = Schema.Struct({
 
 `Schema.withDecodingDefaultKey` gives a new record its first value, here 120 minutes. A record from before the field existed gets the same value.
 
+## Offer the texts in use
+
+`offersUsed` offers the texts of other records while a person types, so "Berl" finds "Berlin". The field stays free text, and a person can write something new at any time.
+
+```ts guests.ts
+import * as Schema from 'effect/Schema';
+
+export const Guest = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	city: Schema.String.annotate({ admin: { offersUsed: true } })
+});
+```
+
+- The offers come after a short pause in the typing, at most eight, and the most used text stands first. The arrows mark one and Enter takes it. With none marked, Enter sends the form with the text as typed.
+- Capital and small letters are the same, and a match can be anywhere in the text. "Koln" finds no "Köln", as in the search of the list.
+- The offers come from the records that the person may see and that are not archived. [What the offers tell](rights.md#what-the-offers-of-a-field-tell) has the rules for hidden records. A person who may not open the list gets no offers.
+- A person for whom a [rule](rights.md#which-fields-a-person-sees) may hide the field, in all records or in some, types it without offers.
+- An [action](actions.md) that asks for the field offers the same texts. A [link](resources.md#link-two-records) offers the texts of its own fields, from the links whose two records the person sees.
+- The start refuses the word on a field of a part or of a nested `Schema.Struct`, also in the input of an action, on a text in several languages and on anything but one line of text. A [resource with queries of your own](dashboards.md#a-resource-with-queries-of-your-own) needs `choices` in its reads and answers there with the texts.
+
 ## Several choices and tags
 
 Both fields store a list of texts. A form sends an empty list when a person takes nothing.
