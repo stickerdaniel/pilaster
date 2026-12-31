@@ -14,10 +14,10 @@ export const Someone = Schema.Struct({
 export type Someone = typeof Someone.Type;
 
 export class Asker extends Domain.RequestContext<Asker>()('Events/Asker', Someone) {}
-export class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {
+class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', {
 	right: Schema.String
 }) {}
-export const needs = { error: NotAllowed };
+const needs = { error: NotAllowed };
 export class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Asker }>()('SignedIn', {
 	...needs,
 	requiredForClient: true
@@ -35,7 +35,7 @@ export class MayPlan extends RpcMiddleware.Service<MayPlan, { requires: Asker }>
 	needs
 ) {}
 
-export const holds =
+const holds =
 	({ lacks }: Someone) =>
 	({ key }: Admin.Right) =>
 		!lacks.includes(key);
