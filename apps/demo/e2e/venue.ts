@@ -1,11 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
-import * as Layer from 'effect/Layer';
-import { mountAdmin } from '#repo/ui';
-import { SessionEnded } from '../src/acting.ts';
-import { ChoosePerson } from '../src/ChoosePerson.ts';
 import { openVenue } from '../src/testing/venue.ts';
-import '../src/app.css';
+import { launch, type Late } from './launch.ts';
 
 type Venue = Effect.Success<typeof openVenue>;
 
@@ -20,22 +16,16 @@ const handleOn = ({ gates, sent, addLocation }: Venue) => ({
 
 declare global {
 	interface Window {
-		venue: ReturnType<typeof handleOn>;
+		venue: Late<ReturnType<typeof handleOn>>;
 	}
 }
 
-const app = Layer.unwrap(
-	Effect.gen(function* () {
-		const venue = yield* openVenue;
-		for (const name of LOCATIONS) yield* venue.addLocation(name.toLowerCase(), name);
-		yield* venue.addEvent('fair', 'Fair');
-		window.venue = handleOn(venue);
-		return mountAdmin(venue.views, {
-			root: document.getElementById('app') ?? document.body,
-			signIn: ChoosePerson,
-			ended: SessionEnded
-		});
+const filled = Effect.tap(
+	openVenue,
+	Effect.fnUntraced(function* ({ addLocation, addEvent }) {
+		for (const name of LOCATIONS) yield* addLocation(name.toLowerCase(), name);
+		yield* addEvent('fair', 'Fair');
 	})
 );
 
-Effect.runFork(Layer.launch(app));
+window.venue = launch(filled, handleOn);

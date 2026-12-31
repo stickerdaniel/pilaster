@@ -7,7 +7,7 @@ import { expect, test } from 'vitest';
 import { personWith } from './ChoosePerson.ts';
 import type { Person } from './directory.ts';
 import { button } from './testing/app.ts';
-import { openStreet } from './testing/street.ts';
+import { openStreet } from './testing/open-street.ts';
 
 const OFFICE = '1';
 const RECEPTION = '10';

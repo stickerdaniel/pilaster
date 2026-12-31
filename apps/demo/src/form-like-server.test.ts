@@ -48,7 +48,7 @@ test('a yes or no that may be empty offers yes, no and nothing, and each is stor
 		const { visit, order, stocked } = yield* opened;
 		yield* stocked();
 		const session = yield* visit('/orders/bread');
-		yield* session.press('Edit');
+		yield* session.pressButton('Edit');
 		yield* session.expect(picker('Gift (optional)')).toHaveText('Choose a gift');
 		yield* session.type(input('Title (optional)'), 'Rye bread');
 		yield* session.submit('Save');
@@ -58,7 +58,7 @@ test('a yes or no that may be empty offers yes, no and nothing, and each is stor
 			['No', false],
 			['None', null]
 		] as const) {
-			yield* session.press('Edit');
+			yield* session.pressButton('Edit');
 			yield* session.pick('Gift (optional)', choice);
 			yield* session.submit('Save');
 			expect(yield* order).toMatchObject({ gift });
@@ -110,15 +110,15 @@ test('an own action starts with the defaults of its inputs, and leaves an untouc
 		const { visit, order, stocked } = yield* opened;
 		yield* stocked({ title: null });
 		const session = yield* visit('/orders/bread');
-		yield* session.press('Pack');
+		yield* session.pressButton('Pack');
 		yield* session.expect(input('Boxes')).toHaveValue('3');
 		yield* session.submit('Pack order');
 		yield* session.expect(surface).toBeAbsent();
 		expect(yield* order).toMatchObject({ boxes: 3, title: null, revision: 2 });
-		yield* session.press('Pack');
+		yield* session.pressButton('Pack');
 		yield* session.type(input('Boxes'), '5');
 		yield* session.submit('Pack order');
-		yield* session.press('Pack');
+		yield* session.pressButton('Pack');
 		yield* session.expect(input('Boxes')).toHaveValue('5');
 	}).pipe(Effect.scoped, Effect.runPromise));
 
@@ -128,7 +128,7 @@ test('a rule reads the newest value of a field that an own action does not ask f
 		yield* stocked({ express: false });
 		const session = yield* visit('/orders/bread');
 		yield* session.streamed;
-		yield* session.press('Pack');
+		yield* session.pressButton('Pack');
 		const changes = { express: true };
 		const atLeast = yield* client.UpdateOrder({ id: 'bread', revision: 1, changes });
 		yield* client.OrderDetails({ id: 'bread' }, { atLeast });
@@ -142,14 +142,14 @@ test('an own action asks again for a stored value that its input cannot empty', 
 		const { client, visit, order, stocked } = yield* opened;
 		yield* stocked({ cost: 50 });
 		const session = yield* visit('/orders/bread');
-		yield* session.press('Pack');
+		yield* session.pressButton('Pack');
 		yield* session.type(input('Cost'), '');
 		yield* session.submit('Pack order');
 		yield* session.expect(within(Locator.text('Enter a cost.'))).toExist();
 		expect(yield* order).toMatchObject({ cost: 50, revision: 1 });
 		yield* client.CreateOrder({ ...plain, id: 'cake' });
 		const other = yield* visit('/orders/cake');
-		yield* other.press('Pack');
+		yield* other.pressButton('Pack');
 		yield* other.type(input('Cost (optional)'), '');
 		yield* other.submit('Pack order');
 		yield* other.expect(surface).toBeAbsent();
@@ -209,7 +209,7 @@ test.each([
 		const { client, visit, stocked } = yield* opened;
 		yield* stocked();
 		const session = yield* visit('/orders/bread');
-		yield* session.press(name);
+		yield* session.pressButton(name);
 		yield* session.type(input('Wrap (optional)'), 'Red');
 		yield* client.ArchiveOrder({ id: 'bread' });
 		yield* session.submit(submit);

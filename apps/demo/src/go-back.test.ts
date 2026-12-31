@@ -812,7 +812,7 @@ test('a file that somebody took off comes back', () =>
 			yield* session.answered;
 			yield* session.expect(line('Manual')).toHaveText(/first\.pdf$/);
 			yield* session.expect(button('Correct manual')).toBeAbsent();
-			yield* session.press('Bring back 1 value');
+			yield* session.pressButton('Bring back 1 value');
 			yield* session.expect(surface).toBeAbsent();
 			expect((yield* client.MachineDetails({ id: 'm' }))?.record.manual).toEqual(manual);
 		})
