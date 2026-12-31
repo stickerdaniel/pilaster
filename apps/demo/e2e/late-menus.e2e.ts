@@ -418,6 +418,19 @@ test('an arrow in a menu that has just opened moves by one entry', async ({ page
 	await expect(enabled(page).nth(1)).toBeFocused();
 });
 
+test('an arrow in an open menu waits for the arrow ahead of its code', async ({ page, few }) => {
+	const { release, frames } = await pictureMenus(page, few);
+	await press(page, 'Enter', 'ArrowDown');
+	release();
+	await expect(enabled(page).first()).toBeFocused();
+	await press(page, 'ArrowDown');
+	await frames.release();
+	await expect(enabled(page).nth(2)).toBeFocused();
+	await drawn(page);
+	await drawn(page);
+	await expect(enabled(page).nth(2)).toBeFocused();
+});
+
 test('the keys take back a save from the menu of a row', async ({ page, start: serve }) => {
 	const { settled } = await open(page, await serve(withoutQuotes), { path: '/repairs' });
 	await settled();
