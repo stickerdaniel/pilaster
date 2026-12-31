@@ -102,6 +102,7 @@ export {
 	followedIn,
 	isEmptyAt,
 	leadingTo,
+	lossTextOf,
 	neededIn,
 	statesInUse,
 	unusedIn,

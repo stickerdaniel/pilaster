@@ -147,6 +147,9 @@ export const conditionTextOf = (record: RecordSchema, field: string) =>
 		})
 		.join(' and ');
 
+export const lossTextOf = (record: RecordSchema, field: string) =>
+	`This would empty ${fieldAt(record, field).title}, and you may not change it.`;
+
 export const useProblemsIn = (
 	record: RecordSchema,
 	values: Values,

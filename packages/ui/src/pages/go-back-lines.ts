@@ -3,6 +3,7 @@ import { partsChange } from '#repo/core';
 import {
 	changeBetween,
 	idsIn,
+	lossTextOf,
 	mergedInto,
 	namesIn,
 	partAt,
@@ -33,7 +34,7 @@ import {
 	type Drafts,
 	type Entry
 } from './entries.ts';
-import { causeOf, joined, lossText, onlyWhile } from './in-use.ts';
+import { causeOf, joined, onlyWhile } from './in-use.ts';
 import { capital, labelsOf, valuesOf, type AnyRow, type Kit, type Labels } from './kit.ts';
 
 export type Past = EarlierState<AnyResource>;
@@ -313,7 +314,7 @@ export const planOf = (
 		if (found.barred.length > 0)
 			return found.barred.map((field) => ({
 				line: causeIn(field),
-				message: lossText(kit.field(field).title),
+				message: lossTextOf(schema, field),
 				isClash: false
 			}));
 		const own = problemsIn(action, open, drafts, before).filter(({ inputs }) =>

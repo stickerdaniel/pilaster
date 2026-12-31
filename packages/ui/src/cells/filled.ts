@@ -1,6 +1,13 @@
 import * as Equal from 'effect/Equal';
 import * as Result from 'effect/Result';
-import { inputOf, isEmptyAt, refusedInputs, unusedIn, type AnyAction } from '#repo/core/internal';
+import {
+	inputOf,
+	isEmptyAt,
+	lossTextOf,
+	refusedInputs,
+	unusedIn,
+	type AnyAction
+} from '#repo/core/internal';
 import {
 	accessIn,
 	changedIn,
@@ -14,7 +21,7 @@ import {
 	sentIn,
 	typedIn
 } from '../pages/entries.ts';
-import { lossText, onlyWhile } from '../pages/in-use.ts';
+import { onlyWhile } from '../pages/in-use.ts';
 import { labelsOf, valuesOf, type AnyRow, type Kit } from '../pages/kit.ts';
 import type { Told, TypedCell } from './cells.ts';
 
@@ -83,7 +90,7 @@ export const filledWith = (kit: Kit, person: string, cell: Draft) => {
 	const problem = (): Told | null => {
 		const [barred] = found.barred;
 		if (barred !== undefined)
-			return { reason: lossText(kit.field(barred).title), elsewhere: false, theirs: null };
+			return { reason: lossTextOf(kit.resource.schema, barred), elsewhere: false, theirs: null };
 		const mine = problemsIn(action, open, drafts, before).find(({ inputs }) => inputs.some(isOwn));
 		const [misfit = mine] = mine ? [] : misfitsIn(kit, entries, drafts, found, record);
 		if (!misfit) return outside();

@@ -7,6 +7,7 @@ import {
 	followedIn,
 	isEmptyAt,
 	leadingTo,
+	lossTextOf,
 	neededIn,
 	unusedIn,
 	useIn,
@@ -151,8 +152,6 @@ export const onlyWhile = (schema: RecordSchema, field: string) =>
 export const areEmpty = (titles: readonly string[]) =>
 	titles.length === 0 ? '' : `${joined(titles)} ${titles.length === 1 ? 'is' : 'are'} empty now.`;
 
-export const lossText = (title: string) => `This would empty ${title}, and you may not change it.`;
-
 export const willEmpty = (what: string, titles: readonly string[]) =>
 	titles.length === 0 ? '' : `${what} will empty ${joined(titles)}.`;
 
@@ -184,7 +183,7 @@ export const emptiesAt = (
 export const lossesIn = (kit: Kit, { barred, typedOver }: Losing): readonly Problem[] =>
 	barred.map((field) => ({
 		inputs: [causeOf(kit.resource.schema, field, typedOver) ?? ''],
-		message: lossText(kit.field(field).title)
+		message: lossTextOf(kit.resource.schema, field)
 	}));
 
 interface Drawn {
