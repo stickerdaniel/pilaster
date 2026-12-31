@@ -29,8 +29,20 @@ const TakeCaret = Mount.make('TakeCaret', { beforeCommit: true }, (box: HTMLElem
 	})
 );
 
+const EndWord = Command.make(
+	'EndWord',
+	{ args: { id: Schema.String, text: Schema.String } },
+	({ id, text }) =>
+		Effect.sync(() => {
+			const input = document.getElementById(id);
+			if (!(input instanceof HTMLInputElement)) return;
+			input.value = text;
+			input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: text }));
+		})
+);
+
 const WordMessage = UiSchema.TaggedEnum({
-	Typed: { text: Schema.String },
+	Typed: { text: Schema.String, composing: Schema.Boolean },
 	Picked: { text: Schema.String },
 	Asked: {},
 	Entered: {},
@@ -44,6 +56,7 @@ const WordEvents = UiSchema.TaggedEnum({ Changed: { text: Schema.String } });
 
 const WordModel = Schema.Struct({
 	focused: Schema.Boolean,
+	composing: Schema.Boolean,
 	term: Schema.String,
 	before: Schema.Array(Schema.String)
 });
@@ -106,13 +119,22 @@ export const UsedWords = Html.component({
 		}
 	}
 }).make({
-	init: () => ({ focused: false, term: '', before: [] }),
+	init: () => ({ focused: false, composing: false, term: '', before: [] }),
 	onPropsChange: ({ draft, busy }, previous) =>
 		draft !== previous.draft || busy !== previous.busy ? WordMessage.Given() : undefined,
 	update: {
-		Typed: ($, { text }) =>
-			$.evolve({ term: $.model.focused ? text.trim() : '' }).emit(WordEvents.Changed({ text })),
-		Picked: ($, { text }) => $.set(closed($)).emit(WordEvents.Changed({ text })),
+		Typed: ($, { text, composing }) =>
+			$.evolve({ composing, term: $.model.focused ? text.trim() : '' }).emit(
+				WordEvents.Changed({ text })
+			),
+		Picked: ($, { text }) =>
+			$.model.composing
+				? $.evolve({ composing: false }).run(
+						EndWord.make({ id: $.props.id, text }).pipe(
+							Command.map(() => WordMessage.Picked({ text }))
+						)
+					)
+				: $.set(closed($)).emit(WordEvents.Changed({ text })),
 		Asked: ($) => $.evolve({ term: $.props.draft.trim() }),
 		Entered: ($) => $.evolve({ focused: true }),
 		Given: ($) => {
@@ -153,7 +175,7 @@ export const UsedWords = Html.component({
 					if (reason === 'escape-key') return WordMessage.PressedEscape();
 					return reason === 'item-press'
 						? WordMessage.Picked({ text: value })
-						: WordMessage.Typed({ text: value });
+						: WordMessage.Typed({ text: value, composing: false });
 				},
 				Highlighted: () => undefined,
 				Settled: () => undefined
@@ -169,7 +191,7 @@ export const UsedWords = Html.component({
 									.on('focus', WordMessage.Entered())
 									.on('blur', WordMessage.Left())
 									.on('input', ({ composing, value }) =>
-										composing ? WordMessage.Typed({ text: value }) : undefined
+										composing ? WordMessage.Typed({ text: value, composing }) : undefined
 									)
 							)
 							.attrs({

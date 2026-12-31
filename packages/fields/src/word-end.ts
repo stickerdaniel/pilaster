@@ -11,7 +11,11 @@ export const watchWords = () => {
 	if (typeof window === 'undefined') return () => word;
 	window.addEventListener('compositionstart', begins);
 	return async () => {
-		await word;
+		let last;
+		do {
+			last = word;
+			await last;
+		} while (last !== word);
 		window.removeEventListener('compositionstart', begins);
 	};
 };

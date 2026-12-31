@@ -125,6 +125,30 @@ test('the letters of an input method are the text, and get offers, before the wo
 	await expect(row).toContainText('berl');
 });
 
+test('an offer that a person takes in the middle of a word is saved', async ({
+	page,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'Only Chromium has newCDPSession, which composes letters');
+	await openForm(page);
+	const city = field(form(page), 'City');
+	const word = await compose(page, 'ber');
+	await offers(page).nth(1).click();
+	await expect(city).toHaveValue('Bern');
+	await expect(offers(page)).toHaveCount(0);
+	await expect(city).toBeFocused();
+	await word.say('d');
+	await word.keep('d');
+	await expect(city).toHaveValue('Bernd');
+	await page.keyboard.press('Backspace');
+	await field(form(page), 'Note').click();
+	await expect(city).toHaveValue('Bern');
+	await page.keyboard.press('Enter');
+	await expect(form(page)).toHaveCount(0);
+	await expect(page.getByRole('row').filter({ hasText: 'Ivo' })).toContainText('Bern');
+	expect(await asked(page)).not.toContain('Bern');
+});
+
 test('a browser that fills in several fields opens no offers', async ({ page }) => {
 	await openForm(page);
 	await field(form(page), 'Name').focus();
@@ -143,6 +167,14 @@ test('a browser that fills in several fields opens no offers', async ({ page }) 
 	expect(await asked(page)).toEqual(['Berl']);
 	await expect(field(form(page), 'Street')).toHaveValue('Hi');
 });
+
+const twoFrames = (page: Page) =>
+	page.evaluate(
+		() =>
+			new Promise<void>((passed) =>
+				requestAnimationFrame(() => requestAnimationFrame(() => passed()))
+			)
+	);
 
 const holdCode = async (page: Page) => {
 	const gate = Promise.withResolvers<void>();
@@ -207,6 +239,32 @@ test('a word that is composed while the code of the offers arrives stays one wor
 	await page.keyboard.type('i');
 	await expect(offers(page)).toHaveText(['Berlin']);
 	await expect(city).toHaveValue('berli');
+});
+
+test('syllables that follow each other while the code of the offers arrives stay as they are', async ({
+	page,
+	browserName
+}) => {
+	test.skip(browserName !== 'chromium', 'Only Chromium has newCDPSession, which composes letters');
+	await openBoard(page, '/guests', FILE);
+	const code = await holdCode(page);
+	await page.getByRole('button', { name: 'New guest' }).click();
+	const city = field(form(page), 'City');
+	await city.focus();
+	const word = await compose(page, '하');
+	await code.arrives();
+	for (const [syllable, next] of [
+		['하', '나'],
+		['난', '다']
+	] as const) {
+		await word.say(syllable);
+		await Promise.all([word.keep(syllable), word.say(next)]);
+		await twoFrames(page);
+	}
+	await word.keep('다');
+	await expect(city).toHaveRole('combobox');
+	await expect(city).toHaveValue('하난다');
+	await expect(city).toBeFocused();
 });
 
 test('a row of the list stays open when the code of the offers arrives', async ({ page }) => {
@@ -291,7 +349,7 @@ test('an import offers nothing', async ({ page, browserName }) => {
 });
 
 test.describe('on a phone', () => {
-	test.use({ viewport: PHONE });
+	test.use({ viewport: PHONE, hasTouch: true });
 
 	test('the offers fit the screen and a tap takes one', async ({ page }) => {
 		await openForm(page);
@@ -304,5 +362,23 @@ test.describe('on a phone', () => {
 		await offers(page).nth(2).click();
 		await expect(city).toHaveValue('Bergen');
 		await expect(offers(page)).toHaveCount(0);
+	});
+
+	test('a tap in the middle of a word saves the offer in a cell', async ({ page, browserName }) => {
+		test.skip(
+			browserName !== 'chromium',
+			'Only Chromium has newCDPSession, which composes letters'
+		);
+		await openBoard(page, '/guests', FILE);
+		await page.getByRole('button', { name: 'Change "City" row by row' }).click();
+		const city = field(page.locator('[data-slot=drawer-content]'), 'City');
+		await expect(city).toHaveRole('combobox');
+		await expect(city).toBeFocused();
+		await page.keyboard.press('ControlOrMeta+A');
+		await compose(page, 'ober');
+		await offers(page).first().tap();
+		await expect(city).toHaveValue('Oberberg');
+		await page.getByRole('button', { name: 'Save and next' }).tap();
+		await expect.poll(() => cityOf(page, 'ada')).toBe('Oberberg');
 	});
 });
