@@ -52,45 +52,48 @@ const isForMenu = ({ key, isTrusted, isComposing, altKey, ctrlKey, metaKey }: Ke
 	!(altKey || ctrlKey || metaKey) &&
 	(isLetter(key) || ['Enter', 'ArrowDown', 'ArrowUp'].includes(key));
 
-const keysFor = (box: HTMLElement, typed: readonly string[]) =>
-	Effect.acquireRelease(
-		Effect.sync(() => {
-			const keys = [...typed];
-			const keep = (event: KeyboardEvent) => {
-				if (event.key === 'Escape') keys.length = 0;
-				if (!isForMenu(event)) return;
-				event.preventDefault();
-				event.stopImmediatePropagation();
-				if (event.key !== 'Enter' || !event.repeat) keys.push(event.key);
-			};
-			box.addEventListener('keydown', keep, true);
-			return { keys, keep };
-		}),
-		({ keep }) => Effect.sync(() => box.removeEventListener('keydown', keep, true))
-	);
-
 const typeInMenu = (box: HTMLElement, control: HTMLElement, typed: readonly string[]) =>
 	Effect.scoped(
 		Effect.gen(function* () {
-			const { keys } = yield* keysFor(box, typed);
+			const { signal } = yield* Effect.acquireRelease(
+				Effect.sync(() => new AbortController()),
+				(controller) => Effect.sync(() => controller.abort())
+			);
+			const keys = [...typed];
 			const isOpen = () => control.getAttribute('aria-expanded') === 'true';
 			const focused = () => {
 				const { activeElement } = control.ownerDocument;
 				return box.contains(activeElement) ? activeElement : null;
 			};
+			let hasEntered = false;
+			const hasClosed = () => hasEntered && (!isOpen() || focused() === control);
+			const keep = (event: KeyboardEvent) => {
+				if (!(event.target instanceof Node && box.contains(event.target))) return;
+				if (event.key === 'Escape' || hasClosed()) keys.length = 0;
+				const waits = !hasEntered || keys.length > 0;
+				if (!waits || !isForMenu(event)) return;
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				if (event.key !== 'Enter' || !event.repeat) keys.push(event.key);
+			};
+			window.addEventListener('keydown', keep, { capture: true, signal });
+			box.addEventListener('focusin', ({ target }) => (hasEntered ||= target !== control), {
+				signal
+			});
 			for (let wasOpen = false; !isOpen() || focused() === control; wasOpen ||= isOpen()) {
-				if (focused() === null || (wasOpen && !isOpen())) return;
+				if (focused() === null || ((wasOpen || hasEntered) && !isOpen())) return;
 				yield* nextFrame;
 			}
 			while (keys.length > 0 && isOpen()) {
 				const at = focused();
 				const entry =
 					at instanceof HTMLInputElement ? at : (box.querySelector('[data-highlighted]') ?? at);
-				const key = entry === null ? undefined : keys.shift();
+				const [key] = entry === null ? [] : keys;
 				if (entry instanceof HTMLInputElement && key !== undefined && isLetter(key))
 					typeInto(entry, key);
 				else if (entry !== null && key !== undefined) press(entry, key);
 				yield* nextFrame;
+				if (key !== undefined) keys.shift();
 			}
 		})
 	);

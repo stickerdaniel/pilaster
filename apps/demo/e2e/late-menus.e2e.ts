@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import * as Effect from 'effect/Effect';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
-import { account, drawn, open, sendAtOnce, set, test, type Demo } from './demo.ts';
+import { account, drawn, open, sendAtOnce, set, tabTo, test, type Demo } from './demo.ts';
 import { openHouse } from './house-menu.ts';
 
 const requested = set.bookings.find(({ status }) => status === 'requested')!;
@@ -335,6 +335,100 @@ test('Enter ahead of the code picks the marked entry while the focus is still on
 	});
 	await expect(messages(page)).toContainText('archived');
 	await expect(firstRepair(page)).not.toHaveText(name);
+});
+
+const holdFrames = async (page: Page) => {
+	const frames = await page.evaluateHandle(() => {
+		const draw = window.requestAnimationFrame;
+		const held: FrameRequestCallback[] = [];
+		window.requestAnimationFrame = (run) => held.push(run);
+		const next = () => {
+			for (const run of held.splice(0)) run(performance.now());
+		};
+		const release = () => {
+			window.requestAnimationFrame = draw;
+			next();
+		};
+		return { next, release };
+	});
+	const isFocused = (target: Locator) =>
+		target.evaluateAll((found) => found.includes(document.activeElement as HTMLElement));
+	return {
+		until: (target: Locator) =>
+			expect(async () => {
+				if (await isFocused(target)) return;
+				await frames.evaluate(({ next }) => next());
+				expect(await isFocused(target)).toBe(true);
+			}).toPass({ intervals: [150] }),
+		release: () => frames.evaluate(({ release }) => release())
+	};
+};
+
+const pictureMenus = async (page: Page, demo: Demo) => {
+	const part = set.parts.find(({ name }) => name === 'Door closer');
+	const { settled } = await open(page, demo, { path: `/parts/${part?.id}/edit` });
+	await settled();
+	const menuOf = (number: number) => button(page, `Actions for picture ${number}`);
+	const { release } = await holdMenus(page);
+	await tabTo(menuOf(4));
+	return { menuOf, release, frames: await holdFrames(page) };
+};
+const press = async (page: Page, ...keys: readonly string[]) => {
+	for (const key of keys) await page.keyboard.press(key);
+};
+const TO_THE_TOP = ['ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter'];
+
+test('Enter opens a menu again right after keys ahead of its code chose in it', async ({
+	page,
+	few
+}) => {
+	const { menuOf, release, frames } = await pictureMenus(page, few);
+	await press(page, 'Enter', ...TO_THE_TOP);
+	release();
+	await frames.until(menuOf(1));
+	await press(page, 'Enter');
+	await frames.release();
+	await expect(enabled(page).first()).toBeFocused();
+});
+
+test('Enter opens a menu again that opened and closed within one frame', async ({ page, few }) => {
+	const { menuOf, release, frames } = await pictureMenus(page, few);
+	await press(page, 'Enter');
+	release();
+	await expect(enabled(page).first()).toBeFocused();
+	await press(page, ...TO_THE_TOP);
+	await expect(menuOf(1)).toBeFocused();
+	await press(page, 'Enter');
+	await expect(enabled(page).first()).toBeFocused();
+	await frames.release();
+	await drawn(page);
+	await expect(enabled(page).first()).toBeFocused();
+});
+
+test('an arrow in a menu that has just opened moves by one entry', async ({ page, few }) => {
+	const { release, frames } = await pictureMenus(page, few);
+	await press(page, 'Enter');
+	release();
+	await expect(enabled(page).first()).toBeFocused();
+	await press(page, 'ArrowDown');
+	await expect(enabled(page).nth(1)).toBeFocused();
+	await frames.release();
+	await drawn(page);
+	await drawn(page);
+	await expect(enabled(page).nth(1)).toBeFocused();
+});
+
+test('an arrow in an open menu waits for the arrow ahead of its code', async ({ page, few }) => {
+	const { release, frames } = await pictureMenus(page, few);
+	await press(page, 'Enter', 'ArrowDown');
+	release();
+	await expect(enabled(page).first()).toBeFocused();
+	await press(page, 'ArrowDown');
+	await frames.release();
+	await expect(enabled(page).nth(2)).toBeFocused();
+	await drawn(page);
+	await drawn(page);
+	await expect(enabled(page).nth(2)).toBeFocused();
 });
 
 test('the keys take back a save from the menu of a row', async ({ page, start: serve }) => {

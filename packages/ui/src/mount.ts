@@ -8,6 +8,7 @@ import type { Component, Route } from 'effect/ui';
 import { BrowserHost } from 'effect/ui/html';
 import { browserRouter } from './browser-router.ts';
 import { focusHeadings, listening } from './focus.ts';
+import { takeLettersAsTyped } from './letters-as-typed.ts';
 import { ignoreRestingPointer } from './resting-pointer.ts';
 import { rememberScroll } from './scroll-memory.ts';
 import { SessionGate, sessionNow, SignIn, type SignedInApp } from './session/gate.ts';
@@ -22,6 +23,7 @@ const followWindow = Effect.map(listening, ({ signal }) => {
 	dark.addEventListener('change', follow, { signal });
 	document.addEventListener('keydown', showTrigger, { capture: true, signal });
 	ignoreRestingPointer(signal);
+	takeLettersAsTyped(signal);
 });
 
 const followTabs = Effect.gen(function* () {
