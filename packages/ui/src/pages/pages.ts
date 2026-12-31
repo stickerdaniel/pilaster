@@ -25,6 +25,7 @@ import { choicesFrom } from './choices.ts';
 import { currentOf } from './current.ts';
 import { dashboardOf } from './dashboard.ts';
 import type { Desk, Pages } from './desk.ts';
+import { findsPlaces } from './find-place.ts';
 import { boardOf, entryOf, kitOf, viewerOf, type Setup } from './kit.ts';
 import { lateRecordOf } from './late-record.ts';
 import { listPageOf } from './list-page.ts';
@@ -149,23 +150,25 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		(entry in anyRoutes.routes || routeTo(entry, 'list')._tag in anyRoutes.routes);
 	const servicesFor = (id: string, kept: Kept) =>
 		Layer.mergeAll(
-			servicesOf(
-				lists,
-				async (resource, place) => {
-					const isList = place === 'list';
-					const edits = isList && resource.editInList.length > 0;
-					await Promise.all([
-						setup.bound.load(resource, isList ? columnsFor(kept)(resource) : undefined),
-						edits && loadInList()
-					]);
-				},
-				loadTrends
+			findsPlaces(places).pipe(
+				Layer.provideMerge(
+					servicesOf(
+						lists,
+						async (resource, place) => {
+							const isList = place === 'list';
+							const edits = isList && resource.editInList.length > 0;
+							await Promise.all([
+								setup.bound.load(resource, isList ? columnsFor(kept)(resource) : undefined),
+								edits && loadInList()
+							]);
+						},
+						loadTrends
+					)
+				)
 			),
 			choicesFrom(setup),
 			ownWaiting(panel.resources, () => viewerOf(setup, id)),
-			SignOut.layer.pipe(
-				Layer.provideMerge(panelQueries(lists, isDeclared, { routes: anyRoutes, desks, ownPages }))
-			),
+			SignOut.layer.pipe(Layer.provideMerge(panelQueries(lists, isDeclared, places))),
 			KeepSidebar.layer,
 			KeepFolded.layer,
 			Keep.layer
@@ -180,6 +183,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		if (!own?.page) return refuse(`The page ${page.pageName} has no component in views of pagesOf`);
 		return ownPageOf(setup, page, own);
 	});
+	const places = { routes: anyRoutes, desks, ownPages };
 	const App = shownWhenReady(
 		appOf(
 			{

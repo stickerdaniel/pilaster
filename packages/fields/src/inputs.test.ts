@@ -67,11 +67,11 @@ test('a picker whose first answer holds every record filters in the browser', ()
 			yield* form.wait('1 second');
 			yield* form.click(HtmlLocator.role('option', { name: 'Reading room' }));
 			yield* form.expect(trigger('Shelf')).toHaveText('Reading room');
-			expect(form.asked).toEqual(['shelfId']);
+			expect(form.asked).toEqual(['shelfId', 'shelfId']);
 		})
 	));
 
-test('a picker with more records asks the source once for each term', () =>
+test('a picker with more records asks the source when it opens, and once for each term', () =>
 	run(
 		Effect.gen(function* () {
 			const form = yield* fill('authorId');
@@ -83,14 +83,14 @@ test('a picker with more records asks the source once for each term', () =>
 			yield* form.wait('299 millis');
 			yield* form.type(search('author'), 'hugo f');
 			yield* form.wait('299 millis');
-			expect(form.asked).toEqual(['authorId']);
+			expect(form.asked).toEqual(['authorId', 'authorId']);
 			yield* form.wait('1 millis');
-			expect(form.asked).toEqual(['authorId', 'authorId hugo f']);
+			expect(form.asked).toEqual(['authorId', 'authorId', 'authorId hugo f']);
 			expect(form.offered()).toEqual([`HF${last}`]);
 
 			yield* form.type(search('author'), 'zzz');
 			yield* form.wait('300 millis');
-			expect(form.asked).toEqual(['authorId', 'authorId hugo f', 'authorId zzz']);
+			expect(form.asked).toEqual(['authorId', 'authorId', 'authorId hugo f', 'authorId zzz']);
 			yield* form.expect(shown('No matches.')).toExist();
 
 			yield* form.type(search('author'), 'hugo f');
@@ -130,14 +130,14 @@ test('a source that fails is asked again, and the picker says so meanwhile', () 
 		})
 	));
 
-test('a source that refuses for good is asked once, and the picker names the right', () =>
+test('a source that refuses for good is asked no more until a person opens the picker, and the picker names the right', () =>
 	run(
 		Effect.gen(function* () {
 			const form = yield* fill('shelfId', { refused: true });
 			yield* form.click(trigger('Shelf'));
 			yield* form.expect(shown('You do not have the right to see these.')).toExist();
 			yield* Effect.repeat(form.wait('2 seconds'), { times: 3 });
-			expect(form.asked).toEqual(['shelfId']);
+			expect(form.asked).toEqual(['shelfId', 'shelfId']);
 		})
 	));
 
@@ -384,7 +384,7 @@ test('several records are taken with Enter, filtered in the browser, and stand b
 			yield* form.press('Backspace');
 			expect(chips(form)).toEqual(['First page']);
 			expect(form.draft()).toBe('["3"]');
-			expect(form.asked).toEqual(['awardIds']);
+			expect(form.asked).toEqual(['awardIds', 'awardIds', 'awardIds']);
 		})
 	));
 
@@ -405,7 +405,13 @@ test('a record from the search of the source keeps its name beside the first one
 			yield* form.press('Enter');
 			expect(chips(form)).toEqual(['Ada Ashdown', label]);
 			expect(form.draft()).toBe(JSON.stringify(['1', id]));
-			expect(form.asked).toEqual(['editorIds', `editorIds ${label}`, 'editorIds Ada Ashdown']);
+			expect(form.asked).toEqual([
+				'editorIds',
+				'editorIds',
+				`editorIds ${label}`,
+				'editorIds',
+				'editorIds Ada Ashdown'
+			]);
 		})
 	));
 

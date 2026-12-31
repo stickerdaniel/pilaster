@@ -44,6 +44,7 @@ export {
 export type { Kind, Size, Unit, Variant } from './kind.ts';
 export { Languages, type InLanguages, type Language, type TextsOf } from './languages.ts';
 export type { Link } from './link.ts';
+export type { OpenedAfter } from './opens.ts';
 export {
 	partsChange,
 	type ChangeOfParts,

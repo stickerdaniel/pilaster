@@ -212,7 +212,8 @@ export {
 	type OwnLensIn,
 	type OwnLensOf
 } from './own-lens.ts';
-export { hasRecordLinks, linksOf, linksOn, type Target } from './link.ts';
+export { hasRecordLinks, linksOf, linksOn, targetOf, type Target } from './link.ts';
+export { checkOne, Opens, type OpenedPlace, type OpenedRecord } from './opens.ts';
 export { countedForEach, mayCount, measuredBy, takesHere } from './metric.ts';
 export { askedBy, countedBy, countedHere, isFigure, type CountedHere } from './numbers.ts';
 export { MOST_PINS, pinsAfter } from './pins.ts';

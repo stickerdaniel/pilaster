@@ -49,8 +49,9 @@ export const WholeMultiCombobox = Html.component({
 		);
 	},
 	update: {
-		Pressed: ($, { isPressed }) => (isPressed ? $.model : $.evolve({ open: true })),
-		RequestedOpen: ($) => $.evolve({ open: true }),
+		Pressed: ($, { isPressed }) =>
+			isPressed ? $.model : $.evolve({ open: true }).emit(MultiComboboxEvents.Opened()),
+		RequestedOpen: ($) => $.evolve({ open: true }).emit(MultiComboboxEvents.Opened()),
 		RequestedClose: ($, { dropsText }) =>
 			$.evolve({ open: false }).emit(
 				dropsText ? MultiComboboxEvents.Typed({ text: '' }) : MultiComboboxEvents.Left()

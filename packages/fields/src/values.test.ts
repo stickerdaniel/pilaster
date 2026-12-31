@@ -67,6 +67,24 @@ test('a time that is shown by its age says how long ago it was', () =>
 		})
 	));
 
+test('a time that the clock of the server puts just ahead counts as this minute', () =>
+	run(
+		Effect.gen(function* () {
+			const book = yield* show({ changedAt: NOW + 40_000 });
+			expect(book.cell('changedAt')).toBe('this minute');
+			expect(book.display('changedAt')).toMatch(/^Jan 4, .*this minute$/);
+		})
+	));
+
+test('a time that is still to come has its day alone', () =>
+	run(
+		Effect.gen(function* () {
+			const book = yield* show({ changedAt: NOW + 26 * HOUR });
+			expect(book.cell('changedAt')).toMatch(/^Jan 5, 2027, [^a-z]*$/);
+			expect(book.display('changedAt')).toMatch(/^Jan 5, [^a-z]*$/);
+		})
+	));
+
 test('a badge has the words of its choice and the look the schema names', () =>
 	run(
 		Effect.gen(function* () {
