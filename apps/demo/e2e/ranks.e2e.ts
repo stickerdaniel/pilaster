@@ -171,6 +171,9 @@ test('a neighbour that was moved meanwhile refuses the move, and the list shows 
 	await page.evaluate(() => window.ranks.release());
 	await expect(notice(page, 'The list has changed.')).toBeVisible();
 	await stands(page, ['Song 2', 'Song 3', 'Song 4', 'Song 5', 'Song 1']);
+	await page.getByRole('button', { name: 'Name' }).click();
+	await stands(page, FIVE);
+	await expect(notice(page, 'The list has changed.')).toHaveCount(0);
 });
 
 test('"Move to …" takes a number on another page', async ({ page }) => {

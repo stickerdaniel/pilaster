@@ -101,7 +101,7 @@ import {
 } from './kit.ts';
 import { exportClosed } from './exporting.ts';
 import { popupFallback } from './fallbacks.ts';
-import { KeptOrder, loadOrder, orderIn, OrderStep } from './late-order.ts';
+import { KeptOrder, loadOrder, orderIn, OrderStep, withoutRefusal } from './late-order.ts';
 import { lateViews } from './late-views.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
 import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn, twoLines } from './parts.ts';
@@ -556,6 +556,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		return move && { move, isShown: sort.by === LIST_PLACE && !sort.descending };
 	};
 
+	const lookOf = (props: RowsProps) => JSON.stringify([listingIn(props), positionIn(props)]);
 	const orderNow = orderIn(kit);
 	const ordered = (step: typeof OrderStep.Type) => ListMessage.Ordered({ step });
 
@@ -831,11 +832,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			numbers: null,
 			order: null
 		}),
-		onPropsChange: ({ landings, route }, previous) => {
+		onPropsChange: (props, previous) => {
+			const { landings, route } = props;
 			if (landings !== previous.landings) return ListMessage.Landed();
-			return route.search[SAVED_VIEW] === previous.route.search[SAVED_VIEW]
-				? undefined
-				: ListMessage.LeftView();
+			if (route.search[SAVED_VIEW] !== previous.route.search[SAVED_VIEW])
+				return ListMessage.LeftView();
+			return lookOf(props) === lookOf(previous) ? undefined : ordered({ _tag: 'Looked' });
 		},
 		update: ($, message) => {
 			const { route, within } = $.props;
@@ -921,7 +923,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					$.evolve({ onView: () => null }).run(
 						patch(viewing($.props, $.model.onView).viewed?.back ?? {})
 					),
-				LeftView: () => $.evolve({ onView: () => null }),
+				LeftView: () => $.evolve({ onView: () => null, order: withoutRefusal }),
 				MovedPage: ({ page, cursor }) => $.run(patch({ page, cursor: cursor ?? undefined })),
 				MovedLong: ({ view }) => $.set(lateLong()?.longMoved($.model, now(), view) ?? $.model),
 				RefusedCursor: () => $.run(patch({}, 'replace')),
@@ -980,6 +982,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 					const next = rowAfter($.model.acted, now().page, $.props.saved);
 					return $.evolve({
 						limit: () => null,
+						order: withoutRefusal,
 						acted: (acted) => (next ? null : acted && { ...acted, landed: true })
 					}).run(
 						FocusIfLost.make({

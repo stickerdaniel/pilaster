@@ -8,6 +8,7 @@ import { MOVE } from '../resource/in-line.ts';
 import { RefreshRows } from '../resource/panel-queries.ts';
 import { inOrder, orderedRows, type Move, type OrderDrawing } from '../table/ordered-rows.ts';
 import { popupFallback } from './fallbacks.ts';
+import { withoutRefusal } from './late-order.ts';
 import type { AnyRow, Kit } from './kit.ts';
 import { NO_RIGHT, NOT_ACCEPTED } from './refusals.ts';
 
@@ -35,6 +36,7 @@ export type Step =
 	| { readonly _tag: 'Saved'; readonly at: number }
 	| { readonly _tag: 'Refused'; readonly text: string }
 	| { readonly _tag: 'Settled'; readonly at: number }
+	| { readonly _tag: 'Looked' }
 	| { readonly _tag: 'Asked'; readonly row: AnyRow; readonly number: number }
 	| { readonly _tag: 'Closed' }
 	| { readonly _tag: 'Left' };
@@ -83,6 +85,7 @@ export const listOrderOf = (kit: Kit) => {
 	) => {
 		const order = held ?? NONE;
 		if (step._tag === 'Came') return { order };
+		if (step._tag === 'Looked') return { order: withoutRefusal(held) };
 		const closed = order.moveTo && { ...order.moveTo, open: false };
 		if (step._tag === 'Moved') {
 			if (!move) return { order };

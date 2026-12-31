@@ -17,4 +17,6 @@ export const KeptOrder = Schema.Unknown as unknown as Schema.Codec<
 	ListOrder.Ordering | null,
 	unknown
 >;
+export const withoutRefusal = (order: ListOrder.Ordering | null) =>
+	order && { ...order, refused: '' };
 export const OrderStep = Schema.Unknown as unknown as Schema.Codec<ListOrder.Step, unknown>;
