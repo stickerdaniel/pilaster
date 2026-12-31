@@ -63,7 +63,7 @@ const whyStopped = (run: OwnRun, kit: RunKit | undefined) => {
 		case 'ActionGone':
 			return `${name} is no longer there`;
 		case 'ListGone':
-			return 'its list is no longer there for you';
+			return 'its list or one of its filters is no longer there for you';
 		case 'ListRefused':
 			return 'its list did not answer';
 		case 'TookTooLong':
