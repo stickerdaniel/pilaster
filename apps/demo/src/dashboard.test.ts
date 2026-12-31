@@ -102,6 +102,52 @@ const panelWith = (...dashboards: readonly Admin.AnyDashboard[]) =>
 const boardOf = <const M extends readonly Admin.AnyMetric[]>(name: string, metrics: M) =>
 	class extends Admin.Dashboard(name, { metrics, startsWith: 'last 30 days' }) {};
 
+test('a named period begins in the zone of the person and stands beside the same point of the one before', () =>
+	run(
+		Effect.gen(function* () {
+			const JAN_5_AT_1 = ending(0, { hours: -1 });
+			const JAN_4_AT_23 = ending(0, { hours: -3 });
+			const JAN_4_AT_1 = ending(0, { hours: -25 });
+			const JAN_1_AT_1 = ending(-4, { hours: -1 });
+			const DEC_5_AT_1 = ending(-31, { hours: -1 });
+			const DEC_5_AT_3 = ending(-31, { hours: 1 });
+			const { url } = yield* startDemo({
+				...set,
+				bookings: bookingsOf([
+					JAN_5_AT_1,
+					JAN_4_AT_23,
+					JAN_4_AT_1,
+					JAN_1_AT_1,
+					DEC_5_AT_1,
+					DEC_5_AT_3
+				])
+			});
+			const session = yield* opens(url);
+			for (const [period, count, before, span] of [
+				['Today', 1, 1, 'Jan 5 compared with Jan 4'],
+				['Yesterday', 2, 0, 'Jan 4 compared with Jan 3'],
+				[
+					'This week',
+					3,
+					0,
+					'Jan 4, 2027 to Jan 5, 2027 compared with Dec 28, 2026 to Dec 29, 2026'
+				],
+				['This month', 4, 1, 'Jan 1, 2027 to Jan 5, 2027 compared with Dec 1, 2026 to Dec 5, 2026'],
+				['This year', 4, 0, 'Jan 1, 2027 to Jan 5, 2027 compared with Jan 1, 2026 to Jan 5, 2026']
+			] as const) {
+				yield* chooses(session, period);
+				yield* session.answered;
+				expect(cardOf(session, Held), period).toMatch(
+					new RegExp(`^${count}bookings?.*Previous ${before}$`)
+				);
+				yield* session.expect(Locator.text(span)).toExist();
+				const list = yield* visit(url, { url: hrefOf(session, link(Held.title)) });
+				yield* list.answered;
+				expect(list.rows(), period).toHaveLength(count);
+			}
+		})
+	));
+
 test('the dashboard is the first page after the sign-in and the first entry of the menu', () =>
 	run(
 		Effect.gen(function* () {
@@ -283,12 +329,14 @@ test('each card and each part leads to a list with as many records as it counts'
 				count: Number.parseInt(cardOf(session, metric)?.replaceAll(',', '') ?? '', 10),
 				noun: metric.of.noun.other
 			}));
-			const [part] = session.root.all(parts);
-			leads.push({
-				href: part && 'attrs' in part ? String(part.attrs?.['href']) : '',
-				count: Number(/\d+$/.exec(textsIn(session, parts)[0] ?? '')?.[0]),
-				noun: 'bookings'
-			});
+			const part = session.root
+				.all(parts)
+				.map((node) => ({
+					href: 'attrs' in node ? String(node.attrs?.['href']) : '',
+					count: Number(/\d+$/.exec(Locator.textOf(node))?.[0])
+				}))
+				.find(({ href }) => href.startsWith('/bookings?'));
+			leads.push({ href: part?.href ?? '', count: part?.count ?? 0, noun: 'bookings' });
 			for (const { href, count, noun } of leads) {
 				expect(count, href).toBeGreaterThan(0);
 				const list = yield* opens(url, { url: href });

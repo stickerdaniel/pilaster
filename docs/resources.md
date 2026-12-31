@@ -555,22 +555,23 @@ A filter holds a list of values. A record is in the list when it has one of them
 | `/orders?pieces=10..50`              | the orders of 10 to 50 pieces, both ends included |
 | `/orders?pieces=10..`                | the orders of 10 pieces or more                   |
 | `/orders?at=last+7+days`             | the orders of the last seven days                 |
+| `/orders?at=this+month`              | the orders since the first of this month          |
 | `/orders?at=2026-12-01..2026-12-24`  | the orders of 1 to 24 December                    |
 | `/products?note=50+%25+off`          | the products whose note contains "50 % off"       |
 | `/products?note=`                    | the products without a note                       |
 
 The schema of the field decides what its filter takes:
 
-| Field                           | In the address                                            | In your code                                                                 |
-| ------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| a number                        | `10..50`, `10..` or `..50`                                | `{ from: 10, to: 50 }`, or one of the two                                    |
-| a day                           | `2026-12-01..2026-12-24`                                  | `{ from: '2026-12-01', to: '2026-12-24' }`                                   |
-| a time                          | a span of days, or `last 7 days`, `upcoming` and the like | the same span or word in a metric, `{ from, to }` in milliseconds in a query |
-| a text                          | `50 % off`                                                | `{ contains: '50 % off' }`                                                   |
-| a choice, yes or no, a relation | the value                                                 | the value                                                                    |
-| a country                       | its code, such as `DE`                                    | the same code                                                                |
+| Field                           | In the address                                                          | In your code                                                                                                                      |
+| ------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| a number                        | `10..50`, `10..` or `..50`                                              | `{ from: 10, to: 50 }`, or one of the two                                                                                         |
+| a day                           | `2026-12-01..2026-12-24`                                                | `{ from: '2026-12-01', to: '2026-12-24' }`                                                                                        |
+| a time                          | a span of days, or `last 7 days`, `this month`, `upcoming` and the like | the same span or word in a metric, `{ from, to }` in milliseconds or `{ during: 'this month', zone: 'Europe/Berlin' }` in a query |
+| a text                          | `50 % off`                                                              | `{ contains: '50 % off' }`                                                                                                        |
+| a choice, yes or no, a relation | the value                                                               | the value                                                                                                                         |
+| a country                       | its code, such as `DE`                                                  | the same code                                                                                                                     |
 
-A text is found as the search finds it, in upper and lower case. The days of a time begin and end in the zone of the person who reads the list.
+A text is found as the search finds it, in upper and lower case. The days of a time begin and end in the zone of the person who reads the list. So do `today`, `yesterday`, `this week` from Monday on, `this month`, `this quarter` and `this year`. Each of them ends now, and `yesterday` ends at midnight. The browser sends its zone with the word, and the server refuses a zone that it does not know. A run and an export keep the zone they started with. A saved or shared view keeps the word alone, so each person reads it in their own zone.
 
 An empty value asks for the records without a value. It works for a field that can be `null`, and for a text that can be empty. When a value does not fit the field, the list opens without this filter.
 
@@ -633,7 +634,7 @@ export const count = (orders: Table<typeof OrderRecord.schema.Type>, asked: type
 	orders.count(oneOf(asked));
 ```
 
-`count` with `{ productId: ['p1', 'p2'], pieces: [{ from: 10 }] }` counts the orders of both products with 10 pieces or more. With the time of now as its second argument, `oneOf(asked, now)` also reads words such as `last 7 days`. For a sum or a trend over a query of your own, see [Dashboards](dashboards.md#a-resource-with-queries-of-your-own).
+`count` with `{ productId: ['p1', 'p2'], pieces: [{ from: 10 }] }` counts the orders of both products with 10 pieces or more. With the time of now as its second argument, `oneOf(asked, now)` also reads `last 7 days`, `{ during: 'today', zone }` and the like. For a sum or a trend over a query of your own, see [Dashboards](dashboards.md#a-resource-with-queries-of-your-own).
 
 ## How many records wait
 

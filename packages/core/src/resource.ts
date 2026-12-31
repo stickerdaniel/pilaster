@@ -24,7 +24,7 @@ import type { AnyLens } from './lens.ts';
 import type { Open } from './open.ts';
 import type { OwnLensOf } from './own-lens.ts';
 import { checkLinks, type Link } from './link.ts';
-import { When } from './period.ts';
+import { TimeWord } from './period.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
 import { linesOf } from './lines.ts';
 import { checkSubtitle } from './subtitle.ts';
@@ -116,6 +116,11 @@ export interface ListOn {
 	readonly through: string;
 }
 
+export interface LateListOn {
+	readonly of: () => void;
+	readonly through: string;
+}
+
 export const listMistake = <Field extends string, Of extends string, Name extends string>(
 	field: Field,
 	of: Of,
@@ -123,19 +128,32 @@ export const listMistake = <Field extends string, Of extends string, Name extend
 ) =>
 	`The field ${field} of ${of} is no reference to the schema of ${name}. Declare it with Admin.refersTo` as const;
 
-export type EachRefers<Ls extends readonly ListOn[], S, Name extends string> = {
-	readonly [I in keyof Ls]: ReturnType<Ls[I]['of']> extends infer Of extends AnyResource
+type WrongList<L extends LateListOn, S, Name extends string> =
+	ReturnType<L['of']> extends infer Of extends AnyResource
 		? RecordSchema extends Of['schema']
-			? unknown
-			: Ls[I]['through'] extends ReferenceOf<Of['schema'], S>
-				? unknown
-				: {
-						readonly through: Mistake<
-							ReturnType<typeof listMistake<Ls[I]['through'], Of['resourceName'], Name>>
-						>;
-					}
-		: unknown;
+			? never
+			: L['through'] extends ReferenceOf<Of['schema'], S>
+				? never
+				: ReturnType<typeof listMistake<L['through'], Of['resourceName'], Name>>
+		: `${Name} lists something that is no resource`;
+
+export type EachRefers<Ls extends readonly ListOn[], S, Name extends string> = {
+	readonly [I in keyof Ls]: [WrongList<Ls[I], S, Name>] extends [never]
+		? unknown
+		: { readonly through: Mistake<WrongList<Ls[I], S, Name>> };
 };
+
+type WrongLists<Ls extends readonly LateListOn[], S, Name extends string> = {
+	readonly [I in keyof Ls]: WrongList<Ls[I], S, Name>;
+}[number];
+
+type NoClass<Message extends string> = Mistake<Message> | undefined;
+
+type Declared<Ls extends readonly LateListOn[], S, Name extends string> = [
+	WrongLists<Ls, S, Name>
+] extends [never]
+	? object
+	: NoClass<WrongLists<Ls, S, Name>>;
 
 type RunsOn<S extends RecordSchema> = AnyAction & { readonly on: S | undefined };
 type RunsOnOne<S extends RecordSchema> = AnyAction & { readonly on: S };
@@ -214,9 +232,10 @@ export interface ResourceClass<
 	D extends string,
 	V extends AnyResource['filterAs'] = Record<never, never>,
 	K extends Calendar | undefined = undefined,
-	Ns extends readonly AnyLens[] = readonly AnyLens[]
+	Ns extends readonly AnyLens[] = readonly AnyLens[],
+	Ls extends readonly LateListOn[] = readonly []
 > extends AnyResource {
-	new (_: never): object;
+	new (_: never): Declared<Ls, S, Name>;
 	readonly resourceName: Name;
 	readonly schema: S;
 	readonly right: RightsOf<R>;
@@ -250,7 +269,7 @@ export const Resource = <
 	Q extends Reads,
 	R = never,
 	F extends FieldOf<S> = never,
-	O extends FieldOf<S> = 'id' & FieldOf<S>,
+	O extends FieldOf<S> = never,
 	C extends RunsAlone | undefined = undefined,
 	U extends RunsOnOne<S> | undefined = undefined,
 	const A extends ReadonlyArray<RunsOn<S>> = readonly [],
@@ -359,7 +378,7 @@ export const chosenFrom = (resource: FilterSetup, field: string): Schema.Constra
 	const held = schema.fields[field] ?? Schema.Never;
 	const narrowing = narrowingIn(resource, field);
 	if (narrowing !== 'time') return narrowing ? undefined : (filterAs[field] ?? held);
-	return When.annotate({ title: fieldOf(field, held).title, admin: { kind: 'when' } });
+	return TimeWord.annotate({ title: fieldOf(field, held).title, admin: { kind: 'when' } });
 };
 
 export const filterValueOf = (

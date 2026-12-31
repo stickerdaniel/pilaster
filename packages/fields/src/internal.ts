@@ -15,6 +15,7 @@ export { nameAt, PREVIEW, relatedBy } from './previewed.ts';
 export { entriesIn, idsIn } from './relations.ts';
 export type { Offer } from './type.ts';
 export {
+	dayAndTime,
 	daysIn,
 	dayOfYear,
 	dayOn,

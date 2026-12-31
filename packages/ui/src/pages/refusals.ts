@@ -1,3 +1,4 @@
+import * as Struct from 'effect/Struct';
 import { currentAfter, namesIn, problemsOf, type AnyAction } from '#repo/core/internal';
 import { placeOf, type Entry } from './entries.ts';
 import { labelsOf, valuesOf, type AnyRow, type Kit, type Labels } from './kit.ts';
@@ -66,9 +67,11 @@ export const refusalOn = (
 		newest && now && current
 			? {
 					...newest,
-					seenAt: applySaved(kit.resource, newest, [
-						{ ...change, record: valuesOf(current), labels: {} }
-					])?.seenAt,
+					seenAt: Struct.omit(
+						applySaved(kit.resource, newest, [{ ...change, record: valuesOf(current), labels: {} }])
+							?.seenAt ?? {},
+						told.flatMap(({ at }) => at.slice(0, 1))
+					),
 					record: now as AnyRow['record'],
 					locked: undefined
 				}

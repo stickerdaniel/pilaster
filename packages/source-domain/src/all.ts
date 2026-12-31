@@ -7,7 +7,7 @@ import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type { WorkflowEngine } from 'effect/workflow/WorkflowEngine';
-import { refuse, repeatedIn, type Right, type RightPair } from '#repo/core/internal';
+import { refuse, repeatedIn, type Mistake, type Right, type RightPair } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { ServerOnlyLive, type ServerOnly } from './attaching.ts';
 import type { DeskForget, DeskKeep, DeskStore, DeskTidy, deskOf } from './desk.ts';
@@ -63,7 +63,33 @@ import type { NeededBy } from './work.ts';
 
 type AnyLayer = Layer.Layer<never, unknown, unknown>;
 
+type AggregatesReadBy<Decision> = Decision extends { readonly reads: infer Reads }
+	? Reads[keyof Reads]
+	: never;
+type ByName<Aggregates> = {
+	readonly [
+		Each in Aggregates as Each extends { readonly aggregateName: infer Name extends string }
+			? Name
+			: never
+	]: Each;
+};
+type AsOneDecision<Decisions> = Decisions & {
+	readonly reads: ByName<AggregatesReadBy<Decisions>>;
+};
+
+type RepeatedIn<Names, Seen = never, Repeated = never> = Names extends readonly [
+	infer First,
+	...infer Rest
+]
+	? RepeatedIn<Rest, Seen | First, Repeated | Extract<First, Seen>>
+	: Repeated;
+type ListedTwice<Rs extends readonly Registered[]> = Extract<
+	RepeatedIn<{ readonly [I in keyof Rs]: Rs[I]['resourceName'] }>,
+	string
+>;
+
 export interface Registered {
+	new (_: never): object;
 	readonly from: From;
 	readonly resourceName: string;
 	readonly right: RightPair;
@@ -84,9 +110,12 @@ export interface Registered {
 }
 
 type HostOf<A> = A extends Context.Key<infer Host, unknown> ? Host : never;
-type Joined<Lists> = Lists extends readonly [infer First extends readonly unknown[], ...infer Rest]
-	? readonly [...First, ...Joined<Rest>]
-	: readonly [];
+type Joined<Lists, Done extends readonly unknown[] = readonly []> = Lists extends readonly [
+	infer First extends readonly unknown[],
+	...infer Rest
+]
+	? Joined<Rest, readonly [...Done, ...First]>
+	: Done;
 
 type RunsFor<Session extends Right, Person extends Actor> = ReturnType<
 	typeof runsOf<Session, Person>
@@ -151,11 +180,17 @@ export interface All<
 		typeof PilasterTeam,
 		...Joined<{ [I in keyof Rs]: EndsIn<Rs[I]> }>
 	];
-	readonly decisions: readonly [
-		...Joined<{ [I in keyof Rs]: DecisionsIn<Rs[I]> }>,
-		ImportRows<Session>,
-		ShareViews<Session>
-	];
+	readonly decisions: [ListedTwice<Rs>] extends [never]
+		? readonly [
+				AsOneDecision<
+					(readonly [
+						...Joined<{ [I in keyof Rs]: DecisionsIn<Rs[I]> }>,
+						ImportRows<Session>,
+						ShareViews<Session>
+					])[number]
+				>
+			]
+		: readonly [Mistake<`Records.all takes ${ListedTwice<Rs>} twice`>];
 	readonly views: Joined<{ [I in keyof Rs]: ViewsIn<Rs[I]> }>;
 	readonly projections: Joined<{ [I in keyof Rs]: Rs[I]['projections'] }>;
 	readonly queries: readonly [

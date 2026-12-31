@@ -14,6 +14,8 @@ import { HtmlMount, type Html } from 'effect/ui/html';
 import { HtmlLocator, HtmlPlay, TestFiles, TestMediaQueries } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import {
+	AT_WORK,
+	AtWork,
 	SessionGate,
 	sessionNow,
 	Sessions,
@@ -60,6 +62,13 @@ const WITH_SHIFT: Html.PointerPayload = {
 };
 
 const PATIENCE = '50 seconds';
+
+const WORK = [
+	Locator.attr(AT_WORK),
+	surface,
+	HtmlLocator.role('menu'),
+	HtmlLocator.role('listbox')
+];
 
 const observedHttpClient = (observe: (cache: Query.Cache['Service']) => void) =>
 	Layer.effect(
@@ -161,6 +170,7 @@ export const visit = Effect.fn(function* (
 		}
 	};
 	const { person = '1' } = options;
+	let isAtWork = () => false;
 	let cache: Query.Cache['Service'] | undefined;
 	const signedIn = options.signedIn ?? new Map<string, string>();
 	if (person !== null && signedIn.size === 0)
@@ -182,6 +192,7 @@ export const visit = Effect.fn(function* (
 						Router.memory({ routes, history, restore: false }),
 						Layer.succeed(ApiUrl, api),
 						Layer.succeed(TabEvents, tabEvents),
+						Layer.succeed(AtWork, () => isAtWork()),
 						observedHttpClient((used) => {
 							cache = used;
 						}).pipe(
@@ -216,6 +227,7 @@ export const visit = Effect.fn(function* (
 		);
 	if (options.wide) yield* setWide(true);
 	const play = yield* inApp(HtmlPlay.make(SessionGate, sessionNow));
+	isAtWork = () => WORK.some((where) => play.root.all(where).length > 0);
 	const settled = inApp(TestHost.settle);
 	yield* settled;
 	const rows = () =>
@@ -355,6 +367,7 @@ export const visit = Effect.fn(function* (
 				| '2 seconds'
 				| '5 seconds'
 				| '10 seconds'
+				| '15 seconds'
 				| '20 seconds'
 				| '30 seconds'
 				| '1 minute'

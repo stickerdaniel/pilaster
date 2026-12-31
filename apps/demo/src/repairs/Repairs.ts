@@ -17,7 +17,7 @@ class Plan extends Admin.Action('Plan', {
 	refusals: { OfferMissing: { text: () => 'It has no offer yet.' } }
 }) {}
 
-class Overdue extends Records.Lens('Overdue', {
+export class Overdue extends Records.Lens('Overdue', {
 	from: RepairRecord,
 	help: 'The day that they were due on has passed.',
 	right: MayChangeRooms,

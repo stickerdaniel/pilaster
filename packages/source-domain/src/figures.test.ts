@@ -157,6 +157,80 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 			})
 		));
 
+	test('the last value is the newest one by the time, beside the last one of the period before', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* opened;
+				const now = Date.now();
+				yield* sells(ada, [
+					{ price: 30, at: now - DAY },
+					{ price: 20.5, at: now - DAY },
+					{ price: 90, at: now - 2 * DAY },
+					{ price: null, at: now - HOUR },
+					{ price: 7, at: now - 8 * DAY },
+					{ price: 5, at: now - 9 * DAY },
+					{ price: 1, at: null }
+				]);
+				const last = { of: 'price', by: 'at' } as const;
+				const week = { ...all, filters: { at: ['last 7 days'] }, last } as const;
+				expect(yield* ada.SaleTally(week)).toEqual({
+					count: 4,
+					before: 2,
+					parts: [],
+					figure: { now: 20.5, before: 7, parts: [], steps: [] }
+				});
+				const none = { ...all, filters: { state: ['void'] }, last } as const;
+				expect((yield* ada.SaleTally(none)).figure?.now).toBe(null);
+			})
+		));
+
+	test('a step of a trend shows its last value, and a step without one is a gap', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* opened;
+				const [from, to] = [berlin('2026-11-02'), berlin('2026-11-06') - 1];
+				yield* sells(ada, [
+					{ price: 3, at: from },
+					{ price: 2, at: from + DAY - 1 },
+					{ price: 8, at: from + 2 * DAY },
+					{ price: 9, at: from - 1 },
+					{ price: null, at: to }
+				]);
+				const { count, figure } = yield* ada.SaleTally({
+					...spanned(from, to),
+					last: { of: 'price', by: 'at' }
+				});
+				expect(count).toBe(4);
+				expect(figure?.steps.map(({ amount }) => amount)).toEqual([2, null, 8, null]);
+				expect([figure?.now, figure?.before]).toEqual([8, 9]);
+			})
+		));
+
+	test('a trend without days gives each reading in the order of its time, the newest 200 at most', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* opened;
+				const start = berlin('2026-11-02');
+				const readings = Array.from({ length: 203 }, (_, index) => ({
+					price: index,
+					at: start + ((index * 5) % 203) * HOUR
+				}));
+				yield* sells(ada, [...readings, { price: null, at: start }, { price: 4, at: null }]);
+				const { count, before, figure } = yield* ada.SaleTally({
+					...all,
+					last: { of: 'price', by: 'at' },
+					trend: { by: 'at', zone: BERLIN }
+				});
+				const newest = readings
+					.toSorted((one, other) => one.at - other.at)
+					.slice(3)
+					.map(({ at, price }) => ({ from: at, to: at, amount: price }));
+				expect(figure?.steps).toEqual(newest);
+				expect([count, before]).toEqual([205, null]);
+				expect([figure?.now, figure?.before]).toEqual([newest.at(-1)?.amount, null]);
+			})
+		));
+
 	test('a number with a period has the amount of the period before', () =>
 		run(
 			Effect.gen(function* () {
@@ -323,13 +397,17 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		));
 });
 
-test('a person from whom the cost is hidden gets no sum and no average of it', () =>
+test('a person from whom the cost is hidden gets no sum, no average and no last value of it', () =>
 	run(
 		Effect.gen(function* () {
 			const { ada, gil } = yield* openMarket();
 			yield* sells(ada, [{ cost: 10 }, { cost: 30 }]);
 			expect((yield* ada.SaleTally({ ...all, sum: 'cost' })).figure?.now).toBe(40);
-			for (const asked of [{ sum: 'cost' }, { average: 'cost' }])
+			for (const asked of [
+				{ sum: 'cost' },
+				{ average: 'cost' },
+				{ last: { of: 'cost', by: 'at' } }
+			])
 				expect(
 					yield* Effect.flip(Effect.asVoid(gil.SaleTally({ ...all, ...asked })))
 				).toMatchObject({ _tag: 'FieldUnseen', field: 'cost' });
@@ -352,6 +430,9 @@ test('a query refuses a zone that it does not know, a field that is no amount an
 			);
 			for (const field of ['state', 'at', 'revision'])
 				expect(yield* asked({ sum: field })).toContain('at ["input"]["sum"]');
+			expect(yield* asked({ last: { of: 'state', by: 'at' } })).toContain(
+				'at ["input"]["last"]["of"]'
+			);
 			const note = { ...all, sum: 'price' } as typeof all;
 			expect(yield* refusalOf(ada.NoteTally(note))).toContain('at ["input"]["sum"]');
 		})
