@@ -149,6 +149,11 @@ test('an own command and a link set the fixed value too', () =>
 			expect(yield* refusal(ada.AddHelp({ ...ends, paid: false, pay: 'half' }))).toEqual(
 				unfit([['pay'], 'Leave this at Nothing. It is only used while Paid is Yes.'])
 			);
+			yield* ada.CreateMaker({ id: 'brio', name: 'Brio', secret: false });
+			const unpaid = { outing: ['walk'], maker: ['brio'], paid: false } as const;
+			const added = yield* ada.AddHelp(unpaid as unknown as typeof unpaid & { pay: 'none' });
+			const helped = yield* ada.HelpDetails({ id: 'walk:brio' }, { atLeast: added.commits });
+			expect(helped?.record).toMatchObject({ paid: false, pay: 'none' });
 			yield* ada.AddHelp({ ...ends, paid: true, pay: 'half' });
 			const id = 'walk:acme';
 			const { commits: atLeast } = yield* ada.UpdateHelp({

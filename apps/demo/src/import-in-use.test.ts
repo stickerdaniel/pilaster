@@ -353,12 +353,14 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 						['Swimming', 'A lesson', 'In the house', 'Yes', '0'],
 						['Maths', 'A lesson', 'In the house', 'Yes', '0'],
 						['Choir', 'A lesson', '', '', ''],
-						['Chess', 'A lesson', 'At the lake', '', '']
+						['Chess', 'A lesson', 'At the lake', '', ''],
+						['Swimming', 'A lesson', '', 'No', '']
 					]);
 					const { counts, groups } = summaryOf(book);
-					expect(counts).toMatchObject({ change: 1, new: 2, wrong: 1 });
+					expect(counts).toMatchObject({ change: 1, new: 2, wrong: 2 });
 					expect(groups.map(({ field, text, rows }) => [field, text, rows.length])).toEqual([
-						['place', LAKE, 1]
+						['place', LAKE, 1],
+						['covered', 'Leave this at Yes. It is only used while Kind is A trip.', 1]
 					]);
 				})
 			));
