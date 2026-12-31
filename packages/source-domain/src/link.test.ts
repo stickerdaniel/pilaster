@@ -23,6 +23,8 @@ const LISTING = {
 	after: null
 } as const;
 
+const TIMES = { createdAt: expect.any(Number), changedAt: expect.any(Number) };
+
 const slowTables = Layer.effect(
 	RecordStore,
 	Effect.map(RecordStore, (store) =>
@@ -78,7 +80,8 @@ test('a person with the right to link and without the right to edit links two su
 						supplier,
 						cost: 12,
 						note: '',
-						revision: 1
+						revision: 1,
+						...TIMES
 					},
 					labels: { product: 'Mug', supplier: supplier === 'acme' ? 'ACME' : 'Brio' }
 				}))
@@ -306,7 +309,15 @@ test('a removed link can be made again, its list names it once, and an old form 
 				{ atLeast }
 			);
 			expect(entries.map(({ record }) => record)).toEqual([
-				{ id: 'mug:acme', product: 'mug', supplier: 'acme', cost: 14, note: '', revision: 3 }
+				{
+					id: 'mug:acme',
+					product: 'mug',
+					supplier: 'acme',
+					cost: 14,
+					note: '',
+					revision: 3,
+					...TIMES
+				}
 			]);
 			const late = yield* refusal(
 				ada.UpdateSupply({ id: 'mug:acme', revision: 1, changes: { cost: 1 } })
@@ -429,7 +440,15 @@ test('links from another system come with bring, and a second call changes nothi
 			const atLeast = [...removed.commits, ...commits];
 			const { entries } = yield* ada.SupplyPage(LISTING, { atLeast });
 			expect(entries.map(({ record }) => record)).toEqual([
-				{ id: 'mug:brio', product: 'mug', supplier: 'brio', cost: 14, note: 'Old', revision: 2 }
+				{
+					id: 'mug:brio',
+					product: 'mug',
+					supplier: 'brio',
+					cost: 14,
+					note: 'Old',
+					revision: 2,
+					...TIMES
+				}
 			]);
 			const found = yield* ada.SupplyDetails({ id: 'mug:brio' }, { atLeast });
 			expect(found?.history.at(-1)).toMatchObject({ title: 'Added', person: 'Import' });

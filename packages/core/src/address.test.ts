@@ -282,7 +282,7 @@ test('a list starts in the order of its resource, and a person changes it', () =
 		right: MayEnter,
 		reads,
 		title: 'itemId',
-		sorts: ['copies'],
+		sorts: ['copies', 'fee'],
 		sort: { by: 'fee', descending: true },
 		person: Asking,
 		access: Loans.access

@@ -88,7 +88,7 @@ test('a restored record has its texts in every language', () =>
 			yield* ada.client.ArchiveSign({ id: 'exit' });
 			const { commits: atLeast } = yield* ada.client.RestoreSign({ id: 'exit' });
 			const found = yield* ada.client.SignDetails({ id: 'exit' }, { atLeast });
-			expect(found?.record).toEqual({ id: 'exit', ...texts, revision: 3, archived: false });
+			expect(found?.record).toMatchObject({ id: 'exit', ...texts, revision: 3, archived: false });
 		})
 	));
 
