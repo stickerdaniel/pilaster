@@ -138,8 +138,10 @@ export const open = async (
 	return { answer: () => gate.resolve(), settled };
 };
 
+export const account = (page: Page) => page.locator('#sidebar button[aria-haspopup="menu"]');
+
 export const signOut = async (page: Page) => {
-	await page.locator('#sidebar').getByRole('button').last().click();
+	await account(page).click();
 	await page.getByRole('menuitem', { name: 'Sign out' }).click();
 };
 

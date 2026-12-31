@@ -1,5 +1,5 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
-import { set, test } from './demo.ts';
+import { set, signOut, test } from './demo.ts';
 import {
 	button,
 	expectPins,
@@ -344,10 +344,6 @@ test('a change waits for its person while another one is signed in', async ({ pa
 		await tab.getByRole('combobox', { name: 'Person' }).click();
 		await tab.getByRole('option', { name: nameOf(id), exact: true }).click();
 		await button(tab, `Sign in as ${nameOf(id)}`).click();
-	};
-	const signOut = async (tab: Page) => {
-		await tab.locator('#sidebar').getByRole('button').last().click();
-		await tab.getByRole('menuitem', { name: 'Sign out' }).click();
 	};
 	const other = await twoTabs(page, context);
 	await hold(page, 'steps');
