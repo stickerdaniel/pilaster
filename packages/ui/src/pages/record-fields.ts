@@ -1,15 +1,14 @@
 import {
 	fieldOf,
 	grouped,
-	isEmptyAt,
 	isInUse,
 	keepsTimes,
 	sectionsOn,
 	TIMES,
-	unusedIn,
 	type Section
 } from '#repo/core/internal';
 import { bindField, fieldTypes, type AnyBoundField } from '#repo/fields/internal';
+import { ruleOf } from './late-use.ts';
 import { valuesOf, type AnyFound, type Kit, type Values } from './kit.ts';
 
 const [created, updated] = Object.entries({
@@ -46,13 +45,13 @@ export const recordFieldsOf = (kit: Kit) => {
 	const sections = sectionsOn(resource);
 	return (person: string, record: object, withheld?: readonly string[]) => {
 		const values = valuesOf(record);
-		const unused = unusedIn(schema, values);
+		const { unused, empty } = ruleOf(schema)?.unusedAt(schema, values) ?? {};
 		const visible = visibleTo(person, values, withheld);
-		const items = visible.filter(({ id }) => !unused.has(id) || !isEmptyAt(schema, id, values[id]));
+		const items = visible.filter(({ id }) => !empty?.has(id));
 		const says = ({ fields, otherwise }: Section) =>
 			otherwise !== '' &&
 			visible.some(({ id }) => fields.includes(id)) &&
-			visible.every(({ id }) => !fields.includes(id) || unused.has(id));
+			visible.every(({ id }) => !fields.includes(id) || unused?.has(id));
 		return grouped(sections, items, ({ id }) => id, says).map((group) => {
 			const { section } = group;
 			const folds = section !== undefined && (!isInUse(section, values) || says(section));

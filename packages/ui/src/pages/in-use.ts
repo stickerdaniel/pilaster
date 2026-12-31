@@ -10,74 +10,132 @@ import {
 	neededIn,
 	unusedIn,
 	useIn,
+	useProblemsIn,
 	withUnfilled,
 	type RecordSchema
 } from '#repo/core/internal';
-import type { Values } from './kit.ts';
+import { ownerOf, sentIn, storedIn, type Entry, type Found, type Problem } from './entries.ts';
+import { valuesOf, type Kit, type State, type Values } from './kit.ts';
 
 const and = new Intl.ListFormat('en');
 
 export const joined = (titles: readonly string[]) => and.format(titles);
 
-export interface Asked {
-	readonly held: Values | null;
+type Known = readonly [record: object, state: State | undefined];
+
+interface Asks {
+	readonly person: string;
+	readonly held: Values | undefined;
+	readonly state: State | undefined;
+	readonly known: readonly Known[];
 	readonly inputs: readonly string[];
 	readonly sets: object;
 	readonly shown: readonly string[];
 }
 
-const NONE: ReadonlySet<string> = new Set();
+export interface Used {
+	readonly values: Values;
+	readonly asked: Values;
+	readonly unused: ReadonlySet<string>;
+	readonly out: readonly string[];
+	readonly emptied: readonly string[];
+	readonly barred: readonly string[];
+	readonly needed: readonly string[];
+	readonly statesOf: ((field: string, next: Values) => readonly Known[] | undefined) | undefined;
+}
+
+export const unusedAt = (schema: RecordSchema, values: Values) => {
+	const unused = unusedIn(schema, values);
+	const empty = [...unused].filter((field) => isEmptyAt(schema, field, values[field]));
+	return { unused, empty: new Set(empty) };
+};
 
 export const usedIn = (
-	schema: RecordSchema,
+	kit: Kit,
 	typed: Values,
-	{ held, inputs, sets, shown }: Asked
-) => {
-	const { when } = useIn(schema);
-	const ruled = Object.keys(when);
-	if (ruled.length === 0)
-		return {
-			unused: NONE,
-			values: typed,
-			asked: typed,
-			out: ruled,
-			opened: ruled,
-			left: ruled,
-			emptied: ruled,
-			needed: ruled
-		};
+	{ person, held, state, known, inputs, sets, shown }: Asks
+): Used => {
+	const { schema } = kit.resource;
+	const ruled = Object.keys(useIn(schema).when);
 	const chosen: Values = { ...withUnfilled(schema, typed, inputs), ...sets };
 	const unused = unusedIn(schema, chosen);
-	const before = held ? unusedIn(schema, held) : NONE;
+	const before = held && unusedIn(schema, held);
 	const out = ruled.filter((field) => unused.has(field) && !shown.includes(field));
 	const emptyOf = (field: string) => emptyValueOf(schema.fields[field] ?? Schema.Never);
 	const asked: Values = {
 		...chosen,
 		...Object.fromEntries(out.map((field) => [field, held ? held[field] : emptyOf(field)]))
 	};
-	const followed = followedIn(schema, asked, held);
-	const known = ruled.filter((field) => asked[field] !== undefined);
+	const followed = followedIn(schema, asked, held ?? null);
+	const read = ruled.filter((field) => asked[field] !== undefined);
 	const lacks = (field: string) =>
-		held !== null && !before.has(field) && isEmptyAt(schema, field, held[field]);
+		before !== undefined && !before.has(field) && isEmptyAt(schema, field, held?.[field]);
+	const emptied = read.filter(
+		(field) =>
+			held !== undefined &&
+			Equal.equals(asked[field], held[field]) &&
+			!Equal.equals(followed[field], held[field]) &&
+			!kit.isHidden(field, person, held, state?.withheld)
+	);
+	const isClosed = (field: string) =>
+		known.some(([values, each]) => kit.accessOf(field, person, valuesOf(values), each) !== 'open');
 	return {
 		unused,
-		values: { ...typed, ...Struct.pick(followed, known) } as Values,
+		values: { ...typed, ...Struct.pick(followed, read) },
 		asked,
 		out,
-		opened: held ? ruled.filter((field) => before.has(field) && !unused.has(field)) : [],
-		left: held
-			? ruled.filter(
-					(field) =>
-						unused.has(field) && !before.has(field) && isEmptyAt(schema, field, asked[field])
-				)
-			: [],
-		emptied: held
-			? known.filter(
-					(field) =>
-						Equal.equals(asked[field], held[field]) && !Equal.equals(followed[field], held[field])
-				)
-			: [],
-		needed: neededIn(schema, chosen).filter((field) => !lacks(field))
+		emptied,
+		barred: emptied.filter(isClosed),
+		needed: neededIn(schema, chosen).filter((field) => !lacks(field)),
+		statesOf: (field, next) => {
+			if (!state || !before || !ruled.includes(field)) return undefined;
+			if (unused.has(field))
+				return !before.has(field) && isEmptyAt(schema, field, asked[field]) ? known : undefined;
+			if (!before.has(field)) return undefined;
+			const { record, withheld } = state;
+			const [was, is] = [record, next].map((each) =>
+				kit.accessOf(field, person, valuesOf(each), { record, withheld })
+			);
+			return [[next, was === is ? state : { record, withheld }]];
+		}
+	};
+};
+
+export const misusedIn = (
+	schema: RecordSchema,
+	{ asked, inputs, out, typedOver }: Pick<Found, 'asked' | 'inputs' | 'out' | 'typedOver'>,
+	held: Values | null,
+	isKnown: (field: string) => boolean
+) =>
+	useProblemsIn(
+		schema,
+		asked,
+		held,
+		held ? typedOver : inputs.filter((id) => !out.includes(id))
+	).filter(({ reads }) => reads.every(isKnown));
+
+export const usedAmong = (
+	all: readonly Entry[],
+	{ out, needed }: Pick<Found, 'out' | 'needed'>,
+	record: object | null
+) => {
+	const isAbsent = (entry: Entry) =>
+		out.includes(ownerOf(entry)) &&
+		(entry.mayBeLeftOut || storedIn(entry, undefined, null) !== undefined);
+	const absent = all.filter(isAbsent);
+	const isNeeded = ({ field: { id }, lines }: Entry) => !lines && needed.includes(id);
+	return {
+		absent,
+		entries: all
+			.filter((entry) => !absent.includes(entry))
+			.map((entry) => (isNeeded(entry) ? { ...entry, optional: false } : entry)),
+		blanks: Object.fromEntries(
+			sentIn(absent, [], record).flatMap((entry) =>
+				entry.asked && !entry.mayBeLeftOut
+					? [[entry.field.id, storedIn(entry, undefined, null)]]
+					: []
+			)
+		) as Values
 	};
 };
 
@@ -98,8 +156,98 @@ export const lossText = (title: string) => `This would empty ${title}, and you m
 export const willEmpty = (what: string, titles: readonly string[]) =>
 	titles.length === 0 ? '' : `${what} will empty ${joined(titles)}.`;
 
-export const canBeFilled = (titles: readonly string[]) =>
-	titles.length > 0 && `${joined(titles)} can be filled in now.`;
+const titlesOf = (kit: Kit, fields: readonly string[]) =>
+	fields.map((field) => kit.field(field).title);
+
+export const canBeFilled = (kit: Kit, fields: readonly string[]) =>
+	fields.length > 0 && `${joined(titlesOf(kit, fields))} can be filled in now.`;
+
+type Losing = Pick<Found, 'emptied' | 'barred' | 'typedOver'>;
+
+export const emptiesAt = (
+	kit: Kit,
+	{ emptied, barred, typedOver }: Losing,
+	input: string,
+	what: string
+) =>
+	willEmpty(
+		what,
+		titlesOf(
+			kit,
+			emptied.filter(
+				(field) =>
+					!barred.includes(field) && causeOf(kit.resource.schema, field, typedOver) === input
+			)
+		)
+	);
+
+export const lossesIn = (kit: Kit, { barred, typedOver }: Losing): readonly Problem[] =>
+	barred.map((field) => ({
+		inputs: [causeOf(kit.resource.schema, field, typedOver) ?? ''],
+		message: lossText(kit.field(field).title)
+	}));
+
+interface Drawn {
+	readonly entries: readonly Entry[];
+	readonly open: readonly Entry[];
+}
+
+export const turnedIn = <P extends Problem>(
+	schema: RecordSchema,
+	before: Drawn,
+	{ entries, open }: Drawn,
+	appeared: readonly string[],
+	problems: readonly P[]
+) => {
+	const [were, now] = [before.open, open].map((among) => among.map(ownerOf)) as [
+		string[],
+		string[]
+	];
+	const came = Object.keys(useIn(schema).when).filter(
+		(field) => now.includes(field) && !were.includes(field)
+	);
+	const drawn = entries.map(({ field: { id } }) => id);
+	return {
+		appeared: came.length > 0 ? came : appeared.filter((field) => now.includes(field)),
+		problems: problems.filter(
+			({ inputs }) => inputs.length === 0 || inputs.some((id) => drawn.includes(id))
+		)
+	};
+};
+
+export const refusedIn = <P extends Problem>(
+	kit: Kit,
+	absent: readonly Entry[],
+	{ typedOver }: Losing,
+	problems: readonly P[]
+) => {
+	const leftIn = absent.filter(({ field: { id } }) =>
+		problems.some(({ inputs, by }) => by !== undefined && inputs.includes(id))
+	);
+	const causeAt = (inputs: readonly string[]) => {
+		const field = leftIn.find(({ field: { id } }) => inputs.includes(id));
+		return field && causeOf(kit.resource.schema, ownerOf(field), typedOver);
+	};
+	const causes = new Set(problems.flatMap(({ inputs }) => causeAt(inputs) ?? []));
+	return {
+		atInputs: problems.filter(({ inputs }) => causeAt(inputs) === undefined),
+		waiting: absent.filter((entry) => !leftIn.includes(entry)),
+		atCauses: (next: Losing): readonly Problem[] =>
+			[...causes].map((cause) => ({
+				inputs: [cause],
+				message: [
+					...problems
+						.filter(({ inputs }) => causeAt(inputs) === cause)
+						.map(({ inputs: [id = ''], by = '', message }) =>
+							namedIn(message, by, kit.field(id).title)
+						),
+					emptiesAt(kit, next, cause, 'Saving')
+				]
+					.join(' ')
+					.trim()
+			}))
+	};
+};
 
 export const namedIn = (message: string, by: string, title: string) =>
 	['changed', 'emptied'].reduce(

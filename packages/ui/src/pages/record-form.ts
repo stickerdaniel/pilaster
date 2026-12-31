@@ -43,7 +43,6 @@ import {
 	titleOfMany,
 	WhoIsHere,
 	withArticle,
-	useIn,
 	type AnyAction,
 	type Section
 } from '#repo/core/internal';
@@ -96,7 +95,6 @@ import {
 	stillTold,
 	suggestedIn,
 	typedIn,
-	usedAmong,
 	wholeTitleOf,
 	withoutRefused,
 	type Drafts,
@@ -105,7 +103,7 @@ import {
 	type Problem
 } from './entries.ts';
 import type { Hangs } from './hanging.ts';
-import { canBeFilled, causeOf, isLedBy, lossText, namedIn, willEmpty } from './in-use.ts';
+import { ruleOf } from './late-use.ts';
 import {
 	AnyRow,
 	Before,
@@ -376,7 +374,7 @@ export const recordFormOf = (
 ) => {
 	const { resource, queries, noun } = kit;
 	const { schema } = resource;
-	const ruled = Object.keys(useIn(schema).when);
+	const rule = ruleOf(schema);
 	const { resourceName } = resource;
 	const { Answer } = queries;
 	const Fields = Html.ref(`${resourceName}Fields`, 'div');
@@ -446,10 +444,12 @@ export const recordFormOf = (
 		const { drafts, seen, row, newest } = model;
 		const use = { sets: action?.sets ?? {}, shown: model.shown };
 		const found = accessIn(kit, all, drafts, seen.person, row, newest, use);
-		const { entries, absent, blanks } = usedAmong(all, found, record);
+		const { entries, absent, blanks } = rule?.usedAmong(all, found, record) ?? {
+			entries: all,
+			absent: [],
+			blanks: {}
+		};
 		const access = found.now;
-		const causeIn = (field: string) => causeOf(schema, field, found.typedOver);
-		const barred = action === kit.update ? found.barred : [];
 		const open = openIn(entries, access);
 		const before: Readonly<Record<string, string | undefined>> = model.base.drafts;
 		const changed = changedIn(open, model.drafts, before);
@@ -464,12 +464,7 @@ export const recordFormOf = (
 			found,
 			access,
 			open,
-			losses: barred.map((field) => ({
-				inputs: [causeIn(field) ?? ''],
-				message: lossText(kit.field(field).title)
-			})),
-			emptiedBy: (input: string) =>
-				found.emptied.filter((field) => !barred.includes(field) && causeIn(field) === input),
+			losses: action === kit.update ? (rule?.lossesIn(kit, found) ?? []) : [],
 			missing: entries.filter(({ field: { id } }) => id in locked && locked[id] === undefined),
 			typed: nestedIn(all, {
 				...blanks,
@@ -524,14 +519,12 @@ export const recordFormOf = (
 		return Option.getOrUndefined(Option.flatMap(answer, AsyncResult.value));
 	};
 
-	const titlesOf = (ids: readonly string[]) => ids.map((id) => kit.field(id).title);
-
 	const helpFor = (
 		model: FormModel,
 		entry: Entry,
 		before: string | undefined,
 		results: ReadSoFar,
-		emptied: readonly string[]
+		emptied: (what: string) => string
 	) => {
 		const { field, lines } = entry;
 		const { id, title, help, follows, textOf } = field;
@@ -541,13 +534,13 @@ export const recordFormOf = (
 		if (model.row && actionIn(model) === kit.update && isEdited) {
 			const owner = ownerOf(entry);
 			const lasting = kit.lastingIn([owner]);
-			return [
-				`Was ${textOf(before, model.base.labels[id]) || 'empty'}`,
-				...(emptied.length === 0 ? [] : [willEmpty('Saving', titlesOf(emptied))]),
-				...(lasting === '' ? [] : [lasting])
-			].join('. ');
+			const rest = [emptied('Saving'), lasting].filter((text) => text !== '');
+			return [`Was ${textOf(before, model.base.labels[id]) || 'empty'}`, rest.join(' ')]
+				.filter((text) => text !== '')
+				.join('. ');
 		}
-		if (emptied.length > 0) return willEmpty('This', titlesOf(emptied));
+		const empties = emptied('This');
+		if (empties !== '') return empties;
 		if (help !== undefined) return help;
 		const linked = linking(model)?.helpAt(id, model.seen);
 		if (linked !== undefined) return linked;
@@ -560,13 +553,14 @@ export const recordFormOf = (
 		(files?.unfinishedIn(viewOf(model).open, model).running.length ?? 0) > 0;
 
 	const withHelp = (typed: FormModel, results: ReadSoFar): FormModel => {
-		const { all, entries, before, emptiedBy } = viewOf(typed);
+		const { all, entries, before, found } = viewOf(typed);
 		const drafts = files?.withArrived(all, typed) ?? typed.drafts;
 		const model = { ...typed, drafts };
 		const help = Object.fromEntries(
 			entries.flatMap((entry) => {
 				const { id } = entry.field;
-				const text = helpFor(model, entry, before[id], results, emptiedBy(id));
+				const emptied = (what: string) => rule?.emptiesAt(kit, found, id, what) ?? '';
+				const text = helpFor(model, entry, before[id], results, emptied);
 				return text === undefined ? [] : [[id, text]];
 			})
 		);
@@ -783,21 +777,11 @@ export const recordFormOf = (
 	};
 
 	const turned = (before: FormModel, after: FormModel): FormModel => {
-		const { entries, open, lost } = viewOf(after);
-		const writable = writableIn(after, lost);
-		if (ruled.length === 0) return { ...after, writable };
-		const ownersIn = (among: readonly Entry[]) => among.map(ownerOf);
-		const were = ownersIn(viewOf(before).open);
-		const now = ownersIn(open);
-		const came = ruled.filter((field) => now.includes(field) && !were.includes(field));
-		const drawn = entries.map(({ field: { id } }) => id);
+		const view = viewOf(after);
 		return {
 			...after,
-			writable,
-			appeared: came.length > 0 ? came : before.appeared.filter((field) => now.includes(field)),
-			problems: after.problems.filter(
-				({ inputs }) => inputs.length === 0 || inputs.some((id) => drawn.includes(id))
-			)
+			writable: writableIn(after, view.lost),
+			...rule?.turnedIn(schema, viewOf(before), view, before.appeared, after.problems)
 		};
 	};
 
@@ -809,7 +793,7 @@ export const recordFormOf = (
 		const action = actionIn(model);
 		const drafts = { ...model.drafts, [input]: draft };
 		const mine = model.suggested.filter((id) => id !== input);
-		const shown = model.shown.filter((field) => !isLedBy(schema, field, input));
+		const shown = model.shown.filter((field) => !rule?.isLedBy(schema, field, input));
 		const { open } = viewOf({ ...model, drafts, shown });
 		const free = open.filter(
 			({ field: { id } }) => id !== input && (drafts[id] === '' || mine.includes(id))
@@ -1193,15 +1177,10 @@ export const recordFormOf = (
 							}))
 						})
 					);
-				const leftIn = absent.filter(({ field: { id } }) =>
-					problems.some(({ inputs, by }) => by !== undefined && inputs.includes(id))
-				);
-				const causeAt = (inputs: readonly string[]) => {
-					const field = leftIn.find(({ field: { id } }) => inputs.includes(id));
-					return field && causeOf(schema, ownerOf(field), found.typedOver);
+				const { atInputs, waiting, atCauses } = rule?.refusedIn(kit, absent, found, problems) ?? {
+					atInputs: problems,
+					waiting: absent
 				};
-				const atInputs = problems.filter(({ inputs }) => causeAt(inputs) === undefined);
-				const waiting = absent.filter((entry) => !leftIn.includes(entry));
 				const kept = new Set([
 					...changed,
 					...lost,
@@ -1237,22 +1216,7 @@ export const recordFormOf = (
 						return { inputs, keys, message, by: by ?? (isTheirs ? '' : undefined) };
 					})
 				};
-				const { emptiedBy } = viewOf(next);
-				const causes = [...new Set(problems.flatMap(({ inputs }) => causeAt(inputs) ?? []))].map(
-					(cause) => ({
-						inputs: [cause],
-						message: [
-							...problems
-								.filter(({ inputs }) => causeAt(inputs) === cause)
-								.map(({ inputs: [id = ''], by = '', message }) =>
-									namedIn(message, by, kit.field(id).title)
-								),
-							willEmpty('Saving', titlesOf(emptiedBy(cause)))
-						]
-							.join(' ')
-							.trim()
-					})
-				);
+				const causes = atCauses?.(viewOf(next).found) ?? [];
 				const settled = withShown({ ...next, problems: [...causes, ...next.problems] });
 				const reasons = [
 					...locked.map(({ message }) => message),
@@ -1737,12 +1701,12 @@ export const recordFormOf = (
 													);
 									})
 								)),
-				ruled.length > 0 &&
+				rule &&
 					h.p
 						.key('appeared')
 						.class('sr-only')
 						.attr('role', 'status')
-						.children(canBeFilled(titlesOf(model.appeared)))
+						.children(rule.canBeFilled(kit, model.appeared))
 			];
 			const removed = model.run._tag === 'Refused' && now === null && row !== null;
 			const status: View.Children<FormMessage, never> = [
