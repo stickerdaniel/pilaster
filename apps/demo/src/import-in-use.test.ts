@@ -98,4 +98,51 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 				expect(record).toMatchObject({ tickets: 'sold', price: 12, seats: 80, revision: 1 });
 			})
 		));
+
+	test('names the cell that it cannot read, and answers for each other row', () =>
+		run((planning) =>
+			Effect.gen(function* () {
+				yield* stocked(planning);
+				const { counts, record } = yield* imported(
+					planning,
+					['Fair', 'Free', 'abc', ''],
+					['Other', 'Free', '', '']
+				);
+				expect(counts).toMatchObject({ open: 0, wrong: 1, new: 1 });
+				expect(record).toMatchObject({ tickets: 'sold', price: 12, revision: 1 });
+			})
+		));
+
+	test('names a maker that no record has at its cell', () =>
+		run(({ ada }) =>
+			Effect.gen(function* () {
+				yield* ada.CreateMaker({ id: 'acme', name: 'ACME', secret: false });
+				const made = yield* ada.CreateEvent({ ...sold, makerId: 'acme' });
+				yield* ada.EventCount({ search: '', filters: {} }, { atLeast: made.commits });
+				const row = { id: null, unread: [] };
+				const [unknown, other] = yield* ada.PilasterImportCheck({
+					of: 'Events',
+					rows: [
+						{
+							...row,
+							line: 2,
+							own: 'file-2',
+							values: { name: 'Fair', tickets: 'free' },
+							names: { makerId: 'Nobody' }
+						},
+						{
+							...row,
+							line: 3,
+							own: 'file-3',
+							values: { name: 'Other', tickets: 'free' },
+							names: {}
+						}
+					]
+				});
+				expect(unknown?.refusals).toEqual([
+					{ fields: ['makerId'], text: 'No maker is called Nobody.' }
+				]);
+				expect(other).toMatchObject({ revision: null, reason: null });
+			})
+		));
 });

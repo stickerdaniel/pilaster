@@ -424,7 +424,10 @@ export const importerOf = (
 								!Equal.equals(record[field], emptyValueOf(fields[field] ?? Schema.Never)) &&
 								leadingTo(sighted, field, Object.keys(changes)).length > 0
 						)
-						.map((field) => [field, heldAt(field)])
+						.flatMap((field) => {
+							const value = heldAt(field);
+							return value === undefined ? [] : [[field, value]];
+						})
 				]);
 				const stillLost = lost.filter(({ fields: [field = ''] }) => !isUntouched(field));
 				const closed = matched.filter((field) => withheld.includes(field));
