@@ -7,6 +7,8 @@ import { initialsOf, isRefused, ReadChoices } from '#repo/fields/internal';
 import type { Kit } from '../pages/kit.ts';
 import { FilterItem, FilterList } from './filter-list.ts';
 
+export const FILLED = JSON.stringify({ not: null });
+
 const FEW = 7;
 const Items = Schema.Array(FilterItem);
 
@@ -16,6 +18,12 @@ const OptionsMessage = UiSchema.TaggedEnum({
 });
 const OptionsEvents = UiSchema.TaggedEnum({ Picked: { items: Items } });
 
+const keptOf = (before: readonly string[], now: readonly string[]) => {
+	const added = now.filter((value) => !before.includes(value));
+	if (added.includes(FILLED)) return [FILLED];
+	return added.length > 0 ? now.filter((value) => value !== FILLED) : now;
+};
+
 export const filterOptionsOf = (kit: Kit) =>
 	Html.component({
 		name: 'FilterOptions',
@@ -23,7 +31,7 @@ export const filterOptionsOf = (kit: Kit) =>
 			field: Schema.String,
 			person: Schema.String,
 			asks: Schema.Boolean,
-			none: Schema.NullOr(FilterItem),
+			edges: Items,
 			items: Items,
 			chosen: Items
 		}),
@@ -65,7 +73,7 @@ export const filterOptionsOf = (kit: Kit) =>
 				)
 		},
 		view: (h, { text, taken }) => {
-			const { asks, none, items, chosen, person } = h.props;
+			const { asks, edges, items, chosen, person } = h.props;
 			const { title, as, langOf } = kit.field(h.props.field);
 			const first = Option.getOrUndefined(AsyncResult.value(h.queries.first));
 			const searches = text.trim() !== '' && first?.complete === false;
@@ -83,11 +91,9 @@ export const filterOptionsOf = (kit: Kit) =>
 						...(as === 'person' && { initials: initialsOf(label) })
 					}))
 				: items;
-			const known = [
-				...(none ? [none] : []),
-				...offered,
-				...[...chosen, ...taken].filter(({ value }) => value !== none?.value)
-			].filter(({ value }, index, all) => all.findIndex((each) => each.value === value) === index);
+			const known = [...edges, ...offered, ...chosen, ...taken].filter(
+				({ value }, index, all) => all.findIndex((each) => each.value === value) === index
+			);
 			return FilterList(h, {
 				key: 'options',
 				label: title,
@@ -109,7 +115,10 @@ export const filterOptionsOf = (kit: Kit) =>
 				onType: (text) => OptionsMessage.Typed({ text }),
 				onPick: (values) =>
 					OptionsMessage.Picked({
-						items: values.flatMap(
+						items: keptOf(
+							chosen.map(({ value }) => value),
+							values
+						).flatMap(
 							(value) =>
 								[...known, ...offered].find((item) => item.value === value) ?? [
 									{ value, label: value }

@@ -124,6 +124,8 @@ A command of your own names its right after the session: `middleware: [SignedIn,
 
 Use generated ids where an `id` like `royal-palace` says too much.
 
+A list of relations counts the records that the person sees. When all of its tags are hidden from a person, the record stands for them under "No tags", and "Has a value" leaves it out.
+
 An empty filter lets a person see every record.
 
 ## Which links a person sees

@@ -21,10 +21,12 @@ import { holdsEntries } from './entries.ts';
 import { fileFieldFor, fileIn } from './file.ts';
 import {
 	fieldOf,
+	kindSetFor,
 	languagesMistake,
 	literalsOf,
 	outlineOf,
 	referencesIn,
+	relationOf,
 	targetOf
 } from './field.ts';
 import { narrowingOf, orEmpty, PRESENT, valueOf, type Format } from './filter.ts';
@@ -610,7 +612,10 @@ export const checkRights = (resource: AnyResource) => {
 
 export const checkResource = (resource: AnyResource) => {
 	const { resourceName, schema, reads, filters, filterAs } = resource;
-	const chosen = referencesIn(schema).find((field) => filters.includes(field));
+	const chosen = filters.find((field) => {
+		const held = schema.fields[field] ?? Schema.Never;
+		return relationOf(held) !== undefined || kindSetFor(held) === 'tags';
+	});
 	if (chosen && !reads.choices)
 		refuse(needsChoices(`filter ${chosen}`, resourceName, resourceName));
 	const stray = Object.keys(filterAs).find((field) => !filters.includes(field));

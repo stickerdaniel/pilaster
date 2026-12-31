@@ -121,7 +121,7 @@ export class Rooms extends Records.Resource('Rooms', {
 	title: 'name',
 	copies: true,
 	search: ['name', 'title', 'description'],
-	filters: ['type', 'icom', 'status', 'rate'],
+	filters: ['type', 'icom', 'status', 'rate', 'locationId'],
 	open: { status: ['open'] },
 	sorts: ['name', 'capacity', 'rate'],
 	list: ['name', 'capacity', 'icom', 'rate', 'type', 'longestBooking', 'status'],

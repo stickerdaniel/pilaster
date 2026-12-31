@@ -18,7 +18,10 @@ test.each<[string, readonly unknown[], string]>([
 	['dueAt', [{ from: '2026-12-01' }], 'from 1 Dec 2026'],
 	['dueAt', ['last 7 days', null], 'last 7 days or none'],
 	['summary', [{ contains: '50 % off' }], 'contains "50 % off"'],
-	['summary', [null], 'none']
+	['summary', [null], 'none'],
+	['price', [{ not: null }], 'has a value'],
+	['dueAt', [{ not: null }], 'has a value'],
+	['summary', [{ not: null }], 'has a value']
 ])('a filter over %s that takes %j reads "%s"', (id, values, words) => {
 	const field = fields[id];
 	expect(field && narrowedText(field, values)).toBe(words);

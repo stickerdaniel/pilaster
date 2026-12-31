@@ -375,7 +375,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		);
 		return [...Object.entries(chosen), ...inView].flatMap(([field, values]) =>
 			kit.field(field).relation
-				? values.flatMap((value) => (value === null ? [] : [{ field, value }]))
+				? values.flatMap((value) => (typeof value === 'string' ? [{ field, value }] : []))
 				: []
 		);
 	};
