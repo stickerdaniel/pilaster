@@ -34,6 +34,7 @@ import {
 	ToolsPerShelf,
 	type PersonId
 } from './testing/workshop.ts';
+import { receiptsOf } from './testing/receipts.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -67,17 +68,16 @@ const stocked = Effect.fn(function* (store?: Layer.Layer<RecordStore>) {
 	const { as } = yield* openWorkshop(store);
 	const [ada, bo, gil] = yield* Effect.all((['ada', 'bo', 'gil'] satisfies PersonId[]).map(as));
 	const { client } = ada as Session;
-	yield* client.CreateShelf(wall);
-	yield* client.CreateShelf({ id: 'locked', name: 'Safe', locked: true });
-	yield* client.CreateTool({ id: 'drill', ...tool });
-	yield* client.CreateTool({ id: 'saw', ...tool, name: 'Saw', shelfId: 'locked', price: 60 });
-	const { commits } = yield* client.CreateTool({
-		id: 'laser',
-		...tool,
-		name: 'Laser',
-		secret: true
-	});
-	yield* client.ToolPage({ ...listing, after: null }, { atLeast: commits });
+	const atLeast = receiptsOf(
+		yield* Effect.all([
+			client.CreateShelf(wall),
+			client.CreateShelf({ id: 'locked', name: 'Safe', locked: true }),
+			client.CreateTool({ id: 'drill', ...tool }),
+			client.CreateTool({ id: 'saw', ...tool, name: 'Saw', shelfId: 'locked', price: 60 }),
+			client.CreateTool({ id: 'laser', ...tool, name: 'Laser', secret: true })
+		])
+	);
+	yield* client.ToolPage({ ...listing, after: null }, { atLeast });
 	const after = <A extends Receipt, E>(sent: Effect.Effect<A, E>) =>
 		Effect.tap(sent, ({ commits: atLeast }) =>
 			Effect.orDie(
@@ -634,8 +634,13 @@ test('a change of one field closes another that is sent with it', () =>
 const shelved = Effect.fn(function* () {
 	const session = yield* stocked();
 	const { client } = session.ada;
-	yield* client.CreateShelf({ id: 'gone', name: 'Old wall', locked: false });
-	yield* client.ArchiveShelf({ id: 'gone' });
+	const atLeast = receiptsOf(
+		yield* Effect.all([
+			client.CreateShelf({ id: 'gone', name: 'Old wall', locked: false }),
+			client.ArchiveShelf({ id: 'gone' })
+		])
+	);
+	yield* client.ShelfCount(everything, { atLeast });
 	return session;
 });
 const byGuest = { name: 'Drill', supplier: '', note: null, secret: false };
@@ -1239,16 +1244,14 @@ const planned = Effect.fn(function* () {
 	const [ada, bo, gil] = yield* Effect.all((['ada', 'bo', 'gil'] satisfies PersonId[]).map(as));
 	const { client } = ada as Session;
 	planRule.current = () => ({});
-	yield* client.CreateBrand({ id: 'b', name: 'Hartwell' });
-	yield* client.CreateLabel({ id: 'l', name: 'urgent' });
-	yield* client.CreatePlan({ id: 'P-1', name: 'Red plan', ...plan });
-	const { commits: atLeast } = yield* client.CreatePlan({
-		id: 'P-2',
-		name: 'Blue plan',
-		...plan,
-		team: 'blue',
-		brandId: 'b'
-	});
+	const atLeast = receiptsOf(
+		yield* Effect.all([
+			client.CreateBrand({ id: 'b', name: 'Hartwell' }),
+			client.CreateLabel({ id: 'l', name: 'urgent' }),
+			client.CreatePlan({ id: 'P-1', name: 'Red plan', ...plan }),
+			client.CreatePlan({ id: 'P-2', name: 'Blue plan', ...plan, team: 'blue', brandId: 'b' })
+		])
+	);
 	yield* client.PlanPage({ ...byName, after: null }, { atLeast });
 	return { ada, bo, gil } as {
 		readonly ada: Session;
