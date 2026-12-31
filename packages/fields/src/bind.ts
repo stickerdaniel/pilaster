@@ -18,6 +18,7 @@ import {
 	ownerOf,
 	partAt,
 	pathOf,
+	RECORD_OF_PART,
 	shownIn,
 	textsOf,
 	typeFor,
@@ -300,7 +301,10 @@ export const bindField = <Value>(
 		return {
 			follows: Object.fromEntries([
 				...field.follows.map((id) => [id, valueOf(id) as Schema.Json] as const),
-				...(offered && typeof record.id === 'string' ? [['id', record.id] as const] : [])
+				...(offered ? ['id', RECORD_OF_PART] : []).flatMap((key) => {
+					const id = record[key];
+					return typeof id === 'string' ? [[key, id] as const] : [];
+				})
 			]),
 			waitsFor: missing === undefined ? undefined : (others[missing]?.title ?? missing)
 		};

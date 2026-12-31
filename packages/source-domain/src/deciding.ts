@@ -19,9 +19,11 @@ import {
 	mergedInto,
 	MOST_REFERENCES,
 	NO_CHECKS,
+	offersIn,
 	ownerOf,
 	partsHeldIn,
 	partsIn,
+	pathOf,
 	referredIn,
 	refuse,
 	secretsIn,
@@ -200,6 +202,15 @@ const standingNow = (tag: string, revision: number) =>
 				);
 	});
 
+const offerAt = (field: string) => {
+	const [list = '', , inner] = field.split('.');
+	return inner === undefined ? list : pathOf(list, inner);
+};
+
+const heldNow = Effect.map(Effect.serviceOption(Standing), (standing) =>
+	standing._tag === 'None' ? undefined : (standing.value.held ?? [])
+);
+
 const goneNow = Effect.map(Effect.serviceOption(Standing), (standing): readonly Gone[] =>
 	standing._tag === 'None' ? [] : standing.value.gone
 );
@@ -334,7 +345,7 @@ export const decidingWith = ({
 	const fixedFor = (fields: readonly string[]) =>
 		Object.fromEntries(fields.map((field) => [field, unusedValueOf(shown, field)]));
 	const checkStored = fitOf(guarded, checks, mayOpen);
-	const fits = fitsWith({ guarded, shown, holds, mayOpen });
+	const fits = fitsWith({ name, guarded, shown, holds, mayOpen });
 	const uses = usesWith({ guarded, shown });
 
 	const refusalOf = (id: string) => {
@@ -649,7 +660,14 @@ export const decidingWith = ({
 						`${command.tag} changes ${field} of ${name}, and ${field} follows from ${reference}. Take ${field} out of its answer`
 					);
 			}
-			const unfit = choices.fit(person, edited, found.record);
+			const unfit = Effect.tapError(choices.fit(person, edited, found.record), ({ chosen }) => {
+				const weighed = chosen.find(({ field }) => offersIn(shown)[offerAt(field)]?.has);
+				return weighed
+					? refuse(
+							`${command.tag} changes ${weighed.unfit?.follows.join(' or ')}, and ${weighed.field} follows it in offers of ${name} with has. The server weighs has in Create and Update alone, so change the field in Update alone, or leave has out`
+						)
+					: Effect.void;
+			});
 			yield* command.rejects.includes(ReferenceRefused as never)
 				? unfit
 				: Effect.catch(unfit, ({ chosen: [first] }) =>
@@ -708,10 +726,17 @@ export const decidingWith = ({
 			files,
 			brought: broughtFrom(relations, reads),
 			fit: (person, edited, stored) =>
-				fits(person, edited, stored, (path, id) =>
-					Option.map(
-						Option.fromUndefinedOr(reads[nameOfRead(path)]?.find((read) => read.id === id)),
-						({ state }) => state
+				Effect.flatMap(heldNow, (held) =>
+					fits(
+						person,
+						edited,
+						stored,
+						(path, id) =>
+							Option.map(
+								Option.fromUndefinedOr(reads[nameOfRead(path)]?.find((read) => read.id === id)),
+								({ state }) => state
+							),
+						held
 					)
 				),
 			check: (person, fields, stored) => {

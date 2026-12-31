@@ -43,6 +43,7 @@ import {
 	partsIn,
 	pictureFieldsOf,
 	readSeen,
+	RECORD_OF_PART,
 	referredIn,
 	secretsIn,
 	tellsWaiting,
@@ -69,6 +70,7 @@ import { changesWith } from './history-changes.ts';
 import { entriesOf, type Past } from './history.ts';
 import {
 	listedByConditions,
+	listedByOffers,
 	offersOf,
 	referencesOf,
 	tagsIn,
@@ -77,7 +79,7 @@ import {
 	type Reference
 } from './origin.ts';
 import { agoOf } from './moments.ts';
-import { askedFor } from './asked.ts';
+import { askedFor, askedWith } from './asked.ts';
 import { oneOf } from './one-of.ts';
 import { listAsked } from './list-asked.ts';
 import { linkIdOf } from './link-ids.ts';
@@ -339,7 +341,9 @@ export const readerOf = <N extends string>(
 		const offers = yield* Effect.forEach(offersOf(listed), ({ field, target }) =>
 			Effect.map(openRows(target), (table) => ({ field, target, table }))
 		);
-		yield* Effect.forEach(listedByConditions(listed), openRows, { discard: true });
+		yield* Effect.forEach([...listedByConditions(listed), ...listedByOffers(listed)], openRows, {
+			discard: true
+		});
 		const references = referencesOf(listed).flatMap((reference) =>
 			offers.flatMap(({ field, table }) =>
 				field === reference.field ? [{ ...reference, table }] : []
@@ -1358,9 +1362,12 @@ export const readerOf = <N extends string>(
 			const viewer = { person: asker, holds: holds(asker as never), now };
 			if (!mayChoose(viewer, field, target)) return { entries: [], complete: term === '' };
 			const offer = follows && offersIn(sighted.schema)[field];
-			const fitting = offer
-				? [fittingFor(asker, target, offer, followedFrom(sighted.schema, field, follows))]
-				: [];
+			const values = follows && followedFrom(sighted.schema, field, follows);
+			const fitting = offer && values && fittingFor(viewer, { own: listed, target }, offer, values);
+			const own = {
+				schema: sighted.schema,
+				id: String(follows?.[field.includes('.') ? RECORD_OF_PART : 'id'] ?? '')
+			};
 			const isStored = chosen !== undefined && typeof follows?.['id'] === 'string';
 			const among = [
 				(isStored ? shownTo : offeredTo)(holds, asker, target),
@@ -1372,7 +1379,8 @@ export const readerOf = <N extends string>(
 			const { entries, next } = yield* Effect.orDie(
 				table.page(
 					{
-						where: { AND: [...among, ...fitting] },
+						where: { AND: among },
+						...(fitting && { asked: [askedWith(viewer, fitting.where, fitting.has, own)] }),
 						...byTitle(named ? target.title : 'id', term)
 					},
 					{ by: named ? target.title : 'id', descending: false },
