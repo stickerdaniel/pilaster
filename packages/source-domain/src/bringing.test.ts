@@ -1,0 +1,330 @@
+import * as Effect from 'effect/Effect';
+import type * as Scope from 'effect/Scope';
+import { expect, test } from 'vitest';
+import {
+	ContactRecord,
+	CustomerRecord,
+	OfficeApi,
+	openOffice,
+	StepRecord
+} from './testing/office.ts';
+
+const DAY = 86_400_000;
+const LONG_AGO = Date.UTC(2015, 2, 1);
+const MOVE = { commandId: 'move', by: { id: 'move', name: 'Move from the old office' } };
+
+type Office = Effect.Success<typeof openOffice>;
+const run = <A, E>(scenario: (office: Office) => Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(Effect.flatMap(openOffice, scenario)));
+
+const customer = (
+	id: string,
+	more: Partial<Parameters<typeof CustomerRecord.bring>[0][0]> = {}
+) => ({
+	id,
+	name: `Customer ${id}`,
+	createdAt: LONG_AGO,
+	...more
+});
+const contact = (id: string, customerId: string, more: { readonly knows?: string[] } = {}) => ({
+	id,
+	name: `Contact ${id}`,
+	customerId,
+	createdAt: LONG_AGO,
+	...more
+});
+
+test('a person reads the old times in the list and on the page, and the history names the script', () =>
+	run(({ ada, here, settled, customers }) =>
+		Effect.gen(function* () {
+			const rows = [
+				customer('c1'),
+				customer('c2', { changedAt: LONG_AGO + DAY }),
+				customer('c3', { changedAt: LONG_AGO + DAY, archivedAt: LONG_AGO + 2 * DAY }),
+				customer('c4', { changedAt: LONG_AGO, archivedAt: null })
+			];
+			const moved = yield* here(CustomerRecord.bring(rows, MOVE));
+			expect(moved).toMatchObject({ brought: 4, left: [], differs: [] });
+			const listed = yield* settled(customers, (found) => found.length === 4);
+			expect(listed).toMatchObject([
+				{ id: 'c1', createdAt: LONG_AGO, changedAt: LONG_AGO, archived: false },
+				{ id: 'c2', createdAt: LONG_AGO, changedAt: LONG_AGO + DAY, archived: false },
+				{
+					id: 'c3',
+					createdAt: LONG_AGO,
+					archived: true,
+					archivedAt: LONG_AGO + 2 * DAY,
+					archivedBy: MOVE.by.name
+				},
+				{ id: 'c4', createdAt: LONG_AGO, changedAt: LONG_AGO, archived: false }
+			]);
+			const page = yield* ada.CustomerDetails({ id: 'c3' });
+			expect(page?.history).toMatchObject([
+				{ person: MOVE.by.name, at: LONG_AGO + 2 * DAY },
+				{ person: MOVE.by.name, at: LONG_AGO + DAY },
+				{ person: MOVE.by.name, at: LONG_AGO }
+			]);
+			const { reply } = yield* ada.UpdateCustomer({
+				id: 'c2',
+				revision: 2,
+				changes: { name: 'Renamed' }
+			});
+			expect(reply.record).toEqual({ id: 'c2', revision: 3 });
+		})
+	));
+
+test('a row that fails is named with its field and its reason, and stops no other row', () =>
+	run(({ here, settled, customers }) =>
+		Effect.gen(function* () {
+			const { left, brought } = yield* here(
+				CustomerRecord.bring(
+					[
+						customer('good'),
+						customer('empty', { name: '' }),
+						customer('unfit', { discount: 5, limit: 1 }),
+						customer('throws', { name: 'Broken' }),
+						{ id: 'missing', createdAt: LONG_AGO } as never,
+						customer('stray', { colour: 'red' } as never),
+						customer('early', { changedAt: LONG_AGO - 1 }),
+						customer('future', { archivedAt: Date.now() + DAY }),
+						customer('dated', { createdAt: '2015' as never }),
+						customer('', {}),
+						customer('alone', { contactId: 'nobody' }),
+						customer('last')
+					],
+					MOVE
+				)
+			);
+			expect(brought).toBe(2);
+			expect(left.map(({ id, problems }) => [id, problems])).toEqual([
+				['empty', [{ fields: ['name'], text: 'Enter a name.' }]],
+				['unfit', [{ fields: ['discount'], text: 'A discount stays below the limit.' }]],
+				['throws', [{ fields: [], text: expect.stringContaining('This check has a mistake') }]],
+				['missing', [{ fields: ['name'], text: 'This value is missing.' }]],
+				['stray', [{ fields: ['colour'], text: 'Customer has no such field.' }]],
+				['early', [{ fields: ['changedAt'], text: 'This time lies before createdAt.' }]],
+				[
+					'future',
+					[{ fields: ['archivedAt'], text: 'This time lies ahead of the clock of the server.' }]
+				],
+				[
+					'dated',
+					[
+						{
+							fields: ['createdAt'],
+							text: 'Give a time as a whole number of milliseconds since 1970.'
+						}
+					]
+				],
+				['', [{ fields: ['id'], text: 'An ID is a text of 1 to 400 characters.' }]],
+				['alone', [{ fields: ['contactId'], text: 'No contact has the ID nobody.' }]]
+			]);
+			expect(left.every(({ of }) => of === 'Customer')).toBe(true);
+			const listed = yield* settled(customers, (found) => found.length === 2);
+			expect(listed.map(({ id }) => id)).toEqual(['good', 'last']);
+		})
+	));
+
+test('references to a later row, to the other table and in a circle hold in the end', () =>
+	run(({ here, settled, customers, contacts }) =>
+		Effect.gen(function* () {
+			const first = yield* here(
+				ContactRecord.bring(
+					[
+						contact('p1', 'c1', { knows: ['p2', 'p2', 'p1'] }),
+						contact('p3', 'nowhere'),
+						contact('p4', 'c1', { knows: ['p3'] })
+					],
+					MOVE
+				)
+			);
+			expect(first.brought).toBe(0);
+			expect(first.left.map(({ id }) => id)).toEqual(['p1', 'p3', 'p4']);
+			const second = yield* here(
+				ContactRecord.bring([contact('p2', 'c2')], { ...MOVE, before: first })
+			);
+			expect(second.brought).toBe(0);
+			const third = yield* here(
+				CustomerRecord.bring([customer('c1', { contactId: 'p1' })], { ...MOVE, before: second })
+			);
+			expect(third.brought).toBe(0);
+			const last = yield* here(
+				CustomerRecord.bring([customer('c2', { contactId: 'p2' })], { ...MOVE, before: third })
+			);
+			expect(last.brought).toBe(4);
+			expect(last.left).toEqual([
+				{
+					of: 'Contact',
+					id: 'p3',
+					problems: [{ fields: ['customerId'], text: 'No customer has the ID nowhere.' }]
+				},
+				{
+					of: 'Contact',
+					id: 'p4',
+					problems: [{ fields: ['knows'], text: 'No contact has the ID p3.' }]
+				}
+			]);
+			const people = yield* settled(contacts, (found) => found.length === 2);
+			expect(people).toMatchObject([
+				{ id: 'p1', customerId: 'c1', knows: ['p2', 'p1'] },
+				{ id: 'p2', customerId: 'c2' }
+			]);
+			const listed = yield* settled(customers, (found) => found.length === 2);
+			expect(listed).toMatchObject([
+				{ id: 'c1', contactId: 'p1' },
+				{ id: 'c2', contactId: 'p2' }
+			]);
+		})
+	));
+
+test('a second run writes nothing over a record and names the rows that differ', () =>
+	run(({ ada, here, settled, customers }) =>
+		Effect.gen(function* () {
+			const rows = [customer('c1'), customer('c2'), customer('c3')];
+			yield* here(CustomerRecord.bring(rows, MOVE));
+			expect(yield* here(CustomerRecord.bring(rows, MOVE))).toMatchObject({
+				brought: 0,
+				left: [],
+				differs: []
+			});
+			yield* ada.UpdateCustomer({ id: 'c1', revision: 1, changes: { name: 'By Ada' } });
+			const again = yield* here(
+				CustomerRecord.bring(
+					[
+						customer('c1'),
+						customer('c2', { limit: 7, archivedAt: LONG_AGO + DAY }),
+						customer('c3', { name: '' }),
+						customer('c4'),
+						customer('c4', { name: 'Another with this ID' })
+					],
+					{ ...MOVE, commandId: 'other' }
+				)
+			);
+			expect(again).toMatchObject({
+				brought: 1,
+				left: [],
+				differs: [
+					{ of: 'Customer', id: 'c1', fields: ['name'] },
+					{ of: 'Customer', id: 'c2', fields: ['limit', 'archivedAt'] },
+					{ of: 'Customer', id: 'c3', fields: ['name'] },
+					{ of: 'Customer', id: 'c4', fields: ['name'] }
+				]
+			});
+			const listed = yield* settled(
+				customers,
+				(found) => found.length === 4 && found[0]?.name === 'By Ada'
+			);
+			expect(listed).toMatchObject([
+				{ id: 'c1', name: 'By Ada', revision: 2 },
+				{ id: 'c2', limit: 0, archived: false, revision: 1 },
+				{ id: 'c3', name: 'Customer c3', revision: 1 },
+				{ id: 'c4', name: 'Customer c4', revision: 1 }
+			]);
+		})
+	));
+
+test('a record that was deleted for good stays deleted, and a new row that names it is left', () =>
+	run(({ ada, here, settled, customers }) =>
+		Effect.gen(function* () {
+			const rows = [customer('c1'), customer('c2')];
+			yield* here(CustomerRecord.bring(rows, MOVE));
+			yield* ada.ArchiveCustomer({ id: 'c1' });
+			yield* ada.DeleteCustomer({ id: 'c1' });
+			const again = yield* here(CustomerRecord.bring(rows, { ...MOVE, commandId: 'other' }));
+			expect(again).toMatchObject({ brought: 0, left: [], differs: [] });
+			const people = yield* here(ContactRecord.bring([contact('p1', 'c1')], MOVE));
+			expect(people.left).toEqual([
+				{
+					of: 'Contact',
+					id: 'p1',
+					problems: [{ fields: ['customerId'], text: 'The customer c1 was deleted for good.' }]
+				}
+			]);
+			yield* settled(customers, (found) => found.length === 1);
+			yield* Effect.sleep('100 millis');
+			expect((yield* customers).map(({ id }) => id)).toEqual(['c2']);
+		})
+	));
+
+test('the rows of an ordered list stand by their old places, also one that comes in a later run', () =>
+	run(({ ada, here, settled, steps }) =>
+		Effect.gen(function* () {
+			yield* ada.CreateStep({ id: 'own', name: 'Made here' });
+			const row = (id: string, listPlace: number, createdAt = LONG_AGO) => ({
+				id,
+				name: id,
+				listPlace,
+				createdAt
+			});
+			yield* here(StepRecord.bring([row('z', 0, LONG_AGO + DAY), row('a', 1), row('k', 3)], MOVE));
+			const later = yield* here(
+				StepRecord.bring([row('m', 2, LONG_AGO + 9 * DAY), row('b', -1)], MOVE)
+			);
+			expect(later.left).toMatchObject([{ id: 'b', problems: [{ fields: ['listPlace'] }] }]);
+			const listed = yield* settled(steps, (found) => found.length === 5);
+			expect(listed).toEqual(['z', 'a', 'm', 'k', 'own']);
+			yield* ada.ReorderStep({ id: 'own', after: 'z', before: 'a' });
+			yield* settled(steps, (found) => found[1] === 'own');
+			const page = yield* ada.StepDetails({ id: 'z' });
+			expect(page?.record).toMatchObject({
+				createdAt: LONG_AGO + DAY,
+				changedAt: LONG_AGO + DAY
+			});
+		})
+	));
+
+test('a row brings its files, and one that the storage lacks or holds otherwise is left', () =>
+	run(({ ada, here, put, settled, customers }) =>
+		Effect.gen(function* () {
+			const contract = yield* put('c1', 'contract', 'application/pdf', 900);
+			const photo = yield* put('c1', 'photo', 'image/png', 300);
+			yield* put('c1', 'photo.small', 'image/jpeg', 30);
+			const bare = yield* put('c2', 'bare', 'image/png', 300);
+			const { left, brought } = yield* here(
+				CustomerRecord.bring(
+					[
+						customer('c1', { contract, photo }),
+						customer('c2', { photo: bare }),
+						customer('c3', { contract }),
+						customer('c4', { contract: { ...contract, key: 'Customer/c4/gone' } }),
+						customer('c1b', { contract: { ...contract, type: 'text/csv' } })
+					],
+					MOVE
+				)
+			);
+			expect(brought).toBe(1);
+			expect(left.map(({ id, problems }) => [id, problems[0]])).toEqual([
+				[
+					'c2',
+					{
+						fields: ['photo'],
+						text: 'The storage has no small image/jpeg at Customer/c2/bare.small.'
+					}
+				],
+				[
+					'c3',
+					{ fields: ['contract'], text: 'The key of this file has to begin with Customer/c3/' }
+				],
+				['c4', { fields: ['contract'], text: 'The storage has no file Customer/c4/gone.' }],
+				['c1b', { fields: ['contract'], text: 'This field takes application/pdf.' }]
+			]);
+			yield* settled(customers, (found) => found.length === 1);
+			const opened = yield* ada.CustomerFile({ id: 'c1', key: contract.key });
+			expect(opened).toMatchObject({ name: 'contract', type: 'application/pdf', size: 900 });
+			const update = { id: 'c1', revision: 1, changes: { name: 'Keeps its files' } };
+			expect((yield* ada.UpdateCustomer(update)).reply.record?.revision).toBe(2);
+		})
+	));
+
+test('no command and no query of the api brings records', () =>
+	run(({ ada, as }) =>
+		Effect.gen(function* () {
+			for (const client of [ada, yield* as('gil')])
+				expect(Object.keys(client).filter((name) => /bring/i.test(name))).toEqual([]);
+			expect(Object.keys(ada)).toContain('CreateCustomer');
+			const { model } = OfficeApi as unknown as {
+				readonly model: { readonly definitions: object };
+			};
+			expect(JSON.stringify(Object.keys(model.definitions))).not.toMatch(/bring/i);
+		})
+	));

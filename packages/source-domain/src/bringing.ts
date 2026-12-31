@@ -1,0 +1,492 @@
+import type { ImportOutOfOrder, UnexpectedVersion } from '@alchemy.run/domain/Aggregate';
+import * as Clock from 'effect/Clock';
+import type * as Context from 'effect/Context';
+import * as DateTime from 'effect/DateTime';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
+import {
+	differencesIn,
+	fileFieldsOf,
+	filesIn,
+	holdsReferences,
+	pathsAt,
+	readIssues,
+	referredIn,
+	relationsOf,
+	unfitIn,
+	type RecordChecks,
+	type RecordSchema,
+	type Relation
+} from '#repo/core/internal';
+import type { Held } from './deciding.ts';
+import { deletedIn } from './deletion.ts';
+import { unfitFile } from './files/filing.ts';
+import { FileStore, folderOf, isKey, SMALL_TYPE, smallOf } from './files/store.ts';
+import { initialsOf, inputsOf, type Actor, type Inputs } from './flat.ts';
+import { isUsableId } from './import.ts';
+import type { Bringing } from './link.ts';
+import type { Ordering } from './ordering.ts';
+import { chosenFrom, type Listed } from './origin.ts';
+import { DIGITS, placeAt, TIME } from './places.ts';
+import type { RecordUnfit } from './refusals.ts';
+
+export interface Problem {
+	readonly fields: readonly string[];
+	readonly text: string;
+}
+
+export interface LeftRow {
+	readonly of: string;
+	readonly id: string;
+	readonly problems: readonly Problem[];
+}
+
+export interface DifferentRow {
+	readonly of: string;
+	readonly id: string;
+	readonly fields: readonly string[];
+}
+
+interface Wanted {
+	readonly key: string;
+	readonly problem: Problem;
+}
+
+interface Waiting {
+	readonly of: string;
+	readonly id: string;
+	readonly wanted: readonly Wanted[];
+	readonly write: Effect.Effect<'written' | 'there' | Problem>;
+}
+
+const keyOf = (of: string, id: string) => JSON.stringify([of, id]);
+
+export class Moved {
+	readonly brought: number;
+	readonly left: readonly LeftRow[];
+	readonly differs: readonly DifferentRow[];
+	readonly #refused: readonly LeftRow[];
+	readonly #waiting: readonly Waiting[];
+
+	constructor(
+		brought = 0,
+		refused: readonly LeftRow[] = [],
+		waiting: readonly Waiting[] = [],
+		differs: readonly DifferentRow[] = []
+	) {
+		this.brought = brought;
+		this.differs = differs;
+		this.left = [
+			...refused,
+			...waiting.map(({ of, id, wanted }) => ({
+				of,
+				id,
+				problems: wanted.map(({ problem }) => problem)
+			}))
+		];
+		this.#refused = refused;
+		this.#waiting = waiting;
+	}
+
+	static partsOf(moved: Moved) {
+		return { refused: moved.#refused, waiting: moved.#waiting };
+	}
+}
+
+export interface BringingRows extends Bringing {
+	readonly before?: Moved | undefined;
+}
+
+export type BroughtRow<S extends RecordSchema, Archives extends boolean, Orders> = Schema.Struct<
+	Inputs<S>
+>['Type'] & {
+	readonly id: S['Type']['id'];
+	readonly createdAt: number;
+	readonly changedAt?: number | null | undefined;
+} & (Archives extends false ? unknown : { readonly archivedAt?: number | null | undefined }) &
+	([Orders] extends [never] ? unknown : { readonly listPlace: number });
+
+type Values = Readonly<Record<string, unknown>>;
+type Recorded = Held['record'];
+type Row = Values & {
+	readonly id: string;
+	readonly createdAt: number;
+	readonly changedAt?: number | null;
+	readonly archivedAt?: number | null;
+	readonly listPlace?: number;
+};
+type EventClass = new (fields: object) => object;
+
+interface Hosted {
+	readonly get: (id: string) => Effect.Effect<unknown>;
+	readonly import: (
+		id: string,
+		events: ReadonlyArray<{ readonly event: object; readonly at: DateTime.Utc }>,
+		options: { readonly commandId: string; readonly expectedVersion: number }
+	) => Effect.Effect<unknown, UnexpectedVersion | ImportOutOfOrder>;
+}
+type Host = Context.Key<never, Hosted>;
+
+interface Rules {
+	readonly name: string;
+	readonly aggregate: Host;
+	readonly schema: RecordSchema;
+	readonly stored: RecordSchema;
+	readonly checks: RecordChecks;
+	readonly checkLength: (record: Values) => Effect.Effect<void, RecordUnfit>;
+	readonly archives: boolean;
+	readonly ordering: Ordering | undefined;
+	readonly events: Readonly<Record<'Created' | 'Updated' | 'Archived', unknown>>;
+}
+
+const AT_ONCE = { concurrency: 8 } as const;
+const MOST_PLACES = DIGITS.length ** TIME;
+const TIMES = ['createdAt', 'changedAt', 'archivedAt'] as const;
+const LATE = 'This time lies ahead of the clock of the server.';
+
+const isGiven = (value: unknown) => value !== undefined && value !== null;
+const at = (field: string, text: string): Problem => ({ fields: [field], text });
+
+const timesIn = (row: Row, archives: boolean, now: number) => {
+	const given = TIMES.filter((field) => field === 'createdAt' || isGiven(row[field]));
+	return given.flatMap((field, index): readonly Problem[] => {
+		const time = row[field];
+		if (field === 'archivedAt' && !archives) return [at(field, 'This aggregate has no archive.')];
+		if (!Number.isSafeInteger(time) || Number(time) < 0)
+			return [at(field, 'Give a time as a whole number of milliseconds since 1970.')];
+		const former = given[index - 1];
+		if (former && Number(time) < Number(row[former]))
+			return [at(field, `This time lies before ${former}.`)];
+		return Number(time) > now ? [at(field, LATE)] : [];
+	});
+};
+
+const placesIn = ({ listPlace }: Row, ordering: Ordering | undefined): readonly Problem[] => {
+	const isPlace = Number.isSafeInteger(listPlace) && Number(listPlace) >= 0;
+	if (ordering ? isPlace && Number(listPlace) < MOST_PLACES : listPlace === undefined) return [];
+	return [
+		at(
+			'listPlace',
+			ordering
+				? 'Give the place in the order as a whole number from 0.'
+				: 'This aggregate has no order.'
+		)
+	];
+};
+
+export const bringWith = ({
+	name,
+	aggregate,
+	schema,
+	stored,
+	checks,
+	checkLength,
+	archives,
+	ordering,
+	events: { Created, Updated, Archived }
+}: Rules) => {
+	const inputs = Schema.Struct({ id: schema.fields['id'] ?? Schema.String, ...inputsOf(schema) });
+	const decode = Schema.decodeUnknownResult(Schema.toType(inputs) as Schema.Codec<Values>);
+	const own = new Set<string>([...TIMES, 'listPlace']);
+	const lists = Object.keys(schema.fields).filter((field) =>
+		holdsReferences(schema.fields[field] ?? Schema.Never)
+	);
+	const setups = new Map(fileFieldsOf(schema.fields));
+	const fieldsCompared = Object.fromEntries(
+		Object.entries(schema.fields).filter(([field]) => field !== 'id')
+	);
+	let targets: ReadonlyArray<Relation & { readonly target: Listed }> | undefined;
+	const relations = () =>
+		(targets ??= relationsOf(schema).map((relation) => ({
+			...relation,
+			target: chosenFrom(relation.relation(), `The field ${relation.field} of ${name}`)
+		})));
+
+	const valuesIn = (row: Row) =>
+		Object.fromEntries(
+			Object.entries(row).filter(([field, value]) => !own.has(field) && value !== undefined)
+		);
+
+	const recordIn = (values: Values): Recorded => ({
+		...initialsOf(schema),
+		...values,
+		...Object.fromEntries(
+			lists.flatMap((field) =>
+				Array.isArray(values[field]) ? [[field, [...new Set(values[field])]]] : []
+			)
+		),
+		id: String(values['id']),
+		revision: 1,
+		archived: false
+	});
+
+	const misfits = (values: Values): readonly Problem[] => {
+		const strays = Object.keys(values)
+			.filter((field) => !Object.hasOwn(inputs.fields, field))
+			.map((field) => at(field, `${name} has no such field.`));
+		const read = decode(values, { errors: 'all' });
+		if (Result.isSuccess(read)) return strays;
+		const found = readIssues(read.failure.issue).issues.flatMap(({ path = [], message }) => {
+			const steps = path.map((step) => String(typeof step === 'object' ? step.key : step));
+			const [field = ''] = steps;
+			const text =
+				message ||
+				(field in values ? 'This value does not fit the field.' : 'This value is missing.');
+			const fields = pathsAt(inputs.fields, steps, values);
+			return [{ fields: fields.length > 0 ? fields : [field], text }];
+		});
+		return [...strays, ...found];
+	};
+
+	const unfit = (values: Values, record: Recorded) =>
+		Effect.suspend((): Effect.Effect<readonly Problem[], RecordUnfit> => {
+			const wrong = misfits(values);
+			if (wrong.length > 0) return Effect.succeed(wrong);
+			const found = unfitIn({ fields: stored.fields, filters: checks.filters }, record);
+			return Effect.as(
+				checkLength(record),
+				found.map(({ at, text }) => ({ fields: at, text }))
+			);
+		}).pipe(
+			Effect.catch(({ problems }) =>
+				Effect.succeed(problems.map(({ fields, text }) => ({ fields, text: text ?? '' })))
+			),
+			Effect.catchDefect((defect) =>
+				Effect.succeed([{ fields: [], text: `A check of the schema broke: ${String(defect)}` }])
+			)
+		);
+
+	const strayFiles = Effect.fnUntraced(function* (record: Recorded) {
+		const named = filesIn(schema.fields, record);
+		if (named.length === 0) return [];
+		const store = yield* Effect.serviceOption(FileStore);
+		if (store._tag === 'None') return yield* Effect.die(`${name} holds files. Provide FileStore`);
+		const headOf = (key: string) =>
+			isKey(key) ? Effect.orDie(store.value.head(key)) : Effect.succeed(null);
+		const folder = `${folderOf(name, record.id)}/`;
+		const found = yield* Effect.forEach(named, ({ field, file }) =>
+			Effect.gen(function* () {
+				const { key, type, size } = file;
+				const setup = setups.get(field);
+				const text = setup && unfitFile(setup, { type, size });
+				if (text !== undefined) return [at(field, text)];
+				if (!key.startsWith(folder))
+					return [at(field, `The key of this file has to begin with ${folder}`)];
+				const held = yield* headOf(key);
+				if (!held) return [at(field, `The storage has no file ${key}.`)];
+				if (held.type !== type || held.size !== size)
+					return [at(field, `The storage has ${key} as ${held.type} with ${held.size} bytes.`)];
+				const small = setup?.small ? yield* headOf(smallOf(key)) : undefined;
+				return small === null || (small && small.type !== SMALL_TYPE)
+					? [at(field, `The storage has no small ${SMALL_TYPE} at ${smallOf(key)}.`)]
+					: [];
+			})
+		);
+		return found.flat();
+	});
+
+	const wantedBy = (record: Recorded) =>
+		relations().flatMap((relation) =>
+			referredIn(relation, record[relation.input]).map(({ path, id }) => ({
+				path,
+				id,
+				target: relation.target,
+				key: keyOf(relation.target.origin.aggregate.aggregateName, id)
+			}))
+		);
+
+	const eventsOf = (row: Row, record: Recorded, by: Actor) => {
+		const { createdAt, changedAt, archivedAt, listPlace } = row;
+		const steps: Array<{ readonly event: object; readonly at: DateTime.Utc }> = [];
+		const add = (Event: unknown, time: number, fields: object) =>
+			steps.push({
+				event: new (Event as EventClass)({ by, ...fields }),
+				at: DateTime.makeUnsafe(time)
+			});
+		let revision = 1;
+		add(Created, createdAt, { record });
+		if (ordering)
+			add(ordering.Reordered, createdAt, { record, place: placeAt(listPlace ?? 0, record.id) });
+		if (isGiven(changedAt) && changedAt !== createdAt)
+			add(Updated, Number(changedAt), { record: { ...record, revision: (revision += 1) } });
+		if (isGiven(archivedAt))
+			add(Archived, Number(archivedAt), {
+				record: { ...record, revision: revision + 1, archived: true }
+			});
+		return steps;
+	};
+
+	const isHeld = (state: unknown): state is Held =>
+		typeof state === 'object' && state !== null && 'record' in state;
+
+	const writeTo = (host: Hosted, row: Row, record: Recorded, by: Actor, commandId: string) => {
+		const from = (version: number): Waiting['write'] =>
+			Effect.gen(function* () {
+				const state = yield* host.get(record.id);
+				if (deletedIn(state) || isHeld(state)) return 'there' as const;
+				yield* host.import(record.id, eventsOf(row, record, by), {
+					commandId: `${commandId}/${record.id}`,
+					expectedVersion: version
+				});
+				return 'written' as const;
+			}).pipe(
+				Effect.catchTags({
+					UnexpectedVersion: ({ version }) => from(version),
+					ImportOutOfOrder: ({ at: time, after }) =>
+						Effect.succeed(
+							at(
+								'createdAt',
+								DateTime.isLessThan(time, after)
+									? 'This ID has a file already that is newer than this time.'
+									: LATE
+							)
+						)
+				})
+			);
+		return from(0);
+	};
+
+	return (
+		rows: readonly Row[],
+		{ commandId, by = { id: '', name: 'Import' }, before = new Moved() }: BringingRows
+	) =>
+		Effect.gen(function* () {
+			const host = yield* aggregate;
+			const now = yield* Clock.currentTimeMillis;
+			const known = new Map<string, 'there' | 'gone' | 'nowhere'>();
+			const refused: LeftRow[] = [];
+			const differs: DifferentRow[] = [];
+			const fresh = new Map<string, { readonly row: Row; readonly record: Recorded }>();
+			const leave = (id: unknown, problems: readonly Problem[]) =>
+				void refused.push({ of: name, id: String(id), problems });
+
+			const judged = yield* Effect.forEach(
+				rows,
+				Effect.fnUntraced(function* (row) {
+					const values = valuesIn(row);
+					const { id } = row;
+					if (typeof id !== 'string' || !isUsableId(id))
+						return { id, problems: [at('id', 'An ID is a text of 1 to 400 characters.')] };
+					const state = yield* host.get(id);
+					const record = recordIn(values);
+					if (deletedIn(state)) return { id, isDeleted: true };
+					const problems = [
+						...(yield* unfit(values, record)),
+						...timesIn(row, archives, now),
+						...placesIn(row, ordering)
+					];
+					if (isHeld(state)) return { id, row, record, problems, held: state.record };
+					if (problems.length === 0) problems.push(...(yield* strayFiles(record)));
+					return { id, row, record, problems };
+				}),
+				AT_ONCE
+			);
+
+			const compare = (
+				id: string,
+				former: Recorded,
+				isAway: boolean,
+				row: Row,
+				record: Recorded
+			) => {
+				const fields = [
+					...differencesIn(fieldsCompared, former, record).map(({ path }) => path),
+					...(archives && isAway !== isGiven(row.archivedAt) ? ['archivedAt'] : [])
+				];
+				if (fields.length > 0) differs.push({ of: name, id, fields });
+			};
+			for (const { id, row, record, problems = [], held, isDeleted } of judged) {
+				if (isDeleted) {
+					known.set(keyOf(name, id), 'gone');
+					continue;
+				}
+				if (held && record) {
+					known.set(keyOf(name, id), 'there');
+					if (problems.length === 0) compare(id, held, held.archived === true, row, record);
+					else differs.push({ of: name, id, fields: problems.flatMap(({ fields }) => fields) });
+					continue;
+				}
+				const first = fresh.get(id);
+				if (problems.length > 0 || !record) leave(id, problems);
+				else if (first) compare(id, first.record, isGiven(first.row.archivedAt), row, record);
+				else fresh.set(id, { row, record });
+			}
+
+			const wanted = new Map([...fresh].map(([id, { record }]) => [id, wantedBy(record)]));
+			const { refused: refusedBefore, waiting } = Moved.partsOf(before);
+			const coming = new Set([
+				...[...fresh.keys()].map((id) => keyOf(name, id)),
+				...waiting.map(({ of, id }) => keyOf(of, id))
+			]);
+			const asked = new Map(
+				[...wanted.values()]
+					.flat()
+					.filter(({ key }) => !coming.has(key) && !known.has(key))
+					.map((each) => [each.key, each])
+			);
+			yield* Effect.forEach(
+				asked.values(),
+				Effect.fnUntraced(function* ({ key, id, target }) {
+					const records = yield* target.origin.aggregate as unknown as Host;
+					const state = isUsableId(id) ? yield* records.get(id) : null;
+					const isThere = !deletedIn(state) && target.origin.storedIn(state) !== null;
+					known.set(key, deletedIn(state) ? 'gone' : isThere ? 'there' : 'nowhere');
+				}),
+				{ ...AT_ONCE, discard: true }
+			);
+
+			const problemOf = ({ path, id, key, target }: ReturnType<typeof wantedBy>[number]) => {
+				const { one } = target.resource().noun;
+				return at(
+					path,
+					known.get(key) === 'gone'
+						? `The ${one} ${id} was deleted for good.`
+						: `No ${one} has the ID ${id}.`
+				);
+			};
+			const candidates = new Map(
+				[
+					...waiting,
+					...[...fresh].map(([id, { row, record }]): Waiting => ({
+						of: name,
+						id,
+						wanted: (wanted.get(id) ?? []).map((each) => ({
+							key: each.key,
+							problem: problemOf(each)
+						})),
+						write: writeTo(host, row, record, by, commandId)
+					}))
+				].map((each) => [keyOf(each.of, each.id), each])
+			);
+			const ready = new Map(candidates);
+			const isMissing = ({ key }: Wanted) => known.get(key) !== 'there' && !ready.has(key);
+			let size: number;
+			do {
+				size = ready.size;
+				for (const [key, { wanted }] of ready) if (wanted.some(isMissing)) ready.delete(key);
+			} while (ready.size < size);
+
+			const ends = yield* Effect.forEach(
+				ready.values(),
+				({ of, id, write }) => Effect.map(write, (end) => ({ of, id, end })),
+				AT_ONCE
+			);
+			for (const { of, id, end } of ends)
+				if (typeof end === 'object') refused.push({ of, id, problems: [end] });
+			const left = [...candidates].flatMap(([key, each]) =>
+				ready.has(key) ? [] : [{ ...each, wanted: each.wanted.filter(isMissing) }]
+			);
+			return new Moved(
+				before.brought + ends.filter(({ end }) => end === 'written').length,
+				[...refusedBefore, ...refused],
+				left,
+				[...before.differs, ...differs]
+			);
+		});
+};
+
+export type BringTo<N, S extends RecordSchema, Archives extends boolean, Orders, Needs> = (
+	rows: ReadonlyArray<BroughtRow<S, Archives, Orders>>,
+	options: BringingRows
+) => Effect.Effect<Moved, never, N | Needs>;
