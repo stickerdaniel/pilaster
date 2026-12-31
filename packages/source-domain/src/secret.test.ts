@@ -285,6 +285,96 @@ test('a script brings a password that lies sealed, and a row that does not fit i
 		})
 	));
 
+describe('a secret that is in use only for some values of another field', () => {
+	const needed = {
+		_tag: 'RecordUnfit',
+		problems: [{ fields: ['doorCode'], text: 'Enter a door code.' }]
+	};
+	const code = (value: string) => ({ doorCode: plain('post', value) });
+	const refusal = (sent: Effect.Effect<unknown, unknown>) =>
+		Effect.map(Effect.flip(sent), (failure) => JSON.parse(JSON.stringify(failure)) as unknown);
+
+	test('is refused at its field while it is needed and empty', () =>
+		run(
+			Effect.gen(function* () {
+				const accounts = yield* openAccounts();
+				const { ada, here, AccountRecord } = accounts;
+				expect(yield* refusal(create(ada, 'post', { door: 'code' }))).toEqual(needed);
+				yield* create(ada, 'post');
+				expect(yield* refusal(change(ada, 'post', 1, { door: 'code' }))).toEqual(needed);
+				yield* change(ada, 'post', 1, { door: 'code', ...code(FIRST) });
+				expect(yield* refusal(change(ada, 'post', 2, { doorCode: null }))).toEqual(needed);
+				const blank = textOf(yield* Effect.exit(change(ada, 'post', 2, code('  '))));
+				expect(blank).toContain('doorCode holds a value that its schema refuses');
+				const row = { name: 'Mail', password: null, door: 'code', createdAt: 1_000 } as const;
+				const { left } = yield* here(
+					AccountRecord.bring(
+						[
+							{ id: 'none', ...row },
+							{ id: 'blank', ...row, doorCode: '  ' }
+						],
+						{ commandId: 'move' }
+					)
+				);
+				expect(left).toMatchObject([
+					{ id: 'none', problems: needed.problems },
+					{ id: 'blank', problems: [{ fields: ['doorCode'] }] }
+				]);
+				expect(yield* stateOf(accounts, 'post')).toMatchObject({ revision: 2 });
+			})
+		));
+
+	test('is refused while it is out of use, and the answer has no part of it', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* openAccounts();
+				const told = JSON.stringify(yield* refusal(create(ada, 'post', code(FIRST))));
+				expect(told).toContain(
+					'"fields":["doorCode"],"text":"Leave this empty. It is only used while Door is Code."'
+				);
+				expect(told).not.toContain(MARKER);
+				expect(told).not.toContain('v1.');
+			})
+		));
+
+	test('is emptied when it goes out of use, and each other secret of the record still opens', () =>
+		run(
+			Effect.gen(function* () {
+				const accounts = yield* openAccounts();
+				const { ada } = accounts;
+				yield* create(ada, 'post', { door: 'code', ...code(SECOND) });
+				const freed = yield* change(ada, 'post', 1, { door: 'key' });
+				expect(freed.reply).toEqual({
+					record: { id: 'post', revision: 2 },
+					changed: ['door', 'doorCode']
+				});
+				expect(yield* stateOf(accounts, 'post')).toMatchObject({ doorCode: null });
+				const found = yield* detailsOf(ada, 'post', freed.commits);
+				expect(found?.record.doorCode).toBeNull();
+				expect(found?.history[0]?.changes.map(({ field }) => field)).toEqual(['door', 'doorCode']);
+				expect(yield* show(ada, 'post', 'doorCode')).toBeNull();
+				expect(yield* show(ada, 'post')).toBe(FIRST);
+				yield* change(ada, 'post', 2, { door: 'code', ...code(FIRST) });
+				expect(yield* show(ada, 'post', 'doorCode')).toBe(FIRST);
+			})
+		));
+
+	test('is asked about when somebody else set it meanwhile, without its mark', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* openAccounts();
+				yield* create(ada, 'post', { door: 'code', ...code(FIRST) });
+				yield* change(ada, 'post', 1, code(SECOND));
+				const met = yield* refusal(change(ada, 'post', 1, { door: 'key' }));
+				expect(met).toMatchObject({
+					_tag: 'ChangedMeanwhile',
+					changes: [{ field: 'doorCode', by: 'Ada', revision: 2 }]
+				});
+				expect(JSON.stringify(met)).not.toMatch(/sealed\.|v1\.|"doorCode":/);
+			})
+		));
+});
+
 test('nobody is offered the passwords in use', () =>
 	run(
 		Effect.gen(function* () {

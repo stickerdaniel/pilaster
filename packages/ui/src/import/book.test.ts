@@ -17,6 +17,7 @@ import {
 	treat,
 	type Book
 } from './book.ts';
+import { changeIn } from './already-view.ts';
 import { targetsOf } from './columns.ts';
 import { saveCorrected, saveWrong } from './import-file.ts';
 import type { Takes } from './takes.ts';
@@ -218,6 +219,31 @@ test('a value that a row sends along unchanged is no change that a person can un
 	answers(book, () => ({ id: 'r1', revision: 4, how: 'key', values, record }));
 	expect(summaryOf(book).counts).toMatchObject({ change: 0, same: 1 });
 	expect(sentIn(book).flat()).toEqual([]);
+});
+
+test('a secret that goes out of use is told as set and emptied, without its mark', async () => {
+	const fields = {
+		door: Admin.Choice({ key: 'Key', code: 'Code' }),
+		doorCode: Schema.NullOr(Admin.Secret(Schema.String))
+	};
+	const field = await boundIn(fields);
+	const schema = Admin.keepUse(Schema.Struct({ id: Schema.String, ...fields }), {
+		when: { doorCode: { while: { door: ['code'] } } }
+	});
+	const targets = targetsOf([Admin.fieldOf('door', fields.door)]);
+	const book = await bookWith([['Key']], ['Door'], { ...takes, schema, targets, field, by: 'id' });
+	answers(book, () => ({
+		id: 'r1',
+		revision: 4,
+		how: 'key',
+		record: { door: 'code', doorCode: 'sealed.mark' },
+		emptied: ['doorCode']
+	}));
+	treat(book, 'change');
+	const { emptied } = summaryOf(book).already;
+	expect(emptied.map((change) => [change.field, ...changeIn(book, change)])).toEqual([
+		['doorCode', 'Set', 'empty']
+	]);
 });
 
 test('a row that its SKU finds stays with its record when another cell cannot be read', async () => {

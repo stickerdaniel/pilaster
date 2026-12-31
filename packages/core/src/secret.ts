@@ -34,6 +34,10 @@ export type SecretOf<S> = S extends { readonly fields: infer F }
 		}
 	: never;
 
+const notBlank = Schema.makeFilter((text: string) => text.trim() !== '', {
+	expected: 'more than spaces'
+});
+
 export const Secret = (value: Schema.Codec<string>): SecretField => {
 	if (CHECKED && (!SchemaAST.isString(value.ast) || value.ast.encoding))
 		refuse(
@@ -41,7 +45,7 @@ export const Secret = (value: Schema.Codec<string>): SecretField => {
 		);
 	return SecretBox.annotate({
 		admin: { kind: 'secret' },
-		secret: { value }
+		secret: { value: value.check(notBlank) }
 	}) as unknown as SecretField;
 };
 

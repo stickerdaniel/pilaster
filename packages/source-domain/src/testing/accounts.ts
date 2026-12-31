@@ -87,6 +87,12 @@ const Account = Schema.Struct({
 	password: Schema.NullOr(Admin.Secret(Schema.String.check(Schema.isMinLength(8), readable))),
 	recovery: Schema.NullOr(Admin.Secret(Schema.String.annotate({ title: 'Recovery code' }))).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(null))
+	),
+	door: Admin.Choice({ key: 'Key', code: 'Code' }).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed('key' as const))
+	),
+	doorCode: Schema.NullOr(Admin.Secret(Schema.String)).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null))
 	)
 });
 class PasswordSet extends Domain.Event('PasswordSet', snapshotOf(Account)) {}
@@ -132,6 +138,7 @@ const accountsAt = ({ reveals = true, closed = false }: Release) => {
 			password: { readOnly: () => closed },
 			recovery: { hidden: ({ person }) => person.lacks.includes('recovery') }
 		},
+		when: { doorCode: { while: { door: ['code'] }, needed: true } },
 		commands: [SetPassword],
 		decide: { SetPassword: (_, { password }) => ({ password }) }
 	}) {}

@@ -51,11 +51,14 @@ describe('what a person types into a secret', () => {
 		});
 	});
 
-	test('is refused below its field when it does not fit', () => {
-		const sent = sentFor({ password: 'short' });
+	test.each([
+		['is too short', 'short', expect.any(String)],
+		['has nothing but spaces', ' '.repeat(8), 'Enter more than spaces.']
+	])('is refused below its field when it %s', (_, password, message) => {
+		const sent = sentFor({ password });
 		if (Result.isSuccess(sent)) throw new Error('The input fits');
-		expect(Admin.refusedInputs(Edit, sent.failure, { password: 'short' }, stored)).toEqual([
-			{ input: 'password', message: expect.any(String) }
+		expect(Admin.refusedInputs(Edit, sent.failure, { password }, stored)).toEqual([
+			{ input: 'password', message }
 		]);
 	});
 

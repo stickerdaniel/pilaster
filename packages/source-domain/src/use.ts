@@ -7,6 +7,7 @@ import {
 	partsIn,
 	refuse,
 	relationOf,
+	secretIn,
 	type Conditions,
 	type RecordSchema
 } from '#repo/core/internal';
@@ -116,6 +117,10 @@ export const checkWhen = (
 		const deciding = Object.entries(condition.while ?? {});
 		if (deciding.length === 0) refuse(`${at} without a condition. Leave it out`);
 		for (const [other, among] of deciding) {
+			if (secretIn(ownIn(fields, other)))
+				refuse(
+					`${at}, which depends on ${other}, a secret. Whether ${field} is in use would tell its value. It can depend on a choice or a yes or no`
+				);
 			const values = everyValueOf(ownIn(fields, other));
 			if (!values)
 				return refuse(`${at}, which depends on ${other}. It can depend on a choice or a yes or no`);
