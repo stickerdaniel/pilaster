@@ -69,7 +69,7 @@ import {
 	type ChangedMeanwhile
 } from './refusals.ts';
 import type { AnyRecord, Checked, RulesOn } from './sight.ts';
-import { goneFor, needsStanding, Standings } from './standing.ts';
+import { goneFor, heldFor, needsStanding, Standings, together } from './standing.ts';
 import { onlyThese, StrictCommand, withoutCommitsOf } from './strict.ts';
 import { checkHiddenUse, checkWhen, linesOfUse, withHiddenUse, type WhenOn } from './use.ts';
 
@@ -339,12 +339,16 @@ const buildLink = <
 		Linked<F>
 	>;
 
-	const Add = withoutCommitsOf(
+	const asksOthers = Object.values(offers).some(({ has }) => has);
+	const asked = { aggregate: () => aggregate as never, schema, holds: holds as Holds };
+	const guarding = (reads: boolean) =>
+		(reads ? [...middleware, Standings] : middleware) as unknown as readonly [Session, W];
+	const Adding = withoutCommitsOf(
 		End.aggregateName,
 		StrictCommand(
 			`Add${name}` as `Add${N}`,
 			{
-				middleware,
+				middleware: guarding(asksOthers),
 				input: {
 					...ends,
 					[SIDE]: Schema.optionalKey(Schema.Literals(between as unknown as readonly [B[0], B[1]])),
@@ -361,11 +365,35 @@ const buildLink = <
 			}
 		)
 	);
-	const holdsLists = Object.values(rest).some(holdsReferences);
+	const pairsOf = (input: Sent): readonly Pair[] => {
+		const [first, second] = between.map((field) => [...new Set(input[field] as readonly string[])]);
+		const pairs = (first ?? []).flatMap((one) => (second ?? []).map((other): Pair => [one, other]));
+		return pairs.length > MOST_PAIRS ? [] : pairs;
+	};
+	const Add = asksOthers
+		? needsStanding(
+				Adding,
+				heldFor({
+					...asked,
+					shown,
+					made: (input) =>
+						pairsOf(input).map((pair) => ({
+							...Struct.omit(input, [SIDE]),
+							[between[0]]: pair[0],
+							[between[1]]: pair[1],
+							id: linkIdOf(pair)
+						}))
+				})
+			)
+		: Adding;
+	const reads = [
+		...(Object.values(rest).some(holdsReferences) ? [goneFor(asked)] : []),
+		...(asksOthers ? [heldFor({ ...asked, shown })] : [])
+	];
 	const Updating = StrictCommand(
 		`Update${name}` as `Update${N}`,
 		{
-			middleware: (holdsLists ? [...middleware, Standings] : middleware) as unknown as readonly [
+			middleware: guarding(reads.length > 0) as unknown as readonly [
 				Session,
 				W,
 				...Listing<RestWithId<F, B>>
@@ -394,12 +422,7 @@ const buildLink = <
 				: ''
 		}
 	);
-	const Update = holdsLists
-		? needsStanding(
-				Updating,
-				goneFor({ aggregate: () => aggregate as never, schema, holds: holds as Holds })
-			)
-		: Updating;
+	const Update = reads.length > 0 ? needsStanding(Updating, together(...reads)) : Updating;
 	const Remove = StrictCommand(
 		`Remove${name}` as `Remove${N}`,
 		{
@@ -453,12 +476,8 @@ const buildLink = <
 			(relationOf(schema.fields[field] ?? Schema.Never) as () => RecordSchema)(),
 			`The field ${field} of ${name}`
 		);
-	const pairsIn = (step: LinkStep, input: Sent): readonly Pair[] => {
-		if (step !== 'add') return [pairIn(input.id) ?? []].filter((pair) => pair.length === 2);
-		const [first, second] = between.map((field) => [...new Set(input[field] as readonly string[])]);
-		const pairs = (first ?? []).flatMap((one) => (second ?? []).map((other): Pair => [one, other]));
-		return pairs.length > MOST_PAIRS ? [] : pairs;
-	};
+	const pairsIn = (step: LinkStep, input: Sent): readonly Pair[] =>
+		step === 'add' ? pairsOf(input) : [pairIn(input.id) ?? []].filter((pair) => pair.length === 2);
 
 	const decisionOn = (self: Domain.Aggregate.Any, command: Domain.Command.Any, step: LinkStep) =>
 		Domain.Decision(command, () => {

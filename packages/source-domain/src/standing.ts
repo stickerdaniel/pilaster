@@ -31,6 +31,7 @@ const Gap = Schema.Struct({
 export type Gap = typeof Gap.Type;
 
 const Held = Schema.Struct({
+	record: Schema.String,
 	field: Schema.String,
 	id: Schema.String,
 	followed: Schema.String,
@@ -57,6 +58,7 @@ export interface Asked {
 
 export interface Offering extends Asked {
 	readonly shown: RecordSchema;
+	readonly made?: (input: Input) => readonly Input[];
 }
 
 export interface Placing extends Asked {

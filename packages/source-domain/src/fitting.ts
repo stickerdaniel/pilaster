@@ -192,8 +192,13 @@ export const fitsWith = ({
 								refuse(
 									`offers of ${name} has ${path} with has, and nobody read the other records. Provide Standings, or send the command through the Api of the model`
 								)
-							).find((each) => each.field === path && each.id === id && each.followed === followed)
-								?.has;
+							).find(
+								(each) =>
+									each.record === edited.id &&
+									each.field === path &&
+									each.id === id &&
+									each.followed === followed
+							)?.has;
 				const field = at(path.split('.').at(-1) ?? path);
 				const told = (id: string, sent: boolean) => [
 					{ field, id, unfit: { follows: follows.map(at), sent } }

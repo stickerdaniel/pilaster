@@ -1,3 +1,4 @@
+import { matches } from '@alchemy.run/domain/Filter';
 import * as Effect from 'effect/Effect';
 import { mergedInto, offersIn, refuse, relationsOf } from '#repo/core/internal';
 import { askedWith } from './asked.ts';
@@ -16,18 +17,23 @@ interface Saved {
 	readonly sent: readonly string[];
 }
 
-const savedBy = Effect.fnUntraced(function* ({ aggregate, schema }: Offering, input: Input) {
+const savedBy = Effect.fnUntraced(function* (
+	{ aggregate, schema, made = (input) => [input] }: Offering,
+	input: Input
+) {
 	const { id, changes } = input as Input & { readonly changes?: Values };
 	if (!changes)
-		return { record: { ...initialsOf(schema), ...input, id }, sent: Object.keys(input) };
+		return made(input).map((each): Saved => ({
+			record: { ...initialsOf(schema), ...each },
+			sent: Object.keys(each)
+		}));
 	const stored = yield* recordOf(aggregate(), id);
-	return (
-		stored && {
-			record: { ...(mergedInto(schema.fields, stored, changes) as AnyRecord), id },
-			sent: Object.keys(changes)
-		}
-	);
+	const record = stored && { ...(mergedInto(schema.fields, stored, changes) as AnyRecord), id };
+	return record ? [{ record, sent: Object.keys(changes) } satisfies Saved] : [];
 });
+
+const namesIn = (path: string, record: Values, id: string) =>
+	[...placesIn(path, record).values()].some(({ ids }) => ids.includes(id));
 
 export const heldOf =
 	(offering: Offering): StandingFor =>
@@ -39,9 +45,8 @@ export const heldOf =
 				offers.filter(([path, { follows = [] }]) =>
 					[path.split('.')[0] ?? '', ...follows].some((field) => sent.includes(field))
 				);
-			const saved: Saved | undefined = yield* savedBy(offering, input);
-			const asked = saved ? isSent(saved) : [];
-			if (!saved || asked.length === 0) return NOTHING;
+			const saved = yield* savedBy(offering, input);
+			if (saved.every((each) => isSent(each).length === 0)) return NOTHING;
 			const own =
 				listedFor(shown) ??
 				refuse(
@@ -49,22 +54,26 @@ export const heldOf =
 				);
 			yield* Effect.forEach(listedByOffers(own), openPlaces, { discard: true });
 			const viewer = { person, holds: holds(person as never), now: 0 };
-			const { id } = saved.record;
-			const questions = asked.flatMap(([path, offer]) => {
-				const relation = relationsOf(shown).find(({ field }) => field === path);
-				if (!relation) return [];
-				const target = listedOf(relation.relation(), path);
-				return [...placesIn(path, saved.record).values()].flatMap(({ values, ids }) => {
-					const { has } = fittingFor(viewer, { own, target }, offer, values);
-					const { has: named } = askedWith(viewer, {}, has, { schema: shown, id });
-					return ids.length === 0 || Object.keys(named).length === 0
-						? []
-						: [{ path, target, ids, named, followed: printFollowed(offer, values) }];
+			const questions = saved.flatMap((each, at) => {
+				const { record } = each;
+				const before = saved.slice(0, at);
+				return isSent(each).flatMap(([path, offer]) => {
+					const relation = relationsOf(shown).find(({ field }) => field === path);
+					if (!relation) return [];
+					const target = listedOf(relation.relation(), path);
+					return [...placesIn(path, record).values()].flatMap(({ values, ids }) => {
+						const { has } = fittingFor(viewer, { own, target }, offer, values);
+						const { has: named } = askedWith(viewer, {}, has, { schema: shown, id: record.id });
+						const followed = printFollowed(offer, values);
+						return ids.length === 0 || Object.keys(named).length === 0
+							? []
+							: [{ record, before, path, target, ids, named, followed }];
+					});
 				});
 			});
 			const held = yield* Effect.forEach(
 				questions,
-				({ path, target, ids, named, followed }) =>
+				({ record, before, path, target, ids, named, followed }) =>
 					Effect.gen(function* () {
 						const rows = yield* openPlaces(target);
 						const found = yield* Effect.forEach(Object.entries(named), ([name, other]) =>
@@ -73,10 +82,24 @@ export const heldOf =
 									where: { id: { in: ids } } as Where,
 									asked: [{ where: { [name]: true } as never, has: { [name]: other } }]
 								}),
-								(among) => [name, among.map((record) => record.id)] as const
+								(among) => {
+									const beside = before.filter(
+										(each) =>
+											other.table === own.shape.name && matches(other.where as never, each.record)
+									);
+									return [
+										name,
+										ids.filter(
+											(id) =>
+												among.some((found) => found.id === id) ||
+												beside.some((each) => namesIn(other.through, each.record, id))
+										)
+									] as const;
+								}
 							)
 						);
 						return ids.map((id): Held => ({
+							record: record.id,
 							field: path,
 							id,
 							followed,

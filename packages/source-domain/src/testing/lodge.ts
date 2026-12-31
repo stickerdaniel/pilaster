@@ -47,6 +47,22 @@ export class StayRecord extends Records.Aggregate('Stay', {
 	}
 }) {}
 
+class KeyRecord extends Records.Link('Key', {
+	schema: Schema.Struct({
+		stay: Schema.String.pipe(Admin.refersTo(() => StayRecord.schema)),
+		room: refersToRoom,
+		copies: Schema.Int
+	}),
+	between: ['stay', 'room'],
+	right: MayBorrow,
+	offers: {
+		room: {
+			has: { handed: { through: 'room', where: () => ({ copies: { gt: 0 } }) } },
+			where: () => ({ handed: false })
+		}
+	}
+}) {}
+
 class Rooms extends Records.Resource('Rooms', {
 	from: RoomRecord,
 	right: MayBorrow,
@@ -65,7 +81,9 @@ class Stays extends Records.Resource('Stays', {
 	imports: { right: MayBorrow, by: 'guest' }
 }) {}
 
-const resources = Records.all(Rooms, Repairs, Stays);
+class Keys extends Records.Resource('Keys', { from: KeyRecord, right: MayBorrow }) {}
+
+const resources = Records.all(Rooms, Repairs, Stays, Keys);
 class Lodge extends Domain.Model('Lodge', resources) {}
 export class LodgeApi extends Domain.Api('LodgeApi', { model: Lodge }) {}
 

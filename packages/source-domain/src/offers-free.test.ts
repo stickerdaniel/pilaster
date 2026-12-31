@@ -191,3 +191,30 @@ test('an own command that sets such a field stops the start and says what to do'
 			`offers of Bed has stayId with has, and MoveBed sets ${field}. The server weighs has in Create and Update alone, so leave one of the two out`
 		);
 });
+
+test('one Add that links two stays with one room is refused at the room, and it saves nothing', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* furnished();
+			yield* saved(ada, stay('one', null));
+			yield* saved(ada, stay('two', null));
+			const list = {
+				search: '',
+				filters: {},
+				sort: { by: 'id', descending: false },
+				take: 25,
+				after: null
+			} as const;
+			const refused = { ...unfit('room', 'attic', []) };
+			const both = { stay: ['one', 'two'], room: ['attic'] };
+			expect(yield* Effect.flip(ada.AddKey({ ...both, copies: 1 }))).toMatchObject(refused);
+			expect((yield* ada.KeyPage(list)).entries).toEqual([]);
+			yield* ada.AddKey({ stay: ['one'], room: ['blue', 'cellar'], copies: 1 });
+			const { commits } = yield* ada.AddKey({ ...both, copies: 0 });
+			expect((yield* ada.KeyPage(list, { atLeast: commits })).entries).toHaveLength(4);
+			expect(
+				yield* Effect.flip(ada.AddKey({ stay: ['two'], room: ['blue'], copies: 1 }))
+			).toMatchObject(unfit('room', 'blue', []));
+			yield* ada.UpdateKey({ id: 'one:blue', revision: 1, changes: { copies: 2 } });
+		})
+	));
