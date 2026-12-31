@@ -101,7 +101,6 @@ export { leavesOut } from './count-input.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export {
 	conditionTextOf,
-	copiedFrom,
 	isEmptyAt,
 	isUnusedValue,
 	leadingTo,
@@ -349,6 +348,7 @@ export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { ROWS_AT_ONCE, sourceServiceOf, type SourceOf } from './source.ts';
 export { keepsTimes, TIMES, type Times } from './times.ts';
 export {
+	copiedFrom,
 	isFilledIn,
 	isNeededInUse,
 	keepUse,

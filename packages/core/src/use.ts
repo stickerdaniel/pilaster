@@ -26,6 +26,16 @@ export const keepUse = <S extends RecordSchema>(record: S, use: Use): S => {
 
 export const useIn = (record: RecordSchema): Use => kept.get(record) ?? NOTHING;
 
+export const copiedFrom = (
+	record: RecordSchema,
+	field: string
+): readonly [reference: string, other: string] | undefined => {
+	const path = useIn(record).derives[field];
+	if (path === undefined) return undefined;
+	const [reference = '', other = ''] = path.split('.');
+	return [reference, other];
+};
+
 export const isFilledIn = (field: Schema.Constraint) => acceptsNull(field) || hasDefault(field);
 
 export const isNeededInUse = (field: Schema.Constraint, condition: Condition | undefined) =>
