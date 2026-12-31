@@ -40,7 +40,7 @@ const Form = Html.component({
 		Replaced: ($) => $.evolve({ draft: 'Paris' })
 	},
 	view: (h, { draft, busy }) =>
-		h.div.children(
+		h.form.on('submit', FormMessage.Saved()).children(
 			city.input(h, {
 				id: h.id('city'),
 				drafts: { city: draft },
@@ -48,8 +48,7 @@ const Form = Html.component({
 				busy,
 				onChange: (typed) => FormMessage.Typed({ draft: typed })
 			}),
-			h.button.attr('type', 'button').on('click', FormMessage.Replaced()).children('Replace'),
-			h.button.attr('type', 'button').on('click', FormMessage.Saved()).children('Save')
+			h.button.attr('type', 'button').on('click', FormMessage.Replaced()).children('Replace')
 		)
 });
 
@@ -59,7 +58,6 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 
 const input = HtmlLocator.label('City (optional)');
-const button = (name: string) => HtmlLocator.role('button', { name });
 const option = (name: string) => HtmlLocator.role('option', { name });
 
 const fill = Effect.fn(function* (
@@ -127,6 +125,24 @@ test('a person who pauses is offered the texts that others have, and hears how m
 		})
 	));
 
+test('the offers follow the letters before the next answer, and the text itself is no offer', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill();
+			yield* form.focus(input);
+			yield* form.type(input, 'ber');
+			yield* form.wait('300 millis');
+			yield* form.type(input, 'bern');
+			expect(form.asked).toEqual(['ber']);
+			expect(form.offered()).toEqual(['Bern']);
+			yield* form.type(input, 'Bern');
+			expect(form.offered()).toEqual([]);
+			yield* form.wait('300 millis');
+			expect(form.asked).toEqual(['ber', 'Bern']);
+			expect(form.offered()).toEqual([]);
+		})
+	));
+
 test('an empty input asks nothing, and a text that nobody has opens nothing', () =>
 	run(
 		Effect.gen(function* () {
@@ -165,7 +181,7 @@ test('the text of the person is the value while an answer is on its way and when
 
 for (const [name, close] of Object.entries({
 	Escape: (form) => form.press('Escape'),
-	'a save': (form) => form.click(button('Save')),
+	'a save': (form) => form.submit(input),
 	'the way to the next field': (form) => form.blur(input)
 } satisfies Record<
 	string,
@@ -215,7 +231,7 @@ test('a text that comes from elsewhere closes the offers', () =>
 			yield* form.type(input, 'ber');
 			yield* form.wait('300 millis');
 			expect(form.offered()).toHaveLength(4);
-			yield* form.click(button('Replace'));
+			yield* form.click(HtmlLocator.role('button', { name: 'Replace' }));
 			yield* form.expect(input).toHaveValue('Paris');
 			expect(form.offered()).toEqual([]);
 		})
