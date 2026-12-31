@@ -97,12 +97,21 @@ class Outings extends Records.Resource('Outings', {
 	actions: [Teach, Start, Plan]
 }) {}
 
-const resources = Records.all(Outings);
+const Errand = Schema.Struct({ ...Outing.fields, covered: Schema.Boolean });
+const onTrips = { while: { kind: ['trip'] } } as const;
+class ErrandRecord extends Records.Aggregate('Errand', {
+	schema: Errand,
+	right,
+	when: { place: { ...onTrips, else: 'house' }, covered: { ...onTrips, else: true } }
+}) {}
+class Errands extends Records.Resource('Errands', { from: ErrandRecord, right, title: 'name' }) {}
+
+const resources = Records.all(Outings, Errands);
 class School extends Domain.Model('School', resources) {}
 class SchoolApi extends Domain.Api('SchoolApi', { model: School }) {}
 class SchoolAdmin extends Admin.Panel('SchoolAdmin', {
 	serves: SchoolApi,
-	resources: [Outings]
+	resources: [Outings, Errands]
 }) {}
 const school = connect(SchoolApi);
 
@@ -138,7 +147,9 @@ export const openSchool = Effect.gen(function* () {
 	const views = pagesOf(SchoolAdmin, {
 		title: 'School',
 		fieldTypes,
-		sources: school.sources(Outings).pipe(Layer.provide(school.layer), Layer.provide(asCaller)),
+		sources: school
+			.sources(Outings, Errands)
+			.pipe(Layer.provide(school.layer), Layer.provide(asCaller)),
 		person: personWith,
 		holds,
 		account: ({ name }) => ({ name, detail: 'School' })
@@ -153,6 +164,9 @@ export const openSchool = Effect.gen(function* () {
 		yield* client.OutingDetails({ id: outing.id }, { atLeast: commits });
 	}
 	const stored = (id: string) =>
-		Effect.map(client.OutingDetails({ id }), (details) => details?.record);
+		Effect.map(
+			Effect.all([client.OutingDetails({ id }), client.ErrandDetails({ id })]),
+			([outing, errand]) => (outing ?? errand)?.record
+		);
 	return { client, views, stored };
 });

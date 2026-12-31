@@ -82,6 +82,28 @@ test('a new trip asks for its place, and a new lesson is created without one', a
 	expect(await stored(page, id)).toMatchObject(LESSON);
 });
 
+test('a new trip is asked for its place without needed, and keeps a box that stays unticked', async ({
+	page
+}) => {
+	await openBoard(page, '/errands/new', PAGE);
+	await page.getByRole('textbox', { name: 'Name' }).fill('Bread');
+	const box = page.getByRole('checkbox', { name: 'Covered' });
+	await choose(page, 'Kind', 'A lesson');
+	await expect(box).toHaveCount(0);
+	await choose(page, 'Kind', 'A trip');
+	await expect(box).not.toBeChecked();
+	await expect(page.locator('label', { hasText: 'Place' })).not.toContainText('optional');
+	await button(page, 'Create errand').click();
+	await expect(page.getByRole('alert')).toHaveText(['Choose a place.']);
+	await choose(page, 'Place', 'At the lake');
+	await button(page, 'Create errand').click();
+	await expect(page.getByText('Bread created')).toBeVisible();
+	await page.getByRole('link', { name: 'Bread' }).first().click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Bread' })).toBeVisible();
+	const id = new URL(page.url()).pathname.split('/').at(-1) ?? '';
+	expect(await stored(page, id)).toMatchObject({ kind: 'trip', place: 'lake', covered: false });
+});
+
 test('an action that has to name a place sends the fixed one for a lesson', async ({ page }) => {
 	await openBoard(page, '/outings/swim', PAGE);
 	await button(page, 'Plan again').click();
