@@ -262,6 +262,41 @@ test('a missing room is created in the chosen building, open, and fits', () =>
 		})
 	));
 
+test('a room created after another one fell is the choice of the person', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses/logic/edit');
+			const room = page.expect(picker('Room (optional)'));
+			yield* page.pick('Building', 'South');
+			yield* room.toHaveText('Studio');
+			yield* page.press(picker('Room (optional)'));
+			yield* page.press(option('New room'));
+			const form = HtmlLocator.role('dialog', { name: 'New room' });
+			yield* page.type(Locator.inside(form, HtmlLocator.label('Name (optional)')), 'Gym');
+			yield* page.press(Locator.inside(form, button('Create room')));
+			yield* room.toHaveText('Gym');
+			yield* page.pick('Building', 'North');
+			yield* room.toHaveText('Choose a room');
+			yield* page.pick('Building', 'South');
+			yield* room.toHaveText('Gym');
+		})
+	));
+
+test('a course started from its room keeps the room until its building is another one', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses/new?roomId=lab');
+			const room = page.expect(picker('Room (optional)'));
+			yield* room.toHaveText('Lab');
+			yield* page.pick('Building', 'North');
+			yield* room.toHaveText('Lab');
+			yield* page.pick('Building', 'South');
+			yield* room.toHaveText('Choose a room');
+			yield* page.pick('Building', 'North');
+			yield* room.toHaveText('Lab');
+		})
+	));
+
 test('a room in a part follows the building of its part', () =>
 	run(
 		Effect.gen(function* () {

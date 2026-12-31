@@ -46,7 +46,12 @@ class RoomRecord extends Records.Aggregate('Room', {
 	}),
 	right
 }) {}
-class Rooms extends Records.Resource('Rooms', { from: RoomRecord, right, title: 'name' }) {}
+class Rooms extends Records.Resource('Rooms', {
+	from: RoomRecord,
+	right,
+	title: 'name',
+	lists: [{ of: (): Admin.AnyResource => Courses, through: 'roomId' }]
+}) {}
 const roomId = Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema));
 
 const Course = Schema.Struct({
@@ -121,13 +126,16 @@ class Halls extends Records.Resource('Halls', {
 	inMenu: false
 }) {}
 const hallId = Schema.String.pipe(Admin.refersTo(() => HallRecord.schema));
+const sideId = Schema.String.annotate({ title: 'Side' }).pipe(
+	Admin.refersTo(() => HallRecord.schema)
+);
 class TalkRecord extends Records.Aggregate('Talk', {
 	schema: Schema.Struct({
 		id: Schema.String,
 		name: Schema.String,
 		people: Schema.Int,
 		hallId: Schema.NullOr(hallId),
-		sideId: Schema.NullOr(hallId.annotate({ title: 'Side' }))
+		sideId: Schema.NullOr(sideId)
 	}),
 	right,
 	offers: {
