@@ -24,11 +24,12 @@ declare global {
 	}
 }
 
-const count = Number(new URLSearchParams(location.search).get('songs') ?? 5);
+const asked = new URLSearchParams(location.search);
+const countOf = (name: string, usual: number) => Number(asked.get(name) ?? usual);
 
 const app = Layer.unwrap(
 	Effect.gen(function* () {
-		const ranks = yield* openRanks(count);
+		const ranks = yield* openRanks(countOf('songs', 5), countOf('tracks', 0));
 		window.ranks = handleOn(ranks);
 		return mountAdmin(ranks.views, {
 			root: document.getElementById('app') ?? document.body,

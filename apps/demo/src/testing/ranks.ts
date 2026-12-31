@@ -51,10 +51,43 @@ class Songs extends Records.Resource('Songs', {
 	lenses: [Played, ByName]
 }) {}
 
-const resources = Records.all(Songs);
+class AlbumRecord extends Records.Aggregate('Album', {
+	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	right: MayChangeRooms
+}) {}
+
+class TrackRecord extends Records.Aggregate('Track', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String,
+		albumId: Schema.String.pipe(Admin.refersTo(() => AlbumRecord.schema))
+	}),
+	right: MayChangeRooms,
+	ordered: { within: 'albumId' }
+}) {}
+
+class Tracks extends Records.Resource('Tracks', {
+	from: TrackRecord,
+	right: MayListBookings,
+	title: 'name',
+	sorts: ['name'],
+	filters: ['albumId']
+}) {}
+
+class Albums extends Records.Resource('Albums', {
+	from: AlbumRecord,
+	right: MayListBookings,
+	title: 'name',
+	lists: [{ of: () => Tracks, through: 'albumId' }]
+}) {}
+
+const resources = Records.all(Songs, Albums, Tracks);
 class Ranks extends Domain.Model('Ranks', resources) {}
 class RanksApi extends Domain.Api('RanksApi', { model: Ranks }) {}
-class RanksAdmin extends Admin.Panel('RanksAdmin', { serves: RanksApi, resources: [Songs] }) {}
+class RanksAdmin extends Admin.Panel('RanksAdmin', {
+	serves: RanksApi,
+	resources: [Songs, Albums, Tracks]
+}) {}
 
 const ranks = connect(RanksApi);
 
@@ -67,7 +100,7 @@ const server = resources.guards.pipe(
 	Layer.provideMerge(RecordStore.layerMemory)
 );
 
-export const openRanks = Effect.fn(function* (count: number) {
+export const openRanks = Effect.fn(function* (count: number, tracks: number) {
 	const services = yield* Layer.build(server).pipe(
 		Effect.provideService(References.MinimumLogLevel, 'Warn')
 	);
@@ -86,6 +119,11 @@ export const openRanks = Effect.fn(function* (count: number) {
 		yield* client.CreateSong({ id: `s${number}`, name: `Song ${number}`, status });
 		yield* Effect.sleep('2 millis');
 	}
+	if (tracks > 0) yield* client.CreateAlbum({ id: 'al1', name: 'Blue' });
+	for (let number = 1; number <= tracks; number += 1) {
+		yield* client.CreateTrack({ id: `t${number}`, name: `Track ${number}`, albumId: 'al1' });
+		yield* Effect.sleep('2 millis');
+	}
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);
@@ -102,7 +140,11 @@ export const openRanks = Effect.fn(function* (count: number) {
 			}) as typeof source.run
 		}))
 	);
-	const sources = ranks.sources(Songs).pipe(Layer.provide(ranks.layer), Layer.provide(asCaller));
+	const sources = Layer.mergeAll(
+		ranks.sources(Songs),
+		ranks.sources(Albums),
+		ranks.sources(Tracks)
+	).pipe(Layer.provide(ranks.layer), Layer.provide(asCaller));
 	const views = pagesOf(RanksAdmin, {
 		title: 'Ranks',
 		fieldTypes,

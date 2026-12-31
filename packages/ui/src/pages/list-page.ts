@@ -283,10 +283,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	const listingIn = (props: RowsProps) => {
 		const { person, within } = props;
-		const listing = listingOf(kit.seenBy(person), addressOf(props));
-		return within
-			? { ...listing, filters: { ...listing.filters, [within.through]: [within.id] } }
-			: listing;
+		const fixed = within && { [within.through]: [within.id] };
+		return listingOf(kit.seenBy(person), addressOf(props), fixed);
 	};
 
 	const longUnder = (props: RowsProps) =>
@@ -1120,7 +1118,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const seen = kit.seenBy(person);
 			const { viewed, props: drawn } = viewing(h.props, model.onView);
 			const shown = shownIn(drawn);
-			const listing = listingOf(seen, address);
+			const listing = listingIn(h.props);
 			const { search, sort } = listing;
 			const side = sideIn(h.props);
 			const chosen = chosenIn(h.props);

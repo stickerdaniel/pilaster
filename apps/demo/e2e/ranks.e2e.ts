@@ -165,6 +165,29 @@ test('"Move to …" takes a number on another page', async ({ page }) => {
 	await stands(page, ['Song 27', 'Song 28', 'Song 3', 'Song 29', 'Song 30']);
 });
 
+test('the list on the page of a parent has its own order, handles and "Move to …"', async ({
+	page
+}) => {
+	await openAt(page, '/albums/al1?songs=1&tracks=12');
+	const first = ['Track 1', 'Track 2', 'Track 3', 'Track 4', 'Track 5'];
+	await stands(page, first);
+	await dragTo(page, 'Track 4', 'Track 2', -4);
+	await stands(page, ['Track 1', 'Track 4', 'Track 2', 'Track 3', 'Track 5']);
+	await menu(page, 'Track 1').click();
+	await page.getByRole('menuitem', { name: 'Move to …' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Move Track 1' });
+	await dialog.getByLabel('New number').fill('3');
+	await page.keyboard.press('Enter');
+	await expect(page.getByText('Track 1 is now number 3')).toBeVisible();
+	await stands(page, ['Track 4', 'Track 2', 'Track 1', 'Track 3', 'Track 5']);
+	await page.getByRole('button', { name: 'New track' }).click();
+	await page.getByLabel('Name').fill('Track 0');
+	await page.getByRole('button', { name: 'Create track' }).click();
+	await expect(page.getByRole('link', { name: 'Active 13' })).toBeVisible();
+	await page.getByRole('button', { name: 'Go to last page' }).click();
+	await stands(page, ['Track 11', 'Track 12', 'Track 0']);
+});
+
 test('a filtered list and a lens without a sort have handles, others have none', async ({
 	page
 }) => {
