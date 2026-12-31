@@ -277,17 +277,18 @@ export const holdTasks = async (page: Page, from?: string, { framesRun = false }
 			);
 		addEventListener('hold', () => (armed = true));
 		addEventListener('hold now', () => (held ??= []));
-		addEventListener('release', () => {
+		addEventListener('release', (event) => {
+			if (held ?? isFree) event.preventDefault();
 			armed = isFree = false;
 			letGo();
 		});
 	}, given);
 	const tell = (name: 'hold' | 'hold now' | 'release') =>
-		page.evaluate((name) => void dispatchEvent(new Event(name)), name);
+		page.evaluate((name) => !dispatchEvent(new Event(name, { cancelable: true })), name);
 	return {
 		fromNow: () => tell('hold now'),
 		fromNextPopup: () => tell('hold'),
-		release: () => tell('release')
+		release: async () => expect(await tell('release'), 'The page was held until now').toBe(true)
 	};
 };
 
