@@ -10,6 +10,7 @@ import {
 	fileFieldsOf,
 	filesIn,
 	holdsReferences,
+	isMadeAtEachCall,
 	pathsAt,
 	readIssues,
 	referredIn,
@@ -197,9 +198,12 @@ export const bringWith = ({
 		holdsReferences(schema.fields[field] ?? Schema.Never)
 	);
 	const setups = new Map(fileFieldsOf(schema.fields));
-	const fieldsCompared = Object.fromEntries(
-		Object.entries(schema.fields).filter(([field]) => field !== 'id')
-	);
+	const comparedWith = (row: Row) =>
+		Object.fromEntries(
+			Object.entries(schema.fields).filter(
+				([field, each]) => field !== 'id' && (row[field] !== undefined || !isMadeAtEachCall(each))
+			)
+		);
 	let targets: ReadonlyArray<Relation & { readonly target: Listed }> | undefined;
 	const relations = () =>
 		(targets ??= relationsOf(schema).map((relation) => ({
@@ -398,7 +402,7 @@ export const bringWith = ({
 				record: Recorded
 			) => {
 				const fields = [
-					...differencesIn(fieldsCompared, former, record).map(({ path }) => path),
+					...differencesIn(comparedWith(row), former, record).map(({ path }) => path),
 					...(archives && isAway !== isGiven(row.archivedAt) ? ['archivedAt'] : [])
 				];
 				if (fields.length > 0) differs.push({ of: name, id, fields });

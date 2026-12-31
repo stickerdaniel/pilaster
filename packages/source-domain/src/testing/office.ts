@@ -38,6 +38,12 @@ const Contact = Schema.Struct({
 	).pipe(Schema.withDecodingDefaultKey(Effect.succeed([])))
 });
 const Step = Schema.Struct({ id: Schema.String, name: Schema.String });
+const Ticket = Schema.Struct({
+	id: Schema.String,
+	code: Schema.String.pipe(
+		Schema.withDecodingDefaultKey(Effect.sync(() => crypto.randomUUID().slice(0, 8)))
+	)
+});
 
 const right = MaySeeShelves;
 export class ContactRecord extends Records.Aggregate('Contact', {
@@ -53,6 +59,7 @@ export class CustomerRecord extends Records.Aggregate('Customer', {
 	sees: ({ role }) => (role === 'staff' ? {} : { limit: 0 })
 }) {}
 export class StepRecord extends Records.Aggregate('Step', { schema: Step, right, ordered: true }) {}
+export class TicketRecord extends Records.Aggregate('Ticket', { schema: Ticket, right }) {}
 
 class Customers extends Records.Resource('Customers', {
 	from: CustomerRecord,
@@ -71,7 +78,12 @@ class Steps extends Records.Resource('Steps', {
 	right: MayBorrow,
 	title: 'name'
 }) {}
-const resources = Records.all(Customers, Contacts, Steps);
+class Tickets extends Records.Resource('Tickets', {
+	from: TicketRecord,
+	right: MayBorrow,
+	title: 'code'
+}) {}
+const resources = Records.all(Customers, Contacts, Steps, Tickets);
 class Office extends Domain.Model('Office', resources) {}
 export class OfficeApi extends Domain.Api('OfficeApi', { model: Office }) {}
 

@@ -6,7 +6,8 @@ import {
 	CustomerRecord,
 	OfficeApi,
 	openOffice,
-	StepRecord
+	StepRecord,
+	TicketRecord
 } from './testing/office.ts';
 
 const DAY = 86_400_000;
@@ -220,6 +221,18 @@ test('a second run writes nothing over a record and names the rows that differ',
 				{ id: 'c3', name: 'Customer c3', revision: 1 },
 				{ id: 'c4', name: 'Customer c4', revision: 1 }
 			]);
+		})
+	));
+
+test('a value that the default makes for each record is no difference, and one of the row is', () =>
+	run(({ here }) =>
+		Effect.gen(function* () {
+			const row = { id: 't1', createdAt: LONG_AGO };
+			yield* here(TicketRecord.bring([row], MOVE));
+			const second = yield* here(TicketRecord.bring([row], MOVE));
+			expect(second).toMatchObject({ brought: 0, left: [], differs: [] });
+			const other = yield* here(TicketRecord.bring([{ ...row, code: 'old code' }], MOVE));
+			expect(other.differs).toEqual([{ of: 'Ticket', id: 't1', fields: ['code'] }]);
 		})
 	));
 
