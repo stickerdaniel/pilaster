@@ -1060,7 +1060,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						Stream.fromEffect(Effect.as(Effect.promise(loadOrder), ordered({ _tag: 'Came' })))
 					),
 				movedAt !== undefined &&
-					Subscription.make('moved', movedAt, () => Stream.succeed(ordered({ _tag: 'Settled' }))),
+					Subscription.make('moved', movedAt, () =>
+						Stream.succeed(ordered({ _tag: 'Settled', at: movedAt }))
+					),
 				longUnder(props) !== '' &&
 					Subscription.make('long', queries.follows ?? '', () =>
 						Stream.fromEffect(

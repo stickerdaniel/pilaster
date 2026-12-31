@@ -4,6 +4,7 @@ import type { Html } from 'effect/ui/html';
 import { successToast } from '#repo/components/internal';
 import { refusalText, type AnyAction } from '#repo/core/internal';
 import { changesAfter } from '../action/changes.ts';
+import { MOVE } from '../resource/in-line.ts';
 import { RefreshRows } from '../resource/panel-queries.ts';
 import { inOrder, orderedRows, type Move, type OrderDrawing } from '../table/ordered-rows.ts';
 import { popupFallback } from './fallbacks.ts';
@@ -33,7 +34,7 @@ export type Step =
 	| { readonly _tag: 'Moved'; readonly move: Move; readonly says: string }
 	| { readonly _tag: 'Saved'; readonly at: number }
 	| { readonly _tag: 'Refused'; readonly text: string }
-	| { readonly _tag: 'Settled' }
+	| { readonly _tag: 'Settled'; readonly at: number }
 	| { readonly _tag: 'Asked'; readonly row: AnyRow; readonly number: number }
 	| { readonly _tag: 'Closed' }
 	| { readonly _tag: 'Left' };
@@ -47,13 +48,15 @@ export const listOrderOf = (kit: Kit) => {
 		import('./move-to.ts').then(({ moveToOf }) => moveToOf(kit))
 	);
 
+	const refresh = RefreshRows.make({ resource: kit.resource.resourceName }).pipe(Command.asNoop);
+
 	const send = <Msg>(move: AnyAction, { id, after, before }: Move, on: (step: Step) => Msg) =>
 		kit.queries.RunAction.make({
 			action: move.actionName,
 			record: { id } as never,
 			typed: { after, before },
 			attempt: null,
-			form: 'move'
+			form: MOVE
 		}).pipe(
 			Command.map((answer) => {
 				const refused = (text: string) => on({ _tag: 'Refused', text });
@@ -64,8 +67,6 @@ export const listOrderOf = (kit: Kit) => {
 				return refused(refusalText(move, answer.rejection as never).text);
 			})
 		);
-
-	const refresh = RefreshRows.make({ resource: kit.resource.resourceName }).pipe(Command.asNoop);
 
 	const update = <Msg>(
 		held: Ordering | null,
@@ -82,31 +83,29 @@ export const listOrderOf = (kit: Kit) => {
 	) => {
 		const order = held ?? NONE;
 		if (step._tag === 'Came') return { order };
-		const [sent, ...others] = order.moves;
 		const closed = order.moveTo && { ...order.moveTo, open: false };
 		if (step._tag === 'Moved') {
 			if (!move) return { order };
 			const moves = [...order.moves, { ...step.move, savedAt: null, says: step.says }];
 			return {
 				order: { moves, moveTo: closed, refused: '' },
-				command: sent ? undefined : send(move, step.move, on)
+				command: send(move, step.move, on)
 			};
 		}
 		if (step._tag === 'Saved') {
-			if (!sent) return { order };
+			const at = order.moves.findIndex(({ savedAt }) => savedAt === null);
+			const saved = order.moves[at];
+			if (!saved) return { order };
 			return {
-				order: { ...order, moves: [{ ...sent, savedAt: step.at }, ...others] },
-				toast: sent.says === '' ? undefined : successToast(`moved ${sent.id}`, sent.says)
+				order: { ...order, moves: order.moves.with(at, { ...saved, savedAt: step.at }) },
+				toast: saved.says === '' ? undefined : successToast(`moved ${saved.id}`, saved.says)
 			};
 		}
 		if (step._tag === 'Refused')
 			return { order: { ...order, moves: [], refused: step.text }, command: refresh };
 		if (step._tag === 'Settled') {
-			const [following] = others;
-			return {
-				order: { ...order, moves: move ? others : [] },
-				command: move && following && send(move, following, on)
-			};
+			const moves = order.moves.filter(({ savedAt }) => savedAt === null || savedAt > step.at);
+			return { order: { ...order, moves } };
 		}
 		if (step._tag === 'Asked') {
 			const { row, number } = step;

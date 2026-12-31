@@ -132,6 +132,34 @@ test('the next move waits for the answer to the last one', async ({ page }) => {
 	await stands(page, both);
 });
 
+test('moves that still wait are made after the person left the list', async ({ page }) => {
+	await openFive(page);
+	await page.evaluate(() => window.ranks.hold());
+	await dragTo(page, 'Song 5', 'Song 1', -4);
+	await dragTo(page, 'Song 4', 'Song 5', -4);
+	const both = ['Song 4', 'Song 5', 'Song 1', 'Song 2', 'Song 3'];
+	await stands(page, both);
+	await page.getByRole('link', { name: 'Song 1', exact: true }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Song 1' })).toBeVisible();
+	await page.evaluate(() => window.ranks.release());
+	await expect.poll(() => page.evaluate(() => window.ranks.sent())).toBe(2);
+	await page.getByRole('link', { name: 'Songs', exact: true }).first().click();
+	await stands(page, both);
+});
+
+test('a refused move takes the ones behind it along', async ({ page }) => {
+	await openFive(page);
+	await page.evaluate(() => window.ranks.hold());
+	await dragTo(page, 'Song 5', 'Song 2', -4);
+	await dragTo(page, 'Song 4', 'Song 5', -4);
+	await stands(page, ['Song 1', 'Song 4', 'Song 5', 'Song 2', 'Song 3']);
+	await page.evaluate(() => window.ranks.move('s1', 's5', null));
+	await page.evaluate(() => window.ranks.release());
+	await expect(notice(page, 'The list has changed.')).toBeVisible();
+	await stands(page, ['Song 2', 'Song 3', 'Song 4', 'Song 5', 'Song 1']);
+	expect(await page.evaluate(() => window.ranks.sent())).toBe(1);
+});
+
 test('a neighbour that was moved meanwhile refuses the move, and the list shows the new order', async ({
 	page
 }) => {

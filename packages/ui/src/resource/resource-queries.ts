@@ -19,6 +19,7 @@ import * as Admin from '#repo/core/internal';
 import { untilAnswered, untilThere } from '../action/run.ts';
 import { once, onDemand } from '../on-demand.ts';
 import { Caller } from '../session/sessions.ts';
+import { lineOf } from './in-line.ts';
 import { changedHere, heldStill } from './still.ts';
 
 const KEY_BYTES = 24;
@@ -480,6 +481,11 @@ const buildQueries = <R extends Admin.AnyResource>(
 							whileVisible,
 							Stream.drain
 						);
+			const inLine = lineOf(
+				Effect.forEach(changedBy(resource), (query) => query.invalidate(), { discard: true }).pipe(
+					Effect.provideService(Query.Cache, cache)
+				)
+			);
 			const opened = { cache, since: yield* Clock.currentTimeMillis };
 			return Layer.mergeAll(
 				Layer.succeed(Follow, { record: follow, others }),
@@ -541,66 +547,68 @@ const buildQueries = <R extends Admin.AnyResource>(
 				),
 				ReadAvailable.toLayer(() => whileSignedIn(source.available)),
 				RunAction.toLayer(
-					Effect.fn(function* ({
-						action: name,
-						record,
-						picked,
-						typed,
-						attempt: earlier,
-						newId: kept,
-						form
-					}) {
-						const action = Admin.actionsOf(resource).find(
-							({ actionName }) => actionName === name
-						) as Admin.ActionOf<R>;
-						const fresh = yield* newAttempt;
-						const attempt = earlier ?? { ...fresh, newId: kept ?? fresh.newId };
-						const input = Admin.inputOf<Admin.AnyAction>(action, {
-							record: (record ?? picked ?? null) as never,
+					inLine(
+						Effect.fn(function* ({
+							action: name,
+							record,
+							picked,
 							typed,
-							newId: attempt.newId,
-							keyHash: yield* hashOf(action, attempt.key)
-						});
-						if (Result.isFailure(input))
-							return Answer.Invalid({
-								inputs: Admin.refusedInputs(action, input.failure, typed, record)
+							attempt: earlier,
+							newId: kept,
+							form
+						}) {
+							const action = Admin.actionsOf(resource).find(
+								({ actionName }) => actionName === name
+							) as Admin.ActionOf<R>;
+							const fresh = yield* newAttempt;
+							const attempt = earlier ?? { ...fresh, newId: kept ?? fresh.newId };
+							const input = Admin.inputOf<Admin.AnyAction>(action, {
+								record: (record ?? picked ?? null) as never,
+								typed,
+								newId: attempt.newId,
+								keyHash: yield* hashOf(action, attempt.key)
 							});
-						const send = untilThere(
-							(values: typeof input.success, commandId) =>
-								untilAnswered(source.run(action, values as never, { commandId })),
-							(failure) =>
-								failure._tag === 'Rejected'
-									? Admin.sentAgainAfter(action, failure.rejection)
-									: undefined
-						);
-						const sent = yield* Effect.result(
-							whileSignedIn(send(input.success, attempt.commandId))
-						);
-						if (sent._tag === 'Success') {
-							yield* changedHere(cache);
-							const at = yield* Clock.currentTimeMillis;
-							return Answer.Saved({
-								reply: sent.success.reply as never,
-								attempt,
-								at,
-								sent: typed
-							});
-						}
-						if (sent.failure._tag === 'Rejected') {
-							const { rejection } = sent.failure;
-							const labels = yield* labelsOf(
-								source as unknown as Admin.Source<Admin.AnyResource>,
-								relations,
-								record?.id ?? '',
-								(Admin.currentAfter(action, rejection) ?? {}) as Values,
-								form
+							if (Result.isFailure(input))
+								return Answer.Invalid({
+									inputs: Admin.refusedInputs(action, input.failure, typed, record)
+								});
+							const send = untilThere(
+								(values: typeof input.success, commandId) =>
+									untilAnswered(source.run(action, values as never, { commandId })),
+								(failure) =>
+									failure._tag === 'Rejected'
+										? Admin.sentAgainAfter(action, failure.rejection)
+										: undefined
 							);
-							return Answer.Refused({ rejection, labels });
-						}
-						if (sent.failure._tag !== 'Denied') return Answer.Unanswered({ attempt });
-						yield* Effect.provideService(ReadAvailable.invalidate(), Query.Cache, cache);
-						return Answer.Denied();
-					})
+							const sent = yield* Effect.result(
+								whileSignedIn(send(input.success, attempt.commandId))
+							);
+							if (sent._tag === 'Success') {
+								yield* changedHere(cache);
+								const at = yield* Clock.currentTimeMillis;
+								return Answer.Saved({
+									reply: sent.success.reply as never,
+									attempt,
+									at,
+									sent: typed
+								});
+							}
+							if (sent.failure._tag === 'Rejected') {
+								const { rejection } = sent.failure;
+								const labels = yield* labelsOf(
+									source as unknown as Admin.Source<Admin.AnyResource>,
+									relations,
+									record?.id ?? '',
+									(Admin.currentAfter(action, rejection) ?? {}) as Values,
+									form
+								);
+								return Answer.Refused({ rejection, labels });
+							}
+							if (sent.failure._tag !== 'Denied') return Answer.Unanswered({ attempt });
+							yield* Effect.provideService(ReadAvailable.invalidate(), Query.Cache, cache);
+							return Answer.Denied();
+						})
+					)
 				)
 			);
 		})
