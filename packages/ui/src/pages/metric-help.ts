@@ -21,7 +21,7 @@ export const metricHelp = <Msg>(
 		title,
 		help,
 		helpLink
-	}: Pick<AnyMetric, 'metricName' | 'title' | 'help' | 'helpLink'>,
+	}: Pick<AnyMetric, 'metricName' | 'title' | 'help'> & Partial<Pick<AnyMetric, 'helpLink'>>,
 	{ open, onOpen, onClose }: { readonly open: boolean; readonly onOpen: Msg; readonly onClose: Msg }
 ) => {
 	if (help === undefined) return false as const;
