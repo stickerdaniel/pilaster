@@ -575,13 +575,14 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 `through` is the field that names the locker, here the one of a rental. `of: () => RepairRecord` asks another kind of record. An inner `where` narrows the records that count, and it has the same `record` as the outer one. The answers follow the rules of a [filter over other records](resources.md#ask-the-records-that-name-this-one).
 
 - It helps the person who chooses. It is no lock: two people who save at the same moment can both get the locker.
-- A rental never stands in its own way, so it keeps its locker through each change.
+- A rental never stands in its own way. When another rental has the locker too, it keeps the locker until a field changes that the offer follows.
 - A person is offered a locker whose only rental is hidden from them, and the save takes it. A refusal would tell them about the rental.
 - A person who may not list and open the rentals is offered nothing.
 - "Restore" does not ask the condition, because a refusal would leave an archived rental that nobody can change or bring back.
 - An [import](import.md#what-the-check-says) gives a locker to the first of its rows, and one "Add" of a [link](resources.md#link-two-records) gives a record to one pair alone.
-- A command of your own cannot take a field with `has` or a field that it follows. Leave both to the form.
+- A command of your own cannot take a field with `has` or a field that it follows, and its `decide` cannot change such a field. Leave both to the form.
 - The server needs `resources.guards` beside the layer of the model. Without it, the start stops and says so.
+- While servers of the release before `has` still run, a save with such a field is refused, and nothing is lost.
 
 ## Create a missing record
 
