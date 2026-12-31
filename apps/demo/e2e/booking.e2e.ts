@@ -68,6 +68,16 @@ const holdTasksFromBack = (page: Page) =>
 		})
 	);
 
+const holdTasksFromLink = (page: Page) =>
+	page.evaluate(() => {
+		const push = history.pushState.bind(history);
+		history.pushState = (...entry) => {
+			history.pushState = push;
+			push(...entry);
+			dispatchEvent(new Event('hold now'));
+		};
+	});
+
 const openDecline = async (page: Page, text = '') => {
 	await expect(heading(page)).toHaveText(CODE);
 	await decline(page).click();
@@ -139,6 +149,33 @@ for (const { width } of [DESKTOP, PHONE])
 		await tasks.release();
 		await expect(heading(page)).toBeFocused();
 		expect(await offsets(page)).toEqual([before[0], 200]);
+	});
+
+for (const { width } of [DESKTOP, PHONE])
+	test(`the first picture after a link has the list at its top at ${width} px`, async ({
+		page,
+		full
+	}) => {
+		await page.setViewportSize({ width, height: 480 });
+		const tasks = await holdTasks(page, undefined, { framesRun: true });
+		await open(page, full, { path: '/overview' });
+		const confirmed = page.locator('main').getByRole('link', { name: 'Confirmed' }).first();
+		await confirmed.click();
+		await expect(heading(page)).toHaveText('Bookings');
+		await expect(page.getByRole('button', { name: 'Save view' })).toBeVisible();
+		await page.goBack();
+		await expect(heading(page)).toHaveText('Dashboard');
+		await scrollTo(boxes(page).first(), 400);
+		expect(await offsets(page)).toEqual([400]);
+		await holdTasksFromLink(page);
+		await confirmed.dispatchEvent('click');
+		await expect(heading(page)).toHaveText('Bookings');
+		await drawn(page);
+		expect(Math.max(...(await offsets(page)))).toBe(0);
+		await scrollTo(boxes(page).first(), 60);
+		await tasks.release();
+		await expect(heading(page)).toBeFocused();
+		expect((await offsets(page))[0]).toBe(60);
 	});
 
 test('Back between two pages of the list returns the offsets of each', async ({ page, full }) => {
