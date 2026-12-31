@@ -90,7 +90,6 @@ export class Tickets extends Records.Resource('Tickets', {
 - "Updated" is the time of the newest entry in the history. A save, an archive, a restore, "Undo" and an [action of your own](actions.md) move it.
 - A [link](#link-two-records) has both times. A link that was removed and made again was created on the day it was made again.
 - A resource over `Records.ByHand` has neither field, and its page reads both times from the history.
-- A record without a known time of its creation has a dash, and stands at the end in both directions. This happens [after a rollback](storage.md#after-a-rollback).
 
 ## Refer to another record
 

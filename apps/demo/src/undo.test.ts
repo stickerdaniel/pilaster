@@ -117,7 +117,7 @@ describe.each(['memory', 'Postgres'] as const)('a person takes back a save in %s
 				expect(yield* valuesOf(stall)).toMatchObject({ price: 13 });
 				expect(yield* lengthOf(stall)).toBe(3);
 				const { record, history } = yield* stall.found();
-				expect(history[0]).toMatchObject({ by: 'Bea Birch', at: record.changedAt });
+				expect(history[0]).toMatchObject({ person: 'Bea Birch', at: record.changedAt });
 			})
 		));
 

@@ -418,7 +418,7 @@ Never lower the number. The same steps apply after a new language in `Admin.Lang
 
 ### After a rollback
 
-An older release writes its changes into the older table alone. After the way back, the newer table lacks them. Raise `version` by one more, and the new table fills from all events. Until you do, a record that the older release made and the newer one changed has no `createdAt`: the list shows a dash for it. The same step helps when a row stays old after a deploy with several runners, because an older one served beside a newer one.
+An older release writes its changes into the older table alone. After the way back, the newer table lacks them. Raise `version` by one more, and the new table fills from all events. The same step helps when a row stays old after a deploy with several runners, because an older one served beside a newer one.
 
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
 
