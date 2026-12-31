@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { dataSheet } from '../src/parts/data-sheet.ts';
-import { firstFocus, open, set, tabTo, test, type Demo } from './demo.ts';
+import { firstFocus, holdTasks, open, set, tabTo, test, type Demo } from './demo.ts';
 import { catchPickers } from './picker.ts';
 import { drop, paste } from './transfer.ts';
 
@@ -98,6 +98,23 @@ test('a person puts a file on a record and opens it under its name', async ({ pa
 	expect(await formIn(page).getByRole('checkbox', { name: 'Internal' }).boundingBox()).toEqual(
 		below
 	);
+});
+
+test('a person who chooses a file and saves at once keeps it', async ({ page, few }) => {
+	const tasks = await holdTasks(page);
+	const { settled } = await open(page, few, EDIT);
+	await settled();
+	await firstFocus(page);
+	const [chooser] = await Promise.all([
+		page.waitForEvent('filechooser'),
+		inSheet(page, 'Choose file').click()
+	]);
+	await tasks.fromNow();
+	await chooser.setFiles(bill);
+	await save(page).click();
+	await tasks.release();
+	await expect(formIn(page)).toBeHidden();
+	expect((await recordOf(few, HINGE))?.dataSheet?.name).toBe(NAME);
 });
 
 test('the first files of the demo open', async ({ page, few }) => {

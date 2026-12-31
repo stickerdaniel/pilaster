@@ -1,10 +1,6 @@
 import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
-import { mountAdmin } from '#repo/ui';
-import { SessionEnded } from '../src/acting.ts';
-import { ChoosePerson } from '../src/ChoosePerson.ts';
 import { openHouse } from '../src/testing/studio.ts';
-import '../src/app.css';
+import { launch, type Late } from './launch.ts';
 
 type House = Effect.Success<typeof openHouse>;
 type Change = Parameters<House['change']>;
@@ -18,21 +14,11 @@ const handleOn = ({ client, change, found }: House) => ({
 
 declare global {
 	interface Window {
-		house: ReturnType<typeof handleOn>;
+		house: Late<ReturnType<typeof handleOn>>;
 	}
 }
 
-const app = Layer.unwrap(
-	Effect.gen(function* () {
-		const house = yield* openHouse;
-		yield* house.add();
-		window.house = handleOn(house);
-		return mountAdmin(house.views, {
-			root: document.getElementById('app') ?? document.body,
-			signIn: ChoosePerson,
-			ended: SessionEnded
-		});
-	})
+window.house = launch(
+	Effect.tap(openHouse, (house) => house.add()),
+	handleOn
 );
-
-Effect.runFork(Layer.launch(app));
