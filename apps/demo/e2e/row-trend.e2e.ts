@@ -22,7 +22,7 @@ for (const [width, height] of [
 		});
 		const { answer, settled } = await open(page, await start(set), {
 			path: '/rooms',
-			held: ['BookingTally']
+			held: ['BookingTally', 'RepairTally']
 		});
 		const places = () =>
 			page.locator('thead th, tbody tr, tbody td:nth-child(2)').evaluateAll((parts) =>

@@ -103,7 +103,13 @@ import { lateViews } from './late-views.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
 import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn, twoLines } from './parts.ts';
 import { Columns, columnsIn, columnsOf, Kept, numbersKeyOf, pageSizeOf } from './person-store.ts';
-import { rowTrendColumn, rowTrendQueries, trendResults, type Results } from './row-trends.ts';
+import {
+	isDenied,
+	rowTrendColumn,
+	rowTrendQueries,
+	trendResults,
+	type Results
+} from './row-trends.ts';
 import { partAs, partOf, prefixOf, RouteValue, type AnyRoutes } from './routes.ts';
 import { rowMenuOf } from './row-menu.ts';
 import { SavedChange } from './saved.ts';
@@ -470,7 +476,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			side === 'archived' &&
 			kit.mayShow(person)(ARCHIVED_AT) &&
 			ARCHIVED_AT in resource.schema.fields;
-		const own = shown.filter((id) => !stamped || id !== ARCHIVED_AT);
+		const denied = kit.trends.filter((trend) => isDenied(trend, results)).map(({ id }) => id);
+		const own = shown.filter((id) => !(stamped && id === ARCHIVED_AT) && !denied.includes(id));
 		const columns = own.map((id, index): Column<TableRow, string> => {
 			const trend = kit.trends.find((trend) => trend.id === id);
 			if (trend) return rowTrendColumn(trend, trendResults(trend, results));
@@ -940,7 +947,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									$.props.person,
 									shownIn(viewing($.props, $.model.onView).props),
 									{
-										side: sideIn($.props) ?? null
+										side: sideIn($.props) ?? null,
+										results: $.queries as object as Results
 									}
 								).map(({ id }) => id),
 								listing: listingIn($.props),

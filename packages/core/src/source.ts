@@ -4,7 +4,7 @@ import type * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import type * as Stream from 'effect/Stream';
 import type { AnyAction, InputOf, RejectionOf } from './action.ts';
-import { PageSize, type Counting, type Filtered, type Listing, type PartOf } from './address.ts';
+import { type Counting, type Filtered, type Listing, type PartOf } from './address.ts';
 import type { ActionOf, AvailableAlone, AvailableOn } from './availability.ts';
 import type { Response } from './description.ts';
 import { TimeZone } from './period.ts';
@@ -128,12 +128,12 @@ export type Trend = typeof Trend.Type;
 export const Last = Schema.Struct({ of: Schema.String, by: Schema.String });
 export type Last = typeof Last.Type;
 
-const MOST_ROWS = Math.max(...PageSize.literals);
+export const ROWS_AT_ONCE = 1000;
 
 export const ForEach = Schema.Struct({
 	through: Schema.String,
-	by: Schema.String,
-	ids: Schema.Array(Schema.String).check(Schema.isMaxLength(MOST_ROWS))
+	by: Schema.optionalKey(Schema.String),
+	ids: Schema.Array(Schema.String).check(Schema.isMaxLength(ROWS_AT_ONCE))
 });
 export type ForEach = typeof ForEach.Type;
 

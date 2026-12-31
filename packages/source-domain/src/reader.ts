@@ -38,6 +38,7 @@ import {
 	tellsWaiting,
 	textsOf,
 	whereOf,
+	ROWS_AT_ONCE,
 	wordsOf,
 	type After,
 	type AnyResource,
@@ -101,7 +102,7 @@ import {
 	type Table
 } from './store.ts';
 import { trendOf } from './steps.ts';
-import { eachOf, lastOf, tallyOf } from './tally.ts';
+import { eachAmong, lastOf, tallyOf } from './tally.ts';
 
 declare const asks: unique symbol;
 export type Person = { readonly id: string; readonly name: string; readonly [asks]: true };
@@ -146,7 +147,6 @@ export class RightMissing extends Schema.TaggedError<RightMissing>()('RightMissi
 
 const FIRST_CHOICES = 50;
 const LOOKUPS_AT_ONCE = 10;
-const EXPORTED_AT_ONCE = 1000;
 const DELETED = 'Deleted';
 const BY_ID: Order = { by: 'id', descending: false };
 
@@ -669,7 +669,7 @@ export const readerOf = <N extends string>(
 			const { entries, next } = yield* byIdAfter(
 				yield* select(asker, filtered, { sort }),
 				id,
-				EXPORTED_AT_ONCE
+				ROWS_AT_ONCE
 			);
 			const among = references.filter(({ input }) => fields.includes(input));
 			const names = yield* namesFor(asker, entries, among);
@@ -868,7 +868,7 @@ export const readerOf = <N extends string>(
 			const among = asked ? ids.filter((id) => asked.includes(id)) : ids;
 			const filters = { ...filtered.filters, [through]: among };
 			const selection = yield* select(asker, { ...filtered, filters }, { at: now });
-			return yield* eachOf<AnyRecord>(own, { selection, each, sum, now });
+			return yield* eachAmong<AnyRecord>(own, { selection, each, sum, now });
 		});
 
 		const tally = Effect.fn(function* (

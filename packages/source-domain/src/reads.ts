@@ -194,12 +194,15 @@ const figuresOf = (
 		...(times.length > 0 && {
 			trend: Schema.optionalKey(Schema.Struct({ by, zone: TimeZone }))
 		}),
-		...(times.length > 0 &&
-			throughs.length > 0 && {
-				each: Schema.optionalKey(
-					Schema.Struct({ ...ForEach.fields, through: Schema.Literals(throughs), by })
-				)
-			})
+		...(throughs.length > 0 && {
+			each: Schema.optionalKey(
+				Schema.Struct({
+					...ForEach.fields,
+					through: Schema.Literals(throughs),
+					by: Schema.optionalKey(by)
+				})
+			)
+		})
 	} as unknown as {
 		readonly sum: Schema.optionalKey<Schema.String>;
 		readonly average: Schema.optionalKey<Schema.String>;
@@ -278,8 +281,11 @@ export const queriesOf = <
 			? ' last gives the newest value of a number by a time, and with a trend the newest of each step. With a trend and no days in the filter, it gives each of the last 200 values.'
 			: '',
 		times.length > 0 ? ' trend gives the number of each day, week or month.' : '',
-		times.length > 0 && throughs.length > 0
-			? ' each gives, for every id in ids, the last seven days of the records whose field through points at it.'
+		throughs.length > 0
+			? ' each gives, for every id in ids, the number of the records whose field through points at it, or their sum.'
+			: '',
+		throughs.length > 0 && times.length > 0
+			? ' With by in each, it gives the last seven days of them by that time.'
 			: ''
 	].join('');
 	const filters = filteredBy<R>(listed);

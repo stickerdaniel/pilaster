@@ -1,7 +1,7 @@
 import { IMPORT, titleOfMany, wordsOf, type OwnRun, type RunLeftOut } from '#repo/core/internal';
 import type { Kit } from './kit.ts';
 
-export type RunKit = Pick<Kit, 'noun' | 'actionNamed' | 'field' | 'draws'>;
+export type RunKit = Pick<Kit, 'noun' | 'actionNamed' | 'field' | 'draws' | 'trends'>;
 
 export interface Pace {
 	readonly at: number;

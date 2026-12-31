@@ -6,7 +6,7 @@ import { Firms } from './firms/Firms.ts';
 import { Quotes } from './firms/Quotes.ts';
 import { HouseRules } from './house-rules.ts';
 import { Locations } from './locations/Locations.ts';
-import { Held, HeldPerDay, Overview, PartPrice, RepairCost } from './overview.ts';
+import { Held, HeldPerDay, OpenRepairs, Overview, PartPrice, RepairCost } from './overview.ts';
 import { Parts } from './parts/Parts.ts';
 import { Repairs } from './repairs/Repairs.ts';
 import { Rooms } from './rooms/Rooms.ts';
@@ -16,7 +16,7 @@ export class DemoAdmin extends Admin.Panel('DemoAdmin', {
 	resources: [Bookings, Rooms, Repairs, Parts, Locations, Checklists, Firms, Quotes],
 	dashboards: [Overview],
 	cards: [
-		{ inRowsOf: Rooms, through: 'roomId', metrics: [Held] },
+		{ inRowsOf: Rooms, through: 'roomId', metrics: [OpenRepairs, Held] },
 		{ onRecordsOf: Rooms, through: 'roomId', metrics: [HeldPerDay, RepairCost] },
 		{ besideListOf: Parts, metrics: [PartPrice] }
 	],

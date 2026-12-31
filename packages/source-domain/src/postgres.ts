@@ -436,17 +436,20 @@ const openTable = Effect.fnUntraced(function* (
 	const amountsInRows = (
 		selection: Selection<AnyRow>,
 		through: string,
-		{ by, starts }: Steps,
-		field?: string
-	) =>
-		Effect.map(
+		field?: string,
+		steps?: Steps
+	) => {
+		const step = steps
+			? sql`width_bucket(${named(`value.${steps.by}`)}, ${steps.starts}::float8[]) - 1`
+			: sql`0`;
+		return Effect.map(
 			sql<InRow>`
-				SELECT ${named(`value.${through}`)} AS "id",
-					width_bucket(${named(`value.${by}`)}, ${starts}::float8[]) - 1 AS "step", ${amountsOf(field)}
+				SELECT ${named(`value.${through}`)} AS "id", ${step} AS "step", ${amountsOf(field)}
 				FROM ${table} WHERE ${chosen(selection)} GROUP BY 1, 2`,
 			(found): readonly InRow[] =>
 				found.map((amount) => exactly({ ...amount, id: restored(amount.id) }))
 		);
+	};
 
 	const readings = (selection: Selection<AnyRow>, { of, by, among }: ReadingsAsked) => {
 		const [at, amount] = [named(`value.${by}`), named(`value.${of}`)];

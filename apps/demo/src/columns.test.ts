@@ -17,6 +17,7 @@ const START = ['Title', 'Room', 'Due on', 'Cost in coins', 'Trades', 'Parts'];
 const HELD = 'Bookings held, last 7 days';
 const ROOMS = [
 	'Name',
+	'Open repairs',
 	HELD,
 	'Capacity',
 	'Intercom',
@@ -194,7 +195,7 @@ test('the store forgets a metric that is gone, and keeps one that this person ma
 			for (const person of ['1', CARETAKER]) {
 				const session = yield* openList({ url: '/rooms', store, person });
 				const start = columnsIn(session);
-				expect(start.slice(0, 2)).toEqual(['Name', 'Capacity']);
+				expect(start.slice(0, 2)).toEqual(['Name', 'Open repairs']);
 				expect(ROOMS).toEqual(expect.arrayContaining(start));
 				yield* openColumns(session);
 				expect(offeredIn(session).includes(HELD)).toBe(person === '1');

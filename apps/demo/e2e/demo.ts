@@ -158,6 +158,22 @@ export const holdBack = async (page: Page, tag: string, only = '') => {
 	return { held, release: gate.resolve };
 };
 
+export const stopClock = async (page: Page) => {
+	await page.clock.install();
+	await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+};
+
+export const sendAtOnce = async (page: Page, command: string, press: () => Promise<unknown>) => {
+	const frames = await page.evaluateHandle(() => ({ requestAnimationFrame, cancelAnimationFrame }));
+	await stopClock(page);
+	await frames.evaluate((own) => void Object.assign(window, own));
+	const sent = page.waitForRequest((request) =>
+		(request.postData() ?? '').includes(`"tag":"${command}"`)
+	);
+	await Promise.all([sent, press()]);
+	await page.clock.resume();
+};
+
 export const returnToTab = (page: Page) =>
 	page.evaluate(() => {
 		for (const state of ['hidden', 'visible']) {

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import * as Effect from 'effect/Effect';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
-import { drawn, open, set, test, type Demo } from './demo.ts';
+import { drawn, open, sendAtOnce, set, test, type Demo } from './demo.ts';
 import { openHouse } from './house-menu.ts';
 
 const requested = set.bookings.find(({ status }) => status === 'requested')!;
@@ -256,10 +256,12 @@ test('the keys take back an archive that a person picked ahead of the code', asy
 	await settled();
 	const name = (await firstRepair(page).textContent()) ?? '';
 	const { release } = await holdMenus(page);
-	await firstRepairMenu(page).press('Enter');
-	await page.keyboard.type('arch');
-	await page.keyboard.press('Enter');
-	release();
+	await sendAtOnce(page, 'ArchiveRepair', async () => {
+		await firstRepairMenu(page).press('Enter');
+		await page.keyboard.type('arch');
+		await page.keyboard.press('Enter');
+		release();
+	});
 	await expect(messages(page)).toContainText('archived');
 	await expect(button(page, 'Undo')).toBeVisible();
 	await expect(firstRepair(page)).not.toHaveText(name);
@@ -270,18 +272,22 @@ test('the keys take back an archive that a person picked ahead of the code', asy
 	await expect(enabled(page).first()).toBeFocused();
 });
 
-const opensLate = (page: Page) =>
-	page.evaluate(() => {
-		const later = (event: MouseEvent) => {
+const opensLate = async (page: Page) => {
+	const held = await page.evaluateHandle(() => {
+		const { promise, resolve } = Promise.withResolvers<HTMLElement>();
+		const hold = (event: MouseEvent) => {
 			const { target } = event;
 			if (event.isTrusted || !(target instanceof HTMLElement) || target.ariaHasPopup !== 'menu')
 				return;
-			window.removeEventListener('click', later, true);
+			window.removeEventListener('click', hold, true);
 			event.stopImmediatePropagation();
-			setTimeout(() => target.click(), 1500);
+			resolve(target);
 		};
-		window.addEventListener('click', later, true);
+		window.addEventListener('click', hold, true);
+		return { trigger: promise };
 	});
+	return { opens: () => held.evaluate(async ({ trigger }) => (await trigger).click()) };
+};
 
 const focusesLate = (page: Page) =>
 	page.evaluate(() => {
@@ -298,13 +304,16 @@ test('the keys of a person reach a menu that opens late', async ({ page, start: 
 	await settled();
 	const name = (await firstRepair(page).textContent()) ?? '';
 	const { release } = await holdMenus(page);
-	await opensLate(page);
-	await firstRepairMenu(page).press('Enter');
-	await page.keyboard.type('ar');
-	release();
-	await expect(firstRepairMenu(page)).toHaveAttribute('data-slot', 'button');
-	await page.keyboard.type('ch');
-	await page.keyboard.press('Enter');
+	const { opens } = await opensLate(page);
+	await sendAtOnce(page, 'ArchiveRepair', async () => {
+		await firstRepairMenu(page).press('Enter');
+		await page.keyboard.type('ar');
+		release();
+		await expect(firstRepairMenu(page)).toHaveAttribute('data-slot', 'button');
+		await page.keyboard.type('ch');
+		await page.keyboard.press('Enter');
+		await opens();
+	});
 	await expect(messages(page)).toContainText('archived');
 	await expect(firstRepair(page)).not.toHaveText(name);
 });
@@ -318,10 +327,12 @@ test('Enter ahead of the code picks the marked entry while the focus is still on
 	const name = (await firstRepair(page).textContent()) ?? '';
 	const { release } = await holdMenus(page);
 	await focusesLate(page);
-	await firstRepairMenu(page).press('Enter');
-	await page.keyboard.type('arch');
-	await page.keyboard.press('Enter');
-	release();
+	await sendAtOnce(page, 'ArchiveRepair', async () => {
+		await firstRepairMenu(page).press('Enter');
+		await page.keyboard.type('arch');
+		await page.keyboard.press('Enter');
+		release();
+	});
 	await expect(messages(page)).toContainText('archived');
 	await expect(firstRepair(page)).not.toHaveText(name);
 });
@@ -357,7 +368,7 @@ test('the keys take a change back while the focus is at a menu that waits for it
 	});
 	await settled();
 	await holdMenus(page);
-	await button(page, 'Archive').click();
+	await sendAtOnce(page, 'ArchiveRepair', () => button(page, 'Archive').click());
 	await expect(button(page, 'Undo')).toBeVisible();
 	const account = page.locator('#sidebar').getByRole('button').last();
 	await account.focus();

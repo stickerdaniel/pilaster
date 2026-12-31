@@ -428,3 +428,14 @@ export const bringIntoView = (
 		HtmlMount.OnScreen,
 		true
 	);
+
+export const endingFor = (query: string) => {
+	let isOver = false;
+	const refused =
+		'"exit":{"_tag":"Failure","cause":[{"_tag":"Fail","error":{"_tag":"NotAllowed"}}]}}';
+	return {
+		end: () => void (isOver = true),
+		answered: (body: string, tag: string) =>
+			isOver && tag === query ? body.replace(/"exit":\{"_tag":"Success".*\}\}/s, refused) : body
+	};
+};

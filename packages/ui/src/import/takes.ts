@@ -15,6 +15,7 @@ export interface Takes {
 	readonly by: string | undefined;
 	readonly targets: readonly Target[];
 	readonly closed: ReadonlyArray<Target & { readonly why: string }>;
+	readonly counted: readonly string[];
 	readonly required: readonly Needed[];
 	readonly field: (id: string) => AnyBoundField;
 	readonly fits: (id: string, value: unknown) => boolean;
@@ -52,6 +53,9 @@ export const takesOf = (kit: Kit, person: string): Takes => {
 				? 'You may see it, but not set it. The import will leave it out.'
 				: 'Nobody fills it in. The import will leave it out.'
 		})),
+		counted: kit
+			.trendsFor(person)
+			.flatMap(({ title, metric }) => (metric.period === undefined ? [title.trim()] : [])),
 		required: required.map((id) => ({
 			id,
 			title: kit.field(id).title,
@@ -80,18 +84,20 @@ export interface FileColumn {
 
 type Undecided = Extract<Stands, { readonly _tag: 'Undecided' }>;
 
+const COUNTED = 'Counted from other records. The import will leave it out.';
 const WROTE_IT = 'An earlier import wrote these reasons. The import will leave them out.';
 
 export const matchedIn = (heads: readonly string[], { targets, closed }: Takes) =>
 	matched(heads, [...targets, ...closed]);
 
 export const standsOf = (
-	{ types, closed }: Takes,
+	{ types, closed, counted }: Takes,
 	{ head, target, way }: Pick<FileColumn, 'head' | 'target' | 'way'>,
 	cells: () => readonly string[]
 ): Stands => {
 	if (!target) {
 		if (head.trim() === REASON_TITLE) return { _tag: 'Passed', why: WROTE_IT };
+		if (counted.includes(head.trim())) return { _tag: 'Passed', why: COUNTED };
 		const isBlank = head.trim() === '' && cells().every((cell) => cell.trim() === '');
 		return isBlank ? { _tag: 'Passed', why: undefined } : { _tag: 'Unknown' };
 	}

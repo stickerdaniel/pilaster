@@ -113,7 +113,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as Admin from 'pilaster';
 import { Orders } from './orders.ts';
 import { Records } from './records.ts';
-import { Income, Ordered, PerDay, Sales } from './sales.ts';
+import { Income, Ordered, PerDay, Sales, ToPay } from './sales.ts';
 import { Products } from './shop.ts';
 
 export const resources = Records.all(Products, Orders);
@@ -124,7 +124,7 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 	resources: [Products, Orders],
 	dashboards: [Sales],
 	cards: [
-		{ inRowsOf: Products, through: 'productId', metrics: [Ordered] },
+		{ inRowsOf: Products, through: 'productId', metrics: [ToPay, Ordered] },
 		{ besideListOf: Orders, metrics: [PerDay, Income] },
 		{ onRecordsOf: Products, through: 'productId', metrics: [PerDay] }
 	]
@@ -179,23 +179,27 @@ A metric with a trend counts whole days, today among them. A metric without one 
 
 A trend needs a time of the record in `filters`, and `filterAs` leaves this filter as it is.
 
-## Show seven days in each row
+## Show numbers in each row
 
-`cards` of the panel puts a metric in the rows of a list. In `panel.ts` above, the list of products has the column "New orders, last 7 days" behind the title, with seven bars and their sum for each product.
+`cards` of the panel puts a metric in the rows of a list. In `panel.ts` above, the list of products has two columns behind the title: "Orders to pay" with a number, and "New orders, last 7 days" with seven bars and their sum.
 
-| Option     | What it sets                                                           |
-| ---------- | ---------------------------------------------------------------------- |
-| `inRowsOf` | the resource whose rows get the column                                 |
-| `through`  | the field of the counted record with one reference to the row          |
-| `metrics`  | the metrics with a `period`, one column each, that count or have `sum` |
+| Option     | What it sets                                                  |
+| ---------- | ------------------------------------------------------------- |
+| `inRowsOf` | the resource whose rows get the columns                       |
+| `through`  | the field of the counted record with one reference to the row |
+| `metrics`  | the metrics, one column each, that count or have `sum`        |
+| `as`       | `'boolean'` for yes or no in place of the number              |
 
-- A bar is 24 hours, and the last bar ends now. The sum is the number of records that the list of orders shows for this product with the filter "last 7 days".
-- Each row has a scale of its own. A small gray dash is a day with zero.
-- A metric with `average`, with `by` or without a `period` stops the start, and the error names the metric.
-- The numbers arrive after the rows. A failed answer leaves the rows as they are, and the head of the column has the button "Try again".
-- A person sees the column with both rights of the counted resource, unless a [rule for `hidden`](rights.md) can close the field of `through` or another field that the metric reads. Records outside the sight of the person are in no number, so a row with only such records shows zeros.
+- A metric without a `period` shows its number, or its sum with the look of the field. The `filters` of the metric decide which records count, as on a dashboard. An archived record counts when they name `archived`.
+- `{ inRowsOf: Products, through: 'productId', metrics: [ToPay], as: 'boolean' }` says "Yes" for a product with an order to pay, and "No" for any other. It takes metrics that count without a `period`. To show a number and a yes or no in one list, write two entries. With one metric in both, the head of the second column ends in "yes or no", such as "Orders to pay, yes or no".
+- A metric with a `period` shows the last seven days. A bar is 24 hours, and the last bar ends now. The sum is the number of records that the list of orders shows for this product with the filter "last 7 days". Each row has a scale of its own. A small gray dash is a day with zero.
+- A metric with `average`, `last` or `by` is refused by TypeScript and stops the start, and the error names the metric.
+- The numbers arrive after the rows, and an open list has new ones within about a minute. A failed answer leaves the rows as they are, and the head of the column has the button "Try again".
+- A person sees the column with both rights of the counted resource, unless a [rule for `hidden`](rights.md) can close the field of `through` or another field that the metric reads. Records outside the sight of the person are in no number, so a row with only such records shows zero. When a right ends while the list is open, the column goes away with the next answer.
+- A list sorts by the fields of its own records, so the head of this column has no arrows. An order by the number would count for every row of the list, each time a page opens.
+- The [export](resources.md#export-a-list) has the numbers without a `period`.
 - A person hides and shows the column with the button ["Columns"](resources.md#columns-and-page-size). A hidden column asks the server for nothing.
-- A list within a record has the column too.
+- A list within a record and a [lens](lenses.md) have the columns too.
 
 ## Show numbers beside a list
 
@@ -337,7 +341,7 @@ export const tally = Effect.fn(function* (
 });
 ```
 
-For the rows of a list, the query takes `each: Schema.optionalKey(Admin.ForEach)` and answers with `Admin.TallyWithEach`. The filters of the question hold the last seven days, and `eachOf` counts for each row. This is `visits-of-rows.ts`:
+For the rows of a list, the query takes `each: Schema.optionalKey(Admin.ForEach)` and answers with `Admin.TallyWithEach`. `eachOf` counts for each row, and gives seven days when `each` names their time in `by`. The filters of the question hold these days then. For a column with one number, `each.by` is missing, so a query of your own that reads it handles both. This is `visits-of-rows.ts`:
 
 ```ts visits-of-rows.ts
 import * as Domain from '@alchemy.run/domain';

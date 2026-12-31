@@ -58,7 +58,7 @@ const loadCounted = async () => {
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 
 const OF_ROOMS = / Rooms|field (capacity|rate|icom)$|inputs \w+Room$/;
-const OF_REPAIRS = / Repairs|field (cost|due|internal)$|inputs \w+Repair$/;
+const NOT_VISITED = / Parts|page Repairs|inputs \w+(Part|Repair)$/;
 
 test('pages, queries, addresses and fields of a resource exist from its first visit, once', () =>
 	Effect.gen(function* () {
@@ -94,7 +94,7 @@ test('pages, queries, addresses and fields of a resource exist from its first vi
 
 		yield* session.follow('/bookings');
 		yield* session.answered;
-		expect(built.filter((name) => OF_REPAIRS.test(name))).toEqual([]);
+		expect(built.filter((name) => NOT_VISITED.test(name))).toEqual([]);
 		yield* session.follow(`/rooms/${set.rooms[0]?.id}`);
 		yield* session.answered;
 		expect(built.filter((name) => OF_ROOMS.test(name))).toEqual([

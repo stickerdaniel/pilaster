@@ -20,6 +20,7 @@ const ringing = byName.find(({ icom }) => icom) as (typeof byName)[number];
 const locationOf = ({ locationId }: (typeof byName)[number]) =>
 	set.locations.find(({ id }) => id === locationId)?.name;
 const NOTHING_HELD = '0 bookings in 7 days, day by day: 0, 0, 0, 0, 0, 0, 0';
+const NO_REPAIRS = '0';
 const WEBSITE = 'Room on the website (opens in a new tab)';
 const pageOf = ({ id }: { readonly id: string }) => `/rooms/${id}`;
 
@@ -60,6 +61,7 @@ test('one definition and one source give a list with search, filters, sorts and 
 			expect(headers(session)).toEqual([
 				'',
 				'Name',
+				'Open repairs',
 				'Bookings held, last 7 days',
 				'Capacity',
 				'Intercom',
@@ -115,7 +117,9 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Attic created')).toExist();
-			expect(rowOf(session, 'Attic')).toContain(`Attic${NOTHING_HELD}2No-Meeting room1 dOpen`);
+			expect(rowOf(session, 'Attic')).toContain(
+				`Attic${NO_REPAIRS}${NOTHING_HELD}2No-Meeting room1 dOpen`
+			);
 			expect((yield* menuOf(session, 'Attic')).map(Locator.textOf)).toEqual([
 				'Calendar link',
 				'Close room',
@@ -149,7 +153,9 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.expect(Locator.inside(actionsOnPage, button('Close room'))).toBeAbsent();
 			yield* session.follow('/rooms');
 			yield* session.answered;
-			expect(rowOf(session, 'Attic')).toContain(`Attic${NOTHING_HELD}2No7Meeting room1 dClosed`);
+			expect(rowOf(session, 'Attic')).toContain(
+				`Attic${NO_REPAIRS}${NOTHING_HELD}2No7Meeting room1 dClosed`
+			);
 			expect((yield* menuOf(session, 'Attic')).map(Locator.textOf)).toEqual([
 				'Calendar link',
 				'Edit',
@@ -316,6 +322,7 @@ test('a hidden field has no column, no sort and no row on the page, and its addr
 			yield* session.answered;
 			expect(headers(session)).toEqual([
 				'Name',
+				'Open repairs',
 				'Bookings held, last 7 days',
 				'Capacity',
 				'Intercom',
