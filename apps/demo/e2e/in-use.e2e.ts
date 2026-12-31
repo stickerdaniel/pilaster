@@ -224,3 +224,82 @@ test('a section of the page says why it is empty, and one without a text is abse
 	await expect(page.getByRole('heading', { name: 'Stands' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: /^Show the values of/ })).toHaveCount(0);
 });
+
+const cell = (page: Page, id: string, name: string) =>
+	page.locator(`[data-row="${id}"][data-cell="${name}"]`);
+const freeInCell = async (page: Page, id: string) => {
+	await cell(page, id, 'tickets').focus();
+	await page.keyboard.press('Enter');
+	await page.getByRole('option', { name: 'Free', exact: true }).click();
+};
+const openList = async (page: Page, person?: string) => {
+	await openBoard(page, '/events', PAGE, person);
+	await expect(cell(page, 'lanterns', 'tickets')).toBeVisible();
+};
+
+test('"Free" in a cell empties the price, says so, and "Undo" brings both back', async ({
+	page
+}) => {
+	await openList(page);
+	await freeInCell(page, 'lanterns');
+	const said = 'Tickets of Lantern evening saved. Price and Seats are empty now.';
+	await expect(page.getByRole('status').filter({ hasText: 'saved' }).first()).toContainText(said);
+	expect(await stored(page, 'lanterns')).toMatchObject({ tickets: 'free', price: null });
+	await expect(cell(page, 'lanterns', 'price')).not.toContainText('12');
+	await expect(cell(page, 'lanterns', 'seats')).not.toContainText('80');
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(cell(page, 'lanterns', 'price')).toContainText('12');
+	expect(await stored(page, 'lanterns')).toMatchObject({ tickets: 'sold', price: 12, seats: 80 });
+});
+
+test('"Free" in a cell stays unsaved when somebody filled in the seats meanwhile', async ({
+	page
+}) => {
+	await openList(page);
+	await cell(page, 'lanterns', 'tickets').focus();
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('option')).toHaveCount(2);
+	await page.evaluate(() => window.events.change('lanterns', { seats: 90 }, 'reception'));
+	await page.getByRole('option', { name: 'Free', exact: true }).click();
+	await expect(page.getByText('Bea Birch changed Seats to 90.').first()).toBeVisible();
+	expect(await stored(page, 'lanterns')).toMatchObject({ tickets: 'sold', seats: 90 });
+	await expect(button(page, 'Open form')).toBeVisible();
+});
+
+test('"Free" in a cell is refused before the save for a person who may not change the price', async ({
+	page
+}) => {
+	await openList(page, TRAINEE);
+	await freeInCell(page, 'lanterns');
+	await expect(
+		page.getByText('This would empty Price, and you may not change it.').first()
+	).toBeVisible();
+	expect(await stored(page, 'lanterns')).toMatchObject({ tickets: 'sold', price: 12 });
+});
+
+const UNUSED = 'Only used while Tickets is For sale.';
+
+test('a cell of a field out of use says when it is used, and the keyboard goes on', async ({
+	page
+}) => {
+	await openList(page);
+	await cell(page, 'garden', 'price').focus();
+	await page.keyboard.press('Enter');
+	await expect(page.locator('[data-cell-note]')).toBeFocused();
+	await expect(page.getByText(UNUSED).last()).toBeVisible();
+	await expect(cell(page, 'garden', 'price').locator('input')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(cell(page, 'garden', 'price')).toBeFocused();
+	await expect(page.getByText(UNUSED)).toHaveCount(0);
+});
+
+test('the drawer on a phone says when a field out of use is used', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await openList(page);
+	const price = cell(page, 'garden', 'price');
+	await price.dispatchEvent('pointerdown', { pointerType: 'touch', bubbles: true });
+	await expect(page.getByRole('dialog')).toContainText(UNUSED);
+	await price.dispatchEvent('pointerup', { pointerType: 'touch', bubbles: true });
+	await expect(page.getByRole('dialog').getByRole('spinbutton')).toHaveCount(0);
+});
