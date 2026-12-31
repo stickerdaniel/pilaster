@@ -49,7 +49,7 @@ export const unless = <S extends Schema.Top>(schema: S, known: S['Encoded']) =>
 	schema.pipe(Schema.withDecodingDefaultKey(Effect.succeed(known)));
 
 export const Room = Schema.Struct({
-	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),
+	id: Schema.String.annotate({ admin: { as: 'id' } }),
 	name: Schema.String.check(Schema.isMaxLength(60)),
 	capacity: between(1, 500),
 	type: unless(RoomType, 'meeting'),

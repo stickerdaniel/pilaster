@@ -13,7 +13,7 @@ const Question = Schema.Struct({
 });
 
 const Checklist = Schema.Struct({
-	id: Schema.String.annotate({ title: 'ID', admin: { as: 'id' } }),
+	id: Schema.String.annotate({ admin: { as: 'id' } }),
 	title: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(60)),
 	active: Schema.Boolean,
 	questions: Parts(Question, { title: 'text', most: 200 })
