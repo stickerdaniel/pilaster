@@ -1109,7 +1109,8 @@ export class FairRecord extends Records.Aggregate('Fair', {
 In the admin panel, a field out of use is absent:
 
 - A form shows the price as soon as a person chooses "For sale", with what they typed before. When they choose "Free", the form says "Was For sale. Saving will empty Price and Seats."
-- The page of a record leaves out a field that is out of use and empty. It still shows a value from before the word.
+- With `else`, the form names the value: "Was A trip. Saving will set Place to In the house." When a lesson becomes a trip again, the form shows the place, with "In the house" chosen.
+- The page of a record leaves out a field that is out of use and empty. It still shows a fixed value from `else` and a value from before the word.
 - In a list, the cell of such a field says "Only used while Tickets is For sale."
 - A person who may change the tickets but not the price reads before the save that they cannot choose "Free" while the event has a price.
 
