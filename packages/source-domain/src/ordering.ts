@@ -14,9 +14,17 @@ interface Envelope {
 	readonly at: DateTime.DateTime;
 }
 
-export const Place = Schema.NullOr(Schema.String).pipe(
+const PlaceWithin = Schema.Struct({ at: Schema.String, within: Schema.NullOr(Schema.String) });
+type PlaceWithin = typeof PlaceWithin.Type;
+
+export const Place = Schema.NullOr(PlaceWithin).pipe(
 	Schema.withDecodingDefaultKey(Effect.succeed(null))
 );
+
+export const placeIn = (
+	within: string | null,
+	{ place }: { readonly place?: PlaceWithin | null }
+) => (place?.within === within ? place.at : null);
 
 const withinMistake = (name: string, within: string) =>
 	`${name} is ordered within ${within}, which has to refer to one other record. Name a field with refersTo, or give ordered: true`;
@@ -48,7 +56,7 @@ export interface Ordering {
 }
 
 interface Placed {
-	readonly place: string | null;
+	readonly place: PlaceWithin | null;
 }
 
 export const placeAfter = (
@@ -71,12 +79,14 @@ export const withPlace =
 		ordering: Ordering,
 		evolve: (before: Before, event: Event, envelope: Envelope) => After
 	) =>
-	(before: Before, event: Event, envelope: Envelope): After & Placed => ({
-		...evolve(before, event, envelope),
-		place: placeAfter(
+	(before: Before, event: Event, envelope: Envelope): After & Placed => {
+		const { within } = ordering;
+		const held = before && 'record' in before ? (before as unknown as Placed & Event) : null;
+		const at = placeAfter(
 			ordering,
-			before && 'record' in before ? (before as never) : null,
+			held && { record: held.record, place: placeIn(within, held) },
 			event as never,
 			envelope
-		)
-	});
+		);
+		return { ...evolve(before, event, envelope), place: at === null ? null : { at, within } };
+	};

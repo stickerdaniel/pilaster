@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { LIST_PLACE, mayHide, refuse } from '#repo/core/internal';
+import { placeIn, type Place } from './ordering.ts';
 import { listedFor } from './origin.ts';
 import { cellOf, positionOf, print } from './paging.ts';
 import { openPlaces } from './reader.ts';
@@ -10,7 +11,7 @@ import type { Gap, Placing, StandingFor } from './standing.ts';
 
 interface Held {
 	readonly record: AnyRecord & { readonly archived: boolean };
-	readonly place?: string | null;
+	readonly place?: typeof Place.Type;
 }
 
 export interface Neighbours {
@@ -54,18 +55,18 @@ export const gapOf =
 			if (!isOpen) return changed;
 
 			const rows = yield* openPlaces(listed);
-			const unplaced = [...states].flatMap(([each, state]) =>
-				heldIn(state)?.place === null ? [each] : []
-			);
+			const placeKept = (each: string) => placeIn(within, heldIn(states.get(each)) ?? {});
+			const unplaced = named.filter((each) => placeKept(each) === null);
 			const made =
 				unplaced.length === 0 ? [] : yield* rows.all({ where: { id: { in: unplaced } } as Where });
 			const parentOf = (record?: AnyRecord) =>
 				within === null || !record ? null : String(record[within] ?? '');
 			const placeOf = (each: string | null) => {
-				const held = each === null ? undefined : heldIn(states.get(each));
-				if (!held || held.place) return held?.place ?? null;
+				if (each === null) return null;
+				const kept = placeKept(each);
+				if (kept !== null) return kept;
 				const row = made.find((row) => row.id === each);
-				return parentOf(row) === parentOf(held.record)
+				return parentOf(row) === parentOf(heldIn(states.get(each))?.record)
 					? ((row?.[LIST_PLACE] ?? null) as string | null)
 					: null;
 			};

@@ -39,11 +39,12 @@ export const later = <A, E, R>(change: Effect.Effect<A, E, R>) =>
 interface Release {
 	readonly version?: number;
 	readonly isOrdered?: boolean;
+	readonly within?: 'buildingId' | null;
 }
 
-const schoolAt = ({ version = 0, isOrdered = true }: Release) => {
+const schoolAt = ({ version = 0, isOrdered = true, within: parent = 'buildingId' }: Release) => {
 	const all = (isOrdered ? { ordered: true } : {}) as { readonly ordered: true };
-	const within = (isOrdered ? { ordered: { within: 'buildingId' } } : {}) as {
+	const within = (isOrdered ? { ordered: parent === null ? true : { within: parent } } : {}) as {
 		readonly ordered: { readonly within: 'buildingId' };
 	};
 	class TaskRecord extends Records.Aggregate('Task', {

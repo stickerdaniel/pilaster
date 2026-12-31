@@ -145,7 +145,7 @@ export class Chapters extends Records.Resource('Chapters', {
 - The head of the first column brings the own order back after a sort by another column.
 - A [lens](lenses.md) has the order and the handles when it has no `sort`. The list of the archived records and a list with [all rows on one page](#all-rows-on-one-page) have no handles.
 
-When records exist already, add `ordered`, [raise `version`](storage.md#change-a-schema) by one, and they stand in the order of their creation. `Records.ByHand` and `Records.Link` do not take `ordered`.
+When records exist already, add `ordered`, [raise `version`](storage.md#change-a-schema) by one, and they stand in the order of their creation. Raise it again when `true` becomes `{ within }`, or the other way round. `Records.ByHand` and `Records.Link` do not take `ordered`.
 
 ## Refer to another record
 

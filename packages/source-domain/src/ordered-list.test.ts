@@ -114,6 +114,55 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 			})
 		));
 
+	test.each([
+		{ from: null, to: 'buildingId' },
+		{ from: 'buildingId', to: null }
+	] as const)('an order within $from that becomes one within $to takes moves', ({ from, to }) =>
+		run(
+			Effect.gen(function* () {
+				const host = Layer.succeedContext(yield* Layer.build(Domain.InMemory));
+				const kept = Layer.succeedContext(yield* Layer.build(yield* store));
+				const before = yield* Effect.scoped(
+					Effect.gen(function* () {
+						const { ada, createCourses, courses } = yield* openSchool({
+							store: kept,
+							host,
+							within: from
+						});
+						const made = yield* createCourses(['a', 'x'], ['b', 'y'], ['c', 'y']);
+						const { commits } = yield* ada.UpdateCourse({
+							id: 'a',
+							revision: 1,
+							changes: { buildingId: 'y' }
+						});
+						yield* courses(commits, 'y');
+						return [...made, ...commits];
+					})
+				);
+				const { ada, Courses, listed } = yield* openSchool({
+					store: kept,
+					host,
+					within: to,
+					version: 1
+				});
+				const inOrder = (atLeast: Commits) =>
+					Effect.map(
+						ada.CoursePage(
+							{ ...listed(Courses, {}), sort: { by: 'listPlace', descending: false } },
+							{ atLeast }
+						),
+						({ entries }) => entries.map(({ record }) => String(record.id))
+					);
+				const [first = '', second = '', third = ''] = yield* inOrder(before);
+				expect([first, second, third]).toEqual(to === null ? ['a', 'b', 'c'] : ['b', 'c', 'a']);
+				const last = yield* ada.ReorderCourse({ id: second, after: third, before: null });
+				expect(yield* inOrder(last.commits)).toEqual([first, third, second]);
+				const back = yield* ada.ReorderCourse({ id: second, after: first, before: third });
+				expect(yield* inOrder(back.commits)).toEqual([first, second, third]);
+			})
+		)
+	);
+
 	test('a record goes to the top, between two others and to the end', () =>
 		run(
 			Effect.gen(function* () {
