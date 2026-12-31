@@ -192,7 +192,8 @@ const listOf = (setup: Setup, whole: AnyResource, lens?: AnyLens) => {
 		listHref: pathOf(lens?.lensId ?? resource.resourceName),
 		seenBy: (person: string) =>
 			seenBy(resource, personOf(person), closedTo(resource, viewerOf(setup, person))),
-		mayHide: (person: string) => closedTo(resource, viewerOf(setup, person)),
+		closedTo: (person: string) => closedTo(resource, viewerOf(setup, person)),
+		mayHide: (person: string) => mayHide(resource, personOf(person)),
 		mayShow: (person: string) => mayShow(resource, personOf(person)),
 		calendarFor: (person: string) =>
 			mayRead(resource, 'list', holds(person))

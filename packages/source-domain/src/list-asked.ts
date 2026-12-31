@@ -31,7 +31,7 @@ export const listAsked = Effect.fnUntraced(function* (
 			viewer.person,
 			asked,
 			isOpen ? undefined : () => true,
-			isOpen ? closedTo(shown, viewer) : () => true
+			closedTo(shown, viewer)
 		) ??
 		Object.entries(asked.filters).find(
 			([name, values]) => values && !filterable.includes(name)

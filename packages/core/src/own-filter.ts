@@ -51,12 +51,11 @@ export const wheresOf = (
 	);
 
 export const closedTo = (resource: AnyResource, viewer: Viewer) => (name: string) => {
+	if (!viewer.holds(resource.right.record)) return true;
 	const own = ownFilterIn(resource, name);
-	if (!own) return mayHide(resource, viewer.person)(name);
-	return (
-		!viewer.holds(resource.right.record) ||
-		wheresOf(own, viewer).some((where) => readsHidden(resource, viewer, where))
-	);
+	return own
+		? wheresOf(own, viewer).some((where) => readsHidden(resource, viewer, where))
+		: mayHide(resource, viewer.person)(name);
 };
 
 export const choiceOf = ({ title, choices }: OwnFilter): Schema.Constraint =>

@@ -94,11 +94,11 @@ export const navigationOf = (
 	const visibleIn = (entry: Entry, given: RouteValue['search'], person: string) => {
 		const seen = entry.seenBy(person);
 		const { search, sorts } = seen;
-		const [filterable, isHidden] = [filterableIn(entry.resource), entry.mayHide(person)];
+		const [filterable, isClosed] = [filterableIn(entry.resource), entry.closedTo(person)];
 		const asked = Struct.omit(given, ['cursor']);
 		const [by = ''] = String(asked['sort'] ?? '').split('.');
 		const isSeen = (key: string) =>
-			key === 'sort' ? sorts.includes(by) : !filterable.includes(key) || !isHidden(key);
+			key === 'sort' ? sorts.includes(by) : !filterable.includes(key) || !isClosed(key);
 		const kept = {
 			...Object.fromEntries(Object.entries(asked).filter(([key]) => isSeen(key))),
 			...(search.length === 0 && { search: '' })

@@ -82,7 +82,7 @@ export const viewOn = (
 ) => {
 	const { resource, noun } = kit;
 	const seen = kit.seenBy(person);
-	const isHidden = kit.mayHide(person);
+	const isClosed = kit.closedTo(person);
 	const asksFor = route.search[SAVED_VIEW];
 	const view = viewAt(
 		allIn(views).filter((view) => isOn(view, resource)),
@@ -105,7 +105,7 @@ export const viewOn = (
 
 	const asked = askedIn(resource, route.search);
 	const filters = Object.fromEntries(
-		Object.entries(asked).filter(([field, values]) => !isHidden(field) && values.length > 0)
+		Object.entries(asked).filter(([field, values]) => !isClosed(field) && values.length > 0)
 	) as Content['filters'];
 	const listing = listingOf(seen, route.search as unknown as ListAddress<AnyResource>);
 	const isSorted = route.search['sort'] !== undefined;

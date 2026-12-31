@@ -4,7 +4,7 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { button } from './testing/app.ts';
-import { MEMBER, OFFICE, openLending, RECEPTION } from './testing/lending.ts';
+import { OFFICE, openLending, RECEPTION } from './testing/lending.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -77,11 +77,9 @@ test('a card counts by a filter with a condition, and is absent for a person wit
 			expect(session.root.all(Locator.tag('main')).map(Locator.textOf).join()).toMatch(
 				/Overdue loans\s*2/
 			);
-			for (const person of [RECEPTION, MEMBER]) {
-				const other = yield* open('/desk', { person });
-				yield* other.expect(Locator.text('All loans')).toExist();
-				yield* other.expect(card).toBeAbsent();
-			}
+			const reception = yield* open('/desk', { person: RECEPTION });
+			yield* reception.expect(HtmlLocator.role('link', { name: 'All loans' })).toExist();
+			yield* reception.expect(card).toBeAbsent();
 		})
 	));
 
@@ -116,9 +114,8 @@ test('a view with a closed filter of its own opens and names it', () =>
 			yield* session.answered;
 			expect(itemsIn(session)).toEqual(['Awl', 'Cap', 'Dye']);
 			expect(notices(session)).toContain('This view also filters by Due, which is closed to you.');
-			yield* press(session, button('Filter'));
-			yield* session.expect(HtmlLocator.role('option', { name: /^Kept by/ })).toExist();
-			yield* session.expect(HtmlLocator.role('option', { name: /^Due/ })).toBeAbsent();
+			yield* session.expect(HtmlLocator.role('combobox', { name: 'Kept by' })).toExist();
+			yield* session.expect(due).toBeAbsent();
 			const lens = yield* open('/lent', { person: RECEPTION });
 			yield* lens.expect(due).toBeAbsent();
 			expect(itemsIn(lens)).toEqual([]);

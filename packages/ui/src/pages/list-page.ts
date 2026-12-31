@@ -354,9 +354,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 
 	const isOpenIn = (props: RowsProps) => {
 		const { person, within } = props;
-		const [isHidden, sided] = [kit.mayHide(person), isSided(person)];
+		const [isClosed, sided] = [kit.closedTo(person), isSided(person)];
 		return (field: string) =>
-			field !== within?.through && !(sided && field === ARCHIVED) && !isHidden(field);
+			field !== within?.through && !(sided && field === ARCHIVED) && !isClosed(field);
 	};
 
 	const chosenIn = (props: RowsProps) =>
