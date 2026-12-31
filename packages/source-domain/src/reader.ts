@@ -299,6 +299,24 @@ export const readerOf = <N extends string>(
 			return value === '' ? {} : { detail: encodedIn(resource, subtitle, value) };
 		};
 	};
+	const bringsFor = (reference: string, person: Person) => {
+		const { schema } = sighted;
+		const mayHideFrom = mayHide(resource, person);
+		const copies = Object.keys(useIn(schema).derives).flatMap((copy) => {
+			const [from, other = ''] = copiedFrom(schema, copy) ?? [];
+			return from === reference && !mayHideFrom(copy) ? [[copy, other] as const] : [];
+		});
+		if (copies.length === 0) return () => ({});
+		return (record: AnyRecord) => ({
+			brings: Object.fromEntries(
+				copies.flatMap(([copy, other]) => {
+					const value = (record as Readonly<Record<string, unknown>>)[other];
+					const takes = Schema.is(Schema.toType(schema.fields[copy] ?? Schema.Never));
+					return takes(value) ? [[copy, encodedIn(resource, copy, value)]] : [];
+				})
+			)
+		});
+	};
 	const withRight =
 		<Input, A, E, R>(
 			read: keyof AnyResource['reads'],
@@ -1336,6 +1354,7 @@ export const readerOf = <N extends string>(
 			const named = isNamed(target, asker);
 			const noteOn = noteFor(target, asker);
 			const detailOn = detailFor(target, asker);
+			const bringsOn = chosen === undefined ? () => ({}) : bringsFor(field, asker);
 			const { entries, next } = yield* Effect.orDie(
 				table.page(
 					{
@@ -1365,6 +1384,7 @@ export const readerOf = <N extends string>(
 					label: (named && titleIn(target, record)) || record.id,
 					...noteOn(record),
 					...detailOn(record),
+					...bringsOn(record),
 					...(taken.has(record.id) && { taken: true })
 				})),
 				complete: term === '' && next === null

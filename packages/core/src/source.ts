@@ -100,6 +100,7 @@ export interface Offers {
 		readonly note?: string;
 		readonly detail?: Schema.Json;
 		readonly taken?: boolean;
+		readonly brings?: Readonly<Record<string, Schema.Json>>;
 	}>;
 	readonly complete: boolean;
 }

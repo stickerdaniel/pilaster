@@ -22,6 +22,7 @@ import {
 	TimeZone,
 	type Last,
 	type Trend,
+	useIn,
 	withArticle,
 	type AnyAction,
 	type AnyLens,
@@ -482,7 +483,10 @@ export const queriesOf = <
 								label: Schema.String,
 								note: Schema.optionalKey(Schema.String),
 								detail: Schema.optionalKey(Schema.Json),
-								...(origin.link && { taken: Schema.optionalKey(Schema.Literal(true)) })
+								...(origin.link && { taken: Schema.optionalKey(Schema.Literal(true)) }),
+								...(Object.keys(useIn(origin.sighted.schema).derives).length > 0 && {
+									brings: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json))
+								})
 							})
 						),
 						complete: Schema.Boolean

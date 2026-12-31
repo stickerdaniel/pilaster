@@ -10,7 +10,8 @@ export const Choice = Schema.Struct({
 	label: Schema.String,
 	note: Schema.optionalKey(Schema.String),
 	taken: Schema.optionalKey(Schema.Boolean),
-	detail: Schema.optionalKey(Schema.String)
+	detail: Schema.optionalKey(Schema.String),
+	brings: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json))
 });
 
 export const Choices = Schema.Struct({

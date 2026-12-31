@@ -180,3 +180,46 @@ test('a person who may write and not open a repair reads in changed what they se
 			expect(reply.changed).toEqual(['machineId']);
 		})
 	));
+
+describe('the answer to a chosen machine tells the form what it brings', () => {
+	const broughtBy = Effect.fn(function* (client: Client, asked: object) {
+		const { entries } = yield* client.RepairChoices({
+			field: 'machineId',
+			search: '',
+			follows: { shop: '' },
+			...asked
+		});
+		return Object.fromEntries(entries.map(({ id, brings }) => [id, brings]));
+	});
+
+	test('for that machine alone, without a value that the repair does not take', () =>
+		plan(({ ada }) =>
+			Effect.gen(function* () {
+				const { commits: atLeast } = yield* make(ada);
+				yield* ada.RepairDetails({ id: 'one' }, { atLeast });
+				const north = { insured: false, area: 'north' };
+				expect(yield* broughtBy(ada, { chosen: 'city' })).toEqual({
+					city: { ...north, drive: 'electric', longest: 240 }
+				});
+				expect(yield* broughtBy(ada, { chosen: 'long' })).toEqual({
+					long: { ...north, drive: 'fuel' }
+				});
+				expect(yield* broughtBy(ada, { field: 'lentId', follows: {}, chosen: 'city' })).toEqual({
+					city: { lentDrive: 'electric' }
+				});
+				expect(new Set(Object.values(yield* broughtBy(ada, {})))).toEqual(new Set([undefined]));
+			})
+		));
+
+	test('and never a hidden machine or a copy that the person may not read', () =>
+		plan(({ ada, as }) =>
+			Effect.gen(function* () {
+				const nora = yield* as('nora', 'secrets');
+				const dora = yield* as('dora', 'see drive');
+				const { commits: atLeast } = yield* make(ada);
+				yield* ada.RepairDetails({ id: 'one' }, { atLeast });
+				expect(yield* broughtBy(nora, { chosen: HIDDEN })).toEqual({});
+				expect(yield* broughtBy(dora, { chosen: 'city' })).toEqual({ city: undefined });
+			})
+		));
+});
