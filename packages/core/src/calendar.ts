@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import { askedFields } from './action.ts';
 import type { ListOf } from './address.ts';
 import { acceptsNull } from './ast.ts';
+import { CHECKED } from './checked.ts';
 import { refuse, refuseUnknown, type Mistake } from './declare.ts';
 import { everyValueOf, holdsReferences, targetOf } from './field.ts';
 import { narrowingOf } from './filter.ts';
@@ -91,7 +92,7 @@ export const calendarOf = (
 	options: AnyCalendarOptions | undefined
 ): Calendar | undefined => {
 	if (!options) return undefined;
-	refuseUnknown(`The calendar of ${resourceName}`, options, OPTIONS);
+	if (CHECKED) refuseUnknown(`The calendar of ${resourceName}`, options, OPTIONS);
 	const { title = TITLE, start, end, beside, name = [], outlined = {}, where = {} } = options;
 	const asks = [...new Set<string>([start, end, ...Object.keys(where)])];
 	return { title, start, end, beside, name, outlined, where, asks };

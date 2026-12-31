@@ -40,6 +40,15 @@
 		}
 	},
 	"imports": {
+		"#checked": {
+			"workerd": "./dist/core/src/checked-on.js",
+			"worker": "./dist/core/src/checked-on.js",
+			"browser": {
+				"production": "./dist/core/src/checked-off.js",
+				"default": "./dist/core/src/checked-on.js"
+			},
+			"default": "./dist/core/src/checked-on.js"
+		},
 		"#repo/*/internal": "./dist/*/src/internal.js",
 		"#repo/*": "./dist/*/src/index.js"
 	},

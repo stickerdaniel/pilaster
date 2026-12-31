@@ -10,6 +10,7 @@ import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	CHECKED,
 	acceptsNull,
 	checksOf,
 	differencesIn,
@@ -51,7 +52,7 @@ import { late } from './late.ts';
 import type { LinkStep } from './link-deciding.ts';
 import { endIdOf, isTwice, linkIdOf, pairIn, type Between, type Pair } from './link-ids.ts';
 import { nameOfRead, type Holds } from './named.ts';
-import { checkOffers, type OffersOn } from './offers.ts';
+import { checkOffers, checkTold, type OffersOn } from './offers.ts';
 import { chosenFrom } from './origin.ts';
 import {
 	changedMeanwhileOf,
@@ -229,6 +230,13 @@ const replyTo = (state: unknown, happened: readonly unknown[]) => {
 	return { record: record && happened.length > 0 ? Struct.pick(record, ['id', 'revision']) : null };
 };
 
+const checkOwn = (name: string, own: Fields) => {
+	if ('id' in own) refuse(ID_MISTAKE);
+	if (SIDE in own) refuse(reservedMistake(SIDE));
+	const [file] = fileFieldsOf(own);
+	if (file) refuse(fileMistake(name, file[0]));
+};
+
 const checkEnds = (name: string, { fields }: RecordSchema, between: Between) => {
 	if (isTwice(between)) refuse(twiceMistake(between[0]));
 	for (const field of between) {
@@ -281,19 +289,19 @@ const buildLink = <
 	name: N,
 	options: LinkOptions<F, W, B, Person> & WithAccess<F, B, Person, Ac>
 ) => {
-	refuseUnknown(name, options, OPTIONS);
+	if (CHECKED) refuseUnknown(name, options, OPTIONS);
 	const { right, sees, access, offers = {} } = options;
 	const between: B = options.between;
 	const own: Fields = options.schema.fields;
-	if ('id' in own) refuse(ID_MISTAKE);
-	if (SIDE in own) refuse(reservedMistake(SIDE));
+	if (CHECKED) checkOwn(name, own);
 	const schema = Schema.Struct({ id: Schema.String, ...own }) as unknown as WithId<F>;
-	const [file] = fileFieldsOf(schema.fields);
-	if (file) refuse(fileMistake(name, file[0]));
 	const record = linkedOf<F>(schema);
 	const shown = keepOffers(linkedAtOf<F>(record), offers);
-	checkOffers(name, shown, access, between as never);
-	checkEnds(name, schema, between);
+	if (CHECKED) {
+		checkOffers(name, shown, between as never);
+		checkEnds(name, schema, between);
+	}
+	checkTold(name, shown, access);
 	const rest = Struct.omit(schema.fields, between as never) as unknown as Fields;
 	const editing = Schema.Struct(rest) as unknown as RestWithId<F, B>;
 	const edits = Struct.omit(rest, ['id']);

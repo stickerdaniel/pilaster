@@ -6,6 +6,7 @@ import * as Layer from 'effect/Layer';
 import type * as Schema from 'effect/Schema';
 import type * as Stream from 'effect/Stream';
 import {
+	CHECKED,
 	Action,
 	fileTakenIn,
 	NewId,
@@ -152,11 +153,13 @@ export const workWith =
 			[],
 			`${title}, in the background. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it until it has ended, then PilasterResult for its ${gives}.`
 		);
-		const file = fileTakenIn(command);
-		if (file !== undefined)
-			refuse(
-				`${name} takes a file in ${file}, and no record would keep it. Take the id of its record`
-			);
+		if (CHECKED) {
+			const file = fileTakenIn(command);
+			if (file !== undefined)
+				refuse(
+					`${name} takes a file in ${file}, and no record would keep it. Take the id of its record`
+				);
+		}
 		const works = Context.Service<WorkOf<Name>, Work>()(`source-domain/Work/${name}`);
 		return Object.assign(
 			Action(name, {
