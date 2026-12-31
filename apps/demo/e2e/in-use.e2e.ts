@@ -303,3 +303,47 @@ test('the drawer on a phone says when a field out of use is used', async ({ page
 	await price.dispatchEvent('pointerup', { pointerType: 'touch', bubbles: true });
 	await expect(page.getByRole('dialog').getByRole('spinbutton')).toHaveCount(0);
 });
+
+const back = (page: Page) => page.getByRole('button', { name: /^Go back to this/ });
+const earlier = async (page: Page) => {
+	await openBoard(page, '/events/lanterns', PAGE);
+	await expect(page.getByRole('heading', { level: 1, name: 'Lantern evening' })).toBeVisible();
+	await page.evaluate(() => window.events.change('lanterns', { tickets: 'free' }, 'office'));
+	await back(page).first().click();
+	const dialog = page.getByRole('dialog', { name: /^Go back to / });
+	await expect(dialog.getByRole('checkbox', { name: 'Price' })).toBeChecked();
+	return dialog;
+};
+
+test('an old price stays out of "Go back to this" while the tickets stay free', async ({
+	page
+}) => {
+	const dialog = await earlier(page);
+	const box = (name: string) => dialog.getByRole('checkbox', { name });
+	await box('Tickets').press('Space');
+	await expect(box('Price')).not.toBeChecked();
+	await expect(box('Price')).toHaveAttribute('aria-readonly', 'true');
+	await expect(dialog.getByText(UNUSED)).toHaveCount(2);
+	await box('Tickets').press('Space');
+	await expect(box('Price')).toBeChecked();
+	await dialog.getByRole('button', { name: 'Bring back 3 values' }).click();
+	await expect(dialog).toHaveCount(0);
+	expect(await stored(page, 'lanterns')).toMatchObject({ tickets: 'sold', price: 12, seats: 80 });
+});
+
+test('"Go back to this" asks for the price that the tickets need', async ({ page }) => {
+	const dialog = await earlier(page);
+	await dialog.getByRole('checkbox', { name: 'Price' }).press('Space');
+	await dialog.getByRole('button', { name: 'Bring back 2 values' }).click();
+	await expect(dialog.getByRole('alert')).toHaveText('Enter a price.');
+	expect(await stored(page, 'lanterns')).toMatchObject({ tickets: 'free', price: null });
+});
+
+test('a copy of a free event brings no price', async ({ page }) => {
+	await openBoard(page, '/events/market', PAGE);
+	await button(page, 'Duplicate').click();
+	await expect(tickets(page)).toHaveText('Free');
+	await expect(field(page, 'Price')).toHaveCount(0);
+	await choose(page, 'For sale');
+	await expect(field(page, 'Price')).toHaveValue('');
+});

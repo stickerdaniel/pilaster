@@ -33,6 +33,7 @@ import {
 	type Drafts,
 	type Entry
 } from './entries.ts';
+import { causeOf, joined, lossText, onlyWhile } from './in-use.ts';
 import { capital, labelsOf, valuesOf, type AnyRow, type Kit, type Labels } from './kit.ts';
 
 export type Past = EarlierState<AnyResource>;
@@ -84,8 +85,6 @@ export interface Told {
 }
 
 const LONGEST = 32;
-
-const and = new Intl.ListFormat('en');
 
 const updateOf = ({ update }: Kit) => update as AnyAction;
 
@@ -250,19 +249,30 @@ export const planOf = (
 	const before = draftsOf(entries, newest);
 	const old = { drafts: draftsOf(entries, then), labels: labelsOf(then) as Drafts };
 	const coming = first === newest ? old : carriedOver(entries, old, first, newest);
-	const ticked = lines.filter(({ id }) => !chosen.out.includes(id));
 	const draftOf = (id: string) => chosen.drafts[id] ?? coming.drafts[id] ?? '';
-	const mine = Object.fromEntries(
-		ticked.flatMap(({ id, entry }) => (entry ? [[id, draftOf(id)]] : []))
-	);
-	const drafts = { ...before, ...mine };
-	const found = accessIn(kit, entries, drafts, person, row, newest);
-	const open = openIn(entries, found.now);
-	const isOpen = ({ id, entry }: Line) => !entry || open.some(({ field }) => field.id === id);
 	const pickedParts = (line: Line) =>
 		partsOf(kit, line, held).flatMap((each) =>
 			isPicked(each, chosen.picks[line.id]) ? [each.part] : []
 		);
+	const isEmpty = (line: Line) =>
+		line.entry ? draftOf(line.id) === line.field.empty : pickedParts(line).length === 0;
+	const foundWith = (ticked: readonly Line[]) => {
+		const mine = Object.fromEntries(
+			ticked.flatMap(({ id, entry }) => (entry ? [[id, draftOf(id)]] : []))
+		);
+		const drafts = { ...before, ...mine };
+		const shown = ticked.filter(isEmpty).map(({ owner }) => owner);
+		return { drafts, found: accessIn(kit, entries, drafts, person, row, newest, { shown }) };
+	};
+	const isTicked = ({ id }: Line) => !chosen.out.includes(id);
+	const { emptied } = foundWith(lines.filter(isTicked)).found;
+	const isForced = (line: Line) => !isTicked(line) && emptied.includes(line.owner) && isEmpty(line);
+	const ticked = lines.filter((line) => isTicked(line) || isForced(line));
+	const { drafts, found } = foundWith(ticked);
+	const open = openIn(entries, found.now);
+	const isUnused = (line: Line) => found.unused.has(line.owner) && !isEmpty(line);
+	const isOpen = (line: Line) =>
+		!isUnused(line) && (!line.entry || open.some(({ field }) => field.id === line.id));
 	const isNews = (line: Line) => {
 		const { id, field, entry } = line;
 		if (!entry) return differs(pickedParts(line), partsHeldIn(valuesOf(newest.record)[id]));
@@ -296,13 +306,22 @@ export const planOf = (
 		};
 	};
 
+	const { schema } = kit.resource;
+	const causeIn = (field: string) => causeOf(schema, field, found.typedOver) ?? null;
+
 	const troubles = (): readonly Trouble[] => {
+		if (found.barred.length > 0)
+			return found.barred.map((field) => ({
+				line: causeIn(field),
+				message: lossText(kit.field(field).title),
+				isClash: false
+			}));
 		const own = problemsIn(action, open, drafts, before).filter(({ inputs }) =>
 			inputs.some((id) => backIds.includes(id))
 		);
 		const all = own.length > 0 ? own : misfitsIn(kit, entries, drafts, found, newest.record);
 		return all.map(({ inputs, message }) => ({
-			line: inputs.find((id) => backIds.includes(id)) ?? null,
+			line: inputs.find((id) => backIds.includes(id) || found.needed.includes(id)) ?? null,
 			message,
 			isClash: false
 		}));
@@ -321,8 +340,10 @@ export const planOf = (
 		const textOf = (shown: readonly Part[]) => textOfParts(line, held, shown, [...states, picked]);
 		return {
 			...line,
-			isTicked: !chosen.out.includes(id) && isOpen(line) && !isSame,
+			isTicked: ticked.includes(line) && isOpen(line) && !isSame,
 			isClosed: !isOpen(line),
+			isForced: isForced(line),
+			told: isUnused(line) ? onlyWhile(schema, line.owner) : undefined,
 			isSame,
 			isSeen: !entry || valueIn(newest.record, field) !== undefined,
 			isFixed,
@@ -346,6 +367,9 @@ export const planOf = (
 		open,
 		drafts: { ...drafts, ...chosen.drafts },
 		back: backIds,
+		causeIn,
+		emptied: found.emptied.filter((owner) => !back.some((line) => line.owner === owner)),
+		titleOf: (owner: string) => kit.field(owner).title,
 		record: valuesOf(newest.record),
 		stored: Object.fromEntries(
 			back.flatMap((line) =>
@@ -400,9 +424,9 @@ const partsTold = ({ field, parts, picked }: ShownLine) => {
 	return [`${only.name} will ${only.isToday ? 'be removed' : 'not come back'}.`];
 };
 
-export const wordsOn = ({ lines }: Plan, refused: readonly string[]) => {
+export const wordsOn = ({ lines, emptied, titleOf }: Plan, refused: readonly string[]) => {
 	if (lines.every(({ isSame }) => isSame)) return '';
-	const out = lines.filter(({ isTicked }) => !isTicked);
+	const out = lines.filter(({ isTicked, owner }) => !isTicked && !emptied.includes(owner));
 	const isRefused = ({ id }: ShownLine) => refused.includes(id);
 	const [wrong, left] = [out.filter(isRefused), out.filter((line) => !isRefused(line))];
 	const fixed = lines.filter(({ isTicked, isFixed, entry }) => isTicked && isFixed && entry);
@@ -430,7 +454,8 @@ export const wordsOn = ({ lines }: Plan, refused: readonly string[]) => {
 						: `${fixed.length} values will become what you typed.`
 				]
 			: []),
-		...picked.flatMap(partsTold)
+		...picked.flatMap(partsTold),
+		...(emptied.length > 0 ? [`${joined(emptied.map(titleOf))} will become empty.`] : [])
 	].join(' ');
 };
 
@@ -495,7 +520,7 @@ export const staysIn = (kit: Kit, { newest, past }: Held) => {
 		words:
 			titles.length === 0
 				? ''
-				: `${and.format(titles)} will stay as ${titles.length === 1 ? 'it is' : 'they are'} today.`
+				: `${joined(titles)} will stay as ${titles.length === 1 ? 'it is' : 'they are'} today.`
 	};
 };
 
