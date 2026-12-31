@@ -56,6 +56,20 @@ export const checkReference = (at: string, { fields }: RecordSchema, path: strin
 		refuse(`${at} from ${path}. Take one field of the record behind ${reference}`);
 };
 
+export const checkOpen = (
+	word: string,
+	name: string,
+	field: string,
+	path: string,
+	{ name: from, access = {} }: Target
+) => {
+	const other = otherIn(path);
+	if (ownIn(access as Readonly<Record<string, { readonly hidden?: unknown }>>, other)?.hidden)
+		refuse(
+			`${word} of ${name} has ${field} from ${path}, and ${other} of ${from} has the rule hidden. The copy would tell its value, so leave one of the two out`
+		);
+};
+
 export const checkPath = (
 	word: string,
 	{ name, schema }: Target,
@@ -70,11 +84,6 @@ export const checkPath = (
 	if (!to || isUncopied(from) || isUncopied(to))
 		return refuse(
 			`${at}, and a reference, a file or a list of parts cannot be copied. Take a value`
-		);
-	const rules = (target.access ?? {}) as Readonly<Record<string, { readonly hidden?: unknown }>>;
-	if (ownIn(rules, other)?.hidden)
-		refuse(
-			`${at}, and ${other} of ${target.name} has the rule hidden. The copy would tell its value, so leave one of the two out`
 		);
 	const [theirs, ours] = [`${other} of ${target.name}`, `${field} of ${name}`];
 	const [given, taken] = [fieldOf(other, from), fieldOf(field, to)];

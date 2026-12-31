@@ -25,7 +25,7 @@ import {
 import { FILE_PASTS, type Attaching } from './attaching.ts';
 import { DELETION_PASTS, type Deletion } from './deletion.ts';
 import type { PartOf } from './flat.ts';
-import { checkPath, referenceIn } from './path.ts';
+import { checkOpen, checkPath, referenceIn } from './path.ts';
 import { late } from './late.ts';
 import type { LinkParts } from './link.ts';
 import type { Holds } from './named.ts';
@@ -314,15 +314,14 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 			);
 		return { ...reference, target };
 	});
-	if (CHECKED) {
-		const own = { name: origin.aggregate.aggregateName, schema };
-		for (const [copy, path] of Object.entries(useIn(schema).derives)) {
-			const chosen = references.find(({ field }) => field === referenceIn(path))?.target.origin;
-			if (!chosen) continue;
-			const { schema: record, access } = chosen.sighted;
-			const { aggregateName: name } = chosen.aggregate;
-			checkPath('derives', own, copy, path, { name, schema: record, access });
-		}
+	const own = { name: origin.aggregate.aggregateName, schema };
+	for (const [copy, path] of Object.entries(useIn(schema).derives)) {
+		const chosen = references.find(({ field }) => field === referenceIn(path))?.target.origin;
+		if (!chosen) continue;
+		const { schema: record, access } = chosen.sighted;
+		const target = { name: chosen.aggregate.aggregateName, schema: record, access };
+		checkOpen('derives', own.name, copy, path, target);
+		if (CHECKED) checkPath('derives', own, copy, path, target);
 	}
 	known.set(resource, references);
 	return references;
