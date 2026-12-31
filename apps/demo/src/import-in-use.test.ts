@@ -13,7 +13,7 @@ import {
 	type Planning
 } from '../../../packages/source-domain/src/testing/planning.ts';
 import { startPostgres } from '../../../packages/source-domain/src/testing/postgres.ts';
-import { bookOf, startOf, summaryOf, treat } from '../../../packages/ui/src/import/book.ts';
+import { bookOf, startOf, summaryOf, tick, treat } from '../../../packages/ui/src/import/book.ts';
 import { checked } from '../../../packages/ui/src/import/checking.ts';
 import { targetsOf } from '../../../packages/ui/src/import/columns.ts';
 import type { Takes } from '../../../packages/ui/src/import/takes.ts';
@@ -50,7 +50,12 @@ const imported = Effect.fn(function* (
 	const ask = (asked: readonly Admin.ImportAsked[]) =>
 		ada.PilasterImportCheck({ of: 'Events', rows: asked });
 	yield* Stream.runDrain(checked(book, ask as never));
-	const { counts, groups, already } = summaryOf(book);
+	const emptiedIn = () => summaryOf(book).already.emptied.map(({ field, rows }) => [field, rows]);
+	tick(book, 'tickets', false);
+	const emptiedWithoutTickets = emptiedIn();
+	tick(book, 'tickets', true);
+	const { counts, groups } = summaryOf(book);
+	const emptied = emptiedIn();
 	const { id, existing, parts } = startOf(book);
 	yield* ada.EventImport({
 		id,
@@ -65,7 +70,8 @@ const imported = Effect.fn(function* (
 	yield* ended(id);
 	return {
 		counts,
-		emptied: already.emptied.map(({ field, rows }) => [field, rows]),
+		emptied,
+		emptiedWithoutTickets,
 		groups: groups.map(({ field, text, rows }) => [field, text, rows.length]),
 		record: (yield* ada.EventDetails({ id: 'fair' }))?.record
 	};
@@ -104,12 +110,18 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 		run((planning) =>
 			Effect.gen(function* () {
 				yield* stocked(planning);
-				const { counts, emptied, record } = yield* imported(planning, ['Fair', 'Free', '', '']);
+				const { counts, emptied, emptiedWithoutTickets, record } = yield* imported(planning, [
+					'Fair',
+					'Free',
+					'',
+					''
+				]);
 				expect(counts).toMatchObject({ wrong: 0, change: 1 });
 				expect(emptied).toEqual([
 					['price', 1],
 					['seats', 1]
 				]);
+				expect(emptiedWithoutTickets).toEqual([]);
 				expect(record).toMatchObject({ tickets: 'free', price: null, seats: null });
 			})
 		));
