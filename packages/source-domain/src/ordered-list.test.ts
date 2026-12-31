@@ -349,14 +349,20 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 			})
 		));
 
-	test('a record that stands there already gets no event', () =>
+	test('the history tells nobody whether a hidden record stood beside the moved one', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, createTasks } = yield* opened;
-				yield* createTasks('a', 'b', 'c');
-				const { commits } = yield* ada.ReorderTask({ id: 'b', after: 'a', before: 'c' });
-				const details = yield* ada.TaskDetails({ id: 'b' }, { atLeast: commits });
-				expect(details?.history).toHaveLength(1);
+				const { ada, gil, createTasks } = yield* opened;
+				yield* createTasks('a', 'h', 'b', 'c');
+				const historyOf = Effect.fn(function* (id: string, after: string, before: string | null) {
+					const { commits } = yield* gil.ReorderTask({ id, after, before });
+					const details = yield* gil.TaskDetails({ id }, { atLeast: commits });
+					return details?.history.map(({ title }) => title);
+				});
+				yield* ada.UpdateTask({ id: 'h', revision: 1, changes: { hidden: true } });
+				const alone = yield* historyOf('c', 'b', null);
+				const besideHidden = yield* historyOf('b', 'a', 'c');
+				expect(alone).toEqual(besideHidden);
 			})
 		));
 

@@ -70,7 +70,6 @@ export interface Held {
 	readonly record: AnyRecord & { readonly revision: number; readonly archived?: boolean };
 	readonly touched: readonly Touch[];
 	readonly archivedBy?: string | null;
-	readonly place?: string | null;
 }
 
 export interface Snapshot {
@@ -402,7 +401,7 @@ export const decidingWith = ({
 	});
 
 	const reorder = Effect.fn(function* (held: Held | null, { id }: { readonly id: string }) {
-		const { person, record, place: known } = yield* open(held, [RecordArchived]);
+		const { person, record } = yield* open(held, [RecordArchived]);
 		if (!ordering) return [];
 		const standing = yield* Effect.serviceOption(Standing);
 		const { gap } = Option.getOrElse(standing, () =>
@@ -412,12 +411,6 @@ export const decidingWith = ({
 		if (!gap || (within !== null && String(record[within] ?? '') !== gap.parent))
 			return yield* new OrderChanged();
 		const { previous, next: following } = gap;
-		const current = known ?? gap.current;
-		const isThere =
-			current !== null &&
-			(previous === null || previous < current) &&
-			(following === null || current < following);
-		if (isThere) return [];
 		if (previous !== null && following !== null && previous >= following)
 			return yield* new GapFull();
 		const now = yield* Clock.currentTimeMillis;

@@ -25,7 +25,6 @@ export type Gone = typeof Gone.Type;
 const Gap = Schema.Struct({
 	previous: Schema.NullOr(Schema.String),
 	next: Schema.NullOr(Schema.String),
-	current: Schema.NullOr(Schema.String),
 	parent: Schema.NullOr(Schema.String)
 });
 export type Gap = typeof Gap.Type;

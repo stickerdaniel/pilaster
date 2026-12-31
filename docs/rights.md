@@ -165,7 +165,7 @@ After one of the two records was deleted for good, its values are gone, and the 
 
 The right to change a record is also the right to move it in an [order](resources.md#an-order-that-people-make). A person without it sees the order and has no handle. `sees` holds for the moved record and for both neighbours. A person for whom `access` hides the field of `within` moves nothing.
 
-The place of a record stays on the server. A person who moves a record between two rows does not learn whether hidden records stand there too. An export has the order and tells no place.
+The place of a record stays on the server. A person who moves a record between two rows does not learn whether hidden records stand there too. Its history says "Moved" after each move, also after one to the place where it stood. An export has the order and tells no place.
 
 ## Who sees that a record was deleted
 

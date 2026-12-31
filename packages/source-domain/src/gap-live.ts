@@ -42,9 +42,9 @@ export const gapOf =
 			const host = yield* hostOf(own);
 			const states = new Map(
 				yield* Effect.forEach(
-					[id, ...named],
+					named,
 					(each) => Effect.map(host.get(each), (state) => [each, state] as const),
-					{ concurrency: 3 }
+					{ concurrency: 2 }
 				)
 			);
 			const isOpen = named.every((each) => {
@@ -100,7 +100,7 @@ export const gapOf =
 			const next = [beside, below].filter((each) => each !== null).toSorted()[0] ?? null;
 			const gap: Gap =
 				after === null
-					? { previous: beside, next: below, current: placeOf(id), parent }
-					: { previous: above, next, current: placeOf(id), parent };
+					? { previous: beside, next: below, parent }
+					: { previous: above, next, parent };
 			return { ...NOTHING, gap };
 		});
