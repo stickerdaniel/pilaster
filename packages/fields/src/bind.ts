@@ -412,7 +412,8 @@ const checkAll = (
 	};
 	for (const field of fields) {
 		const type = typeFor(types, field);
-		const isChosen = field.relation !== undefined || field.kind === 'country';
+		const isChosen =
+			field.relation !== undefined || ['country', 'choices', 'tags'].includes(field.kind);
 		if (isFilter && !type.filter && !isChosen)
 			refuse(field.id, 'is a filter, and its field type has none');
 		if (field.kind === 'relations' && field.follows.length > 0)

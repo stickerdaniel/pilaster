@@ -134,7 +134,7 @@ export const Product = Schema.Struct({
 - `Admin.Choices` shows up to 6 values as checkboxes. With 7 or more, a person searches the values and sees the chosen ones above the list. Lists, pages, forms and the history name the values in the order of the declaration.
 - `Admin.Tags` takes words that a person types, with Enter or by leaving the field, and `most` limits their number. The form offers the words of the records that the person may see and that are not archived. A new word is offered after the save.
 - The history names what changed: `Sold in: Store added`.
-- A list can be a column and part of the search. It has no filter and no sorting.
+- A list can be a column, part of the search and a [filter](resources.md#filter-a-list), and it has no sorting. The filter finds each record that has one of the chosen values. For tags it offers the words in use.
 
 ## Addresses, slugs, code, countries and money
 

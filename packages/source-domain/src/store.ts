@@ -3,7 +3,13 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
-import { languagesOf, type After, type Contains, type RecordSchema } from '#repo/core/internal';
+import {
+	languagesOf,
+	type After,
+	type Contains,
+	type Present,
+	type RecordSchema
+} from '#repo/core/internal';
 import type { DeletionRows, OfAggregate } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
 import type { Cell } from './paging.ts';
@@ -49,7 +55,7 @@ export interface Selection<Row> {
 	readonly within?: Within;
 	readonly either?: ReadonlyArray<Pick<Selection<Row>, 'where' | 'within'>>;
 	readonly search?: Sought;
-	readonly contains?: { readonly [field in string]?: ReadonlyArray<Contains | null> };
+	readonly contains?: { readonly [field in string]?: ReadonlyArray<Contains | null | Present> };
 }
 
 export interface Order {

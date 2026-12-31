@@ -548,6 +548,8 @@ test('no query answers a text that an earlier release left in the table', () =>
 					sort: { by: 'password', descending: false }
 				} as never),
 				filtered: ada.AccountPage({ ...LISTING, filters: { password: [FIRST] } } as never),
+				present: ada.AccountPage({ ...LISTING, filters: { password: [{ not: null }] } } as never),
+				empty: ada.AccountCount({ search: '', filters: { password: [null] }, except: [] } as never),
 				count: ada.AccountCount({ ...filtered, except: [] } as never),
 				tally: ada.AccountTally({ ...filtered, by: 'name' } as never),
 				tallied: ada.AccountTally({ ...filtered, by: 'password' } as never),
@@ -579,6 +581,8 @@ test('no query answers a text that an earlier release left in the table', () =>
 			expect(told.filter(([, exit]) => Exit.isFailure(exit)).map(([name]) => name)).toEqual([
 				'sorted',
 				'filtered',
+				'present',
+				'empty',
 				'tallied',
 				'choices',
 				'exported'

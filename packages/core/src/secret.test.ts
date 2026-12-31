@@ -104,6 +104,13 @@ describe('the start refuses', () => {
 		);
 	});
 
+	test('a filter that would tell which records have a secret', () => {
+		const code = Schema.NullOr(Admin.Secret(Schema.String));
+		expect(() => declaring({ filters: ['code'] }, { code })).toThrow(
+			'by code, and this field holds a secret'
+		);
+	});
+
 	test('a secret below the title and in a cell of the list', () => {
 		expect(() => declaring({ subtitle: 'password' })).toThrow(
 			'The subtitle of Accounts is password'

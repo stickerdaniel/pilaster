@@ -53,13 +53,17 @@ const Placed = Admin.Resource('Items', {
 		shelfId: Schema.NullOr(Schema.String).pipe(Admin.refersTo(() => Item)),
 		tagIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => Item))),
 		size: Schema.NullOr(Schema.Literals(['small', 'large'])),
+		sealed: Schema.NullOr(Schema.Boolean),
+		madeIn: Schema.NullOr(Admin.Country()),
+		colors: Admin.Choices({ red: 'Red', blue: 'Blue' }),
+		words: Admin.Tags({ most: 5 }),
 		came: Schema.NullOr(Schema.Int),
 		left: Schema.Int
 	}),
 	right: MayEnter,
 	reads,
 	title: 'name',
-	filters: ['size', 'came', 'left'],
+	filters: ['size', 'sealed', 'madeIn', 'colors', 'words', 'came', 'left'],
 	filterAs: { came: Admin.When, left: Admin.When }
 });
 
@@ -70,19 +74,44 @@ test.each<[string, Partial<Admin.ListAddress<typeof Placed>>]>([
 	['tagIds=a&tagIds=b&tagIds=', { tagIds: ['a', 'b', null] }],
 	['size=small&size=&size=large', { size: ['small', null, 'large'] }],
 	['came=last+7+days', { came: ['last 7 days'] }],
-	['came=last+7+days&came=', { came: ['last 7 days', null] }]
+	['came=last+7+days&came=', { came: ['last 7 days', null] }],
+	['colors=red&colors=blue&colors=', { colors: ['red', 'blue', null] }],
+	['words=old+oak&words=', { words: ['old oak', null] }]
 ])('an empty value in %s asks for the records without one', (query, part) => {
 	const address = { ...readAddress(Placed, ''), ...part };
 	expect(readAddress(Placed, query)).toEqual(address);
 	expect(writeAddress(Placed, address)).toBe(query);
 });
 
-test.each(['size=null', 'size=small&size=tiny', 'left=', 'left=last+7+days&left='])(
-	'%s is no filter',
-	(query) => {
-		expect(readAddress(Placed, query)).toEqual(readAddress(Placed, ''));
-	}
-);
+const PRESENT = { not: null } as const;
+
+test.each<[string, Partial<Admin.ListAddress<typeof Placed>>]>([
+	['shelfId=..', { shelfId: [PRESENT] }],
+	['tagIds=..', { tagIds: [PRESENT] }],
+	['tagIds=a&tagIds=..', { tagIds: ['a', PRESENT] }],
+	['size=..', { size: [PRESENT] }],
+	['size=&size=..', { size: [null, PRESENT] }],
+	['sealed=..', { sealed: [PRESENT] }],
+	['madeIn=..', { madeIn: [PRESENT] }],
+	['colors=..', { colors: [PRESENT] }],
+	['words=..', { words: [PRESENT] }],
+	['came=..', { came: [PRESENT] }]
+])('two dots in %s ask for the records with a value', (query, part) => {
+	const address = { ...readAddress(Placed, ''), ...part };
+	expect(readAddress(Placed, query)).toEqual(address);
+	expect(writeAddress(Placed, address)).toBe(query);
+});
+
+test.each([
+	'size=null',
+	'size=small&size=tiny',
+	'colors=green',
+	'left=..',
+	'left=',
+	'left=last+7+days&left='
+])('%s is no filter', (query) => {
+	expect(readAddress(Placed, query)).toEqual(readAddress(Placed, ''));
+});
 
 const Offers = Admin.Resource('Items', {
 	schema: Schema.Struct({
@@ -113,15 +142,29 @@ test.each<[string, Partial<Admin.ListAddress<typeof Offers>>]>([
 	['due=2026-12-01..', { due: [{ from: '2026-12-01' }] }],
 	['note=50+%25+off', { note: [{ contains: '50 % off' }] }],
 	['note=1..2', { note: [{ contains: '1..2' }] }],
-	['note=', { note: [null] }]
+	['note=', { note: [null] }],
+	['price=..', { price: [PRESENT] }],
+	['createdAt=..', { createdAt: [PRESENT] }],
+	['due=..', { due: [PRESENT] }]
 ])('%s asks for a span, a text or "no value", also after a reload', (query, part) => {
 	const address = { ...readAddress(Offers, ''), ...part };
 	expect(readAddress(Offers, query)).toEqual(address);
 	expect(writeAddress(Offers, address)).toBe(query);
 });
 
+test('two dots stand for "has a value", and a text of two dots keeps its own address', () => {
+	const asked = (note: Admin.ListAddress<typeof Offers>['note']) => {
+		const query = writeAddress(Offers, { ...readAddress(Offers, ''), note });
+		return [query, readAddress(Offers, query).note];
+	};
+	expect(asked([PRESENT])).toEqual(['note=..', [PRESENT]]);
+	expect(asked([{ contains: '..' }])).toEqual(['note=+..', [{ contains: '..' }]]);
+	expect(asked([{ contains: '...' }])).toEqual(['note=...', [{ contains: '...' }]]);
+	expect(readAddress(Offers, 'code=..').code).toEqual([{ contains: '..' }]);
+});
+
 test.each([
-	'price=..',
+	'copies=..',
 	'price=120..100',
 	'price=cheap..',
 	'price=5',
