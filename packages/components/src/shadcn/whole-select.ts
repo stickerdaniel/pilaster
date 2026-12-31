@@ -2,10 +2,11 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema, type Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Select as SelectPrimitive, type SelectItem } from 'effect/ui/kit';
-import { SELECT_TEXT, TRIGGER } from './choosing-classes.ts';
+import { SELECT_TEXT } from './choosing-classes.ts';
 import { CheckIcon, ChevronDownIcon, Icon } from './icon.ts';
 import { SelectEvents, SelectProps } from './select.ts';
 import { PressAgain, TakeOver } from './take-over.ts';
+import { TRIGGER } from './trigger-classes.ts';
 import { Kept } from './waiting.ts';
 
 const SelectMessage = UiSchema.TaggedEnum({
