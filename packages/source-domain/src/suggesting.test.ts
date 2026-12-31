@@ -1,6 +1,8 @@
+import { toToolkit } from '@alchemy.run/domain/Ai';
 import * as Effect from 'effect/Effect';
 import type * as Scope from 'effect/Scope';
 import { expect, test } from 'vitest';
+import { PlanningApi } from './testing/events.ts';
 import { planned, type Client, type Planning } from './testing/planning.ts';
 
 const machine = {
@@ -106,3 +108,14 @@ test('a script and an import get no suggestion', () =>
 				expect(row?.followed ?? {}).not.toHaveProperty(field);
 		})
 	));
+
+test('an agent reads what a chosen record brings for the form', () => {
+	const { tools } = toToolkit(PlanningApi, { expose: ['HireChoices', 'ShopChoices'] }).toolkit;
+	const said = Object.values(tools).map(({ description }) => description ?? '');
+	expect(said).toHaveLength(2);
+	expect(said.filter((each) => each.includes('brings'))).toEqual([
+		expect.stringContaining(
+			' For a chosen record, brings has a first value for drive and longest. A form fills it in, and you can send it or another one.'
+		)
+	]);
+});
