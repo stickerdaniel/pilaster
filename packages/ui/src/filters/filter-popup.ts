@@ -12,16 +12,24 @@ import {
 	PopoverContent,
 	XIcon
 } from '#repo/components/internal';
-import { countriesIn, filterValueOf, narrowingIn } from '#repo/core/internal';
+import { countriesIn, narrowingIn } from '#repo/core/internal';
 import { pageLanguage, type ReadChoices } from '#repo/fields/internal';
 import { FocusFirstInput } from '../focus.ts';
 import type { Kit } from '../pages/kit.ts';
 import { FilterList, type FilterItem } from './filter-list.ts';
-import { filterOptionsOf } from './filter-options.ts';
-import { filterSpanOf } from './filter-span.ts';
+import { FILLED, filterOptionsOf } from './filter-options.ts';
+import { filterSpanOf, HAS_A_VALUE } from './filter-span.ts';
 import { entriesOf, FilterState, openerId, quickIn } from './filter-bar.ts';
 import { FilterGroup } from './filter-group.ts';
-import { entryWords, isGroup, membersOf, nameKey, titleOf } from './filter-words.ts';
+import {
+	entryWords,
+	isGroup,
+	mayBeEmpty,
+	membersOf,
+	nameKey,
+	titleOf,
+	wordOf
+} from './filter-words.ts';
 
 const Values = Schema.Array(Schema.Unknown);
 const Texts = Schema.Record(Schema.String, Schema.String);
@@ -41,6 +49,11 @@ const PopupEvents = UiSchema.TaggedEnum({
 	Removed: { field: Schema.String }
 });
 
+const edgesOf = (none: string): readonly FilterItem[] => [
+	{ value: 'null', label: none },
+	{ value: FILLED, label: HAS_A_VALUE, apart: true }
+];
+
 const Body = Html.ref('FilterBody', 'div');
 
 export const filterPopupOf = (kit: Kit) => {
@@ -50,7 +63,8 @@ export const filterPopupOf = (kit: Kit) => {
 	const drawnAs = (field: string) => kit.filter(field) ?? kit.field(field);
 
 	const itemsOf = (field: string): readonly FilterItem[] => {
-		const { kind, choices, text } = drawnAs(field);
+		const drawn = drawnAs(field);
+		const { kind, choices } = drawn;
 		if (kind === 'country') {
 			const language = pageLanguage();
 			return countriesIn(language)
@@ -59,13 +73,12 @@ export const filterPopupOf = (kit: Kit) => {
 		}
 		return (kind === 'boolean' || kind === 'archived' ? [true, false] : choices).map((value) => ({
 			value: JSON.stringify(value),
-			label: text({ value })
+			label: wordOf(drawn, value)
 		}));
 	};
 
 	const noneOf = (field: string) => {
-		const value = Schema.toType(filterValueOf(resource, field) as Schema.Codec<unknown>);
-		if (!Schema.is(value)(null)) return null;
+		if (!mayBeEmpty(kit, field)) return null;
 		const { kind, title } = drawnAs(field);
 		return kind === 'boolean' ? 'Not set' : `No ${title.toLowerCase()}`;
 	};
@@ -177,27 +190,28 @@ export const filterPopupOf = (kit: Kit) => {
 							Finished: () => PopupMessage.Closed()
 						}
 					});
-				const asks = drawnAs(field).relation !== undefined;
+				const drawn = kit.filterField(field);
+				const asks = drawn.relation !== undefined || drawn.kind === 'tags';
 				const items = asks ? [] : itemsOf(field);
-				const keyed = values.map((value) => JSON.stringify(value));
+				const edges = none === null ? [] : edgesOf(none);
+				const labelOf = (key: string) => {
+					const value: unknown = JSON.parse(key);
+					const name = nameKey(field, value);
+					const known = [...edges, ...items].find((item) => item.value === key)?.label;
+					return known ?? picked[name] ?? names[name] ?? (asks ? String(value) : key);
+				};
 				return FilterOptions(h, {
 					key: field,
 					props: {
 						field,
 						person,
 						asks,
-						none: none === null ? null : { value: 'null', label: none, apart: true },
+						edges,
 						items,
-						chosen: keyed.map((value) => ({
-							value,
-							label:
-								value === 'null'
-									? (none ?? 'None')
-									: (items.find((item) => item.value === value)?.label ??
-										picked[nameKey(field, JSON.parse(value))] ??
-										names[nameKey(field, JSON.parse(value))] ??
-										value)
-						}))
+						chosen: values.map((value) => {
+							const key = JSON.stringify(value);
+							return { value: key, label: labelOf(key) };
+						})
 					},
 					onEmit: {
 						Picked: ({ items }) =>

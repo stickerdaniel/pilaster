@@ -1,4 +1,4 @@
-import { narrowingIn, pluralOf } from '#repo/core/internal';
+import { acceptsNull, filterValueOf, isPresent, narrowingIn, pluralOf } from '#repo/core/internal';
 import { narrowedText, type AnyBoundField } from '#repo/fields/internal';
 import { capital, type Kit } from '../pages/kit.ts';
 
@@ -7,11 +7,13 @@ export type Chosen = Readonly<Record<string, readonly unknown[]>>;
 
 export const nameKey = (field: string, value: unknown) => `${field} ${String(value)}`;
 
+export const wordOf = ({ kind, text }: AnyBoundField, value: unknown) =>
+	text({ value: kind === 'choices' || kind === 'tags' ? [value] : value } as never);
+
 const wordsIn = (kit: Kit, field: string, values: readonly unknown[], names: Names) => {
 	const drawn = kit.filter(field) ?? kit.field(field);
-	const text: AnyBoundField['text'] = (given) => kit.field(field).text(given);
-	return narrowedText({ text }, values, (value) =>
-		drawn.relation ? (names[nameKey(field, value)] ?? '') : drawn.text({ value: value as never })
+	return narrowedText(kit.filterField(field), values, (value) =>
+		drawn.relation ? (names[nameKey(field, value)] ?? '') : wordOf(drawn, value)
 	);
 };
 
@@ -41,6 +43,7 @@ export const entryWords = (
 		const title = kit.field(field).title.toLowerCase();
 		const [value] = values;
 		if (values.length > 1) return `${title} or not`;
+		if (isPresent(value)) return `${title} set`;
 		return value === null ? `${title} not set` : value ? title : `not ${title}`;
 	});
 	return words.length === 0
@@ -52,13 +55,16 @@ export const entryWords = (
 
 const isListed = (kit: Kit, field: string) => narrowingIn(kit.resource, field) === null;
 
+export const mayBeEmpty = ({ resource }: Kit, field: string) =>
+	acceptsNull(filterValueOf(resource, field));
+
 export const anyOf = (kit: Kit, field: string) => {
 	if (isGroup(kit, field)) return `${field}: any`;
-	const { kind, relation, any } = kit.filter(field) ?? kit.field(field);
+	const { kind, relation, any } = kit.filterField(field);
 	const title = kit.filterTitle(field);
 	return any !== 'title' &&
 		isListed(kit, field) &&
-		(relation || kind === 'choice' || kind === 'country')
+		((relation && kind !== 'relations') || kind === 'choice' || kind === 'country')
 		? `All ${pluralOf(title.toLowerCase())}`
 		: `${title}: any`;
 };
@@ -68,6 +74,6 @@ export const selectIn = (
 	field: string,
 	values: readonly unknown[]
 ): AnyBoundField['filter'] | undefined =>
-	!isGroup(kit, field) && isListed(kit, field) && values.length < 2 && values[0] !== null
+	!isGroup(kit, field) && isListed(kit, field) && values.length < 2 && !mayBeEmpty(kit, field)
 		? kit.filter(field)?.filter
 		: undefined;

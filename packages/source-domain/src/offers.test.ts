@@ -83,7 +83,7 @@ test('a question about one room tells whether the field can keep it', () =>
 			expect(yield* keeps('n3')).toEqual([true]);
 			expect(yield* keeps('s1')).toEqual([true]);
 			const { commits } = yield* ada.client.ArchiveRoom({ id: 'n1' });
-			yield* ada.client.RoomDetails({ id: 'n1' }, { atLeast: commits });
+			yield* ada.client.BookingChoices({ field: 'roomId', search: '' }, { atLeast: commits });
 			expect(yield* keeps('n1')).toEqual([true]);
 			expect(yield* keeps('n1', { id: 'fair' })).toEqual([true, 'n1']);
 		})
@@ -364,7 +364,7 @@ test('an import takes a stored talk with more people in the room that its row na
 	run(({ ada: { client } }) =>
 		Effect.gen(function* () {
 			const { commits } = yield* client.CreateTalk(talk);
-			yield* client.TalkDetails({ id: 'talk' }, { atLeast: commits });
+			yield* client.TalkCount({ search: '', filters: {} }, { atLeast: commits });
 			const checked = (how: object) =>
 				Effect.map(
 					client.PilasterImportCheck({
@@ -393,7 +393,7 @@ test('an import stores more people of a talk, also by a person who may only read
 	run(({ ada, gil }) =>
 		Effect.gen(function* () {
 			const { commits } = yield* ada.client.CreateTalk(talk);
-			yield* ada.client.TalkDetails({ id: 'talk' }, { atLeast: commits });
+			yield* ada.client.TalkCount({ search: '', filters: {} }, { atLeast: commits });
 			for (const [{ client }, people] of [
 				[ada, 12],
 				[gil, 14]

@@ -37,6 +37,7 @@ const STORES = {
 	Postgres: Effect.suspend(() => Effect.map(postgres.emptyDatabase, ({ store }) => store))
 };
 
+const PRESENT = { not: null } as const;
 const NONE = { added: [], removed: [] };
 const sunset = { id: 'sunset', name: 'Sunset', tagIds: ['red', 'stolen', 'old'], moodIds: null };
 const listing = { sort: { by: 'name', descending: false }, take: 50, after: null } as const;
@@ -374,28 +375,38 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 			})
 		));
 
+	const sorted = Effect.gen(function* () {
+		const gallery = yield* hung;
+		const { ada, shown } = gallery;
+		const saved = [
+			yield* ada.CreatePicture({ ...sunset, id: 'a', name: 'A', tagIds: [], moodIds: ['red'] }),
+			yield* ada.CreatePicture({ ...sunset, id: 'z', name: 'Z', tagIds: ['stolen'] })
+		];
+		yield* shown(
+			ada,
+			'z',
+			saved.flatMap(({ commits }) => commits)
+		);
+		const found = (
+			client: typeof ada,
+			tagIds: ReadonlyArray<string | null | typeof PRESENT>,
+			search = ''
+		) =>
+			Effect.map(
+				client.PicturePage({
+					search,
+					filters: tagIds.length > 0 ? { tagIds } : {},
+					...listing
+				}),
+				({ entries }) => entries.map(({ record }) => record.id)
+			);
+		return { ...gallery, found };
+	});
+
 	test('a filter and a search find a tag only for a person who may see it', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, gil, lin, shown } = yield* hung;
-				const saved = [
-					yield* ada.CreatePicture({ ...sunset, id: 'a', name: 'A', tagIds: [], moodIds: ['red'] }),
-					yield* ada.CreatePicture({ ...sunset, id: 'z', name: 'Z', tagIds: ['stolen'] })
-				];
-				yield* shown(
-					ada,
-					'z',
-					saved.flatMap(({ commits }) => commits)
-				);
-				const found = (client: typeof ada, tagIds: ReadonlyArray<string | null>, search = '') =>
-					Effect.map(
-						client.PicturePage({
-							search,
-							filters: tagIds.length > 0 ? { tagIds } : {},
-							...listing
-						}),
-						({ entries }) => entries.map(({ record }) => record.id)
-					);
+				const { ada, gil, lin, found } = yield* sorted;
 				expect(yield* found(ada, ['stolen'])).toEqual(['sunset', 'z']);
 				expect(yield* found(ada, ['old', null])).toEqual(['a', 'sunset']);
 				expect(yield* found(gil, ['stolen'])).toEqual([]);
@@ -406,6 +417,29 @@ describe.each(Object.entries(STORES))('in %s', (_, store) => {
 				expect(yield* found(ada, [], 'stole')).toEqual(['sunset', 'z']);
 				expect(yield* found(gil, [], 'stole')).toEqual([]);
 				expect(yield* gil.PictureCount({ search: '', filters: { tagIds: ['stolen'] } })).toBe(0);
+			})
+		));
+
+	test('"has a value" finds a record only for a person who sees one of its tags', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil, found } = yield* sorted;
+				expect(yield* found(ada, [PRESENT])).toEqual(['sunset', 'z']);
+				expect(yield* found(gil, [PRESENT])).toEqual(['sunset']);
+				expect(yield* found(gil, [PRESENT, 'stolen'])).toEqual(['sunset']);
+				expect(yield* found(gil, [PRESENT, null])).toEqual(['a', 'sunset', 'z']);
+				const moods = { search: '', filters: { moodIds: [PRESENT] } };
+				expect([yield* ada.PictureCount(moods), yield* gil.PictureCount(moods)]).toEqual([1, 1]);
+			})
+		));
+
+	test('a person without the right to the tags finds no record that has one', () =>
+		run(
+			Effect.gen(function* () {
+				const { lin, found } = yield* sorted;
+				expect(yield* found(lin, [PRESENT])).toEqual([]);
+				expect(yield* found(lin, [PRESENT, 'red'])).toEqual([]);
+				expect(yield* found(lin, [null])).toEqual(['a', 'sunset', 'z']);
 			})
 		));
 });

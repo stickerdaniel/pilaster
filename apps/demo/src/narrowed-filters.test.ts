@@ -43,7 +43,18 @@ test.each<[string, string, (repair: Repair) => boolean]>([
 		'Description: contains "THE DOOR"',
 		({ description }) => description.toLowerCase().includes('the door')
 	],
-	['description=', 'Description: none', ({ description }) => description === '']
+	['description=', 'Description: none', ({ description }) => description === ''],
+	['cost=..', 'Cost in coins: has a value', ({ cost }) => cost !== null],
+	['due=..', 'Due on: has a value', ({ due }) => due !== null],
+	['description=..', 'Description: has a value', ({ description }) => description !== ''],
+	['trades=locks', 'Trades: Locks', ({ trades }) => trades.includes('locks')],
+	[
+		'trades=locks&trades=painting',
+		'Trades: Locks or Painting',
+		({ trades }) => trades.includes('locks') || trades.includes('painting')
+	],
+	['trades=', 'Trades: none', ({ trades }) => trades.length === 0],
+	['tags=..', 'Tags: has a value', ({ tags }) => tags.length > 0]
 ])('%s lists its repairs, and a chip names the filter and removes it', (query, name, holds) =>
 	run(
 		Effect.gen(function* () {
@@ -62,6 +73,27 @@ test.each<[string, string, (repair: Repair) => boolean]>([
 		})
 	)
 );
+
+test('a list by "has a value" shows its rows and no warning', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(set);
+			const located = set.rooms.filter(({ locationId }) => locationId !== null).length;
+			expect([0, set.rooms.length]).not.toContain(located);
+			const rooms = yield* visit(url, { url: '/rooms?locationId=..&page_size=100' });
+			yield* rooms.answered;
+			expect(rooms.rows()).toHaveLength(located);
+			yield* rooms.expect(HtmlLocator.role('alert')).toBeAbsent();
+			yield* rooms.expect(button('Location: has a value')).toExist();
+			const withParts = repairs.filter(({ partIds }) => partIds.length > 0).length;
+			expect([0, repairs.length]).not.toContain(withParts);
+			const list = yield* visit(url, { url: '/repairs?partIds=..&page_size=100' });
+			yield* list.answered;
+			expect(list.rows()).toHaveLength(withParts);
+			yield* list.expect(HtmlLocator.role('alert')).toBeAbsent();
+			yield* list.expect(button('Parts: has a value')).toExist();
+		})
+	));
 
 test('a span of days covers the days of the person, and a broken one shows every record', () =>
 	run(

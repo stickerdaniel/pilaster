@@ -993,7 +993,7 @@ const CASES: readonly Case[] = [
 		name: 'a metric with a part of a country in the place of its code',
 		valid: SPANS,
 		change: ["home: ['DE', null]", "home: [{ contains: 'DE' }]"],
-		message: "is not assignable to type 'string'"
+		message: "'contains' does not exist in type"
 	},
 	{
 		name: 'a query by hand for a number that the row holds as a text',

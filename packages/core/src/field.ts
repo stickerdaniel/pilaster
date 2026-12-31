@@ -230,7 +230,7 @@ export const isDecimal = (decimals: number) => {
 
 export const Markup = () => Schema.String.annotate({ holdsMarkup: true });
 
-const literalsOf = (ast: SchemaAST.AST): readonly string[] => {
+export const literalsOf = (ast: SchemaAST.AST): readonly string[] => {
 	if (SchemaAST.isLiteral(ast)) return [String(ast.literal)];
 	const inner = SchemaAST.isUnion(ast) ? ast.types : itemsOf(ast);
 	return [...new Set(inner.flatMap(literalsOf))];
@@ -470,6 +470,9 @@ export const targetOf = (schema: Schema.Constraint | undefined) =>
 
 export const holdsReferences = (schema: Schema.Constraint) =>
 	isList(schema) && adminOf(schema).relation !== undefined;
+
+export const holdsSeveral = (schema: Schema.Constraint) =>
+	['choices', 'tags'].includes(adminOf(schema).kind ?? kindOf(schema.ast) ?? '');
 
 export const followingIn = (fields: Schema.Struct.Fields): readonly string[] =>
 	Object.entries(fields).flatMap(([id, schema]) => [

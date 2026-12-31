@@ -1,4 +1,4 @@
-import { isSpan, type Contains } from '#repo/core/internal';
+import { isPresent, isSpan, type Contains } from '#repo/core/internal';
 import type { AnyBoundField } from './bind.ts';
 import { daySpan } from './time.ts';
 
@@ -19,6 +19,7 @@ export const narrowedText = (
 	};
 	const wordsOf = (value: unknown) => {
 		if (value === null) return 'none';
+		if (isPresent(value)) return 'has a value';
 		if (isSpan(value)) return spanOf(value.from, value.to);
 		return typeof value === 'object'
 			? `contains "${(value as Contains).contains}"`

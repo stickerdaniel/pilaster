@@ -540,6 +540,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		lastingIn,
 		draws,
 		filter: (id: string) => bound.filters(resource)[id],
+		filterField: (id: string) =>
+			draws(id) ? field(id) : (bound.filters(resource)[id] ?? field(id)),
 		filterTitle: (name: string) =>
 			ownFilterIn(resource, name)?.title ?? (draws(name) ? field(name).title : wordsOf(name)),
 		inputs,

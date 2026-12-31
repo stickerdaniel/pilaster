@@ -374,8 +374,8 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				[field, values.filter((value) => !chosen[field]?.includes(value as never))] as const
 		);
 		return [...Object.entries(chosen), ...inView].flatMap(([field, values]) =>
-			(kit.filter(field) ?? kit.field(field)).relation
-				? values.flatMap((value) => (value === null ? [] : [{ field, value }]))
+			kit.filterField(field).relation
+				? values.flatMap((value) => (typeof value === 'string' ? [{ field, value }] : []))
 				: []
 		);
 	};
