@@ -16,7 +16,7 @@ import {
 	Icon,
 	Skeleton
 } from '#repo/components/internal';
-import { isInUse, WhoIsHere, type StoredFile } from '#repo/core/internal';
+import { WhoIsHere, type StoredFile } from '#repo/core/internal';
 import { besideArchived, type AnyBoundField } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import type { RecordFile } from '../files/record-file.ts';
@@ -42,7 +42,7 @@ import type { numbersOf } from './numbers.ts';
 import { BLOCKED, HEADING, itemOf, linkItemOf, message, noticeOn, PAGE } from './parts.ts';
 import { Place, PlaceLinks } from './places.ts';
 import { whoEdits } from './who-edits.ts';
-import { recordFieldsOf, shownIn, usedIn, valuesIn, type Group } from './record-fields.ts';
+import { recordFieldsOf, shownIn, valuesIn, type Group } from './record-fields.ts';
 import { iconOf } from './action-icon.ts';
 import { routeTo } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
@@ -210,10 +210,8 @@ export const recordPageOf = (
 	) => {
 		const { record, labels, deleted } = found;
 		const values = valuesIn(found);
-		const { id: name, title, items, section } = group;
-		const isFolding = section !== undefined && !isInUse(section, values);
-		const isFolded = isFolding && !unfolded.includes(name);
-		const used = usedIn(group, values);
+		const { id: name, title, items, section, folds, used } = group;
+		const isFolded = folds && !unfolded.includes(name);
 		const visible = isFolded ? used : items;
 		const others = items.length - used.length;
 		const wide = wideAmong(visible);
@@ -268,28 +266,30 @@ export const recordPageOf = (
 							).key(id);
 						})
 					),
-			isFolding &&
+			folds &&
 				h.div
 					.class('flex items-center justify-between gap-3 border-t py-1 pr-1 pl-2 first:border-t-0')
 					.children(
 						h.p
 							.class('py-1 text-pretty text-muted-foreground')
 							.children(
-								`${others} other ${others === 1 ? 'value' : 'values'}. ${section.otherwise}`
+								others > 0 && `${others} other ${others === 1 ? 'value' : 'values'}. `,
+								section?.otherwise
 							),
-						Button(h, {
-							variant: 'ghost',
-							size: 'sm',
-							onPress: RecordMessage.ToggledGroup({ group: name })
-						})
-							.attrs({
-								'aria-expanded': isFolded ? 'false' : 'true',
-								'aria-controls': h.id(`fields-${name}`)
+						others > 0 &&
+							Button(h, {
+								variant: 'ghost',
+								size: 'sm',
+								onPress: RecordMessage.ToggledGroup({ group: name })
 							})
-							.children(
-								isFolded ? 'Show' : 'Hide',
-								h.span.class('sr-only').children(` the values of ${title}`)
-							)
+								.attrs({
+									'aria-expanded': isFolded ? 'false' : 'true',
+									'aria-controls': h.id(`fields-${name}`)
+								})
+								.children(
+									isFolded ? 'Show' : 'Hide',
+									h.span.class('sr-only').children(` the values of ${title}`)
+								)
 					)
 		);
 	};
@@ -570,7 +570,7 @@ export const recordPageOf = (
 			const removed = found.removed || changed === null;
 			const title = kit.titleOf(current, person);
 			const groups = groupsOf(person, current.record, current.withheld);
-			const beside = shownIn(groups, valuesIn(current)).map(({ id }) => id);
+			const beside = shownIn(groups).map(({ id }) => id);
 			const second = kit.subtitleOf(current, person, beside);
 			const isArchived = !removed && kit.isArchived(valuesOf(current.record));
 			return h.div

@@ -253,6 +253,7 @@ test('a page change fades, and paging and reduced motion stay instant', async ({
 	await loadFrom(page, page.getByRole('link', { name: 'BK-26' }));
 	await page.getByRole('link', { name: 'BK-26' }).click();
 	await expect(heading(page)).toHaveText('BK-26');
+	await expect(page).toHaveTitle(/^BK-26 /);
 	expect(await fades(page)).toBe(1);
 	await page.goBack();
 	await expect(firstCode(page)).toHaveText('BK-26');

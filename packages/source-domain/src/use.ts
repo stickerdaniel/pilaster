@@ -5,6 +5,7 @@ import {
 	fieldOf,
 	fileIn,
 	holdsReferences,
+	isNeededInUse,
 	partsIn,
 	refuse,
 	relationOf,
@@ -12,7 +13,6 @@ import {
 	type Conditions,
 	type RecordSchema
 } from '#repo/core/internal';
-import { isNeededInUse } from './flat.ts';
 import { ownIn } from './offers.ts';
 
 type IsDeciding<Value> = [Value] extends [never]
