@@ -14,6 +14,7 @@ import {
 } from '#repo/core/internal';
 import type { Deletion } from './deletion.ts';
 import { Actor } from './flat.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import {
 	FieldClosed,
 	FileRefused,
@@ -103,7 +104,9 @@ export const filesOf = <const N extends string, Session extends Right, W extends
 				reply: { key: Schema.String }
 			},
 			{
-				description: `Announce a file for ${one}, or for a new one with the id that it will get. Name the field, the type and the size in bytes. The answer has the key of the file. Ask ${name}Upload for the address within 2 minutes, send the file there, and save its key, name, type and size in the field within a day.${small}`
+				description: FOR_TOOLS
+					? `Announce a file for ${one}, or for a new one with the id that it will get. Name the field, the type and the size in bytes. The answer has the key of the file. Ask ${name}Upload for the address within 2 minutes, send the file there, and save its key, name, type and size in the field within a day.${small}`
+					: ''
 			}
 		),
 		{ servesPanel: true as const }
@@ -118,7 +121,11 @@ export const filesOf = <const N extends string, Session extends Right, W extends
 					typeof FilesReleased
 				]
 			},
-			{ description: `The server sends this to itself, and refuses it from everybody else.` }
+			{
+				description: FOR_TOOLS
+					? `The server sends this to itself, and refuses it from everybody else.`
+					: ''
+			}
 		),
 		{ servesPanel: true as const }
 	);

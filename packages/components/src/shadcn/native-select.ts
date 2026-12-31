@@ -1,7 +1,7 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { TRIGGER } from './choosing-classes.ts';
 import { ChevronDownIcon, Icon } from './icon.ts';
+import { TRIGGER } from './trigger-classes.ts';
 import { cn } from './utils.ts';
 
 export const NativeSelect = <Msg>(
