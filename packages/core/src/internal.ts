@@ -114,6 +114,7 @@ export {
 	defaultMistake,
 	languagesMistake,
 	limitOf,
+	offersUsedIn,
 	everyValueOf,
 	initialOf,
 	isMadeAtEachCall,

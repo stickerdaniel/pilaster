@@ -15,6 +15,7 @@ import {
 	PageSize,
 	narrowingOf,
 	offersIn,
+	offersUsedIn,
 	referencesIn,
 	TallyWithEach,
 	TimeZone,
@@ -226,6 +227,13 @@ const offeredText = (schema: RecordSchema) => {
 		follows.length === 0 ? path : `${path} with ${follows.join(' and ')}`
 	);
 	return ` For ${named.join(', ')}, send follows with these values, and {} for a field without any, to get only the records that a save accepts. Leave follows out to get those that a stored record may name.`;
+};
+
+const usedText = ({ fields }: RecordSchema) => {
+	const used = offersUsedIn(fields);
+	return used.length === 0
+		? ''
+		: ` For ${used.join(', ')}, it is up to eight texts in use that contain the search, the most used first, and none for an empty search.`;
 };
 
 const OTHER = { other: Schema.optionalKey(Schema.String) };
@@ -447,7 +455,7 @@ export const queriesOf = <
 				waitingFor(offers)
 			),
 			{
-				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use. Send the id of one record as chosen to ask whether the field can keep it.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}`
+				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use. Send the id of one record as chosen to ask whether the field can keep it.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}${usedText(origin.sighted.schema)}`
 			}
 		)
 	};

@@ -13,6 +13,7 @@ import {
 	narrowedOf,
 	nounOf,
 	offersIn,
+	offersUsedIn,
 	pictureFieldsOf,
 	refuse,
 	Resource,
@@ -527,7 +528,9 @@ export const resourceWith =
 			references,
 			offers: () => [
 				...offersOf(listed).map(({ target }) => target.rows),
-				...(link || tagsIn(schema).length > 0 ? [listed.rows] : [])
+				...(link || tagsIn(schema).length > 0 || offersUsedIn(schema.fields).length > 0
+					? [listed.rows]
+					: [])
 			]
 		}) as unknown as QueriesFor<
 			Asked<

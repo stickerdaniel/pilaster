@@ -105,7 +105,7 @@ export interface FieldType<Value> {
 	change?(before: Shown<Value>, after: Shown<Value>): readonly [before: string, after: string];
 	tells?(before: Shown<Value>, after: Shown<Value>): string;
 	input<Msg>(h: Html.H<Msg>, entered: Entered<Msg>): View.Content<Msg, ReadChoices>;
-	preload?(): Promise<void>;
+	preload?(field: Field): Promise<void>;
 	load?(): Promise<void>;
 	filter?<Msg>(h: Html.H<Msg>, filtered: Filtered<Msg, Value>): View.Content<Msg>;
 	draft(value: Value, field: Field): string;
