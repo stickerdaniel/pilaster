@@ -63,5 +63,5 @@ export const filterWith =
 export const nameOfFilter = (filter: string | OwnFilter) =>
 	typeof filter === 'string' ? filter : filter.filterName;
 
-export const ownAmong = (filters: ReadonlyArray<string | OwnFilter>) =>
-	filters.filter((filter): filter is OwnFilter => typeof filter !== 'string');
+export const ownAmong = <Own extends OwnFilter>(filters: ReadonlyArray<string | Own>) =>
+	filters.filter((filter): filter is Own => typeof filter !== 'string');

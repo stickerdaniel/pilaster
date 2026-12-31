@@ -96,6 +96,12 @@ import {
 	type OtherSide,
 	type QueriesFor
 } from './reads.ts';
+import {
+	checkOwnFilters,
+	type FiltersFit,
+	type FiltersHeld,
+	type OpenByFields
+} from './own-filter-checks.ts';
 import { checkWhole } from './named.ts';
 import { RecordUnfit, unfitMistake } from './refusals.ts';
 import type { DeclaredImport, ImportOf, ImportParts } from './import.ts';
@@ -393,10 +399,13 @@ export const resourceWith =
 		resourceName: Name,
 		options: Options<O, R, F, B, C, U, A, L, D, Ls, M, I, K, Ns, E> &
 			Titled<O> & {
+				readonly filters?: FiltersFit<F, O['schema'], Name>;
+				readonly open?: OpenByFields<F, Name>;
 				readonly update?: RunsAlone<U, Id>;
 				readonly actions?: { readonly [I in keyof A]: RunsAlone<A[I], Id> };
 				readonly lenses?: {
-					readonly [I in keyof Ns]: ReadAlone<Ns[I], U | A[number] | MadeOnMany<M>, Id>;
+					readonly [I in keyof Ns]: ReadAlone<Ns[I], U | A[number] | MadeOnMany<M>, Id> &
+						FiltersHeld<Ns[I], F, Name>;
 				};
 			}
 	) => {
@@ -418,6 +427,7 @@ export const resourceWith =
 		const create = withTexts(options.create, noun) ?? made?.create;
 		const update = withTexts(options.update, noun) ?? made?.update;
 		const own = (options.actions ?? []).map((action) => withTexts(action, noun));
+		if (CHECKED) checkOwnFilters(resourceName, { ...options, lenses });
 		if (CHECKED && made?.restore) checkOneWayBack(resourceName, origin, own);
 		const actions = [
 			...own,

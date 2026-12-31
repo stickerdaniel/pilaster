@@ -59,6 +59,7 @@ export type {
 	CalendarIn,
 	CalendarOptions
 } from './calendar.ts';
+export { CALENDAR_PARTS } from './calendar.ts';
 export { unguarded } from './cell.ts';
 export { labelOf } from './choice.ts';
 export { missingText, NO_CHECKS, readIssues, unfitIn, type RecordChecks } from './check.ts';
@@ -294,6 +295,7 @@ export {
 	narrowingIn,
 	ownFilterIn,
 	SAVED_VIEW,
+	ADDRESS_PARTS,
 	ARCHIVED_AT,
 	LIST_PLACE,
 	marksArchived,
