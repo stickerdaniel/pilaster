@@ -22,6 +22,8 @@ type Loss = Pick<Stay, 'name' | 'now'>;
 interface Asked {
 	readonly editable: readonly string[];
 	readonly taken: readonly string[];
+	readonly copies: readonly string[];
+	readonly referenceOf: (field: string) => string;
 	readonly hidden: ReadonlySet<string>;
 	readonly locked: ReadonlySet<string>;
 	readonly lossOf: (path: string, value: unknown) => Loss | undefined;
@@ -49,7 +51,7 @@ export const earlierIn = (
 	fields: Schema.Struct.Fields,
 	then: Values,
 	now: Values,
-	{ editable, taken, hidden, locked, lossOf, titleOf }: Asked
+	{ editable, taken, copies, referenceOf, hidden, locked, lossOf, titleOf }: Asked
 ) => {
 	const lossIn = (path: string, former: unknown, current: unknown) =>
 		isBlank(former) || Equal.equals(former, current) ? undefined : lossOf(path, former);
@@ -117,13 +119,19 @@ export const earlierIn = (
 		return added.length + removed.length > 0;
 	};
 
-	const answered = editable.map((field): Back & { readonly field: string } => {
+	const answer = (field: string): Back & { readonly field: string } => {
 		if (hidden.has(field)) return { field, stays: [{ field, why: 'closed' }] };
+		if (copies.includes(field)) {
+			const reference = referenceOf(field);
+			const isBack = differs(reference) && answer(reference).stays.length === 0;
+			return { field, stays: isBack ? [{ field, why: 'copied' }] : [] };
+		}
 		const isLocked = locked.has(field);
 		if (!isLocked && taken.includes(field)) return { field, ...back(field) };
 		const why = isLocked ? 'closed' : 'action';
 		return { field, stays: differs(field) ? [{ field, why }] : [] };
-	});
+	};
+	const answered = [...editable, ...copies].map(answer);
 	return {
 		values: withoutUndefined(
 			Object.fromEntries(answered.map(({ field, value }) => [field, value]))

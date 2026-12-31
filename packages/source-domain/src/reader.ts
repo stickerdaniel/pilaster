@@ -19,6 +19,8 @@ import {
 	holdsReferences,
 	holdsSeveral,
 	inOrder,
+	copiedFrom,
+	useIn,
 	inputOutlinesOf,
 	isPresent,
 	labelIn,
@@ -308,11 +310,13 @@ export const readerOf = <N extends string>(
 				: Effect.fail(new RightMissing({ resource: resourceName }));
 
 	return Effect.gen(function* () {
-		const compared = resource.update
+		const copies = Object.keys(useIn(sighted.schema).derives);
+		const taken = resource.update
 			? inputOutlinesOf(resource.update, sighted.schema).flatMap(({ id }) =>
 					id in sighted.schema.fields ? [id] : []
 				)
 			: [];
+		const compared = [...taken, ...copies];
 		const editable = (origin.aggregate as { readonly editable?: readonly string[] }).editable ?? [];
 		const host = yield* Effect.serviceOption(
 			origin.aggregate as unknown as Context.Key<never, States>
@@ -1122,7 +1126,9 @@ export const readerOf = <N extends string>(
 				names.seen(record),
 				{
 					editable,
-					taken: compared,
+					taken,
+					copies,
+					referenceOf: (field) => copiedFrom(sighted.schema, field)?.[0] ?? '',
 					hidden,
 					locked,
 					lossOf,

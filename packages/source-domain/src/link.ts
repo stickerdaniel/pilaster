@@ -28,7 +28,6 @@ import {
 	withArticle,
 	wordsOf,
 	type Command,
-	type Conditions,
 	type ListedIn,
 	type Mistake,
 	type OffersIn,
@@ -45,7 +44,6 @@ import {
 	linkedAtOf,
 	linkedOf,
 	reservedMistake,
-	type Changes,
 	type Flat,
 	type Inputs,
 	type Linked
@@ -71,7 +69,15 @@ import {
 import type { AnyRecord, Checked, RulesOn } from './sight.ts';
 import { goneFor, needsStanding, Standings } from './standing.ts';
 import { onlyThese, StrictCommand, withoutCommitsOf } from './strict.ts';
-import { checkHiddenUse, checkWhen, linesOfUse, withHiddenUse, type WhenOn } from './use.ts';
+import {
+	checkHiddenUse,
+	checkUse,
+	linesOfUse,
+	useOf,
+	withHiddenUse,
+	type DerivesOn,
+	type WhenOn
+} from './use.ts';
 
 const MOST_PAIRS = MOST_REFERENCES;
 const SIDE = 'chosen';
@@ -118,7 +124,13 @@ type WithoutId<F extends Fields> = 'id' extends keyof F
 type LinkValues<F extends Fields> = Linked<F>['Type'];
 type Ruled<F extends Fields, B extends Between> = Exclude<keyof F, 'id' | B[number]>;
 
-export interface LinkOptions<F extends Fields, W extends Right, B extends Between, Person> {
+export interface LinkOptions<
+	F extends Fields,
+	W extends Right,
+	B extends Between,
+	Person,
+	De = unknown
+> {
 	readonly schema: Schema.Struct<F> & WithoutId<F>;
 	readonly between: B & TwoEnds<B>;
 	readonly right: W;
@@ -126,6 +138,7 @@ export interface LinkOptions<F extends Fields, W extends Right, B extends Betwee
 	readonly access?: RulesOn<Ruled<F, B>, Person, LinkValues<F>>;
 	readonly offers?: OffersIn;
 	readonly when?: WhenOn<WithId<F>>;
+	readonly derives?: DerivesOn<WithId<F>, De>;
 }
 export interface WithAccess<F extends Fields, B extends Between, Person, Ac> {
 	readonly access?: Checked<Ac, Ruled<F, B>, Person, LinkValues<F>>;
@@ -138,6 +151,7 @@ const OPTIONS: Record<keyof LinkOptions<Fields, Right, Between, never>, true> = 
 	sees: true,
 	access: true,
 	offers: true,
+	derives: true,
 	when: true
 };
 
@@ -289,32 +303,35 @@ const buildLink = <
 	W extends Right,
 	const B extends Between,
 	Person extends Actor,
-	const Ac
+	const Ac,
+	const De
 >(
 	{ session, person: asker, holds }: Setup<Session, Person>,
 	name: N,
-	options: LinkOptions<F, W, B, Person> & WithAccess<F, B, Person, Ac>
+	options: LinkOptions<F, W, B, Person, De> & WithAccess<F, B, Person, Ac>
 ) => {
 	if (CHECKED) refuseUnknown(name, options, OPTIONS);
 	const { right, sees, offers = {} } = options;
-	const when = (options.when ?? {}) as Conditions;
+	const use = useOf(options);
 	const between: B = options.between;
 	const own: Fields = options.schema.fields;
 	if (CHECKED) checkOwn(name, own);
 	const schema = Schema.Struct({ id: Schema.String, ...own }) as unknown as WithId<F>;
 	const record = linkedOf<F>(schema);
-	const shown = keepUse(keepOffers(linkedAtOf<F>(record), offers), { when });
+	const shown = keepUse(keepOffers(linkedAtOf<F>(record), offers), use);
 	if (CHECKED) {
 		checkOffers(name, shown, between as never);
-		checkWhen(name, schema, when, between as never);
+		checkUse(name, schema, use, options.access as never, between as never);
 		checkEnds(name, schema, between);
 	}
-	checkHiddenUse(name, when, options.access as never);
-	const access = withHiddenUse(options.access ?? {}, when) as typeof options.access;
+	checkHiddenUse(name, use, options.access as never);
+	const access = withHiddenUse(options.access ?? {}, use) as typeof options.access;
 	checkTold(name, shown, access);
 	const rest = Struct.omit(schema.fields, between as never) as unknown as Fields;
 	const editing = Schema.Struct(rest) as unknown as RestWithId<F, B>;
 	const edits = Struct.omit(rest, ['id']);
+	const changes = changesOf<RestWithId<F, B>, keyof De>(editing, use.derives);
+	const editable = Object.keys(changes);
 	for (const field of Object.keys(access ?? {})) {
 		if (between.includes(field)) refuse(ruledEndMistake(name, field));
 		if (!(field in own)) refuse(ruleMistake(field));
@@ -348,7 +365,7 @@ const buildLink = <
 				input: {
 					...ends,
 					[SIDE]: Schema.optionalKey(Schema.Literals(between as unknown as readonly [B[0], B[1]])),
-					...inputsOf(editing, when)
+					...inputsOf<RestWithId<F, B>, keyof De>(editing, use)
 				},
 				events: [Added, Grew],
 				rejects: [FieldClosed, RecordOutOfSight, ReferenceRefused, RecordUnfit, LinkExists],
@@ -356,7 +373,7 @@ const buildLink = <
 			},
 			{
 				description: FOR_TOOLS
-					? `Link each record of ${between[0]} with each record of ${between[1]}, at most ${MOST_PAIRS} pairs at a time. All of them will be saved, or none. chosen names the field that a refusal of a pair will stand at, ${between[1]} if you leave it out.${linesOfUse(schema, when)}`
+					? `Link each record of ${between[0]} with each record of ${between[1]}, at most ${MOST_PAIRS} pairs at a time. All of them will be saved, or none. chosen names the field that a refusal of a pair will stand at, ${between[1]} if you leave it out.${linesOfUse(schema, use)}`
 					: ''
 			}
 		)
@@ -373,7 +390,7 @@ const buildLink = <
 			input: {
 				id: Schema.String,
 				revision: Schema.Int,
-				changes: onlyThese(changesOf(editing) as Changes<RestWithId<F, B>>)
+				changes: onlyThese(changes)
 			},
 			events: [Updated],
 			rejects: [
@@ -390,7 +407,7 @@ const buildLink = <
 		},
 		{
 			description: FOR_TOOLS
-				? `Change ${withArticle(words)}. Send only the fields that change, and the revision that you read last. The two records that it links stay.${linesOfUse(schema, when)}`
+				? `Change ${withArticle(words)}. Send only the fields that change, and the revision that you read last. The two records that it links stay.${linesOfUse(schema, use)}`
 				: ''
 		}
 	);
@@ -533,7 +550,7 @@ const buildLink = <
 
 	const decisionsOn = memoize((self: Domain.Aggregate.Any) => [
 		decisionOn(self, Add as unknown as Domain.Command.Any, 'add'),
-		...(Object.keys(edits).length > 0
+		...(editable.length > 0
 			? [decisionOn(self, Update as unknown as Domain.Command.Any, 'update')]
 			: []),
 		decisionOn(self, Remove, 'remove')
@@ -555,7 +572,7 @@ const buildLink = <
 		access: (access ?? {}) as Ac,
 		checks,
 		writes: right,
-		editable: Object.keys(edits),
+		editable,
 		link: parts,
 		between,
 		End,
@@ -592,13 +609,14 @@ export const linkWith =
 		W extends Right,
 		const B extends readonly [EndIn<F>, EndIn<F>],
 		const Ac extends RulesOn<Ruled<F, B>, Person, LinkValues<F>> = Record<never, never>,
-		const Of = unknown
+		const Of = unknown,
+		const De = unknown
 	>(
 		name: N,
-		options: LinkOptions<F, W, B, Person> &
+		options: LinkOptions<F, W, B, Person, De> &
 			WithAccess<F, B, Person, Ac> & { readonly offers?: OffersOn<WithId<F>, Of, B[number]> }
 	) =>
-		buildLink<N, F, Session, W, B, Person, Ac>(setup, name, options);
+		buildLink<N, F, Session, W, B, Person, Ac, De>(setup, name, options);
 
 export const emptierOf = <const N extends string>(name: N, aggregate: Domain.Aggregate.Any) => {
 	const {

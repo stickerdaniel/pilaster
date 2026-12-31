@@ -3,6 +3,7 @@ import * as InMemory from '@alchemy.run/domain/InMemory';
 import * as Effect from 'effect/Effect';
 import * as Headers from 'effect/http/Headers';
 import * as Layer from 'effect/Layer';
+import * as Logger from 'effect/Logger';
 import * as References from 'effect/References';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schedule from 'effect/Schedule';
@@ -15,51 +16,35 @@ import {
 	FieldClosed,
 	RecordArchived,
 	RecordMissing,
-	recordsOf,
 	RecordStore,
 	RecordUnfit,
 	snapshotOf
 } from '../index.ts';
+import {
+	guards,
+	MayPlan,
+	Named,
+	opens,
+	Records,
+	rightsOf,
+	seldom,
+	SignedIn,
+	type Someone
+} from './asking.ts';
+import {
+	LoanRecord,
+	Loans,
+	Machines,
+	Offers,
+	RepairRecord,
+	Rentals,
+	Repairs,
+	Shops
+} from './repairs.ts';
+import { writingTo } from './log.ts';
 import { makeBucket } from './tools.ts';
 
-const Someone = Schema.Struct({
-	id: Schema.String,
-	name: Schema.String,
-	lacks: Schema.Array(Schema.String)
-});
-type Someone = typeof Someone.Type;
-
-class Asker extends Domain.RequestContext<Asker>()('Events/Asker', Someone) {}
-class NotAllowed extends Schema.TaggedError<NotAllowed>()('NotAllowed', { right: Schema.String }) {}
-const needs = { error: NotAllowed };
-export class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Asker }>()('SignedIn', {
-	...needs,
-	requiredForClient: true
-}) {}
-class MayOpen extends RpcMiddleware.Service<MayOpen, { requires: Asker }>()('MayOpen', needs) {}
-export class MayPlan extends RpcMiddleware.Service<MayPlan, { requires: Asker }>()(
-	'MayPlan',
-	needs
-) {}
-
-const holds =
-	({ lacks }: Someone) =>
-	({ key }: Admin.Right) =>
-		!lacks.includes(key);
-export const Records = recordsOf({ session: SignedIn, person: Asker, holds });
-
-const opens = { list: SignedIn, record: MayOpen };
-const guards = [SignedIn, MayPlan] as const;
-const Named = {
-	id: Schema.String,
-	name: Schema.String.check(Schema.isNonEmpty())
-};
 const Tickets = Admin.Choice({ free: 'Free', sold: 'For sale', invited: 'By invitation' });
-const seldom = <const F extends string>(field: F) => ({
-	hidden: ({ person }: { readonly person: Someone }) => person.lacks.includes(`see ${field}`),
-	readOnly: ({ person }: { readonly person: Someone }) => person.lacks.includes(`write ${field}`)
-});
-
 export class MakerRecord extends Records.Aggregate('Maker', {
 	schema: Schema.Struct({ ...Named, secret: Schema.Boolean }),
 	right: MayPlan,
@@ -331,16 +316,26 @@ class HelpRecord extends Records.Link('Help', {
 }) {}
 class Helps extends Records.Resource('Helps', { from: HelpRecord, right: opens }) {}
 
-const resources = Records.all(Makers, Events, Coupons, Shows, Films, Tours, Stands, Outings, Helps);
+const resources = Records.all(
+	Makers,
+	Events,
+	Coupons,
+	Shows,
+	Films,
+	Tours,
+	Stands,
+	Outings,
+	Helps,
+	Shops,
+	Machines,
+	Repairs,
+	Rentals,
+	Offers,
+	Loans
+);
 class Planning extends Domain.Model('Planning', resources) {}
 export class PlanningApi extends Domain.Api('PlanningApi', { model: Planning }) {}
 connect(PlanningApi);
-
-const allow = (right: Admin.Right) =>
-	Effect.fn(function* <A, E, R>(effect: Effect.Effect<A, E, R>) {
-		const asker = yield* Asker;
-		return yield* holds(asker)(right) ? effect : new NotAllowed({ right: right.key });
-	});
 
 export const openEvents = Effect.fn(function* ({
 	store = RecordStore.layerMemory,
@@ -350,17 +345,8 @@ export const openEvents = Effect.fn(function* ({
 	readonly host?: ReturnType<typeof InMemory.make>['layer'];
 } = {}) {
 	const people = new Map<string, Someone>();
-	const rights = Layer.mergeAll(
-		Layer.succeed(SignedIn, (effect, { headers }) => {
-			const asker = people.get(headers['person'] ?? '');
-			return asker
-				? Effect.provideService(effect, Asker, asker)
-				: Effect.fail(new NotAllowed({ right: SignedIn.key }));
-		}),
-		Layer.succeed(MayOpen, allow(MayOpen)),
-		Layer.succeed(MayPlan, allow(MayPlan)),
-		Layer.succeed(Records.People, { now: (id) => Effect.succeed(people.get(id) ?? null) })
-	);
+	const heard: string[] = [];
+	const rights = rightsOf(people);
 	const context = yield* Layer.build(
 		resources.guards.pipe(
 			Layer.provideMerge(Planning.layer(resources.layer)),
@@ -368,7 +354,8 @@ export const openEvents = Effect.fn(function* ({
 			Layer.provide(host ?? InMemory.make().layer),
 			Layer.provide(Layer.succeed(FileStore, makeBucket().store)),
 			Layer.provideMerge(store),
-			Layer.provideMerge(rights)
+			Layer.provideMerge(rights),
+			Layer.provideMerge(Logger.layer([writingTo(heard)]))
 		)
 	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
@@ -410,6 +397,34 @@ export const openEvents = Effect.fn(function* ({
 		);
 	const bringHelp = (links: Parameters<typeof HelpRecord.bring>[0]) =>
 		here(HelpRecord.bring(links, { commandId: 'move help' }));
+	const bringRepairs = (rows: Parameters<typeof RepairRecord.bring>[0]) =>
+		here(RepairRecord.bring(rows, { commandId: 'move repairs' }));
+	const bringLoans = (links: Parameters<typeof LoanRecord.bring>[0]) =>
+		here(LoanRecord.bring(links, { commandId: 'move loans' }));
+	const repairedBefore = Effect.fn(function* (
+		repair: Pick<typeof RepairRecord.schema.Type, 'id' | 'machineId'> &
+			Partial<typeof RepairRecord.schema.Type>
+	) {
+		const repairs = yield* here(RepairRecord);
+		const record = {
+			name: repair.id,
+			shop: '',
+			battery: null,
+			drive: null,
+			insured: null,
+			longest: null,
+			area: null,
+			hours: 0,
+			isLent: false,
+			lentId: null,
+			lentDrive: null,
+			...repair,
+			revision: 1,
+			archived: false
+		};
+		const created = new RepairRecord.Created({ record, by: { id: 'ada', name: 'Ada' } });
+		yield* repairs.import(repair.id, [created], { commandId: `old ${repair.id}` });
+	});
 	const ended = (id: string, client: typeof ada = ada) =>
 		client.PilasterRunAnswer({ id }).pipe(
 			Effect.repeat({
@@ -418,5 +433,17 @@ export const openEvents = Effect.fn(function* ({
 			}),
 			Effect.timeout('60 seconds')
 		);
-	return { ada, as, heldBefore, bring, bringOutings, bringHelp, ended };
+	return {
+		ada,
+		as,
+		heldBefore,
+		bring,
+		bringOutings,
+		bringHelp,
+		bringRepairs,
+		bringLoans,
+		repairedBefore,
+		heard,
+		ended
+	};
 });

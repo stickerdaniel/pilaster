@@ -9,6 +9,7 @@ type Values = Readonly<Record<string, unknown>>;
 export interface Beside {
 	readonly asked: AnyRecord;
 	readonly problems: readonly Unfit[];
+	readonly sendersOf?: (path: string) => readonly string[];
 }
 
 export const fitOf =
@@ -26,6 +27,7 @@ export const fitOf =
 	) => {
 		const { fields } = sighted.schema;
 		const found = unfitIn({ fields, filters: checks.filters }, record, stored);
+		const { sendersOf = (path: string) => [path] } = beside;
 		if (found.length + beside.problems.length === 0) return Effect.void;
 		const isWhole = mayRead(person, stored, record);
 		const withheld = [record, ...(stored ? [stored] : [])].flatMap((each) =>
@@ -40,7 +42,7 @@ export const fitOf =
 			const isSeen = (field: string) =>
 				(isWhole || isOwn(field)) && !withheld.includes(ownerOf(fields, field));
 			return problems.map(({ at, text, reads }) => ({
-				fields: at.filter(isSeen),
+				fields: [...new Set(at.flatMap(sendersOf))].filter(isSeen),
 				text: [...reads, ...at].every(isSeen) ? text : null
 			}));
 		};

@@ -2,14 +2,14 @@ import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
 import type { Html } from 'effect/ui/html';
 import {
-	requiredIn,
 	conditionTextOf,
-	followedIn,
 	isEmptyAt,
 	isUnusedValue,
 	leadingTo,
 	lossTextOf,
 	neededIn,
+	passedIn,
+	requiredIn,
 	unusedIn,
 	unusedValueOf,
 	unusedWordsOf,
@@ -98,7 +98,7 @@ export const usedIn = (
 			out.map((field) => [field, held ? held[field] : unusedValueOf(schema, field)])
 		)
 	};
-	const followed = followedIn(schema, asked, held ?? null);
+	const followed = passedIn(schema, asked, held ?? null).finished;
 	const read = ruled.filter((field) => asked[field] !== undefined);
 	const lacks = (field: string) =>
 		before !== undefined && !before.has(field) && isEmptyAt(schema, field, held?.[field]);
