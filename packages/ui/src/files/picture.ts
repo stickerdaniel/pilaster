@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Component, Mount, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Button, ClippedText, cn, Icon, ImageIcon } from '#repo/components/internal';
+import { Button, ClippedText, cn, Icon, ImageIcon, tileIn } from '#repo/components/internal';
 import { StoredFile } from '#repo/core/internal';
 import { searchFallback } from '../pages/fallbacks.ts';
 import { KEPT_FOR, smallCopiesOf } from './small-copies.ts';
@@ -12,6 +12,8 @@ import { WatchPicture } from './watch-picture.ts';
 import { WatchReturn } from './watch-return.ts';
 
 const SIZES = { cell: 'size-8', part: 'size-14', page: 'size-24 md:size-30' };
+
+export const TileShape = Schema.Struct({ width: Schema.Finite, height: Schema.Finite });
 
 const Message = UiSchema.TaggedEnum({
 	Found: { address: Schema.NullOr(Schema.String), at: Schema.Finite },
@@ -23,7 +25,7 @@ const Message = UiSchema.TaggedEnum({
 	Settled: {}
 });
 
-const Miss = Mount.make('Miss', {}, () => Effect.void);
+export const Miss = Mount.make('Miss', {}, () => Effect.void);
 
 const isDrawable = (address: string) =>
 	Effect.promise(() => {
@@ -71,7 +73,8 @@ export const pictureOf = (kit: Whole) => {
 		props: Schema.Struct({
 			record: Schema.String,
 			file: StoredFile,
-			look: Schema.Literals(['cell', 'part', 'page'])
+			look: Schema.Literals(['cell', 'part', 'page']),
+			shape: Schema.optionalKey(TileShape)
 		}),
 		model: Schema.Struct({
 			address: Schema.String,
@@ -123,18 +126,19 @@ export const pictureOf = (kit: Whole) => {
 			];
 		},
 		view: (h, { address, state, view }) => {
-			const { record, file, look } = h.props;
+			const { record, file, look, shape } = h.props;
 			const { name } = file;
 			const isLost = state === 'Lost' || state === 'Gone';
 			const mark = h.span.key(state).children(Icon(h, ImageIcon, 'size-4'));
 			const tile = Button(h, {
 				variant: 'ghost',
 				size: 'icon',
-				class: cn('rounded-sm bg-muted text-muted-foreground', SIZES[look]),
+				class: cn('rounded-sm bg-muted text-muted-foreground', shape ? 'h-auto' : SIZES[look]),
 				props: { type: 'button' },
 				onPress: Message.Opened()
 			})
 				.key('tile')
+				.style(shape ? tileIn(shape) : {})
 				.attr('aria-label', `Open ${name}`)
 				.children(
 					state === 'Draws'

@@ -14,12 +14,12 @@ export const transferOf = (page: Page, samples: readonly Sample[]) =>
 			let body: BlobPart = new Uint8Array(size ?? 1000);
 			if (picture) {
 				const canvas = document.createElement('canvas');
-				canvas.width = 300;
-				canvas.height = 200;
+				canvas.width = 600;
+				canvas.height = 400;
 				const pen = canvas.getContext('2d');
 				if (pen) {
 					pen.fillStyle = picture;
-					pen.fillRect(0, 0, 300, 200);
+					pen.fillRect(0, 0, 600, 400);
 				}
 				body = await new Promise<Blob>((done) => canvas.toBlob((blob) => done(blob ?? new Blob())));
 			}
