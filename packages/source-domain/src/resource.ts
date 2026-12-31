@@ -494,7 +494,7 @@ export const resourceWith =
 			resource: () => resource as unknown as AnyResource,
 			title,
 			takesLens: lenses.length > 0,
-			filterAs,
+			ownFilters,
 			shape: {
 				name: version === 0 ? resourceName : `${resourceName}.${version}`,
 				of: { aggregate: name, resource: resourceName },

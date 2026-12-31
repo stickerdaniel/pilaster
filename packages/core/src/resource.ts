@@ -388,6 +388,9 @@ export const Resource = <
 	return resource;
 };
 
+export const ownFilterIn = ({ ownFilters }: Pick<AnyResource, 'ownFilters'>, name: string) =>
+	Object.hasOwn(ownFilters, name) ? ownFilters[name] : undefined;
+
 type FilterSetup = Pick<AnyResource, 'schema' | 'filterAs'>;
 
 export const narrowingIn = ({ schema, filterAs }: FilterSetup, field: string) => {

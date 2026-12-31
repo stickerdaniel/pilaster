@@ -139,7 +139,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 			...filters,
 			...lenses.flatMap(({ list }) => list ?? [])
 		];
-		return [...shown, ...added.filter(setup.bound.draws(resource))];
+		return [...shown, ...added].filter(setup.bound.draws(resource));
 	};
 	const lists = panel.resources.flatMap((resource) => [resource, ...ownListsOf(resource)]);
 	const outOfMenu = new Set(

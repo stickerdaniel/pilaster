@@ -199,7 +199,7 @@ export const viewOn = (
 	].filter((part) => typeof part === 'string');
 
 	const closedNames = [
-		...closed.map((field) => kit.field(field).title),
+		...closed.map(kit.filterTitle),
 		...(parts?.isSearchClosed ? ['its search'] : [])
 	];
 	const notices = [
@@ -275,7 +275,7 @@ export const viewOn = (
 					.class(
 						'flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-dashed pr-3 pl-2.5 text-sm text-muted-foreground max-md:h-10'
 					)
-					.children(Icon(h, LockIcon, 'size-3.5'), kit.field(field).title)
+					.children(Icon(h, LockIcon, 'size-3.5'), kit.filterTitle(field))
 			),
 			isChanged &&
 				Button(h, {

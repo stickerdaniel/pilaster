@@ -230,7 +230,7 @@ export interface Listed {
 	readonly title: string;
 	readonly shape: TableShape;
 	readonly takesLens: boolean;
-	readonly filterAs: AnyResource['filterAs'];
+	readonly ownFilters: AnyResource['ownFilters'];
 	readonly rows: Domain.Projection.Any;
 	readonly past?: { readonly rows: Domain.Projection.Any; readonly table: string } | undefined;
 	readonly waits: readonly Domain.Projection.Any[];

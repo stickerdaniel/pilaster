@@ -204,9 +204,7 @@ export {
 } from './offers.ts';
 export {
 	actingOn,
-	fieldsOfWhere,
 	lensOn,
-	mayNarrow,
 	mayUse,
 	narrowedOf,
 	ownListsOf,
@@ -217,7 +215,15 @@ export {
 	type Viewer
 } from './lens.ts';
 export type { Open } from './open.ts';
-export { choiceOf, type OwnChoice, type OwnFilter } from './own-filter.ts';
+export {
+	choiceOf,
+	closedTo,
+	fieldsOfWhere,
+	mayNarrow,
+	wheresOf,
+	type OwnChoice,
+	type OwnFilter
+} from './own-filter.ts';
 export {
 	checkOffered,
 	isOwn,
@@ -286,6 +292,7 @@ export {
 	mayRead,
 	mayShareViews,
 	narrowingIn,
+	ownFilterIn,
 	SAVED_VIEW,
 	ARCHIVED_AT,
 	LIST_PLACE,

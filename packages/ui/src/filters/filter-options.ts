@@ -66,14 +66,14 @@ export const filterOptionsOf = (kit: Kit) =>
 		},
 		view: (h, { text, taken }) => {
 			const { asks, none, items, chosen, person } = h.props;
-			const { title, as, langOf } = kit.field(h.props.field);
+			const { as, langOf } = kit.filter(h.props.field) ?? kit.field(h.props.field);
 			const first = Option.getOrUndefined(AsyncResult.value(h.queries.first));
 			const searches = text.trim() !== '' && first?.complete === false;
 			const answer = searches ? h.queries.found : h.queries.first;
 			const settled = AsyncResult.isSuccess(answer) && !(searches && answer.waiting);
 			const found =
 				Option.getOrUndefined(AsyncResult.value(answer))?.entries ?? first?.entries ?? [];
-			const showsDetail = kit.showsDetail(h.props.field, person);
+			const showsDetail = asks && kit.showsDetail(h.props.field, person);
 			const offered = asks
 				? found.map(({ id, label, detail }) => ({
 						value: JSON.stringify(id),
@@ -90,7 +90,7 @@ export const filterOptionsOf = (kit: Kit) =>
 			].filter(({ value }, index, all) => all.findIndex((each) => each.value === value) === index);
 			return FilterList(h, {
 				key: 'options',
-				label: title,
+				label: kit.filterTitle(h.props.field),
 				placeholder: 'Search...',
 				empty: !asks
 					? 'No matches.'

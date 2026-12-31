@@ -960,7 +960,7 @@ export const recordFormOf = (
 						idle,
 						field === null
 							? 'The server does not start this. Close it and try again.'
-							: `The filter "${kit.field(field).title}" is closed to you.`
+							: `The filter "${kit.filterTitle(field)}" is closed to you.`
 					)
 				),
 			Invalid: ({ inputs }) => $.set(withInvalid(idle, inputs) ?? notStarted(idle, NOT_ACCEPTED)),

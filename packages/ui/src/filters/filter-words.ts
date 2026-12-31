@@ -9,7 +9,8 @@ export const nameKey = (field: string, value: unknown) => `${field} ${String(val
 
 const wordsIn = (kit: Kit, field: string, values: readonly unknown[], names: Names) => {
 	const drawn = kit.filter(field) ?? kit.field(field);
-	return narrowedText(kit.field(field), values, (value) =>
+	const text: AnyBoundField['text'] = (given) => kit.field(field).text(given);
+	return narrowedText({ text }, values, (value) =>
 		drawn.relation ? (names[nameKey(field, value)] ?? '') : drawn.text({ value: value as never })
 	);
 };
@@ -25,7 +26,7 @@ export const membersOf = (kit: Kit, entry: string, fields: readonly string[]) =>
 	fields.filter((field) => entryOf(kit, field) === entry);
 
 export const titleOf = (kit: Kit, entry: string) =>
-	isGroup(kit, entry) ? entry : kit.field(entry).title;
+	isGroup(kit, entry) ? entry : kit.filterTitle(entry);
 
 export const entryWords = (
 	kit: Kit,
@@ -53,8 +54,11 @@ const isListed = (kit: Kit, field: string) => narrowingIn(kit.resource, field) =
 
 export const anyOf = (kit: Kit, field: string) => {
 	if (isGroup(kit, field)) return `${field}: any`;
-	const { title, kind, relation } = kit.field(field);
-	return isListed(kit, field) && (relation || kind === 'choice' || kind === 'country')
+	const { kind, relation, any } = kit.filter(field) ?? kit.field(field);
+	const title = kit.filterTitle(field);
+	return any !== 'title' &&
+		isListed(kit, field) &&
+		(relation || kind === 'choice' || kind === 'country')
 		? `All ${pluralOf(title.toLowerCase())}`
 		: `${title}: any`;
 };

@@ -177,7 +177,7 @@ export const filterPopupOf = (kit: Kit) => {
 							Finished: () => PopupMessage.Closed()
 						}
 					});
-				const asks = kit.field(field).relation !== undefined;
+				const asks = drawnAs(field).relation !== undefined;
 				const items = asks ? [] : itemsOf(field);
 				const keyed = values.map((value) => JSON.stringify(value));
 				return FilterOptions(h, {

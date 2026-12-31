@@ -5,6 +5,7 @@ import {
 	After,
 	Available,
 	AvailableIn,
+	choiceOf,
 	Deletion,
 	filterableIn,
 	filterOf,
@@ -32,6 +33,7 @@ import {
 	type Listing,
 	type Noun,
 	type Offers,
+	type OwnFilter,
 	type OwnLens,
 	type PlacedPage,
 	type RecordSchema,
@@ -138,12 +140,31 @@ const rowOf = ({ sighted: { schema } }: Origin, actions: readonly AnyAction[]) =
 	available: AvailableIn(actions.filter(({ on }) => on))
 });
 
-const filtersOf = ({ fields }: RecordSchema, filters: readonly string[]) => {
+const toldOf = ({ title, choices }: OwnFilter) =>
+	`${title}. ${Object.entries(choices)
+		.map(([name, choice]) => `${name}: ${choice.title}.`)
+		.join(' ')}`;
+
+const filtersOf = (
+	{ fields }: RecordSchema,
+	filters: readonly string[],
+	ownFilters: AnyResource['ownFilters'] = {}
+) => {
 	const asked = filters.map((field) => [field, filterOf(fields[field] ?? Schema.Never)]);
-	return onlyThese(Object.fromEntries(asked) as Schema.Struct.Fields);
+	const own = Object.values(ownFilters).flatMap((filter) =>
+		filter
+			? [[filter.filterName, filterOf(choiceOf(filter)).annotate({ description: toldOf(filter) })]]
+			: []
+	);
+	return onlyThese(Object.fromEntries([...asked, ...own]) as Schema.Struct.Fields);
 };
 
-export const filteredBy = <R extends AnyResource>({ origin, shape, takesLens }: Listed) => {
+export const filteredBy = <R extends AnyResource>({
+	origin,
+	shape,
+	takesLens,
+	ownFilters
+}: Listed) => {
 	const { schema } = origin.sighted;
 	const lens = Schema.optionalKey(Schema.String);
 	return {
@@ -151,7 +172,8 @@ export const filteredBy = <R extends AnyResource>({ origin, shape, takesLens }: 
 		search: Schema.String,
 		filters: filtersOf(
 			schema,
-			filterableIn({ schema, filters: shape.filters })
+			filterableIn({ schema, filters: shape.filters }),
+			ownFilters
 		) as unknown as Schema.Codec<Filtered<R>['filters']>
 	};
 };

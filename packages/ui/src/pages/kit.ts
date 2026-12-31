@@ -10,6 +10,7 @@ import {
 	actingOn,
 	answersAfter,
 	calendarFor,
+	closedTo,
 	fieldsOfWhere,
 	filterableIn,
 	hasRecordLinks,
@@ -36,6 +37,7 @@ import {
 	mayUse,
 	Opens,
 	otherEndOf,
+	ownFilterIn,
 	partsIn,
 	referencesIn,
 	seenBy,
@@ -44,6 +46,7 @@ import {
 	stateAvailability,
 	takesHere,
 	whereOf,
+	wheresOf,
 	withArticle,
 	wordsOf,
 	type Access,
@@ -187,8 +190,9 @@ const listOf = (setup: Setup, whole: AnyResource, lens?: AnyLens) => {
 		acts: lens && isOwn(lens) ? actingOn(whole, lens) : resource,
 		title: lens?.title ?? capital(resource.noun.other),
 		listHref: pathOf(lens?.lensId ?? resource.resourceName),
-		seenBy: (person: string) => seenBy(resource, personOf(person)),
-		mayHide: (person: string) => mayHide(resource, personOf(person)),
+		seenBy: (person: string) =>
+			seenBy(resource, personOf(person), closedTo(resource, viewerOf(setup, person))),
+		mayHide: (person: string) => closedTo(resource, viewerOf(setup, person)),
 		mayShow: (person: string) => mayShow(resource, personOf(person)),
 		calendarFor: (person: string) =>
 			mayRead(resource, 'list', holds(person))
@@ -221,7 +225,7 @@ export const lensOf = ({ lenses }: Entry, name: string | undefined) =>
 	lenses.find(({ resource }) => resource.lens?.lensId === name);
 
 export const boardOf = (setup: Setup, dashboard: AnyDashboard) => {
-	const { panel, personOf, holds } = setup;
+	const { panel, holds } = setup;
 	const { dashboardName, title, metrics, periods, startsWith } = dashboard;
 	const lists = dashboard.lists.flatMap((lens) =>
 		panel.resources
@@ -229,7 +233,7 @@ export const boardOf = (setup: Setup, dashboard: AnyDashboard) => {
 			.map((whole) => ({ whole, lens, name: `${dashboardName}.${lens.lensId}` }))
 	);
 	const metricsFor = (person: string) =>
-		metrics.filter((metric) => mayCount(metric, personOf(person), holds(person)));
+		metrics.filter((metric) => mayCount(metric, viewerOf(setup, person)));
 	const listsFor = (person: string) =>
 		lists.filter(
 			({ whole, lens }) =>
@@ -454,7 +458,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const isSeenBy =
 		(person: string) =>
 		({ metric, through }: Pick<NumberCard, 'metric' | 'through'>) =>
-			mayCount(metric, personOf(person), holds(person)) &&
+			mayCount(metric, viewerOf(setup, person)) &&
 			(through === undefined || !mayHide(metric.of, personOf(person))(through));
 
 	const relatedBy = (relation: unknown) =>
@@ -504,11 +508,20 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		return isKept && !namesArchived(person) ? [false] : [false, true];
 	};
 
+	const draws = bound.draws(resource);
+
 	return {
 		...entry,
 		types: fieldTypes,
-		narrowedBy: (person: string) =>
-			lens ? fieldsOfWhere(whereOf(lens, viewerOf(setup, person))) : [],
+		narrowedBy: (person: string, filters: Values) => {
+			const viewer = viewerOf(setup, person);
+			const behind = Object.entries(filters).flatMap(([name, values]) => {
+				const own = ownFilterIn(resource, name);
+				if (!own) return [name];
+				return wheresOf(own, viewer, Array.isArray(values) ? values : []).flatMap(fieldsOfWhere);
+			});
+			return [...(lens ? fieldsOfWhere(whereOf(lens, viewer)) : []), ...behind];
+		},
 		noun,
 		one: capital(noun.one),
 		create,
@@ -524,8 +537,10 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			opens === undefined ? applySaved(resource, row, saved) : row,
 		field,
 		lastingIn,
-		draws: bound.draws(resource),
+		draws,
 		filter: (id: string) => bound.filters(resource)[id],
+		filterTitle: (name: string) =>
+			ownFilterIn(resource, name)?.title ?? (draws(name) ? field(name).title : wordsOf(name)),
 		inputs,
 		load: (ids: readonly string[]) => bound.load(resource, ids),
 		preload: async (action: AnyAction) => {

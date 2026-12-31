@@ -374,7 +374,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				[field, values.filter((value) => !chosen[field]?.includes(value as never))] as const
 		);
 		return [...Object.entries(chosen), ...inView].flatMap(([field, values]) =>
-			kit.field(field).relation
+			(kit.filter(field) ?? kit.field(field)).relation
 				? values.flatMap((value) => (value === null ? [] : [{ field, value }]))
 				: []
 		);
@@ -640,7 +640,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		const results = [queries.page, ...queries.neighbours.map(({ result }) => result)];
 		const { at, near } = pageOfRows(props, queries);
 		const path = routes.printPath(route);
-		const narrowing = [...kit.narrowedBy(person), ...Object.keys(filters)];
+		const narrowing = kit.narrowedBy(person, valuesOf(filters));
 		return {
 			person,
 			list: listOf(props),
