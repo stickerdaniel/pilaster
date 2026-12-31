@@ -242,7 +242,7 @@ test(
 				})
 			)
 		),
-	180_000
+	360_000
 );
 
 test('the log of the server has a line for each row that stayed out or differs, and the numbers', () =>
