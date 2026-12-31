@@ -103,7 +103,7 @@ test('a person who types before the code of the offers is there keeps the text, 
 		if ((await readFile(join(DIST, pathname), 'utf8')).includes('TakeCaret')) await gate.promise;
 		return route.fallback();
 	});
-	await page.getByRole('link', { name: 'New guest' }).click();
+	await page.getByRole('button', { name: 'New guest' }).click();
 	const city = field(form(page), 'City');
 	await city.focus();
 	await page.keyboard.type('brl');
@@ -122,17 +122,16 @@ test('a street that a rule hides from this person is offered to the office alone
 	page,
 	context
 }) => {
-	const offered = async (page: Page, person: string) => {
+	const offered = async (page: Page, person: string, streets: readonly string[]) => {
 		await openForm(page, person);
 		const street = field(form(page), 'Street');
 		await street.fill('hidden');
 		await expect.poll(() => asked(page)).toEqual(['hidden']);
 		await street.fill('hi');
-		await expect(offers(page).first()).toBeVisible();
-		return offers(page).allTextContents();
+		await expect(offers(page)).toHaveText(streets);
 	};
-	expect(await offered(page, '1')).toEqual(['Hill Road', 'High Street', 'Hidden Lane']);
-	expect(await offered(await context.newPage(), '10')).toEqual(['Hill Road', 'High Street']);
+	await offered(page, '1', ['Hill Road', 'High Street', 'Hidden Lane']);
+	await offered(await context.newPage(), '10', ['Hill Road', 'High Street']);
 });
 
 test('in a row of the list, Enter saves the text as typed or the offer that is marked, and goes on', async ({
