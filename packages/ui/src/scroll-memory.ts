@@ -29,6 +29,7 @@ export const rememberScroll = Layer.effectDiscard(
 		const entries = new Map<number, Offsets>();
 		let { index: entry, seq } = router.location();
 		let shown = page();
+		let drawn = shown;
 		const remember = () => {
 			shown ??= page();
 			const isOfNext = router.location().seq !== seq && page() !== shown;
@@ -37,6 +38,23 @@ export const rememberScroll = Layer.effectDiscard(
 		yield* Effect.acquireRelease(
 			Effect.sync(() => document.addEventListener('scroll', remember, true)),
 			() => Effect.sync(() => document.removeEventListener('scroll', remember, true))
+		);
+		const placeBeforePaint = () => {
+			if (page() === drawn) return;
+			drawn = page();
+			const { action, index, seq: next } = router.location();
+			if (action !== 'pop' || next === seq) return;
+			[shown, entry, seq] = [drawn, index, next];
+			scrollAll(entries.get(index));
+			remember();
+		};
+		yield* Effect.acquireRelease(
+			Effect.sync(() => {
+				const changes = new MutationObserver(placeBeforePaint);
+				changes.observe(document, { childList: true, subtree: true });
+				return changes;
+			}),
+			(changes) => Effect.sync(() => changes.disconnect())
 		);
 		yield* router.settled.pipe(
 			Stream.runForEach(({ location: { action, url, seq: settled }, from, index, quiet }) =>

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { manifest, open, set, standsStill, test, visit } from './demo.ts';
+import { drawn, holdTasks, manifest, open, set, standsStill, test, visit } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -60,6 +60,14 @@ const countFades = (page: Page) =>
 	});
 const fades = (page: Page) => page.evaluate(() => Reflect.get(window, 'fades') as number);
 
+const holdTasksFromBack = (page: Page) =>
+	page.evaluate(() =>
+		addEventListener('popstate', () => dispatchEvent(new Event('hold now')), {
+			capture: true,
+			once: true
+		})
+	);
+
 const openDecline = async (page: Page, text = '') => {
 	await expect(heading(page)).toHaveText(CODE);
 	await decline(page).click();
@@ -103,6 +111,35 @@ test('going back returns the filter, the page and both scroll offsets', async ({
 	await expect.poll(() => offsets(page)).toEqual(before);
 	await expect.poll(() => page.evaluate(() => Reflect.get(window, 'seen')[0])).toBe(600);
 });
+
+for (const { width } of [DESKTOP, PHONE])
+	test(`the first picture after Back has the list at its old place at ${width} px`, async ({
+		page,
+		full
+	}) => {
+		await page.setViewportSize({ width, height: 480 });
+		const tasks = await holdTasks(page, undefined, { framesRun: true });
+		await open(page, full, { path: '/bookings?status=confirmed' });
+		const code = `BK-${manifest.B8.bookingIds[0]}`;
+		await expect(firstCode(page)).toHaveText(code);
+		await expect(page.getByRole('button', { name: 'Save view' })).toBeVisible();
+		await scrollTo(boxes(page).last(), 400);
+		await scrollTo(boxes(page).first(), 600);
+		const before = await offsets(page);
+		expect(Math.max(...before)).toBeGreaterThan(100);
+		await firstCode(page).getByRole('link').dispatchEvent('click');
+		await expect(heading(page)).toHaveText(code);
+		await expect.poll(() => offsets(page)).toEqual([0]);
+		await holdTasksFromBack(page);
+		await page.goBack();
+		await expect(firstCode(page)).toHaveText(code);
+		await drawn(page);
+		expect(await offsets(page)).toEqual(before);
+		await scrollTo(boxes(page).last(), 200);
+		await tasks.release();
+		await expect(heading(page)).toBeFocused();
+		expect(await offsets(page)).toEqual([before[0], 200]);
+	});
 
 test('Back between two pages of the list returns the offsets of each', async ({ page, full }) => {
 	await page.setViewportSize({ width: 1280, height: 480 });
