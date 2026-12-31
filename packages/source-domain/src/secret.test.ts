@@ -218,6 +218,62 @@ test('a person from whom the field is hidden gets no mark and cannot set it', ()
 		})
 	));
 
+test('a script brings a password that lies sealed, and a row that does not fit is told without it', () =>
+	run(
+		Effect.gen(function* () {
+			const database = yield* databaseOf(openAccounts as never)(postgres);
+			const accounts = (yield* database.serve()) as unknown as OpenAccounts;
+			const { ada, here, AccountRecord } = accounts;
+			const row = (id: string, password: string | null) => ({
+				id,
+				name: `Mail ${id}`,
+				password,
+				createdAt: 1_000
+			});
+			const bring = (rows: ReadonlyArray<ReturnType<typeof row>>, commandId = 'move') =>
+				here(AccountRecord.bring(rows, { commandId }));
+			const box = { subject: 'Account/box', box: `plain."${MARKER}"` } as never;
+			const moved = yield* bring([
+				row('post', FIRST),
+				row('bank', null),
+				row('short', 'Quag'),
+				row('box', box),
+				row('post', SECOND)
+			]);
+			expect(moved).toMatchObject({
+				brought: 2,
+				left: [
+					{ id: 'short', problems: [{ fields: ['password'] }] },
+					{ id: 'box', problems: [{ fields: ['password'] }] }
+				],
+				differs: [{ id: 'post', fields: ['password'] }]
+			});
+			expect(JSON.stringify(moved)).not.toContain('Quag');
+			expect((yield* boxPartsOf(accounts, 'post'))[0]).toBe('v1');
+			const { commits } = yield* create(ada, 'late');
+			const found = yield* detailsOf(ada, 'post', commits);
+			expect(JSON.stringify(found)).toContain('Mail post');
+			expect(JSON.stringify(found)).not.toContain(MARKER);
+			expect(yield* database.placesOf(MARKER)).toEqual([]);
+			expect(accounts.heard.join('\n')).not.toContain(MARKER);
+			const again = yield* bring([row('post', FIRST), row('bank', SECOND)], 'again');
+			expect(again).toMatchObject({
+				brought: 0,
+				differs: [{ id: 'bank', fields: ['password'] }]
+			});
+		})
+	));
+
+test('nobody is offered the passwords in use', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* openAccounts();
+			yield* create(ada, 'post');
+			const asked = yield* Effect.result(ada.AccountChoices({ field: 'password', search: 'v' }));
+			expect(Result.isFailure(asked) && asked.failure).toMatchObject({ _tag: 'FieldUnseen' });
+		})
+	));
+
 test('what a person types in the form of the panel arrives sealed', () =>
 	run(
 		Effect.gen(function* () {

@@ -76,6 +76,8 @@ const withSecrets = (
 
 export const ofAggregate = (fields: Fields, of: string) => withSecrets(fields, of, () => SecretBox);
 
+export const withTexts = (fields: Fields, of: string) => withSecrets(fields, of, (value) => value);
+
 export const withMarks = (fields: Fields, of: string) =>
 	withSecrets(fields, of, () => Schema.String);
 

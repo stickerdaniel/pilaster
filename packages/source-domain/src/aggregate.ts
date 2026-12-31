@@ -23,6 +23,7 @@ import {
 	heldTakenIn,
 	ownerOf,
 	type HoldsFile,
+	type SecretOf,
 	type OffersIn,
 	type Command,
 	type ListedIn,
@@ -865,7 +866,8 @@ const buildAggregate = <
 			S,
 			Archives,
 			Orders,
-			HoldsFile<S> extends true ? FileStore : never
+			| (HoldsFile<S> extends true ? FileStore : never)
+			| ([SecretOf<S>] extends [never] ? never : Domain.Vault)
 		>,
 		...((archives ? { Archive } : {}) as Archives extends false
 			? object

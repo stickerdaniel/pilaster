@@ -1,9 +1,11 @@
+import * as Domain from '@alchemy.run/domain';
 import type { ImportOutOfOrder, UnexpectedVersion } from '@alchemy.run/domain/Aggregate';
 import * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import {
 	differencesIn,
@@ -15,10 +17,12 @@ import {
 	readIssues,
 	referredIn,
 	relationsOf,
+	secretsIn,
 	unfitIn,
 	type RecordChecks,
 	type RecordSchema,
-	type Relation
+	type Relation,
+	type SecretOf
 } from '#repo/core/internal';
 import type { Held } from './deciding.ts';
 import { deletedIn } from './deletion.ts';
@@ -31,6 +35,7 @@ import type { Ordering } from './ordering.ts';
 import { chosenFrom, type Listed } from './origin.ts';
 import { DIGITS, placeAt, TIME } from './places.ts';
 import type { RecordUnfit } from './refusals.ts';
+import { withTexts } from './secrets.ts';
 
 export interface Problem {
 	readonly fields: readonly string[];
@@ -101,9 +106,17 @@ export interface BringingRows extends Bringing {
 	readonly before?: Moved | undefined;
 }
 
-export type BroughtRow<S extends RecordSchema, Archives extends boolean, Orders> = Schema.Struct<
-	Inputs<S>
->['Type'] & {
+type Given<S extends RecordSchema, Values = Schema.Struct<Inputs<S>>['Type']> = [
+	SecretOf<S>
+] extends [never]
+	? Values
+	: {
+			readonly [F in keyof Values]: F extends SecretOf<S>
+				? string | Extract<Values[F], null | undefined>
+				: Values[F];
+		};
+
+export type BroughtRow<S extends RecordSchema, Archives extends boolean, Orders> = Given<S> & {
 	readonly id: S['Type']['id'];
 	readonly createdAt: number;
 	readonly changedAt?: number | null | undefined;
@@ -150,6 +163,7 @@ const LATE = 'This time lies ahead of the clock of the server.';
 
 const thrownIn = (defect: unknown) =>
 	defect instanceof Error && Cause.isCause(defect.cause) ? Cause.squash(defect.cause) : defect;
+const TEXT = Domain.Sealed(Schema.String);
 const isGiven = (value: unknown) => value !== undefined && value !== null;
 const at = (field: string, text: string): Problem => ({ fields: [field], text });
 
@@ -183,17 +197,24 @@ export const bringWith = ({
 	ordering,
 	events: { Created, Updated, Archived }
 }: Rules) => {
-	const inputs = Schema.Struct({ id: schema.fields['id'] ?? Schema.String, ...inputsOf(schema) });
+	const inputs = Schema.Struct({
+		id: schema.fields['id'] ?? Schema.String,
+		...withTexts(inputsOf(name, schema), name)
+	});
 	const decode = Schema.decodeUnknownEffect(Schema.toType(inputs) as Schema.Codec<Values>);
 	const own = new Set<string>([...TIMES, ...(ordering ? ['listPlace'] : [])]);
 	const lists = Object.keys(schema.fields).filter((field) =>
 		holdsReferences(schema.fields[field] ?? Schema.Never)
 	);
+	const secrets = secretsIn(schema.fields);
 	const setups = new Map(fileFieldsOf(schema.fields));
 	const comparedWith = (row: Row) =>
 		Object.fromEntries(
 			Object.entries(schema.fields).filter(
-				([field, each]) => field !== 'id' && (row[field] !== undefined || !isMadeAtEachCall(each))
+				([field, each]) =>
+					field !== 'id' &&
+					!secrets.includes(field) &&
+					(row[field] !== undefined || !isMadeAtEachCall(each))
 			)
 		);
 	let targets: ReadonlyArray<Relation & { readonly target: Listed }> | undefined;
@@ -202,6 +223,41 @@ export const bringWith = ({
 			...relation,
 			target: chosenFrom(relation.relation(), `The field ${relation.field} of ${name}`)
 		})));
+
+	const subjectOf = (id: string) => `${name}/${id}`;
+	const textsIn = (values: Values) =>
+		secrets.flatMap((field) => {
+			const text = values[field];
+			return typeof text === 'string' ? [[field, text] as const] : [];
+		});
+	const vault = Effect.flatMap(
+		Effect.serviceOption(Domain.Vault),
+		Option.match({
+			onNone: () => Effect.die(`${name} holds secrets. Provide Domain.Vault`),
+			onSome: Effect.succeed
+		})
+	);
+	const sealed = Effect.fnUntraced(function* (row: Row, record: Recorded) {
+		const texts = textsIn(row);
+		if (texts.length === 0) return record;
+		const { seal } = yield* vault;
+		const boxes = yield* Effect.forEach(texts, ([field, text]) =>
+			Effect.map(seal(TEXT, subjectOf(record.id), text), (box) => [field, box] as const)
+		);
+		return { ...record, ...Object.fromEntries(boxes) };
+	}, Effect.orDie);
+	const textsOf = Effect.fnUntraced(function* (record: Recorded) {
+		const boxes = secrets.flatMap((field) => (record[field] ? [[field, record[field]]] : []));
+		if (boxes.length === 0) return {};
+		const { open } = yield* vault;
+		const texts = yield* Effect.forEach(boxes, ([field, box]) =>
+			Effect.map(
+				Effect.option(open(TEXT, box as never)),
+				(text) => [field, Option.getOrElse(Option.flatten(text), () => '')] as const
+			)
+		);
+		return Object.fromEntries(texts) as Values;
+	});
 
 	const valuesIn = (row: Row) =>
 		Object.fromEntries(
@@ -215,6 +271,12 @@ export const bringWith = ({
 			lists.flatMap((field) =>
 				Array.isArray(values[field]) ? [[field, [...new Set(values[field])]]] : []
 			)
+		),
+		...Object.fromEntries(
+			textsIn(values).map(([field]) => [
+				field,
+				{ subject: subjectOf(String(values['id'])), box: '' }
+			])
 		),
 		id: String(values['id']),
 		revision: 1,
@@ -232,7 +294,7 @@ export const bringWith = ({
 					const steps = path.map((step) => String(typeof step === 'object' ? step.key : step));
 					const [field = ''] = steps;
 					const text =
-						message ||
+						(!secrets.includes(field) && message) ||
 						(field in values ? 'This value does not fit the field.' : 'This value is missing.');
 					const fields = pathsAt(inputs.fields, steps, values);
 					return { fields: fields.length > 0 ? fields : [field], text };
@@ -330,7 +392,7 @@ export const bringWith = ({
 			Effect.gen(function* () {
 				const state = yield* host.get(record.id);
 				if (deletedIn(state) || isHeld(state)) return 'there' as const;
-				yield* host.import(record.id, eventsOf(row, record, by), {
+				yield* host.import(record.id, eventsOf(row, yield* sealed(row, record), by), {
 					commandId: `${commandId}/${record.id}`,
 					expectedVersion: version
 				});
@@ -393,10 +455,12 @@ export const bringWith = ({
 				former: Recorded,
 				isAway: boolean,
 				row: Row,
-				record: Recorded
+				record: Recorded,
+				texts: Values
 			) => {
 				const fields = [
 					...differencesIn(comparedWith(row), former, record).map(({ path }) => path),
+					...secrets.filter((field) => (texts[field] ?? null) !== (row[field] ?? null)),
 					...(archives && isAway !== isGiven(row.archivedAt) ? ['archivedAt'] : [])
 				];
 				if (fields.length > 0) differs.push({ of: name, id, fields });
@@ -410,13 +474,15 @@ export const bringWith = ({
 				}
 				if (held && record) {
 					known.set(keyOf(name, id), 'there');
-					if (problems.length === 0) compare(id, held, held.archived === true, row, record);
+					if (problems.length === 0)
+						compare(id, held, held.archived === true, row, record, yield* textsOf(held));
 					else differs.push({ of: name, id, fields: problems.flatMap(({ fields }) => fields) });
 					continue;
 				}
 				const first = former.get(keyOf(name, id)) ?? fresh.get(id);
 				if (problems.length > 0 || !record) leave(id, problems);
-				else if (first) compare(id, first.record, isGiven(first.row.archivedAt), row, record);
+				else if (first)
+					compare(id, first.record, isGiven(first.row.archivedAt), row, record, first.row);
 				else fresh.set(id, { row, record });
 			}
 
