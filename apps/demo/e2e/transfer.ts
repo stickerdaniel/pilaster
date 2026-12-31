@@ -45,11 +45,8 @@ export const paste = async (page: Page, samples: readonly Sample[], text = '') =
 	return page.evaluate(
 		([clipboard, text]) => {
 			if (text) clipboard.setData('text/plain', text);
-			const event = new ClipboardEvent('paste', {
-				bubbles: true,
-				cancelable: true,
-				clipboardData: clipboard
-			});
+			const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+			Object.defineProperty(event, 'clipboardData', { value: clipboard });
 			return !(document.activeElement ?? document.body).dispatchEvent(event);
 		},
 		[clipboard, text] as const

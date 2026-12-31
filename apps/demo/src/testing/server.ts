@@ -84,6 +84,7 @@ const listenOnLoopback = Effect.fn(function* (
 	};
 	const served = new Map<string, RequestListener>();
 	const traffic: Exchange[] = [];
+	const filesOpened: string[] = [];
 	const server = createServer(async (incoming, outgoing) => {
 		try {
 			const path = incoming.url ?? '/';
@@ -101,6 +102,7 @@ const listenOnLoopback = Effect.fn(function* (
 						})
 					} as RequestInit)
 				);
+				if (incoming.method === 'GET') filesOpened.push(path);
 				outgoing.writeHead(answered.status, Object.fromEntries(answered.headers));
 				await pipeline(answered.body ?? [], outgoing);
 				return;
@@ -159,6 +161,7 @@ const listenOnLoopback = Effect.fn(function* (
 		url: `http://${LOOPBACK}:${port}`,
 		cut,
 		traffic,
+		filesOpened,
 		serve: (path: string, answer: RequestListener) => void served.set(path, answer),
 		restore: listen(port),
 		stopUploadAt: (bytes: number) =>
