@@ -696,6 +696,99 @@ test('a deletion waits for a VACUUM, and a save beside it goes on', () =>
 		})
 	));
 
+const Stock = Schema.Struct({ ...Part.fields, note: Schema.String, archived: Schema.Boolean });
+const stocked = { name: 'Stock', schema: Stock };
+const inStock = { where: { archived: false } };
+const stock = (count: number) =>
+	Array.from({ length: count }, (_, index) => {
+		const id = `${index}`;
+		const note = 'a long note '.repeat(25);
+		const row = { id, name: `part ${index}`, price: index, note, archived: index % 50 === 0 };
+		return { id, row, stream: `Stock/${id}`, seq: 1 };
+	});
+
+test('a count without the archived records reads an index and none of the rows', async () => {
+	const { sql, plans, explained, store } = await watched();
+	const table = await openTable(store, stocked);
+	await run(table.write(stock(3000)));
+	await run(sql`VACUUM (ANALYZE) "Stock"`);
+	plans.length = 0;
+	expect(await run(explained(table.count(inStock)))).toBe(2940);
+	const [{ pages } = { pages: 0 }] = await run(
+		sql<{ readonly pages: number }>`SELECT relpages AS pages FROM pg_class
+			WHERE oid = to_regclass('"Stock"')`
+	);
+	const [plan] = plans;
+	expect(plan!['Shared Hit Blocks'] + plan!['Shared Read Blocks']).toBeLessThan(pages / 3);
+}, 30_000);
+
+const olderStock = async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const sql = await run(Effect.provide(SqlClient, await run(Layer.build(client))));
+	const indexes = Effect.map(
+		sql<{ readonly name: string; readonly made: string }>`
+			SELECT indexname AS name, indexdef AS made FROM pg_indexes
+			WHERE schemaname = current_schema() AND tablename = 'Stock'`,
+		(found) => found.filter(({ made }) => made.includes('btree ("sort.name"'))
+	);
+	const kinds = Effect.map(indexes, (found) =>
+		found.map(({ made }) => (made.includes('value.archived') ? 'new' : 'old')).sort()
+	);
+	const table = await openTable(layerPostgres(client), stocked);
+	await run(table.write(stock(100)));
+	for (const { name } of await run(indexes)) await run(sql`DROP INDEX ${sql(name)}`);
+	await run(
+		sql`CREATE INDEX "515855080 Stock name" ON "Stock" ("sort.name", id) WHERE "row" IS NOT NULL`
+	);
+	expect(await run(kinds)).toEqual(['old']);
+	const start = Effect.gen(function* () {
+		const context = yield* Layer.build(layerPostgres(Layer.fresh(client)));
+		const opened = yield* Context.get(context, RecordStore).table({
+			...shape,
+			...stocked
+		} as unknown as TableShape<typeof Stock>);
+		return yield* opened.count(inStock);
+	});
+	return { sql, kinds, start };
+};
+
+test('two servers that start at once on an older table both answer, and the new index alone is left', async () => {
+	const { kinds, start } = await olderStock();
+	expect(await run(Effect.all([start, start], { concurrency: 2 }))).toEqual([98, 98]);
+	expect(await run(kinds)).toEqual(['new']);
+});
+
+test('a start that ends before its index stands leaves the old one, and the next start makes up for it', async () => {
+	const { sql, kinds, start } = await olderStock();
+	await run(
+		Effect.gen(function* () {
+			const save = sql`LOCK TABLE "Stock" IN ROW EXCLUSIVE MODE`;
+			const endSave = yield* holdWith(sql, save);
+			const starting = yield* Effect.forkScoped(start);
+			yield* untilBlocked(sql, 1);
+			yield* Fiber.interrupt(starting);
+			yield* endSave;
+		})
+	);
+	expect(await run(kinds)).toEqual(['old']);
+	expect(await run(start)).toBe(98);
+	expect(await run(kinds)).toEqual(['new']);
+});
+
+test('a start answers beside a long read, and the next one takes the old index away', async () => {
+	const { sql, kinds, start } = await olderStock();
+	await run(
+		Effect.gen(function* () {
+			const endRead = yield* holdWith(sql, sql`SELECT count(*) FROM "Stock"`);
+			expect(yield* start.pipe(Effect.timeout('5 seconds'))).toBe(98);
+			expect(yield* kinds).toEqual(['new', 'old']);
+			yield* endRead;
+		})
+	);
+	expect(await run(start)).toBe(98);
+	expect(await run(kinds)).toEqual(['new']);
+});
+
 test('200 deletions, 4 at once, end beside 10 runs that read the resource', () =>
 	run(
 		Effect.gen(function* () {

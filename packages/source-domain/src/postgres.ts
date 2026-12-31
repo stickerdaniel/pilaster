@@ -160,6 +160,14 @@ const columnsOf = (record: RecordSchema): readonly Column[] => {
 };
 
 const UNCOMPRESSED_BYTES = 8160;
+const LONGEST_HOLD = '1s';
+
+interface Index {
+	readonly name: string;
+	readonly columns: readonly string[];
+	readonly beside?: readonly string[];
+	readonly insteadOf?: string;
+}
 
 const openTable = Effect.fnUntraced(function* (
 	sql: SqlClient,
@@ -207,8 +215,18 @@ const openTable = Effect.fnUntraced(function* (
 			if (unfit) return yield* new PartUnfit({ table: name, list, field });
 		}
 		const first = sorts.slice(0, 1);
-		const orders = [
-			...sorts.map((by) => ({ name: by, columns: [sortNameOf(schema, by)] })),
+		const isArchivable = kindOf(schema.fields['archived'] ?? Schema.Never) === 'boolean';
+		const orders: readonly Index[] = [
+			...sorts.map((by, place) => ({
+				name: by,
+				columns: [sortNameOf(schema, by)],
+				...(isArchivable &&
+					place === 0 && {
+						name: `${by} beside archived`,
+						beside: ['value.archived', 'value.id'],
+						insteadOf: by
+					})
+			})),
 			...referencesIn(schema)
 				.filter((field) => !holdsList(field))
 				.map((field) => {
@@ -219,14 +237,31 @@ const openTable = Effect.fnUntraced(function* (
 					};
 				})
 		];
-		for (const { name: by, columns } of orders)
+		for (const { name: by, columns, beside } of orders)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, by))}
-				ON ${table} (${sql.csv([...columns.map(named), id])}) WHERE ${row} IS NOT NULL`;
+				ON ${table} (${sql.csv([...columns.map(named), id])})
+				${beside ? sql`INCLUDE (${sql.csv(beside.map(named))})` : sql``} WHERE ${row} IS NOT NULL`;
 		if (key !== undefined)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${key} exactly`))}
 				ON ${table} USING hash (${named(`value.${key}`)}) WHERE ${row} IS NOT NULL`;
+		const replaced = orders.flatMap(({ insteadOf }) =>
+			insteadOf === undefined ? [] : [indexName(name, insteadOf)]
+		);
+		return yield* sql<{ readonly index: string }>`
+			SELECT index FROM unnest(${replaced}::text[]) AS index WHERE to_regclass(index) IS NOT NULL`;
 	});
-	yield* sql.withTransaction(prepare);
+	const drop = Effect.fnUntraced(function* (index: string) {
+		yield* sql`SELECT set_config('lock_timeout', ${LONGEST_HOLD}, true)`;
+		yield* sql`DROP INDEX IF EXISTS ${raw(index)}`;
+	});
+	for (const { index } of yield* sql.withTransaction(prepare))
+		yield* sql
+			.withTransaction(drop(index))
+			.pipe(
+				Effect.catchCause((cause) =>
+					Effect.logWarning(`The index ${index} is of no use and stays until the next start`, cause)
+				)
+			);
 
 	const { matching, every, some } = filtersOn(sql, (field) => {
 		const schemaOf = schema.fields[field];
