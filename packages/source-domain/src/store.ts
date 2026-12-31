@@ -11,6 +11,7 @@ import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
 import type { NoticeRows } from './notice-rows.ts';
 import type { RunRows } from './run-rows.ts';
+import { onlyMarks } from './secrets.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly name: string;
@@ -231,11 +232,24 @@ const WRITE_AGAIN = {
 	)
 };
 
+const readBy = <Row>(table: Table<Row>, read: (row: Row) => Row): Table<Row> => {
+	const readAll = <Found extends { readonly entries: readonly Row[] }>(found: Found) => ({
+		...found,
+		entries: found.entries.map(read)
+	});
+	return {
+		...table,
+		page: (...asked) => Effect.map(table.page(...asked), readAll),
+		find: (...asked) => Effect.map(table.find(...asked), readAll),
+		all: (selection) => Effect.map(table.all(selection), (rows) => rows.map(read))
+	};
+};
+
 export const openTable = <S extends RecordSchema>(shape: TableShape<S>) =>
 	Effect.map(
 		Effect.flatMap(RecordStore, (store) => store.table(shape)),
 		(table): Table<S['Type']> => ({
-			...table,
+			...readBy(table, onlyMarks(shape.schema.fields)),
 			write: (writes) =>
 				table.write(writes).pipe(
 					Effect.tapCause((cause) =>

@@ -1,12 +1,14 @@
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { decisionOn } from './origin.ts';
 import { openAccounts, plain, type OpenAccounts } from './testing/accounts.ts';
 import { layerSecrets } from './secret-keys.ts';
+import { markedBy } from './secrets.ts';
 import { databaseOf, eventually, openPlaces } from './testing/erasing.ts';
 import { TABLE } from '@alchemy.run/effect-cluster/ObjectHost';
 import * as Redacted from 'effect/Redacted';
@@ -87,7 +89,7 @@ test('a password is sealed, and no answer, table, event, log or span holds it', 
 				ada.AccountPage(LISTING, { atLeast }),
 				ada.AccountDetails({ id: 'post', past: 1 }, { atLeast }),
 				ada.AccountTally({ search: '', filters: {}, by: null }, { atLeast }),
-				ada.PilasterSearch({ search: 'Mail' } as never, { atLeast }).pipe(Effect.exit)
+				ada.PilasterSearch({ term: 'Mail', only: null }, { atLeast })
 			]);
 			const [, , ciphertext = ''] = yield* boxPartsOf(accounts, 'post');
 			expect(ciphertext).not.toBe('');
@@ -122,7 +124,7 @@ test('each reader gets a mark, which another password changes and an empty one l
 				return row as unknown;
 			});
 			const [first, empty] = [yield* markIn('post'), yield* markIn('bank')];
-			expect(first).toBe((yield* boxPartsOf(accounts, 'post'))[1]);
+			expect(first).toBe(`sealed.${(yield* boxPartsOf(accounts, 'post'))[1]}`);
 			expect(empty).toBeNull();
 			const again = yield* change(ada, 'post', 1, { password: plain('post', FIRST) });
 			expect(yield* markIn('post', again.commits)).not.toEqual(first);
@@ -464,7 +466,10 @@ test.each([
 			yield* create(ada, 'post');
 			let { commits } = yield* change(ada, 'post', 1, { name: 'Letters' });
 			if (archived) ({ commits } = yield* ada.ArchiveAccount({ id: 'post' } as never));
-			const rowOf = Effect.map(ada.AccountPage(LISTING), ({ entries }) => entries[0]?.record);
+			const rowOf = Effect.map(
+				ada.AccountPage(LISTING, { atLeast: commits }),
+				({ entries }) => entries[0]?.record
+			);
 			const before = yield* detailsOf(ada, 'post', commits);
 			const row = yield* rowOf;
 			expect(row).toMatchObject({ name: 'Letters', archived });
@@ -523,3 +528,82 @@ test('a release before the reading opens the record, saves it, and removes its k
 			yield* database.quiet();
 		})
 	));
+
+test('no query answers a text that an earlier release left in the table', () =>
+	run(
+		Effect.gen(function* () {
+			const { database, serve } = yield* openBoth;
+			const { ada, spans, heard } = yield* serve();
+			const { commits } = yield* create(ada, 'post');
+			yield* ada.AccountPage(LISTING, { atLeast: commits });
+			yield* database.quiet();
+			yield* database.sql`UPDATE "Accounts"
+				SET "row" = jsonb_set("row"::jsonb, '{password}', to_jsonb(${FIRST}::text))::json`;
+			const filtered = { search: 'Mail', filters: LISTING.filters };
+			const asked: Readonly<Record<string, Effect.Effect<unknown, unknown>>> = {
+				page: ada.AccountPage({ ...LISTING, search: 'Mail' }),
+				searched: ada.AccountPage({ ...LISTING, search: MARKER }),
+				sorted: ada.AccountPage({
+					...LISTING,
+					sort: { by: 'password', descending: false }
+				} as never),
+				filtered: ada.AccountPage({ ...LISTING, filters: { password: [FIRST] } } as never),
+				count: ada.AccountCount({ ...filtered, except: [] } as never),
+				tally: ada.AccountTally({ ...filtered, by: 'name' } as never),
+				tallied: ada.AccountTally({ ...filtered, by: 'password' } as never),
+				lastPage: ada.AccountLastPage({ ...filtered, sort: LISTING.sort, take: 25 } as never),
+				details: ada.AccountDetails({ id: 'post', past: 1 }),
+				actions: ada.AccountActions({}),
+				choices: ada.AccountChoices({ field: 'password', search: MARKER }),
+				export: ada.AccountExport({
+					...filtered,
+					sort: LISTING.sort,
+					after: null,
+					fields: ['name']
+				} as never),
+				exported: ada.AccountExport({
+					...filtered,
+					sort: LISTING.sort,
+					after: null,
+					fields: ['password']
+				} as never),
+				found: ada.PilasterSearch({ term: 'Mail', only: null }),
+				foundInside: ada.PilasterSearch({ term: MARKER, only: null }),
+				pulse: ada.PilasterPulse({ desk: null } as never)
+			};
+			const told = yield* Effect.all(
+				Object.entries(asked).map(([name, query]) =>
+					Effect.map(Effect.exit(query), (exit) => [name, exit] as const)
+				)
+			);
+			expect(told.filter(([, exit]) => Exit.isFailure(exit)).map(([name]) => name)).toEqual([
+				'sorted',
+				'filtered',
+				'tallied',
+				'choices',
+				'exported'
+			]);
+			const answered = JSON.stringify(
+				told.map(([name, exit]) => [name, Exit.isSuccess(exit) ? exit.value : textOf(exit)])
+			);
+			expect(answered).toContain('Mail post');
+			expect(answered.replaceAll(`"password":[${JSON.stringify(FIRST)}]`, '')).not.toContain(
+				MARKER
+			);
+			const { entries } = yield* ada.AccountPage(LISTING);
+			expect(entries.map(({ record }) => record.password)).toEqual(['']);
+			expect(heard.join('\n')).not.toContain(MARKER);
+			const said = spans().filter(
+				(span) => span.includes(MARKER) && !span.startsWith('["postgres"')
+			);
+			expect(said).toEqual([]);
+		})
+	));
+
+test('a text that nobody sealed reaches nobody', () => {
+	const fields = { password: Schema.NullOr(Admin.Secret(Schema.String)), name: Schema.String };
+	const marked = markedBy(fields);
+	for (const odd of [FIRST, { box: FIRST }, { subject: 'Account/post' }, [FIRST], 7])
+		expect(marked({ password: odd, name: 'Mail' })).toEqual({ password: '', name: 'Mail' });
+	expect(marked({ password: null, name: 'Mail' })).toEqual({ password: null, name: 'Mail' });
+});
