@@ -23,7 +23,10 @@ const titleOf = (
 	return others === 0 ? went : `${went}, and ${number(others)} more ${exist(others)}`;
 };
 
-const changeIn = ({ columns, takes }: Book, { field, cells: own, checked }: Change) => {
+export const changeIn = (
+	{ columns, takes }: Book,
+	{ field, isEmptied, cells: own, checked }: Change
+) => {
 	const { record, labels, values } = checked;
 	const bound = takes.field(field);
 	const today = bound.text({ value: record?.[field] ?? null, label: labels[field] });
@@ -31,8 +34,11 @@ const changeIn = ({ columns, takes }: Book, { field, cells: own, checked }: Chan
 	const cells = columns.flatMap(({ at, target }) =>
 		target && ownerIn(target) === field ? [unguarded(own[at] ?? '')] : []
 	);
-	const next = isShown ? bound.text({ value: values[field] }) : cells.join(', ');
-	return [today, next].map((text) => (text === '' ? 'empty' : text)) as [string, string];
+	const written = isShown ? bound.text({ value: values[field] }) : cells.join(', ');
+	return [today, isEmptied ? '' : written].map((text) => (text === '' ? 'empty' : text)) as [
+		string,
+		string
+	];
 };
 
 export const alreadySection = <Msg>(
@@ -54,7 +60,7 @@ export const alreadySection = <Msg>(
 	}
 ): View.Content<Msg> => {
 	const { counts, already } = summary;
-	const { met, before, asNew, mayBeNew, changes, emptied } = already;
+	const { met, before, asNew, mayBeNew, stuck, changes, emptied } = already;
 	const { one, other } = noun;
 	const [count, fresh] = [met + asNew, counts.new - asNew];
 	const isOne = count === 1;
@@ -105,15 +111,18 @@ export const alreadySection = <Msg>(
 				changes.length === 0
 					? h.p
 							.class('text-pretty text-muted-foreground')
-							.children('The file has the values that are there. Nothing will change.')
+							.children(
+								stuck === 0
+									? 'The file has the values that are there. Nothing will change.'
+									: `Nothing will change until you correct ${counted(stuck, 'row')} below.`
+							)
 					: [
 							h.ul
 								.class('rounded-md border')
 								.attr('aria-label', 'Fields that will change')
 								.children(
 									[...changes, ...emptied].map((change) => {
-										const { field, rows } = change;
-										const isEmptied = emptied.includes(change);
+										const { field, isEmptied, rows } = change;
 										const [today, next] = changeIn(book, change);
 										const title = book.takes.titleOf(field);
 										return h.li

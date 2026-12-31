@@ -49,9 +49,11 @@ const finds = (schema: Fields, rowsOf: RowsOf, { term, fields, refers, begins }:
 const holdsTerms = (fields: Fields, row: AnyRow, selection: Pick<Selection<never>, 'contains'>) =>
 	termsIn(selection).every(({ field, terms }) => {
 		const texts = Object.values(searchedIn(fields, row, field));
-		return terms.some((term) =>
-			term === null ? texts.every((text) => text === '') : texts.some((text) => text.includes(term))
-		);
+		return terms.some((term) => {
+			if (typeof term === 'string') return texts.some((text) => text.includes(term));
+			const isEmpty = texts.every((text) => text === '');
+			return term === null ? isEmpty : !isEmpty;
+		});
 	});
 
 const byId = (a: AnyRow, b: AnyRow) => (a.id < b.id ? -1 : 1);

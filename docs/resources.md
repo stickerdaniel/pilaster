@@ -643,19 +643,22 @@ Each entry in the history of a `Records.Aggregate` has the button "Go back to th
 
 A filter holds a list of values. A record is in the list when it has one of them, and two filters narrow each other. The address of a list repeats the name of the field for each value:
 
-| Address                              | The list has                                      |
-| ------------------------------------ | ------------------------------------------------- |
-| `/orders?paid=false`                 | the orders to pay                                 |
-| `/products?state=draft&state=onSale` | the products that are a draft or on sale          |
-| `/orders?productId=p1&productId=p2`  | the orders of two products                        |
-| `/orders?productId=p1&productId=`    | the orders of one product, and those without one  |
-| `/orders?pieces=10..50`              | the orders of 10 to 50 pieces, both ends included |
-| `/orders?pieces=10..`                | the orders of 10 pieces or more                   |
-| `/orders?at=last+7+days`             | the orders of the last seven days                 |
-| `/orders?at=this+month`              | the orders since the first of this month          |
-| `/orders?at=2026-12-01..2026-12-24`  | the orders of 1 to 24 December                    |
-| `/products?note=50+%25+off`          | the products whose note contains "50 % off"       |
-| `/products?note=`                    | the products without a note                       |
+| Address                              | The list has                                            |
+| ------------------------------------ | ------------------------------------------------------- |
+| `/orders?paid=false`                 | the orders to pay                                       |
+| `/products?state=draft&state=onSale` | the products that are a draft or on sale                |
+| `/orders?productId=p1&productId=p2`  | the orders of two products                              |
+| `/orders?productId=p1&productId=`    | the orders of one product, and those without one        |
+| `/orders?pieces=10..50`              | the orders of 10 to 50 pieces, both ends included       |
+| `/orders?pieces=10..`                | the orders of 10 pieces or more                         |
+| `/orders?at=last+7+days`             | the orders of the last seven days                       |
+| `/orders?at=this+month`              | the orders since the first of this month                |
+| `/orders?at=2026-12-01..2026-12-24`  | the orders of 1 to 24 December                          |
+| `/products?note=50+%25+off`          | the products whose note contains "50 % off"             |
+| `/products?note=`                    | the products without a note                             |
+| `/products?note=..`                  | the products with a note                                |
+| `/orders?customerId=..`              | the orders that have a customer                         |
+| `/products?tags=oak&tags=`           | the products with the tag "oak", and those without tags |
 
 The schema of the field decides what its filter takes:
 
@@ -666,15 +669,18 @@ The schema of the field decides what its filter takes:
 | a time                          | a span of days, or `last 7 days`, `this month`, `upcoming` and the like | the same span or word in a metric, `{ from, to }` in milliseconds or `{ during: 'this month', zone: 'Europe/Berlin' }` in a query |
 | a text                          | `50 % off`                                                              | `{ contains: '50 % off' }`                                                                                                        |
 | a choice, yes or no, a relation | the value                                                               | the value                                                                                                                         |
+| several choices, tags           | one of the values                                                       | the same value, and a record fits when it has one of them                                                                         |
 | a country                       | its code, such as `DE`                                                  | the same code                                                                                                                     |
 
 A text is found as the search finds it, in upper and lower case. The days of a time begin and end in the zone of the person who reads the list. So do `today`, `yesterday`, `this week` from Monday on, `this month`, `this quarter` and `this year`. Each of them ends now, and `yesterday` ends at midnight. The browser sends its zone with the word, and the server refuses a zone that it does not know. A run and an export keep the zone they started with. A saved or shared view keeps the word alone, so each person reads it in their own zone.
 
-An empty value asks for the records without a value. It works for a field that can be `null`, and for a text that can be empty. When a value does not fit the field, the list opens without this filter.
+An empty value asks for the records without a value, and `..` for those with one. In your code they are `null` and `{ not: null }`. Both work for a field that can be `null`, a text that can be empty, several choices, tags and a list of relations. A list of relations has a value when the person sees one of its records.
+
+A text that is exactly `..` stands in the address with a space in front. An `id` or a tag named `..` cannot be the only value of a filter in an address, and an optional choice with this name stops the start. When a value does not fit the field, the list opens without this filter.
 
 Up to three `filters` stand above the list. From four on, one button "Filter" offers them all, and the key `F` presses it outside of a field. Each filter that is set stands beside it with its words, such as "Pieces: 10 to 50". A press on the words changes the filter, and the `×` removes it. Back in the browser takes back one filter at a time.
 
-A relation in `filters` needs the query `choices`, which `Records.Resource` brings. Without an entry in `filters`, the menu of a row still has "Only Desk lamp", which limits the list to this product. An `id` that the person cannot see finds nothing.
+A relation or a field with tags in `filters` needs the query `choices`, which `Records.Resource` brings. Without an entry in `filters`, the menu of a row still has "Only Desk lamp", which limits the list to this product. An `id` that the person cannot see finds nothing.
 
 `filterGroups` puts several filters by yes or no behind one word:
 

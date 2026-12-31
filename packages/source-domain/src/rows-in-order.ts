@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import {
 	fileIn,
 	fileNameIn,
+	isPresent,
 	orderOf,
 	refuse,
 	searchedPathsOf,
@@ -46,7 +47,16 @@ export const searchedIn = (fields: Fields, row: AnyRow, field: string) => {
 
 export const termsIn = ({ contains = {} }: Pick<Selection<never>, 'contains'>) =>
 	Object.entries(contains).flatMap(([field, values]) =>
-		values ? [{ field, terms: values.map((value) => value && termIn(value.contains)) }] : []
+		values
+			? [
+					{
+						field,
+						terms: values.map((value) =>
+							value === null || isPresent(value) ? value : termIn(value.contains)
+						)
+					}
+				]
+			: []
 	);
 
 export const sortKindOf = (fields: Fields, by: string) =>
