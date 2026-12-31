@@ -59,7 +59,7 @@ class Lent extends Records.Lens('Lent', {
 	filters: [Late, Keeper]
 }) {}
 
-export class Loans extends Records.Resource('Loans', {
+class Loans extends Records.Resource('Loans', {
 	from: LoanRecord,
 	right: MayListBookings,
 	title: 'item',
@@ -70,14 +70,14 @@ export class Loans extends Records.Resource('Loans', {
 	sharesViews: MayListBookings
 }) {}
 
-export class OverdueLoans extends Admin.Metric('OverdueLoans', {
+class OverdueLoans extends Admin.Metric('OverdueLoans', {
 	of: Loans,
 	filters: { Late: ['overdue'] }
 }) {}
 
 class AllLoans extends Admin.Metric('AllLoans', { of: Loans }) {}
 
-export class Desk extends Admin.Dashboard('Desk', {
+class Desk extends Admin.Dashboard('Desk', {
 	metrics: [OverdueLoans, AllLoans],
 	startsWith: 'last 30 days'
 }) {}
@@ -85,7 +85,7 @@ export class Desk extends Admin.Dashboard('Desk', {
 const resources = Records.all(Loans);
 class Lending extends Domain.Model('Lending', resources) {}
 class LendingApi extends Domain.Api('LendingApi', { model: Lending }) {}
-export class LendingAdmin extends Admin.Panel('LendingAdmin', {
+class LendingAdmin extends Admin.Panel('LendingAdmin', {
 	serves: LendingApi,
 	resources: [Loans],
 	dashboards: [Desk]

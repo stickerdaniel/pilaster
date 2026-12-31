@@ -512,8 +512,9 @@ export const resourceWith =
 				search,
 				filters: [
 					...new Set([
-						...filters.filter((name) => !(name in ownFilters)),
-						...lenses.flatMap((lens) => lens.filters.filter((name) => !(name in ownFilters))),
+						...[...filters, ...lenses.flatMap((lens) => lens.filters)].filter(
+							(name) => !(name in ownFilters)
+						),
 						...(calendar
 							? [calendar.start, calendar.end, ...Object.keys(calendar.where ?? {})]
 							: [])
