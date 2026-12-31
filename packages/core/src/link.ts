@@ -20,7 +20,7 @@ interface WithLinks {
 const PANEL = 'https://panel.invalid';
 const LEAVING = ['https:', 'http:', 'mailto:'];
 
-const targetOf = (title: string, address: string): Target | undefined => {
+export const targetOf = (title: string, address: string): Target | undefined => {
 	if (!URL.canParse(address, PANEL)) return undefined;
 	const { href, origin, protocol, pathname, search, hash } = new URL(address, PANEL);
 	if (origin === PANEL)

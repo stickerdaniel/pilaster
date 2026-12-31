@@ -6,6 +6,7 @@ import { expect, test } from 'vitest';
 import type { Booking } from '../booking.ts';
 import { generateFixtures } from '../fixtures.ts';
 import { button, surface, visit } from '../testing/app.ts';
+import { heading, toast } from '../testing/orders.ts';
 import { startDemo } from '../testing/server.ts';
 
 const HOUR = 3_600_000;
@@ -168,5 +169,79 @@ test('a code that is sent again stands in the history of the booking', () =>
 				_tag: 'StatusRefused',
 				status: 'canceled'
 			});
+		})
+	));
+
+const LIST = '/bookings?status=confirmed';
+
+interface Asked {
+	readonly tag: string;
+	readonly payload: {
+		readonly input?: { readonly bookingId?: string };
+		readonly atLeast?: ReadonlyArray<{ readonly stream: string }>;
+	};
+}
+
+for (const loses of [false, true])
+	test(`a person who repeats a booking once stands on the new one${loses ? ' also when the first answer gets lost' : ''}`, () =>
+		run(
+			Effect.gen(function* () {
+				const demo = yield* demoWith(booking);
+				const session = yield* visit(demo.url, { url: LIST });
+				yield* session.answered;
+				if (loses) yield* demo.dropReplyTo('RepeatBooking');
+				yield* session.pick(booking.id, 'Repeat');
+				yield* session.type(HtmlLocator.label('New bookings'), '1');
+				yield* session.click(button('Repeat booking'));
+				yield* session.progressed;
+				yield* session.wait('1 second');
+				yield* session.answered;
+				const copy = (yield* listed(demo)).find(({ id }) => id !== booking.id);
+				expect(new Set(session.commandIds('RepeatBooking')).size).toBe(1);
+				expect(session.history.entries()).toEqual([LIST, `/bookings/${copy?.id}`]);
+				yield* session.expect(heading).toHaveText(new RegExp(`${copy?.code}`));
+				yield* session.expect(toast).toHaveText(/repeated.*New booking on Feb 7/);
+				yield* session.expect(surface).toBeAbsent();
+				session.history.go(-1);
+				yield* session.answered;
+				expect(session.history.current().url).toBe(LIST);
+				yield* session.expect(surface).toBeAbsent();
+			})
+		));
+
+test('a person who makes several bookings stays in the list', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* demoWith(booking);
+			const session = yield* visit(url, { url: LIST });
+			yield* session.answered;
+			yield* session.pick(booking.id, 'Repeat');
+			yield* session.type(HtmlLocator.label('New bookings'), '2');
+			yield* session.click(button('Repeat booking'));
+			yield* session.answered;
+			yield* session.expect(toast).toHaveText(/New bookings on Feb 7 and Feb 14/);
+			expect(session.history.entries()).toEqual([LIST]);
+		})
+	));
+
+test('the page of the new booking waits until the booking can be read', () =>
+	run(
+		Effect.gen(function* () {
+			const demo = yield* demoWith(booking);
+			const session = yield* visit(demo.url, { url: LIST });
+			yield* session.answered;
+			yield* session.pick(booking.id, 'Repeat');
+			yield* session.type(HtmlLocator.label('New bookings'), '1');
+			yield* session.click(button('Repeat booking'));
+			yield* session.answered;
+			const id = session.history.current().url.replace('/bookings/', '');
+			const reads = demo.traffic
+				.map(({ asked }) => JSON.parse(asked) as Asked)
+				.filter(({ tag, payload }) => tag === 'BookingRecord' && payload.input?.bookingId === id);
+			expect(reads.length).toBeGreaterThan(0);
+			for (const { payload } of reads)
+				expect(payload.atLeast?.map(({ stream }) => stream)).toContain(
+					`RoomCalendar/${booking.roomId}`
+				);
 		})
 	));

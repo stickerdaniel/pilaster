@@ -4,6 +4,7 @@ import * as Schema from 'effect/Schema';
 import type { AnyAction } from './action.ts';
 import type { Listing } from './address.ts';
 import type { LinkPage } from './link-past.ts';
+import { PLACES } from './opens.ts';
 import type { PlaceValue } from './place.ts';
 import type { AnyResource, Exports } from './resource.ts';
 import type { Command } from './right.ts';
@@ -161,12 +162,7 @@ export type WhoIsHere = typeof WhoIsHere.Type;
 
 export const NOBODY: WhoIsHere = { others: [], count: 0, editsElsewhere: false };
 
-export const NoticeOpens = Schema.Union([
-	Schema.Struct({ resourceName: Schema.String, id: Schema.String }),
-	Schema.Struct({ resourceName: Schema.String, lens: Schema.String }),
-	Schema.Struct({ page: Schema.String }),
-	Schema.Struct({ run: Schema.String })
-]);
+export const NoticeOpens = Schema.Union([...PLACES, Schema.Struct({ run: Schema.String })]);
 export type NoticeOpens = typeof NoticeOpens.Type;
 
 export const Notices = Schema.Struct({

@@ -105,6 +105,7 @@ export class Coupons extends Records.Resource('Coupons', {
 | `done`              | the last word of the success message, such as `stopped` in "T-1 stopped"                                              |
 | `tells`             | the second line of that message, a function of the reply                                                              |
 | `downloads`         | the file that the browser saves after the command, [made from the reply](#save-a-file-after-the-command)              |
+| `opens`             | the page that opens after the command, [named by the reply](#open-a-page-after-the-command)                           |
 | `danger`            | the red button                                                                                                        |
 | `submit`, `dismiss` | the words on the two buttons, `title` and "Cancel" without them                                                       |
 | `refusals`          | a sentence for each rejection. `at` names the input it stands at, and `current` the values that the record has now    |
@@ -875,3 +876,50 @@ export class Print extends Admin.Action('Print', {
 - Each address, also one on the host of the panel, has to answer with `Content-Disposition: attachment; filename="…"`. The browser takes the name of the file from there, and a message about the file uses the `name` of the reply.
 - When an address is empty, leads to the panel itself, or answers with a page or an error in place of a file, a message says that the file could not be opened. The command stays done.
 - An action with `many: true` cannot have `downloads`, and the panel does not start with both.
+
+## Open a page after the command
+
+`opens` turns the reply of a command into the page that the person will stand on, such as the invoice that an order has made. The dialog closes, the page changes, and the message "O-7 invoiced" stands on the new page.
+
+```ts invoice-order.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { SignedIn } from './session.ts';
+
+export class OrderInvoiced extends Domain.Event('OrderInvoiced', { orderId: Schema.String }) {}
+
+export class InvoiceOrder extends Domain.Command('InvoiceOrder', {
+	middleware: [SignedIn],
+	input: { orderId: Schema.String },
+	events: [OrderInvoiced],
+	reply: { invoiceId: Schema.String }
+}) {}
+
+export class Invoice extends Admin.Action('Invoice', {
+	command: InvoiceOrder,
+	right: SignedIn,
+	on: Schema.Struct({ id: Schema.String, code: Schema.String }),
+	title: 'Invoice order',
+	given: { orderId: 'id' },
+	done: 'invoiced',
+	opens: ({ invoiceId }) => ({ resourceName: 'Invoices', id: invoiceId })
+}) {}
+```
+
+| Reply of `opens`         | What the person will see                                                                                                                                        |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{ resourceName, id }`   | the record                                                                                                                                                      |
+| `{ resourceName, lens }` | the [lens](lenses.md)                                                                                                                                           |
+| `{ page }`               | the [page](pages.md)                                                                                                                                            |
+| `{ title, href }`        | an address of the panel, such as `/invoices?state=open`. An address outside becomes a link in the dialog, because a browser stops a window that opens by itself |
+| `undefined`              | the page that they are on, for example when the command made several records                                                                                    |
+
+- The panel reads the record first and waits for the events of the command. When this person may not see the record, the message stands and the page stays.
+- A record that another process makes after the command can be missing at this moment, and the page stays. Let the command make the record itself.
+- The page opens once for each run of the action, also when the answer arrives with the second send. A reload runs nothing again.
+- "Back" leads to the place of the press, with its filters and its page. After an action with `removes: true` it leads to the list.
+- A person who has gone to another page meanwhile stays there. When they have typed into a form, the panel asks before it leaves.
+- "Create another" and "Save and keep editing" leave the person in the form.
+- "Undo" in the message takes the command back, and the person stays on the page that opened. A record that the undo archives then says so above its fields.
+- An action with `many: true` or `answer` cannot have `opens`, and the panel does not start with both.

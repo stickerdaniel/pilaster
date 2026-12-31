@@ -8,6 +8,7 @@ import { hasChoosing, WholeCombobox } from './late-choosing.ts';
 import { Kept, UNTOUCHED, Waiting } from './waiting.ts';
 
 export const ComboboxEvents = UiSchema.TaggedEnum({
+	Opened: {},
 	Typed: { text: Schema.String },
 	Picked: { value: Schema.String }
 });
@@ -71,6 +72,7 @@ export const comboboxFace = <Msg>(
 
 const ComboboxMessage = UiSchema.TaggedEnum({
 	Took: { kept: Kept },
+	Opened: {},
 	Typed: { text: Schema.String },
 	Picked: { value: Schema.String }
 });
@@ -88,6 +90,7 @@ export const Combobox = Html.component({
 	}),
 	update: {
 		Took: ($, { kept }) => $.set({ kept }),
+		Opened: ($, opened) => $.emit(opened),
 		Typed: ($, typed) => $.emit(typed),
 		Picked: ($, picked) => $.emit(picked)
 	},
@@ -97,6 +100,7 @@ export const Combobox = Html.component({
 				key: 'whole',
 				props: { ...h.props, kept },
 				onEmit: {
+					Opened: () => ComboboxMessage.Opened(),
 					Typed: ({ text }) => ComboboxMessage.Typed({ text }),
 					Picked: ({ value }) => ComboboxMessage.Picked({ value })
 				},
