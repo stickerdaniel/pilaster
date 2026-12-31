@@ -1,3 +1,4 @@
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import type * as Scope from 'effect/Scope';
 import { expect, test } from 'vitest';
@@ -185,19 +186,32 @@ test('the answer of the last call counts and names the rows of each call', () =>
 		})
 	));
 
-test('three moves at once bring each record once', () =>
+test('two moves that both find an ID free bring its record once', () =>
 	run(({ here, settled, customers }) =>
 		Effect.gen(function* () {
-			const rows = Array.from({ length: 20 }, (_, index) => customer(`c${10 + index}`));
-			const moves = yield* Effect.forEach(
-				['one', 'two', 'three'],
-				(commandId) => here(CustomerRecord.bring(rows, { ...MOVE, commandId })),
-				{ concurrency: 'unbounded' }
-			);
-			for (const { left, differs } of moves)
-				expect({ left, differs }).toEqual({ left: [], differs: [] });
-			const listed = yield* settled(customers, (found) => found.length === rows.length);
-			expect(listed).toMatchObject(rows.map(({ id, name }) => ({ id, name, revision: 1 })));
+			const records = yield* here(CustomerRecord);
+			const bothHaveRead = yield* Deferred.make<void>();
+			let writers = 0;
+			const moveWith = (commandId: string) => {
+				let reads = 0;
+				const get: typeof records.get = (id) =>
+					Effect.tap(records.get(id), () => {
+						reads += 1;
+						if (reads === 2) writers += 1;
+						if (writers === 2) Deferred.doneUnsafe(bothHaveRead, Effect.void);
+						return reads === 2 ? Deferred.await(bothHaveRead) : Effect.void;
+					});
+				return CustomerRecord.bring([customer('c1')], { ...MOVE, commandId }).pipe(
+					Effect.provideService(CustomerRecord, { ...records, get }),
+					here
+				);
+			};
+			const moves = yield* Effect.all([moveWith('one'), moveWith('two')], { concurrency: 2 });
+			expect(writers).toBe(2);
+			expect(moves.map(({ brought }) => brought).toSorted()).toEqual([0, 1]);
+			for (const moved of moves) expect(moved).toMatchObject({ left: [], differs: [] });
+			const listed = yield* settled(customers, (found) => found.length === 1);
+			expect(listed).toMatchObject([{ id: 'c1', name: 'Customer c1', revision: 1 }]);
 		})
 	));
 
