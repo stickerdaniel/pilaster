@@ -3,12 +3,13 @@ import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import type { Unfit } from './check.ts';
 import { labelOf } from './choice.ts';
-import { emptyValueOf, fieldOf } from './field.ts';
+import { emptyValueOf, everyValueOf, fieldOf } from './field.ts';
+import type { Kind } from './kind.ts';
 import { languagesOf } from './languages.ts';
 import { missingIn } from './missing.ts';
 import { pathsOf } from './paths.ts';
 import type { RecordSchema } from './record.ts';
-import { useIn } from './use.ts';
+import { unusedValueOf, useIn } from './use.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 
@@ -33,11 +34,18 @@ const emptyAt = ({ fields }: RecordSchema, field: string) =>
 
 const isBlank = (value: unknown) => typeof value === 'string' && value.trim() === '';
 
-export const isEmptyAt = (record: RecordSchema, field: string, value: unknown) => {
+const isEmptyAt = (record: RecordSchema, field: string, value: unknown) => {
 	const empty = emptyAt(record, field);
 	if (Equal.equals(value, empty) || isBlank(value)) return true;
 	const isByLanguage = languagesOf(record.fields[field] ?? Schema.Never) !== undefined;
 	return isByLanguage && Object.values(value ?? {}).every(isBlank);
+};
+
+export const isUnusedValue = (record: RecordSchema, field: string, value: unknown) => {
+	const unused = unusedValueOf(record, field);
+	return isEmptyAt(record, field, unused)
+		? isEmptyAt(record, field, value)
+		: Equal.equals(value, unused);
 };
 
 const fieldAt = ({ fields }: RecordSchema, field: string) =>
@@ -48,7 +56,7 @@ export const unusedIn = (record: RecordSchema, values: Values): ReadonlySet<stri
 	const unused = new Set<string>();
 	for (const field of orderIn(record)) {
 		const isUnused = Object.entries(when[field]?.while ?? {}).some(([deciding, among]) => {
-			const value = unused.has(deciding) ? emptyAt(record, deciding) : values[deciding];
+			const value = unused.has(deciding) ? unusedValueOf(record, deciding) : values[deciding];
 			return value !== undefined && !among.includes(value);
 		});
 		if (isUnused) unused.add(field);
@@ -62,16 +70,35 @@ export const statesInUse = (
 	values: Values
 ): readonly Values[] => {
 	const { when } = useIn(record);
-	const statesOf = (each: string, from: readonly Values[]): readonly Values[] =>
-		Object.entries(when[each]?.while ?? {}).reduce(
-			(states, [deciding, among]) =>
-				statesOf(deciding, states).flatMap((state) =>
-					among.map((value) => ({ ...state, [deciding]: value }))
-				),
+	const conditionsOf = (each: string) => Object.entries(when[each]?.while ?? {});
+	const statesWith = (
+		states: readonly Values[],
+		deciding: string,
+		fits: (value: unknown) => boolean
+	): readonly Values[] => {
+		const values = everyValueOf(record.fields[deciding])?.filter(fits) ?? [];
+		const unused = unusedValueOf(record, deciding);
+		return [
+			...usedIn(states, deciding).flatMap((state) =>
+				values.map((value) => ({ ...state, [deciding]: value }))
+			),
+			...(fits(unused) ? unusedStates(states, deciding) : []).map((state) => ({
+				...state,
+				[deciding]: unused
+			}))
+		];
+	};
+	const usedIn = (from: readonly Values[], each: string) =>
+		conditionsOf(each).reduce(
+			(states, [deciding, among]) => statesWith(states, deciding, (value) => among.includes(value)),
 			from
 		);
+	const unusedStates = (from: readonly Values[], each: string) =>
+		conditionsOf(each).flatMap(([deciding, among]) =>
+			statesWith(from, deciding, (value) => !among.includes(value))
+		);
 	return unusedIn(record, values).has(field)
-		? statesOf(field, [values]).filter((state) => !unusedIn(record, state).has(field))
+		? usedIn([values], field).filter((state) => !unusedIn(record, state).has(field))
 		: [values];
 };
 
@@ -89,8 +116,8 @@ const passOf = (record: RecordSchema, values: Values, stored: Values | null) => 
 	const isBlanked = (field: string) =>
 		!Equal.equals(values[field], stored?.[field]) && isEmptyAt(record, field, values[field]);
 	for (const field of orderIn(record))
-		if ((unused.has(field) && hasMoved(field)) || isBlanked(field))
-			finished[field] = emptyAt(record, field);
+		if (unused.has(field) && hasMoved(field)) finished[field] = unusedValueOf(record, field);
+		else if (isBlanked(field)) finished[field] = emptyAt(record, field);
 	return { unused, before, finished: finished as Values, hasMoved };
 };
 
@@ -115,6 +142,17 @@ const wordFor = (value: unknown, labels: Readonly<Record<string, string>>) => {
 	return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : labelOf({ labels }, String(value));
 };
 
+const SAID: readonly Kind[] = ['text', 'longText', 'number'];
+
+export const unusedWordsOf = (record: RecordSchema, field: string): string | undefined => {
+	const value = unusedValueOf(record, field);
+	if (typeof value !== 'boolean' && isEmptyAt(record, field, value)) return undefined;
+	const { kind, labels } = fieldAt(record, field);
+	if (kind === 'choice' || kind === 'boolean') return wordFor(value, labels);
+	const isPlain = typeof value !== 'object' && SAID.includes(kind);
+	return isPlain ? String(value) : 'its fixed value';
+};
+
 const conditionTextOf = (record: RecordSchema, field: string) =>
 	Object.entries(useIn(record).when[field]?.while ?? {})
 		.map(([deciding, among]) => {
@@ -132,8 +170,8 @@ export const useProblemsIn = (
 	const { unused, before, hasMoved } = passOf(record, values, stored);
 	return Object.entries(useIn(record).when).flatMap(([field, { needed }]) => {
 		const [value, isSent] = [values[field], sent.includes(field)];
-		if (value === undefined) return [];
-		const isEmpty = isEmptyAt(record, field, value);
+		if (value === undefined && stored) return [];
+		const isEmpty = value === undefined || isEmptyAt(record, field, value);
 		const isKept = stored !== null && Equal.equals(value, stored[field]);
 		const found = (text: string): readonly Unfit[] => [
 			{
@@ -143,10 +181,13 @@ export const useProblemsIn = (
 			}
 		];
 		if (unused.has(field)) {
-			if (!isSent || isEmpty || (isKept && !hasMoved(field))) return [];
-			return found(`Leave this empty. It is only used while ${conditionTextOf(record, field)}.`);
+			if (!isSent || isUnusedValue(record, field, value) || (isKept && !hasMoved(field))) return [];
+			const words = unusedWordsOf(record, field);
+			const told = words === undefined ? 'Leave this empty' : `Leave this at ${words}`;
+			return found(`${told}. It is only used while ${conditionTextOf(record, field)}.`);
 		}
-		if (!needed || !isEmpty || (isKept && !before.has(field) && !isSent)) return [];
+		if (value !== undefined && !needed) return [];
+		if (!isEmpty || (isKept && !before.has(field) && !isSent)) return [];
 		return found(missingIn(fieldAt(record, field)));
 	});
 };

@@ -99,10 +99,11 @@ export { leavesOut } from './count-input.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export {
 	followedIn,
-	isEmptyAt,
+	isUnusedValue,
 	leadingTo,
 	statesInUse,
 	unusedIn,
+	unusedWordsOf,
 	useProblemsIn
 } from './in-use.ts';
 export { otherEndOf, type LinkEnd } from './link-end.ts';
@@ -321,6 +322,6 @@ export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { ROWS_AT_ONCE, sourceServiceOf, type SourceOf } from './source.ts';
 export { keepsTimes, TIMES, type Times } from './times.ts';
-export { keepUse, useIn, type Conditions } from './use.ts';
+export { keepUse, unusedValueOf, useIn, type Conditions } from './use.ts';
 export { countriesIn, countryIn, isEmailAddress, isWebAddress } from './texts.ts';
 export { isPlural, nounOf, pluralOf, withArticle, wordsOf } from './words.ts';

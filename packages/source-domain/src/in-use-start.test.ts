@@ -28,7 +28,7 @@ test.each([
 	[
 		'a field without an empty value',
 		{ places: sold },
-		'has places, and its schema takes no empty value. Make it Schema.NullOr(...), so that it can be out of use'
+		'has places, and its schema takes no empty value. Make it Schema.NullOr(...) or name a value with else, so that it can be out of use'
 	],
 	[
 		'a needed yes or no',
@@ -75,7 +75,7 @@ test.each([
 	[
 		'another option',
 		{ price: { ...sold, need: true } },
-		'has price with need. It takes while and needed'
+		'has price with need. It takes while, needed and else'
 	]
 ])('the start refuses %s in when', (_, when, reason) => {
 	expect(() => declare(when)).toThrow(`when of Fair ${reason}`);

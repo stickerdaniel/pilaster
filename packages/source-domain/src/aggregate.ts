@@ -541,7 +541,7 @@ const buildAggregate = <
 		`Create${name}` as `Create${N}`,
 		{
 			middleware,
-			input: { id: Schema.String, ...inputsOf(schema) },
+			input: { id: Schema.String, ...inputsOf(schema, when) },
 			events: [Created],
 			rejects: [
 				RecordIdRefused,

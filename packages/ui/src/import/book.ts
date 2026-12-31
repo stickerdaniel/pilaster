@@ -33,7 +33,7 @@ export interface Fault {
 	readonly among?: string;
 }
 
-interface Checked extends Pick<ImportChecked, 'id' | 'revision' | 'met' | 'how' | 'emptied'> {
+interface Checked extends Pick<ImportChecked, 'id' | 'revision' | 'met' | 'how' | 'followed'> {
 	readonly values: Values;
 	readonly record: ImportChecked['record'];
 	readonly labels: ImportChecked['labels'];
@@ -407,7 +407,7 @@ const changesAmong = (
 };
 
 export const settle = (book: Book, row: Row, answer: ImportChecked): 'settled' | 'again' => {
-	const { id, revision, met, how, emptied, refusals } = answer;
+	const { id, revision, met, how, followed, refusals } = answer;
 	const last = row.last?.id === id ? row.last : undefined;
 	const record = answer.record && { ...last?.record, ...answer.record };
 	const labels = { ...last?.labels, ...answer.labels };
@@ -443,7 +443,7 @@ export const settle = (book: Book, row: Row, answer: ImportChecked): 'settled' |
 		: Struct.omit(answer.values, [...without]);
 	const faults = [...(wide ? [wide] : []), ...read.faults, ...told];
 	const back = [...(row.dropped ?? []), ...faults.flatMap(({ field }) => field ?? [])];
-	const touched = [...Object.keys(values), ...emptied, ...back];
+	const touched = [...Object.keys(values), ...Object.keys(followed), ...back];
 	row.checked = {
 		id,
 		revision,
@@ -452,7 +452,7 @@ export const settle = (book: Book, row: Row, answer: ImportChecked): 'settled' |
 		values,
 		record: isNew ? null : record && Struct.pick(record, touched),
 		labels: isNew ? {} : Struct.pick(labels, touched),
-		emptied,
+		followed,
 		key: isNew || by in answer.values ? (read.values[by] ?? undefined) : undefined,
 		faults,
 		heldBack: isNew ? [] : changesAmong(book, row, { record, labels }, back)
@@ -488,7 +488,7 @@ export const fateIn = (book: Book, { checked }: Row): Fate => {
 
 export interface Change {
 	readonly field: string;
-	readonly isEmptied: boolean;
+	readonly isFollowing: boolean;
 	readonly rows: number;
 	readonly cells: Row['cells'];
 	readonly checked: Checked;
@@ -509,7 +509,7 @@ interface Already {
 	readonly mayBeNew: number;
 	readonly stuck: number;
 	readonly changes: readonly Change[];
-	readonly emptied: readonly Change[];
+	readonly following: readonly Change[];
 }
 
 export interface Summary {
@@ -529,12 +529,20 @@ const touchedIn = (checked: Checked) =>
 export const movedIn = ({ unticked }: Book, checked: Checked) =>
 	changedIn(checked).filter((field) => !unticked.has(field));
 
-export const emptiedIn = (book: Book, checked: Checked) => {
+export const followingIn = (book: Book, checked: Checked) => {
 	const moved = movedIn(book, checked);
 	return checked.faults.length > 0
 		? []
-		: checked.emptied.filter((field) => leadingTo(book.takes.schema, field, moved).length > 0);
+		: Object.keys(checked.followed).filter(
+				(field) => leadingTo(book.takes.schema, field, moved).length > 0
+			);
 };
+
+export const textAt = ({ takes }: Book, field: string, { record, labels }: Checked) =>
+	takes.field(field).text({ value: record?.[field] ?? null, label: labels[field] });
+
+export const followingText = ({ takes }: Book, field: string, { followed }: Checked) =>
+	takes.field(field).text({ value: followed[field] ?? null });
 
 const summed = (book: Book): Summary => {
 	const counts = { open: 0, wrong: 0, new: 0, change: 0, same: 0, there: 0 };
@@ -543,7 +551,7 @@ const summed = (book: Book): Summary => {
 	const repeated = new Map<Row, Fault>();
 	const groups = new Map<string, { fault: Fault; rows: Row[] }>();
 	type Counted = Map<string, { rows: number } & Pick<Change, 'cells' | 'checked'>>;
-	const [changes, emptied]: readonly [Counted, Counted] = [new Map(), new Map()];
+	const [changes, following]: readonly [Counted, Counted] = [new Map(), new Map()];
 	const [keys, ids] = [new Map<unknown, number>(), new Map<string, number>()];
 	let [met, before, asNew, mayBeNew, stuck] = [0, 0, 0, 0, 0];
 
@@ -582,7 +590,7 @@ const summed = (book: Book): Summary => {
 			if (isMet)
 				for (const [among, fields] of [
 					[changes, touchedIn(checked)],
-					[emptied, emptiedIn(book, checked)]
+					[following, followingIn(book, checked)]
 				] as const)
 					for (const field of fields) {
 						const known = among.get(field);
@@ -604,7 +612,7 @@ const summed = (book: Book): Summary => {
 	}
 	const byRows = (counted: Counted) =>
 		[...counted]
-			.map(([field, change]) => ({ field, isEmptied: counted === emptied, ...change }))
+			.map(([field, change]) => ({ field, isFollowing: counted === following, ...change }))
 			.sort((a, b) => b.rows - a.rows);
 	const already = {
 		met,
@@ -613,7 +621,7 @@ const summed = (book: Book): Summary => {
 		mayBeNew,
 		stuck,
 		changes: byRows(changes),
-		emptied: byRows(emptied)
+		following: byRows(following)
 	};
 	if (book.open.size === 0 || !book.already) book.already = already;
 	return {

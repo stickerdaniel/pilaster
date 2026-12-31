@@ -7,6 +7,7 @@ import {
 	acceptsNull,
 	changesOf as changesIn,
 	type ChangeIn,
+	type Conditions,
 	type CONSTRUCTED,
 	defaultMistake,
 	fileIn,
@@ -323,19 +324,33 @@ export type Changed<Values, Fields> = {
 export const partOf = <S extends RecordSchema>({ fields }: S) =>
 	Schema.Struct(partsOf(seenIn(storedIn(fields)))) as unknown as Schema.Codec<PartOf<S>>;
 
-const mapFields = <A>({ fields }: RecordSchema, change: (schema: Schema.Constraint) => A) =>
+const mapFields = <A>(
+	{ fields }: RecordSchema,
+	change: (schema: Schema.Constraint, field: string) => A
+) =>
 	Object.fromEntries(
 		Object.entries(fields).flatMap(([field, schema]) =>
-			field === 'id' ? [] : [[field, change(schema)]]
+			field === 'id' ? [] : [[field, change(schema, field)]]
 		)
 	);
 
 const isFilledIn = (field: Schema.Constraint) => acceptsNull(field) || hasDefault(field);
 
-export const inputsOf = <S extends RecordSchema>(schema: S) =>
-	mapFields(schema, (field) =>
-		isFilledIn(field) ? mayLack(field) : field
+const isNeededInUse = (field: Schema.Constraint, condition: Conditions[string] | undefined) =>
+	!isFilledIn(field) && condition !== undefined && 'else' in condition;
+
+export const inputsOf = <S extends RecordSchema>(schema: S, when: Conditions = {}) =>
+	mapFields(schema, (field, name) =>
+		isFilledIn(field) || isNeededInUse(field, when[name]) ? mayLack(field) : field
 	) as unknown as Inputs<S>;
+
+export const unsentIn = (
+	schema: RecordSchema,
+	when: Conditions
+): Readonly<Record<string, unknown>> =>
+	mapFields(schema, (field, name) =>
+		isNeededInUse(field, when[name]) ? undefined : initialOf(field)
+	);
 
 export const initialsOf = (schema: RecordSchema): Readonly<Record<string, unknown>> =>
 	mapFields(schema, initialOf);

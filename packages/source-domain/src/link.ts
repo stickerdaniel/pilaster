@@ -347,7 +347,7 @@ const buildLink = <
 				input: {
 					...ends,
 					[SIDE]: Schema.optionalKey(Schema.Literals(between as unknown as readonly [B[0], B[1]])),
-					...inputsOf(editing)
+					...inputsOf(editing, when)
 				},
 				events: [Added, Grew],
 				rejects: [FieldClosed, RecordOutOfSight, ReferenceRefused, RecordUnfit, LinkExists],

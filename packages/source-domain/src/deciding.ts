@@ -23,6 +23,7 @@ import {
 	referredIn,
 	refuse,
 	statesInUse,
+	useIn,
 	staysClosed,
 	type Command,
 	type RecordChecks,
@@ -32,7 +33,7 @@ import {
 import { heldFilesIn, lastAskedIn, type Attaching, type HeldFile } from './attaching.ts';
 import { deletedIn, type DeletedState, type Deletion } from './deletion.ts';
 import { checkChosen, seesDeletion, type Chosen } from './references.ts';
-import { initialsOf, type Actor } from './flat.ts';
+import { initialsOf, unsentIn, type Actor } from './flat.ts';
 import { filingOf, type Announced } from './files/filing.ts';
 import { fitOf, type Beside } from './fit.ts';
 import { fitsWith, sentAlong } from './fitting.ts';
@@ -238,11 +239,11 @@ export const decidingWith = ({
 	const checkSight = (
 		person: Actor,
 		record: AnyRecord,
-		{ emptied, causeOf }: Pick<ReturnType<typeof uses>, 'emptied' | 'causeOf'>
+		{ followed, causeOf }: Pick<ReturnType<typeof uses>, 'followed' | 'causeOf'>
 	) => {
 		if (isInSight(guarded, person, record)) return Effect.void;
 		const fields = outOfSightBy(guarded, person, record).flatMap((field) =>
-			emptied.includes(field) ? causeOf(field) : [field]
+			followed.includes(field) ? causeOf(field) : [field]
 		);
 		return new RecordOutOfSight({ fields: [...new Set(fields)] });
 	};
@@ -307,7 +308,7 @@ export const decidingWith = ({
 		const untouched = initialsOf(schema);
 		const sent = editable.filter((field) => input[field] !== undefined);
 		const asked = {
-			...untouched,
+			...unsentIn(schema, useIn(shown).when),
 			...settled(untouched, Struct.pick(input, sent)),
 			id: input.id,
 			...kept
@@ -315,9 +316,17 @@ export const decidingWith = ({
 		const { unfit, ...used } = uses(person, asked, null, sent);
 		const record = used.record as typeof asked;
 		const given = Struct.pick(record as Values, Object.keys(untouched));
+		const lacks = Object.keys(given).filter((field) => given[field] === undefined);
+		if (lacks.length > 0)
+			return yield* new RecordUnfit({
+				problems: unfit
+					.filter(({ at }) => at.some((path) => lacks.includes(ownerOf(schema.fields, path))))
+					.map(({ at, text }) => ({ fields: at, text }))
+			});
 		const filled = sent.filter(
 			(field) =>
-				withDefault.includes(field) || !Equal.equals((asked as Values)[field], untouched[field])
+				withDefault.includes(field) ||
+				!Equal.equals((asked as Values)[field], (used.unused.has(field) ? given : untouched)[field])
 		);
 		yield* guard.creates(person, given, filled);
 		yield* checkSight(person, record, used);
@@ -396,7 +405,7 @@ export const decidingWith = ({
 						}
 					: { record: {}, changes: ownAmong(meanwhile, sent, used.causeOf) }
 			);
-		const moved = Struct.pick(edits, [...sent, ...used.emptied]);
+		const moved = Struct.pick(edits, [...sent, ...used.followed]);
 		const fields = new Set(
 			differencesIn(moved, found.record, edited).map(({ path }) => ownerOf(moved, path))
 		);

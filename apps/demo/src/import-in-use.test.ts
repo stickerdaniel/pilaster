@@ -54,10 +54,10 @@ const checkedIn = Effect.fn(function* (
 	const check = Stream.runDrain(checked(book, ask as never));
 	yield* check;
 	const listed = () => {
-		const { changes, emptied } = summaryOf(book).already;
-		return [...changes, ...emptied].map((change) => [
-			`${change.field} ${change.isEmptied ? 'emptied' : 'changed'} in ${change.rows}`,
-			...changeIn(book, change)
+		const { changes, following } = summaryOf(book).already;
+		return [...changes, ...following].map((change) => [
+			`${change.field} ${change.isFollowing ? 'emptied' : 'changed'} in ${change.rows}`,
+			...changeIn(book, change).map((text) => text || 'empty')
 		]);
 	};
 	const ticked = (field: string, isTicked: boolean) => {
@@ -73,7 +73,7 @@ const imported = Effect.fn(function* (
 ) {
 	const { ada, ended } = planning;
 	const { book, ticked } = yield* checkedIn(planning, ...rows);
-	const emptiedIn = () => summaryOf(book).already.emptied.map(({ field, rows }) => [field, rows]);
+	const emptiedIn = () => summaryOf(book).already.following.map(({ field, rows }) => [field, rows]);
 	yield* ticked('tickets', false);
 	const emptiedWithoutTickets = emptiedIn();
 	yield* ticked('tickets', true);
@@ -247,7 +247,7 @@ describe.each(['memory', 'Postgres'])('the page of an import with %s', (kind) =>
 						}
 					]
 				});
-				expect(row).toMatchObject({ emptied: ['price', 'pay'], reason: null });
+				expect(row).toMatchObject({ followed: { price: null, pay: null }, reason: null });
 			})
 		));
 

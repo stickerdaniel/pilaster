@@ -270,7 +270,60 @@ class StandRecord extends Records.Link('Stand', {
 }) {}
 class Stands extends Records.Resource('Stands', { from: StandRecord, right: opens }) {}
 
-const resources = Records.all(Makers, Events, Coupons, Shows, Films, Tours, Stands);
+const Outing = Schema.Struct({
+	...Named,
+	kind: Admin.Choice({ trip: 'A trip', lesson: 'A lesson' }),
+	place: Admin.Choice({ house: 'In the house', lake: 'At the lake', town: 'In town' }),
+	covered: Schema.Boolean,
+	fee: Schema.Int,
+	room: Schema.NullOr(Schema.String),
+	plan: Schema.NullOr(Admin.Attachment({ accept: ['image/png'], most: '1 MB' }))
+});
+class OutingTaught extends Domain.Event('OutingTaught', snapshotOf(Outing)) {}
+class TeachOuting extends Domain.Command('TeachOuting', {
+	middleware: guards,
+	input: { id: Schema.String },
+	events: [OutingTaught],
+	rejects
+}) {}
+class OutingRecord extends Records.Aggregate('Outing', {
+	schema: Outing,
+	right: MayPlan,
+	access: {
+		place: { readOnly: ({ person }) => person.lacks.includes('write place') },
+		plan: { readOnly: ({ values }) => values.kind === 'trip' }
+	},
+	when: {
+		place: { while: { kind: ['trip'] }, else: 'house' },
+		covered: { while: { kind: ['trip'] }, else: true },
+		fee: { while: { kind: ['trip'] }, else: 0 },
+		room: { while: { place: ['house'] } },
+		plan: { while: { place: ['house'] } }
+	},
+	commands: [TeachOuting],
+	decide: { TeachOuting: (outing) => ({ ...outing, kind: 'lesson' as const }) }
+}) {}
+export class Outings extends Records.Resource('Outings', {
+	from: OutingRecord,
+	right: opens,
+	title: 'name',
+	imports: { right: MayPlan, by: 'name' }
+}) {}
+
+class HelpRecord extends Records.Link('Help', {
+	schema: Schema.Struct({
+		outing: Schema.String.pipe(Admin.refersTo(() => OutingRecord.schema)),
+		maker: Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema)),
+		paid: Schema.Boolean,
+		pay: Admin.Choice({ none: 'Nothing', half: 'Half', full: 'All of it' })
+	}),
+	between: ['outing', 'maker'],
+	right: MayPlan,
+	when: { pay: { while: { paid: [true] }, else: 'none' } }
+}) {}
+class Helps extends Records.Resource('Helps', { from: HelpRecord, right: opens }) {}
+
+const resources = Records.all(Makers, Events, Coupons, Shows, Films, Tours, Stands, Outings, Helps);
 class Planning extends Domain.Model('Planning', resources) {}
 export class PlanningApi extends Domain.Api('PlanningApi', { model: Planning }) {}
 connect(PlanningApi);
@@ -339,6 +392,14 @@ export const openEvents = Effect.fn(function* ({
 	});
 	const bring = (rows: Parameters<typeof EventRecord.bring>[0]) =>
 		here(EventRecord.bring(rows, { commandId: 'move' }));
+	const bringOutings = (rows: readonly object[]) =>
+		here(
+			Effect.provideService(
+				OutingRecord.bring(rows as never, { commandId: 'move outings' }),
+				FileStore,
+				makeBucket().store
+			)
+		);
 	const ended = (id: string, client: typeof ada = ada) =>
 		client.PilasterRunAnswer({ id }).pipe(
 			Effect.repeat({
@@ -347,5 +408,5 @@ export const openEvents = Effect.fn(function* ({
 			}),
 			Effect.timeout('60 seconds')
 		);
-	return { ada, as, heldBefore, bring, ended };
+	return { ada, as, heldBefore, bring, bringOutings, ended };
 });

@@ -3,12 +3,13 @@ import * as Schema from 'effect/Schema';
 import {
 	fieldOf,
 	followedIn,
-	isEmptyAt,
+	isUnusedValue,
 	leadingTo,
 	partsChange,
 	partsHeldIn,
 	partsIn,
 	unusedIn,
+	unusedWordsOf,
 	useIn,
 	useProblemsIn,
 	type RecordSchema,
@@ -21,7 +22,8 @@ type Values = Readonly<Record<string, unknown>>;
 
 interface Used extends Turned {
 	readonly record: AnyRecord;
-	readonly emptied: readonly string[];
+	readonly followed: readonly string[];
+	readonly unused: ReadonlySet<string>;
 	readonly claimed: Values;
 	readonly unfit: readonly Unfit[];
 	readonly lost: readonly Unfit[];
@@ -43,7 +45,9 @@ export const usesWith = ({
 		(field: string): Unfit => {
 			const { title } = fieldOf(field, shown.fields[field] ?? Schema.Never);
 			const at = causeIn(field, moved);
-			const text = `This would empty ${title}, and you may not change it.`;
+			const words = unusedWordsOf(shown, field);
+			const change = words === undefined ? `empty ${title}` : `set ${title} to ${words}`;
+			const text = `This would ${change}, and you may not change it.`;
 			return { at, text, reads: [...at, field] };
 		};
 
@@ -55,11 +59,13 @@ export const usesWith = ({
 	): Used => {
 		const record = followedIn(shown, asked, stored) as AnyRecord;
 		const unfit = useProblemsIn(shown, asked, stored, sent);
+		const after = unusedIn(shown, record);
 		if (!stored)
 			return {
 				record,
 				unfit,
-				emptied: [],
+				unused: after,
+				followed: [],
 				claimed: {},
 				lost: [],
 				opened: [],
@@ -68,16 +74,17 @@ export const usesWith = ({
 			};
 		const isSame = (field: string, values: AnyRecord) => Equal.equals(values[field], stored[field]);
 		const moved = sent.filter((field) => !isSame(field, asked));
-		const emptied = ruled.filter((field) => !sent.includes(field) && !isSame(field, record));
+		const followed = ruled.filter((field) => !sent.includes(field) && !isSame(field, record));
 		const isClosed = (field: string) =>
 			closedAmong(guarded, [field], person, () => stored) !== undefined;
-		const [before, after] = [unusedIn(shown, stored), unusedIn(shown, record)];
+		const before = unusedIn(shown, stored);
 		return {
 			record,
 			unfit,
-			emptied,
+			unused: after,
+			followed,
 			claimed: Object.fromEntries(
-				emptied
+				followed
 					.filter((field) => !isClosed(field))
 					.map((field) => [
 						field,
@@ -86,10 +93,11 @@ export const usesWith = ({
 							: record[field]
 					])
 			),
-			lost: emptied.filter(isClosed).map(lossOf(moved)),
+			lost: followed.filter(isClosed).map(lossOf(moved)),
 			opened: ruled.filter((field) => before.has(field) && !after.has(field)),
 			left: ruled.filter(
-				(field) => after.has(field) && !before.has(field) && isEmptyAt(shown, field, asked[field])
+				(field) =>
+					after.has(field) && !before.has(field) && isUnusedValue(shown, field, asked[field])
 			),
 			causeOf: (field) => causeIn(field, moved)
 		};
