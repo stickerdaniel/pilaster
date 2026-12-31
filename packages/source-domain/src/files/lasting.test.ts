@@ -33,7 +33,7 @@ afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
 const LONG = 60_000;
 
 const begin = Effect.gen(function* () {
-	const { database, placesOf } = yield* openDatabase(postgres);
+	const { database, placesOf, atRest } = yield* openDatabase(postgres);
 	const { clock, jump } = yield* makeTime;
 	const { files, state, store } = makeBucket();
 	const serve = Effect.fn(function* (release: Release = {}) {
@@ -54,9 +54,9 @@ const begin = Effect.gen(function* () {
 		return file;
 	});
 	const later = Effect.fn(function* (by: Duration.Input) {
-		yield* Effect.sleep('1 second');
+		yield* atRest;
 		yield* jump(by);
-		yield* Effect.sleep('1 second');
+		yield* atRest;
 	});
 	const inDays = (isSo: () => boolean) =>
 		Effect.suspend(() => (isSo() ? Effect.void : Effect.fail('not yet'))).pipe(
@@ -64,7 +64,7 @@ const begin = Effect.gen(function* () {
 			Effect.retry({ schedule: Schedule.spaced('1 second'), times: 30 })
 		);
 	const gone = (key: string) => inDays(() => !files.has(key));
-	return { clock, files, gone, inDays, jump, kept, later, placesOf, serve, state };
+	return { atRest, clock, files, gone, inDays, jump, kept, later, placesOf, serve, state };
 });
 type Begun = Effect.Success<typeof begin>;
 
@@ -124,14 +124,14 @@ test.concurrent.for([
 	'a record with files outlives a release that $why',
 	{ timeout: LONG },
 	({ before, unfit, after }) =>
-		run(({ files, gone, kept, later, serve }) =>
+		run(({ files, gone, jump, kept, serve }) =>
 			Effect.gen(function* () {
 				const first = yield* serve(before);
 				const manual = yield* kept(first.ada, 'drill');
 				yield* first.ada.CreateTool({ id: 'drill', ...EMPTY, ...before.more, manual });
 				const left = yield* kept(first.ada, 'drill');
 				yield* first.stop;
-				yield* later('26 hours');
+				yield* jump('26 hours');
 
 				const { ada, as, here, stop, ToolRecord } = yield* serve(unfit);
 				const records = yield* here(ToolRecord);
@@ -181,13 +181,13 @@ test.concurrent(
 test.concurrent(
 	'a file that nobody saved goes although the server ended in between',
 	() =>
-		run(({ files, gone, kept, later, serve }) =>
+		run(({ atRest, files, gone, jump, kept, serve }) =>
 			Effect.gen(function* () {
 				const first = yield* serve();
 				const { key } = yield* kept(first.ada, 'drill');
-				yield* Effect.sleep('1 second');
+				yield* atRest;
 				yield* first.stop;
-				yield* later('26 hours');
+				yield* jump('26 hours');
 				expect(files.has(key)).toBe(true);
 				yield* serve();
 				yield* gone(key);
@@ -218,7 +218,7 @@ test.concurrent(
 test.concurrent(
 	'the deletion for good leaves no file of the record, and no name of one',
 	() =>
-		run(({ files, kept, later, placesOf, serve }) =>
+		run(({ atRest, files, kept, later, placesOf, serve }) =>
 			Effect.gen(function* () {
 				const first = yield* serve({ sweeps: false });
 				const { ada, here, ToolRecord } = first;
@@ -241,7 +241,7 @@ test.concurrent(
 						{ commandId: 'import', expectedVersion: 0 }
 					)
 				);
-				yield* Effect.sleep('1 second');
+				yield* atRest;
 				yield* first.stop;
 				const next = yield* serve({ named: 'renamed' });
 				expect(yield* placesOf('secret.pdf')).not.toEqual([]);
@@ -250,7 +250,7 @@ test.concurrent(
 				yield* later('71 minutes');
 				yield* isDeleted(next.ada, 'mug');
 				expect([...files]).toEqual([other.key]);
-				yield* Effect.sleep('2 seconds');
+				yield* atRest;
 				expect(yield* placesOf('secret.pdf')).toEqual([]);
 				const receipts = /^Shed\.ToolAggregate\/mug decided:/;
 				const keys = yield* placesOf(keyIn('mug', ''));
