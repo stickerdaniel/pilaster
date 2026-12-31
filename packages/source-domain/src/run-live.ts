@@ -25,7 +25,7 @@ import {
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { codecOfAsked, codecOfChosen, jsonOf } from './begin-run.ts';
-import { mayImport } from './import-deciding.ts';
+import { existingIn, mayImport } from './import-deciding.ts';
 import { importerOf, type Importer, type Sender } from './import-live.ts';
 import { receivingOf } from './import-receiving.ts';
 import { saidIn } from './import-texts.ts';
@@ -241,20 +241,32 @@ const chunksOf = (ids: readonly string[]) =>
 		ids.slice(at * 1000, (at + 1) * 1000)
 	);
 
+const rightsOfMany = (
+	session: Right,
+	{ listed, action }: Pick<ManyAction, 'listed' | 'action'>
+): readonly Right[] => {
+	const { right } = listed.resource();
+	return [session, right.list, right.record, ...rightsIn(action.command.middleware)];
+};
+
+const rightsOfLens = (
+	{ listed }: Pick<ManyAction, 'listed'>,
+	{ chosen }: KnownRun
+): readonly Right[] => {
+	const own = ownLensIn(listed, chosen);
+	return own ? rightsOfOwn(own) : [];
+};
+
 const manyDoing = (session: Right, offered: Offered): Doing => {
 	const { listed, list, action, sending } = offered;
-	const { right } = listed.resource();
-	const rights = [session, right.list, right.record, ...rightsIn(action.command.middleware)];
+	const rights = rightsOfMany(session, offered);
 	const Command = action.command as unknown as new (input: object) => object;
 	const failed: Settled = { outcome: 'failed', reason: null };
 	return {
 		listed,
 		list,
 		rightsFor: () => rights,
-		rightsOfList: ({ chosen }) => {
-			const own = ownLensIn(listed, chosen);
-			return own ? rightsOfOwn(own) : [];
-		},
+		rightsOfList: (run) => rightsOfLens(offered, run),
 		reads: { many: offered },
 		begin: Effect.fnUntraced(function* (key, run) {
 			const asked = yield* Effect.option(Schema.decodeEffect(codecOfAsked(action))(run.input));
@@ -894,7 +906,7 @@ const importGroupsOf = (lines: readonly LeftOutLine[], isTold: boolean): RunAnsw
 const UNSEEN = 'It needs a value that is closed to you.';
 
 const answerOf = (
-	{ person: asking, holds }: Setup<never, never>,
+	{ session, person: asking, holds }: Setup<never, never>,
 	{ PilasterRun }: Runs,
 	{ many, importing }: Offers
 ) =>
@@ -972,27 +984,34 @@ const answerOf = (
 			const person = yield* asking as unknown as Effect.Effect<Person>;
 			const run = knownRun(yield* runs.get(id));
 			if (run?.by.id !== person.id) return yield* new PilasterRunMissing();
-			const { resource, action, input } = run;
+			const { resource, action, chosen } = run;
+			const offered = offers.get(keyOf(resource, action));
+			const isOfWork = chosen === null && action !== IMPORT;
+			const rights = offered && [...rightsOfMany(session, offered), ...rightsOfLens(offered, run)];
+			const isTold =
+				action === IMPORT
+					? importing.some(
+							(each) =>
+								each.listed.resourceName === resource &&
+								mayImport(holds, person, each, existingIn(run))
+						)
+					: rights?.every(holds(person as never)) === true;
+			const input = isTold || isOfWork ? run.input : null;
 			const end = yield* rows.ended(id);
 			const { done, ...standing } = yield* rows.stands(id);
 			const stands = standsOf(end, standing);
 			const answer = { resource, action, input, stands, done, leftOut: [], again: [] };
 			if (!end) return answer satisfies RunAnswer;
 			const lines = yield* rows.leftOut(id);
-			if (action === IMPORT) {
-				const isTold = importing.some(
-					(each) => each.listed.resourceName === resource && mayImport(holds, person, each)
-				);
+			if (action === IMPORT)
 				return {
 					...answer,
 					leftOut: importGroupsOf(lines, isTold),
 					made: (yield* rows.made(id)).length
 				} satisfies RunAnswer;
-			}
-			const offered = offers.get(keyOf(resource, action));
 			return {
 				...answer,
-				...(yield* leftOutOf(offered, person, lines))
+				...(yield* leftOutOf(isTold ? offered : undefined, person, lines))
 			} satisfies RunAnswer;
 		});
 	});

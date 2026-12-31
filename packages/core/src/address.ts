@@ -2,8 +2,8 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as SchemaGetter from 'effect/SchemaGetter';
 import { acceptsNull, present } from './ast.ts';
-import { isSpan, momentsOf, type NarrowedField, type Span } from './filter.ts';
-import type { Period } from './period.ts';
+import { isSpan, momentsOf, type AskedTime, type NarrowedField } from './filter.ts';
+import { isNamed, ownTimeZone, type During, type Recent } from './period.ts';
 import type { ListedIn, RecordOf, ReferenceOf } from './record.ts';
 import {
 	filterableIn,
@@ -29,22 +29,26 @@ type FilterOf<R extends AnyResource> = R['filters'][number];
 type FilterableOf<R extends AnyResource> = FilterOf<R> | ReferenceOf<R['schema']>;
 type Held<R extends AnyResource, Field> = RecordOf<R['schema']>[Field &
 	keyof RecordOf<R['schema']>];
-type FilterValue<R extends AnyResource, Filter, Day = never> = Filter extends keyof R['filterAs']
+type FilterValue<R extends AnyResource, Filter, Time = During> = Filter extends keyof R['filterAs']
 	? Extract<R['filterAs'][Filter], Schema.Constraint>['Type'] | Extract<Held<R, Filter>, null>
 	: Filter extends ReferenceOf<R['schema']>
 		? [ListedIn<R['schema'], Filter>] extends [never]
 			? Exclude<Held<R, Filter>, undefined>
 			: ListedIn<R['schema'], Filter>[number] | null
-		: NarrowedField<R['schema']['fields'][Filter & string], Held<R, Filter>, Day>;
+		: NarrowedField<R['schema']['fields'][Filter & string], Held<R, Filter>, Time>;
 type CalendarOf<R extends AnyResource> = NonNullable<R['calendar']>;
-type FiltersOf<R extends AnyResource, Day = never, Filterable extends string = FilterableOf<R>> = {
-	readonly [Filter in Filterable]?: ReadonlyArray<FilterValue<R, Filter, Day>>;
+type FiltersOf<
+	R extends AnyResource,
+	Time = During,
+	Filterable extends string = FilterableOf<R>
+> = {
+	readonly [Filter in Filterable]?: ReadonlyArray<FilterValue<R, Filter, Time>>;
 };
-export type AskedFilters<R extends AnyResource> = FiltersOf<R, Span<string>>;
+export type AskedFilters<R extends AnyResource> = FiltersOf<R, AskedTime>;
 export type PeriodIn<R extends AnyResource> = {
 	[Filter in FilterOf<R>]: string extends FilterValue<R, Filter>
 		? never
-		: Period extends FilterValue<R, Filter>
+		: Recent extends FilterValue<R, Filter>
 			? Filter
 			: never;
 }[FilterOf<R>];
@@ -80,7 +84,7 @@ export type AddressFields<R extends AnyResource> = {
 	readonly saved_view?: Schema.optional<Schema.String>;
 } & {
 	readonly [Filter in FilterableOf<R>]: Schema.optional<
-		Schema.$Array<Schema.Codec<FilterValue<R, Filter, Span<string>>, string>>
+		Schema.$Array<Schema.Codec<FilterValue<R, Filter, AskedTime>, string>>
 	>;
 };
 
@@ -95,7 +99,7 @@ export type Address<R extends AnyResource> = {
 
 export interface Filtered<R extends AnyResource> {
 	readonly search: string;
-	readonly filters: FiltersOf<R, never, FilterableOf<R> | CalendarOf<R>['asks'][number]>;
+	readonly filters: FiltersOf<R, During, FilterableOf<R> | CalendarOf<R>['asks'][number]>;
 	readonly lens?: string;
 }
 
@@ -165,13 +169,16 @@ export const askedIn = (resource: AnyResource, address: object) => {
 	);
 };
 
+const sentTime = (value: unknown) => {
+	if (isNamed(value)) return { during: value, zone: ownTimeZone() };
+	return isSpan(value) ? momentsOf(value) : value;
+};
+
 export const sentAs = <R extends AnyResource>(resource: R, asked: Values) =>
 	Object.fromEntries(
 		Object.entries(asked).map(([field, values]) => [
 			field,
-			narrowingIn(resource, field) === 'time'
-				? values?.map((value) => (isSpan(value) ? momentsOf(value) : value))
-				: values
+			narrowingIn(resource, field) === 'time' ? values?.map(sentTime) : values
 		])
 	) as unknown as Filtered<R>['filters'];
 

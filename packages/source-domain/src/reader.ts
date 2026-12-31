@@ -19,10 +19,8 @@ import {
 	holdsReferences,
 	inOrder,
 	inputOutlinesOf,
-	isPeriod,
 	labelIn,
 	labelOfList,
-	lengthOf,
 	lineOf,
 	mayExport,
 	mayHide,
@@ -63,6 +61,7 @@ import {
 	type Listed,
 	type Reference
 } from './origin.ts';
+import { agoOf } from './moments.ts';
 import { oneOf } from './one-of.ts';
 import { listAsked } from './list-asked.ts';
 import { linkIdOf } from './link-ids.ts';
@@ -100,7 +99,7 @@ import {
 	type Table
 } from './store.ts';
 import { trendOf } from './steps.ts';
-import { eachOf, tallyOf } from './tally.ts';
+import { eachOf, lastOf, tallyOf } from './tally.ts';
 
 declare const asks: unique symbol;
 export type Person = { readonly id: string; readonly name: string; readonly [asks]: true };
@@ -876,12 +875,13 @@ export const readerOf = <N extends string>(
 				by,
 				sum,
 				average,
+				last,
 				trend: asked,
 				each,
 				...filtered
-			}: Filtered & Pick<Counted<AnyResource>, 'by' | 'sum' | 'average' | 'trend' | 'each'>
+			}: Filtered & Pick<Counted<AnyResource>, 'by' | 'sum' | 'average' | 'last' | 'trend' | 'each'>
 		) {
-			const hidden = [by, sum, average, asked?.by, each?.by].find(
+			const hidden = [by, sum, average, last?.of, last?.by, asked?.by, each?.by].find(
 				(field) => field && mayHide(resource, asker)(field)
 			);
 			if (hidden) return yield* new FieldUnseen({ field: hidden });
@@ -890,22 +890,22 @@ export const readerOf = <N extends string>(
 			const at = yield* Clock.currentTimeMillis;
 			const trend = asked && trendOf(asked, filters[asked.by] ?? [], at);
 			const selection = yield* select(asker, filtered, { at });
-			const [period, ...others] = Object.values(filtered.filters)
-				.flatMap((values) => values ?? [])
-				.filter(isPeriod);
 			const earlier = (): ReturnType<typeof select> | undefined => {
-				if (!trend)
-					return period && others.length === 0
-						? select(asker, filtered, { at, ago: lengthOf(period) })
-						: undefined;
+				if (!trend) {
+					const asked = Object.values(filters).flatMap((values) => values ?? []);
+					const ago = agoOf(asked, at);
+					return ago === undefined ? undefined : select(asker, filtered, { at, ago });
+				}
 				const { by, before } = trend;
 				return before
 					? select(asker, { ...filtered, filters: { ...filters, [by]: [before] } }, { at })
 					: undefined;
 			};
+			const before = yield* earlier() ?? Effect.succeed(null);
+			if (last) return yield* lastOf<AnyRecord>(own, { selection, before, last, trend });
 			const { parts, ...counted } = yield* tallyOf<AnyRecord>(own, {
 				selection,
-				before: yield* earlier() ?? Effect.succeed(null),
+				before,
 				by,
 				sum,
 				average,

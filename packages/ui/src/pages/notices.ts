@@ -30,7 +30,7 @@ import { AskedForRun } from '../bell.ts';
 import { Focus } from '../focus.ts';
 import { MenuShape } from '../menu-rows.ts';
 import { LateCalls, PanelUnread, ReadPulse, type Places } from '../resource/panel-queries.ts';
-import { ownPageTo, routeTo } from './routes.ts';
+import { placeNamed } from './opening.ts';
 
 const AT_ONCE = 1000;
 const FIRST_ROWS = 50;
@@ -75,7 +75,7 @@ class MarkNotices extends Command.Service<MarkNotices>()('ui/MarkNotices', {
 }) {}
 
 const linkOf = (
-	{ routes, desks, ownPages }: Places,
+	places: Places,
 	person: string,
 	runs: readonly OwnRun[],
 	opens: NoticeOpens
@@ -87,25 +87,9 @@ const linkOf = (
 		const title = file === null ? 'Show it in Your actions' : 'Download the file';
 		return Link.Run({ title, id: run.id, file });
 	}
-	if ('page' in opens) {
-		const page = ownPages.find(({ tag }) => tag === ownPageTo(opens.page)._tag);
-		return page?.mayOpen(person)
-			? Link.Page({ title: `Open ${page.title}`, href: page.href })
-			: null;
-	}
-	const entry = desks.get(opens.resourceName)?.entry;
-	if ('id' in opens) {
-		const { resourceName, id } = opens;
-		return entry?.mayOpen(person, 'record')
-			? Link.Page({
-					title: `Open the ${entry.resource.noun.one}`,
-					href: routes.print(routeTo(resourceName, 'record', { id }))
-				})
-			: null;
-	}
-	const lens = entry?.lenses.find(({ resource }) => resource.lens?.lensId === opens.lens);
-	return lens?.mayOpen(person, 'list')
-		? Link.Page({ title: `Open ${lens.title}`, href: lens.listHref })
+	const place = placeNamed(places, opens);
+	return place?.mayOpen(person)
+		? Link.Page({ title: `Open ${place.title}`, href: place.href })
 		: null;
 };
 

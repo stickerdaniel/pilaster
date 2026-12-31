@@ -1,7 +1,7 @@
 import { sentAs } from './address.ts';
 import { isSpan, type Span } from './filter.ts';
-import type { AnyMetric } from './metric.ts';
-import { isPeriod, lengthOf, type Period } from './period.ts';
+import { measuredBy, type AnyMetric } from './metric.ts';
+import { isPeriod, isRecent, lengthOf, ownTimeZone, type Period } from './period.ts';
 import { narrowingIn, type AnyResource } from './resource.ts';
 import type { Counted } from './source.ts';
 
@@ -20,13 +20,13 @@ export const askedBy = (
 	now = Date.now()
 ): AnyMetric['filters'] => {
 	if (period === undefined) return filters;
+	if (!trend || !isRecent(chosen)) return { ...filters, [period]: [chosen] };
 	const days = Math.round(lengthOf(chosen) / DAY);
 	const span = { from: dayBefore(now, days - 1), to: dayBefore(now, 0) };
-	return { ...filters, [period]: [trend ? span : chosen] };
+	return { ...filters, [period]: [span] };
 };
 
-export const isFigure = ({ sum, average, trend }: AnyMetric) =>
-	trend || sum !== undefined || average !== undefined;
+export const isFigure = (metric: AnyMetric) => metric.trend || measuredBy(metric) !== undefined;
 
 const countedAs = <M extends AnyMetric>(
 	metric: M,
@@ -42,8 +42,7 @@ const countedAs = <M extends AnyMetric>(
 		readonly trend: string | undefined;
 	}
 ): Counted<M['of']> => {
-	const { of, by = null, sum, average } = metric;
-	const { timeZone } = new Intl.DateTimeFormat('en').resolvedOptions();
+	const { of, by = null, sum, average, last, period, readings } = metric;
 	return {
 		search,
 		filters: sentAs(of, asked),
@@ -51,14 +50,15 @@ const countedAs = <M extends AnyMetric>(
 		by,
 		...(sum !== undefined && { sum }),
 		...(average !== undefined && { average }),
-		...(trend !== undefined && { trend: { by: trend, zone: timeZone } })
+		...(last !== undefined && { last: { of: last, by: readings ?? period } }),
+		...(trend !== undefined && { trend: { by: trend, zone: ownTimeZone() } })
 	} as unknown as Counted<M['of']>;
 };
 
 export const countedBy = <M extends AnyMetric>(metric: M, chosen: Period, now = Date.now()) =>
 	countedAs(metric, {
 		asked: askedBy(metric, chosen, now),
-		trend: metric.trend ? metric.period : undefined
+		trend: metric.trend ? (metric.readings ?? metric.period) : undefined
 	});
 
 type Asked = AnyMetric['filters'];
@@ -110,7 +110,7 @@ export const countedHere = (
 	},
 	now = Date.now()
 ): CountedHere => {
-	const { of, period, filters } = metric;
+	const { of, period, filters, readings } = metric;
 	const isOwn = period !== undefined && asked[period] === undefined;
 	const own = isOwn ? askedBy(metric, startsWith, now) : filters;
 	const missing = Object.fromEntries(
@@ -120,7 +120,7 @@ export const countedHere = (
 		Object.entries({ ...asked, ...missing }).sort(([one], [other]) => (one < other ? -1 : 1))
 	);
 	const span = period === undefined ? undefined : spanIn(counts[period]);
-	const trend = metric.trend && span !== undefined;
+	const trend = metric.trend && (readings ?? span) !== undefined;
 	const compares =
 		typeof span === 'object' &&
 		period !== undefined &&
@@ -132,7 +132,7 @@ export const countedHere = (
 			asked: counts,
 			...(search !== undefined && { search }),
 			lens,
-			trend: trend || compares ? period : undefined
+			trend: readings ?? (trend || compares ? period : undefined)
 		}),
 		asked: counts,
 		missing,

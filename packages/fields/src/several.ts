@@ -79,6 +79,7 @@ export const choices: FieldType<List> = {
 					autofocus
 				},
 				onEmit: {
+					Opened: () => undefined,
 					Typed: () => undefined,
 					Left: () => undefined,
 					Picked: ({ values }) =>

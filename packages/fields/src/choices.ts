@@ -1,7 +1,8 @@
+import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
-import { Query } from 'effect/ui';
+import { Command, Component, Query } from 'effect/ui';
 
 export const Choice = Schema.Struct({
 	id: Schema.String,
@@ -41,6 +42,12 @@ export class ReadChoices extends Query.Service<ReadChoices>()('fields/ReadChoice
 	refetchInterval: (result) =>
 		AsyncResult.isFailure(result) && !isRefused(result) ? '2 seconds' : undefined
 }) {}
+
+export const ReadAgain = Command.make(
+	'ReadAgain',
+	{ args: { asked: ReadChoices.args } },
+	({ asked }) => Effect.as(ReadChoices.invalidate(asked), Component.noop)
+);
 
 const fitting = (draft: string, { entries, complete }: Choices) => {
 	const [first, ...others] = entries;

@@ -255,7 +255,7 @@ export class RepeatBooking extends Domain.Command('RepeatBooking', {
 		ReferenceRefused,
 		TimesOccupied
 	],
-	reply: { starts: Schema.Array(Schema.Int) }
+	reply: { ids: Schema.Array(Schema.String), starts: Schema.Array(Schema.Int) }
 }) {}
 
 export class ResendCode extends Domain.Command('ResendCode', {
@@ -673,11 +673,12 @@ export class BookingRepetition extends Domain.Decision(RepeatBooking, {
 			];
 		});
 	}),
-	reply: (_, events) => ({
-		starts: events.flatMap((event) =>
-			event._tag === 'BookingSubmitted' ? [event.booking.start] : []
-		)
-	})
+	reply: (_, events) => {
+		const made = events.flatMap((event) =>
+			event._tag === 'BookingSubmitted' ? [event.booking] : []
+		);
+		return { ids: made.map(({ id }) => id), starts: made.map(({ start }) => start) };
+	}
 }) {}
 
 export class BookingHidden extends Domain.Rejection('BookingHidden') {}

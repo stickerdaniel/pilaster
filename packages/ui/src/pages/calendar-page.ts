@@ -58,7 +58,13 @@ import {
 	XIcon,
 	type Moved
 } from '#repo/components/internal';
-import type { AnyAction, AnyResource, AvailableAlone, Calendar } from '#repo/core/internal';
+import {
+	Opens,
+	type AnyAction,
+	type AnyResource,
+	type AvailableAlone,
+	type Calendar
+} from '#repo/core/internal';
 import { ReadChoices } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
 import { CellsMessage, TypedCells, type Cells } from '../cells/cells.ts';
@@ -195,7 +201,11 @@ const CalendarMessage = UiSchema.TaggedEnum({
 	PressedNew: {},
 	DrewNew: { from: Schema.Number, to: Schema.Number, column: Schema.String },
 	TypedNew: { typed: TypedAhead, leaves: Schema.Boolean },
-	SavedNew: { change: Schema.NullOr(SavedChange), stays: Schema.Boolean },
+	SavedNew: {
+		change: Schema.NullOr(SavedChange),
+		stays: Schema.Boolean,
+		opens: Schema.optional(Opens)
+	},
 	ClosedNew: {},
 	ReleasedNew: {},
 	SettledNew: {},
@@ -640,10 +650,11 @@ export const calendarPageOf = (
 									ShowNew.make({ phone })
 								);
 					},
-					SavedNew: ({ change, stays }) => ({
-						...model,
-						entered: model.entered && { ...model.entered, open: stays, saved: change }
-					}),
+					SavedNew: ({ change, stays, opens }) => {
+						const entered = model.entered && { ...model.entered, open: stays, saved: change };
+						const saved = $.set({ ...model, entered });
+						return opens ? saved.emit(PageEvents.Saved({ change: null, opens })) : saved;
+					},
 					ClosedNew: () =>
 						$.set({ ...model, entered: model.entered && { ...model.entered, open: false } }),
 					ReleasedNew: () =>

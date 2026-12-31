@@ -6,8 +6,9 @@ import { acceptsNull, hasDefault, isEmpty, itemsOf, present } from './ast.ts';
 import { holdsEntries, type ListOfEntries } from './entries.ts';
 import { holdsReferences, kindSetFor, relationOf } from './field.ts';
 import { fileIn, type IsAttachment } from './file.ts';
+import { midnight } from './day.ts';
 import { textsOf, type TextsOf } from './languages.ts';
-import { When } from './period.ts';
+import { During, TimeWord, When, type Named } from './period.ts';
 import type { TargetOf } from './record.ts';
 import type { CountryField } from './texts.ts';
 
@@ -24,8 +25,10 @@ type IsAnyText<Text extends string> =
 	Record<never, never> extends Readonly<Record<Text, 1>> ? true : false;
 type TextFilter = Contains | Span<string> | null;
 
-type Narrowed<Value, Day = never> = Value extends number
-	? When | Span<number> | Day
+export type AskedTime = Named | Span<string>;
+
+type Narrowed<Value, Time = During> = Value extends number
+	? When | Span<number> | Time
 	: Value extends string
 		? IsAnyText<Value> extends true
 			? TextFilter
@@ -41,14 +44,14 @@ type HoldsCountry<Field> = Field extends CountryField
 		? HoldsCountry<Inner>
 		: false;
 
-export type NarrowedField<Field, Value, Day = never> = Field extends ListOfEntries
+export type NarrowedField<Field, Value, Time = During> = Field extends ListOfEntries
 	? TextFilter
 	: HoldsCountry<Field> extends true
 		? Exclude<Value, undefined>
 		: IsAttachment<Field> extends true
 			? TextFilter
 			: [TextsOf<Field>] extends [never]
-				? Narrowed<Exclude<Value, undefined>, Day>
+				? Narrowed<Exclude<Value, undefined>, Time>
 				: TextFilter;
 
 type ValueOf<S extends Schema.Constraint> = [TargetOf<S>] extends [never]
@@ -62,11 +65,6 @@ type FilterOf<S extends Schema.Constraint> = Schema.optional<
 >;
 
 const DAY = 86_400_000;
-
-export const midnight = (day: string) => {
-	const at = Date.parse(`${day}T00:00:00Z`);
-	return !Number.isNaN(at) && new Date(at).toISOString().slice(0, 10) === day ? at : Number.NaN;
-};
 
 export const isDay = (text: string) => !Number.isNaN(midnight(text));
 
@@ -114,14 +112,19 @@ const spanWritten = <Bound extends number | string>(
 
 const daysWritten = spanWritten(Days, (text) => text);
 
-const sent = { number: Numbers, day: Days, time: Schema.Union([When, Numbers]), text: Text };
+const sent = {
+	number: Numbers,
+	day: Days,
+	time: Schema.Union([When, During, Numbers]),
+	text: Text
+};
 const FORMATS = {
 	sent,
-	asked: { ...sent, time: Schema.Union([When, Days]) },
+	asked: { ...sent, time: Schema.Union([TimeWord, Days]) },
 	written: {
 		number: spanWritten(Numbers, (text) => (text.trim() === '' ? NaN : Number(text))),
 		day: daysWritten,
-		time: Schema.Union([When, daysWritten]),
+		time: Schema.Union([TimeWord, daysWritten]),
 		text: written(
 			Text,
 			(contains) => ({ contains }),
@@ -177,7 +180,7 @@ const startOf = (day: string, later = 0) =>
 	Date.parse(new Date(midnight(day) + later).toISOString().slice(0, 19));
 
 export const isSpan = (value: unknown): value is Span<never> =>
-	typeof value === 'object' && value !== null && !('contains' in value);
+	typeof value === 'object' && value !== null && !('contains' in value) && !('during' in value);
 
 export const momentsOf = ({ from, to }: Span<string>): Span<number> => ({
 	...(from !== undefined && { from: startOf(from) }),
