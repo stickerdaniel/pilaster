@@ -4,6 +4,7 @@ import { decidingWith, type Asked, type Read, type Rules } from './deciding.ts';
 import type { Actor } from './flat.ts';
 import { linkIdOf, type Pair } from './link-ids.ts';
 import type { LinkHeld, LinkParts } from './link.ts';
+import { nameOfRead } from './named.ts';
 import type { Listed } from './origin.ts';
 import { checkChosen, isShownTo } from './references.ts';
 import { LinkExists, RecordMissing, RecordUnfit, ReferenceRefused } from './refusals.ts';
@@ -69,6 +70,12 @@ export const linkDecidingWith = ({ parts, rejects, ...rules }: LinkRules) => {
 			isShownTo(holds, person, target, among.find((read) => read.id === id)?.state ?? null)
 		);
 
+	const withEnds = (reads: LinkSent['reads']) => ({
+		...reads,
+		[nameOfRead(between[0])]: reads['first'] ?? [],
+		[nameOfRead(between[1])]: reads['second'] ?? []
+	});
+
 	const open = Effect.fnUntraced(function* (sent: LinkSent) {
 		const person = yield* asking;
 		const [link] = sent.reads['links'] ?? [];
@@ -95,7 +102,7 @@ export const linkDecidingWith = ({ parts, rejects, ...rules }: LinkRules) => {
 				]
 			});
 		const person = yield* asking;
-		const choices = choicesIn(command as never, relations, input, reads, []);
+		const choices = choicesIn(command as never, relations, input, withEnds(reads), []);
 		const links = new Map((reads['links'] ?? []).map((link) => [link.id, link]));
 		const begun = yield* Effect.forEach(pairs, (pair) => {
 			const id = linkIdOf(pair);
@@ -139,6 +146,10 @@ export const linkDecidingWith = ({ parts, rejects, ...rules }: LinkRules) => {
 			...ofOthers
 		];
 		if (refused.length > 0) return yield* new ReferenceRefused({ chosen: refused });
+		const unfit = yield* Effect.forEach(begun, ({ record }) =>
+			refusedBy(choices.fit(person, record))
+		);
+		if (unfit.flat().length > 0) return yield* new ReferenceRefused({ chosen: unfit.flat() });
 		yield* Effect.forEach(begun, ({ record }) => checkValues(person, record), { discard: true });
 		const across = between.find((field) => field !== chosen) ?? between[0];
 		const hasSeveral = new Set(begun.map(({ record }) => textOf(record, across))).size > 1;
@@ -172,7 +183,12 @@ export const linkDecidingWith = ({ parts, rejects, ...rules }: LinkRules) => {
 	const update = Effect.fn(function* (command: Domain.Command.Any, sent: LinkSent) {
 		const { link, held } = yield* open(sent);
 		const { input, relations, reads } = sent;
-		const events = yield* decide(command, 'update', { held, input, relations, reads });
+		const events = yield* decide(command, 'update', {
+			held,
+			input,
+			relations,
+			reads: withEnds(reads)
+		});
 		return events.map(link.record);
 	});
 

@@ -14,6 +14,7 @@ import {
 	isOwn,
 	PageSize,
 	narrowingOf,
+	offersIn,
 	referencesIn,
 	TallyWithEach,
 	TimeZone,
@@ -209,6 +210,15 @@ export const sortedBy = <R extends AnyResource>({ shape }: Listed) => ({
 	}) as unknown as Schema.Codec<Listing<R>['sort']>
 });
 
+const offeredText = (schema: RecordSchema) => {
+	const offers = Object.entries(offersIn(schema));
+	if (offers.length === 0) return '';
+	const named = offers.map(([path, { follows = [] }]) =>
+		follows.length === 0 ? path : `${path} with ${follows.join(' and ')}`
+	);
+	return ` For ${named.join(', ')}, send follows with these values, and {} for a field without any, to get only the records that a save accepts. Leave follows out to get those that a stored record may name.`;
+};
+
 const OTHER = { other: Schema.optionalKey(Schema.String) };
 export type OtherSide = typeof OTHER;
 
@@ -401,6 +411,7 @@ export const queriesOf = <
 					input: {
 						field: Schema.String,
 						search: Schema.String,
+						follows: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json)),
 						...((origin.link ? OTHER : {}) as unknown as Other)
 					},
 					success: Schema.Struct({
@@ -420,7 +431,7 @@ export const queriesOf = <
 				waitingFor(offers)
 			),
 			{
-				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}`
+				description: `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}`
 			}
 		)
 	};

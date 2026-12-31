@@ -41,7 +41,10 @@ export const ChosenReference = Schema.Struct({
 	field: Schema.String,
 	id: Schema.String,
 	isRemoved: Schema.optionalKey(Schema.Boolean),
-	isGone: Schema.optionalKey(Schema.Boolean)
+	isGone: Schema.optionalKey(Schema.Boolean),
+	unfit: Schema.optionalKey(
+		Schema.Struct({ follows: Schema.Array(Schema.String), sent: Schema.Boolean })
+	)
 });
 const isAboutChosen = Schema.is(Schema.Struct({ chosen: Schema.Array(ChosenReference) }));
 

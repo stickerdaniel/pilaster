@@ -191,9 +191,18 @@ export {
 } from './reference-list.ts';
 export { keyHashOf } from './key.ts';
 export {
+	conditionOf,
+	equalsIn,
+	keepOffers,
+	offersIn,
+	type Offer,
+	type OffersIn
+} from './offers.ts';
+export {
 	actingOn,
 	fieldsOfWhere,
 	lensOn,
+	mayNarrow,
 	mayUse,
 	narrowedOf,
 	ownListsOf,

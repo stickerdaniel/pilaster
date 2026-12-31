@@ -32,6 +32,7 @@ import {
 	type Part,
 	type PartsChange
 } from './part-list.ts';
+import { withOffers } from './offers.ts';
 import type { OpenedAfter } from './opens.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
@@ -590,7 +591,9 @@ export const strayTextIn = (command: Command, { fields }: RecordSchema) =>
 	)?.[0];
 
 export const inputOutlinesOf = (action: AnyAction, record: RecordSchema) =>
-	askedFields(action).map(([id, schema]) => outlineOf(id, ...schemasOf(id, schema, record)));
+	askedFields(action).map(([id, schema]) =>
+		withOffers(record, outlineOf(id, ...schemasOf(id, schema, record)))
+	);
 
 const checkMany = ({ actionName, on, many, given, titleOfMany, downloads, opens }: AnyAction) => {
 	if (!many && titleOfMany)
@@ -685,7 +688,7 @@ const describeInputs = (action: AnyAction, record: RecordSchema): readonly Input
 		mayLack: boolean,
 		group?: Input['group']
 	): Input => {
-		const asked = fieldOf(id, ...schemasOf(id, schema, record));
+		const asked = withOffers(record, fieldOf(id, ...schemasOf(id, schema, record)));
 		const mayBeLeftOut = SchemaAST.isOptional(schema.ast);
 		const isOptional = ({ optional, initial }: Field) =>
 			optional || (mayLack && initial === undefined);

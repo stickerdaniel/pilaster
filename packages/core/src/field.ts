@@ -71,6 +71,7 @@ export interface FieldOutline {
 	readonly relation: RecordSchema | undefined;
 	readonly creates: boolean | undefined;
 	readonly follows: readonly string[];
+	readonly offered?: boolean;
 	readonly from: string | undefined;
 	readonly schema: Schema.Constraint;
 }

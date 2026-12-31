@@ -107,6 +107,7 @@ export interface Offers {
 export interface Asking<R extends AnyResource> {
 	readonly search: string;
 	readonly values: Partial<RecordOf<R['schema']>>;
+	readonly fits?: boolean;
 	readonly form?: string;
 	readonly other?: string;
 }
