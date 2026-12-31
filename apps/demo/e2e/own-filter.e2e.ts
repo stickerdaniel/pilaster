@@ -89,3 +89,16 @@ test('a list by "Without a booking" loses the room for which the person saves a 
 	await expect(page).toHaveURL(/\/rooms\?Booked=none$/);
 	await expect(rows(page)).toHaveText(['No results.']);
 });
+
+test('an open list by "Without a booking" loses the room whose booking the person brings back', async ({
+	page
+}) => {
+	await openBoard(page, '/bookings/first', 'e2e/hostel.html');
+	await page.getByRole('button', { name: 'Archive' }).click();
+	await page.getByRole('link', { name: 'Rooms' }).first().click();
+	await page.getByRole('combobox', { name: 'Bookings' }).click();
+	await option(page, 'Without a booking').click();
+	await expect(rows(page)).toHaveText([/Attic/, /Cellar/]);
+	await page.getByRole('button', { name: 'Undo' }).click();
+	await expect(rows(page)).toHaveText([/Cellar/]);
+});

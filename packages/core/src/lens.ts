@@ -51,8 +51,8 @@ export const othersOf = (resource: Pick<AnyResource, 'lenses' | 'ownFilters'>) =
 
 export const checkOthers = (resource: AnyResource, among: readonly AnyResource[]) => {
 	for (const { of } of othersOf(resource)) {
-		const { resourceName } = of();
-		if (!among.includes(of()))
+		const { resourceName, schema } = of();
+		if (!among.some((each) => each.schema === schema))
 			refuse(
 				`A condition of ${resource.resourceName} asks ${resourceName}, which is no resource of the panel`
 			);

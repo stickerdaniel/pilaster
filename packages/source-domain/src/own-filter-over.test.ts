@@ -595,7 +595,7 @@ test('a condition that cannot be asked stops the start and says what to do', () 
 		schema: Schema.Struct({ id: Schema.String, cellId: CellId }),
 		right
 	}) {}
-	const Lamps = Records.Resource('Lamps', { from: LampRecord, right, title: 'id' });
+	class Lamps extends Records.Resource('Lamps', { from: LampRecord, right, title: 'id' }) {}
 	const start =
 		(has: object, others: readonly unknown[] = [Lamps]) =>
 		() => {
