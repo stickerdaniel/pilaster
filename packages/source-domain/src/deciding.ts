@@ -18,9 +18,11 @@ import {
 	mergedInto,
 	MOST_REFERENCES,
 	NO_CHECKS,
+	offersIn,
 	ownerOf,
 	partsHeldIn,
 	partsIn,
+	pathOf,
 	referredIn,
 	refuse,
 	statesInUse,
@@ -180,6 +182,11 @@ const standingNow = (tag: string, revision: number) =>
 					new Error(`${tag} read revision ${standing.value.revision}, and it is ${revision}`)
 				);
 	});
+
+const offerAt = (field: string) => {
+	const [list = '', , inner] = field.split('.');
+	return inner === undefined ? list : pathOf(list, inner);
+};
 
 const heldNow = Effect.map(Effect.serviceOption(Standing), (standing) =>
 	standing._tag === 'None' ? undefined : (standing.value.held ?? [])
@@ -568,7 +575,14 @@ export const decidingWith = ({
 			);
 			const used = uses(person, asked, found.record, answered);
 			const edited = used.record as typeof asked;
-			const unfit = choices.fit(person, edited, found.record);
+			const unfit = Effect.tapError(choices.fit(person, edited, found.record), ({ chosen }) => {
+				const weighed = chosen.find(({ field }) => offersIn(shown)[offerAt(field)]?.has);
+				return weighed
+					? refuse(
+							`${command.tag} changes ${weighed.unfit?.follows.join(' or ')}, and ${weighed.field} follows it in offers of ${name} with has. The server weighs has in Create and Update alone, so change the field in Update alone, or leave has out`
+						)
+					: Effect.void;
+			});
 			yield* command.rejects.includes(ReferenceRefused as never)
 				? unfit
 				: Effect.catch(unfit, ({ chosen: [first] }) =>

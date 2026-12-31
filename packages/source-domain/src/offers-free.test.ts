@@ -2,15 +2,17 @@ import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
+import * as Logger from 'effect/Logger';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import * as Struct from 'effect/Struct';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { FieldClosed, RecordMissing, RecordStore, ReferenceRefused, snapshotOf } from './index.ts';
-import { openLodge, StayRecord, type LodgeClient } from './testing/lodge.ts';
+import { LODGINGS, openLodge, StayRecord, type LodgeClient } from './testing/lodge.ts';
+import { writingTo } from './testing/log.ts';
 import { startPostgres } from './testing/postgres.ts';
-import { guardsLive, MayBorrow, Records, SignedIn } from './testing/workshop.ts';
+import { carry, guardsLive, MayBorrow, Records, SignedIn } from './testing/workshop.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -208,6 +210,64 @@ test('an own command that sets such a field stops the start and says what to do'
 		);
 });
 
+test('an own command that changes a followed field fails with the way out in the log', () => {
+	const lines: string[] = [];
+	const Bunk = Schema.Struct({
+		id: Schema.String,
+		nights: Schema.Int,
+		stayId: Schema.String.pipe(Admin.refersTo(() => StayRecord.schema))
+	});
+	class Extended extends Domain.Event('BunkExtended', snapshotOf(Bunk)) {}
+	const lengthens = {
+		middleware: [SignedIn, MayBorrow],
+		input: { id: Schema.String },
+		events: [Extended]
+	} as const;
+	class Extend extends Domain.Command('ExtendBunk', { ...lengthens, rejects: [RecordMissing] }) {}
+	class Prolong extends Domain.Command('ProlongBunk', {
+		...lengthens,
+		rejects: [RecordMissing, ReferenceRefused]
+	}) {}
+	const longer = ({ nights }: typeof Bunk.Type) => ({ nights: nights + 1 });
+	class BunkRecord extends Records.Aggregate('Bunk', {
+		schema: Bunk,
+		right: MayBorrow,
+		offers: {
+			stayId: {
+				follows: ['nights'],
+				has: { taken: { through: 'stayId' } },
+				where: () => ({ taken: false })
+			}
+		},
+		commands: [Extend, Prolong],
+		decide: { ExtendBunk: longer, ProlongBunk: longer }
+	}) {}
+	const right = MayBorrow;
+	class Bunks extends Records.Resource('Bunks', { from: BunkRecord, right, title: 'id' }) {}
+	const resources = Records.all(...LODGINGS, Bunks);
+	class Dorm extends Domain.Model('Dorm', resources) {}
+	class DormApi extends Domain.Api('DormApi', { model: Dorm }) {}
+	const model = resources.guards.pipe(
+		Layer.provideMerge(Dorm.layer(resources.layer)),
+		Layer.provide(Domain.InMemory),
+		Layer.provideMerge(Layer.merge(RecordStore.layerMemory, guardsLive))
+	);
+	return run(
+		Effect.gen(function* () {
+			const ada = yield* DormApi.clientInProcess.pipe(Effect.provide(carry('ada')));
+			yield* ada.CreateStay(stay('one', null));
+			yield* ada.CreateBunk({ id: 'low', nights: 1, stayId: 'one' });
+			for (const command of ['ExtendBunk', 'ProlongBunk'] as const) {
+				lines.length = 0;
+				expect(Exit.isFailure(yield* Effect.exit(ada[command]({ id: 'low' })))).toBe(true);
+				expect(lines.join('\n')).toContain(
+					`${command} changes nights, and stayId follows it in offers of Bunk with has. The server weighs has in Create and Update alone, so change the field in Update alone, or leave has out`
+				);
+			}
+		}).pipe(Effect.provide(model), Effect.provide(Logger.layer([writingTo(lines)])))
+	);
+});
+
 test('one Add that links two stays with one room is refused at the room, and it saves nothing', () =>
 	run(
 		Effect.gen(function* () {
@@ -293,7 +353,8 @@ test('a server without resources.guards stops at the start and says what to do',
 	class HutRecord extends Records.Aggregate('Hut', {
 		schema: Schema.Struct({ id: Schema.String }),
 		right: MayBorrow,
-		archives: false
+		archives: false,
+		restores: false
 	}) {}
 	class PartyRecord extends Records.Aggregate('Party', {
 		schema: Schema.Struct({
@@ -302,6 +363,7 @@ test('a server without resources.guards stops at the start and says what to do',
 		}),
 		right: MayBorrow,
 		archives: false,
+		restores: false,
 		offers: { hutId: { has: { taken: { through: 'hutId' } }, where: () => ({ taken: false }) } }
 	}) {}
 	const right = MayBorrow;

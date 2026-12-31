@@ -91,7 +91,8 @@ class Stays extends Records.Resource('Stays', {
 
 class Keys extends Records.Resource('Keys', { from: KeyRecord, right: MayBorrow }) {}
 
-const resources = Records.all(Rooms, Repairs, Stays, Keys);
+export const LODGINGS = [Rooms, Repairs, Stays, Keys] as const;
+const resources = Records.all(...LODGINGS);
 class Lodge extends Domain.Model('Lodge', resources) {}
 class LodgeApi extends Domain.Api('LodgeApi', { model: Lodge }) {}
 
