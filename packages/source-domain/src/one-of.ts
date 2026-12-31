@@ -5,7 +5,7 @@ import type { Selection } from './store.ts';
 type Asked = { readonly [field in string]?: readonly unknown[] | undefined };
 
 type CellOf<Value> = string extends Value
-	? Value
+	? Exclude<Value, Present>
 	: [When] extends [Value]
 		? number | Extract<Value, null>
 		: [Contains] extends [Value]

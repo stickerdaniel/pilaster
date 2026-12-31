@@ -155,8 +155,8 @@ describe.each(Object.entries(STORES))('several values in one field in %s', (_, s
 				expect(yield* found({ needs: [null] })).toBe('bcd');
 				expect(yield* found({ needs: [PRESENT] })).toBe('a');
 				expect(
-					yield* refusalOf(gil.client.DepotCount({ search: '', filters: { tags: [PRESENT] } }))
-				).toMatchObject({ _tag: 'FieldUnseen', field: 'tags' });
+					yield* refusalOf(gil.client.DepotCount({ search: '', filters: { labels: [PRESENT] } }))
+				).toMatchObject({ _tag: 'FieldUnseen', field: 'labels' });
 			})
 		));
 });

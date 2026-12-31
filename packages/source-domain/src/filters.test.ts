@@ -119,8 +119,6 @@ const CASES = [
 		'865'
 	],
 	['no text of two', { code: [] }, ''],
-	['a number, and a span beside it', { offer: [PRESENT, { from: 110 }] }, '8765432'],
-	['a text, and one beside it', { code: [{ contains: 'back' }, PRESENT] }, '8754321'],
 	['a number and no text', { offer: [PRESENT], code: [null] }, '6'],
 	['two filters', { offer: [{ from: 100 }], code: [{ contains: 'o' }], budget: [{ to: 60 }] }, '54']
 ] as const;
@@ -269,6 +267,9 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 					expect(yield* answersTo({ [field]: [null] }), field).toBe(without);
 					expect(yield* answersTo({ [field]: [PRESENT] }), field).toBe(having);
 				}
+				expect(yield* answersTo({ offer: [PRESENT, { from: 110 }] })).toBe('2345678');
+				expect(yield* answersTo({ code: [{ contains: 'back' }, PRESENT] })).toBe('1234578');
+				expect(yield* answersTo({ offer: [PRESENT], due: [PRESENT] })).toBe('234578');
 			})
 		));
 

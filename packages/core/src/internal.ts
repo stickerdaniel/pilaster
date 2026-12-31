@@ -110,6 +110,7 @@ export {
 	type PartIn,
 	partsOf,
 	holdsReferences,
+	holdsSeveral,
 	CONSTRUCTED,
 	defaultMistake,
 	languagesMistake,

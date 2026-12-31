@@ -38,8 +38,7 @@ class DepotRecord extends Records.Aggregate('Depot', {
 	right: MayBorrow,
 	access: {
 		address: { hidden: ({ person }) => person.role === 'guest' },
-		labels: { hidden: ({ person }) => person.role === 'guest' },
-		tags: { hidden: ({ person }) => person.role === 'guest' }
+		labels: { hidden: ({ person }) => person.role === 'guest' }
 	}
 }) {}
 class Depots extends Records.Resource('Depots', {
