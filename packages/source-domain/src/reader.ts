@@ -39,6 +39,7 @@ import {
 	pictureFieldsOf,
 	readSeen,
 	referredIn,
+	secretsIn,
 	tellsWaiting,
 	textsOf,
 	whereOf,
@@ -261,6 +262,7 @@ export const readerOf = <N extends string>(
 ) => {
 	const { origin, resourceName } = listed;
 	const { recordOf } = origin;
+	const secrets = new Set(secretsIn(origin.sighted.schema.fields));
 	const { isFirst, isReading, needsPast, newestIn } = stampsOf(origin);
 	const { aggregateName } = origin.aggregate;
 	const resource = listed.resource();
@@ -738,7 +740,7 @@ export const readerOf = <N extends string>(
 			asker: Person,
 			{ after: id, fields, sort, ...filtered }: ExportAsked
 		) {
-			const closed = fields.find((field) => !mayShow(resource, asker)(field));
+			const closed = fields.find((field) => secrets.has(field) || !mayShow(resource, asker)(field));
 			if (closed !== undefined) return yield* new FieldUnseen({ field: closed });
 			const { entries, next } = yield* byIdAfter(
 				yield* select(asker, filtered, { sort }),

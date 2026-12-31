@@ -49,9 +49,13 @@ const takes: Takes = {
 };
 
 const HEADS = ['Name', 'SKU', 'Price', 'Supplier'];
-const bookWith = (rows: ReadonlyArray<readonly string[]>, heads: readonly string[] = HEADS) =>
+const bookWith = (
+	rows: ReadonlyArray<readonly string[]>,
+	heads: readonly string[] = HEADS,
+	asked = takes
+) =>
 	Effect.runPromise(
-		bookOf({ name: 'goods.csv', size: 1, key: 'file', text: '', signs: [','] }, takes, {
+		bookOf({ name: 'goods.csv', size: 1, key: 'file', text: '', signs: [','] }, asked, {
 			heads,
 			rows: rows.map((cells, at) => ({ line: at + 2, cells }))
 		})
@@ -364,4 +368,32 @@ test('another field for a column forgets what was corrected by hand in the old o
 	matchWith(book, 3, undefined);
 	matchWith(book, 0, supplier);
 	expect(answers(book)[0]?.names).toEqual({ supplierId: 'Mug 1' });
+});
+
+test('nothing of a secret leaves the browser, also in a row that is left out or from a column that is let go', async () => {
+	const PASSWORD = 'Quagmire';
+	const password = Admin.fieldOf('password', Admin.Secret(Schema.String));
+	const closing: Takes = {
+		...takes,
+		closed: targetsOf([password]).map((target) => ({ ...target, why: 'It holds a secret.' }))
+	};
+	const book = await bookWith(
+		[
+			['Mug 1', 'M-1', '1', PASSWORD],
+			['Mug 2', 'M-2', 'much', PASSWORD]
+		],
+		['Name', 'SKU', 'Price', 'Password'],
+		closing
+	);
+	const sentNow = () => {
+		answers(book);
+		expect(summaryOf(book).counts).toMatchObject({ new: 1, wrong: 1 });
+		return JSON.stringify(sentIn(book));
+	};
+	const sent = sentNow();
+	expect(sent).toContain('Mug 2');
+	expect(sent).not.toContain(PASSWORD);
+	expect((await savedBy(saveWrong(book))).join()).not.toContain(PASSWORD);
+	matchWith(book, 3, undefined);
+	expect(sentNow()).not.toContain(PASSWORD);
 });

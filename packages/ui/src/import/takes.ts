@@ -32,7 +32,8 @@ export const takesOf = (kit: Kit, person: string): Takes => {
 		[...created, ...inputsOf(kit.update)].map(({ id }) => ownerOf(fields, id))
 	);
 	const shown = Object.keys(fields).filter((id) => id !== ID && kit.mayShow(person)(id));
-	const isOpen = (id: string) => settable.has(id) && !kit.staysClosed(id, person);
+	const isSecret = (id: string) => kit.field(id).kind === 'secret';
+	const isOpen = (id: string) => settable.has(id) && !isSecret(id) && !kit.staysClosed(id, person);
 	const needed = created.filter(
 		({ optional, initial, madeOnSave }) => !optional && initial === undefined && !madeOnSave
 	);
@@ -49,9 +50,11 @@ export const takesOf = (kit: Kit, person: string): Takes => {
 		],
 		closed: targetsOf(shown.filter((id) => !isOpen(id)).map(kit.field)).map((target) => ({
 			...target,
-			why: settable.has(ownerIn(target))
-				? 'You may see it, but not set it. The import will leave it out.'
-				: 'Nobody fills it in. The import will leave it out.'
+			why: isSecret(ownerIn(target))
+				? 'It holds a secret, so nothing of it will reach the server. Type it in the form of the record.'
+				: settable.has(ownerIn(target))
+					? 'You may see it, but not set it. The import will leave it out.'
+					: 'Nobody fills it in. The import will leave it out.'
 		})),
 		counted: kit
 			.trendsFor(person)
