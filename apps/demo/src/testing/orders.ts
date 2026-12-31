@@ -242,6 +242,9 @@ export const openOrders = Effect.fn(function* (
 				if (actionName === 'Merge') records.delete(id);
 				if (found && actionName === 'Close') records.set(id, { ...found, state: 'closed' });
 				if (found && actionName === 'Reopen') records.set(id, { ...found, state: 'open' });
+				const made = records.get('elm');
+				if (made && actionName === 'Reopen')
+					records.set('elm', { ...made, name: 'Elm, withdrawn' });
 				return { reply: { to }, commits: [] };
 			})
 	};

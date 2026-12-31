@@ -237,6 +237,18 @@ test('an undo changes the old record, and the person stays where they are', () =
 		})
 	));
 
+test('an undo on the page that opened shows what became of its record', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, press, address } = yield* openOrders('/orders/oak', { to: ELM });
+			yield* press(button('Close it'));
+			yield* session.expect(heading).toHaveText('Elm');
+			yield* press(Locator.inside(toast, button('Undo')));
+			expect(address()).toBe('/orders/elm');
+			yield* session.expect(heading).toHaveText('Elm, withdrawn');
+		})
+	));
+
 test('a press on the calendar leads back to its days', () =>
 	run(
 		Effect.gen(function* () {
