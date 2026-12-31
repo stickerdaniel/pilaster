@@ -20,6 +20,7 @@ import type { Setup } from './aggregate.ts';
 import type { beginRun, Read, Start } from './begin-run.ts';
 import { ChosenIds, except } from './chosen-ids.ts';
 import { Actor } from './flat.ts';
+import { FOR_TOOLS } from './for-tools.ts';
 import { late } from './late.ts';
 import { decisionOn, type Listed, type Origin } from './origin.ts';
 import type { Filtered, Log } from './reader.ts';
@@ -173,7 +174,9 @@ const startCommand = <
 		],
 		{ chosen, ...(askedFields(action) as AskedFields<A>) },
 		[PilasterRunMissing, FieldUnseen, LensMissing],
-		`${wordsOf(action.actionName)}, for many ${many} in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. With a search and filters, except takes the ids of up to 1,000 records that will stay as they are. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.`
+		FOR_TOOLS
+			? `${wordsOf(action.actionName)}, for many ${many} in one run. Choose them by their ids, by a search and filters, or by the id of an import of your own that made them. With a search and filters, except takes the ids of up to 1,000 records that will stay as they are. Give the run an id that is not in use, such as a new UUID, and ask PilasterRunAnswer with it for the result.`
+			: ''
 	);
 };
 
@@ -273,7 +276,11 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 				events: [PilasterRunCanceled],
 				rejects: [PilasterRunMissing]
 			},
-			{ description: 'Stop a run of your own. The records that are done will stay changed.' }
+			{
+				description: FOR_TOOLS
+					? 'Stop a run of your own. The records that are done will stay changed.'
+					: ''
+			}
 		),
 		{ servesPanel: true as const }
 	);
@@ -323,8 +330,9 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 			rejects: [PilasterRunMissing]
 		},
 		{
-			description:
-				'Where a run of your own stands: how many runs go first, how many records are done, or how it ended, with each record that was left out and the reason.'
+			description: FOR_TOOLS
+				? 'Where a run of your own stands: how many runs go first, how many records are done, or how it ended, with each record that was left out and the reason.'
+				: ''
 		}
 	);
 	const PilasterResult = StrictQuery(
@@ -336,8 +344,9 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 			rejects: [PilasterRunMissing, PilasterResultClosed]
 		},
 		{
-			description:
-				'What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work or ended with nothing, Erased when a record it read was deleted for good, and closed without the rights to what it read.'
+			description: FOR_TOOLS
+				? 'What a run of your own has made: a text, or a file with an address that opens for 15 minutes. It is null while the run is at work or ended with nothing, Erased when a record it read was deleted for good, and closed without the rights to what it read.'
+				: ''
 		}
 	);
 	const PilasterRunBegins = Domain.Policy('PilasterRunBegins', {
