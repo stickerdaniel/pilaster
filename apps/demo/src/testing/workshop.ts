@@ -222,6 +222,7 @@ export const openWorkshop = Effect.gen(function* () {
 	const changeJob = Effect.fn(function* (changes: {
 		readonly machineId?: string | null;
 		readonly battery?: 'full' | 'half' | null;
+		readonly packId?: string | null;
 		readonly name?: string;
 	}) {
 		const found = yield* client.JobDetails({ id: 'belt' });

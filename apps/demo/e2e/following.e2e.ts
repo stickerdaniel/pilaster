@@ -162,6 +162,40 @@ test('a list without a machine is closed and empty', async ({ page }) => {
 	});
 });
 
+const editWithRename = async (page: Page) => {
+	await openWorkshop(page, '/jobs/belt');
+	await page.evaluate(() => window.workshop.change({ packId: 'can' }));
+	await button(page, 'Edit').click();
+	await expect(inForm(page, /^Pack/)).toHaveText('Can');
+	await form(page).getByLabel('Name').fill('Mine');
+	await page.evaluate(() => window.workshop.change({ name: 'Theirs' }));
+	await expect(form(page).getByText('Was Theirs')).toBeVisible();
+	await pick(page, /^Machine/, 'Drill');
+	await driveIs(page, 'Electric');
+};
+
+test('a list follows the chosen machine after somebody else renamed the job', async ({ page }) => {
+	await editWithRename(page);
+	const packs = inForm(page, /^Pack/);
+	await expect(packs).toHaveText('Choose a pack');
+	await packs.click();
+	await expect(option(page, 'Cell')).toBeVisible();
+	await expect(option(page, 'Can')).toHaveCount(0);
+});
+
+test('a new pack takes the drive of the chosen machine after somebody else renamed the job', async ({
+	page
+}) => {
+	await editWithRename(page);
+	await pick(page, /^Pack/, 'New pack');
+	await expect(
+		page
+			.getByRole('dialog')
+			.last()
+			.getByRole('combobox', { name: /^Drive/ })
+	).toHaveText('Electric');
+});
+
 test('a list of free shops follows the drive of the chosen machine', async ({ page }) => {
 	await openWorkshop(page, '/displays/new');
 	const shops = inForm(page, /^Shop/);

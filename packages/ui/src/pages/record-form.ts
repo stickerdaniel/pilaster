@@ -770,7 +770,8 @@ export const recordFormOf = (
 	});
 
 	const withNewest = (model: FormModel, newest: AnyRow): FormModel => {
-		const { all: entries, before, changed } = viewOf(model);
+		const { all, before, changed, used } = viewOf(model);
+		const entries = all.filter(({ field: { id } }) => !(id in (used?.copied ?? {})));
 		const stored = draftsOf(entries, newest);
 		const inLines = entries.flatMap(({ field: { id }, lines }) => (lines ? [id] : []));
 		const settled = entries.flatMap(({ field: { id }, lines }) =>
