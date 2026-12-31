@@ -84,7 +84,7 @@ import {
 } from './flat.ts';
 import { FOR_TOOLS } from './for-tools.ts';
 import { late } from './late.ts';
-import { checkOffers, checkTold, type OffersOn } from './offers.ts';
+import { checkOffers, checkTold, type HeldOn, type OffersOn } from './offers.ts';
 import { chosenFrom, mayOpenWith } from './origin.ts';
 import { checkWhole, namedIn, nameOfRead, type Holds } from './named.ts';
 import { Place, reorderedOf, withinOf, withPlace, type Ordered } from './ordering.ts';
@@ -108,7 +108,15 @@ import {
 } from './refusals.ts';
 
 import type { Checked, RulesOn } from './sight.ts';
-import { gapFor, goneFor, needsStanding, standingFor, Standings } from './standing.ts';
+import {
+	gapFor,
+	goneFor,
+	heldFor,
+	needsStanding,
+	standingFor,
+	Standings,
+	together
+} from './standing.ts';
 import { onlyThese, StrictCommand } from './strict.ts';
 import { toldBy } from './told.ts';
 import { checkHiddenUse, checkWhen, linesOfUse, withHiddenUse, type WhenOn } from './use.ts';
@@ -161,6 +169,8 @@ const replyMistake = <Tag extends string>(tag: Tag) =>
 	`${tag} has a reply, and the aggregate gives none for an own command. Leave the reply out` as const;
 const followedMistake = (tag: string, field: string, path: string) =>
 	`${tag} takes ${field}, and ${path} follows it in offers, so it needs the rejection ReferenceRefused for a record that no longer fits`;
+const weighedMistake = (name: string, tag: string, field: string, path: string) =>
+	`offers of ${name} has ${path} with has, and ${tag} sets ${field}. The server weighs has in Create and Update alone, so leave one of the two out`;
 const missingMistake = <Tag extends string>(tag: Tag) =>
 	`${tag} needs the rejection RecordMissing for a record that the person may not see` as const;
 const rightMistake = <Tag extends string>(tag: Tag) =>
@@ -415,6 +425,14 @@ const checkOwn = (
 	);
 	if (followed && !rejects.includes(ReferenceRefused))
 		refuse(followedMistake(tag, followed.field, followed.path));
+	const [weighed] = Object.entries(offers).flatMap(([path, { follows = [], has }]) =>
+		has
+			? [path, ...follows]
+					.filter((field) => inputNamesOf(command).includes(field.split('.')[0] ?? ''))
+					.map((field) => ({ path, field }))
+			: []
+	);
+	if (weighed) refuse(weighedMistake(name, tag, weighed.field, weighed.path));
 	const file = fileTakenIn(command);
 	if (file !== undefined && !rejects.includes(FileRefused)) refuse(fileMistake(tag, file));
 	const list = relations.find(({ isList }) => isList)?.field;
@@ -538,10 +556,13 @@ const buildAggregate = <
 		schema,
 		holds: holds as Holds
 	};
-	const Create = StrictCommand(
+	const asksOthers = Object.values(offers).some(({ has }) => has);
+	const offering = { ...asked, shown };
+	const creating = asksOthers ? [...middleware, Standings] : middleware;
+	const Creating = StrictCommand(
 		`Create${name}` as `Create${N}`,
 		{
-			middleware,
+			middleware: creating as unknown as readonly [Session, W],
 			input: { id: Schema.String, ...inputsOf(schema, when) },
 			events: [Created],
 			rejects: [
@@ -561,9 +582,12 @@ const buildAggregate = <
 				: ''
 		}
 	);
-	const listing = Object.values(schema.fields).some(holdsReferences)
-		? [...middleware, Standings]
-		: middleware;
+	const Create = asksOthers ? needsStanding(Creating, heldFor(offering)) : Creating;
+	const reads = [
+		...(Object.values(schema.fields).some(holdsReferences) ? [goneFor(asked)] : []),
+		...(asksOthers ? [heldFor(offering)] : [])
+	];
+	const listing = reads.length > 0 ? [...middleware, Standings] : middleware;
 	const Updating = StrictCommand(
 		`Update${name}` as `Update${N}`,
 		{
@@ -592,7 +616,7 @@ const buildAggregate = <
 				: ''
 		}
 	);
-	const Update = listing === middleware ? Updating : needsStanding(Updating, goneFor(asked));
+	const Update = reads.length > 0 ? needsStanding(Updating, together(...reads)) : Updating;
 	const Archive = StrictCommand(
 		`Archive${name}` as `Archive${N}`,
 		{
@@ -922,12 +946,13 @@ export const aggregateWith =
 		Deletes extends Right = never,
 		const Orders extends Ordered<Exclude<keyof S['fields'], 'id'> & string> = never,
 		const Ac extends RulesOn<Ruled<S>, Person, Recorded<S>['Type']> = Record<never, never>,
-		const Of = unknown
+		const Of = unknown,
+		Held = unknown
 	>(
 		name: N,
 		options: Options<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders> &
 			WithDecide<S, Cs> &
-			WithAccess<S, Person, Ac> & { readonly offers?: OffersOn<S, Of> }
+			WithAccess<S, Person, Ac> & { readonly offers?: OffersOn<S, Of, Held> & HeldOn<S, Of, Held> }
 	) =>
 		buildAggregate<N, S, Session, W, Person, Cs, Archives, Restores, Deletes, Orders, Ac>(
 			setup,

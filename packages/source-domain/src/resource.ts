@@ -72,10 +72,12 @@ import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';
 import { emptierOf, type EmptierOf } from './link.ts';
 import type { Reading } from './here-live.ts';
+import { checkOffered } from './others.ts';
 import type { KeyOf, ReadAlone } from './own-rows.ts';
 import {
 	list,
 	listedByConditions,
+	listedByOffers,
 	offersOf,
 	originOf,
 	referencesOf,
@@ -555,12 +557,16 @@ export const resourceWith =
 			actions: all,
 			references,
 			listReads,
-			offers: () => [
-				...offersOf(listed).map(({ target }) => target.rows),
-				...(link || tagsIn(schema).length > 0 || offersUsedIn(schema.fields).length > 0
-					? [listed.rows]
-					: [])
-			]
+			offers: () => {
+				if (CHECKED) checkOffered(listed);
+				return [
+					...offersOf(listed).map(({ target }) => target.rows),
+					...listedByOffers(listed).flatMap(({ waits }) => waits),
+					...(link || tagsIn(schema).length > 0 || offersUsedIn(schema.fields).length > 0
+						? [listed.rows]
+						: [])
+				];
+			}
 		}) as unknown as QueriesFor<
 			Asked<
 				Shown<Name, O, R, F, B, C, U, A, M, Asker, L, D, K>,

@@ -6,9 +6,18 @@ import type { RecordSchema } from './record.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 
+type Asked = { readonly record: never };
+
+export interface OfferedOther {
+	readonly of?: () => { readonly schema: RecordSchema };
+	readonly through: string;
+	readonly where?: (asked: Asked) => object;
+}
+
 export interface Offer {
 	readonly follows?: readonly string[];
-	readonly where: (asked: { readonly record: never }) => object;
+	readonly has?: { readonly [name in string]: OfferedOther };
+	readonly where: (asked: Asked) => object;
 }
 export type OffersIn = Readonly<Record<string, Offer>>;
 
@@ -21,7 +30,10 @@ export const keepOffers = <S extends RecordSchema>(record: S, offers: OffersIn):
 
 export const offersIn = (record: RecordSchema): OffersIn => kept.get(record) ?? {};
 
-export const conditionOf = ({ follows = [], where }: Offer, values: Values) => {
+export const conditionOf = (
+	{ follows = [], where }: Pick<Offer, 'follows' | 'where'>,
+	values: Values
+) => {
 	if (follows.some((field) => values[field] === undefined)) return undefined;
 	const { id = '' } = values;
 	const record = Object.fromEntries(follows.map((field) => [field, values[field]]));

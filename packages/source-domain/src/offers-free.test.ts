@@ -1,0 +1,193 @@
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Schema from 'effect/Schema';
+import * as Scope from 'effect/Scope';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import * as Admin from '#repo/core/internal';
+import { FieldClosed, RecordMissing, RecordStore, ReferenceRefused, snapshotOf } from './index.ts';
+import { openLodge, StayRecord, type LodgeClient } from './testing/lodge.ts';
+import { startPostgres } from './testing/postgres.ts';
+import { MayBorrow, Records, SignedIn } from './testing/workshop.ts';
+
+const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(scenario));
+
+const scope = Scope.makeUnsafe();
+let postgres: Effect.Success<typeof startPostgres>;
+beforeAll(async () => {
+	postgres = await Effect.runPromise(Effect.provideService(startPostgres, Scope.Scope, scope));
+}, 120_000);
+afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
+const STORES = {
+	memory: Effect.succeed(RecordStore.layerMemory),
+	Postgres: Effect.suspend(() => Effect.map(postgres.emptyDatabase, ({ store }) => store))
+};
+
+const furnished = Effect.fn(function* (kind: keyof typeof STORES = 'memory') {
+	const lodge = yield* openLodge(yield* STORES[kind]);
+	const rooms = yield* Effect.forEach(['attic', 'blue', 'cellar'], (id) =>
+		lodge.ada.CreateRoom({ id, floor: 1 })
+	);
+	const atLeast = rooms.flatMap(({ commits }) => commits);
+	yield* lodge.ada.RoomCount({ search: '', filters: {} }, { atLeast });
+	return lodge;
+});
+const offered = (
+	client: LodgeClient,
+	field: string,
+	follows?: Readonly<Record<string, string | number>>
+) =>
+	Effect.map(
+		client.StayChoices({ field, search: '', ...(follows && { follows }) }),
+		({ entries }) => entries.map(({ id }) => id)
+	);
+const stay = (id: string, roomId: string | null, others: object = {}) => ({
+	id,
+	guest: id,
+	nights: 1,
+	secret: false,
+	roomId,
+	nextId: null,
+	...others
+});
+const saved = (client: LodgeClient, sent: ReturnType<typeof stay>) =>
+	Effect.flatMap(client.CreateStay(sent), ({ commits: atLeast }) =>
+		client.StayCount({ search: '', filters: {} }, { atLeast })
+	);
+const unfit = (field: string, id: string, follows = ['nights']) => ({
+	_tag: 'ReferenceRefused',
+	chosen: [{ field, id, unfit: { follows, sent: true } }]
+});
+
+test.each(['memory', 'Postgres'] as const)(
+	'in %s a form offers the rooms that no stay has yet, and a filter offers every room',
+	(kind) =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* furnished(kind);
+				for (const [id, free] of [
+					['attic', ['blue', 'cellar']],
+					['blue', ['cellar']]
+				] as const) {
+					const { commits: atLeast } = yield* ada.CreateStay(stay(id, id));
+					const asked = { field: 'roomId', search: '', follows: { nights: 1 } };
+					const { entries } = yield* ada.StayChoices(asked, { atLeast });
+					expect(entries.map((room) => room.id)).toEqual(free);
+				}
+				expect(yield* offered(ada, 'roomId')).toEqual(['attic', 'blue', 'cellar']);
+				expect(yield* offered(ada, 'roomId', { nights: 1, id: 'blue' })).toEqual([
+					'blue',
+					'cellar'
+				]);
+			})
+		)
+);
+
+test('a save past the form is refused at the field when another booking has the room', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* furnished();
+			yield* saved(ada, stay('one', 'attic'));
+			expect(yield* Effect.flip(ada.CreateStay(stay('two', 'attic')))).toMatchObject(
+				unfit('roomId', 'attic')
+			);
+			yield* saved(ada, stay('two', 'blue'));
+			expect(
+				yield* Effect.flip(ada.UpdateStay({ id: 'two', revision: 1, changes: { roomId: 'attic' } }))
+			).toMatchObject(unfit('roomId', 'attic'));
+		})
+	));
+
+test('a stay that keeps its room is saved, although it has the room itself', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* furnished();
+			yield* saved(ada, stay('one', 'attic'));
+			const longer = { id: 'one', revision: 1, changes: { nights: 3, roomId: 'attic' } };
+			expect(yield* ada.UpdateStay(longer)).toMatchObject({ reply: { record: { revision: 2 } } });
+		})
+	));
+
+test('a room whose only stay is hidden from the person is offered, and the save is taken', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, bo } = yield* furnished();
+			yield* saved(ada, stay('one', 'attic', { secret: true }));
+			expect(yield* offered(ada, 'roomId', { nights: 1 })).toEqual(['blue', 'cellar']);
+			expect(yield* offered(bo, 'roomId', { nights: 1 })).toEqual(['attic', 'blue', 'cellar']);
+			yield* bo.CreateStay(stay('two', 'attic'));
+		})
+	));
+
+test('a person without the right to the stays is offered nothing, and the save is refused alike', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, pia } = yield* furnished();
+			yield* saved(ada, stay('one', 'attic'));
+			expect(yield* offered(pia, 'roomId', { nights: 1 })).toEqual([]);
+			for (const roomId of ['attic', 'blue'])
+				expect(yield* Effect.flip(pia.CreateStay(stay('two', roomId)))).toMatchObject(
+					unfit('roomId', roomId)
+				);
+			yield* pia.CreateStay(stay('two', null));
+		})
+	));
+
+test('a condition over another table reads the followed value, and an archived record does not count', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* furnished();
+			const [, slow] = [
+				yield* ada.CreateRepair({ id: 'leak', roomId: 'attic', urgent: true }),
+				yield* ada.CreateRepair({ id: 'paint', roomId: 'blue', urgent: false })
+			];
+			yield* ada.StayChoices({ field: 'nextId', search: '' }, { atLeast: slow.commits });
+			expect(yield* offered(ada, 'nextId', { nights: 1 })).toEqual(['blue', 'cellar']);
+			expect(yield* offered(ada, 'nextId', { nights: 2 })).toEqual(['cellar']);
+			const { commits: atLeast } = yield* ada.CreateStay(stay('one', null, { nextId: 'blue' }));
+			const longer = { id: 'one', revision: 1, changes: { nights: 2, nextId: 'blue' } };
+			expect(yield* Effect.flip(ada.UpdateStay(longer))).toMatchObject(unfit('nextId', 'blue'));
+			const gone = yield* ada.ArchiveRepair({ id: 'paint' });
+			yield* ada.StayChoices(
+				{ field: 'nextId', search: '' },
+				{ atLeast: [...atLeast, ...gone.commits] }
+			);
+			yield* ada.UpdateStay(longer);
+		})
+	));
+
+test('an own command that sets such a field stops the start and says what to do', () => {
+	const Bed = Schema.Struct({
+		id: Schema.String,
+		nights: Schema.Int,
+		stayId: Schema.String.pipe(Admin.refersTo(() => StayRecord.schema))
+	});
+	const declare = (taken: Schema.Struct.Fields) => () => {
+		class Moved extends Domain.Event('BedMoved', snapshotOf(Bed)) {}
+		class Move extends Domain.Command('MoveBed', {
+			middleware: [SignedIn, MayBorrow],
+			input: { id: Schema.String, ...taken },
+			events: [Moved],
+			rejects: [RecordMissing, FieldClosed, ReferenceRefused]
+		}) {}
+		return Records.Aggregate('Bed', {
+			schema: Bed,
+			right: MayBorrow,
+			offers: {
+				stayId: {
+					follows: ['nights'],
+					has: { taken: { through: 'stayId' } },
+					where: () => ({ taken: false })
+				}
+			},
+			commands: [Move as never],
+			decide: { MoveBed: () => ({}) }
+		} as never);
+	};
+	expect(declare({})).not.toThrow();
+	for (const field of ['stayId', 'nights'] as const)
+		expect(declare({ [field]: Bed.fields[field] })).toThrow(
+			`offers of Bed has stayId with has, and MoveBed sets ${field}. The server weighs has in Create and Update alone, so leave one of the two out`
+		);
+});

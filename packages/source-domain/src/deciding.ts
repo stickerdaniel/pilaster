@@ -181,6 +181,10 @@ const standingNow = (tag: string, revision: number) =>
 				);
 	});
 
+const heldNow = Effect.map(Effect.serviceOption(Standing), (standing) =>
+	standing._tag === 'None' ? undefined : (standing.value.held ?? [])
+);
+
 const goneNow = Effect.map(Effect.serviceOption(Standing), (standing): readonly Gone[] =>
 	standing._tag === 'None' ? [] : standing.value.gone
 );
@@ -294,7 +298,7 @@ export const decidingWith = ({
 	const fixedFor = (fields: readonly string[]) =>
 		Object.fromEntries(fields.map((field) => [field, unusedValueOf(shown, field)]));
 	const checkStored = fitOf(guarded, checks, mayOpen);
-	const fits = fitsWith({ guarded, shown, holds, mayOpen });
+	const fits = fitsWith({ name, guarded, shown, holds, mayOpen });
 	const uses = usesWith({ guarded, shown });
 
 	const refusalOf = (id: string) => {
@@ -599,10 +603,17 @@ export const decidingWith = ({
 		return {
 			files,
 			fit: (person, edited, stored) =>
-				fits(person, edited, stored, (path, id) =>
-					Option.map(
-						Option.fromUndefinedOr(reads[nameOfRead(path)]?.find((read) => read.id === id)),
-						({ state }) => state
+				Effect.flatMap(heldNow, (held) =>
+					fits(
+						person,
+						edited,
+						stored,
+						(path, id) =>
+							Option.map(
+								Option.fromUndefinedOr(reads[nameOfRead(path)]?.find((read) => read.id === id)),
+								({ state }) => state
+							),
+						held
 					)
 				),
 			check: (person, fields, stored) => {

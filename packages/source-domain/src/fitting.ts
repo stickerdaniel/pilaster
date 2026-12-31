@@ -6,27 +6,30 @@ import * as Schema from 'effect/Schema';
 import {
 	conditionOf,
 	fieldsOfPart,
-	fieldsOfWhere,
 	idsIn,
 	leadingTo,
-	mayNarrow,
 	offersIn,
 	ownerOf,
 	partsHeldIn,
 	partsIn,
 	pathOf,
 	pathOfPart,
+	readsHidden,
+	refuse,
 	relationsOf,
 	useIn,
 	type Offer,
-	type RecordSchema
+	type Others,
+	type RecordSchema,
+	type Viewer
 } from '#repo/core/internal';
 import type { Actor } from './flat.ts';
 import type { Holds } from './named.ts';
 import { ownIn } from './offers.ts';
-import { listedOf, type Listed } from './origin.ts';
+import { endsBeside, listedFor, listedOf, offeredBy, type Listed } from './origin.ts';
 import { shownTo } from './references.ts';
 import { ReferenceRefused } from './refusals.ts';
+import type { Held } from './standing.ts';
 import {
 	closedWhere,
 	nothing,
@@ -38,17 +41,47 @@ import {
 
 type Values = Readonly<Record<string, unknown>>;
 
+export interface Fitting {
+	readonly where: Where;
+	readonly has: Others;
+}
+
+const NONE_FITS: Fitting = { where: nothing, has: {} };
+
+const othersIn = (own: Listed, { follows, has = {} }: Offer, values: Values): Others =>
+	Object.fromEntries(
+		Object.entries(has).map(([name, other]) => {
+			const { through, where } = other;
+			const listed = offeredBy(own, other);
+			return [
+				name,
+				{
+					through,
+					where: where && (() => conditionOf({ follows, where }, values) ?? nothing),
+					of: () => listed.resource(),
+					ends: () => endsBeside(listed, through).map(({ target }) => target.resource())
+				}
+			];
+		})
+	);
+
 export const fittingFor = (
-	person: unknown,
-	target: Listed,
+	viewer: Viewer,
+	{ own, target }: { readonly own: Listed; readonly target: Listed },
 	offer: Offer,
 	values: Values
-): Where => {
+): Fitting => {
 	const asked = conditionOf(offer, values);
-	if (asked === undefined) return nothing;
+	if (asked === undefined) return NONE_FITS;
 	const where = closedWhere(asked);
-	return mayNarrow(target.resource(), person, fieldsOfWhere(where)) ? where : nothing;
+	const has = othersIn(own, offer, values);
+	return readsHidden(target.resource(), viewer, { wheres: [where], has })
+		? NONE_FITS
+		: { where, has };
 };
+
+export const printFollowed = ({ follows = [] }: Offer, values: Values) =>
+	JSON.stringify(follows.map((field) => values[field]));
 
 export const followedFrom = (schema: RecordSchema, path: string, sent: Values): Values => {
 	const [list = '', inner] = path.split('.');
@@ -84,7 +117,7 @@ export const sentAlong = (
 	];
 };
 
-interface Place {
+export interface Place {
 	readonly at: (field: string) => string;
 	readonly values: Values;
 	readonly ids: readonly string[];
@@ -93,7 +126,7 @@ interface Place {
 const namedAt = (value: unknown) =>
 	(typeof value === 'string' ? [value] : idsIn(value)).filter((id) => id !== '');
 
-const placesIn = (path: string, record: Values): ReadonlyMap<string, Place> => {
+export const placesIn = (path: string, record: Values): ReadonlyMap<string, Place> => {
 	const [list = '', inner] = path.split('.');
 	if (inner === undefined)
 		return new Map([['', { at: (field) => field, values: record, ids: namedAt(record[path]) }]]);
@@ -110,11 +143,13 @@ const placesIn = (path: string, record: Values): ReadonlyMap<string, Place> => {
 };
 
 export const fitsWith = ({
+	name,
 	guarded,
 	shown,
 	holds,
 	mayOpen
 }: {
+	readonly name: string;
 	readonly guarded: AnySighted;
 	readonly shown: RecordSchema;
 	readonly holds: Holds;
@@ -126,8 +161,10 @@ export const fitsWith = ({
 		person: unknown,
 		edited: AnyRecord,
 		stored: AnyRecord | undefined,
-		stateOf: (path: string, id: string) => Option.Option<unknown>
+		stateOf: (path: string, id: string) => Option.Option<unknown>,
+		held: readonly Held[] | undefined
 	) => {
+		const viewer = { person, holds: holds(person as never), now: 0 };
 		const refused = Object.entries(offersIn(shown)).flatMap(([path, offer]) => {
 			const { follows = [] } = offer;
 			const relation = relations.get(path);
@@ -142,9 +179,21 @@ export const fitsWith = ({
 				const asked = hasMoved ? ids : ids.filter((id) => !isHeld(id));
 				if (asked.length === 0) return [];
 				const target = listedOf(relation.relation(), path);
-				const where: Where = {
-					AND: [shownTo(holds, person, target), fittingFor(person, target, offer, values)]
-				};
+				const own = listedFor(shown) ?? target;
+				const fitting = fittingFor(viewer, { own, target }, offer, values);
+				const where: Where = { AND: [shownTo(holds, person, target), fitting.where] };
+				const names = Object.keys(fitting.has);
+				const followed = printFollowed(offer, values);
+				const answerFor = (id: string) =>
+					names.length === 0
+						? {}
+						: (
+								held ??
+								refuse(
+									`offers of ${name} has ${path} with has, and nobody read the other records. Provide Standings, or send the command through the Api of the model`
+								)
+							).find((each) => each.field === path && each.id === id && each.followed === followed)
+								?.has;
 				const field = at(path.split('.').at(-1) ?? path);
 				const told = (id: string, sent: boolean) => [
 					{ field, id, unfit: { follows: follows.map(at), sent } }
@@ -154,7 +203,10 @@ export const fitsWith = ({
 						onNone: () => (isHeld(id) ? told(id, false) : []),
 						onSome: (state) => {
 							const record = target.origin.storedIn(state);
-							return record !== null && matches(where, record) ? [] : told(id, true);
+							const answer = answerFor(id);
+							return record !== null && answer && matches(where, { ...record, ...answer })
+								? []
+								: told(id, true);
 						}
 					})
 				);

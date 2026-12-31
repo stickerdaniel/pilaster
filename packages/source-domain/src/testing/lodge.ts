@@ -1,0 +1,87 @@
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as References from 'effect/References';
+import * as Schema from 'effect/Schema';
+import * as Admin from '#repo/core/internal';
+import { RecordStore } from '../index.ts';
+import { carry, guardsLive, MayBorrow, MaySeeShelves, Records, type PersonId } from './workshop.ts';
+
+class RoomRecord extends Records.Aggregate('Room', {
+	schema: Schema.Struct({ id: Schema.String, floor: Schema.Int }),
+	right: MayBorrow
+}) {}
+const refersToRoom = Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema));
+class RepairRecord extends Records.Aggregate('Repair', {
+	schema: Schema.Struct({ id: Schema.String, roomId: refersToRoom, urgent: Schema.Boolean }),
+	right: MayBorrow
+}) {}
+export class StayRecord extends Records.Aggregate('Stay', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		guest: Schema.String,
+		nights: Schema.Int,
+		secret: Schema.Boolean,
+		roomId: Schema.NullOr(refersToRoom),
+		nextId: Schema.NullOr(refersToRoom)
+	}),
+	right: MayBorrow,
+	sees: ({ id }) => (id === 'bo' ? { secret: false } : {}),
+	offers: {
+		roomId: {
+			follows: ['nights'],
+			has: { taken: { through: 'roomId' } },
+			where: () => ({ taken: false })
+		},
+		nextId: {
+			follows: ['nights'],
+			has: {
+				broken: {
+					of: () => RepairRecord,
+					through: 'roomId',
+					where: ({ record }) => (record.nights > 1 ? {} : { urgent: true })
+				}
+			},
+			where: () => ({ broken: false })
+		}
+	}
+}) {}
+
+class Rooms extends Records.Resource('Rooms', {
+	from: RoomRecord,
+	right: MayBorrow,
+	title: 'id'
+}) {}
+class Repairs extends Records.Resource('Repairs', {
+	from: RepairRecord,
+	right: MayBorrow,
+	title: 'id'
+}) {}
+class Stays extends Records.Resource('Stays', {
+	from: StayRecord,
+	right: { list: MaySeeShelves, record: MayBorrow },
+	title: 'guest',
+	filters: ['roomId'],
+	imports: { right: MayBorrow, by: 'guest' }
+}) {}
+
+const resources = Records.all(Rooms, Repairs, Stays);
+class Lodge extends Domain.Model('Lodge', resources) {}
+export class LodgeApi extends Domain.Api('LodgeApi', { model: Lodge }) {}
+
+export const openLodge = Effect.fn(function* (
+	store: Layer.Layer<RecordStore> = RecordStore.layerMemory
+) {
+	const context = yield* Layer.build(
+		resources.guards.pipe(
+			Layer.provideMerge(Lodge.layer(resources.layer)),
+			Layer.provide(Domain.InMemory),
+			Layer.provideMerge(Layer.merge(store, guardsLive))
+		)
+	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
+	const as = (person: PersonId) =>
+		LodgeApi.clientInProcess.pipe(Effect.provide(carry(person)), Effect.provide(context));
+	const [ada, bo, pia] = yield* Effect.all([as('ada'), as('bo'), as('pia')]);
+	return { ada, bo, pia };
+});
+export type LodgeClient = Effect.Success<ReturnType<typeof openLodge>>['ada'];

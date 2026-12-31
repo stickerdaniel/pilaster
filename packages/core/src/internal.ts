@@ -223,6 +223,7 @@ export {
 	keepOffers,
 	offersIn,
 	type Offer,
+	type OfferedOther,
 	type OffersIn
 } from './offers.ts';
 export {
@@ -244,6 +245,7 @@ export {
 	closedTo,
 	fieldsOfWhere,
 	mayNarrow,
+	readsHidden,
 	whereOfOther,
 	wheresOf,
 	type Other,

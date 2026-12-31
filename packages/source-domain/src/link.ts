@@ -55,7 +55,7 @@ import { late } from './late.ts';
 import type { LinkStep } from './link-deciding.ts';
 import { endIdOf, isTwice, linkIdOf, pairIn, type Between, type Pair } from './link-ids.ts';
 import { nameOfRead, type Holds } from './named.ts';
-import { checkOffers, checkTold, type OffersOn } from './offers.ts';
+import { checkOffers, checkTold, type HeldOn, type OffersOn } from './offers.ts';
 import { chosenFrom } from './origin.ts';
 import {
 	changedMeanwhileOf,
@@ -592,11 +592,14 @@ export const linkWith =
 		W extends Right,
 		const B extends readonly [EndIn<F>, EndIn<F>],
 		const Ac extends RulesOn<Ruled<F, B>, Person, LinkValues<F>> = Record<never, never>,
-		const Of = unknown
+		const Of = unknown,
+		Held = unknown
 	>(
 		name: N,
 		options: LinkOptions<F, W, B, Person> &
-			WithAccess<F, B, Person, Ac> & { readonly offers?: OffersOn<WithId<F>, Of, B[number]> }
+			WithAccess<F, B, Person, Ac> & {
+				readonly offers?: OffersOn<WithId<F>, Of, Held, B[number]> & HeldOn<WithId<F>, Of, Held>;
+			}
 	) =>
 		buildLink<N, F, Session, W, B, Person, Ac>(setup, name, options);
 
