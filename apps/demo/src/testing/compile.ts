@@ -34,3 +34,26 @@ export const compile = (sources: Readonly<Record<string, string>>) => {
 		])
 	);
 };
+
+export const offered = (text: string) => {
+	const file = path.join(SOURCES, 'offered.ts');
+	const place = text.indexOf('|');
+	const source = text.slice(0, place) + text.slice(place + 1);
+	const service = ts.createLanguageService({
+		readFile: ts.sys.readFile,
+		directoryExists: ts.sys.directoryExists,
+		getDirectories: ts.sys.getDirectories,
+		...(ts.sys.realpath && { realpath: ts.sys.realpath }),
+		getCompilationSettings: () => options,
+		getCurrentDirectory: () => ROOT,
+		getDefaultLibFileName: ts.getDefaultLibFilePath,
+		getScriptFileNames: () => [file],
+		getScriptVersion: () => '0',
+		getScriptSnapshot: (name) => {
+			const held = name === file ? source : ts.sys.readFile(name);
+			return held === undefined ? undefined : ts.ScriptSnapshot.fromString(held);
+		},
+		fileExists: (name) => name === file || ts.sys.fileExists(name)
+	});
+	return service.getCompletionsAtPosition(file, place, {})?.entries.map(({ name }) => name);
+};

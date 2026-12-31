@@ -13,6 +13,7 @@ import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { visit } from './app.ts';
+import { withRows } from './rows.ts';
 
 const Named = { id: Schema.String, name: Schema.String };
 const right = ActingPerson;
@@ -94,9 +95,13 @@ export const openCrews = Effect.gen(function* () {
 	const inProcess = RoundApi.layerClientInProcess.pipe(
 		Layer.provide(Layer.succeedContext(services))
 	);
-	const client = yield* Effect.provide(
-		RoundApi.clientInProcess,
-		Layer.merge(Layer.succeedContext(services), carry(Effect.succeed('1:script')))
+	const client = withRows(
+		yield* Effect.provide(
+			RoundApi.clientInProcess,
+			Layer.merge(Layer.succeedContext(services), carry(Effect.succeed('1:script')))
+		),
+		RoundApi,
+		services
 	);
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
