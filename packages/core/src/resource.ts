@@ -379,8 +379,8 @@ export const Resource = <
 		open: options.open,
 		narrows: options.narrows
 	});
-	checkReads(resource);
 	if (CHECKED) checkResource(resource);
+	checkRights(resource);
 	return resource;
 };
 
@@ -582,11 +582,13 @@ const checkCopies = ({ resourceName, schema, create, copies }: AnyResource) => {
 		refuse(`${resourceName} has copies, so its create action needs an input named like a field`);
 };
 
-const checkReads = ({ reads, right }: AnyResource) => {
+export const checkRights = (resource: AnyResource) => {
+	const { reads, right } = resource;
 	for (const read of Struct.keys(NEEDS)) {
 		const query = reads[read];
 		if (query) for (const needed of NEEDS[read]) checkCarries(query, right[needed]);
 	}
+	for (const { command, right } of actionsOf(resource)) checkCarries(command, right);
 };
 
 export const checkResource = (resource: AnyResource) => {

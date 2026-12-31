@@ -7,7 +7,7 @@ import { languagesOf, type Language } from './languages.ts';
 import { ownListsOf } from './lens.ts';
 import { checkOwnLens, isOwn } from './own-lens.ts';
 import { checkPages, type AnyPage } from './page.ts';
-import { actionsOf, checkLists, checkResource, type AnyResource } from './resource.ts';
+import { actionsOf, checkLists, checkResource, checkRights, type AnyResource } from './resource.ts';
 import { startTagOf, type Command } from './right.ts';
 import type { Shape } from './shape.ts';
 import { checkWaits } from './waiting.ts';
@@ -83,6 +83,7 @@ const checkPanel = (
 				`A resource of ${panelName} is no resource. A spread copies nothing from a class, so declare it with Admin.Resource.`
 			);
 		if (CHECKED) checkResource(resource);
+		checkRights(resource);
 		checkLists(resource, resources);
 		checkWaits(resource);
 		for (const lens of resource.lenses.filter(isOwn)) checkOwnLens(resource, lens);
