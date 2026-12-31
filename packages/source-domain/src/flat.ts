@@ -351,8 +351,10 @@ const mapFields = <A>(
 
 const isFilledIn = (field: Schema.Constraint) => acceptsNull(field) || hasDefault(field);
 
-const isNeededInUse = (field: Schema.Constraint, condition: Conditions[string] | undefined) =>
-	!isFilledIn(field) && condition !== undefined && 'else' in condition;
+export const isNeededInUse = (
+	field: Schema.Constraint,
+	condition: Conditions[string] | undefined
+) => !isFilledIn(field) && condition !== undefined && 'else' in condition;
 
 export const inputsOf = <S extends RecordSchema>(schema: S, when: Conditions = {}) =>
 	mapFields(schema, (field, name) =>

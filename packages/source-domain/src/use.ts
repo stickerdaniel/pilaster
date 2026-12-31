@@ -11,6 +11,7 @@ import {
 	type Conditions,
 	type RecordSchema
 } from '#repo/core/internal';
+import { isNeededInUse } from './flat.ts';
 import { ownIn } from './offers.ts';
 
 type IsDeciding<Value> = [Value] extends [never]
@@ -184,12 +185,13 @@ export const withHiddenUse = <Ac extends object>(access: Ac, when: Conditions): 
 
 const wordFor = (value: unknown) => (value === null ? 'empty' : String(value));
 
-export const linesOfUse = (when: Conditions) =>
+export const linesOfUse = ({ fields }: RecordSchema, when: Conditions) =>
 	Object.entries(when)
 		.map(([field, { while: conditions, needed, ...others }]) => {
 			const among = Object.entries(conditions).map(
 				([deciding, values]) => `${deciding} is ${values.map(wordFor).join(' or ')}`
 			);
-			return ` ${field} is only used while ${among.join(' and ')}${needed ? ', and is needed then' : ''}.${'else' in others ? ` Otherwise it is ${JSON.stringify(others.else)}.` : ''}`;
+			const isAsked = needed || isNeededInUse(fields[field] ?? Schema.Never, when[field]);
+			return ` ${field} is only used while ${among.join(' and ')}${isAsked ? ', and is needed then' : ''}.${'else' in others ? ` Otherwise it is ${JSON.stringify(others.else)}.` : ''}`;
 		})
 		.join('');

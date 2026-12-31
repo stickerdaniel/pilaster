@@ -142,7 +142,7 @@ const wordFor = (value: unknown, labels: Readonly<Record<string, string>>) => {
 	return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : labelOf({ labels }, String(value));
 };
 
-const SAID: readonly Kind[] = ['text', 'longText', 'number'];
+const SAID: readonly Kind[] = ['text', 'longText', 'number', 'url'];
 
 export const unusedWordsOf = (record: RecordSchema, field: string): string | undefined => {
 	const value = unusedValueOf(record, field);

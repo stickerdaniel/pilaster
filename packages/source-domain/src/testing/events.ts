@@ -272,10 +272,11 @@ class Stands extends Records.Resource('Stands', { from: StandRecord, right: open
 
 const Outing = Schema.Struct({
 	...Named,
-	kind: Admin.Choice({ trip: 'A trip', lesson: 'A lesson' }),
+	kind: Admin.Choice({ trip: 'A trip', camp: 'A camp', lesson: 'A lesson' }),
 	place: Admin.Choice({ house: 'In the house', lake: 'At the lake', town: 'In town' }),
 	covered: Schema.Boolean,
 	fee: Schema.Int,
+	size: Schema.NullOr(Admin.Choice({ small: 'Small', big: 'Big' })),
 	room: Schema.NullOr(Schema.String),
 	plan: Schema.NullOr(Admin.Attachment({ accept: ['image/png'], most: '1 MB' }))
 });
@@ -291,12 +292,14 @@ class OutingRecord extends Records.Aggregate('Outing', {
 	right: MayPlan,
 	access: {
 		place: { readOnly: ({ person }) => person.lacks.includes('write place') },
-		plan: { readOnly: ({ values }) => values.kind === 'trip' }
+		fee: { hidden: ({ person }) => person.lacks.includes('see fee') },
+		plan: { readOnly: ({ values }) => values.kind !== 'lesson' }
 	},
 	when: {
-		place: { while: { kind: ['trip'] }, else: 'house' },
-		covered: { while: { kind: ['trip'] }, else: true },
-		fee: { while: { kind: ['trip'] }, else: 0 },
+		place: { while: { kind: ['trip', 'camp'] }, else: 'house' },
+		covered: { while: { kind: ['trip', 'camp'] }, else: true },
+		fee: { while: { kind: ['trip', 'camp'] }, else: 0 },
+		size: { while: { place: ['lake', 'town'] }, needed: true, else: 'small' },
 		room: { while: { place: ['house'] } },
 		plan: { while: { place: ['house'] } }
 	},
@@ -405,6 +408,8 @@ export const openEvents = Effect.fn(function* ({
 				makeBucket().store
 			)
 		);
+	const bringHelp = (links: Parameters<typeof HelpRecord.bring>[0]) =>
+		here(HelpRecord.bring(links, { commandId: 'move help' }));
 	const ended = (id: string, client: typeof ada = ada) =>
 		client.PilasterRunAnswer({ id }).pipe(
 			Effect.repeat({
@@ -413,5 +418,5 @@ export const openEvents = Effect.fn(function* ({
 			}),
 			Effect.timeout('60 seconds')
 		);
-	return { ada, as, heldBefore, bring, bringOutings, ended };
+	return { ada, as, heldBefore, bring, bringOutings, bringHelp, ended };
 });

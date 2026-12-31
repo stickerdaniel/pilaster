@@ -555,7 +555,7 @@ const buildAggregate = <
 			reply
 		},
 		{
-			description: `Create ${one}. Give it an id that is not in use, such as a new UUID.${linesOfUse(when)}`
+			description: `Create ${one}. Give it an id that is not in use, such as a new UUID.${linesOfUse(schema, when)}`
 		}
 	);
 	const listing = Object.values(schema.fields).some(holdsReferences)
@@ -584,7 +584,7 @@ const buildAggregate = <
 			reply: { ...reply, changed }
 		},
 		{
-			description: `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.${linesOfUse(when)}`
+			description: `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.${linesOfUse(schema, when)}`
 		}
 	);
 	const Update = listing === middleware ? Updating : needsStanding(Updating, goneFor(asked));

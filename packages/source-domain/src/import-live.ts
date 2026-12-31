@@ -18,6 +18,7 @@ import {
 	refuse,
 	spread,
 	textsOf,
+	unusedIn,
 	useIn,
 	type ImportAsked,
 	type ImportChecked,
@@ -447,10 +448,11 @@ export const importerOf = (
 						)
 					: [];
 				const after = followedIn(sighted, { ...record, ...changes }, record);
+				const unused = unusedIn(sighted, after);
 				const followed = Object.keys(useIn(sighted).when).filter(
 					(field) =>
 						!withheld.includes(field) &&
-						!(field in changes) &&
+						(!(field in changes) || unused.has(field)) &&
 						!Equal.equals(after[field], record[field])
 				);
 				return {
