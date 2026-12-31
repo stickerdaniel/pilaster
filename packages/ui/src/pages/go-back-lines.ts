@@ -346,6 +346,7 @@ export const planOf = (
 		open,
 		drafts: { ...drafts, ...chosen.drafts },
 		back: backIds,
+		record: valuesOf(newest.record),
 		stored: Object.fromEntries(
 			back.flatMap((line) =>
 				isList(line) ? [[line.owner, valuesOf(newest.record)[line.owner]]] : []

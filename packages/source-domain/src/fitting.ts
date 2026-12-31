@@ -19,6 +19,7 @@ import {
 	type Offer,
 	type RecordSchema
 } from '#repo/core/internal';
+import type { Actor } from './flat.ts';
 import type { Holds } from './named.ts';
 import { listedOf, type Listed } from './origin.ts';
 import { shownTo } from './references.ts';
@@ -89,11 +90,13 @@ const placesIn = (path: string, record: Values): ReadonlyMap<string, Place> => {
 export const fitsWith = ({
 	guarded,
 	shown,
-	holds
+	holds,
+	mayOpen
 }: {
 	readonly guarded: AnySighted;
 	readonly shown: RecordSchema;
 	readonly holds: Holds;
+	readonly mayOpen: (person: Actor) => boolean;
 }) => {
 	const relations = new Map(relationsOf(shown).map((relation) => [relation.field, relation]));
 
@@ -136,9 +139,11 @@ export const fitsWith = ({
 			});
 		});
 		if (refused.length === 0) return Effect.void;
-		const withheld = [edited, ...(stored ? [stored] : [])].flatMap((record) =>
-			withheldFrom(guarded, person, record)
-		);
+		const withheld = mayOpen(person as Actor)
+			? [edited, ...(stored ? [stored] : [])].flatMap((record) =>
+					withheldFrom(guarded, person, record)
+				)
+			: Object.keys(shown.fields);
 		const isKnown = (field: string) => !withheld.includes(ownerOf(shown.fields, field));
 		return new ReferenceRefused({
 			chosen: refused.map((each) =>

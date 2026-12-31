@@ -32,7 +32,7 @@ import {
 	type Part,
 	type PartsChange
 } from './part-list.ts';
-import { withOffers } from './offers.ts';
+import { withHeld, withHeldInParts, withOffers } from './offers.ts';
 import type { OpenedAfter } from './opens.ts';
 import type { FieldOf, Label, RecordOf, RecordSchema } from './record.ts';
 import { checkCarries, type Carries, type Command, type Right } from './right.ts';
@@ -764,14 +764,16 @@ export const changeIn = (schema: Schema.Constraint, before: unknown, after: unkn
 };
 
 const typedFor =
-	(typed: object, stored: Readonly<Record<string, unknown>> = {}) =>
+	(typed: object, stored: Readonly<Record<string, unknown>> = {}, record?: RecordSchema) =>
 	(fields: Schema.Struct.Fields) =>
 		Object.fromEntries(
 			Object.entries(typed).flatMap(([id, value]) => {
 				const schema = fields[id];
 				if (!schema) return [];
 				if (!listChangedBy(schema)) return [[id, value]];
-				return [[id, changeIn(schema, stored[id], value)]];
+				const change = changeIn(schema, stored[id], value);
+				const isParts = record && isPartsChange(change);
+				return [[id, isParts ? withHeldInParts(record, id, change, stored[id]) : change]];
 			})
 		);
 
@@ -790,7 +792,10 @@ export const inputOf = <A extends AnyAction>(
 		readonly keyHash?: string | undefined;
 	}
 ) => {
-	const typedIn = typedFor(from.typed, { ...from.record });
+	const stored: Readonly<Record<string, unknown>> = { ...from.record };
+	const { on } = action;
+	const typed = on ? withHeld(on, { ...from.typed }, stored) : from.typed;
+	const typedIn = typedFor(typed, stored, on);
 	const entries: ReadonlyArray<readonly [string, unknown]> = [
 		...askedOf(action).flatMap(([id, schema]): ReadonlyArray<readonly [string, unknown]> => {
 			const group = groupIn(schema);

@@ -260,7 +260,7 @@ export const decidingWith = ({
 		(person, stored) => stored === null || mayOpen(person as Actor)
 	);
 	const checkStored = fitOf(guarded, checks, mayOpen);
-	const fits = fitsWith({ guarded, shown, holds });
+	const fits = fitsWith({ guarded, shown, holds, mayOpen });
 
 	const refusalOf = (id: string) => {
 		if (id === '') return 'Expected a text that is not empty';

@@ -18,7 +18,11 @@ const PickerMessage = UiSchema.TaggedEnum({
 	Picked: { choice: Choice }
 });
 
-const Taken = Schema.Struct({ form: Schema.String, follows: Follows, choice: Choice });
+const Taken = Schema.Struct({
+	form: Schema.String,
+	follows: Schema.UndefinedOr(Follows),
+	choice: Choice
+});
 
 const PickerEvents = UiSchema.TaggedEnum({ Opened: {}, Picked: { choice: Choice } });
 
@@ -29,7 +33,7 @@ export const Picker = Html.component({
 		resource: Schema.String,
 		form: Schema.String,
 		field: Schema.String,
-		follows: Follows,
+		follows: Schema.UndefinedOr(Follows),
 		title: Schema.String,
 		placeholder: Schema.String,
 		optional: Schema.Boolean,

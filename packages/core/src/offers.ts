@@ -1,4 +1,6 @@
+import * as Equal from 'effect/Equal';
 import type { FieldOutline } from './field.ts';
+import { byId, partsOf, type PartsChange } from './part-list.ts';
 import { pathOf } from './paths.ts';
 import type { RecordSchema } from './record.ts';
 
@@ -34,6 +36,39 @@ export const equalsIn = (where: object): Values => {
 		Object.fromEntries(Object.entries(fields).filter(([, value]) => isPlain(value))),
 		...AND.map(equalsIn)
 	);
+};
+
+const heldBeside = (offers: OffersIn, at: string, typed: Values, stored: Values): Values =>
+	Object.fromEntries(
+		Object.entries(offers).flatMap(([path, { follows = [] }]) => {
+			const field = path.slice(at.length);
+			if (!path.startsWith(at) || field.includes('.') || field in typed) return [];
+			const hasMoved = follows.some((id) => id in typed && !Equal.equals(typed[id], stored[id]));
+			return hasMoved && stored[field] !== undefined ? [[field, stored[field]]] : [];
+		})
+	);
+
+export const withHeld = (record: RecordSchema, typed: Values, stored: Values): Values => ({
+	...typed,
+	...heldBeside(offersIn(record), '', typed, stored)
+});
+
+export const withHeldInParts = (
+	record: RecordSchema,
+	list: string,
+	change: PartsChange,
+	before: unknown
+): PartsChange => {
+	const parts = byId(partsOf(before));
+	return {
+		...change,
+		changed: Object.fromEntries(
+			Object.entries(change.changed).map(([id, typed]) => [
+				id,
+				{ ...typed, ...heldBeside(offersIn(record), `${list}.`, typed, parts.get(id) ?? {}) }
+			])
+		)
+	};
 };
 
 interface Held extends Pick<FieldOutline, 'id' | 'follows' | 'offered'> {

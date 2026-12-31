@@ -846,6 +846,7 @@ const partLinesOf = (
 						...look,
 						list: drafts.field.id,
 						drafts: row.drafts,
+						record: { id: row.id },
 						label: nameIn(label, field.id, draft ?? ''),
 						missing: lacking.includes(entry),
 						invalid: about.error !== undefined,

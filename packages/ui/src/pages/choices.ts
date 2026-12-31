@@ -95,7 +95,7 @@ const readerOf = Effect.fnUntraced(function* ({ panel: { resources }, bound }: S
 		if (asked.get(question) === left()) repeats += 1;
 		asked.set(question, left());
 		const stillOffered = (found: Choices) => {
-			if (search !== '' || Object.keys(follows).length === 0) return found;
+			if (search !== '' || Object.keys(follows ?? {}).length === 0) return found;
 			const offered = found.entries.length === 0 ? (earlier.get(place) ?? found) : found;
 			earlier.set(place, offered);
 			return offered;
@@ -103,7 +103,8 @@ const readerOf = Effect.fnUntraced(function* ({ panel: { resources }, bound }: S
 		return whileSignedIn(
 			source.choices(field as never, {
 				search,
-				values: follows as never,
+				values: (follows ?? {}) as never,
+				fits: follows !== undefined,
 				...(form !== undefined && { form: `${resource} ${form} ${left()} ${repeats}` }),
 				...(other !== undefined && { other })
 			})

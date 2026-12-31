@@ -456,9 +456,11 @@ export const recordFormOf = (
 		...lost
 	];
 
+	const recordOf = ({ row }: FormModel) => (row ? valuesOf(row.record) : undefined);
+
 	const choicesAsked = (model: FormModel, open: readonly Entry[]) =>
 		open.flatMap(({ field: { id, relation, followed } }) => {
-			const { follows, waitsFor } = followed(model.drafts);
+			const { follows, waitsFor } = followed(model.drafts, recordOf(model));
 			const form = formOf(model);
 			const search = model.waiting.includes(id) ? (model.seen.given[id]?.label ?? '') : '';
 			return relation && waitsFor === undefined && id !== ownEnd(model)
@@ -1471,6 +1473,7 @@ export const recordFormOf = (
 						: field.input(h, {
 								...about,
 								drafts,
+								record: recordOf(model),
 								label: labels[id],
 								missing: lacking.includes(field),
 								readOnly: isLocked,
