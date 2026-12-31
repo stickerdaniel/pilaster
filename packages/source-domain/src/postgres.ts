@@ -167,9 +167,27 @@ const LONGEST_HOLD = '1s';
 interface Index {
 	readonly name: string;
 	readonly columns: readonly string[];
-	readonly beside?: readonly string[];
-	readonly insteadOf?: string;
+	readonly beside: readonly string[];
+	readonly insteadOf: readonly string[];
 }
+
+const besideName = (name: string, beside: readonly string[]) =>
+	beside.length > 0 ? `${name} beside ${beside.join(' ')}` : name;
+
+const indexWith = (
+	name: string,
+	columns: readonly string[],
+	beside: readonly string[] = [],
+	formerly: ReadonlyArray<readonly string[]> = [[]]
+): Index => ({
+	name: besideName(name, beside),
+	columns,
+	beside: beside.map((field) => `value.${field}`),
+	insteadOf: formerly
+		.map((each) => besideName(name, each))
+		.filter((each) => each !== besideName(name, beside))
+});
+const BESIDE_FIRST = [[], ['archived'], ['id'], ['archived', 'id']];
 
 const PLANNED_EACH_TIME =
 	"SELECT set_config('jit', 'off', true), set_config('plan_cache_mode', 'force_custom_plan', true)";
@@ -178,7 +196,7 @@ type Alias = 'related' | 'far';
 
 const openTable = Effect.fnUntraced(function* (
 	sql: SqlClient,
-	{ name, schema, sorts, of, by: key, placedWithin, ends = ['', ''] }: TableShape,
+	{ name, schema, sorts, of, by: key, placedWithin, ends = ['', ''], asks = false }: TableShape,
 	among: (related: Related | Held, alias: Alias) => Fragment
 ) {
 	const raw = (text: string) => sql.literal(text);
@@ -222,47 +240,36 @@ const openTable = Effect.fnUntraced(function* (
 			if (unfit) return yield* new PartUnfit({ table: name, list, field });
 		}
 		const first = sorts.slice(0, 1);
-		const isArchivable = kindOf(schema.fields['archived'] ?? Schema.Never) === 'boolean';
-		const orders: readonly Index[] = [
-			...sorts.map((by, place) => ({
-				name: by,
-				columns: [sortNameOf(schema, by)],
-				...(isArchivable &&
-					place === 0 && {
-						name: `${by} beside archived`,
-						beside: ['value.archived'],
-						insteadOf: by
-					})
-			})),
+		const archived =
+			kindOf(schema.fields['archived'] ?? Schema.Never) === 'boolean' ? ['archived'] : [];
+		const besideFirst = [...archived, ...(asks ? ['id'] : [])];
+		const orders = [
+			...sorts.map((by, place) =>
+				place === 0
+					? indexWith(by, [sortNameOf(schema, by)], besideFirst, BESIDE_FIRST)
+					: indexWith(by, [sortNameOf(schema, by)])
+			),
 			...referencesIn(schema)
 				.filter((field) => !holdsList(field))
 				.map((field) => {
 					const inside = field === placedWithin ? [LIST_PLACE] : first;
-					const plain = [field, ...inside].join(' ');
-					const beside = [
-						...(isArchivable ? ['archived'] : []),
-						...(ends.includes(field) ? ends.filter((end) => end !== field) : [])
-					];
-					return {
-						name: beside.length > 0 ? `${plain} beside ${beside.join(' ')}` : plain,
-						columns: [`value.${field}`, ...inside.map((by) => sortNameOf(schema, by))],
-						...(beside.length > 0 && {
-							beside: beside.map((each) => `value.${each}`),
-							insteadOf: plain
-						})
-					};
+					const other = ends.includes(field) ? ends.filter((end) => end !== field) : [];
+					return indexWith(
+						[field, ...inside].join(' '),
+						[`value.${field}`, ...inside.map((by) => sortNameOf(schema, by))],
+						[...archived, ...other]
+					);
 				})
 		];
 		for (const { name: by, columns, beside } of orders)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, by))}
 				ON ${table} (${sql.csv([...columns.map(named), id])})
-				${beside ? sql`INCLUDE (${sql.csv(beside.map(named))})` : sql``} WHERE ${row} IS NOT NULL`;
+				${beside.length > 0 ? sql`INCLUDE (${sql.csv(beside.map(named))})` : sql``}
+				WHERE ${row} IS NOT NULL`;
 		if (key !== undefined)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${key} exactly`))}
 				ON ${table} USING hash (${named(`value.${key}`)}) WHERE ${row} IS NOT NULL`;
-		const replaced = orders.flatMap(({ insteadOf }) =>
-			insteadOf === undefined ? [] : [indexName(name, insteadOf)]
-		);
+		const replaced = orders.flatMap(({ insteadOf }) => insteadOf.map((by) => indexName(name, by)));
 		return yield* sql<{ readonly index: string }>`
 			SELECT index FROM unnest(${replaced}::text[]) AS index WHERE to_regclass(index) IS NOT NULL`;
 	});

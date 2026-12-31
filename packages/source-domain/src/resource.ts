@@ -16,6 +16,7 @@ import {
 	offersIn,
 	offersUsedIn,
 	pictureFieldsOf,
+	othersOf,
 	refuse,
 	Resource,
 	TIMES,
@@ -525,6 +526,7 @@ export const resourceWith =
 				],
 				...(ordering?.within != null && { placedWithin: ordering.within }),
 				...(link && { ends: link.between }),
+				asks: othersOf({ lenses, ownFilters }).length > 0,
 				...(declared?.by !== undefined && { by: declared.by })
 			},
 			rows: views.Rows as unknown as Domain.Projection.Any,

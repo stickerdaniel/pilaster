@@ -28,6 +28,7 @@ export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly by?: string;
 	readonly placedWithin?: string;
 	readonly ends?: readonly [string, string];
+	readonly asks?: boolean;
 }
 
 interface Text {

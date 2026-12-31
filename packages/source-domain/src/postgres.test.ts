@@ -201,6 +201,29 @@ test('a panel on an older table gets the new index of a link and loses the old o
 	]);
 });
 
+test('an older table gets the archived mark into the index of its reference, and loses the old index', async () => {
+	const { client } = await run(postgres.emptyDatabase);
+	const sql = Context.get(await run(Layer.build(client)), SqlClient);
+	const roomId = Schema.String.pipe(refersTo(() => Part));
+	const schema = Schema.Struct({ id: Schema.String, roomId, archived: Schema.Boolean });
+	const of = { name: 'Bookings', schema, search: [], sorts: ['id'] };
+	const row = { id: 'b', roomId: 'attic', archived: false };
+	const byRoom = sql<{ readonly name: string; readonly made: string }>`
+		SELECT indexname AS name, indexdef AS made FROM pg_indexes
+		WHERE schemaname = current_schema() AND indexdef LIKE '%btree ("value.roomId"%'`;
+	const table = await openTable(layerPostgres(client), of);
+	await run(table.write([{ id: 'b', row, stream: 'Booking/b', seq: 1 }]));
+	for (const { name } of await run(byRoom)) await run(sql`DROP INDEX ${sql(name)}`);
+	await run(sql`CREATE INDEX "3523662922 Bookings roomId id" ON "Bookings" ("value.roomId", "sort.id", id)
+		WHERE "row" IS NOT NULL`);
+	const later = await openTable(layerPostgres(Layer.fresh(client)), of);
+	expect(await run(later.all({ where: { roomId: 'attic' } }))).toEqual([row]);
+	const found = await run(byRoom);
+	expect(found.map(({ made }) => made.replace(/^.*USING btree /su, ''))).toEqual([
+		'("value.roomId", "sort.id", id) INCLUDE ("value.archived") WHERE ("row" IS NOT NULL)'
+	]);
+});
+
 test('the store opens no connection before the first call, and finds a database that comes later', async () => {
 	let isUp = false;
 	const { client } = await run(postgres.emptyDatabase);
@@ -780,13 +803,29 @@ const olderStock = async () => {
 		} as unknown as TableShape<typeof Stock>);
 		return yield* opened.count(inStock);
 	});
-	return { sql, kinds, start };
+	return { sql, client, kinds, start };
 };
 
 test('two servers that start at once on an older table both answer, and the new index alone is left', async () => {
 	const { kinds, start } = await olderStock();
 	expect(await run(Effect.all([start, start], { concurrency: 2 }))).toEqual([98, 98]);
 	expect(await run(kinds)).toEqual(['new']);
+});
+
+test('a list whose filters begin to ask other records gets an index for it, and loses it with the last one', async () => {
+	const { sql, client } = await olderStock();
+	const besideOf = async (asks: boolean) => {
+		const table = await openTable(layerPostgres(Layer.fresh(client)), { ...stocked, asks });
+		expect(await run(table.count(inStock))).toBe(98);
+		const found = await run(
+			sql<{ readonly made: string }>`SELECT indexdef AS made FROM pg_indexes
+				WHERE schemaname = current_schema() AND indexdef LIKE '%btree ("sort.name"%'`
+		);
+		return found.map(({ made }) => /INCLUDE \(([^)]*)\)/u.exec(made)?.[1]);
+	};
+	expect(await besideOf(false)).toEqual(['"value.archived"']);
+	expect(await besideOf(true)).toEqual(['"value.archived", "value.id"']);
+	expect(await besideOf(false)).toEqual(['"value.archived"']);
 });
 
 test('a start that ends before its index stands leaves the old one, and the next start makes up for it', async () => {
