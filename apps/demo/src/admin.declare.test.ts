@@ -653,6 +653,20 @@ test.each<[string, () => unknown, string]>([
 		'The filter cursor has the name of a part of the address, so give the field another name'
 	],
 	[
+		'an optional choice named with two dots',
+		() =>
+			Admin.Resource('Sized', {
+				...rooms,
+				schema: Schema.Struct({
+					id: Schema.String,
+					size: Schema.NullOr(Schema.Literals(['small', '..']))
+				}),
+				title: 'id',
+				filters: ['size']
+			}),
+		'Sized has a choice .. in size, and the address needs it for "has a value". Give the choice another name'
+	],
+	[
 		'values for a field that is no filter, with its type lost',
 		() => {
 			const filterAs: Record<string, Schema.Top> = { start: Schema.Literals(['past']) };
@@ -705,6 +719,17 @@ test.each<[string, () => unknown, string]>([
 				filters: ['roomId']
 			}),
 		'The filter roomId of Bookings is chosen from other records, so the reads of Bookings need the query choices'
+	],
+	[
+		'a filter by tags without the query that reads the words in use',
+		() =>
+			Admin.Resource('Rooms', {
+				...rooms,
+				schema: Schema.Struct({ id: Schema.String, words: Admin.Tags({ most: 3 }) }),
+				title: 'id',
+				filters: ['words']
+			}),
+		'The filter words of Rooms is chosen from other records, so the reads of Rooms need the query choices'
 	],
 	[
 		'a suggestion for an input that a person chooses from other records',

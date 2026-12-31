@@ -291,11 +291,12 @@ const openTable = Effect.fnUntraced(function* (
 			...termsIn({ contains }).map(({ field, terms }) => {
 				const names = searchPartsOf(schema, field).map(({ name }) => name);
 				return some(
-					terms.map((term) =>
-						term === null
+					terms.map((term) => {
+						if (typeof term === 'string') return some(names.map((name) => textHolds(name, term)));
+						return term === null
 							? every(names.map((name) => sql`${named(name)} = ''`))
-							: some(names.map((name) => textHolds(name, term)))
-					)
+							: some(names.map((name) => sql`${named(name)} <> ''`));
+					})
 				);
 			})
 		]);

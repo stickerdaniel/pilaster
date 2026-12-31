@@ -21,7 +21,7 @@ const SERVE = [
 	`--label=folder=${process.cwd()}`
 ];
 const RUN_WHILE_STDIN_IS_OPEN =
-	'docker-entrypoint.sh postgres -c fsync=off -c full_page_writes=off & cat >/dev/null';
+	'docker-entrypoint.sh postgres -c fsync=off -c full_page_writes=off -c max_connections=300 & cat >/dev/null';
 
 class PostgresMissing extends Schema.TaggedError<PostgresMissing>()('PostgresMissing', {
 	reason: Schema.String
