@@ -82,6 +82,8 @@ import {
 	changedMeanwhileOf,
 	FieldClosed,
 	FileRefused,
+	GapFull,
+	OrderChanged,
 	RecordArchived,
 	RecordExists,
 	RecordIdRefused,
@@ -96,7 +98,7 @@ import {
 } from './refusals.ts';
 
 import type { Checked, RulesOn } from './sight.ts';
-import { goneFor, needsStanding, standingFor, Standings } from './standing.ts';
+import { gapFor, goneFor, needsStanding, standingFor, Standings } from './standing.ts';
 import { onlyThese, StrictCommand } from './strict.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
@@ -566,6 +568,25 @@ const buildAggregate = <
 		),
 		standingFor(asked)
 	);
+	const Reordering = StrictCommand(
+		`Reorder${name}` as `Reorder${N}`,
+		{
+			middleware: [...middleware, Standings] as const,
+			input: {
+				id: Schema.String,
+				after: Schema.NullOr(Schema.String),
+				before: Schema.NullOr(Schema.String)
+			},
+			events: [Reordered],
+			rejects: [RecordMissing, RecordArchived, OrderChanged, GapFull]
+		},
+		{
+			description: `Move ${one} to another place in the order of its list. after is the id of the record that will stand above it, before the id of the one below. Send null for after at the top, and null for before at the end.`
+		}
+	);
+	const Reorder = ordering
+		? needsStanding(Reordering, gapFor({ ...asked, shown, ordering }))
+		: Reordering;
 
 	const mayOpen = mayOpenWith(holds as Holds, shown);
 	const replyTo = (
@@ -626,6 +647,7 @@ const buildAggregate = <
 		...Away<DecisionFor<N, typeof Archive>>,
 		...Back<DecisionFor<N, typeof Restore>>,
 		...([Deletes] extends [never] ? readonly [] : readonly [DecisionFor<N, Gone['Delete']>]),
+		...Placed<DecisionFor<N, typeof Reorder>>,
 		...WithFiles<DecisionFor<N, Files['RequestFile']>>,
 		...DecisionsOf<N, Cs>
 	];
@@ -700,6 +722,7 @@ const buildAggregate = <
 				events: { Created, Updated, Archived, Restored },
 				deletion,
 				files: files || undefined,
+				ordering,
 				name,
 				rejects: { update: Update.rejects, archive: Archive.rejects, restore: Restore.rejects },
 				restoring: Restore.tag
@@ -761,6 +784,7 @@ const buildAggregate = <
 		...(archives ? [decisionOn(self, Archive, 'archive')] : []),
 		...(restores ? [decisionOn(self, Restore as Domain.Command.Any, 'restore')] : []),
 		...(deletion ? [decisionOn(self, deletion.Delete, 'delete')] : []),
+		...(ordering ? [decisionOn(self, Reorder, 'reorder')] : []),
 		...(files ? [decisionOn(self, files.RequestFile, 'request')] : []),
 		...commands.map((command) => decisionOn(self, command, 'own'))
 	]);
@@ -786,9 +810,13 @@ const buildAggregate = <
 		...((restores ? { Restored, Restore } : {}) as Restores extends false
 			? object
 			: { readonly Restored: typeof Restored; readonly Restore: typeof Restore }),
-		...((ordering ? { ordering, Reordered } : {}) as [Orders] extends [never]
+		...((ordering ? { ordering, Reordered, Reorder } : {}) as [Orders] extends [never]
 			? object
-			: { readonly ordering: typeof ordering; readonly Reordered: typeof Reordered }),
+			: {
+					readonly ordering: typeof ordering;
+					readonly Reordered: typeof Reordered;
+					readonly Reorder: typeof Reorder;
+				}),
 		...((deletion ?? {}) as [Deletes] extends [never] ? object : Gone),
 		...((files || {}) as HoldsFile<S> extends true ? Files : object)
 	});

@@ -3,7 +3,7 @@ import { mayHide } from './access.ts';
 import type { AnyAction } from './action.ts';
 import { holdsReferences } from './field.ts';
 import { isOwn, rowsOf, type OwnLens } from './own-lens.ts';
-import { ARCHIVED_AT, type AnyResource } from './resource.ts';
+import { ARCHIVED_AT, LIST_PLACE, type AnyResource } from './resource.ts';
 import type { Right } from './right.ts';
 
 export interface LensAsked<Person> {
@@ -69,7 +69,9 @@ const narrowed = (resource: AnyResource, lens: NarrowedLens) => {
 	const list = lens.list ?? resource.list;
 	const by = lens.sort?.by ?? resource.sorts[0] ?? 'id';
 	const isSortable = (field: string) =>
-		list.includes(field) || (field === ARCHIVED_AT && lens.filters.includes('archived'));
+		list.includes(field) ||
+		(field === LIST_PLACE && !lens.sort) ||
+		(field === ARCHIVED_AT && lens.filters.includes('archived'));
 	const others = resource.sorts.filter((field) => field !== by && isSortable(field));
 	return Object.assign(actingOn(resource, lens), {
 		lens,

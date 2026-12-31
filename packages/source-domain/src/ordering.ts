@@ -2,7 +2,7 @@ import * as Domain from '@alchemy.run/domain';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { refuse, relationsOf, type RecordSchema } from '#repo/core/internal';
+import { LIST_PLACE, refuse, relationsOf, type RecordSchema } from '#repo/core/internal';
 import { snapshotOf, type Flat } from './flat.ts';
 import { placeAt } from './places.ts';
 
@@ -22,6 +22,10 @@ const withinMistake = (name: string, within: string) =>
 	`${name} is ordered within ${within}, which has to refer to one other record. Name a field with refersTo, or give ordered: true for one order of all records`;
 
 export const withinOf = (name: string, schema: RecordSchema, ordered: Ordered) => {
+	if (LIST_PLACE in schema.fields)
+		refuse(
+			`${name} is ordered, and keeps the place of a record in ${LIST_PLACE}. Give your field another name`
+		);
 	if (ordered === true) return null;
 	const { within } = ordered;
 	const one = relationsOf(schema).find(

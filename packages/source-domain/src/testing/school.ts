@@ -18,24 +18,11 @@ const Task = Schema.Struct({
 	name: Schema.String,
 	hidden: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false)))
 });
-class TaskRecord extends Records.Aggregate('Task', {
-	schema: Task,
-	right: MaySeeShelves,
-	deletes: MaySeeShelves,
-	ordered: true,
-	sees: ({ role }) => (role === 'staff' ? {} : { hidden: false })
-}) {}
-
 const Course = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	buildingId: Schema.String.pipe(Admin.refersTo(() => BuildingRecord.schema))
 });
-class CourseRecord extends Records.Aggregate('Course', {
-	schema: Course,
-	right: MaySeeShelves,
-	ordered: { within: 'buildingId' }
-}) {}
 
 class Buildings extends Records.Resource('Buildings', {
 	from: BuildingRecord,
@@ -44,7 +31,33 @@ class Buildings extends Records.Resource('Buildings', {
 }) {}
 
 const right = MayBorrow;
-const schoolAt = (version: number) => {
+export type Commits = ReadonlyArray<{ readonly stream: string; readonly version: number }>;
+
+export const later = <A, E, R>(change: Effect.Effect<A, E, R>) =>
+	Effect.tap(change, () => Effect.sleep('3 millis'));
+
+interface Release {
+	readonly version?: number;
+	readonly isOrdered?: boolean;
+}
+
+const schoolAt = ({ version = 0, isOrdered = true }: Release) => {
+	const all = (isOrdered ? { ordered: true } : {}) as { readonly ordered: true };
+	const within = (isOrdered ? { ordered: { within: 'buildingId' } } : {}) as {
+		readonly ordered: { readonly within: 'buildingId' };
+	};
+	class TaskRecord extends Records.Aggregate('Task', {
+		schema: Task,
+		right: MaySeeShelves,
+		deletes: MaySeeShelves,
+		sees: ({ role }) => (role === 'staff' ? {} : { hidden: false }),
+		...all
+	}) {}
+	class CourseRecord extends Records.Aggregate('Course', {
+		schema: Course,
+		right: MaySeeShelves,
+		...within
+	}) {}
 	class Tasks extends Records.Resource('Tasks', {
 		from: TaskRecord,
 		right,
@@ -69,25 +82,89 @@ const schoolAt = (version: number) => {
 		Layer.provideMerge(School.layer(resources.layer)),
 		Layer.provideMerge(guardsLive)
 	);
-	return { SchoolApi, Tasks, Courses, live };
+	return { SchoolApi, TaskRecord, Tasks, Courses, live };
 };
 
 export const openSchool = Effect.fn(function* ({
 	store = RecordStore.layerMemory,
 	host = Domain.InMemory,
-	version = 0
-}: {
+	...release
+}: Release & {
 	readonly store?: Layer.Layer<RecordStore>;
 	readonly host?: typeof Domain.InMemory;
-	readonly version?: number;
 } = {}) {
-	const { SchoolApi, live, Tasks, Courses } = schoolAt(version);
+	const { SchoolApi, live, TaskRecord, Tasks, Courses } = schoolAt(release);
 	const context = yield* Layer.build(
 		live.pipe(Layer.provide(host), Layer.provideMerge(store))
 	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
 	const as = (person: PersonId) =>
 		SchoolApi.clientInProcess.pipe(Effect.provide(carry(person)), Effect.provideContext(context));
 	const [ada, bo, gil, pia] = yield* Effect.all([as('ada'), as('bo'), as('gil'), as('pia')]);
+	const listed = <F extends object>(resource: unknown, filters: F) =>
+		({
+			search: '',
+			filters,
+			sort: Admin.startOrder(resource as Admin.AnyResource, filters) as {
+				readonly by: 'listPlace';
+				readonly descending: boolean;
+			},
+			take: 25,
+			after: null
+		}) as const;
+	const tasks = (
+		atLeast: Commits,
+		client = ada,
+		filters: { readonly hidden?: readonly boolean[]; readonly archived?: readonly boolean[] } = {}
+	) =>
+		Effect.map(client.TaskPage(listed(Tasks, filters), { atLeast }), ({ entries }) =>
+			entries.map(({ record }) => String(record.id))
+		);
+	const courses = (atLeast: Commits, buildingId: string) =>
+		Effect.map(
+			ada.CoursePage(listed(Courses, { buildingId: [buildingId] }), { atLeast }),
+			({ entries }) => entries.map(({ record }) => String(record.id))
+		);
+	const createTasks = Effect.fn(function* (...ids: readonly string[]) {
+		const made: Commits[] = [];
+		for (const id of ids) made.push((yield* later(ada.CreateTask({ id, name: id }))).commits);
+		return made.flat();
+	});
+	const createCourses = Effect.fn(function* (...pairs: ReadonlyArray<readonly [string, string]>) {
+		const made: Commits[] = [];
+		for (const id of new Set(pairs.map(([, building]) => building)))
+			yield* ada.CreateBuilding({ id, name: id });
+		for (const [id, buildingId] of pairs)
+			made.push((yield* later(ada.CreateCourse({ id, name: id, buildingId }))).commits);
+		return made.flat();
+	});
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
-	return { ada, bo, gil, pia, here, Tasks, Courses };
+	const placed = (id: string, place: string) =>
+		here(
+			Effect.gen(function* () {
+				const records = yield* TaskRecord;
+				const held = (yield* records.get(id)) as unknown as { readonly record: never };
+				const by = { id: 'ada', name: 'Ada' };
+				const { stream, version } = yield* records.import(
+					id,
+					[new TaskRecord.Reordered({ record: held.record, by, place })],
+					{ commandId: `place-${id}`, expectedVersion: 1 }
+				);
+				return [{ stream, version }];
+			})
+		);
+	return {
+		placed,
+		ada,
+		bo,
+		gil,
+		pia,
+		here,
+		Tasks,
+		Courses,
+		listed,
+		tasks,
+		courses,
+		createTasks,
+		createCourses
+	};
 });

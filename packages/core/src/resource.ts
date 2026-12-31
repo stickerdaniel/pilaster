@@ -170,6 +170,10 @@ export interface Exports {
 	readonly query: Query;
 }
 
+export interface OwnOrder {
+	readonly within: string | null;
+}
+
 export interface AnyResource {
 	readonly kind: 'Resource';
 	readonly resourceName: string;
@@ -185,6 +189,7 @@ export interface AnyResource {
 	readonly filterGroups: { readonly [title in string]?: readonly string[] };
 	readonly sorts: readonly string[];
 	readonly sort?: { readonly by: string; readonly descending?: boolean } | undefined;
+	readonly ordered?: OwnOrder | undefined;
 	readonly list: readonly string[];
 	readonly widths: { readonly [field in string]?: number };
 	readonly detail: readonly string[];
@@ -296,6 +301,7 @@ export const Resource = <
 		readonly filterGroups?: { readonly [title: string]: ReadonlyArray<NoInfer<F>> };
 		readonly sorts?: readonly O[];
 		readonly sort?: { readonly by: NoInfer<O>; readonly descending?: boolean };
+		readonly ordered?: OwnOrder;
 		readonly list?: readonly L[];
 		readonly widths?: { readonly [Field in FieldOf<S>]?: number };
 		readonly detail?: readonly D[];
@@ -345,6 +351,7 @@ export const Resource = <
 			])
 		] as readonly string[] as ReadonlyArray<SortedBy<S, O>>,
 		sort: options.sort,
+		ordered: options.ordered,
 		list: options.list ?? (fields as readonly L[]),
 		widths: options.widths ?? {},
 		detail: options.detail ?? (fields as readonly D[]),
@@ -468,6 +475,7 @@ export const mayImport = ({ imports }: AnyResource, holds: (right: Right) => boo
 	imports !== undefined && imports.command.middleware.every(holds);
 
 export const ARCHIVED_AT = 'archivedAt';
+export const LIST_PLACE = 'listPlace';
 
 export const marksArchived = ({ schema }: Pick<AnyResource, 'schema'>) => {
 	const mark = schema.fields['archived'];
@@ -478,11 +486,14 @@ export const showsArchived = ({ archived }: { readonly archived?: readonly unkno
 	archived?.length === 1 && archived[0] === true;
 
 export const startOrder = (
-	{ sorts, sort, lens }: Pick<AnyResource, 'sorts' | 'sort' | 'lens'>,
-	filters: { readonly archived?: readonly unknown[] } = {}
+	{ sorts, sort, lens, ordered }: Pick<AnyResource, 'sorts' | 'sort' | 'lens' | 'ordered'>,
+	filters: { readonly [field in string]?: readonly unknown[] } = {}
 ) => {
 	if (showsArchived(filters) && sorts.includes(ARCHIVED_AT))
 		return { by: ARCHIVED_AT, descending: true };
+	const within = ordered?.within;
+	if (within && filters[within]?.length === 1 && sorts.includes(LIST_PLACE))
+		return { by: LIST_PLACE, descending: false };
 	const [by = 'id'] = sorts;
 	const start = lens?.sort ?? sort;
 	return { by, descending: start?.by === by && start.descending === true };

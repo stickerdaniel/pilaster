@@ -8,6 +8,7 @@ import type * as Schema from 'effect/Schema';
 import {
 	followingIn,
 	inputNamesOf,
+	LIST_PLACE,
 	narrowedOf,
 	nounOf,
 	pictureFieldsOf,
@@ -59,7 +60,7 @@ import { erasureOf, type ErasureOf } from './deletion.ts';
 import { exportQueryOf, type ExportQuery } from './export.ts';
 import { filePartsOf, type FilePartsOf, type Pictured } from './file-parts.ts';
 import type { FileStore } from './files/store.ts';
-import { isStamp, type Actor } from './flat.ts';
+import { isStamp, withListPlace, type Actor } from './flat.ts';
 import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';
 import { emptierOf, type EmptierOf } from './link.ts';
@@ -135,7 +136,9 @@ type SortedBy<O extends From, B extends string> = [B] extends [never]
 	: B;
 type Timed = 'createdAt' | 'changedAt';
 export type SortsIn<O extends From, B extends string> = O extends Written
-	? SortedBy<O, B> | (('archivedAt' | Timed) & FieldOf<O['schema']>)
+	? | SortedBy<O, B>
+		| (('archivedAt' | Timed) & FieldOf<O['schema']>)
+		| (O extends { readonly ordering: unknown } ? typeof LIST_PLACE : never)
 	: O extends WrittenLink
 		? SortedBy<O, B> | (Timed & FieldOf<O['schema']>)
 		: SortedBy<O, B>;
@@ -389,7 +392,7 @@ export const resourceWith =
 		const noun = options.noun ?? nounOf(resourceName);
 		const origin = originOf(from);
 		const onMany: readonly OnMany[] = options.onMany ?? [];
-		const { link } = origin;
+		const { link, ordering } = origin;
 		const title =
 			(options as unknown as { readonly title?: FieldOf<S> }).title ?? link?.between[1] ?? 'id';
 		const written = origin.archives
@@ -425,7 +428,9 @@ export const resourceWith =
 		const sorts = [
 			...new Set([
 				...(options.sort ? [options.sort.by] : []),
+				...(ordering?.within === null ? [LIST_PLACE] : []),
 				...(options.sorts?.length ? options.sorts : ['id']),
+				...(ordering ? [LIST_PLACE] : []),
 				...(written ? ['archivedAt'] : []),
 				...(made ? Object.keys(TIMES) : [])
 			])
@@ -468,7 +473,7 @@ export const resourceWith =
 			shape: {
 				name: version === 0 ? resourceName : `${resourceName}.${version}`,
 				of: { aggregate: name, resource: resourceName },
-				schema,
+				schema: ordering ? withListPlace(schema) : schema,
 				search,
 				filters: [
 					...new Set([
@@ -486,6 +491,7 @@ export const resourceWith =
 						...(calendar ? [calendar.end] : [])
 					])
 				],
+				...(ordering?.within != null && { placedWithin: ordering.within }),
 				...(declared?.by !== undefined && { by: declared.by })
 			},
 			rows: views.Rows as unknown as Domain.Projection.Any,
@@ -531,6 +537,7 @@ export const resourceWith =
 			reads,
 			filters,
 			sorts,
+			...(ordering && { ordered: { within: ordering.within } }),
 			list: options.list ?? shown?.list,
 			detail: options.detail ?? shown?.detail,
 			create,

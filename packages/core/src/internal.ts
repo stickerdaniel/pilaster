@@ -271,6 +271,7 @@ export {
 	narrowingIn,
 	SAVED_VIEW,
 	ARCHIVED_AT,
+	LIST_PLACE,
 	marksArchived,
 	showsArchived,
 	startOrder,

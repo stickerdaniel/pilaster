@@ -1,7 +1,7 @@
 import type * as Domain from '@alchemy.run/domain';
 import { matches } from '@alchemy.run/domain/Filter';
 import * as DateTime from 'effect/DateTime';
-import { accessOf, hides, type RecordSchema, type Rule } from '#repo/core/internal';
+import { accessOf, hides, LIST_PLACE, type RecordSchema, type Rule } from '#repo/core/internal';
 
 export type RulesOn<F extends PropertyKey, Person, Values> = {
 	readonly [Field in F]?: Rule<Person, Values>;
@@ -126,6 +126,6 @@ export const closedAmong = (
 export const seenPartOf = (sighted: AnySighted, person: unknown, record: AnyRecord): AnyRecord => {
 	const withheld = withheldFrom(sighted, person, record);
 	return Object.fromEntries(
-		Object.entries(record).filter(([field]) => !withheld.includes(field))
+		Object.entries(record).filter(([field]) => field !== LIST_PLACE && !withheld.includes(field))
 	) as AnyRecord;
 };

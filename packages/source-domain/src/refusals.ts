@@ -43,6 +43,8 @@ export class LinkExists extends Domain.Rejection('LinkExists', {
 }) {}
 export class FieldUnseen extends Domain.Rejection('FieldUnseen', { field: Schema.String }) {}
 export class LensMissing extends Domain.Rejection('LensMissing', { lens: Schema.String }) {}
+export class OrderChanged extends Domain.Rejection('OrderChanged') {}
+export class GapFull extends Domain.Rejection('GapFull') {}
 export class RecordHidden extends Domain.Rejection('RecordHidden') {}
 
 export const Touch = Schema.Struct({

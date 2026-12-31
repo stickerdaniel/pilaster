@@ -11,6 +11,7 @@ import {
 	fieldsOfPart,
 	hasDefault,
 	isList,
+	LIST_PLACE,
 	partsIn,
 	pathsOf,
 	searchedPathsOf,
@@ -160,7 +161,7 @@ const UNCOMPRESSED_BYTES = 8160;
 
 const openTable = Effect.fnUntraced(function* (
 	sql: SqlClient,
-	{ name, schema, sorts, of, by: key }: TableShape,
+	{ name, schema, sorts, of, by: key, placedWithin }: TableShape,
 	among: (related: Related) => Fragment
 ) {
 	const raw = (text: string) => sql.literal(text);
@@ -208,10 +209,13 @@ const openTable = Effect.fnUntraced(function* (
 			...sorts.map((by) => ({ name: by, columns: [sortNameOf(schema, by)] })),
 			...referencesIn(schema)
 				.filter((field) => !holdsList(field))
-				.map((field) => ({
-					name: [field, ...first].join(' '),
-					columns: [`value.${field}`, ...first.map((by) => sortNameOf(schema, by))]
-				}))
+				.map((field) => {
+					const inside = field === placedWithin ? [LIST_PLACE] : first;
+					return {
+						name: [field, ...inside].join(' '),
+						columns: [`value.${field}`, ...inside.map((by) => sortNameOf(schema, by))]
+					};
+				})
 		];
 		for (const { name: by, columns } of orders)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, by))}

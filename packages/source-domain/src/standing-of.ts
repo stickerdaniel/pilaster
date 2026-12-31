@@ -35,14 +35,14 @@ interface Host {
 	readonly get: (id: string) => Effect.Effect<unknown>;
 }
 
-const hostOf = (aggregate: Domain.Aggregate.Any) =>
+export const hostOf = (aggregate: Domain.Aggregate.Any) =>
 	Effect.flatMap(Effect.serviceOption(aggregate as unknown as Context.Key<never, Host>), (host) =>
 		host._tag === 'Some'
 			? Effect.succeed(host.value)
 			: Effect.die(new Error(`Nobody can read ${aggregate.aggregateName} here`))
 	);
 
-const NOTHING = { revision: null, lost: [], gone: [] };
+export const NOTHING = { revision: null, lost: [], gone: [] };
 
 const recordOf = (own: Domain.Aggregate.Any, id: string) =>
 	Effect.gen(function* () {

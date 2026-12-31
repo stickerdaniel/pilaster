@@ -1,4 +1,5 @@
 import type * as Domain from '@alchemy.run/domain';
+import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
@@ -35,11 +36,15 @@ import { filingOf, type Announced } from './files/filing.ts';
 import { fitOf } from './fit.ts';
 import { guardOf } from './guard.ts';
 import { touchedMeanwhile } from './meanwhile.ts';
+import type { Ordering } from './ordering.ts';
 import { listedFor, mayOpenWith, type Listed } from './origin.ts';
+import { LONGEST_PLACE, placeBetween } from './places.ts';
 import { addedIn, namedIn, type Holds } from './named.ts';
 import {
 	FileRefused,
 	FieldClosed,
+	GapFull,
+	OrderChanged,
 	RecordArchived,
 	RecordExists,
 	RecordIdRefused,
@@ -65,6 +70,7 @@ export interface Held {
 	readonly record: AnyRecord & { readonly revision: number; readonly archived?: boolean };
 	readonly touched: readonly Touch[];
 	readonly archivedBy?: string | null;
+	readonly place?: string | null;
 }
 
 export interface Snapshot {
@@ -102,7 +108,7 @@ type Decider = (
 ) => Effect.Effect<readonly unknown[], unknown, unknown>;
 
 export type Step =
-	'create' | 'update' | 'archive' | 'restore' | 'delete' | 'request' | 'sweep' | 'own';
+	'create' | 'update' | 'archive' | 'restore' | 'delete' | 'request' | 'sweep' | 'reorder' | 'own';
 
 export interface Sent {
 	readonly held: unknown;
@@ -126,6 +132,7 @@ export interface Rules {
 	readonly events: Readonly<Record<'Created' | 'Updated' | 'Archived' | 'Restored', unknown>>;
 	readonly deletion: Deletion | undefined;
 	readonly files: Attaching | undefined;
+	readonly ordering?: Ordering | undefined;
 	readonly name: string;
 	readonly rejects: Readonly<Record<'update' | 'archive' | 'restore', readonly unknown[]>>;
 	readonly restoring: string;
@@ -167,6 +174,7 @@ export const decidingWith = ({
 	events: { Created, Updated, Archived, Restored },
 	deletion,
 	files,
+	ordering,
 	name,
 	rejects,
 	restoring
@@ -393,6 +401,32 @@ export const decidingWith = ({
 		return [new deletion.Deleted({ id, by, ...(lastUploadAt !== null && { lastUploadAt }) })];
 	});
 
+	const reorder = Effect.fn(function* (held: Held | null, { id }: { readonly id: string }) {
+		const { person, record, place: known } = yield* open(held, [RecordArchived]);
+		if (!ordering) return [];
+		const standing = yield* Effect.serviceOption(Standing);
+		const { gap } = Option.getOrElse(standing, () =>
+			refuse(`Reorder${name} came without the places beside it. Provide Standings`)
+		);
+		const { within, Reordered } = ordering;
+		if (!gap || (within !== null && String(record[within] ?? '') !== gap.parent))
+			return yield* new OrderChanged();
+		const { previous, next: following } = gap;
+		const current = known ?? gap.current;
+		const isThere =
+			current !== null &&
+			(previous === null || previous < current) &&
+			(following === null || current < following);
+		if (isThere) return [];
+		if (previous !== null && following !== null && previous >= following)
+			return yield* new GapFull();
+		const now = yield* Clock.currentTimeMillis;
+		const place = placeBetween(previous, following, { id, now });
+		if (place.length > LONGEST_PLACE) return yield* new GapFull();
+		const Moved = Reordered as unknown as new (fields: object) => object;
+		return [new Moved({ record, by: { id: person.id, name: person.name }, place })];
+	});
+
 	const request = Effect.fn(function* (held: Held | null, asked: Announced) {
 		if (!filing) return [];
 		const owner = ownerOf(schema.fields, asked.field);
@@ -519,7 +553,7 @@ export const decidingWith = ({
 		};
 	};
 
-	const steps = { create, update, archive, restore, delete: remove, request, sweep };
+	const steps = { create, update, archive, restore, delete: remove, request, sweep, reorder };
 
 	const decideStep = (
 		command: Domain.Command.Any,

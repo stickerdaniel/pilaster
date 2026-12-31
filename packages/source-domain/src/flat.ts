@@ -17,6 +17,7 @@ import {
 	itemsOf,
 	languagesMistake,
 	limitOf,
+	LIST_PLACE,
 	type ListOfEntries,
 	MOST_REFERENCES,
 	type PartHeldIn,
@@ -231,6 +232,12 @@ export type Stamped<S extends RecordSchema> = Schema.Struct<
 
 export const stampedOf = <S extends RecordSchema>({ fields }: Recorded<S>) =>
 	Schema.Struct({ ...fields, ...STAMPS }) as unknown as Stamped<S>;
+
+export const withListPlace = ({ fields }: RecordSchema): RecordSchema =>
+	Schema.Struct({
+		...fields,
+		[LIST_PLACE]: Schema.optionalKey(Schema.String)
+	}) as unknown as RecordSchema;
 
 const flatOf = new WeakMap<Schema.Constraint, RecordSchema>();
 
