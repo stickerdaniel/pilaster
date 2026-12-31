@@ -480,15 +480,18 @@ const goneTold = (kit: Kit, newest: AnyRow, { field: path, part, now, ...stay }:
 	return lost(`${about} of ${title} will ${isToday ? 'stay as it is today' : 'be empty'}.`);
 };
 
-export const staysIn = (kit: Kit, { newest, past }: Held) => {
+export const staysIn = (kit: Kit, { newest, past }: Held, { lines }: Plan) => {
 	const gone = past.stays.filter(({ why }) => why === 'gone');
 	const owners = [...new Set(gone.map(({ field }) => field.split('.')[0] ?? field))];
 	const others = past.stays.filter(({ why }) => why !== 'gone' && why !== 'copied');
-	const copies = past.stays.filter(({ why }) => why === 'copied');
-	const followsText = ({ field }: Stay) => {
+	const copies = past.stays.flatMap(({ field, why }) => {
 		const [reference = ''] = copiedFrom(kit.resource.schema, field) ?? [];
-		return `${kit.field(field).title} will follow ${kit.field(reference).title}, with the value of today.`;
-	};
+		return why === 'copied' && lines.some(({ owner, isTicked }) => owner === reference && isTicked)
+			? [
+					`${kit.field(field).title} will follow ${kit.field(reference).title}, with the value of today.`
+				]
+			: [];
+	});
 	const titles = [...new Set(others.map(({ field }) => kit.field(field).title))];
 	return {
 		gone: owners.map((owner) => ({
@@ -504,7 +507,7 @@ export const staysIn = (kit: Kit, { newest, past }: Held) => {
 				: [
 						`${and.format(titles)} will stay as ${titles.length === 1 ? 'it is' : 'they are'} today.`
 					]),
-			...copies.map(followsText)
+			...copies
 		].join(' ')
 	};
 };
