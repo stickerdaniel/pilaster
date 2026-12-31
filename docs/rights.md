@@ -260,6 +260,14 @@ export class Pickups extends Admin.Resource('Pickups', {
 
 A command of your own that takes such a field needs `FieldClosed` in its `rejects`. The definition says so at the start of the server.
 
+## Who reads a secret
+
+A [secret](fields.md#a-secret) reaches nobody with a page, a list or a file. `reveals` of the aggregate names the right to read one, beside the rights of the session and of the record. A field with a rule `hidden` and a record outside `sees` stay closed to a person with this right too.
+
+- Each reading leaves an entry with the name of the person and the time. The history shows it to everybody who reads the record. A person from whom the field is hidden reads "Secret shown" without its name.
+- The answer waits for the entry. When the entry cannot be saved, the person gets no value.
+- A person who may change the field and lacks `reveals` can replace a password that they cannot read.
+
 ## What an earlier state tells
 
 Each entry in the history of a `Records.Aggregate` has its `revision`, and `opens` says whether the person can go back to that state. The query of the page answers its values, such as `VoucherDetails({ id, past: 4 })`. A state opens for a person who may change the record now, while the record is active. The rules of today decide over the old values too:

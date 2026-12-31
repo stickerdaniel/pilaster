@@ -184,6 +184,53 @@ export default resources.guards.pipe(
 
 Set the five values in the terminal of the deploy. Alchemy gives the server each value that its layers read, and the runners each value that the layer of their pool reads. `FileSettings` reads the five for the runners. Without it they stop at the start, and their log has a `ConfigError` for `FILES_ENDPOINT`.
 
+### The keys of secrets
+
+A model with an [`Admin.Secret`](fields.md#a-secret) needs `layerSecrets`. It gives `Domain.Vault`, which encrypts each value with a key of its record. These keys lie in the table `vault_keys` of a second database, and each is encrypted with the root key. The server makes the table at the first use.
+
+```ts vault.ts
+import { PgClient } from '@effect/sql-pg';
+import * as Config from 'effect/Config';
+import { layerSecrets } from 'pilaster/domain/secrets';
+
+export const keys = {
+	root: { name: '2027', key: Config.Redacted('VAULT_ROOT_KEY') },
+	client: PgClient.layerConfig({ url: Config.Redacted('VAULT_DATABASE_URL') })
+};
+export const VaultLive = layerSecrets(keys);
+```
+
+Provide `VaultLive` beside `StoreLive`. Make the root key once with `openssl rand -base64 32`, and give it a name of letters, digits and hyphens. The first server that uses a name decides its key, and every other key under this name is refused.
+
+- **Whoever loses the root key loses every secret.** Keep it apart from the backups of both databases.
+- Back the keys up every day. The password of a record made after the last backup is lost with them.
+- Remove each backup of the keys after 7 days. Events and keys restored together bring a deleted password back. Delete such a record again.
+- After a restore of the events alone, the record is back and its password is gone. Type a new one.
+- Without the root key or its database the server starts, and all other fields save. The page and the form say that the server cannot open or save the secret now, and the log says why.
+- Keys in another place, such as `HostKeyStore` of Domain, do not work with `Admin.Secret` yet.
+
+A new root key changes no record and no history:
+
+```ts change-root-key.ts
+import * as Config from 'effect/Config';
+import { layerSecrets, rewrapSecrets } from 'pilaster/domain/secrets';
+import { keys } from './vault.ts';
+
+const both = {
+	...keys,
+	root: { name: '2028', key: Config.Redacted('VAULT_ROOT_KEY_2028') },
+	former: [keys.root]
+};
+export const NextVaultLive = layerSecrets(both);
+export const changeRootKey = rewrapSecrets(both);
+```
+
+1. Deploy `NextVaultLive` on every server. Until all have it, the older ones cannot open what a newer one has saved.
+2. Save one secret, then run `changeRootKey`. It answers `moved`, how many keys are `left`, and `one` of them.
+3. Run it again after 7 days, when no backup needs the former key. With 0 `left`, take the former key out of `former`.
+
+For a lost root key, `forgetSecrets('2027', setup)` removes the keys under it, so that people can type new passwords. It refuses a name whose key still opens, and it changes nothing while the database does not answer.
+
 ## Where a run stands
 
 An [action on many records](actions.md#run-it-on-many-records) keeps its records in `pilaster_runs` and `pilaster_run_lines`, beside the tables of your resources. The server makes both at the first request. The start and the cancel of a run are events of `PilasterRun`.
@@ -296,6 +343,8 @@ The [links](resources.md#link-two-records) of the record go with it. Each gets `
 A link has a second table, `SupplyPast`, for the [histories of its two records](resources.md#links-in-the-history): a row for each event with the values of that time, and one with the values of today. The deletion empties it as well. One row stays for each link that stood until then, with the IDs, the time and the person who deleted the record, and after a higher `version` also rows with the IDs alone.
 
 The server keeps two small tables for that. `pilaster_tables` has the name of each table that a resource ever had, and `pilaster_deletions` the ID of each deleted record with the ID of the person who deleted it. Give a resource no name that a resource over another aggregate had before, or its runs leave out each record that has the ID of a deleted one.
+
+A record with a [secret](fields.md#a-secret) loses its key after its values. Once an hour and at its start, the server removes a key that a backup brought back for a deleted record. A failure stands in the log.
 
 The events, the records that point at it and `pilaster_deletions` keep the ID for good, and a new record cannot take it. Make IDs without personal data, so no name and no email address.
 
@@ -437,5 +486,7 @@ A release from before the pages could [save a view](resources.md#views-that-a-pe
 A release without [notices](notices.md) deletes a record for good and leaves its notices. The newer release removes these when a person opens the page. `Records.Desk.forget` on the older release leaves the notices to this person and what they read. Call it again on the newer one.
 
 A release without [shared views](#where-shared-views-stand) leaves the name of a person on them when you call `Records.Desk.forget`. Once the newer release runs again, call it again for each person who left in between.
+
+Bring a [secret](fields.md#a-secret) in two releases. The first closes the field for everybody with `readOnly: () => true` in `access`, and the second opens it and adds `reveals`. One release back then keeps each password and reads the history. On a release without the field, a change writes the record without its password, the page of a record whose secret somebody has read answers "Internal server error", and its deletion ends only once the newer release runs again.
 
 A newer release that started and went back may leave events in the queue of its table. When the older release then deletes one of these records, the page says that its values are gone, and the queue still holds them until the newer release starts again. That release empties the queue and leaves the record out of its table. When you never go back to it, raise `version` above the number it had, in the release that you keep. The server then empties the queues of all lower numbers.

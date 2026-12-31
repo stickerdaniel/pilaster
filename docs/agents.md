@@ -57,6 +57,8 @@ For an aggregate `Product` with a resource, these calls exist:
 | `ProductPictures`                                                    | the addresses of the small copies of up to 100 [pictures](files.md#a-field-for-a-picture)                             |
 | `DeleteProduct`                                                      | deletes an archived product for good, where the aggregate has [`deletes`](storage.md#delete-a-record-for-good)        |
 
+Expose the query for a [secret](fields.md#a-secret), such as `ProductSecret`, to no agent. The provider of its model would get the password.
+
 An [action on many records](actions.md#run-it-on-many-records) adds its own call with the ending `OnMany`. Expose `PilasterRunAnswer` and `PilasterCancelRun` with it, so the agent can read how the run stands and stop it.
 
 A [work](actions.md#work-that-takes-minutes) such as `StockReport` is a call with its own name. Expose `PilasterRunAnswer` and `PilasterResult` with it. The agent then gets the text, or the address of the file, with the values that its person sees.

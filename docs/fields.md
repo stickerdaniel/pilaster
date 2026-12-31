@@ -541,6 +541,60 @@ export class BookingRecord extends Records.Aggregate('Booking', {
 
 A command of your own that takes or changes one of these fields needs `ReferenceRefused` in `rejects`.
 
+## A secret
+
+`Admin.Secret` is a field for a password, a token or a PIN that your team has to read again. The server encrypts the text before it stores it. A list, a page, a file and a search have only "Set" or "Empty".
+
+```ts mailboxes.ts
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+export class MayReveal extends RpcMiddleware.Service<MayReveal>()('MayReveal') {}
+
+export class MailboxRecord extends Records.Aggregate('Mailbox', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String.check(Schema.isNonEmpty()),
+		password: Schema.NullOr(Admin.Secret(Schema.String.check(Schema.isMinLength(8))))
+	}),
+	right: SignedIn,
+	reveals: MayReveal
+}) {}
+
+export class Mailboxes extends Records.Resource('Mailboxes', {
+	from: MailboxRecord,
+	right: SignedIn,
+	title: 'name'
+}) {}
+```
+
+The server needs the [layer with the keys](storage.md#the-keys-of-secrets) beside the store.
+
+- The form has an empty password input. An empty input keeps the value, and with `Schema.NullOr` a button removes it.
+- `reveals` names the right to read a value. It brings the query `MailboxSecret({ id, field })`, which answers a `Redacted` text or `null`, and each answer leaves an entry in the history of the record. Without `reveals` nobody reads a value through the admin.
+- The page has no button for this query yet. Call it from code of yours.
+- The start refuses a secret as a title, in `search`, `filters`, `sorts` and `offersUsed`, inside a [part](#parts-of-a-record) and with a default other than `null`.
+- A script writes a value as `Domain.Sealed(Schema.String).plain('Mailbox/7', text)` in the input of `UpdateMailbox`. Give each new password a new `commandId`. Domain compares a repeated command without its secrets, so it answers "accepted" and keeps the first password. A row for `MailboxRecord.bring` has the text itself.
+
+### What a secret protects
+
+Somebody who has the database of the records and none of its keys reads no password. These people and places still do:
+
+- The server can read each secret. So can a person who has the root key and both databases.
+- A value that somebody has read is on their screen or in their clipboard. The admin cannot take it back.
+- An entry says that the server gave the value to this person. A connection that breaks at that moment leaves the entry too.
+- Code of yours that opens a value through `Domain.Vault` leaves no entry.
+- An earlier password stays encrypted in the events until the record is [deleted for good](storage.md#delete-a-record-for-good). The admin gives out only the one of today.
+
+### Make a secret of a text field
+
+Declare a new field, such as `password` beside the former `code`. Send each text to it with `UpdateMailbox` from a script, and take `code` out of the schema in a later release. The former texts stay readable in the events until the record is deleted for good, and in the former table until you drop it. So change these passwords afterwards.
+
+Do not put `Admin.Secret` on the field that has the texts. The page of each record with a text in its events then answers "Internal server error", and no change of it is saved. The log says `Expected object | null at ["record"]["code"]`. Put the former schema back, and these records open again. A record that got a password in between opens only with `Admin.Secret`.
+
 ## Create a missing record
 
 The list of a reference ends with a row such as "New factory" when the person may create one. After a search for "Harbour" the row reads "New factory “Harbour”". It opens the form of the factory over the form that the person is filling in, with "Harbour" as its title. The new factory is saved at once and chosen in the field, and the first form keeps what was typed. When the person cancels the first form, the factory stays.

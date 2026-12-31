@@ -106,8 +106,11 @@ Upper case, spaces and signs make no difference. A column that fits two fields i
 | an address                                                                         | one column for each line, from "Address, Street and number" to "Address, Country"                            |
 | a text in several languages                                                        | one column for each language. A column with the title alone is the first language                            |
 | several references, parts, keys and values, a text with markup, a [file](files.md) | nothing, the column is left out                                                                              |
+| a [secret](fields.md#a-secret)                                                     | nothing, and the browser keeps the cells to itself. Type it in the form of the record                        |
 | a field type of your own                                                           | what its [`read`](fields.md#a-field-type-of-your-own) takes                                                  |
 | an empty cell                                                                      | nothing: a new record has the value that the form starts with, and a record that is there keeps its value    |
+
+The browser empties a column whose heading names a secret, also when the person does not see this field. A password under any other heading, such as "PW", goes to the server as it is, and the server keeps the rows that were left out for 7 days. Take such a column out of the file first.
 
 ## Who may import
 
