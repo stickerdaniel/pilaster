@@ -209,7 +209,7 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 	},
 	RecordMissing: { current: () => null, text: () => `This ${one} is gone.` },
 	OrderChanged: { text: () => 'The list has changed.' },
-	GapFull: { text: () => 'Move one of the two neighbours first.' },
+	GapFull: { text: () => 'Move both neighbours first.' },
 	RecordArchived: {
 		current: () => ({ archived: true }),
 		text: ({ by }: { readonly by: string }) =>

@@ -515,4 +515,24 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 				expect(yield* tasks([])).toEqual(['c', 'a', 'b']);
 			})
 		));
+
+	test('a gap that is full takes a record once both neighbours were moved', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, createTasks, tasks, placed } = yield* opened;
+				yield* createTasks('a', 'b', 'c', 'd', 'e');
+				yield* placed('c', `1${'z'.repeat(255)}`);
+				yield* placed('d', '2');
+				const commits = yield* placed('e', '21');
+				yield* tasks(commits);
+				const move = (id: string, after: string | null, before: string | null) =>
+					ada.ReorderTask({ id, after, before });
+				expect(yield* Effect.flip(move('a', 'c', 'd'))).toMatchObject({ _tag: 'GapFull' });
+				yield* tasks((yield* move('d', null, 'a')).commits);
+				expect(yield* Effect.flip(move('a', 'c', 'e'))).toMatchObject({ _tag: 'GapFull' });
+				yield* tasks((yield* move('c', null, 'd')).commits);
+				const { commits: last } = yield* move('a', 'b', 'e');
+				expect(yield* tasks(last)).toEqual(['c', 'd', 'b', 'a', 'e']);
+			})
+		));
 });
