@@ -71,11 +71,10 @@ const opens = Effect.fn(function* (
 
 const headers = (session: Session) =>
 	session.root.all(HtmlLocator.role('columnheader')).map(Locator.textOf);
-const readIn = (session: Session, { label }: typeof red) =>
-	session
-		.rows()
-		.find((row) => row.startsWith(label ?? ''))
-		?.match(/\d+ bookings? in 7 days, day by day: (?:\d+, ){6}\d/)?.[0];
+const readIn = (session: Session, { label }: typeof red) => {
+	const cells = session.root.all(HtmlLocator.role('cell')).map(Locator.textOf);
+	return cells.slice(cells.indexOf(label ?? '')).find((cell) => cell.includes('in 7 days'));
+};
 const askedIn = (session: Session) =>
 	session.inputs('BookingTally').map(({ each }) => (each as { readonly ids: string[] }).ids);
 
@@ -86,7 +85,7 @@ test('a row reads out its seven days and their sum, and the list behind it has a
 		Effect.gen(function* () {
 			const demo = yield* startDemo(few);
 			const session = yield* opens(demo, { url: '/rooms' });
-			expect(headers(session).slice(0, 4)).toEqual(['', 'Name', COLUMN, 'Open repairs']);
+			expect(headers(session).slice(0, 4)).toEqual(['', 'Name', 'Open repairs', COLUMN]);
 			expect(readIn(session, red)).toBe(FULL);
 			expect(readIn(session, blue)).toBe('1 booking in 7 days, day by day: 0, 0, 0, 0, 0, 0, 1');
 			const asked = askedIn(session);
@@ -150,13 +149,13 @@ test('a failed answer leaves the rows alone, and the column says so once and ask
 				fails && tag === 'BookingTally' ? body.replace(/"each":\[.*?\]\}\],?/, '') : body;
 			const session = yield* opens(yield* startDemo(few), { url: '/rooms', changed: { answered } });
 			expect(session.rows()).toHaveLength(25);
-			expect(headers(session)[2]).toBe(`${COLUMN}Did not arriveTry again`);
+			expect(headers(session)[3]).toBe(`${COLUMN}Did not arriveTry again`);
 			expect(session.root.all(button('Try again'))).toHaveLength(1);
 			expect(session.rows().join()).not.toContain('in 7 days');
 			fails = false;
 			yield* session.click(button('Try again'));
 			yield* session.answered;
-			expect(headers(session)[2]).toBe(COLUMN);
+			expect(headers(session)[3]).toBe(COLUMN);
 			expect(readIn(session, red)).toBe(FULL);
 		})
 	));

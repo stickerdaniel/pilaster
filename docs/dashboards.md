@@ -196,6 +196,8 @@ A trend needs a time of the record in `filters`, and `filterAs` leaves this filt
 - A metric with `average`, `last` or `by` is refused by TypeScript and stops the start, and the error names the metric.
 - The numbers arrive after the rows, and an open list has new ones within about a minute. A failed answer leaves the rows as they are, and the head of the column has the button "Try again".
 - A person sees the column with both rights of the counted resource, unless a [rule for `hidden`](rights.md) can close the field of `through` or another field that the metric reads. Records outside the sight of the person are in no number, so a row with only such records shows zero.
+- A list sorts by the fields of its own records, so the head of this column has no arrows. An order by the number would count for every row of the list, each time a page opens.
+- The [export](resources.md#export-a-list) has the numbers without a `period`.
 - A person hides and shows the column with the button ["Columns"](resources.md#columns-and-page-size). A hidden column asks the server for nothing.
 - A list within a record and a [lens](lenses.md) have the columns too.
 

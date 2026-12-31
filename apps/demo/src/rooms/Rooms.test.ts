@@ -61,8 +61,8 @@ test('one definition and one source give a list with search, filters, sorts and 
 			expect(headers(session)).toEqual([
 				'',
 				'Name',
-				'Bookings held, last 7 days',
 				'Open repairs',
+				'Bookings held, last 7 days',
 				'Capacity',
 				'Intercom',
 				'Coins per hour',
@@ -118,7 +118,7 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Attic created')).toExist();
 			expect(rowOf(session, 'Attic')).toContain(
-				`Attic${NOTHING_HELD}${NO_REPAIRS}2No-Meeting room1 dOpen`
+				`Attic${NO_REPAIRS}${NOTHING_HELD}2No-Meeting room1 dOpen`
 			);
 			expect((yield* menuOf(session, 'Attic')).map(Locator.textOf)).toEqual([
 				'Calendar link',
@@ -154,7 +154,7 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.follow('/rooms');
 			yield* session.answered;
 			expect(rowOf(session, 'Attic')).toContain(
-				`Attic${NOTHING_HELD}${NO_REPAIRS}2No7Meeting room1 dClosed`
+				`Attic${NO_REPAIRS}${NOTHING_HELD}2No7Meeting room1 dClosed`
 			);
 			expect((yield* menuOf(session, 'Attic')).map(Locator.textOf)).toEqual([
 				'Calendar link',
@@ -322,8 +322,8 @@ test('a hidden field has no column, no sort and no row on the page, and its addr
 			yield* session.answered;
 			expect(headers(session)).toEqual([
 				'Name',
-				'Bookings held, last 7 days',
 				'Open repairs',
+				'Bookings held, last 7 days',
 				'Capacity',
 				'Intercom',
 				'Type',
