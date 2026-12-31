@@ -28,6 +28,7 @@ import type { Desk, Pages } from './desk.ts';
 import { StartedExport } from './exporting.ts';
 import { formFallback } from './fallbacks.ts';
 import { FindPlace } from './find-place.ts';
+import { HoldLinks } from './hold-links.ts';
 import {
 	AnyRow,
 	Before,
@@ -969,6 +970,7 @@ export const appOf = (
 					return $.run(replaceWith(listBefore(resourceIn(page) ?? '', lists)));
 				return pageIsBefore
 					? $.set({ ...$.model, form: { ...form, goesBack: true } }).run(
+							HoldLinks.make({}).pipe(Command.asNoop),
 							Router.Back.make({}).pipe(Command.asNoop)
 						)
 					: $.run(replaceWith(page));
