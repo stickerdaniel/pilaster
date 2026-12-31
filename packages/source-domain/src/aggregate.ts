@@ -356,6 +356,7 @@ const checkOwn = (
 		access = {},
 		offers = {},
 		when = {},
+		derives = {},
 		decide = {},
 		archives = true,
 		restores = true,
@@ -366,6 +367,7 @@ const checkOwn = (
 		readonly access?: object;
 		readonly offers?: OffersIn;
 		readonly when?: object;
+		readonly derives?: object;
 		readonly decide?: object;
 		readonly archives?: boolean;
 		readonly restores?: boolean;
@@ -402,7 +404,8 @@ const checkOwn = (
 	if (past.some((each) => event.tag === `${name}${each}`)) refuse(takenMistake(event.tag));
 	if (!isSnapshotOf(schema, event.fields)) refuse(eventMistake(tag));
 	if (!rejects.includes(RecordMissing)) refuse(missingMistake(tag));
-	const mayRefuse = checksOf(schema).filters.length > 0 || Object.keys(when).length > 0;
+	const isRuled = Object.keys({ ...when, ...derives }).length > 0;
+	const mayRefuse = isRuled || checksOf(schema).filters.length > 0;
 	if (mayRefuse && !rejects.includes(RecordUnfit)) refuse(unfitMistake(tag));
 	const guarded = inputNamesOf(command).filter((field) => field in access);
 	const twice = repeatedIn(guarded);

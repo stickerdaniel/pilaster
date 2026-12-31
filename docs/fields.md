@@ -579,7 +579,7 @@ export class RepairRecord extends Records.Aggregate('Repair', {
 - The form learns the drive at the save. An electric machine without a battery is refused then, and the battery says "Choose a battery."
 - The new repair is refused at the machine when the schema of the repair does not take the value: "Longest does not take the value of this Machine. Choose another one."
 - A change of the machine has no "Undo", because the former machine can have another drive by now. ["Go back to this"](resources.md#go-back-to-an-earlier-state) brings the former machine back with its drive of today, and says so.
-- A command of your own that changes the machine takes `machineId` as an input, and its `decide` leaves the drive as it is. The server stops any other one with an error for you. A command that empties the reference needs no input for it.
+- A command of your own that changes the machine takes `machineId` as an input, and its `decide` leaves the drive as it is. It needs `RecordUnfit` in `rejects`. The server stops any other one with an error for you. A command that empties the reference needs no input for it.
 - A [link](resources.md#link-two-records) takes `derives` too, over each of its two ends.
 
 [Rights](rights.md#which-fields-a-person-sees) says who reads a copy.

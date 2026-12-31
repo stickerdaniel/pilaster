@@ -424,7 +424,7 @@ On the page of a product, the list has the title "Suppliers", and each name in i
 - The ID is made from both, such as `mug:acme`. A `:` or a `%` in an ID is written as `%3A` or `%25`.
 - `AddSupply` takes a list of IDs for each side and at most 50 pairs. All of them are saved, or none. `UpdateSupply` changes the other fields, and `RemoveSupply` ends the link. Both records stay.
 - `offers` can follow the other fields of the link. The start refuses `follows` on a field of `between`, because one "Add" takes several records there.
-- `derives` gives each link its own copy, such as the fee of a course on the day of the enrolment. One "Add" with two courses copies two fees. A change of the link leaves the fee as it is.
+- `derives` gives each link its own copy, such as the fee of a course on the day of the enrolment. One "Add" with two courses copies two fees. Records that need different values in another field, because `when` reads the copy, are added one after another. A change of the link leaves the fee as it is.
 - A link from before `derives` has an empty copy. It gets its fee when a script removes it and adds it again.
 - A link that was removed can be made again. It keeps its [history](#links-in-the-history). The removal of a link with `derives` has no "Undo", because the new link would copy the fee of today.
 - `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.

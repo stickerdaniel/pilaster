@@ -184,7 +184,8 @@ const checkDerives = (
 		checkReference(at, record, path);
 		const reference = referenceIn(path);
 		const isEmptied = acceptsNull(record.fields[reference] ?? Schema.Never) || reference in when;
-		if (isEmptied && !Schema.is(Schema.toType(schema))(emptyValueOf(schema)))
+		const empty = emptyValueOf(schema);
+		if (isEmptied && (empty === false || !Schema.is(Schema.toType(schema))(empty)))
 			refuse(
 				`${at}, and ${reference} can be empty. Make ${field} Schema.NullOr(...), so that it can be empty too`
 			);

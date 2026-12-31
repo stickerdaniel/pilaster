@@ -1,7 +1,16 @@
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
-import { MayPlan, Named, opens, Records } from './testing/asking.ts';
+import {
+	RecordArchived,
+	RecordMissing,
+	RecordUnfit,
+	ReferenceRefused,
+	snapshotOf
+} from './index.ts';
+import { MayPlan, Named, opens, Records, SignedIn } from './testing/asking.ts';
 import { MakerRecord } from './testing/events.ts';
 
 const Size = Admin.Choice({ small: 'Small', large: 'Large' });
@@ -105,6 +114,11 @@ test.each([
 		'a field without an empty value behind a reference that can be empty',
 		{ weight: 'spareId.weight' },
 		'has weight, and spareId can be empty. Make weight Schema.NullOr(...), so that it can be empty too'
+	],
+	[
+		'a plain yes or no behind a reference that can be empty',
+		{ isPaid: 'spareId.insured' },
+		'has isPaid, and spareId can be empty. Make isPaid Schema.NullOr(...), so that it can be empty too'
 	]
 ])('the start refuses %s in derives', (_, derives, reason) => {
 	expect(() => declare(derives)).toThrow(`derives of Booking ${reason}`);
@@ -130,6 +144,30 @@ test('the start asks for the rule hidden on a copy whose reference can be hidden
 		'derives of Booking has load, which depends on modelId, and access can hide modelId. Give load the rule hidden too, because its presence tells modelId'
 	);
 	expect(() => declare(load, { access: { modelId: hidden, load: hidden } })).not.toThrow();
+});
+
+test('the start asks a command of its own for the rejection RecordUnfit', () => {
+	class BookingMoved extends Domain.Event('BookingMoved', snapshotOf(Booking)) {}
+	const moving =
+		(...more: readonly unknown[]) =>
+		() =>
+			declare(
+				{ load: 'modelId.weight' },
+				{
+					commands: [
+						Domain.Command('MoveBooking', {
+							middleware: [SignedIn, MayPlan],
+							input: { id: Schema.String, modelId },
+							events: [BookingMoved],
+							rejects: [RecordMissing, RecordArchived, ReferenceRefused, ...more] as never
+						})
+					],
+					decide: { MoveBooking: () => Effect.succeed({}) }
+				}
+			);
+	expect(moving()).toThrow('MoveBooking');
+	expect(moving()).toThrow('RecordUnfit');
+	expect(moving(RecordUnfit)).not.toThrow();
 });
 
 test('the start names a circle through a copy and its reference', () => {

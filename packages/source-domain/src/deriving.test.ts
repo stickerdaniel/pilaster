@@ -405,6 +405,17 @@ test('an earlier state names the drive that follows its machine, and an archived
 		})
 	));
 
+test('an earlier state without a machine names no copy', () =>
+	plan(({ ada }) =>
+		Effect.gen(function* () {
+			yield* make(ada);
+			const { commits: atLeast } = yield* change(ada, { isLent: true, lentId: 'road' });
+			const found = yield* ada.RepairDetails({ id: 'one', past: 1 }, { atLeast });
+			expect(found?.past?.values).toMatchObject({ isLent: false, lentId: null });
+			expect(found?.past?.stays).toEqual([]);
+		})
+	));
+
 test('a script brings a repair with the drive of its row', () =>
 	plan(({ ada, bringRepairs }) =>
 		Effect.gen(function* () {

@@ -32,15 +32,23 @@ class Machines extends Records.Resource('Machines', {
 }) {}
 const toMachine = Schema.String.pipe(Admin.refersTo(() => MachineRecord.schema));
 
+class PackRecord extends Records.Aggregate('Pack', {
+	schema: Schema.Struct({ ...Named, drive: Drive }),
+	right
+}) {}
+class Packs extends Records.Resource('Packs', { from: PackRecord, right, title: 'name' }) {}
+
 class JobRecord extends Records.Aggregate('Job', {
 	schema: Schema.Struct({
 		...Named,
 		machineId: toMachine,
 		drive: Drive,
 		hourly: Schema.Int,
-		battery: Schema.NullOr(Admin.Choice({ full: 'Full', half: 'Half full' }))
+		battery: Schema.NullOr(Admin.Choice({ full: 'Full', half: 'Half full' })),
+		packId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => PackRecord.schema)))
 	}),
 	right,
+	offers: { packId: { follows: ['drive'], where: ({ record }) => ({ drive: record.drive }) } },
 	when: { battery: { while: { drive: ['electric'] } } },
 	derives: { drive: 'machineId.drive', hourly: 'machineId.hourly' }
 }) {}
@@ -61,7 +69,7 @@ class LoanRecord extends Records.Link('Loan', {
 }) {}
 class Loans extends Records.Resource('Loans', { from: LoanRecord, right }) {}
 
-const made = [Jobs, Machines, Shops, Loans] as const;
+const made = [Jobs, Packs, Machines, Shops, Loans] as const;
 const resources = Records.all(...made);
 class Workshop extends Domain.Model('Workshop', resources) {}
 class WorkshopApi extends Domain.Api('WorkshopApi', { model: Workshop }) {}
@@ -114,9 +122,17 @@ export const openWorkshop = Effect.gen(function* () {
 		{ id: 'mower', name: 'Mower', drive: 'fuel', hourly: 20 }
 	] as const;
 	yield* Effect.forEach(machines, (machine) => client.CreateMachine(machine));
+	yield* client.CreatePack({ id: 'cell', name: 'Cell', drive: 'electric' });
+	yield* client.CreatePack({ id: 'can', name: 'Can', drive: 'fuel' });
 	yield* client.CreateShop({ id: 'north', name: 'North shop' });
 	yield* client.AddLoan({ machine: ['saw'], shop: ['north'] });
-	yield* client.CreateJob({ id: 'belt', name: 'New belt', machineId: 'mower', battery: null });
+	yield* client.CreateJob({
+		id: 'belt',
+		name: 'New belt',
+		machineId: 'mower',
+		battery: null,
+		packId: null
+	});
 	yield* client.JobDetails({ id: 'belt' });
 	const changeJob = Effect.fn(function* (changes: {
 		readonly machineId?: string;

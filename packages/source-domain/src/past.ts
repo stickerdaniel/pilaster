@@ -123,7 +123,8 @@ export const earlierIn = (
 		if (hidden.has(field)) return { field, stays: [{ field, why: 'closed' }] };
 		if (copies.includes(field)) {
 			const reference = referenceOf(field);
-			const isBack = differs(reference) && answer(reference).stays.length === 0;
+			const names = (then[reference] ?? null) !== null;
+			const isBack = names && differs(reference) && answer(reference).stays.length === 0;
 			return { field, stays: isBack ? [{ field, why: 'copied' }] : [] };
 		}
 		const isLocked = locked.has(field);
