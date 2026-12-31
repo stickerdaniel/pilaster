@@ -27,12 +27,20 @@ export class OrderRecord extends Records.Aggregate('Order', {
 	right: SignedIn
 }) {}
 
+export class LongUnpaid extends Records.Lens('LongUnpaid', {
+	from: OrderRecord,
+	help: 'The oldest order stands first.',
+	where: () => ({ paid: false }),
+	sort: { by: 'at' }
+}) {}
+
 export class Orders extends Records.Resource('Orders', {
 	from: OrderRecord,
 	right: SignedIn,
 	title: 'productId',
 	filters: ['paid', 'at', 'pieces'],
-	sorts: ['at']
+	sorts: ['at'],
+	lenses: [LongUnpaid]
 }) {}
 ```
 
@@ -40,7 +48,7 @@ The metrics and their dashboard are in `sales.ts`:
 
 ```ts sales.ts
 import * as Admin from 'pilaster';
-import { Orders } from './orders.ts';
+import { LongUnpaid, Orders } from './orders.ts';
 
 export class ToPay extends Admin.Metric('ToPay', {
 	of: Orders,
@@ -93,6 +101,7 @@ export class MeanOrder extends Admin.Metric('MeanOrder', {
 
 export class Sales extends Admin.Dashboard('Sales', {
 	metrics: [ToPay, Ordered, Bulk, Income, MeanOrder, PerDay, PerProduct],
+	lists: [LongUnpaid],
 	startsWith: 'last 30 days'
 }) {}
 ```
@@ -226,14 +235,23 @@ The link of a card opens the list with the records that it counted. A person see
 
 The parts of a choice with [`variants`](fields.md) have the color of their badge in the list, and their name stands next to the bar.
 
+## Show the first records of a lens
+
+`lists` takes [lenses](lenses.md), such as `LongUnpaid` above. Each one has a card with its number and its first five records. A record opens with one click, and "Show all 7" opens the lens. On the right stands the field of `sort`.
+
+- The card has the records that the person sees in the lens. A person for whom the [lens is absent](lenses.md#who-sees-a-lens) has the dashboard without the card.
+- An open card has new records within 15 seconds.
+- The lens belongs to a resource of the panel. The start refuses any other.
+
 ## Options of a dashboard
 
-| Option       | What it sets                          | Without it                                       |
-| ------------ | ------------------------------------- | ------------------------------------------------ |
-| `metrics`    | the cards in their order              |                                                  |
-| `title`      | the heading and the entry in the menu | made from the name of the dashboard              |
-| `periods`    | the periods to choose from            | the last 7, 30 or 90 days and the last 12 months |
-| `startsWith` | the period at the start               | the first one of `periods`                       |
+| Option       | What it sets                                                | Without it                                       |
+| ------------ | ----------------------------------------------------------- | ------------------------------------------------ |
+| `metrics`    | the cards in their order                                    |                                                  |
+| `lists`      | the [lenses](#show-the-first-records-of-a-lens) with a card | no list                                          |
+| `title`      | the heading and the entry in the menu                       | made from the name of the dashboard              |
+| `periods`    | the periods to choose from                                  | the last 7, 30 or 90 days and the last 12 months |
+| `startsWith` | the period at the start                                     | the first one of `periods`                       |
 
 ## What a person sees
 

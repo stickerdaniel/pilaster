@@ -95,7 +95,7 @@ for (const viewport of VIEWPORTS) {
 		await page.setViewportSize(viewport);
 		const { answer } = await open(page, await start(set), {
 			path: '/overview',
-			held: ['BookingTally', 'RepairTally', 'PartTally']
+			held: ['BookingTally', 'RepairTally', 'PartTally', 'RepairPage', 'RepairCount']
 		});
 		const parts = card(page, 'Bookings held per room');
 		await expect(parts).toBeVisible();
@@ -110,9 +110,11 @@ for (const viewport of VIEWPORTS) {
 				);
 		await page.evaluate(() => document.fonts.ready);
 		const before = await places();
-		expect(before).toHaveLength(22);
+		expect(before).toHaveLength(24);
 		answer();
 		await expect(parts.locator('li a')).toHaveCount(5);
+		await expect(card(page, 'Overdue').locator('li a')).toHaveCount(5);
+		await expect(card(page, 'Overdue').getByRole('link', { name: /^Show all/ })).toBeVisible();
 		await expect(page.getByRole('slider')).toHaveCount(1);
 		await expect(page.getByText(spansOf(30))).toBeVisible();
 		expect(await places()).toEqual(before);
@@ -149,7 +151,7 @@ test('the chart is one stop of the keyboard, and a day tells its number to the k
 	await page.keyboard.press('Home');
 	await says(page, 0);
 	await page.keyboard.press('Tab');
-	await expect(link(page, 'Bookings held per room')).toBeFocused();
+	await expect(link(page, 'Overdue')).toBeFocused();
 
 	const at = await columnsOf(page);
 	for (const day of [12, 0, 29]) {
