@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Equal from 'effect/Equal';
 import { identity, memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
@@ -10,6 +11,7 @@ import {
 	actingOn,
 	answersAfter,
 	calendarFor,
+	emptyValueOf,
 	fieldsOfWhere,
 	filterableIn,
 	hasRecordLinks,
@@ -43,6 +45,7 @@ import {
 	shapeFor,
 	stateAvailability,
 	takesHere,
+	useIn,
 	whereOf,
 	withArticle,
 	wordsOf,
@@ -482,8 +485,17 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		);
 	};
 
+	const mayLose = ({ record, withheld }: AnyRow, person: string) => {
+		const values = valuesOf(record);
+		return Object.keys(useIn(schema).when).some((id) => {
+			const isEmpty = Equal.equals(values[id], emptyValueOf(schema.fields[id] ?? Schema.Never));
+			return !isEmpty || isHidden(id, person, values, withheld);
+		});
+	};
+
 	const undoOf = (action: AnyAction, { row, many }: Aim, person: string) => {
-		if (action.undoneBy) return row && !many ? oppositeOf(action, row, person) : undefined;
+		if (action.undoneBy)
+			return row && !many && !mayLose(row, person) ? oppositeOf(action, row, person) : undefined;
 		if (!action.archives || !isPlain(action) || !row || many) return undefined;
 		const after = { ...row.record, ...action.sets };
 		return onRecord.find(

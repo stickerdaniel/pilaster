@@ -9,6 +9,7 @@ import {
 	differencesIn,
 	fileFieldsOf,
 	filesIn,
+	followedIn,
 	holdsReferences,
 	isMadeAtEachCall,
 	pathsAt,
@@ -16,6 +17,7 @@ import {
 	referredIn,
 	relationsOf,
 	unfitIn,
+	useProblemsIn,
 	type RecordChecks,
 	type RecordSchema,
 	type Relation
@@ -136,6 +138,7 @@ interface Rules {
 	readonly aggregate: Host;
 	readonly schema: RecordSchema;
 	readonly stored: RecordSchema;
+	readonly shown: RecordSchema;
 	readonly checks: RecordChecks;
 	readonly checkLength: (record: Values) => Effect.Effect<void, RecordUnfit>;
 	readonly archives: boolean;
@@ -177,6 +180,7 @@ export const bringWith = ({
 	aggregate,
 	schema,
 	stored,
+	shown,
 	checks,
 	checkLength,
 	archives,
@@ -208,7 +212,7 @@ export const bringWith = ({
 			Object.entries(row).filter(([field, value]) => !own.has(field) && value !== undefined)
 		);
 
-	const recordIn = (values: Values): Recorded => ({
+	const askedIn = (values: Values): Recorded => ({
 		...initialsOf(schema),
 		...values,
 		...Object.fromEntries(
@@ -242,11 +246,14 @@ export const bringWith = ({
 		);
 	};
 
-	const unfit = (values: Values, record: Recorded) =>
+	const unfit = (values: Values, asked: Recorded, record: Recorded) =>
 		Effect.gen(function* () {
 			const wrong = yield* misfits(values);
 			if (wrong.length > 0) return wrong;
-			const found = unfitIn({ fields: stored.fields, filters: checks.filters }, record);
+			const found = [
+				...useProblemsIn(shown, asked, null, Object.keys(values)),
+				...unfitIn({ fields: stored.fields, filters: checks.filters }, record)
+			];
 			yield* checkLength(record);
 			return found.map(({ at, text }): Problem => ({ fields: at, text }));
 		}).pipe(
@@ -374,10 +381,11 @@ export const bringWith = ({
 					if (typeof id !== 'string' || !isUsableId(id))
 						return { id, problems: [at('id', 'An ID is a text of 1 to 400 characters.')] };
 					const state = yield* host.get(id);
-					const record = recordIn(values);
+					const asked = askedIn(values);
+					const record = followedIn(shown, asked, null) as Recorded;
 					if (deletedIn(state)) return { id, isDeleted: true };
 					const problems = [
-						...(yield* unfit(values, record)),
+						...(yield* unfit(values, asked, record)),
 						...timesIn(row, archives, now),
 						...(ordering ? placesIn(row) : [])
 					];

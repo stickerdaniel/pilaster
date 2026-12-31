@@ -13,7 +13,9 @@ import { labelOf, unguarded } from '#repo/core/internal';
 import { Picker, type ReadChoices } from '#repo/fields/internal';
 import type { Kit } from '../pages/kit.ts';
 import {
+	emptiedIn,
 	fateIn,
+	movedIn,
 	type Book,
 	type ChoiceForAll,
 	type Entered,
@@ -145,19 +147,15 @@ const moreButton = <Msg>(h: Html.H<Msg>, left: number, what: string, onPress: Ms
 				.children(`Show ${number(Math.min(left, MORE))} more`, Icon(h, ChevronDownIcon))
 		);
 
-const happensTo = (book: Book, row: Row) => {
-	switch (fateIn(book, row)) {
-		case 'new':
-			return 'New';
-		case 'change': {
-			const fields = Object.keys(row.checked?.values ?? {}).filter(
-				(field) => !book.unticked.has(field)
-			);
-			return `Will change ${named(fields.map(book.takes.titleOf))}`;
-		}
-		default:
-			return 'Will stay as it is';
-	}
+export const happensTo = (book: Book, row: Row) => {
+	const { checked } = row;
+	const fate = fateIn(book, row);
+	if (fate === 'new') return 'New';
+	if (fate !== 'change' || !checked) return 'Will stay as it is';
+	const [moved, emptied] = [movedIn(book, checked), emptiedIn(book, checked)].map((fields) =>
+		named(fields.map(book.takes.titleOf))
+	);
+	return `Will change ${moved}${emptied && `, and empty ${emptied}`}`;
 };
 
 export const goodRows = <Msg>(
@@ -192,7 +190,7 @@ export const goodRows = <Msg>(
 						h.span
 							.key('happens')
 							.attr('role', 'cell')
-							.class(cn(CELL, 'truncate text-muted-foreground'))
+							.class(cn(CELL, 'text-pretty wrap-anywhere text-muted-foreground'))
 							.children(happensTo(seen.book, row))
 					)
 			)
