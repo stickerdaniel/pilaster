@@ -229,7 +229,7 @@ export const openStall = Effect.fn(function* (
 	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
 	const { persons } = yield* Effect.provide(Tables, services);
 	let seq = 0;
-	const rank = Effect.fn(function* (role: Role, now: Role | 'caretaker') {
+	const rank = Effect.fn(function* (role: Role, now: (typeof PEOPLE)[Role]['role'] | 'caretaker') {
 		const row = { ...PEOPLE[role], role: now };
 		yield* persons.write([{ id: row.id, row, stream: 'script', seq: (seq += 1) }]);
 	});
@@ -245,7 +245,11 @@ export const openStall = Effect.fn(function* (
 				carry(Effect.succeed(`${PEOPLE[role].id}:script`))
 			)
 		).pipe(Effect.map((client) => withRows(client, StallApi, services)));
-	const clients = { office: yield* clientFor('office'), reception: yield* clientFor('reception') };
+	const clients = {
+		office: yield* clientFor('office'),
+		reception: yield* clientFor('reception'),
+		trainee: yield* clientFor('trainee')
+	};
 	const client = clients.office;
 	const line = yield* Latch.make(true);
 	let last: Effect.Success<ReturnType<typeof client.GoodDetails>> | undefined;
