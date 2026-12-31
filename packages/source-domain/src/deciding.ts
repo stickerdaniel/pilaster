@@ -31,8 +31,7 @@ import {
 	type Command,
 	type RecordChecks,
 	type RecordSchema,
-	type Relation,
-	type Sources
+	type Relation
 } from '#repo/core/internal';
 import { heldFilesIn, lastAskedIn, type Attaching, type HeldFile } from './attaching.ts';
 import { deletedIn, type DeletedState, type Deletion } from './deletion.ts';
@@ -74,7 +73,7 @@ import {
 } from './sight.ts';
 import { Standing, type Gone, type Lost } from './standing.ts';
 import { tell } from './told.ts';
-import { usesWith } from './using.ts';
+import { usesWith, type Sources } from './using.ts';
 
 export interface Held {
 	readonly record: AnyRecord & { readonly revision: number; readonly archived?: boolean };

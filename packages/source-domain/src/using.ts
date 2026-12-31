@@ -3,8 +3,9 @@ import * as Schema from 'effect/Schema';
 import {
 	fieldOf,
 	copiedFrom,
+	emptyValueOf,
 	passedIn,
-	type Sources,
+	type CopyOf,
 	isUnusedValue,
 	leadingTo,
 	ownerOf,
@@ -22,6 +23,11 @@ import type { Turned } from './guard.ts';
 import { closedAmong, type AnyRecord, type AnySighted } from './sight.ts';
 
 type Values = Readonly<Record<string, unknown>>;
+
+export interface Sources {
+	readonly brought: (reference: string, id: string) => Values | null | undefined;
+	readonly named: readonly string[];
+}
 
 interface Used extends Turned {
 	readonly record: AnyRecord;
@@ -52,6 +58,19 @@ export const usesWith = ({
 	};
 	const titleOf = (field: string) => fieldOf(field, shown.fields[field] ?? Schema.Never).title;
 	const referenceOf = (field: string) => copiedFrom(shown, field)?.[0] ?? '';
+	const copying = (stored: AnyRecord | null, { brought, named }: Sources) => {
+		const read = new Set<string>();
+		const copyOf: CopyOf = (field, finished) => {
+			const [reference, other] = copiedFrom(shown, field) ?? ['', ''];
+			const [id, held] = [finished[reference], (stored as Values | null)?.[field]];
+			const isMoved = stored === null || !Equal.equals(id, (stored as Values)[reference]);
+			if (!isMoved && !(held === null && named.includes(reference))) return held;
+			const state = typeof id === 'string' && id !== '' && brought(reference, id);
+			if (state !== false) read.add(field);
+			return state ? state[other] : emptyValueOf(shown.fields[field] ?? Schema.Never);
+		};
+		return { read, copyOf };
+	};
 	const takes = (field: string, value: unknown) =>
 		Schema.is(Schema.toType(shown.fields[field] ?? Schema.Never))(value);
 
@@ -77,17 +96,18 @@ export const usesWith = ({
 		asked: AnyRecord,
 		stored: AnyRecord | null,
 		sent: readonly string[],
-		sources?: Sources
+		sources: Sources
 	): Used => {
-		const { finished, read } = passedIn(shown, asked, stored, sources);
+		const { read, copyOf } = copying(stored, sources);
+		const { finished } = passedIn(shown, asked, stored, copyOf);
 		const record = finished as AnyRecord;
 		const stateFor = (field: string) => {
 			const reference = referenceOf(field);
-			return sources?.brought(reference, String(record[reference]));
+			return sources.brought(reference, String(record[reference]));
 		};
 		const unread = [...read].filter((field) => stateFor(field) === undefined);
 		const misfits = [...read].filter((field) => stateFor(field) && !takes(field, record[field]));
-		const unfit = [...misfits.map(misfitOf), ...useProblemsIn(shown, asked, stored, sent, sources)];
+		const unfit = [...misfits.map(misfitOf), ...useProblemsIn(shown, asked, stored, sent, copyOf)];
 		const after = unusedIn(shown, record);
 		if (!stored)
 			return {

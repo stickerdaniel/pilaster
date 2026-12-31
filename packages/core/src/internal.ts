@@ -103,7 +103,7 @@ export {
 	isUnusedValue,
 	leadingTo,
 	passedIn,
-	type Sources,
+	type CopyOf,
 	statesInUse,
 	unusedIn,
 	unusedWordsOf,
