@@ -26,7 +26,7 @@ import { DemoSources, pagesFrom } from './pages.ts';
 import { Parts } from './parts/Parts.ts';
 import { Repairs } from './repairs/Repairs.ts';
 import { Rooms } from './rooms/Rooms.ts';
-import { visit } from './testing/app.ts';
+import { endingFor, visit } from './testing/app.ts';
 import { linesSaved, savedFiles } from './testing/saved.ts';
 import { startDemo } from './testing/server.ts';
 
@@ -576,6 +576,23 @@ test('a file has no sum of a field that is hidden from the person', () =>
 			const { head, rows } = yield* quotedLines;
 			expect(head).not.toContain('Offered in total');
 			expect(rows.get('Repair 1')).toEqual(['Repair 1', '2', undefined, 'Yes']);
+		})
+	));
+
+test('a file saved after the right to the quotes ended has the rows without their numbers', () =>
+	run(
+		Effect.gen(function* () {
+			const rights = endingFor('QuoteTally');
+			const { url } = yield* startDemo(withQuotes(3));
+			const session = yield* openAt(url, '/repairs', { views: quoted, changed: rights });
+			rights.end();
+			yield* session.wait('1 minute');
+			yield* session.wait('5 seconds');
+			yield* session.answered;
+			yield* exportIn(session);
+			const { head, rows } = yield* quotedLines;
+			expect(head.slice(0, 2)).toEqual(['Title', 'Room']);
+			expect(rows.size).toBe(3);
 		})
 	));
 

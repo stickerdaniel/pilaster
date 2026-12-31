@@ -5,7 +5,7 @@ import { Skeleton } from '#repo/components/internal';
 import type { AnyMetric, AnyResource, TallyWithEach } from '#repo/core';
 import { countedForEach } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
-import { queriesOf } from '../resource/resource-queries.ts';
+import { queriesOf, refusalIn } from '../resource/resource-queries.ts';
 import type { Column } from '../table/paged-table.ts';
 import type * as Drawn from './trend-in-row.ts';
 
@@ -37,6 +37,9 @@ export const trendResults = ({ id }: RowTrend, results: Results): readonly Resul
 		const found = results[key] ?? [];
 		return 'length' in found ? found.map(({ result }) => result) : [found];
 	});
+
+export const isDenied = (trend: RowTrend, results: Results) =>
+	trendResults(trend, results).some((result) => refusalIn(result) === 'Denied');
 
 interface At {
 	readonly props: unknown;

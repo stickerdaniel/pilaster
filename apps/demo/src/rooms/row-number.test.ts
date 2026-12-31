@@ -20,7 +20,7 @@ import { DemoSources } from '../pages.ts';
 import { Parts } from '../parts/Parts.ts';
 import { Records } from '../records.ts';
 import { Repairs } from '../repairs/Repairs.ts';
-import { button, visit } from '../testing/app.ts';
+import { button, endingFor, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';
 
@@ -177,6 +177,22 @@ test('a number that did not arrive leaves the rows alone, and its column asks ag
 			yield* session.answered;
 			expect(headers(session)[2]).toBe(COUNT);
 			expect(cellsOf(session, red)[0]).toBe('4');
+		})
+	));
+
+test('a right that ends while the list is open takes the columns away and leaves the rows', () =>
+	run(
+		Effect.gen(function* () {
+			const rights = endingFor('RepairTally');
+			const session = yield* opens(yield* startDemo(few), OFFICE, { changed: rights });
+			expect(headers(session)).toEqual(expect.arrayContaining([COUNT, COST, HAS]));
+			rights.end();
+			yield* session.wait('1 minute');
+			yield* session.wait('5 seconds');
+			yield* session.answered;
+			expect(session.rows()).toHaveLength(set.rooms.length);
+			expect(headers(session).slice(0, 2)).toEqual(['', 'Name']);
+			expect(headers(session).join()).not.toMatch(/epairs|Did not arrive/);
 		})
 	));
 

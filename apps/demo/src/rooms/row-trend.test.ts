@@ -20,7 +20,7 @@ import { DemoSources } from '../pages.ts';
 import { Parts } from '../parts/Parts.ts';
 import { Records } from '../records.ts';
 import { Repairs } from '../repairs/Repairs.ts';
-import { button, visit } from '../testing/app.ts';
+import { button, endingFor, visit } from '../testing/app.ts';
 import { bookingsAround, NOON } from '../testing/overview.ts';
 import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';
@@ -167,6 +167,22 @@ test('a person without the right to the bookings has no column and asks for none
 			expect(headers(session)).toContain('Capacity');
 			expect(headers(session)).not.toContain(COLUMN);
 			expect(askedIn(session)).toEqual([]);
+		})
+	));
+
+test('a right to the bookings that ends while the list is open takes the column away', () =>
+	run(
+		Effect.gen(function* () {
+			const rights = endingFor('BookingTally');
+			const session = yield* opens(yield* startDemo(few), { url: '/rooms', changed: rights });
+			expect(headers(session)).toContain(COLUMN);
+			rights.end();
+			yield* session.wait('1 minute');
+			yield* session.wait('5 seconds');
+			yield* session.answered;
+			expect(session.rows()).toHaveLength(25);
+			expect(headers(session)).toContain('Capacity');
+			expect(headers(session).join()).not.toMatch(/last 7 days|Did not arrive/);
 		})
 	));
 
