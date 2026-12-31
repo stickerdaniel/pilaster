@@ -3,7 +3,7 @@
 A resource is one kind of record in the admin, such as the products of the shop. You describe it once with `Records.Resource`, and a person gets:
 
 - a list with columns, a search, filters, sorts and pages of 25, 50, 100 or [all rows](#all-rows-on-one-page), where they [choose the columns](#columns-and-page-size)
-- a form to create a record and to edit it
+- a form to create a record and to edit it, which the key `C` opens from the list for a new record
 - a page for each record, with its fields and its history
 - an action to archive a record, and a list of the [archived ones](actions.md#restore-an-archived-record)
 
@@ -480,7 +480,7 @@ In a [saved view](#views-that-a-person-saves) a change of the columns belongs to
 
 ### All rows on one page
 
-"Rows per page" below the list has "All" as its last entry. The person then scrolls through every row, and the arrows between the pages are gone. The foot says which rows are in view and how many there are, such as "Rows 501 to 510 of 1,000".
+"Rows per page" stands below the list, on a phone too, and has "All" as its last entry. The person then scrolls through every row, and the arrows between the pages are gone. The foot says which rows are in view and how many there are, such as "Rows 501 to 510 of 1,000".
 
 - The list reads 100 rows at a time, where the person scrolls to. Each refresh reads the first 100 rows and up to 400 rows around the ones in view.
 - A row that somebody adds or removes further up moves nothing on the screen.
@@ -769,7 +769,7 @@ Beside the title a row shows three short fields, such as a name, a number or a d
 | `Esc`                      | closes the search, and the page is as it was             |
 | `?`                        | shows all keys                                           |
 
-The list behind `?` has a switch that turns off `/`, `?`, `F` and every other key with one letter. A person also finds this list as "Keys" in the menu under their name.
+The list behind `?` has a switch that turns off `/`, `?`, `F`, `C` and every other key with one letter. A person also finds this list as "Keys" in the menu under their name.
 
 The search asks the query `PilasterSearch`, which `Records.all` adds. Your own code can ask it too, and [Run a script](import.md#run-a-script) shows how it connects. This is `find-lamp.ts`:
 

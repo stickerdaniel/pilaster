@@ -120,6 +120,7 @@ export {
 	referencesIn,
 	followingIn,
 	relationOf,
+	seenIn,
 	storedIn,
 	typeFor,
 	unsetOf,

@@ -601,6 +601,37 @@ test('the help of a metric opens at a press', () =>
 		})
 	));
 
+test('the help of a metric holds a link, and a press shows both', () =>
+	run(
+		Effect.gen(function* () {
+			const help = 'Requests with an end in the future.';
+			const helpLink = { title: 'How we count', href: 'https://help.example/counting' };
+			class Waits extends Admin.Metric('Waits', { of: Bookings, help, helpLink }) {}
+			const { url } = yield* startDemo(few);
+			const session = yield* opens(url, { views: panelWith(boardOf('Overview', [Waits])) });
+			const note = HtmlLocator.role('dialog', { name: 'About Waits' });
+			yield* session.expect(note).toBeAbsent();
+			yield* session.click(button('About Waits'));
+			yield* session.expect(Locator.inside(note, Locator.tag('p'))).toHaveText(help);
+			const link = Locator.inside(note, Locator.tag('a'));
+			yield* session.expect(link).toHaveText('How we count (opens in a new tab)');
+			yield* session.expect(link).toHaveAttribute('href', helpLink.href);
+		})
+	));
+
+test.each([
+	[
+		{ help: 'All of them.', helpLink: { title: 'More', href: 'javascript:alert(1)' } },
+		'The link More of Waits leads to javascript:alert(1). An address starts with https:, http:, mailto: or a slash'
+	],
+	[
+		{ helpLink: { title: 'More', href: '/house-rules' } },
+		'Waits has a helpLink and no help. Say in help what the number counts.'
+	]
+])('a link in the help of a metric that nobody could use stops the start', (options, message) => {
+	expect(() => Admin.Metric('Waits', { of: Bookings, ...options })).toThrow(message);
+});
+
 test.each([
 	[['Rooms'], 'The resource Rooms and the dashboard Rooms have the address /rooms. Rename one.'],
 	[

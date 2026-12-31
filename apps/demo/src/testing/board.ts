@@ -22,6 +22,7 @@ import { personWith } from '../ChoosePerson.ts';
 import type { Person } from '../directory.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { besideThePage } from './beside-the-page.ts';
 import { withRows } from './rows.ts';
 
 const Place = Schema.Struct({
@@ -600,9 +601,7 @@ export const buildBoard = Effect.gen(function* () {
 	yield* persons.write(
 		[office, guest].map((row) => ({ id: row.id, row, stream: 'script', seq: 1 }))
 	);
-	const inProcess = BoardApi.layerClientInProcess.pipe(
-		Layer.provide(Layer.succeedContext(services))
-	);
+	const inProcess = besideThePage(BoardApi, services);
 	const client = withRows(
 		yield* Effect.provide(
 			BoardApi.clientInProcess,

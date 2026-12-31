@@ -3,6 +3,7 @@ import { open, set, test } from './demo.ts';
 
 const WEEK = 7 * 24 * 3_600_000;
 const LIST = '/bookings?status=confirmed';
+const few = { ...set, bookings: set.bookings.slice(0, 120) };
 
 const scroller = (page: Page) => page.locator('[data-slot=content]');
 const table = (page: Page) => page.locator('[data-slot=table-container]');
@@ -40,10 +41,10 @@ for (const viewport of [
 ])
 	test(`a repeated booking opens, and Back leads to the page of the list at ${viewport.width} px`, async ({
 		page,
-		full
+		start
 	}) => {
 		await page.setViewportSize(viewport);
-		await open(page, full, { path: LIST });
+		await open(page, await start(few), { path: LIST });
 		const [first = ''] = await codesIn(page);
 		await page.getByRole('button', { name: 'Go to next page' }).click();
 		await expect(page.locator('tbody td').first()).not.toHaveText(first);
@@ -58,7 +59,7 @@ for (const viewport of [
 
 		await repeatOnce(page, code);
 		await expect(page).toHaveURL(/\/bookings\/[^/?]+$/);
-		await expect(heading(page)).toHaveText(/BK-1\d{3}/);
+		await expect(heading(page)).toHaveText(/^BK-121/);
 		const message = page.locator('[data-slot=toast]').filter({ hasText: `${code} repeated` });
 		await expect(message).toBeInViewport({ ratio: 1 });
 		await expect(page.getByRole('dialog', { name: /Repeat/ })).toHaveCount(0);

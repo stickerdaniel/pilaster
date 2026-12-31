@@ -20,6 +20,7 @@ import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { besideThePage } from './beside-the-page.ts';
 import { withRows } from './rows.ts';
 
 const PEOPLE = {
@@ -188,9 +189,7 @@ export const openShop = Effect.gen(function* () {
 	});
 	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
 	const line = yield* Latch.make(true);
-	const inProcess = ShopApi.layerClientInProcess.pipe(
-		Layer.provide(Layer.succeedContext(services))
-	);
+	const inProcess = besideThePage(ShopApi, services);
 	const client = withRows(
 		yield* Effect.provide(
 			ShopApi.clientInProcess,
