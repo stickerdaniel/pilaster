@@ -223,6 +223,24 @@ test('a second run writes nothing over a record and names the rows that differ',
 		})
 	));
 
+test('a record that a person made while its row waited stays as the person made it', () =>
+	run(({ ada, here, settled, customers }) =>
+		Effect.gen(function* () {
+			const waiting = yield* here(
+				CustomerRecord.bring([customer('c1', { contactId: 'p1' })], MOVE)
+			);
+			expect(waiting).toMatchObject({ brought: 0, left: [{ id: 'c1' }] });
+			const own = { id: 'c1', name: 'By Ada', contactId: null, contract: null, photo: null };
+			yield* ada.CreateCustomer(own);
+			const last = yield* here(
+				ContactRecord.bring([contact('p1', 'c1')], { ...MOVE, before: waiting })
+			);
+			expect(last).toMatchObject({ brought: 1, left: [] });
+			const listed = yield* settled(customers, (found) => found.length === 1);
+			expect(listed).toMatchObject([{ id: 'c1', name: 'By Ada', contactId: null, revision: 1 }]);
+		})
+	));
+
 test('a record that was deleted for good stays deleted, and a new row that names it is left', () =>
 	run(({ ada, here, settled, customers }) =>
 		Effect.gen(function* () {
@@ -240,6 +258,8 @@ test('a record that was deleted for good stays deleted, and a new row that names
 					problems: [{ fields: ['customerId'], text: 'The customer c1 was deleted for good.' }]
 				}
 			]);
+			const both = yield* here(CustomerRecord.bring(rows, { ...MOVE, before: people }));
+			expect(both).toMatchObject({ brought: 0, left: people.left });
 			yield* settled(customers, (found) => found.length === 1);
 			yield* Effect.sleep('100 millis');
 			expect((yield* customers).map(({ id }) => id)).toEqual(['c2']);

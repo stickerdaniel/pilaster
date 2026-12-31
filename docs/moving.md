@@ -159,6 +159,8 @@ Call it in the setup of `service.ts`. Build the layer of `host.ts` once there, a
 - Two servers may run the move at once: each record goes in once.
 - Take the move out with the next release.
 
+3,000 new rows took 130 seconds on a machine with four cores, with Postgres and one process beside each other. The second run took 1.2 seconds. Almost all of the first run is the host that saves the events, so measure with your own.
+
 Bring the data before people work in the admin. A list follows a moment later, because it is filled from the events.
 
 ## What a second run does

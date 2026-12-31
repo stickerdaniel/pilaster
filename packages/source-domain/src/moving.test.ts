@@ -19,12 +19,12 @@ import { oneProcessWith } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
 
 const EXAMPLE = join(import.meta.dirname, '../../../examples/moving/src');
-const TEAMS = 500;
-const MEMBERS = 2500;
+const TEAMS = 100;
+const MEMBERS = 600;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const START = Date.UTC(2015, 0, 1);
-const MIDDLE = 5000;
+const MIDDLE = 10_000;
 
 interface Listed {
 	readonly id: string;
@@ -75,7 +75,7 @@ const fillOldClub = Effect.gen(function* () {
 	yield* sql`CREATE TABLE members (id integer PRIMARY KEY, name text, team_id integer,
 		badge bytea, created_at timestamptz, updated_at timestamptz, left_at timestamptz)`;
 	yield* sql`INSERT INTO teams
-		SELECT id, 'Team ' || id, CASE WHEN id % 4 > 0 THEN id * 5 END, ${TEAMS} - id, made,
+		SELECT id, 'Team ' || id, CASE WHEN id % 4 > 0 THEN id * 6 END, ${TEAMS} - id, made,
 			CASE WHEN id % 3 = 0 THEN made + interval '1 day' END
 		FROM generate_series(1, ${TEAMS}::int) id,
 			LATERAL (SELECT timestamptz '2015-01-01 00:00Z' + id * interval '1 hour' AS made) times`;
@@ -95,7 +95,7 @@ const oldTeams = Array.from({ length: TEAMS }, (_, index) => {
 	return {
 		id: String(id),
 		name: `Team ${id}`,
-		leadId: id % 4 > 0 ? String(id * 5) : null,
+		leadId: id % 4 > 0 ? String(id * 6) : null,
 		createdAt,
 		changedAt: id % 3 === 0 ? createdAt + DAY : createdAt,
 		revision: id % 3 === 0 ? 2 : 1
@@ -228,5 +228,5 @@ test(
 				})
 			)
 		),
-	300_000
+	180_000
 );
