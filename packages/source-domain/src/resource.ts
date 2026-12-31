@@ -47,7 +47,8 @@ import {
 	type Right,
 	type RightPair,
 	type RightsOf,
-	type Sections
+	type Sections,
+	type SectionsInUse
 } from '#repo/core/internal';
 import {
 	actionsFor,
@@ -229,7 +230,9 @@ export interface Options<
 	readonly editInList?: ReadonlyArray<EditableIn<O['schema']>>;
 	readonly calendar?: K & CalendarChecked<K>;
 	readonly note?: Note<O['schema']>;
-	readonly sections?: Sections<O['schema']>;
+	readonly sections?: O extends Written | WrittenLink
+		? SectionsInUse<O['schema']>
+		: Sections<O['schema']>;
 	readonly widths?: { readonly [Field in FieldOf<O['schema']>]?: number };
 	readonly group?: string;
 	readonly inMenu?: boolean;
@@ -285,6 +288,14 @@ const checkOneWayBack = (
 	if (other)
 		refuse(
 			`${resourceName} would restore a record with ${other.actionName} and with Restore${aggregate.aggregateName}. Set restores: false on the aggregate, or leave restores out of the action`
+		);
+};
+
+const checkSectionsInUse = (resourceName: string, sections: object) => {
+	const [closing] = Object.entries(sections).find(([, section]) => 'when' in section) ?? [];
+	if (closing !== undefined)
+		refuse(
+			`${resourceName} has a section ${closing} with when. Say it with when on the aggregate, so that the server holds it too`
 		);
 };
 
@@ -418,7 +429,8 @@ export const resourceWith =
 		const move = written && moveFor(from as unknown as Written, noun);
 		const all = [create, update, ...actions, move].filter((action) => action !== undefined);
 		if (CHECKED) {
-			if (!made) checkUnfit(origin, all);
+			if (made) checkSectionsInUse(resourceName, options.sections ?? {});
+			else checkUnfit(origin, all);
 			const [following] = [schema, ...all.map(({ command }) => command)].flatMap(({ fields }) =>
 				followingIn(fields as Schema.Struct.Fields)
 			);

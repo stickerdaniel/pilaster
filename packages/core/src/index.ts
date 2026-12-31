@@ -67,7 +67,7 @@ export {
 	type ResourceClass
 } from './resource.ts';
 export type { Command, Denied, Query, Rejected, Rejection, Right, RightPair } from './right.ts';
-export type { Section, Sections } from './sections.ts';
+export type { Section, Sections, SectionsInUse } from './sections.ts';
 export type { Shape } from './shape.ts';
 export {
 	Deletion,
