@@ -69,6 +69,7 @@ export interface Found<R extends AnyResource> extends Row<R> {
 	readonly removed: boolean;
 	readonly archivedReferences?: { readonly [field in string]?: readonly string[] };
 	readonly deletion?: Deletion;
+	readonly secrets?: { readonly closed: boolean };
 	readonly history: readonly HistoryEntry[];
 	readonly past?: EarlierState<R> | null;
 }

@@ -128,6 +128,11 @@ describe('the server refuses', () => {
 
 	test.each([
 		['a value that does not fit', plain('post', 'short'), 'password holds a value that its schema'],
+		[
+			'a value whose check breaks',
+			plain('post', `${MARKER}-unreadable`),
+			'password holds a value that its schema'
+		],
 		['a sealed one', { subject: 'Account/post', box: `v1.a.${MARKER}` }, 'password takes a new'],
 		['one for another record', plain('bank', FIRST), 'password belongs to the record beside it'],
 		['one for another kind of record', { ...plain('post', FIRST), subject: 'post' }, 'subject'],
@@ -238,13 +243,15 @@ test('a script brings a password that lies sealed, and a row that does not fit i
 				row('bank', null),
 				row('short', 'Quag'),
 				row('box', box),
+				row('broken', `${MARKER}-unreadable`),
 				row('post', SECOND)
 			]);
 			expect(moved).toMatchObject({
 				brought: 2,
 				left: [
 					{ id: 'short', problems: [{ fields: ['password'] }] },
-					{ id: 'box', problems: [{ fields: ['password'] }] }
+					{ id: 'box', problems: [{ fields: ['password'] }] },
+					{ id: 'broken', problems: [{ text: 'A check of the schema broke' }] }
 				],
 				differs: [{ id: 'post', fields: ['password'] }]
 			});

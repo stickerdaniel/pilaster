@@ -163,6 +163,7 @@ const LATE = 'This time lies ahead of the clock of the server.';
 
 const thrownIn = (defect: unknown) =>
 	defect instanceof Error && Cause.isCause(defect.cause) ? Cause.squash(defect.cause) : defect;
+const BROKEN = 'A check of the schema broke';
 const TEXT = Domain.Sealed(Schema.String);
 const isGiven = (value: unknown) => value !== undefined && value !== null;
 const at = (field: string, text: string): Problem => ({ fields: [field], text });
@@ -317,7 +318,10 @@ export const bringWith = ({
 			),
 			Effect.catchDefect((defect) =>
 				Effect.succeed([
-					{ fields: [], text: `A check of the schema broke: ${String(thrownIn(defect))}` }
+					{
+						fields: [],
+						text: secrets.length > 0 ? BROKEN : `${BROKEN}: ${String(thrownIn(defect))}`
+					}
 				])
 			)
 		);

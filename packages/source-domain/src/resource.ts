@@ -66,6 +66,7 @@ import { erasureOf, type ErasureOf } from './deletion.ts';
 import { exportQueryOf, type ExportQuery } from './export.ts';
 import { filePartsOf, type FilePartsOf, type Pictured } from './file-parts.ts';
 import type { FileStore } from './files/store.ts';
+import type { SecretKeys } from './secrets.ts';
 import { isStamp, withListPlace, type Actor } from './flat.ts';
 import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';
@@ -333,7 +334,7 @@ type FilesNeeded<O extends From> = O extends { readonly FileRequested: unknown }
 type VaultNeeded<O extends From> = O extends Written
 	? [SecretOf<O['schema']>] extends [never]
 		? never
-		: Domain.Vault
+		: Domain.Vault | SecretKeys
 	: never;
 
 type Exporting<

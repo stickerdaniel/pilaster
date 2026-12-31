@@ -17,6 +17,7 @@ import { unlinkingOf } from './link-erasure.ts';
 import { decisionOn, type Listed } from './origin.ts';
 import type { Log as LogOf } from './reader.ts';
 import type { Runs } from './run.ts';
+import { secretKeysOf } from './secrets.ts';
 import { openDeletions, type RecordStore } from './store.ts';
 
 interface Records extends Imports {
@@ -138,6 +139,19 @@ export const erasureLive = (
 		const records = yield* recordsOf;
 		const sending = yield* decisionOn(aggregate, Delete) as unknown as Context.Key<never, Sender>;
 		const rows = yield* openDeletions;
+		const keys = yield* secretKeysOf(origin.sighted.schema);
+		const removeKeys = keys
+			? Effect.flatMap(rows.among(aggregateName), (deleted) =>
+					keys.removeFor(deleted.map(({ id }) => `${aggregateName}/${id}`))
+				).pipe(
+					Effect.catchCause((cause) =>
+						Effect.logWarning(
+							`The keys of deleted records of ${resourceName} may still be there`,
+							cause
+						)
+					)
+				)
+			: Effect.void;
 		const lookAt = (before?: number) =>
 			Effect.gen(function* () {
 				const due = yield* rows.due(aggregateName, before);
@@ -164,7 +178,8 @@ export const erasureLive = (
 					Effect.logWarning(`Nobody could look for deleted records of ${resourceName}`, cause)
 				),
 				Effect.retry(LOOK_AGAIN),
-				Effect.orDie
+				Effect.orDie,
+				Effect.andThen(removeKeys)
 			);
 		const hourly = Effect.gen(function* () {
 			yield* Effect.sleep(HOUR);

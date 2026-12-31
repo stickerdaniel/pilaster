@@ -1,0 +1,433 @@
+import * as Domain from '@alchemy.run/domain';
+import { SqlKeyStore } from '@alchemy.run/domain/SqlKeyStore';
+import * as Config from 'effect/Config';
+import * as ConfigProvider from 'effect/ConfigProvider';
+import * as Context from 'effect/Context';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+import * as Redacted from 'effect/Redacted';
+import * as Schema from 'effect/Schema';
+import * as Scope from 'effect/Scope';
+import { SqlClient } from 'effect/sql/SqlClient';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { PRODUCT_NAME } from '#repo/core/internal';
+import { forgetSecrets, layerSecrets, rewrapSecrets, type RootKey } from './secret-keys.ts';
+import {
+	Contract,
+	openAccounts,
+	plain,
+	SignContract,
+	type OpenAccounts
+} from './testing/accounts.ts';
+import { databaseOf, eventually, openPlaces } from './testing/erasing.ts';
+import { startPostgres } from './testing/postgres.ts';
+
+const scope = Scope.makeUnsafe();
+let postgres: Effect.Success<typeof startPostgres>;
+beforeAll(async () => {
+	postgres = await Effect.runPromise(Effect.provideService(startPostgres, Scope.Scope, scope));
+}, 120_000);
+afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
+
+const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
+	Effect.runPromise(Effect.scoped(scenario));
+
+const root = (name: string, key = `made up for ${name}`): RootKey => ({
+	name,
+	key: Redacted.make(key)
+});
+const OLD = root('2026');
+const NEW = root('2027');
+const Password = Domain.Sealed(Schema.String);
+const ROOT = `${PRODUCT_NAME}-root/`;
+
+interface Box {
+	readonly subject: string;
+	readonly box: string;
+}
+
+const openKeys = Effect.gen(function* () {
+	const { sql, database } = yield* openPlaces(postgres);
+	const rows = sql<{ readonly subject: string; readonly key: string }>`
+		SELECT subject, key FROM vault_keys ORDER BY subject`.pipe(Effect.orElseSucceed(() => []));
+	const subjects = Effect.map(rows, (found) =>
+		found.map(({ subject }) => subject).filter((subject) => !subject.startsWith(ROOT))
+	);
+	const vaultOf = (root: RootKey, former: readonly RootKey[] = []) =>
+		Effect.map(Layer.build(layerSecrets({ root, former, client: database })), (built) =>
+			Context.get(built, Domain.Vault)
+		);
+	const seal = (vault: Domain.Vault['Service'], id: string, text: string) =>
+		vault.seal(Password, `Account/${id}`, text);
+	const opens = (vault: Domain.Vault['Service'], box: Box) =>
+		Effect.map(Effect.exit(vault.open(Password, box)), (exit) =>
+			Exit.isSuccess(exit) ? Option.getOrNull(exit.value) : 'closed'
+		);
+	return { sql, client: database, rows, subjects, vaultOf, seal, opens };
+});
+
+const create = ({ ada }: OpenAccounts, id: string, text: string | null = `first of ${id}`) =>
+	ada.CreateAccount({
+		id,
+		name: `Mail ${id}`,
+		password: text === null ? null : plain(id, text)
+	} as never);
+const change = ({ ada }: OpenAccounts, id: string, revision: number, changes: object) =>
+	ada.UpdateAccount({ id, revision, changes } as never);
+const passwordOf = ({ here, AccountRecord }: OpenAccounts, id: string) =>
+	Effect.map(
+		here(
+			Effect.flatMap(
+				AccountRecord as never as Effect.Effect<{
+					readonly get: (id: string) => Effect.Effect<{
+						readonly record: { readonly password: Box; readonly revision: number };
+					}>;
+				}>,
+				(accounts) => accounts.get(id)
+			)
+		),
+		(state) => state?.record
+	);
+
+describe('without the root key', () => {
+	const key = Config.Redacted('VAULT_ROOT_KEY');
+	const withKey = (vars: Readonly<Record<string, string>>) =>
+		ConfigProvider.layer(ConfigProvider.fromEnv({ env: vars }));
+
+	test.each<Readonly<Record<string, string>>>([{}, { VAULT_ROOT_KEY: ' ' }])(
+		'the server starts and tells it, the other fields save, and no secret does: %j',
+		(vars) =>
+			run(
+				Effect.gen(function* () {
+					const { client, subjects } = yield* openKeys;
+					const vault = layerSecrets({ root: { name: '2026', key }, client }).pipe(
+						Layer.provide(withKey(vars))
+					);
+					const accounts = yield* openAccounts({ vault });
+					const { ada, here, heard } = accounts;
+					yield* create(accounts, 'post', null);
+					const { commits } = yield* change(accounts, 'post', 1, { name: 'Letters' });
+					const found = yield* ada.AccountDetails({ id: 'post' }, { atLeast: commits });
+					expect(found).toMatchObject({
+						record: { name: 'Letters', password: null },
+						secrets: { closed: true }
+					});
+
+					const refused = yield* Effect.forEach(
+						[
+							change(accounts, 'post', 2, { password: plain('post', 'never kept') }),
+							create(accounts, 'bank'),
+							here(
+								Effect.flatMap(Contract, ({ send }) =>
+									send(new SignContract({ id: 'c1', pin: Password.plain('c1', 'never kept') }))
+								)
+							),
+							here(
+								Effect.flatMap(Contract, ({ schedule }) =>
+									schedule(
+										new SignContract({ id: 'c1', pin: Password.plain('c1', 'never kept') }),
+										{ after: 0 }
+									)
+								)
+							)
+						],
+						(sent) => Effect.exit(sent as Effect.Effect<unknown, unknown>)
+					);
+					expect(refused.map(({ _tag }) => _tag)).toEqual(refused.map(() => 'Failure'));
+					yield* Effect.sleep('200 millis');
+					expect(yield* passwordOf(accounts, 'post')).toMatchObject({
+						revision: 2,
+						password: null
+					});
+					expect(yield* passwordOf(accounts, 'bank')).toBeUndefined();
+					expect(yield* here(Effect.flatMap(Contract, ({ get }) => get('c1')))).toEqual({
+						pins: []
+					});
+					expect(yield* subjects).toEqual([]);
+					expect(heard.join('\n')).toContain('the root key 2026 is not set');
+					expect(JSON.stringify([refused, heard])).not.toContain('never kept');
+				})
+			)
+	);
+
+	test('a server that has the key tells that nothing is closed', () =>
+		run(
+			Effect.gen(function* () {
+				const { client } = yield* openKeys;
+				const vault = layerSecrets({ root: { name: '2026', key }, client }).pipe(
+					Layer.provide(withKey({ VAULT_ROOT_KEY: 'made up' }))
+				);
+				const accounts = yield* openAccounts({ vault });
+				const { commits } = yield* create(accounts, 'post');
+				const found = yield* accounts.ada.AccountDetails({ id: 'post' }, { atLeast: commits });
+				expect(found).toMatchObject({ secrets: { closed: false } });
+			})
+		));
+});
+
+test('a refused password makes no key', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, subjects, rows } = yield* openKeys;
+			const accounts = yield* openAccounts({ vault: layerSecrets({ root: OLD, client }) });
+			yield* create(accounts, 'post');
+			const before = yield* rows;
+			for (const password of [plain('bank', 'of another record'), plain('post', 'short')])
+				expect(Exit.isFailure(yield* Effect.exit(change(accounts, 'post', 1, { password })))).toBe(
+					true
+				);
+			expect(yield* rows).toEqual(before);
+			expect(yield* subjects).toEqual(['Account/post']);
+		})
+	));
+
+test('after the root key changed, the new one alone opens each password', () =>
+	run(
+		Effect.gen(function* () {
+			const { sql, client, rows, vaultOf, opens } = yield* openKeys;
+			const accounts = yield* openAccounts({ vault: layerSecrets({ root: OLD, client }) });
+			yield* create(accounts, 'post');
+			const first = (yield* passwordOf(accounts, 'post')).password;
+			yield* change(accounts, 'post', 1, { password: plain('post', 'second of post') });
+			const second = (yield* passwordOf(accounts, 'post')).password;
+			yield* create(accounts, 'away');
+			yield* accounts.ada.ArchiveAccount({ id: 'away' } as never);
+			const away = (yield* passwordOf(accounts, 'away')).password;
+			const bare = yield* Effect.map(
+				Layer.build(
+					Domain.VaultLive.pipe(
+						Layer.provide(Domain.RootKeyWrap(OLD.key as Redacted.Redacted<string>)),
+						Layer.provide(SqlKeyStore()),
+						Layer.provide(client)
+					)
+				),
+				(built) => Context.get(built, Domain.Vault)
+			);
+			const before = yield* bare.seal(Password, 'Customer/1', 'sealed before');
+
+			const both = yield* vaultOf(NEW, [OLD]);
+			for (const [box, text] of [
+				[first, 'first of post'],
+				[second, 'second of post'],
+				[away, 'first of away'],
+				[before, 'sealed before']
+			] as const)
+				expect(yield* opens(both, box)).toBe(text);
+			const alone = yield* vaultOf(NEW);
+			expect(yield* opens(alone, second)).toBe('closed');
+			yield* both.seal(Password, 'Account/new', 'under the new key');
+
+			yield* sql`INSERT INTO vault_keys VALUES ('Account/odd', 'lost/v1.oddrow.oddrow')`;
+			const told = yield* rewrapSecrets({ root: NEW, former: [OLD], client });
+			expect(told).toEqual({ moved: 3, left: 1, one: 'Account/odd' });
+			for (const [box, text] of [
+				[first, 'first of post'],
+				[second, 'second of post'],
+				[away, 'first of away'],
+				[before, 'sealed before']
+			] as const)
+				expect(yield* opens(alone, box)).toBe(text);
+			const odd = yield* Effect.exit(both.seal(Password, 'Account/odd', 'x'));
+			expect(String(Exit.isFailure(odd) && odd.cause)).toContain('no root key of this server');
+			expect(JSON.stringify(odd)).not.toContain('oddrow');
+			expect((yield* rows).map(({ subject }) => subject)).toContain(`${ROOT}2026`);
+		})
+	));
+
+test('a key that a save makes anew while the script runs stays', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, vaultOf, seal, opens } = yield* openKeys;
+			const old = yield* vaultOf(OLD);
+			yield* seal(old, 'post', 'before');
+			yield* seal(yield* vaultOf(NEW, [OLD]), 'other', 'x');
+			let made: Box | undefined;
+			const meanwhile = ConfigProvider.make(() =>
+				Effect.gen(function* () {
+					if (!made) {
+						yield* old.shred('Account/post');
+						made = yield* seal(old, 'post', 'meanwhile');
+					}
+					return ConfigProvider.makeValue(Redacted.value(OLD.key as Redacted.Redacted<string>));
+				}).pipe(Effect.orDie)
+			);
+			const former = [{ name: '2026', key: Config.Redacted('FORMER') }];
+			const rewrap = rewrapSecrets({ root: NEW, former, client }).pipe(
+				Effect.provideService(ConfigProvider.ConfigProvider, meanwhile)
+			);
+			expect(yield* rewrap).toEqual({ moved: 0, left: 1, one: 'Account/post' });
+			expect(yield* opens(old, made as unknown as Box)).toBe('meanwhile');
+			expect(yield* rewrap).toEqual({ moved: 1, left: 0, one: null });
+			expect(yield* opens(yield* vaultOf(NEW), made as unknown as Box)).toBe('meanwhile');
+		})
+	));
+
+test('a slip in a new root key costs a third name and no password', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, rows, vaultOf, seal, opens } = yield* openKeys;
+			const of2026 = yield* seal(yield* vaultOf(OLD), 'post', 'under 2026');
+			const slip = root('2027', 'made up with a slip');
+			const early = { root: NEW, former: [OLD], client };
+			const untouched = yield* rows;
+			const refused = yield* Effect.exit(rewrapSecrets(early));
+			expect(String(Exit.isFailure(refused) && refused.cause)).toContain(
+				'no server has saved a secret under the root key 2027 yet'
+			);
+			expect(yield* rows).toEqual(untouched);
+
+			const ofSlip = yield* seal(yield* vaultOf(slip, [OLD]), 'bank', 'under the slip');
+			const before = yield* rows;
+			const right = yield* vaultOf(NEW, [OLD]);
+			expect(Exit.isFailure(yield* Effect.exit(seal(right, 'late', 'x')))).toBe(true);
+			expect(Exit.isFailure(yield* Effect.exit(rewrapSecrets(early)))).toBe(true);
+			expect(yield* rows).toEqual(before);
+
+			const third = root('2028');
+			const vault = yield* vaultOf(third, [slip, OLD]);
+			expect(yield* opens(vault, of2026)).toBe('under 2026');
+			expect(yield* opens(vault, ofSlip)).toBe('under the slip');
+			yield* seal(vault, 'late', 'under 2028');
+			const told = yield* rewrapSecrets({ root: third, former: [slip, OLD], client });
+			expect(told).toEqual({ moved: 2, left: 0, one: null });
+			const alone = yield* vaultOf(third);
+			expect(yield* opens(alone, of2026)).toBe('under 2026');
+			expect(yield* opens(alone, ofSlip)).toBe('under the slip');
+		})
+	));
+
+test('the keys under a lost root key go, and those under one that opens stay', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, rows, vaultOf, seal, opens } = yield* openKeys;
+			const old = yield* vaultOf(OLD);
+			const box = yield* seal(old, 'post', 'under 2026');
+			yield* seal(yield* vaultOf(NEW, [OLD]), 'bank', 'under 2027');
+			const before = yield* rows;
+			const unset = { name: '2026', key: Config.Redacted('NOBODY_SET_THIS') };
+			for (const former of [[OLD], [unset]]) {
+				const kept = yield* Effect.exit(forgetSecrets('2026', { root: NEW, former, client }));
+				expect(Exit.isFailure(kept)).toBe(true);
+				expect(yield* rows).toEqual(before);
+			}
+			expect(yield* forgetSecrets('2026', { root: NEW, client })).toEqual({ removed: 1 });
+			expect((yield* rows).map(({ subject }) => subject)).toEqual(['Account/bank', `${ROOT}2027`]);
+			const now = yield* vaultOf(NEW);
+			expect(yield* opens(now, box)).toBeNull();
+			expect(yield* opens(now, yield* seal(now, 'post', 'typed again'))).toBe('typed again');
+		})
+	));
+
+test('servers that start at once make one table', () =>
+	run(
+		Effect.gen(function* () {
+			const { vaultOf, seal, subjects } = yield* openKeys;
+			const vaults = yield* Effect.all(Array.from({ length: 8 }, () => vaultOf(OLD)));
+			yield* Effect.forEach(vaults, (vault, at) => seal(vault, `a${at}`, 'x'), {
+				concurrency: 'unbounded'
+			});
+			expect(yield* subjects).toHaveLength(8);
+		})
+	));
+
+test.each([
+	['2026/7', [], 'has a name that no row can hold'],
+	['2026', ['2026'], 'Two root keys have the name 2026']
+])('the start refuses the name %s beside %j', (name, former, says) => {
+	const client = Layer.effect(SqlClient, Effect.never);
+	const setup = { root: root(name), former: former.map((each) => root(each)), client };
+	expect(() => layerSecrets(setup)).toThrow(says);
+});
+
+test(
+	'a record that was deleted for good leaves no key, also one that a backup brings back',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { sql: keys, client, subjects, vaultOf, opens } = yield* openKeys;
+				const database = yield* databaseOf(openAccounts as never)(postgres);
+				const { sql } = database;
+				const vault = layerSecrets({ root: OLD, client });
+				const serveWith = (keys: typeof vault) =>
+					Effect.map(
+						database.serve({ vault: keys } as never),
+						(served) => served as unknown as OpenAccounts & { readonly stop: Effect.Effect<void> }
+					);
+				const serve = serveWith(vault);
+				const deleteOf = ({ ada }: OpenAccounts) =>
+					Effect.andThen(
+						ada.ArchiveAccount({ id: 'post' } as never),
+						ada.DeleteAccount({ id: 'post' } as never)
+					);
+				const accounts = yield* serve;
+				yield* create(accounts, 'post');
+				yield* create(accounts, 'bank');
+				const box = (yield* passwordOf(accounts, 'post')).password;
+				yield* database.quiet();
+				yield* accounts.stop;
+				yield* keys`CREATE TABLE keys_backup AS TABLE vault_keys`;
+				const names = yield* database.tables;
+				for (const name of names)
+					yield* sql`CREATE TABLE ${sql(`b_${name}`)} AS TABLE ${sql(name)}`;
+				const restoreEvents = Effect.gen(function* () {
+					for (const name of yield* database.tables)
+						if (!name.startsWith('b_')) yield* sql`TRUNCATE ${sql(name)}`;
+					for (const name of names)
+						yield* sql`INSERT INTO ${sql(name)} OVERRIDING SYSTEM VALUE SELECT * FROM ${sql(`b_${name}`)}`;
+				});
+				const restoreKeys = keys`INSERT INTO vault_keys SELECT * FROM keys_backup
+				ON CONFLICT DO NOTHING`;
+				const only = (count: number) =>
+					eventually(subjects, (found) => found.length === count, '30 seconds');
+
+				const again = yield* serve;
+				const opened = yield* vaultOf(OLD);
+				yield* deleteOf(again);
+				expect(yield* only(1)).toEqual(['Account/bank']);
+				expect(yield* opens(opened, box)).toBeNull();
+				yield* eventually(
+					again.ada.AccountDetails({ id: 'post' }),
+					(found) => found?.deletion?.state === 'finished'
+				);
+				yield* database.quiet();
+				yield* again.stop;
+
+				yield* restoreKeys;
+				expect(yield* opens(opened, box)).toBe('first of post');
+				const looking = yield* serve;
+				expect(yield* only(1)).toEqual(['Account/bank']);
+				yield* database.quiet();
+				yield* looking.stop;
+
+				const away = yield* serveWith(
+					layerSecrets({ root: OLD, client: Layer.effect(SqlClient, Effect.fail('away')) }) as never
+				);
+				yield* eventually(
+					Effect.sync(() => away.heard.join('\n')),
+					(said) => said.includes('The keys of deleted records of Accounts may still be there')
+				);
+				yield* create(away, 'plain', null);
+				yield* database.quiet();
+				yield* away.stop;
+
+				yield* restoreEvents;
+				const restored = yield* serve;
+				expect((yield* passwordOf(restored, 'post')).password).toEqual(box);
+				expect(yield* opens(opened, box)).toBeNull();
+				yield* database.quiet();
+				yield* restored.stop;
+
+				yield* restoreKeys;
+				const both = yield* serve;
+				yield* Effect.sleep('2 seconds');
+				expect(yield* opens(opened, (yield* passwordOf(both, 'post')).password)).toBe(
+					'first of post'
+				);
+				yield* deleteOf(both);
+				expect(yield* only(1)).toEqual(['Account/bank']);
+			})
+		),
+	90_000
+);

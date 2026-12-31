@@ -106,6 +106,7 @@ import {
 } from './store.ts';
 import { trendOf } from './steps.ts';
 import { eachAmong, lastOf, tallyOf } from './tally.ts';
+import { secretKeysOf } from './secrets.ts';
 import { usedWordsOf } from './used-words.ts';
 
 declare const asks: unique symbol;
@@ -316,6 +317,7 @@ export const readerOf = <N extends string>(
 				onSome: ({ get }) => get(id)
 			});
 		const own = yield* openRows(listed);
+		const secretKeys = yield* secretKeysOf(sighted.schema);
 		const history = yield* log;
 		const deletions = yield* openDeletions;
 		const offers = yield* Effect.forEach(offersOf(listed), ({ field, target }) =>
@@ -1192,6 +1194,7 @@ export const readerOf = <N extends string>(
 				...row,
 				removed: origin.removedBy.includes(latest.event._tag),
 				archivedReferences: names.archivedIn(record, withheldNow),
+				...(secretKeys && { secrets: { closed: yield* secretKeys.closed } }),
 				history: entriesOf(
 					entries,
 					{

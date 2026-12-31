@@ -20,6 +20,7 @@ import {
 	RecordUnfit,
 	snapshotOf
 } from '../index.ts';
+import { SecretKeys } from '../secrets.ts';
 import { writingTo } from './log.ts';
 
 const Someone = Schema.Struct({
@@ -70,11 +71,15 @@ const holds =
 
 const Records = recordsOf({ session: SignedIn, person: Asker, holds });
 
+const readable = Schema.makeFilter((text: string) => {
+	if (text.endsWith('unreadable')) throw new Error(`Nobody can read ${text}`);
+	return true;
+});
 const Account = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	board: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-	password: Schema.NullOr(Admin.Secret(Schema.String.check(Schema.isMinLength(8)))),
+	password: Schema.NullOr(Admin.Secret(Schema.String.check(Schema.isMinLength(8), readable))),
 	recovery: Schema.NullOr(Admin.Secret(Schema.String.annotate({ title: 'Recovery code' }))).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(null))
 	)
@@ -85,6 +90,25 @@ class SetPassword extends Domain.Command('SetPassword', {
 	input: { id: Schema.String, password: Account.fields.password },
 	events: [PasswordSet],
 	rejects: [RecordMissing, RecordArchived, RecordUnfit]
+}) {}
+
+const Pin = Domain.Sealed(Schema.String);
+class ContractSigned extends Domain.Event('ContractSigned', {
+	id: Schema.String,
+	pin: Pin
+}) {}
+export class SignContract extends Domain.Command('SignContract', {
+	input: { id: Schema.String, pin: Pin },
+	events: [ContractSigned]
+}) {}
+export class Contract extends Domain.Aggregate('Contract', {
+	id: Schema.String,
+	state: Schema.Struct({ pins: Schema.Array(Pin) }),
+	initial: { pins: [] },
+	commands: [SignContract],
+	keyOf: ({ id }) => id,
+	decide: { SignContract: (_, { id, pin }) => Effect.succeed([new ContractSigned({ id, pin })]) },
+	evolve: { ContractSigned: ({ pins }, { pin }) => ({ pins: [...pins, pin] }) }
 }) {}
 
 const accountsAt = () => {
@@ -115,7 +139,10 @@ const accountsAt = () => {
 		exports: MayRead
 	}) {}
 	const resources = Records.all(Accounts);
-	class Safe extends Domain.Model('Safe', { ...resources }) {}
+	class Safe extends Domain.Model('Safe', {
+		...resources,
+		aggregates: [...resources.aggregates, Contract]
+	}) {}
 	class SafeApi extends Domain.Api('SafeApi', { model: Safe }) {}
 	return {
 		SafeApi,
@@ -166,7 +193,10 @@ const watching = () => {
 
 const plainVault = Domain.VaultLive.pipe(
 	Layer.provide(Domain.NoKeyWrap),
-	Layer.provide(Domain.MemoryKeyStore)
+	Layer.provide(Domain.MemoryKeyStore),
+	Layer.merge(
+		Layer.succeed(SecretKeys, { closed: Effect.succeed(false), removeFor: () => Effect.void })
+	)
 );
 
 export const openAccounts = Effect.fn(function* ({
@@ -177,7 +207,7 @@ export const openAccounts = Effect.fn(function* ({
 }: {
 	readonly store?: Layer.Layer<RecordStore, unknown>;
 	readonly host?: ReturnType<typeof InMemory.make>['layer'];
-	readonly vault?: Layer.Layer<Domain.Vault, unknown>;
+	readonly vault?: Layer.Layer<Domain.Vault | SecretKeys, unknown>;
 	readonly clock?: Clock.Clock;
 } = {}) {
 	const heard: string[] = [];
@@ -192,10 +222,11 @@ export const openAccounts = Effect.fn(function* ({
 			Layer.provideMerge(vault),
 			Layer.provideMerge(guardsLive),
 			Layer.provideMerge(spans.layer),
-			Layer.provide(Logger.layer([writingTo(heard)])),
+			Layer.provideMerge(Logger.layer([writingTo(heard)])),
+			Layer.provideMerge(Layer.succeed(References.MinimumLogLevel, 'Trace')),
 			Layer.provide(clock ? Layer.succeed(Clock.Clock, clock) : Layer.empty)
 		)
-	).pipe(Effect.provideService(References.MinimumLogLevel, 'Trace'));
+	);
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
 	const carry = (id: PersonId) =>
 		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>

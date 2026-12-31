@@ -1,0 +1,269 @@
+import * as Domain from '@alchemy.run/domain';
+import { KeyStore } from '@alchemy.run/domain/KeyStore';
+import { SqlKeyStore } from '@alchemy.run/domain/SqlKeyStore';
+import type * as Config from 'effect/Config';
+import * as ConfigProvider from 'effect/ConfigProvider';
+import * as Context from 'effect/Context';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+import * as Redacted from 'effect/Redacted';
+import * as Schema from 'effect/Schema';
+import { SqlClient } from 'effect/sql/SqlClient';
+import { PRODUCT_NAME, refuse } from '#repo/core/internal';
+import { SecretKeys } from './secrets.ts';
+
+type Secret = Redacted.Redacted<string>;
+type Asking<A> = Effect.Effect<A, Domain.VaultError>;
+
+export interface RootKey {
+	readonly name: string;
+	readonly key: Secret | Config.Config<Secret>;
+}
+
+export interface KeysSetup<E = never, R = never> {
+	readonly root: RootKey;
+	readonly former?: readonly RootKey[];
+	readonly client: Layer.Layer<SqlClient, E, R>;
+}
+
+interface Store {
+	readonly get: (subject: string) => Asking<Option.Option<string>>;
+	readonly create: (subject: string, key: string) => Asking<string>;
+	readonly delete: (subject: string) => Asking<void>;
+}
+
+interface Wrap {
+	readonly make: (subject: string) => Asking<{ readonly key: string; readonly wrapped: string }>;
+	readonly unwrap: (subject: string, wrapped: string) => Asking<string>;
+}
+
+const TABLE = 'vault_keys';
+const ROOT = `${PRODUCT_NAME}-root/`;
+const BARE = 'r1.';
+const NAME = /^[A-Za-z0-9-]+$/;
+const AT_ONCE = 500;
+
+const RecordKey = Domain.Sealed(Schema.Struct({ subject: Schema.String, key: Schema.String }));
+
+const rootOf = (name: string) => ROOT + name;
+const failed = (subject: string, reason: string) => Domain.VaultError.make({ subject, reason });
+
+const checkNames = ({ root, former = [] }: Pick<KeysSetup, 'root' | 'former'>) => {
+	const names = [root, ...former].map(({ name }) => name);
+	const odd = names.find((name) => !NAME.test(name));
+	if (odd !== undefined)
+		refuse(
+			`The root key "${odd}" has a name that no row can hold. Use letters, digits and hyphens, such as the year`
+		);
+	const twice = names.find((name, at) => names.indexOf(name) !== at);
+	if (twice !== undefined)
+		refuse(`Two root keys have the name ${twice}. Give each key a name of its own`);
+};
+
+const serviceOf = <I, S>(tag: Context.Key<I, S>, layer: Layer.Layer<I>) =>
+	Effect.map(Effect.scoped(Layer.build(layer)), (built) => Context.get(built, tag));
+
+const openRows = Effect.fnUntraced(function* <E, R>(client: Layer.Layer<SqlClient, E, R>) {
+	const scope = yield* Effect.scope;
+	const context = yield* Effect.context<R>();
+	return yield* Effect.gen(function* () {
+		const built = yield* Layer.buildWithScope(client, scope);
+		const sql = Context.get(built, SqlClient).withoutTransforms();
+		yield* sql.withTransaction(
+			Effect.andThen(
+				sql`SELECT pg_advisory_xact_lock(hashtextextended(${TABLE}, 0))`,
+				sql`CREATE TABLE IF NOT EXISTS ${sql(TABLE)} (subject TEXT PRIMARY KEY, key TEXT NOT NULL)`
+			)
+		);
+		const store = yield* serviceOf(
+			KeyStore,
+			SqlKeyStore({ table: TABLE }).pipe(Layer.provide(Layer.succeed(SqlClient, sql)))
+		);
+		return { sql, store: store as unknown as Store };
+	}).pipe(
+		Effect.provideContext(context),
+		Effect.mapError(() => failed(ROOT, 'the database of the keys does not answer')),
+		Effect.cachedWithTTL((exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0))
+	);
+});
+
+const openKeys = Effect.fnUntraced(function* <E, R>({
+	root,
+	former = [],
+	client
+}: KeysSetup<E, R>) {
+	const rows = yield* openRows(client);
+	const provider = yield* ConfigProvider.ConfigProvider;
+	const roots = [root, ...former];
+	const store: Store = {
+		get: (subject) => Effect.flatMap(rows, ({ store }) => store.get(subject)),
+		create: (subject, key) => Effect.flatMap(rows, ({ store }) => store.create(subject, key)),
+		delete: (subject) => Effect.flatMap(rows, ({ store }) => store.delete(subject))
+	};
+	const stored = Layer.succeed(KeyStore, store);
+
+	const readOf = ({ name, key }: RootKey): Asking<Secret> =>
+		(Redacted.isRedacted(key)
+			? Effect.succeed(key)
+			: Effect.provideService(key, ConfigProvider.ConfigProvider, provider)
+		).pipe(
+			Effect.filterOrFail((read) => Redacted.value(read).trim() !== ''),
+			Effect.mapError(() => failed(rootOf(name), `the root key ${name} is not set`))
+		);
+	const opened = new Map<
+		string,
+		{ readonly wrap: Wrap; readonly vault: Domain.Vault['Service'] }
+	>();
+	const openedWith = Effect.fnUntraced(function* (each: RootKey) {
+		const read = yield* readOf(each);
+		const known = opened.get(Redacted.value(read));
+		if (known) return known;
+		const wrapping = Domain.RootKeyWrap(read);
+		const made = {
+			wrap: (yield* serviceOf(Domain.KeyWrap, wrapping)) as unknown as Wrap,
+			vault: yield* serviceOf(
+				Domain.Vault,
+				Domain.VaultLive.pipe(Layer.provide(wrapping), Layer.provide(stored))
+			)
+		};
+		opened.set(Redacted.value(read), made);
+		return made;
+	});
+
+	const fresh = (yield* serviceOf(Domain.KeyWrap, Domain.NoKeyWrap)) as unknown as Wrap;
+	const wrapped = Effect.fnUntraced(function* (subject: string, key: string) {
+		const { vault } = yield* openedWith(root);
+		const { box } = yield* vault.seal(RecordKey, rootOf(root.name), { subject, key });
+		return `${root.name}/${box}`;
+	});
+	const unwrap = Effect.fnUntraced(function* (subject: string, text: string) {
+		if (text.startsWith(BARE))
+			return yield* Effect.firstSuccessOf(
+				roots.map((each) =>
+					Effect.flatMap(openedWith(each), ({ wrap }) => wrap.unwrap(subject, text))
+				)
+			);
+		const at = text.indexOf('/');
+		const [name, box] = [text.slice(0, at), text.slice(at + 1)];
+		const found = roots.find((each) => each.name === name);
+		if (!found) return yield* failed(subject, 'no root key of this server opens its key');
+		const { vault } = yield* openedWith(found);
+		const held = yield* vault.open(RecordKey, { subject: rootOf(name), box });
+		if (Option.isNone(held) || held.value.subject !== subject)
+			return yield* failed(subject, 'its key was wrapped for another record or another root key');
+		return held.value.key;
+	});
+	const wrap: Wrap = {
+		make: Effect.fnUntraced(function* (subject) {
+			const { key } = yield* fresh.make(subject);
+			return { key, wrapped: yield* wrapped(subject, key) };
+		}),
+		unwrap
+	};
+	const vault = yield* serviceOf(
+		Domain.Vault,
+		Domain.VaultLive.pipe(
+			Layer.provide(Layer.succeed(Domain.KeyWrap, wrap as unknown as Domain.KeyWrap['Service'])),
+			Layer.provide(stored)
+		)
+	);
+	const isKept = Effect.fnUntraced(function* (each: RootKey) {
+		const { wrap } = yield* openedWith(each);
+		const row = yield* store.get(rootOf(each.name));
+		if (Option.isNone(row)) return false;
+		yield* wrap.unwrap(rootOf(each.name), row.value);
+		return true;
+	});
+	return { rows, roots, vault, wrapped, unwrap, readOf, isKept };
+});
+
+const failedOn = (subject: string) => () =>
+	failed(subject, 'the database of the keys does not answer');
+
+export const layerSecrets = <E, R>(setup: KeysSetup<E, R>) => {
+	checkNames(setup);
+	return Layer.effectContext(
+		Effect.gen(function* () {
+			const { rows, vault, isKept } = yield* openKeys(setup);
+			const closed = yield* isKept(setup.root).pipe(
+				Effect.timeout('2 seconds'),
+				Effect.as(false),
+				Effect.catchCause((cause) =>
+					Effect.as(Effect.logWarning('Nobody can open or save a secret', cause), true)
+				),
+				Effect.cachedWithTTL('30 seconds')
+			);
+			const removeFor = (subjects: readonly string[]) =>
+				subjects.length === 0
+					? Effect.void
+					: Effect.flatMap(rows, ({ sql }) =>
+							sql`DELETE FROM ${sql(TABLE)} WHERE subject = ANY (${subjects}::text[])`.pipe(
+								Effect.asVoid,
+								Effect.mapError(failedOn(subjects[0] ?? ''))
+							)
+						);
+			return Context.make(Domain.Vault, vault).pipe(Context.add(SecretKeys, { closed, removeFor }));
+		})
+	);
+};
+
+export const rewrapSecrets = <E, R>(setup: KeysSetup<E, R>) => {
+	checkNames(setup);
+	return Effect.gen(function* () {
+		const { rows, wrapped, unwrap, isKept } = yield* openKeys(setup);
+		const { name } = setup.root;
+		if (!(yield* isKept(setup.root)))
+			return yield* failed(
+				rootOf(name),
+				`no server has saved a secret under the root key ${name} yet`
+			);
+		const { sql } = yield* rows;
+		const waits = sql`NOT starts_with(subject, ${ROOT}) AND NOT starts_with(key, ${`${name}/`})`;
+		const after = (last: string) =>
+			sql<{ readonly subject: string; readonly key: string }>`
+				SELECT subject, key FROM ${sql(TABLE)} WHERE ${waits} AND subject > ${last}
+				ORDER BY subject LIMIT ${AT_ONCE}`;
+		const again = Effect.fnUntraced(
+			function* ({ subject, key }: { readonly subject: string; readonly key: string }) {
+				const next = yield* wrapped(subject, yield* unwrap(subject, key));
+				const written = yield* sql`UPDATE ${sql(TABLE)} SET key = ${next}
+					WHERE subject = ${subject} AND key = ${key} RETURNING subject`;
+				return written.length;
+			},
+			Effect.catchTag('VaultError', () => Effect.succeed(0))
+		);
+		let moved = 0;
+		let last: string | undefined = '';
+		while (last !== undefined) {
+			const page: ReadonlyArray<{ readonly subject: string; readonly key: string }> =
+				yield* after(last);
+			const done = yield* Effect.forEach(page, again, { concurrency: 8 });
+			moved += done.reduce((sum, count) => sum + count, 0);
+			last = page.at(-1)?.subject;
+		}
+		const [rest] = yield* sql<{ readonly left: number; readonly one: string | null }>`
+			SELECT count(*)::int AS left, min(subject) AS one FROM ${sql(TABLE)} WHERE ${waits}`;
+		return { moved, left: rest?.left ?? 0, one: rest?.one ?? null };
+	}).pipe(Effect.catchTag('SqlError', failedOn(rootOf(setup.root.name))), Effect.scoped);
+};
+
+export const forgetSecrets = <E, R>(name: string, setup: KeysSetup<E, R>) => {
+	checkNames(setup);
+	return Effect.gen(function* () {
+		const { rows, roots, readOf, isKept } = yield* openKeys(setup);
+		const known = roots.find((each) => each.name === name);
+		if (known) {
+			yield* readOf(known);
+			const isOpen = yield* Effect.catch(isKept(known), () => Effect.succeed(false));
+			if (isOpen)
+				return yield* failed(rootOf(name), `the root key ${name} opens its secrets, so they stay`);
+		}
+		const { sql } = yield* rows;
+		const removed = yield* sql`DELETE FROM ${sql(TABLE)}
+			WHERE subject = ${rootOf(name)} OR starts_with(key, ${`${name}/`}) RETURNING subject`;
+		return { removed: removed.filter(({ subject }) => subject !== rootOf(name)).length };
+	}).pipe(Effect.catchTag('SqlError', failedOn(rootOf(name))), Effect.scoped);
+};

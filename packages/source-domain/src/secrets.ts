@@ -1,3 +1,5 @@
+import type { VaultError } from '@alchemy.run/domain/VaultError';
+import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
@@ -7,6 +9,7 @@ import {
 	inPlaceOf,
 	inputValuesOf,
 	plainSecret,
+	PRODUCT_NAME,
 	secretIn,
 	secretInputsOf,
 	SecretBox,
@@ -16,6 +19,19 @@ import {
 import type { AnyRecord } from './sight.ts';
 
 type Fields = Schema.Struct.Fields;
+
+export class SecretKeys extends Context.Service<
+	SecretKeys,
+	{
+		readonly closed: Effect.Effect<boolean>;
+		readonly removeFor: (subjects: readonly string[]) => Effect.Effect<void, VaultError>;
+	}
+>()(`${PRODUCT_NAME}/SecretKeys`) {}
+
+export const secretKeysOf = ({ fields }: { readonly fields: Fields }) =>
+	secretsIn(fields).length > 0
+		? (SecretKeys as unknown as Effect.Effect<SecretKeys['Service']>)
+		: Effect.succeed(undefined);
 
 const isBox = Schema.is(SecretBox);
 
@@ -86,6 +102,14 @@ export const secretMistake = (schema: Schema.Constraint) =>
 		? 'holds a secret and has a default, which would be the same for every record and stand in the code. Use Schema.NullOr with null as the default'
 		: undefined;
 
+const fits = (inner: Schema.Codec<string>, json: string) => {
+	try {
+		return Option.isSome(Schema.decodeUnknownOption(Schema.fromJsonString(inner))(json));
+	} catch {
+		return false;
+	}
+};
+
 const mistakeOf = (
 	field: string,
 	value: unknown,
@@ -96,10 +120,9 @@ const mistakeOf = (
 		return `${field} takes a new value, as { subject, box } with ${PLAIN} and the text as JSON in box`;
 	if (subject !== undefined && value.subject !== subject)
 		return `${field} belongs to the record beside it, so its subject is the name of the aggregate, a slash and the id`;
-	const read = Schema.decodeUnknownOption(Schema.fromJsonString(inner));
-	return Option.isNone(read(value.box.slice(PLAIN.length)))
-		? `${field} holds a value that its schema refuses`
-		: undefined;
+	return fits(inner, value.box.slice(PLAIN.length))
+		? undefined
+		: `${field} holds a value that its schema refuses`;
 };
 
 export const secretsCheck = (command: Command, name?: string) => {
