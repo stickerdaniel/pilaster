@@ -32,7 +32,14 @@ export {
 	type PictureField,
 	type StoredFile
 } from './file.ts';
-export { filterOf, type Contains, type NarrowedField, type Span } from './filter.ts';
+export {
+	filterOf,
+	type Contains,
+	type NarrowedField,
+	type OrPresent,
+	type Present,
+	type Span
+} from './filter.ts';
 export {
 	entriesChange,
 	Entries,

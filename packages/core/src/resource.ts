@@ -19,8 +19,17 @@ import {
 import { checkEdits, type EditableIn } from './edit-in-list.ts';
 import { holdsEntries } from './entries.ts';
 import { fileFieldFor, fileIn } from './file.ts';
-import { fieldOf, languagesMistake, outlineOf, referencesIn, targetOf } from './field.ts';
-import { narrowingOf, valueOf, type Format } from './filter.ts';
+import {
+	fieldOf,
+	kindSetFor,
+	languagesMistake,
+	literalsOf,
+	outlineOf,
+	referencesIn,
+	relationOf,
+	targetOf
+} from './field.ts';
+import { narrowingOf, orEmpty, PRESENT, valueOf, type Format } from './filter.ts';
 import type { AnyLens } from './lens.ts';
 import type { Open } from './open.ts';
 import type { OwnLensOf } from './own-lens.ts';
@@ -408,7 +417,7 @@ export const filterValueOf = (
 	const held = schema.fields[field] ?? Schema.Never;
 	const own = filterAs[field];
 	if (!own) return valueOf(held, format);
-	return acceptsNull(held) ? Schema.NullOr(own) : own;
+	return acceptsNull(held) || acceptsNull(own) ? orEmpty(own, format) : own;
 };
 
 export const takes = (resource: FilterSetup, field: string, values: readonly unknown[]) =>
@@ -516,6 +525,15 @@ export const checkAsked = (name: string, resource: AnyResource) => {
 		);
 	const taken = filters.find((field) => ADDRESS_PARTS.some((part) => part === field));
 	if (taken) refuse(filterMistake(taken));
+	const dotted = filters.find((field) => {
+		const chosen = chosenFrom(resource, field);
+		const isOptional = acceptsNull(filterValueOf(resource, field));
+		return isOptional && chosen && literalsOf(chosen.ast).includes(PRESENT);
+	});
+	if (dotted)
+		refuse(
+			`${name} has a choice ${PRESENT} in ${dotted}, and the address needs it for "has a value". Give the choice another name`
+		);
 	const plain = [title, ...sorts].find((field) => {
 		const held = schema.fields[field];
 		return held && (linesOf(held) || holdsEntries(held));
@@ -594,7 +612,10 @@ export const checkRights = (resource: AnyResource) => {
 
 export const checkResource = (resource: AnyResource) => {
 	const { resourceName, schema, reads, filters, filterAs } = resource;
-	const chosen = referencesIn(schema).find((field) => filters.includes(field));
+	const chosen = filters.find((field) => {
+		const held = schema.fields[field] ?? Schema.Never;
+		return relationOf(held) !== undefined || kindSetFor(held) === 'tags';
+	});
 	if (chosen && !reads.choices)
 		refuse(needsChoices(`filter ${chosen}`, resourceName, resourceName));
 	const stray = Object.keys(filterAs).find((field) => !filters.includes(field));

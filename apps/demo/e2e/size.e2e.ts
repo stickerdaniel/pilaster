@@ -6,7 +6,7 @@ import { DIST } from '../src/testing/dist.ts';
 import { open, test, three, type Demo } from './demo.ts';
 import { whatGrew } from './grown.ts';
 
-const MOST = { list: 431, record: 478 };
+const MOST = { list: 435, record: 482 };
 
 const kBOf = async (file: string) => gzipSync(await readFile(join(DIST, file))).length / 1000;
 
@@ -43,12 +43,14 @@ const walk = async (
 };
 
 test(`the first list needs at most ${MOST.list} kB of code and styles, and its first record ${MOST.record} kB`, async ({
+	browser,
 	page,
 	few
 }) => {
 	test.slow();
 	const loadedFrom = async (dist: string, step: keyof typeof MOST) => {
-		const before = await page.context().newPage();
+		const context = await browser.newContext();
+		const before = await context.newPage();
 		await before.route(`${few.url}/**`, (route) => {
 			const { pathname } = new URL(route.request().url());
 			if (pathname.startsWith('/api/')) return route.continue();
@@ -57,10 +59,15 @@ test(`the first list needs at most ${MOST.list} kB of code and styles, and its f
 			});
 		});
 		const files = { list: [] as readonly string[], record: [] as readonly string[] };
-		await walk(before, few, (at, loaded) => {
-			files[at] = loaded;
-		});
-		return files[step];
+		try {
+			await walk(before, few, (at, loaded) => {
+				files[at] = loaded;
+			});
+			return files[step];
+		} finally {
+			await before.unrouteAll({ behavior: 'ignoreErrors' });
+			await context.close();
+		}
 	};
 	await walk(page, few, async (step, loaded) => {
 		const sizes = await Promise.all(loaded.map(async (file) => ({ file, kB: await kBOf(file) })));
