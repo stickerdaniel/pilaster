@@ -54,7 +54,6 @@ export const linkDecidingWith = ({ parts, rejects, ...rules }: LinkRules) => {
 		events: { Created: Added, Updated, Archived: Removed, Restored: Removed },
 		deletion: undefined,
 		files: undefined,
-		isLink: true,
 		rejects: { update: rejects, archive: [], restore: [] },
 		restoring: ''
 	});

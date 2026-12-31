@@ -150,7 +150,6 @@ export interface Rules {
 	readonly files: Attaching | undefined;
 	readonly ordering?: Ordering | undefined;
 	readonly name: string;
-	readonly isLink?: boolean;
 	readonly rejects: Readonly<Record<'update' | 'archive' | 'restore', readonly unknown[]>>;
 	readonly restoring: string;
 }
@@ -205,7 +204,6 @@ export const decidingWith = ({
 	files,
 	ordering,
 	name,
-	isLink = false,
 	rejects,
 	restoring
 }: Rules) => {
@@ -331,9 +329,7 @@ export const decidingWith = ({
 		const { unfit, ...used } = uses(person, asked, null, sent, { brought, named: [] });
 		const record = used.record as typeof asked;
 		const given = Struct.pick(record as Values, Object.keys(untouched));
-		const lacks = Object.keys(given).filter(
-			(field) => given[field] === undefined && !copies.includes(field)
-		);
+		const lacks = Object.keys(given).filter((field) => given[field] === undefined);
 		if (lacks.length > 0)
 			yield* checkNeeded(person, { ...record, ...fixedFor(lacks) }, null, asked, {
 				asked,
@@ -397,7 +393,7 @@ export const decidingWith = ({
 		const followers = sentAlong(shown, sent, found.record, asked);
 		const used = uses(person, asked, found.record, sent, {
 			brought: choices.brought(person),
-			named: isLink ? [] : sent.filter((field) => !followers.includes(field))
+			named: sent.filter((field) => !followers.includes(field))
 		});
 		const edited = used.record as typeof asked;
 		const unseen = [found.record, edited].flatMap((record) =>

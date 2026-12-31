@@ -127,7 +127,7 @@ test('a person from whom the drive is hidden reads it nowhere, and no answer nam
 				revision: 1,
 				changes: { insured: true }
 			});
-			const { reply, commits } = yield* change(dora, { machineId: HIDDEN }, 2);
+			const { reply, commits } = yield* change(dora, { machineId: 'far' }, 2);
 			expect(reply.changed).toEqual(['machineId']);
 			const atLeast = [...renamed.commits, ...commits];
 			const found = yield* dora.RepairDetails({ id: 'one' }, { atLeast });

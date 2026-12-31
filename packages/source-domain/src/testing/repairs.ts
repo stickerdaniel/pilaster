@@ -190,7 +190,7 @@ export class Offers extends Records.Resource('Offers', {
 	title: 'name'
 }) {}
 
-class LoanRecord extends Records.Link('Loan', {
+export class LoanRecord extends Records.Link('Loan', {
 	schema: Schema.Struct({
 		machine: machineId,
 		shop: Schema.String.pipe(Admin.refersTo(() => ShopRecord.schema)),

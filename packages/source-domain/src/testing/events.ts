@@ -31,7 +31,16 @@ import {
 	SignedIn,
 	type Someone
 } from './asking.ts';
-import { Loans, Machines, Offers, RepairRecord, Rentals, Repairs, Shops } from './repairs.ts';
+import {
+	LoanRecord,
+	Loans,
+	Machines,
+	Offers,
+	RepairRecord,
+	Rentals,
+	Repairs,
+	Shops
+} from './repairs.ts';
 import { writingTo } from './log.ts';
 import { makeBucket } from './tools.ts';
 
@@ -390,6 +399,8 @@ export const openEvents = Effect.fn(function* ({
 		here(HelpRecord.bring(links, { commandId: 'move help' }));
 	const bringRepairs = (rows: Parameters<typeof RepairRecord.bring>[0]) =>
 		here(RepairRecord.bring(rows, { commandId: 'move repairs' }));
+	const bringLoans = (links: Parameters<typeof LoanRecord.bring>[0]) =>
+		here(LoanRecord.bring(links, { commandId: 'move loans' }));
 	const repairedBefore = Effect.fn(function* (
 		repair: Pick<typeof RepairRecord.schema.Type, 'id' | 'machineId'> &
 			Partial<typeof RepairRecord.schema.Type>
@@ -430,6 +441,7 @@ export const openEvents = Effect.fn(function* ({
 		bringOutings,
 		bringHelp,
 		bringRepairs,
+		bringLoans,
 		repairedBefore,
 		heard,
 		ended

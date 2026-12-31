@@ -343,7 +343,7 @@ test('a drive that somebody sends is an unknown input, alone and beside its mach
 	));
 
 test('one "Add" with two machines gives each loan its own price, and a new note leaves an old one empty', () =>
-	plan(({ ada }) =>
+	plan(({ ada, bringLoans }) =>
 		Effect.gen(function* () {
 			const { commits: atLeast } = yield* ada.AddLoan({
 				machine: ['city', 'road'],
@@ -356,6 +356,9 @@ test('one "Add" with two machines gives each loan its own price, and a new note 
 			const changes = { note: 'By hand' };
 			const noted = yield* ada.UpdateLoan({ id: 'city:north', revision: 1, changes });
 			expect(yield* loanOf('city:north', noted.commits)).toMatchObject({ hourly: 10, ...changes });
+			yield* bringLoans([{ machine: 'bare', shop: 'north', hourly: null, area: null }]);
+			const old = yield* ada.UpdateLoan({ id: 'bare:north', revision: 1, changes });
+			expect(yield* loanOf('bare:north', old.commits)).toMatchObject({ hourly: null, ...changes });
 		})
 	));
 
