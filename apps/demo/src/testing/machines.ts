@@ -23,6 +23,7 @@ import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { button, visit } from './app.ts';
 import { within } from './forms.ts';
+import { withRows } from './rows.ts';
 import { stubUploads } from './uploads.ts';
 
 const OFFICE = '1';
@@ -133,9 +134,13 @@ export const openHall = Effect.gen(function* () {
 	const inProcess = HallApi.layerClientInProcess.pipe(
 		Layer.provide(Layer.succeedContext(services))
 	);
-	const client = yield* Effect.provide(
-		HallApi.clientInProcess,
-		Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${OFFICE}:script`)))
+	const client = withRows(
+		yield* Effect.provide(
+			HallApi.clientInProcess,
+			Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${OFFICE}:script`)))
+		),
+		HallApi,
+		services
 	);
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))

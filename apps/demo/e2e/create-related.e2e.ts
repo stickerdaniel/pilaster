@@ -151,16 +151,19 @@ test('a mouse that rests on the list leaves the highlighted row to the keyboard'
 });
 
 test('the last row stays in sight while the list scrolls', async ({ page }) => {
-	await openAt(page, '/rooms/new');
-	await expect(room(page)).toBeVisible();
+	await openAt(page, '/rooms');
+	const opens = page.getByRole('button', { name: 'New room' });
+	await expect(opens).toBeVisible();
 	await page.evaluate(async () => {
 		for (let nth = 0; nth < 30; nth += 1) await window.venue.add(`more-${nth}`, `Place ${nth}`);
 	});
+	await opens.click();
 	await field(room(page)).click();
 	const last = row(page, 'New location');
 	await expect(last).toBeInViewport({ ratio: 1 });
 	for (let presses = 0; presses < 9; presses += 1) await page.keyboard.press('ArrowDown');
 	const highlighted = page.locator('[role=option][data-highlighted]').filter({ visible: true });
+	await expect(highlighted).toHaveText('Place 11');
 	const [item, foot] = [await boxOf(highlighted), await boxOf(last)];
 	expect(item.y + item.height).toBeLessThanOrEqual(foot.y);
 	await expect(last).toBeInViewport({ ratio: 1 });

@@ -89,7 +89,8 @@ export const AnyRow = Schema.Json as unknown as Schema.Codec<AnyRow, unknown>;
 export const Before = Schema.Struct({
 	row: AnyRow,
 	changed: Schema.Array(Schema.String),
-	says: Schema.String
+	says: Schema.String,
+	isUnlinked: Schema.optional(Schema.Boolean)
 });
 export type Before = typeof Before.Type;
 

@@ -191,6 +191,10 @@ export class Shelves extends Records.Resource('Shelves', {
 }) {}
 `;
 
+const UNCLASSED = `${SHELVES.replace(/export class Shelves extends (.*)\) \{\}/s, 'const Shelves = $1);')}
+export const resources = Records.all(Books, Shelves);
+`;
+
 const DENIED = `${ROOMS}
 type Calls = Admin.Source<typeof Rooms>;
 type Denied<Call extends 'list' | 'total' | 'lastPage' | 'get' | 'choices'> = Extract<
@@ -807,8 +811,24 @@ const CASES: readonly Case[] = [
 		name: `${name} lists ${of} through ${other}, which does not refer to it`,
 		valid,
 		change: [`through: '${own}'`, `through: '${other}'`] as const,
+		...(valid === SHELVES && { line: "extends Records.Resource('Shelves'" }),
 		message: `The field ${other} of ${of} is no reference to the schema of ${name}. Declare it with Admin.refersTo`
 	})),
+	{
+		name: 'a resource without a class lists another through a field that does not refer to it',
+		valid: UNCLASSED,
+		change: ["through: 'shelfId'", "through: 'roomId'"],
+		line: 'Records.all(Books, Shelves)',
+		message:
+			'The field roomId of Books is no reference to the schema of Shelves. Declare it with Admin.refersTo'
+	},
+	{
+		name: 'a list of something that is no resource',
+		valid: SHELVES,
+		change: ['of: () => Books', 'of: () => BookRecord'],
+		line: "extends Records.Resource('Shelves'",
+		message: 'Shelves lists something that is no resource'
+	},
 	{
 		name: 'two rights of which one is missing',
 		valid: ROOMS,

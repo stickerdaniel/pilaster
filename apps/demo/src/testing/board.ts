@@ -22,6 +22,7 @@ import { personWith } from '../ChoosePerson.ts';
 import type { Person } from '../directory.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { withRows } from './rows.ts';
 
 const Place = Schema.Struct({
 	id: Schema.String.check(Schema.isPattern(/^[a-z]+$/)),
@@ -602,9 +603,13 @@ export const buildBoard = Effect.gen(function* () {
 	const inProcess = BoardApi.layerClientInProcess.pipe(
 		Layer.provide(Layer.succeedContext(services))
 	);
-	const client = yield* Effect.provide(
-		BoardApi.clientInProcess,
-		Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${OFFICE}:script`)))
+	const client = withRows(
+		yield* Effect.provide(
+			BoardApi.clientInProcess,
+			Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${OFFICE}:script`)))
+		),
+		BoardApi,
+		services
 	);
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
