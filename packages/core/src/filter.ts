@@ -40,7 +40,7 @@ type Narrowed<Value, Time = During> = Value extends number
 			: Value
 		: Value extends ReadonlyArray<infer Item extends string>
 			? Item | null | Present
-			: Value;
+			: OrPresent<Value>;
 
 type HoldsCountry<Field> = Field extends CountryField
 	? true
@@ -58,7 +58,7 @@ export type NarrowedField<Field, Value, Time = During> = Field extends ListOfEnt
 		: IsAttachment<Field> extends true
 			? TextFilter
 			: [TextsOf<Field>] extends [never]
-				? OrPresent<Narrowed<Exclude<Value, undefined>, Time>>
+				? Narrowed<Exclude<Value, undefined>, Time>
 				: TextFilter;
 
 type ValueOf<S extends Schema.Constraint> = [TargetOf<S>] extends [never]
