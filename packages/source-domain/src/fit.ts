@@ -44,7 +44,11 @@ export const fitOf =
 				text: [...reads, ...at].every(isSeen) ? text : null
 			}));
 		};
+		const told = [...toldOf(beside.problems, beside.asked), ...toldOf(found, record)];
 		return new RecordUnfit({
-			problems: [...toldOf(beside.problems, beside.asked), ...toldOf(found, record)]
+			problems: told.filter(
+				(problem, at) =>
+					problem.text !== null || told.findIndex((other) => Equal.equals(other, problem)) === at
+			)
 		});
 	};

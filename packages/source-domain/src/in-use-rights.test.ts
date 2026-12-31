@@ -10,7 +10,8 @@ import {
 	refusal,
 	sold,
 	unfit,
-	type Client
+	type Client,
+	type Planning
 } from './testing/planning.ts';
 import { startPostgres } from './testing/postgres.ts';
 
@@ -20,6 +21,23 @@ const plan = <A, E>(scenario: Parameters<typeof planned<A, E>>[0]) =>
 const everything = { search: '', filters: {} } as const;
 const byId = { sort: { by: 'id', descending: false } } as const;
 const withAccount = { ...sold, pay: 'card', account: 'DE12' } as const;
+
+const countingHidden = Effect.fn(function* ({ ada, as }: Planning) {
+	const bo = yield* as('bo', 'see price', 'see seats', 'see pay', 'see account');
+	const empty = { tickets: 'sold', seats: null, pay: null, account: '' } as const;
+	const told = [];
+	for (const [id, held] of [
+		['one', { price: 12 }],
+		['two', { price: 12, seats: 80 }],
+		['four', { price: 12, seats: 80, pay: 'card', account: 'DE12' }]
+	] as const) {
+		yield* ada.CreateEvent({ ...empty, ...held, id, name: id });
+		const change = { id, revision: 1, changes: { tickets: 'free' } } as const;
+		told.push(yield* refusal(bo.UpdateEvent(change)));
+	}
+	return told;
+});
+const TOLD_ONCE = Array(3).fill(unfit([['tickets'], null]));
 
 const free = (client: Client, revision = 1) =>
 	client.UpdateEvent({ id: 'fair', revision, changes: { tickets: 'free' } });
@@ -215,6 +233,11 @@ test('a person from whom the price is hidden is told that something does not fit
 		})
 	));
 
+test('a refusal does not tell how many hidden fields have a value', () =>
+	plan((planning) =>
+		Effect.map(countingHidden(planning), (told) => expect(told).toEqual(TOLD_ONCE))
+	));
+
 test('a person who may write and not open an event is told about their own values alone, in a refusal, in changed and in ChangedMeanwhile', () =>
 	plan(({ ada, as }) =>
 		Effect.gen(function* () {
@@ -282,5 +305,12 @@ test('the answer of a change in Postgres names the emptied fields for a person w
 				});
 				expect(reply.changed).toEqual(['tickets']);
 			})
+		)
+	));
+
+test('a refusal in Postgres does not tell how many hidden fields have a value', () =>
+	Effect.runPromise(
+		plannedOnPostgres(postgres, (planning) =>
+			Effect.map(countingHidden(planning), (told) => expect(told).toEqual(TOLD_ONCE))
 		)
 	));
