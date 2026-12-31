@@ -197,3 +197,20 @@ test('the form of a new record reads no record when a person opens a choice', ()
 			expect(session.commandIds('RepairChoices')).toHaveLength(4);
 		})
 	));
+
+test('a tag that somebody uses meanwhile is there when a person opens the tags again', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, session } = yield* openRepair();
+			const tags = HtmlLocator.role('combobox', { name: 'Tags (optional)' });
+			const { commits: atLeast } = yield* client.UpdateRepair({
+				id: set.repairs.find(({ id, archived }) => !archived && id !== target.id)?.id ?? '',
+				revision: 1,
+				changes: { tags: ['draughty'] }
+			});
+			yield* client.RepairCount({ search: '', filters: {} }, { atLeast });
+			yield* session.click(tags);
+			yield* session.answered;
+			yield* session.expect(option('draughty')).toExist();
+		})
+	));

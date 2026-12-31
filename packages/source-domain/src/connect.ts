@@ -106,7 +106,7 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 		const held = yield* Ref.make<readonly Receipt[]>([]);
 		const made = yield* Ref.make<readonly Receipt[]>([]);
 		const sending = yield* SubscriptionRef.make(0);
-		const answers = new Map<string, Deferred.Deferred<unknown, unknown>>();
+		let shared = { form: '', answers: new Map<string, Deferred.Deferred<unknown, unknown>>() };
 		const callOf = (name: string) =>
 			client[name] ??
 			refuse(
@@ -140,13 +140,15 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 			input: Domain.Query.InputOf<Q>
 		): Asked<Q> =>
 			Effect.uninterruptibleMask((restore) => {
-				const question = `${form} ${query.queryName} ${JSON.stringify(input)}`;
+				if (shared.form !== form) shared = { form, answers: new Map() };
+				const { answers } = shared;
+				const question = `${query.queryName} ${JSON.stringify(input)}`;
 				const earlier = answers.get(question);
 				if (earlier) return restore(Deferred.await(earlier));
 				const answer = Deferred.makeUnsafe<unknown, unknown>();
 				answers.set(question, answer);
 				return ask(query, input).pipe(
-					Effect.ensuring(Effect.sync(() => answers.delete(question))),
+					Effect.onError(() => Effect.sync(() => answers.delete(question))),
 					Deferred.into(answer),
 					Effect.forkIn(scope),
 					Effect.andThen(restore(Deferred.await(answer)))

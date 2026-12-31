@@ -579,7 +579,8 @@ test('the teams follow the person, and a team that no longer fits leaves the inp
 			yield* choose(session, 'Person', recordOf(set.persons, '1').name);
 			yield* session.expect(team).toHaveText(teamNameOf('1'));
 			expect(session.root.all(alerts).map(Locator.textOf)).not.toContain('Choose a team.');
-			expect(session.inputs('BookingOptions')).toHaveLength(1);
+			const [first, openings, returnsToOnePerson] = [1, 8, 2];
+			expect(session.inputs('BookingOptions')).toHaveLength(first + openings + returnsToOnePerson);
 		})
 	));
 
@@ -659,7 +660,7 @@ test('a form that opens again reads the options anew and holds no earlier value'
 			yield* session.answered;
 			const read = () => session.inputs('BookingOptions').length;
 			yield* fillNew(session, free, free + HOUR);
-			expect(read()).toBe(1);
+			expect(read()).toBe(4);
 			yield* session.click(button('Cancel'));
 			yield* session.click(button('Discard'));
 			yield* session.answered;
