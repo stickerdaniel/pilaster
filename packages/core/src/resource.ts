@@ -28,6 +28,7 @@ import { TimeWord } from './period.ts';
 import { checkSections, type AnySections, type Sections } from './sections.ts';
 import { linesOf } from './lines.ts';
 import { checkSubtitle } from './subtitle.ts';
+import { checkUsedWords } from './used-words.ts';
 import { partsIn } from './part-list.ts';
 import { nounOf, type Noun } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
@@ -634,6 +635,7 @@ export const checkResource = (resource: AnyResource) => {
 				`${actionName} is undone by ${undoneBy.tag}, and no action of ${resourceName} on a record sends it. Declare one`
 			);
 	}
+	checkUsedWords(resource, actions);
 	checkEdits(resource);
 	checkCalendar(resource);
 	checkCopies(resource);
