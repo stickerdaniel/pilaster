@@ -580,6 +580,7 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 - A person who may not list and open the rentals is offered nothing.
 - "Restore" does not ask the condition, because a refusal would leave an archived rental that nobody can change or bring back.
 - An [import](import.md#what-the-check-says) gives a locker to the first of its rows, and one "Add" of a [link](resources.md#link-two-records) gives a record to one pair alone.
+- An offer can follow a field from [`derives`](#copy-a-field-of-a-chosen-record). The server copies the value at the save. The form of a new record, or of one whose reference changes, offers every locker until then, and the save refuses a taken one.
 - A command of your own cannot take a field with `has` or a field that it follows, and its `decide` cannot change such a field. Leave both to the form.
 - The server needs `resources.guards` beside the layer of the model. Without it, the start stops and says so.
 - While servers of the release before `has` still run, a save with such a field is refused, and nothing is lost.
