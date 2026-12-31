@@ -21,6 +21,7 @@ import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { besideThePage } from './beside-the-page.ts';
+import { withRows } from './rows.ts';
 
 export const PEOPLE = {
 	office: { id: '1', name: 'Arlo Ashdown', role: 'office', teamIds: [] },
@@ -235,7 +236,7 @@ export const openStall = Effect.fn(function* (
 				Layer.succeedContext(services),
 				carry(Effect.succeed(`${PEOPLE[role].id}:script`))
 			)
-		);
+		).pipe(Effect.map((client) => withRows(client, StallApi, services)));
 	const clients = { office: yield* clientFor('office'), reception: yield* clientFor('reception') };
 	const client = clients.office;
 	const line = yield* Latch.make(true);
