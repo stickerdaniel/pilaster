@@ -19,6 +19,7 @@ import * as Admin from '#repo/core/internal';
 import { untilAnswered, untilThere } from '../action/run.ts';
 import { once, onDemand } from '../on-demand.ts';
 import { Caller } from '../session/sessions.ts';
+import { changedHere, heldStill } from './still.ts';
 
 const KEY_BYTES = 24;
 
@@ -109,6 +110,7 @@ const live = {
 
 export const MINUTE = 60_000;
 const [SECOND, DAY] = [1000, 24 * 60 * MINUTE];
+const EACH_ROUND_OF_A_LENS = 15 * SECOND;
 
 export const timeOf = (rows: ReadonlyArray<{ readonly available: object }>, latest = DAY) =>
 	Effect.map(Clock.currentTimeMillis, (now): Timed => {
@@ -416,13 +418,16 @@ const buildQueries = <R extends Admin.AnyResource>(
 			});
 		});
 
-	const latestFor = ({ filters, lens }: Pick<Admin.Filtered<R>, 'filters' | 'lens'>) =>
-		lens !== undefined ||
-		Object.entries<readonly unknown[] | undefined>(filters).some(
+	const isLens = ({ lens }: Pick<Admin.Filtered<R>, 'lens'>) =>
+		lens !== undefined || resource.lens !== undefined;
+
+	const latestFor = (asked: Pick<Admin.Filtered<R>, 'filters' | 'lens'>) => {
+		if (isLens(asked)) return EACH_ROUND_OF_A_LENS;
+		const isTimed = Object.entries<readonly unknown[] | undefined>(asked.filters).some(
 			([field, values = []]) => values.some(Admin.isWhen) || field in resource.filterAs
-		)
-			? MINUTE
-			: DAY;
+		);
+		return isTimed ? MINUTE : DAY;
+	};
 
 	const layer = Layer.unwrap(
 		Effect.gen(function* () {
@@ -461,11 +466,12 @@ const buildQueries = <R extends Admin.AnyResource>(
 					Stream.orDie
 				);
 			};
+			const opened = { cache, since: yield* Clock.currentTimeMillis };
 			return Layer.mergeAll(
 				Layer.succeed(Follow, { record: follow }),
 				Layer.succeed(Holds, Effect.succeed({ source, whileSignedIn })),
-				ReadPage.toLayer(({ listing, cursor }) =>
-					whileSignedIn(
+				ReadPage.toLayer(({ listing, cursor }) => {
+					const read = whileSignedIn(
 						source.listAt && cursor !== null && typeof cursor !== 'string'
 							? source.listAt(listing, cursor)
 							: source.list(listing, cursor as string | null)
@@ -483,14 +489,23 @@ const buildQueries = <R extends Admin.AnyResource>(
 								...time
 							}))
 						)
-					)
-				),
-				CountRecords.toLayer(({ filtered, except }) =>
-					Effect.flatMap(
+					);
+					const shown = Effect.provideService(
+						ReadPage.peek({ listing, cursor }),
+						Query.Cache,
+						cache
+					);
+					return isLens(listing) ? heldStill(shown, read, opened) : read;
+				}),
+				CountRecords.toLayer((asked) => {
+					const { filtered, except } = asked;
+					const read = Effect.flatMap(
 						whileSignedIn(source.total(except ? { ...filtered, except } : filtered)),
 						(count) => Effect.map(timeOf([], latestFor(filtered)), (time) => ({ count, ...time }))
-					)
-				),
+					);
+					const shown = Effect.provideService(CountRecords.peek(asked), Query.Cache, cache);
+					return isLens(filtered) ? heldStill(shown, read, opened) : read;
+				}),
 				FindLastPage.toLayer(({ listing }) => whileSignedIn(source.lastPage(listing))),
 				TallyRecords.toLayer(({ counted }) =>
 					source.tally
@@ -548,6 +563,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 							whileSignedIn(send(input.success, attempt.commandId))
 						);
 						if (sent._tag === 'Success') {
+							yield* changedHere(cache);
 							const at = yield* Clock.currentTimeMillis;
 							return Answer.Saved({
 								reply: sent.success.reply as never,
