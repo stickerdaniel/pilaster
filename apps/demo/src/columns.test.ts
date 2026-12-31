@@ -17,8 +17,8 @@ const START = ['Title', 'Room', 'Due on', 'Cost in coins', 'Trades', 'Parts'];
 const HELD = 'Bookings held, last 7 days';
 const ROOMS = [
 	'Name',
-	HELD,
 	'Open repairs',
+	HELD,
 	'Capacity',
 	'Intercom',
 	'Coins per hour',

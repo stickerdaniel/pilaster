@@ -289,7 +289,7 @@ test('a room from before it had booking rules opens, is listed and can be saved'
 			const session = yield* visit(url, { url: '/rooms' });
 			yield* session.answered;
 			expect(session.rows()).toEqual([
-				expect.stringMatching(/^Attic0 bookings in 7 days, .*, 004No6Meeting room1 dOpen/)
+				expect.stringMatching(/^Attic00 bookings in 7 days, .*, 04No6Meeting room1 dOpen/)
 			]);
 			yield* session.follow('/rooms/attic/edit');
 			yield* session.answered;
