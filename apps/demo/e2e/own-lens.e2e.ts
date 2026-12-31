@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { holdBack, open, returnToTab, set, test, type Demo } from './demo.ts';
+import { drawn, holdBack, open, returnToTab, set, test, type Demo } from './demo.ts';
 
 const HOUR = 3_600_000;
 const ROUND = 16_000;
@@ -271,6 +271,7 @@ for (const viewport of [
 			const waiting = await placesOf(page);
 			answer();
 			await expect(edit).not.toHaveAttribute('aria-disabled', 'true');
+			await drawn(page);
 			const reason = 'The intercom rings in this room.';
 			const arrived = await placesOf(page);
 			expect(arrived.filter(([text]) => !`${text}`.startsWith(reason))).toEqual(waiting);
