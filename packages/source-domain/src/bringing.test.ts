@@ -87,6 +87,7 @@ test('a row that fails is named with its field and its reason, and stops no othe
 						{ id: 'missing', createdAt: LONG_AGO } as never,
 						customer('stray', { colour: 'red' } as never),
 						customer('early', { changedAt: LONG_AGO - 1 }),
+						customer('away', { changedAt: LONG_AGO + DAY, archivedAt: LONG_AGO }),
 						customer('future', { archivedAt: Date.now() + DAY }),
 						customer('dated', { createdAt: '2015' as never }),
 						customer('', {}),
@@ -104,6 +105,7 @@ test('a row that fails is named with its field and its reason, and stops no othe
 				['missing', [{ fields: ['name'], text: 'This value is missing.' }]],
 				['stray', [{ fields: ['colour'], text: 'Customer has no such field.' }]],
 				['early', [{ fields: ['changedAt'], text: 'This time lies before createdAt.' }]],
+				['away', [{ fields: ['archivedAt'], text: 'This time lies before changedAt.' }]],
 				[
 					'future',
 					[{ fields: ['archivedAt'], text: 'This time lies ahead of the clock of the server.' }]
@@ -123,6 +125,79 @@ test('a row that fails is named with its field and its reason, and stops no othe
 			expect(left.every(({ of }) => of === 'Customer')).toBe(true);
 			const listed = yield* settled(customers, (found) => found.length === 2);
 			expect(listed.map(({ id }) => id)).toEqual(['good', 'last']);
+		})
+	));
+
+test('a list over its limit and an archive time without an archive stay out', () =>
+	run(({ here }) =>
+		Effect.gen(function* () {
+			yield* here(CustomerRecord.bring([customer('c1')], MOVE));
+			const knows = Array.from({ length: 51 }, (_, index) => `p${index}`);
+			const { brought, left } = yield* here(
+				ContactRecord.bring(
+					[
+						contact('many', 'c1', { knows }),
+						{ ...contact('away', 'c1'), archivedAt: LONG_AGO } as never,
+						contact('good', 'c1')
+					],
+					MOVE
+				)
+			);
+			expect(brought).toBe(1);
+			expect(left).toEqual([
+				{
+					of: 'Contact',
+					id: 'many',
+					problems: [
+						{
+							fields: ['knows'],
+							text: 'This list holds at most 50, with those that you may not see.'
+						}
+					]
+				},
+				{
+					of: 'Contact',
+					id: 'away',
+					problems: [{ fields: ['archivedAt'], text: 'This aggregate has no archive.' }]
+				}
+			]);
+		})
+	));
+
+test('the answer of the last call counts and names the rows of each call', () =>
+	run(({ here }) =>
+		Effect.gen(function* () {
+			const rows = (id: string) => [
+				customer(id),
+				customer(id, { name: 'Another with this ID' }),
+				customer(`${id}-empty`, { name: '' })
+			];
+			const first = yield* here(CustomerRecord.bring(rows('c1'), MOVE));
+			const last = yield* here(CustomerRecord.bring(rows('c2'), { ...MOVE, before: first }));
+			expect(last).toMatchObject({
+				brought: 2,
+				left: [{ id: 'c1-empty' }, { id: 'c2-empty' }],
+				differs: [
+					{ of: 'Customer', id: 'c1', fields: ['name'] },
+					{ of: 'Customer', id: 'c2', fields: ['name'] }
+				]
+			});
+		})
+	));
+
+test('three moves at once bring each record once', () =>
+	run(({ here, settled, customers }) =>
+		Effect.gen(function* () {
+			const rows = Array.from({ length: 20 }, (_, index) => customer(`c${10 + index}`));
+			const moves = yield* Effect.forEach(
+				['one', 'two', 'three'],
+				(commandId) => here(CustomerRecord.bring(rows, { ...MOVE, commandId })),
+				{ concurrency: 'unbounded' }
+			);
+			for (const { left, differs } of moves)
+				expect({ left, differs }).toEqual({ left: [], differs: [] });
+			const listed = yield* settled(customers, (found) => found.length === rows.length);
+			expect(listed).toMatchObject(rows.map(({ id, name }) => ({ id, name, revision: 1 })));
 		})
 	));
 
@@ -357,6 +432,8 @@ test('a row brings its files, and one that the storage lacks or holds otherwise 
 			const bare = yield* put('c2', 'bare', 'image/png', 300);
 			const heavy = yield* put('c5', 'heavy', 'image/png', 300);
 			yield* put('c5', 'heavy.small', 'image/jpeg', 200_001);
+			const short = yield* put('c6', 'short', 'application/pdf', 900);
+			const other = yield* put('c7', 'other', 'image/png', 300);
 			const { left, brought } = yield* here(
 				CustomerRecord.bring(
 					[
@@ -365,7 +442,10 @@ test('a row brings its files, and one that the storage lacks or holds otherwise 
 						customer('c3', { contract }),
 						customer('c4', { contract: { ...contract, key: 'Customer/c4/gone' } }),
 						customer('c1b', { contract: { ...contract, type: 'text/csv' } }),
-						customer('c5', { photo: heavy })
+						customer('c5', { photo: heavy }),
+						customer('c6', { contract: { ...short, size: 901 } }),
+						customer('c7', { photo: { ...other, type: 'image/jpeg' } }),
+						customer('c8', { contract: { ...contract, size: 1_000_001 } })
 					],
 					MOVE
 				)
@@ -391,13 +471,50 @@ test('a row brings its files, and one that the storage lacks or holds otherwise 
 						fields: ['photo'],
 						text: 'This field takes a picture with a small copy of up to 200 kB.'
 					}
-				]
+				],
+				[
+					'c6',
+					{
+						fields: ['contract'],
+						text: 'The storage has Customer/c6/short as application/pdf with 900 bytes.'
+					}
+				],
+				[
+					'c7',
+					{
+						fields: ['photo'],
+						text: 'The storage has Customer/c7/other as image/png with 300 bytes.'
+					}
+				],
+				['c8', { fields: ['contract'], text: 'This field takes a file of up to 1 MB.' }]
 			]);
 			yield* settled(customers, (found) => found.length === 1);
 			const opened = yield* ada.CustomerFile({ id: 'c1', key: contract.key });
 			expect(opened).toMatchObject({ name: 'contract', type: 'application/pdf', size: 900 });
 			const update = { id: 'c1', revision: 1, changes: { name: 'Keeps its files' } };
 			expect((yield* ada.UpdateCustomer(update)).reply.record?.revision).toBe(2);
+		})
+	));
+
+test('a row stays out when a person has uploaded a file for its ID', () =>
+	run(({ ada, here }) =>
+		Effect.gen(function* () {
+			const file = { field: 'contract', type: 'application/pdf', size: 9 };
+			yield* ada.RequestCustomerFile({ id: 'c1', ...file });
+			const moved = yield* here(CustomerRecord.bring([customer('c1'), customer('c2')], MOVE));
+			expect(moved.brought).toBe(1);
+			expect(moved.left).toEqual([
+				{
+					of: 'Customer',
+					id: 'c1',
+					problems: [
+						{
+							fields: ['createdAt'],
+							text: 'This ID has a file already that is newer than this time.'
+						}
+					]
+				}
+			]);
 		})
 	));
 
