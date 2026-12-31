@@ -1,6 +1,13 @@
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
-import { ownerOf, spread, unfitIn, type RecordChecks, type Unfit } from '#repo/core/internal';
+import {
+	copiedFrom,
+	ownerOf,
+	spread,
+	unfitIn,
+	type RecordChecks,
+	type Unfit
+} from '#repo/core/internal';
 import { RecordUnfit } from './refusals.ts';
 import { withheldFrom, type AnyRecord, type AnySighted } from './sight.ts';
 
@@ -9,6 +16,7 @@ type Values = Readonly<Record<string, unknown>>;
 export interface Beside {
 	readonly asked: AnyRecord;
 	readonly problems: readonly Unfit[];
+	readonly causeOf?: (field: string) => readonly string[];
 }
 
 export const fitOf =
@@ -26,6 +34,8 @@ export const fitOf =
 	) => {
 		const { fields } = sighted.schema;
 		const found = unfitIn({ fields, filters: checks.filters }, record, stored);
+		const sendersOf = (at: string) =>
+			copiedFrom(sighted.schema, at) ? (beside.causeOf?.(at) ?? []) : [at];
 		if (found.length + beside.problems.length === 0) return Effect.void;
 		const isWhole = mayRead(person, stored, record);
 		const withheld = [record, ...(stored ? [stored] : [])].flatMap((each) =>
@@ -40,7 +50,7 @@ export const fitOf =
 			const isSeen = (field: string) =>
 				(isWhole || isOwn(field)) && !withheld.includes(ownerOf(fields, field));
 			return problems.map(({ at, text, reads }) => ({
-				fields: at.filter(isSeen),
+				fields: [...new Set(at.flatMap(sendersOf))].filter(isSeen),
 				text: [...reads, ...at].every(isSeen) ? text : null
 			}));
 		};

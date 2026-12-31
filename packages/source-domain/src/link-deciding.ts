@@ -48,12 +48,13 @@ const signatureOf = ({ id, name }: Actor) => ({ id, name });
 export const linkDecidingWith = ({ parts, rejects, ...rules }: LinkRules) => {
 	const { asking, holds, guarded } = rules;
 	const { between, Added, Updated, Removed, Grew } = parts;
-	const { decide, begin, checkValues, choicesIn } = decidingWith({
+	const { decide, begin, checkValues, choicesIn, broughtFrom } = decidingWith({
 		...rules,
 		decide: {},
 		events: { Created: Added, Updated, Archived: Removed, Restored: Removed },
 		deletion: undefined,
 		files: undefined,
+		isLink: true,
 		rejects: { update: rejects, archive: [], restore: [] },
 		restoring: ''
 	});
@@ -103,13 +104,15 @@ export const linkDecidingWith = ({ parts, rejects, ...rules }: LinkRules) => {
 			});
 		const person = yield* asking;
 		const choices = choicesIn(command as never, relations, input, withEnds(reads), []);
+		const ends = between.map((field, at) => ({ field, target: targets[at as 0 | 1] }));
+		const brought = broughtFrom([...relations, ...ends], withEnds(reads))(person);
 		const links = new Map((reads['links'] ?? []).map((link) => [link.id, link]));
 		const begun = yield* Effect.forEach(pairs, (pair) => {
 			const id = linkIdOf(pair);
 			const link = links.get(id);
 			const ends = { [between[0]]: pair[0], [between[1]]: pair[1] };
 			return Effect.map(
-				begin(person, { ...values, ...ends, id }, { revision: (link?.version ?? 0) + 1 }),
+				begin(person, { ...values, ...ends, id }, { revision: (link?.version ?? 0) + 1 }, brought),
 				(made) => ({ ...made, id, link, held: heldIn(link?.state) })
 			);
 		});

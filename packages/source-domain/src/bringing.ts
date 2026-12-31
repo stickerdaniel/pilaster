@@ -9,7 +9,7 @@ import {
 	differencesIn,
 	fileFieldsOf,
 	filesIn,
-	followedIn,
+	passedIn,
 	holdsReferences,
 	isMadeAtEachCall,
 	pathsAt,
@@ -190,7 +190,7 @@ export const bringWith = ({
 }: Rules) => {
 	const inputs = Schema.Struct({
 		id: schema.fields['id'] ?? Schema.String,
-		...inputsOf(schema, useIn(shown).when)
+		...inputsOf(schema, { when: useIn(shown).when, derives: {} })
 	});
 	const decode = Schema.decodeUnknownEffect(Schema.toType(inputs) as Schema.Codec<Values>);
 	const own = new Set<string>([...TIMES, ...(ordering ? ['listPlace'] : [])]);
@@ -386,7 +386,7 @@ export const bringWith = ({
 						return { id, problems: [at('id', 'An ID is a text of 1 to 400 characters.')] };
 					const state = yield* host.get(id);
 					const asked = askedIn(values);
-					const record = followedIn(shown, asked, null) as Recorded;
+					const record = passedIn(shown, asked, null).finished as Recorded;
 					if (deletedIn(state)) return { id, isDeleted: true };
 					const problems = [
 						...(yield* unfit(values, asked, record)),

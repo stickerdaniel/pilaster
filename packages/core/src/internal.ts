@@ -98,9 +98,11 @@ export { decodedIn, encodedIn, hitOf, lineOf, valueIn, type Hit } from './hit.ts
 export { leavesOut } from './count-input.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export {
-	followedIn,
+	copiedFrom,
 	isUnusedValue,
 	leadingTo,
+	passedIn,
+	type Sources,
 	statesInUse,
 	unusedIn,
 	unusedWordsOf,
@@ -322,6 +324,6 @@ export { grouped, hasCondition, isInUse, sectionsOn } from './sections.ts';
 export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { ROWS_AT_ONCE, sourceServiceOf, type SourceOf } from './source.ts';
 export { keepsTimes, TIMES, type Times } from './times.ts';
-export { keepUse, unusedValueOf, useIn, type Conditions } from './use.ts';
+export { keepUse, unusedValueOf, useIn, type Conditions, type Use } from './use.ts';
 export { countriesIn, countryIn, isEmailAddress, isWebAddress } from './texts.ts';
 export { isPlural, nounOf, pluralOf, withArticle, wordsOf } from './words.ts';

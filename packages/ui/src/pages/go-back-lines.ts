@@ -2,6 +2,7 @@ import * as Equal from 'effect/Equal';
 import { partsChange } from '#repo/core';
 import {
 	changeBetween,
+	copiedFrom,
 	idsIn,
 	mergedInto,
 	namesIn,
@@ -482,7 +483,12 @@ const goneTold = (kit: Kit, newest: AnyRow, { field: path, part, now, ...stay }:
 export const staysIn = (kit: Kit, { newest, past }: Held) => {
 	const gone = past.stays.filter(({ why }) => why === 'gone');
 	const owners = [...new Set(gone.map(({ field }) => field.split('.')[0] ?? field))];
-	const others = past.stays.filter(({ why }) => why !== 'gone');
+	const others = past.stays.filter(({ why }) => why !== 'gone' && why !== 'copied');
+	const copies = past.stays.filter(({ why }) => why === 'copied');
+	const followsText = ({ field }: Stay) => {
+		const [reference = ''] = copiedFrom(kit.resource.schema, field) ?? [];
+		return `${kit.field(field).title} will follow ${kit.field(reference).title}, with the value of today.`;
+	};
 	const titles = [...new Set(others.map(({ field }) => kit.field(field).title))];
 	return {
 		gone: owners.map((owner) => ({
@@ -492,10 +498,14 @@ export const staysIn = (kit: Kit, { newest, past }: Held) => {
 				.filter(({ field }) => (field.split('.')[0] ?? field) === owner)
 				.map((stay) => goneTold(kit, newest, stay))
 		})),
-		words:
-			titles.length === 0
-				? ''
-				: `${and.format(titles)} will stay as ${titles.length === 1 ? 'it is' : 'they are'} today.`
+		words: [
+			...(titles.length === 0
+				? []
+				: [
+						`${and.format(titles)} will stay as ${titles.length === 1 ? 'it is' : 'they are'} today.`
+					]),
+			...copies.map(followsText)
+		].join(' ')
 	};
 };
 

@@ -2,7 +2,9 @@ import * as Equal from 'effect/Equal';
 import * as Schema from 'effect/Schema';
 import {
 	fieldOf,
-	followedIn,
+	copiedFrom,
+	passedIn,
+	type Sources,
 	isUnusedValue,
 	leadingTo,
 	partsChange,
@@ -27,6 +29,7 @@ interface Used extends Turned {
 	readonly claimed: Values;
 	readonly unfit: readonly Unfit[];
 	readonly lost: readonly Unfit[];
+	readonly unread: readonly string[];
 	readonly causeOf: (field: string) => readonly string[];
 }
 
@@ -38,12 +41,24 @@ export const usesWith = ({
 	readonly shown: RecordSchema;
 }) => {
 	const ruled = Object.keys(useIn(shown).when);
+	const copies = Object.keys(useIn(shown).derives);
 	const causeIn = (field: string, moved: readonly string[]) => leadingTo(shown, field, moved);
+
+	const titleOf = (field: string) => fieldOf(field, shown.fields[field] ?? Schema.Never).title;
+	const referenceOf = (field: string) => copiedFrom(shown, field)?.[0] ?? '';
+	const takes = (field: string, value: unknown) =>
+		Schema.is(Schema.toType(shown.fields[field] ?? Schema.Never))(value);
+
+	const misfitOf = (field: string): Unfit => {
+		const reference = referenceOf(field);
+		const text = `${titleOf(field)} does not take the value of this ${titleOf(reference)}. Choose another one.`;
+		return { at: [reference], text, reads: [reference, field] };
+	};
 
 	const lossOf =
 		(moved: readonly string[]) =>
 		(field: string): Unfit => {
-			const { title } = fieldOf(field, shown.fields[field] ?? Schema.Never);
+			const title = titleOf(field);
 			const at = causeIn(field, moved);
 			const words = unusedWordsOf(shown, field);
 			const change = words === undefined ? `empty ${title}` : `set ${title} to ${words}`;
@@ -55,10 +70,18 @@ export const usesWith = ({
 		person: unknown,
 		asked: AnyRecord,
 		stored: AnyRecord | null,
-		sent: readonly string[]
+		sent: readonly string[],
+		sources?: Sources
 	): Used => {
-		const record = followedIn(shown, asked, stored) as AnyRecord;
-		const unfit = useProblemsIn(shown, asked, stored, sent);
+		const { finished, read } = passedIn(shown, asked, stored, sources);
+		const record = finished as AnyRecord;
+		const stateFor = (field: string) => {
+			const reference = referenceOf(field);
+			return sources?.brought(reference, String(record[reference]));
+		};
+		const unread = [...read].filter((field) => stateFor(field) === undefined);
+		const misfits = [...read].filter((field) => stateFor(field) && !takes(field, record[field]));
+		const unfit = [...misfits.map(misfitOf), ...useProblemsIn(shown, asked, stored, sent, sources)];
 		const after = unusedIn(shown, record);
 		if (!stored)
 			return {
@@ -70,11 +93,14 @@ export const usesWith = ({
 				lost: [],
 				opened: [],
 				left: [],
-				causeOf: () => []
+				unread,
+				causeOf: (field) => causeIn(field, sent)
 			};
 		const isSame = (field: string, values: AnyRecord) => Equal.equals(values[field], stored[field]);
-		const moved = sent.filter((field) => !isSame(field, asked));
-		const followed = ruled.filter((field) => !sent.includes(field) && !isSame(field, record));
+		const again = [...read].map(referenceOf);
+		const moved = sent.filter((field) => !isSame(field, asked) || again.includes(field));
+		const written = copies.filter((field) => !isSame(field, record));
+		const emptied = ruled.filter((field) => !sent.includes(field) && !isSame(field, record));
 		const isClosed = (field: string) =>
 			closedAmong(guarded, [field], person, () => stored) !== undefined;
 		const before = unusedIn(shown, stored);
@@ -82,9 +108,10 @@ export const usesWith = ({
 			record,
 			unfit,
 			unused: after,
-			followed,
+			followed: [...emptied, ...written],
+			unread,
 			claimed: Object.fromEntries(
-				followed
+				emptied
 					.filter((field) => !isClosed(field))
 					.map((field) => [
 						field,
@@ -93,7 +120,7 @@ export const usesWith = ({
 							: record[field]
 					])
 			),
-			lost: followed.filter(isClosed).map(lossOf(moved)),
+			lost: emptied.filter(isClosed).map(lossOf(moved)),
 			opened: ruled.filter((field) => before.has(field) && !after.has(field)),
 			left: ruled.filter(
 				(field) =>

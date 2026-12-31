@@ -13,8 +13,28 @@ import { unusedValueOf, useIn } from './use.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 
-const followsIn = (record: RecordSchema, field: string) =>
+export interface Sources {
+	readonly brought: (reference: string, id: string) => Values | null | undefined;
+	readonly named: readonly string[];
+}
+
+export const copiedFrom = (
+	record: RecordSchema,
+	field: string
+): readonly [reference: string, other: string] | undefined => {
+	const path = useIn(record).derives[field];
+	if (path === undefined) return undefined;
+	const [reference = '', other = ''] = path.split('.');
+	return [reference, other];
+};
+
+const decidingIn = (record: RecordSchema, field: string) =>
 	Object.keys(useIn(record).when[field]?.while ?? {});
+
+const followsIn = (record: RecordSchema, field: string) => [
+	...decidingIn(record, field),
+	...(copiedFrom(record, field)?.slice(0, 1) ?? [])
+];
 
 const orderIn = memoize((record: RecordSchema): readonly string[] => {
 	const seen = new Set<string>();
@@ -23,10 +43,10 @@ const orderIn = memoize((record: RecordSchema): readonly string[] => {
 		seen.add(field);
 		return [...followsIn(record, field).flatMap(after), field];
 	};
-	const { when } = useIn(record);
-	return Object.keys(when)
+	const { when, derives } = useIn(record);
+	return [...Object.keys(when), ...Object.keys(derives)]
 		.flatMap(after)
-		.filter((field) => field in when);
+		.filter((field) => field in when || field in derives);
 });
 
 const emptyAt = ({ fields }: RecordSchema, field: string) =>
@@ -51,16 +71,21 @@ export const isUnusedValue = (record: RecordSchema, field: string, value: unknow
 const fieldAt = ({ fields }: RecordSchema, field: string) =>
 	fieldOf(field, fields[field] ?? Schema.Never);
 
+const isUnusedBeside = (
+	record: RecordSchema,
+	field: string,
+	values: Values,
+	unused: ReadonlySet<string>
+) =>
+	Object.entries(useIn(record).when[field]?.while ?? {}).some(([deciding, among]) => {
+		const value = unused.has(deciding) ? unusedValueOf(record, deciding) : values[deciding];
+		return value !== undefined && !among.includes(value);
+	});
+
 export const unusedIn = (record: RecordSchema, values: Values): ReadonlySet<string> => {
-	const { when } = useIn(record);
 	const unused = new Set<string>();
-	for (const field of orderIn(record)) {
-		const isUnused = Object.entries(when[field]?.while ?? {}).some(([deciding, among]) => {
-			const value = unused.has(deciding) ? unusedValueOf(record, deciding) : values[deciding];
-			return value !== undefined && !among.includes(value);
-		});
-		if (isUnused) unused.add(field);
-	}
+	for (const field of orderIn(record))
+		if (isUnusedBeside(record, field, values, unused)) unused.add(field);
 	return unused;
 };
 
@@ -102,27 +127,45 @@ export const statesInUse = (
 		: [values];
 };
 
-const passOf = (record: RecordSchema, values: Values, stored: Values | null) => {
-	const unused = unusedIn(record, values);
+export const passedIn = (
+	record: RecordSchema,
+	values: Values,
+	stored: Values | null,
+	sources?: Sources
+) => {
+	const unused = new Set<string>();
 	const before = stored ? unusedIn(record, stored) : new Set<string>();
 	const finished: Record<string, unknown> = { ...values };
+	const read = new Set<string>();
 	const hasMoved = (field: string) =>
 		stored === null ||
-		followsIn(record, field).some(
+		decidingIn(record, field).some(
 			(deciding) =>
 				!Equal.equals(finished[deciding], stored[deciding]) ||
 				unused.has(deciding) !== before.has(deciding)
 		);
 	const isBlanked = (field: string) =>
 		!Equal.equals(values[field], stored?.[field]) && isEmptyAt(record, field, values[field]);
-	for (const field of orderIn(record))
+	const copyOf = (field: string, reference: string, other: string, from: Sources) => {
+		const id = finished[reference];
+		const isMoved = stored === null || !Equal.equals(id, stored[reference]);
+		const isAskedAgain = stored?.[field] === null && from.named.includes(reference);
+		if (!isMoved && !isAskedAgain) return stored?.[field];
+		if (typeof id !== 'string' || id === '') return emptyAt(record, field);
+		read.add(field);
+		const state = from.brought(reference, id);
+		return state ? state[other] : emptyAt(record, field);
+	};
+	for (const field of orderIn(record)) {
+		const path = copiedFrom(record, field);
+		if (path && sources) finished[field] = copyOf(field, ...path, sources);
+		if (path) continue;
+		if (isUnusedBeside(record, field, finished, unused)) unused.add(field);
 		if (unused.has(field) && hasMoved(field)) finished[field] = unusedValueOf(record, field);
 		else if (isBlanked(field)) finished[field] = emptyAt(record, field);
-	return { unused, before, finished: finished as Values, hasMoved };
+	}
+	return { unused, before, finished: finished as Values, hasMoved, read };
 };
-
-export const followedIn = (record: RecordSchema, values: Values, stored: Values | null) =>
-	passOf(record, values, stored).finished;
 
 export const leadingTo = (
 	record: RecordSchema,
@@ -165,9 +208,10 @@ export const useProblemsIn = (
 	record: RecordSchema,
 	values: Values,
 	stored: Values | null,
-	sent: readonly string[]
+	sent: readonly string[],
+	sources?: Sources
 ): readonly Unfit[] => {
-	const { unused, before, hasMoved } = passOf(record, values, stored);
+	const { unused, before, hasMoved } = passedIn(record, values, stored, sources);
 	return Object.entries(useIn(record).when).flatMap(([field, { needed }]) => {
 		const [value, isSent] = [values[field], sent.includes(field)];
 		if (value === undefined && stored) return [];
@@ -177,7 +221,7 @@ export const useProblemsIn = (
 			{
 				at: pathsOf(field, record.fields[field]),
 				text,
-				reads: [...followsIn(record, field), field]
+				reads: [...decidingIn(record, field), field]
 			}
 		];
 		if (unused.has(field)) {
