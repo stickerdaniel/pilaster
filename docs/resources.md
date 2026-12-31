@@ -1038,7 +1038,8 @@ export class FairRecord extends Records.Aggregate('Fair', {
 - A field out of use is empty. The server refuses a value for it, and the field says "Leave this empty. It is only used while Tickets is For sale."
 - When a person sets the tickets to "Free", the server empties the price and the seats in the same change. When somebody else changed the price meanwhile, the person is asked first.
 - A field that decides can wait for another field itself. The server empties the whole chain.
-- A record from before the word keeps its values until somebody changes a field that decides about them. Archive and restore ask nothing.
+- A record from before the word keeps its values until somebody changes a field that decides about them. Archive and restore ask nothing. After such a change, the way back to these values is refused at the field out of use, with "Undo", with "Go back to this" and for a link that a person adds again.
+- A text of nothing but spaces counts as empty.
 
 A form, an [import](import.md), an [agent](agents.md), a script and a run on many records meet the same rule. A command of your own on this aggregate needs `RecordUnfit` in its `rejects`. The answer of a change names the emptied fields in `changed`, for a person who may open the record.
 
