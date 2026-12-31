@@ -134,8 +134,7 @@ test('a download that fails says so, and the next one works', async ({
 }) => {
 	const answers = [
 		{ status: 503, body: 'down' },
-		{ status: 404, body: 'gone' },
-		...(browserName === 'webkit' ? [] : ['closed' as const])
+		{ status: 404, body: 'gone' }
 	];
 	await open(page, few, { path: `/parts/${VALVE}` });
 	const main = page.getByRole('main');
@@ -143,16 +142,20 @@ test('a download that fails says so, and the next one works', async ({
 	const alert = main.getByRole('alert').filter({ hasText: /./ });
 	const photo = main.getByRole('button', { name: 'Open Radiator valve.jpg' }).locator('img');
 	await expect(photo).toHaveJSProperty('naturalWidth', 320);
-	for (const answer of answers) {
-		await page.route(
-			'**/api/files?*',
-			(route) => (answer === 'closed' ? route.abort('connectionclosed') : route.fulfill(answer)),
-			{ times: 1 }
-		);
+	const failsThenWorks = async (restore?: () => Promise<void>) => {
 		await button.click();
 		await expect(alert).toHaveText('The file could not be opened. Try again.');
+		await restore?.();
 		await downloadBy(page, button);
 		await expect(alert).toHaveCount(0);
+	};
+	for (const answer of answers) {
+		await page.route('**/api/files?*', (route) => route.fulfill(answer), { times: 1 });
+		await failsThenWorks();
+	}
+	if (browserName !== 'webkit') {
+		await Effect.runPromise(few.cutFiles(true));
+		await failsThenWorks(() => Effect.runPromise(few.cutFiles(false)));
 	}
 	await page.waitForTimeout(500);
 	await expect(alert).toHaveCount(0);

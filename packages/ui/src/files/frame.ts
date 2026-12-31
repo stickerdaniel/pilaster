@@ -19,8 +19,18 @@ export const download = (address: string, id?: string) =>
 			)
 		);
 		return yield* Effect.callback<string>((resume) => {
-			frame.onload = () => resume(Effect.succeed(UNOPENED));
+			const timings = new PerformanceObserver((list) => {
+				if (list.getEntriesByName(frame.src).length > 0) fail();
+			});
+			const fail = () => {
+				timings.disconnect();
+				resume(Effect.succeed(UNOPENED));
+			};
+			timings.observe({ type: 'resource' });
+			frame.onload = fail;
+			frame.onerror = fail;
 			document.body.append(frame);
+			return Effect.sync(() => timings.disconnect());
 		});
 	}).pipe(Effect.timeoutOrElse({ duration: '1 minute', orElse: () => Effect.succeed('') }));
 
