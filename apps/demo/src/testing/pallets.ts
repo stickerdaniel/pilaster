@@ -13,6 +13,7 @@ import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { visit } from './app.ts';
+import { withRows } from './rows.ts';
 import { PEOPLE, type Role } from './yard.ts';
 
 class DepotRecord extends Records.Aggregate('Depot', {
@@ -94,9 +95,16 @@ export const openDock = Effect.gen(function* () {
 	const inProcess = DockApi.layerClientInProcess.pipe(
 		Layer.provide(Layer.succeedContext(services))
 	);
-	const client = yield* Effect.provide(
-		DockApi.clientInProcess,
-		Layer.merge(Layer.succeedContext(services), carry(Effect.succeed(`${PEOPLE.office.id}:script`)))
+	const client = withRows(
+		yield* Effect.provide(
+			DockApi.clientInProcess,
+			Layer.merge(
+				Layer.succeedContext(services),
+				carry(Effect.succeed(`${PEOPLE.office.id}:script`))
+			)
+		),
+		DockApi,
+		services
 	);
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))

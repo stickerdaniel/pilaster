@@ -27,6 +27,7 @@ import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { withRows } from './rows.ts';
 
 export const PEOPLE = {
 	office: { id: '1', name: 'Arlo Ashdown', role: 'office', teamIds: [] },
@@ -205,12 +206,15 @@ export const openHouse = Effect.gen(function* () {
 		Layer.provide(Layer.succeedContext(services))
 	);
 	const clientFor = (role: Role) =>
-		Effect.provide(
-			HouseApi.clientInProcess,
-			Layer.merge(
-				Layer.succeedContext(services),
-				carry(Effect.succeed(`${PEOPLE[role].id}:script`))
-			)
+		Effect.map(
+			Effect.provide(
+				HouseApi.clientInProcess,
+				Layer.merge(
+					Layer.succeedContext(services),
+					carry(Effect.succeed(`${PEOPLE[role].id}:script`))
+				)
+			),
+			(client) => withRows(client, HouseApi, services)
 		);
 	const clients = { office: yield* clientFor('office'), reception: yield* clientFor('reception') };
 	const client = clients.office;
