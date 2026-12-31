@@ -253,6 +253,8 @@ test('a number from other records stays in its row after a move', async ({ page 
 					.trim()
 			)
 		);
+	await expect.poll(rows).toEqual(['Album 3 3', 'Album 2 2', 'Album 1 1']);
+	await ownOrder(page).click();
 	await expect.poll(rows).toEqual(['Album 1 1', 'Album 2 2', 'Album 3 3']);
 	await dragTo(page, 'Album 3', 'Album 1', -4);
 	await expect.poll(rows).toEqual(['Album 3 3', 'Album 1 1', 'Album 2 2']);
@@ -260,6 +262,41 @@ test('a number from other records stays in its row after a move', async ({ page 
 	await expect.poll(rows).toEqual(['Album 1 1', 'Album 2 2', 'Album 3 3']);
 	await ownOrder(page).click();
 	await expect.poll(rows).toEqual(['Album 3 3', 'Album 1 1', 'Album 2 2']);
+});
+
+test('a view keeps the own order, and a change of two people names it', async ({ page }) => {
+	const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+	const named = page.locator('[data-slot=view-name]');
+	await openAt(page, '/albums?album=1&album=1&album=1');
+	await stands(page, ['Album 3', 'Album 2', 'Album 1']);
+	await ownOrder(page).click();
+	await stands(page, ['Album 1', 'Album 2', 'Album 3']);
+	await expect(handle(page, 'Album 1')).toBeVisible();
+
+	await press('Save view');
+	const saving = page.getByRole('dialog', { name: 'Save view' });
+	await expect(saving).toContainText('the own order');
+	await saving.getByLabel('Name').fill('Ranking');
+	await saving.getByRole('checkbox', { name: /^For everybody/ }).click();
+	await saving.getByRole('button', { name: 'Save view' }).click();
+	await expect(named).toHaveText('Ranking');
+
+	await press('Name');
+	await expect(named).toHaveText('Ranking, changed');
+	await page.getByRole('link', { name: 'Ranking', exact: true }).click();
+	await expect(named).toHaveText('Ranking');
+	await stands(page, ['Album 1', 'Album 2', 'Album 3']);
+	await expect(handle(page, 'Album 1')).toBeVisible();
+
+	await press('Name');
+	await page.getByRole('searchbox').fill('Album 1');
+	await stands(page, ['Album 1']);
+	await page.evaluate(() => window.ranks.searchView('Album'));
+	await press('Save');
+	const changed = page.getByRole('dialog', { name: /changed this view/ });
+	await expect(changed).toContainText('Own order');
+	await expect(changed).not.toContainText('Own order, ascending');
+	await expect(changed).toContainText('Name, ascending');
 });
 
 test('a filtered list and a lens without a sort have handles, others have none', async ({

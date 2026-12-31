@@ -4,6 +4,7 @@ import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { connect, RecordStore } from '#repo/source-domain';
@@ -80,6 +81,8 @@ class Albums extends Records.Resource('Albums', {
 	right: MayListBookings,
 	title: 'name',
 	sorts: ['name'],
+	search: ['name'],
+	sort: { by: 'name', descending: true },
 	lists: [{ of: () => Tracks, through: 'albumId' }]
 }) {}
 
@@ -163,6 +166,21 @@ export const openRanks = Effect.fn(function* (count: number, albums: readonly nu
 	});
 	const move = (id: string, after: string | null, before: string | null) =>
 		client.ReorderSong({ id, after, before });
+	const searchView = (search: string) =>
+		Effect.gen(function* () {
+			const { team } = yield* client.PilasterPulse({ desk: null, team: null });
+			for (const { version, ...view } of team?.views ?? [])
+				yield* client.PilasterShareViews({
+					change: {
+						_tag: 'KeepView',
+						view: {
+							...Struct.pick(view, ['id', 'name', 'resource', 'filters', 'sort']),
+							search
+						},
+						replaces: version
+					}
+				});
+		});
 	const [{ id }] = PEOPLE;
 	const lowered = { ...PEOPLE[0], role: 'reception' as const };
 	return {
@@ -170,6 +188,7 @@ export const openRanks = Effect.fn(function* (count: number, albums: readonly nu
 		moves,
 		lower: persons.write([{ id, row: lowered, stream: 'script', seq: PEOPLE.length + 1 }]),
 		move,
+		searchView,
 		sent: () => sent,
 		archive: (id: string) => client.ArchiveSong({ id })
 	};

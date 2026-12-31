@@ -9,9 +9,10 @@ import '../src/app.css';
 
 type Opened = Effect.Success<ReturnType<typeof openRanks>>;
 
-const handleOn = ({ moves, move, archive, sent, lower }: Opened) => ({
+const handleOn = ({ moves, move, archive, sent, lower, searchView }: Opened) => ({
 	sent,
 	lower: () => Effect.runPromise(lower),
+	searchView: (search: string) => Effect.runPromise(searchView(search)),
 	hold: () => Effect.runPromise(Latch.close(moves)),
 	release: () => Effect.runPromise(Latch.open(moves)),
 	archive: (id: string) => Effect.runPromise(Effect.asVoid(archive(id))),
