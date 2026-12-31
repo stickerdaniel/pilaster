@@ -95,7 +95,7 @@ export {
 	type AvailableAlone,
 	type AvailableOn
 } from './availability.ts';
-export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
+export { acceptsNull, hasDefault, isList, itemsOf, present } from './ast.ts';
 export { decodedIn, encodedIn, hitOf, lineOf, valueIn, type Hit } from './hit.ts';
 export { leavesOut } from './count-input.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
@@ -165,7 +165,15 @@ export {
 	type IsAttachment,
 	type PictureShape
 } from './file.ts';
-export { inPlaceOf, plainSecret, secretIn, secretsIn, SecretBox, type SecretOf } from './secret.ts';
+export {
+	inPlaceOf,
+	PLAIN_BOX,
+	plainSecret,
+	secretIn,
+	secretsIn,
+	SecretBox,
+	type SecretOf
+} from './secret.ts';
 export {
 	labelIn,
 	languageOf,

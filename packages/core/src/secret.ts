@@ -60,9 +60,9 @@ export const inPlaceOf = (schema: Schema.Constraint, inner: Schema.Constraint) =
 	return SchemaAST.isOptional(schema.ast) ? Schema.optionalKey(held) : held;
 };
 
-const PLAIN = 'plain.';
+export const PLAIN_BOX = 'plain.';
 
 export const plainSecret = (of: string, id: string, value: string): SecretBox => ({
 	subject: `${of}/${id}`,
-	box: `${PLAIN}${JSON.stringify(value)}`
+	box: `${PLAIN_BOX}${JSON.stringify(value)}`
 });

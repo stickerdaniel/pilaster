@@ -1,12 +1,12 @@
 import * as Effect from 'effect/Effect';
-import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import {
 	hasDefault,
 	initialOf,
 	inPlaceOf,
 	inputValuesOf,
-	plainSecret,
+	PLAIN_BOX,
+	present,
 	secretIn,
 	secretInputsOf,
 	SecretBox,
@@ -16,8 +16,6 @@ import {
 type Fields = Schema.Struct.Fields;
 
 export const isBox = Schema.is(SecretBox);
-
-const [PLAIN] = plainSecret('', '', '').box.split('""') as [string];
 
 const withSecrets = (
 	fields: Fields,
@@ -29,13 +27,10 @@ const withSecrets = (
 			const secret = secretIn(schema);
 			if (!secret) return [field, schema];
 			const { ast } = schema;
-			const [held] = [ast, ...('types' in ast ? ast.types : [])].flatMap(({ annotations }) =>
-				annotations?.secret ? [annotations] : []
-			);
 			const named = inPlaceOf(
 				schema,
 				inner(secret.value).annotate({
-					...held,
+					...present(ast).annotations,
 					...ast.annotations,
 					...ast.context?.annotations,
 					secret: { ...secret, of }
@@ -66,7 +61,7 @@ export const secretMistake = (schema: Schema.Constraint) =>
 
 const fits = (inner: Schema.Codec<string>, json: string) => {
 	try {
-		return Option.isSome(Schema.decodeUnknownOption(Schema.fromJsonString(inner))(json));
+		return Schema.is(inner)(JSON.parse(json));
 	} catch {
 		return false;
 	}
@@ -78,11 +73,11 @@ const mistakeOf = (
 	inner: Schema.Codec<string>,
 	subject: string | undefined
 ) => {
-	if (!isBox(value) || !value.box.startsWith(PLAIN))
-		return `${field} takes a new value, as { subject, box } with ${PLAIN} and the text as JSON in box`;
+	if (!isBox(value) || !value.box.startsWith(PLAIN_BOX))
+		return `${field} takes a new value, as { subject, box } with ${PLAIN_BOX} and the text as JSON in box`;
 	if (subject !== undefined && value.subject !== subject)
-		return `${field} belongs to the record beside it, so its subject is the name of the aggregate, a slash and the id`;
-	return fits(inner, value.box.slice(PLAIN.length))
+		return `${field} belongs to the record beside it, so its subject is ${subject}`;
+	return fits(inner, value.box.slice(PLAIN_BOX.length))
 		? undefined
 		: `${field} holds a value that its schema refuses`;
 };
