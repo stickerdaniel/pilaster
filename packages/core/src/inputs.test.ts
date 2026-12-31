@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import { expect, test } from 'vitest';
 import * as Admin from './internal.ts';
 import { command, MayEnter } from './testing/loans.ts';
@@ -102,6 +103,50 @@ test('a value the command refuses is told at its input, in the words of the sche
 		{ input: 'size', message: 'Enter a whole number.' },
 		{ input: 'tag', message: 'Only new tools.' }
 	]);
+});
+
+test('another building sends the stored room along, in a part too, and a hidden room stays out', () => {
+	const at = { buildingId: Schema.String, roomId: Schema.NullOr(Schema.String) };
+	const Meal = Schema.Struct({ id: Schema.String, name: Schema.String, ...at });
+	const Booking = Schema.Struct({
+		id: Schema.String,
+		title: Schema.String,
+		...at,
+		meals: Admin.Parts(Meal, { title: 'name' })
+	});
+	const offer = { follows: ['buildingId'], where: () => ({}) };
+	Admin.keepOffers(Booking, { roomId: offer, 'meals.roomId': offer });
+	const Edit = Admin.Action('Edit', {
+		command: command('EditBooking', {
+			id: Schema.String,
+			title: Schema.optionalKey(Schema.String),
+			buildingId: Schema.optionalKey(at.buildingId),
+			roomId: Schema.optionalKey(at.roomId),
+			meals: Schema.optionalKey(Admin.changesOf({ meals: Booking.fields.meals }).meals)
+		}),
+		right: MayEnter,
+		on: Booking,
+		title: 'Edit',
+		given: { id: 'id' }
+	});
+	const lunch = { id: 'lunch', name: 'Lunch', buildingId: 'north', roomId: 'n1' };
+	const record = { id: 'tea', title: 'Tea', buildingId: 'north', roomId: 'n1', meals: [lunch] };
+	const sent = (typed: object, stored: object = record) =>
+		Result.getOrThrow(
+			Admin.inputOf(Edit, { record: stored as typeof record, typed: typed as never, newId: '' })
+		);
+	expect(sent({ title: 'Coffee' })).toEqual({ id: 'tea', title: 'Coffee' });
+	expect(sent({ buildingId: 'south' })).toEqual({
+		id: 'tea',
+		buildingId: 'south',
+		roomId: 'n1'
+	});
+	expect(sent({ buildingId: 'south', roomId: null })).toMatchObject({ roomId: null });
+	expect(sent({ meals: [{ ...lunch, buildingId: 'south' }] })).toMatchObject({
+		meals: { changed: { lunch: { buildingId: 'south', roomId: 'n1' } } }
+	});
+	const hidden = Struct.omit(record, ['roomId']);
+	expect(sent({ buildingId: 'south' }, hidden)).toEqual({ id: 'tea', buildingId: 'south' });
 });
 
 test('the button of an action follows its title, also when a copy changes the title', () => {
