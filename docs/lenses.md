@@ -74,18 +74,19 @@ The lens then says `where: ({ now }) => ({ dueOn: { lt: dayOf(now) } })`.
 
 `from` and `where` are required.
 
-| Option    | What it sets                                                 | Without it                     |
-| --------- | ------------------------------------------------------------ | ------------------------------ |
-| `from`    | the aggregate of the resource                                |                                |
-| `where`   | the records of the lens                                      |                                |
-| `title`   | the heading and the entry in the menu                        | made from the name of the lens |
-| `help`    | a line under the heading                                     | the link to all records alone  |
-| `right`   | a [right](rights.md) beside the one of the resource          | the right of the resource      |
-| `list`    | the columns                                                  | the columns of the resource    |
-| `sort`    | the order at the start, and after the third click            | the `sort` of the resource     |
-| `filters` | the fields with a [filter](resources.md#filter-a-list)       | no filter                      |
-| `actions` | some of the [actions](actions.md) of the resource            | every action on a record       |
-| `waits`   | `true` shows [how many records wait](#how-many-records-wait) | no number                      |
+| Option    | What it sets                                                                                 | Without it                     |
+| --------- | -------------------------------------------------------------------------------------------- | ------------------------------ |
+| `from`    | the aggregate of the resource                                                                |                                |
+| `where`   | the records of the lens                                                                      |                                |
+| `has`     | conditions over [other records](resources.md#ask-the-records-that-name-this-one) for `where` | none                           |
+| `title`   | the heading and the entry in the menu                                                        | made from the name of the lens |
+| `help`    | a line under the heading                                                                     | the link to all records alone  |
+| `right`   | a [right](rights.md) beside the one of the resource                                          | the right of the resource      |
+| `list`    | the columns                                                                                  | the columns of the resource    |
+| `sort`    | the order at the start, and after the third click                                            | the `sort` of the resource     |
+| `filters` | the fields with a [filter](resources.md#filter-a-list)                                       | no filter                      |
+| `actions` | some of the [actions](actions.md) of the resource                                            | every action on a record       |
+| `waits`   | `true` shows [how many records wait](#how-many-records-wait)                                 | no number                      |
 
 A column with a [number of a metric](dashboards.md#show-numbers-in-each-row) stands in the lenses of a resource too. A person hides it in each list with the button "Columns".
 
@@ -144,6 +145,7 @@ A lens is absent for a person in these cases, and its address says that the page
 
 - The person lacks the `right` of the lens or one of the rights of the resource.
 - `where`, `sort`, `filters` or a condition of one of its filters name a field that `access` may hide from this person. The rows would tell its value.
+- `has` asks [other records](resources.md#ask-the-records-that-name-this-one) that this person may not both list and open, or a field of them that `access` may hide.
 
 The server refuses a query for such a lens with `LensMissing`, the same answer as for a name that nobody declared.
 

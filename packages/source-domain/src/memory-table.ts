@@ -9,6 +9,7 @@ import {
 	exact,
 	type Amount,
 	type AnyRow,
+	type Asked,
 	type Order,
 	type Related,
 	type Selection,
@@ -30,7 +31,7 @@ const beginsWith = (fields: Fields, row: AnyRow, field: string, term: string) =>
 const holdsTerm = (fields: Fields, row: AnyRow, field: string, term: string) =>
 	Object.values(searchedIn(fields, row, field)).some((text) => text.includes(term));
 
-export type RowsOf = (related: Related) => readonly AnyRow[];
+export type RowsOf = (related: Related & Pick<Selection<AnyRow>, 'within'>) => readonly AnyRow[];
 
 const meantBy = (rowsOf: RowsOf, refers: Sought['refers']) =>
 	Object.entries(refers).map(
@@ -44,6 +45,17 @@ const finds = (schema: Fields, rowsOf: RowsOf, { term, fields, refers, begins }:
 	return (row: AnyRow) =>
 		fields.some((field) => matches(schema, row, field, term)) ||
 		meant.some(([field, ids]) => [cellOf(row, field)].flat().some((held) => ids.has(String(held))));
+};
+
+const holdsAsked = <Row extends AnyRow>(rowsOf: RowsOf, { where, has }: Asked<Row>) => {
+	const named = Object.entries(has).map(
+		([name, { through, ...held }]) =>
+			[name, new Set(rowsOf(held).map((row) => cellOf(row, through)))] as const
+	);
+	return (row: Row) => {
+		const answers = Object.fromEntries(named.map(([name, ids]) => [name, ids.has(row.id)]));
+		return matches(where, { ...row, ...answers });
+	};
 };
 
 const holdsTerms = (fields: Fields, row: AnyRow, selection: Pick<Selection<never>, 'contains'>) =>
@@ -92,14 +104,16 @@ export const memoryTable = <Row extends AnyRow>(
 		return (row: Row) =>
 			matches(where, row) && among.every(([field, ids]) => ids.has(String(cellOf(row, field))));
 	};
-	const rowsIn = ({ search, contains, either, ...chosen }: Selection<Row>) => {
+	const rowsIn = ({ search, contains, either, asked, ...chosen }: Selection<Row>) => {
 		const isChosen = isIn(chosen);
 		const branches = either?.map(isIn);
+		const conditions = asked?.map((each) => holdsAsked(rowsOf, each)) ?? [];
 		const isFound = search && finds(fields, rowsOf, search);
 		return [...kept.values()].flatMap(({ row }) =>
 			row &&
 			isChosen(row) &&
 			(branches?.some((isInBranch) => isInBranch(row)) ?? true) &&
+			conditions.every((isHeld) => isHeld(row)) &&
 			(!isFound || isFound(row)) &&
 			holdsTerms(fields, row, { contains })
 				? [row]

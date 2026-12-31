@@ -4,6 +4,7 @@ import type { SqlClient } from 'effect/sql/SqlClient';
 import type { Fragment } from 'effect/sql/Statement';
 import { refuse } from '#repo/core/internal';
 import { KINDS, type Kind } from './flat.ts';
+import { answersIn } from './held.ts';
 
 const PRIVATE_PLANE = 0x100000;
 const LAST_CODE_POINT = '\u{10FFFF}';
@@ -187,20 +188,34 @@ export const filtersOn = (sql: SqlClient, placeOf: (field: string) => Place) => 
 		}))})`;
 	};
 
+	const answered = (clause: Fragment, wanted: unknown) => {
+		const { yes, no } = answersIn(wanted);
+		if (yes) return no ? always : clause;
+		return no ? not(clause) : never;
+	};
+
 	const matching = (
 		filter: Domain.Filter<unknown>,
-		placeIn: (field: string) => Place = placeOf
+		placeIn: (field: string) => Place = placeOf,
+		has: { readonly [name in string]?: Fragment } = {}
 	): Fragment => {
 		const { AND, OR, NOT, ...fields } = filter;
 		return every([
-			...(AND ? [every(AND.map((each) => matching(each, placeIn)))] : []),
-			...(OR ? [some(OR.map((each) => matching(each, placeIn)))] : []),
-			...(NOT ? [not(matching(NOT, placeIn))] : []),
-			...Object.entries(fields).flatMap(([name, wanted]) =>
-				wanted === undefined ? [] : [field(placeIn(name), wanted)]
-			)
+			...(AND ? [every(AND.map((each) => matching(each, placeIn, has)))] : []),
+			...(OR ? [some(OR.map((each) => matching(each, placeIn, has)))] : []),
+			...(NOT ? [not(matching(NOT, placeIn, has))] : []),
+			...Object.entries(fields).flatMap(([name, wanted]) => {
+				if (wanted === undefined) return [];
+				const clause = Object.hasOwn(has, name) ? has[name] : undefined;
+				return [clause ? answered(clause, wanted) : field(placeIn(name), wanted)];
+			})
 		]);
 	};
 
-	return { matching: (filter: Domain.Filter<unknown>) => matching(filter), every, some };
+	return {
+		matching: (filter: Domain.Filter<unknown>, has?: { readonly [name in string]?: Fragment }) =>
+			matching(filter, placeOf, has),
+		every,
+		some
+	};
 };

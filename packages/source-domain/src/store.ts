@@ -27,6 +27,8 @@ export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly sorts: readonly string[];
 	readonly by?: string;
 	readonly placedWithin?: string;
+	readonly ends?: readonly [string, string];
+	readonly asks?: boolean;
 }
 
 interface Text {
@@ -45,6 +47,18 @@ export interface Within {
 	readonly [field: string]: Related;
 }
 
+export interface Held {
+	readonly table: string;
+	readonly through: string;
+	readonly where: Domain.Filter<AnyRow>;
+	readonly within?: Within;
+}
+
+export interface Asked<Row> {
+	readonly where: Domain.Filter<Row>;
+	readonly has: { readonly [name in string]: Held };
+}
+
 export interface Sought extends Text {
 	readonly refers: { readonly [field in string]: readonly string[] | Related };
 }
@@ -53,6 +67,7 @@ export interface Selection<Row> {
 	readonly where: Domain.Filter<Row>;
 	readonly within?: Within;
 	readonly either?: ReadonlyArray<Pick<Selection<Row>, 'where' | 'within'>>;
+	readonly asked?: ReadonlyArray<Asked<Row>>;
 	readonly search?: Sought;
 	readonly contains?: { readonly [field in string]?: ReadonlyArray<Contains | null | Present> };
 }
