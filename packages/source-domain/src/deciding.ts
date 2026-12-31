@@ -33,7 +33,7 @@ import { checkChosen, seesDeletion, type Chosen } from './references.ts';
 import { initialsOf, type Actor } from './flat.ts';
 import { filingOf, type Announced } from './files/filing.ts';
 import { fitOf } from './fit.ts';
-import { fitsWith } from './fitting.ts';
+import { fitsWith, sentAlong } from './fitting.ts';
 import { guardOf } from './guard.ts';
 import { touchedMeanwhile } from './meanwhile.ts';
 import { listedFor, mayOpenWith, type Listed } from './origin.ts';
@@ -324,7 +324,18 @@ export const decidingWith = ({
 		const sent = Object.keys(input.changes);
 		yield* checkLists(person, found.record, input.changes, choices);
 		const edited = next(found, withoutGone(settled(found.record, input.changes), yield* goneNow));
-		yield* guard.changes(person, found.record, edited, sent);
+		const unseen = [found.record, edited].flatMap((record) =>
+			withheldFrom(guarded, person, record)
+		);
+		const along = mayOpen(person)
+			? sentAlong(shown, sent, found.record, edited).filter((field) => !unseen.includes(field))
+			: [];
+		yield* guard.changes(
+			person,
+			found.record,
+			edited,
+			sent.filter((field) => !along.includes(field))
+		);
 		const compared = Struct.pick(edits, sent);
 		const meanwhile = touchedMeanwhile(compared, {
 			stored: found.record,

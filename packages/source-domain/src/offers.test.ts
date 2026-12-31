@@ -261,6 +261,43 @@ const ended = (client: Client, id: string) =>
 		})
 	);
 
+const talk = { id: 'talk', title: 'Talk', people: 10, roomId: 'n1', backId: null } as const;
+
+test('a person who may only read the room changes the people while the room still fits', () =>
+	run(({ ada, gil }) =>
+		Effect.gen(function* () {
+			yield* ada.client.CreateTalk(talk);
+			const send = (changes: object, revision = 1) =>
+				gil.client.UpdateTalk({ id: 'talk', revision, changes });
+			expect(yield* refusal(send({ people: 60, roomId: 'n1' }))).toMatchObject(
+				unfit('roomId', 'n1', ['people'])
+			);
+			expect(yield* refusal(send({ people: 12, roomId: 'n2' }))).toMatchObject({
+				_tag: 'FieldClosed',
+				field: 'roomId'
+			});
+			expect(yield* refusal(send({ title: 'Speech', roomId: 'n1' }))).toMatchObject({
+				_tag: 'FieldClosed'
+			});
+			const { reply } = yield* send({ people: 12, roomId: 'n1' });
+			expect(reply.changed).toEqual(['people']);
+		})
+	));
+
+test('a guess at a room that a person may not see is refused alike, also when it is right', () =>
+	run(({ ada, gil }) =>
+		Effect.gen(function* () {
+			yield* ada.client.CreateTalk({ ...talk, roomId: null, backId: 'n1' });
+			const guess = (backId: string) =>
+				refusal(
+					gil.client.UpdateTalk({ id: 'talk', revision: 1, changes: { people: 12, backId } })
+				);
+			const right = yield* guess('n1');
+			expect(right).toMatchObject({ _tag: 'FieldClosed', field: 'backId' });
+			expect(yield* guess('n2')).toEqual(right);
+		})
+	));
+
 test('a run on many leaves out each booking whose room does not fit the new building', () =>
 	run(({ ada: { client } }) =>
 		Effect.gen(function* () {

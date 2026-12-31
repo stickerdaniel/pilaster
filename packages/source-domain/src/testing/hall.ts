@@ -41,7 +41,8 @@ const Room = Schema.Struct({
 	buildingId: Schema.String.pipe(Admin.refersTo(() => BuildingRecord.schema)),
 	state: Admin.Choice({ open: 'Open', closed: 'Closed' }),
 	secret: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(no)),
-	alarmed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(no))
+	alarmed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(no)),
+	seats: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(50)))
 });
 class RoomRecord extends Records.Aggregate('Room', {
 	schema: Room,
@@ -162,7 +163,35 @@ class Keyholders extends Records.Resource('Keyholders', {
 	right: MayBorrow
 }) {}
 
-const resources = Records.all(Buildings, Rooms, Bookings, Keyholders);
+const seated = {
+	follows: ['people'],
+	where: ({ record }: { readonly record: { readonly people: number } }) => ({
+		seats: { gte: record.people }
+	})
+} as const;
+class TalkRecord extends Records.Aggregate('Talk', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		title: Schema.String,
+		people: Schema.Int,
+		roomId: Schema.NullOr(roomRef),
+		backId: Schema.NullOr(roomRef)
+	}),
+	right: MayBorrow,
+	access: {
+		roomId: { readOnly: ({ person }) => person.role === 'guest' },
+		backId: { hidden: ({ person }) => person.role === 'guest' }
+	},
+	offers: { roomId: seated, backId: seated }
+}) {}
+class Talks extends Records.Resource('Talks', {
+	from: TalkRecord,
+	right: MayBorrow,
+	title: 'title',
+	imports: { right: MayBorrow, by: 'title' }
+}) {}
+
+const resources = Records.all(Buildings, Rooms, Bookings, Keyholders, Talks);
 class Hall extends Domain.Model('Hall', resources) {}
 export class HallApi extends Domain.Api('HallApi', { model: Hall }) {}
 const hall = connect(HallApi);

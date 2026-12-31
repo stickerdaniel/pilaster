@@ -62,6 +62,22 @@ export const followedFrom = (schema: RecordSchema, path: string, sent: Values): 
 	);
 };
 
+export const sentAlong = (
+	shown: RecordSchema,
+	sent: readonly string[],
+	stored: Values,
+	edited: Values
+) => {
+	const isSame = (field: string) => Equal.equals(stored[field], edited[field]);
+	return Object.entries(offersIn(shown)).flatMap(([field, { follows = [] }]) =>
+		sent.includes(field) &&
+		isSame(field) &&
+		follows.some((each) => sent.includes(each) && !isSame(each))
+			? [field]
+			: []
+	);
+};
+
 interface Place {
 	readonly at: (field: string) => string;
 	readonly values: Values;

@@ -145,6 +145,10 @@ test('another building sends the stored room along, in a part too, and a hidden 
 	expect(sent({ meals: [{ ...lunch, buildingId: 'south' }] })).toMatchObject({
 		meals: { changed: { lunch: { buildingId: 'south', roomId: 'n1' } } }
 	});
+	expect(sent({ buildingId: 'south' }, { ...record, roomId: null })).toEqual({
+		id: 'tea',
+		buildingId: 'south'
+	});
 	const hidden = Struct.omit(record, ['roomId']);
 	expect(sent({ buildingId: 'south' }, hidden)).toEqual({ id: 'tea', buildingId: 'south' });
 });

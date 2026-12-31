@@ -44,7 +44,7 @@ const heldBeside = (offers: OffersIn, at: string, typed: Values, stored: Values)
 			const field = path.slice(at.length);
 			if (!path.startsWith(at) || field.includes('.') || field in typed) return [];
 			const hasMoved = follows.some((id) => id in typed && !Equal.equals(typed[id], stored[id]));
-			return hasMoved && stored[field] !== undefined ? [[field, stored[field]]] : [];
+			return hasMoved && stored[field] ? [[field, stored[field]]] : [];
 		})
 	);
 
