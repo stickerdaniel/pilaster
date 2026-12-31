@@ -11,10 +11,13 @@ import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
+	emptyValueOf,
+	leadingTo,
 	offersIn,
 	refuse,
 	spread,
 	textsOf,
+	useIn,
 	type ImportAsked,
 	type ImportChecked,
 	type ImportLeft,
@@ -382,7 +385,7 @@ export const importerOf = (
 						...told(yield* refused(given, lost))
 					} satisfies ImportChecked;
 				}
-				const { record, withheld, labels } = today;
+				const { record, withheld, locked, labels } = today;
 				const shown = matched.filter((field) => !withheld.includes(field));
 				const revision = Number(record['revision']);
 				const isUntouched = (field: string) =>
@@ -403,15 +406,26 @@ export const importerOf = (
 							shown.includes(field) && !isUntouched(field) && !isEqual(field, value)
 					)
 				);
-				const alongside = Object.fromEntries(
-					Object.entries(offersIn(listed.origin.sighted.schema)).flatMap(
-						([field, { follows = [] }]) => {
-							const value = ((isUntouched(field) ? record : values) as ImportRow['values'])[field];
-							const isNamed = value && matched.includes(field) && !withheld.includes(field);
-							return isNamed && follows.some((each) => each in changes) ? [[field, value]] : [];
-						}
-					)
-				);
+				const sighted = listed.origin.sighted.schema;
+				const heldAt = (field: string) =>
+					((isUntouched(field) ? record : values) as ImportRow['values'])[field];
+				const alongside = Object.fromEntries([
+					...Object.entries(offersIn(sighted)).flatMap(([field, { follows = [] }]) => {
+						const value = heldAt(field);
+						const isNamed = value && shown.includes(field);
+						return isNamed && follows.some((each) => each in changes) ? [[field, value]] : [];
+					}),
+					...Object.keys(useIn(sighted).when)
+						.filter(
+							(field) =>
+								shown.includes(field) &&
+								!locked.includes(field) &&
+								!(field in changes) &&
+								!Equal.equals(record[field], emptyValueOf(fields[field] ?? Schema.Never)) &&
+								leadingTo(sighted, field, Object.keys(changes)).length > 0
+						)
+						.map((field) => [field, heldAt(field)])
+				]);
 				const stillLost = lost.filter(({ fields: [field = ''] }) => !isUntouched(field));
 				const closed = matched.filter((field) => withheld.includes(field));
 				const isWanted =

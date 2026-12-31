@@ -1,10 +1,15 @@
 import * as Effect from 'effect/Effect';
 import * as Equal from 'effect/Equal';
-import { ownerOf, spread, unfitIn, type RecordChecks } from '#repo/core/internal';
+import { ownerOf, spread, unfitIn, type RecordChecks, type Unfit } from '#repo/core/internal';
 import { RecordUnfit } from './refusals.ts';
 import { withheldFrom, type AnyRecord, type AnySighted } from './sight.ts';
 
 type Values = Readonly<Record<string, unknown>>;
+
+export interface Beside {
+	readonly asked: AnyRecord;
+	readonly problems: readonly Unfit[];
+}
 
 export const fitOf =
 	(
@@ -12,23 +17,34 @@ export const fitOf =
 		checks: RecordChecks,
 		mayRead: (person: unknown, stored: AnyRecord | null, record: AnyRecord) => boolean
 	) =>
-	(person: unknown, record: AnyRecord, stored: AnyRecord | null = null, sent: object = {}) => {
+	(
+		person: unknown,
+		record: AnyRecord,
+		stored: AnyRecord | null = null,
+		sent: object = {},
+		beside: Beside = { asked: record, problems: [] }
+	) => {
 		const { fields } = sighted.schema;
 		const found = unfitIn({ fields, filters: checks.filters }, record, stored);
-		if (found.length === 0) return Effect.void;
-		const [own, all] = [sent, record].map((values) => ({
-			...values,
-			...spread(fields, values)
-		})) as [Values, Values];
-		const isOwn = (field: string) => field in own && Equal.equals(own[field], all[field]);
-		const mayKnow = mayRead(person, stored, record) ? () => true : isOwn;
+		if (found.length + beside.problems.length === 0) return Effect.void;
+		const isWhole = mayRead(person, stored, record);
 		const withheld = [record, ...(stored ? [stored] : [])].flatMap((each) =>
 			withheldFrom(sighted, person, each)
 		);
-		const isSeen = (field: string) => mayKnow(field) && !withheld.includes(ownerOf(fields, field));
-		const problems = found.map(({ at, text, reads }) => ({
-			fields: at.filter(isSeen),
-			text: [...reads, ...at].every(isSeen) ? text : null
-		}));
-		return new RecordUnfit({ problems });
+		const toldOf = (problems: readonly Unfit[], values: AnyRecord) => {
+			const [own, all] = [sent, values].map((each) => ({
+				...each,
+				...spread(fields, each)
+			})) as [Values, Values];
+			const isOwn = (field: string) => field in own && Equal.equals(own[field], all[field]);
+			const isSeen = (field: string) =>
+				(isWhole || isOwn(field)) && !withheld.includes(ownerOf(fields, field));
+			return problems.map(({ at, text, reads }) => ({
+				fields: at.filter(isSeen),
+				text: [...reads, ...at].every(isSeen) ? text : null
+			}));
+		};
+		return new RecordUnfit({
+			problems: [...toldOf(beside.problems, beside.asked), ...toldOf(found, record)]
+		});
 	};

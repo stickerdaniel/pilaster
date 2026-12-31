@@ -17,10 +17,12 @@ import {
 	inputNamesOf,
 	inputValuesOf,
 	keepOffers,
+	keepUse,
 	MOST_PARTS,
 	MOST_REFERENCES,
 	heldTakenIn,
 	ownerOf,
+	type Conditions,
 	type HoldsFile,
 	type OffersIn,
 	type Command,
@@ -105,7 +107,7 @@ import type { Checked, RulesOn } from './sight.ts';
 import { gapFor, goneFor, needsStanding, standingFor, Standings } from './standing.ts';
 import { onlyThese, StrictCommand } from './strict.ts';
 import { toldBy } from './told.ts';
-import type { WhenOn } from './use.ts';
+import { checkHiddenUse, checkWhen, linesOfUse, withHiddenUse, type WhenOn } from './use.ts';
 
 export interface Setup<Session extends Right, Person extends Actor> {
 	readonly session: Session;
@@ -340,6 +342,7 @@ const checkOwn = (
 		schema,
 		access = {},
 		offers = {},
+		when = {},
 		decide = {},
 		archives = true,
 		restores = true,
@@ -349,6 +352,7 @@ const checkOwn = (
 		readonly schema: RecordSchema;
 		readonly access?: object;
 		readonly offers?: OffersIn;
+		readonly when?: object;
 		readonly decide?: object;
 		readonly archives?: boolean;
 		readonly restores?: boolean;
@@ -385,8 +389,8 @@ const checkOwn = (
 	if (past.some((each) => event.tag === `${name}${each}`)) refuse(takenMistake(event.tag));
 	if (!isSnapshotOf(schema, event.fields)) refuse(eventMistake(tag));
 	if (!rejects.includes(RecordMissing)) refuse(missingMistake(tag));
-	if (checksOf(schema).filters.length > 0 && !rejects.includes(RecordUnfit))
-		refuse(unfitMistake(tag));
+	const mayRefuse = checksOf(schema).filters.length > 0 || Object.keys(when).length > 0;
+	if (mayRefuse && !rejects.includes(RecordUnfit)) refuse(unfitMistake(tag));
 	const guarded = inputNamesOf(command).filter((field) => field in access);
 	const twice = repeatedIn(guarded);
 	if (twice) refuse(twiceMistake(tag, twice));
@@ -473,7 +477,6 @@ const buildAggregate = <
 	const {
 		right,
 		sees,
-		access,
 		commands = [],
 		decide = {},
 		archives = true,
@@ -482,11 +485,17 @@ const buildAggregate = <
 		ordered,
 		offers = {}
 	} = options;
+	const when = (options.when ?? {}) as Conditions;
 	const asking = asker as Context.Key<never, Person>;
 	const schema: S = options.schema;
 	const record = recordOf<S>(options.schema);
-	const shown = keepOffers(stampedOf<S>(record), offers);
-	if (CHECKED) checkOffers(name, shown);
+	const shown = keepUse(keepOffers(stampedOf<S>(record), offers), { when });
+	if (CHECKED) {
+		checkOffers(name, shown);
+		checkWhen(name, schema, when);
+	}
+	checkHiddenUse(name, when, options.access as never);
+	const access = withHiddenUse(options.access ?? {}, when) as typeof options.access;
 	checkTold(name, shown, access);
 	const snapshot = snapshotOf<S>(options.schema);
 	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
@@ -542,7 +551,9 @@ const buildAggregate = <
 			],
 			reply
 		},
-		{ description: `Create ${one}. Give it an id that is not in use, such as a new UUID.` }
+		{
+			description: `Create ${one}. Give it an id that is not in use, such as a new UUID.${linesOfUse(when)}`
+		}
 	);
 	const listing = Object.values(schema.fields).some(holdsReferences)
 		? [...middleware, Standings]
@@ -570,7 +581,7 @@ const buildAggregate = <
 			reply: { ...reply, changed }
 		},
 		{
-			description: `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.`
+			description: `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.${linesOfUse(when)}`
 		}
 	);
 	const Update = listing === middleware ? Updating : needsStanding(Updating, goneFor(asked));

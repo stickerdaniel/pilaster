@@ -4,10 +4,10 @@ export interface Condition {
 	readonly while: Readonly<Record<string, readonly unknown[]>>;
 	readonly needed?: true;
 }
-export type When = Readonly<Record<string, Condition>>;
+export type Conditions = Readonly<Record<string, Condition>>;
 
 export interface Use {
-	readonly when: When;
+	readonly when: Conditions;
 }
 
 const NOTHING: Use = { when: {} };

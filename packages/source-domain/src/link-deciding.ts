@@ -150,7 +150,7 @@ export const linkDecidingWith = ({ parts, rejects, ...rules }: LinkRules) => {
 			refusedBy(choices.fit(person, record))
 		);
 		if (unfit.flat().length > 0) return yield* new ReferenceRefused({ chosen: unfit.flat() });
-		yield* Effect.forEach(begun, ({ record }) => checkValues(person, record), { discard: true });
+		yield* Effect.forEach(begun, (made) => checkValues(person, made), { discard: true });
 		const across = between.find((field) => field !== chosen) ?? between[0];
 		const hasSeveral = new Set(begun.map(({ record }) => textOf(record, across))).size > 1;
 		if (taken.length > 0)

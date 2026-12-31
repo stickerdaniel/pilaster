@@ -8,6 +8,13 @@ import { closedAmong, withheldFrom, type AnyRecord, type AnySighted } from './si
 
 type Values = Readonly<Record<string, unknown>>;
 
+export interface Turned {
+	readonly opened: readonly string[];
+	readonly left: readonly string[];
+}
+
+const NOTHING: Turned = { opened: [], left: [] };
+
 export const guardOf = (sighted: AnySighted) => {
 	const { schema } = sighted;
 	const check = (
@@ -28,7 +35,13 @@ export const guardOf = (sighted: AnySighted) => {
 			(field) => ({ ...given, [field]: unset[field] })
 		);
 	};
-	const changes = (person: unknown, stored: AnyRecord, sent: Values, set?: readonly string[]) => {
+	const changes = (
+		person: unknown,
+		stored: AnyRecord,
+		sent: Values,
+		set?: readonly string[],
+		{ opened, left }: Turned = NOTHING
+	) => {
 		const withheld = withheldFrom(sighted, person, stored);
 		const fields =
 			set ??
@@ -36,8 +49,16 @@ export const guardOf = (sighted: AnySighted) => {
 				(field) => !Equal.equals(sent[field], stored[field]) || withheld.includes(field)
 			);
 		return Effect.andThen(
-			check(fields, person, () => stored),
-			check(fields, person, (field) => ({ ...stored, ...sent, [field]: stored[field] }))
+			check(
+				fields.filter((field) => !opened.includes(field)),
+				person,
+				() => stored
+			),
+			check(
+				fields.filter((field) => !left.includes(field)),
+				person,
+				(field) => ({ ...stored, ...sent, [field]: stored[field] })
+			)
 		);
 	};
 	return {
@@ -48,14 +69,14 @@ export const guardOf = (sighted: AnySighted) => {
 			})) === undefined,
 		creates,
 		changes,
-		sets: (person: unknown, stored: AnyRecord | null, asked: Values) => {
+		sets: (person: unknown, stored: AnyRecord | null, asked: Values, turned?: Turned) => {
 			const given = Object.entries(asked).filter(([, value]) => value !== undefined);
 			const sent = mergedInto(
 				schema.fields,
 				stored ?? initialsOf(schema),
 				Struct.omit(Object.fromEntries(given), ['id'])
 			);
-			return stored ? changes(person, stored, sent) : creates(person, sent);
+			return stored ? changes(person, stored, sent, undefined, turned) : creates(person, sent);
 		}
 	};
 };

@@ -18,6 +18,7 @@ import {
 	holdsReferences,
 	inputValuesOf,
 	keepOffers,
+	keepUse,
 	MOST_REFERENCES,
 	refuse,
 	refuseUnknown,
@@ -27,6 +28,7 @@ import {
 	withArticle,
 	wordsOf,
 	type Command,
+	type Conditions,
 	type ListedIn,
 	type Mistake,
 	type OffersIn,
@@ -68,7 +70,7 @@ import {
 import type { AnyRecord, Checked, RulesOn } from './sight.ts';
 import { goneFor, needsStanding, Standings } from './standing.ts';
 import { onlyThese, StrictCommand, withoutCommitsOf } from './strict.ts';
-import type { WhenOn } from './use.ts';
+import { checkHiddenUse, checkWhen, linesOfUse, withHiddenUse, type WhenOn } from './use.ts';
 
 const MOST_PAIRS = MOST_REFERENCES;
 const SIDE = 'chosen';
@@ -293,17 +295,21 @@ const buildLink = <
 	options: LinkOptions<F, W, B, Person> & WithAccess<F, B, Person, Ac>
 ) => {
 	if (CHECKED) refuseUnknown(name, options, OPTIONS);
-	const { right, sees, access, offers = {} } = options;
+	const { right, sees, offers = {} } = options;
+	const when = (options.when ?? {}) as Conditions;
 	const between: B = options.between;
 	const own: Fields = options.schema.fields;
 	if (CHECKED) checkOwn(name, own);
 	const schema = Schema.Struct({ id: Schema.String, ...own }) as unknown as WithId<F>;
 	const record = linkedOf<F>(schema);
-	const shown = keepOffers(linkedAtOf<F>(record), offers);
+	const shown = keepUse(keepOffers(linkedAtOf<F>(record), offers), { when });
 	if (CHECKED) {
 		checkOffers(name, shown, between as never);
+		checkWhen(name, schema, when, between as never);
 		checkEnds(name, schema, between);
 	}
+	checkHiddenUse(name, when, options.access as never);
+	const access = withHiddenUse(options.access ?? {}, when) as typeof options.access;
 	checkTold(name, shown, access);
 	const rest = Struct.omit(schema.fields, between as never) as unknown as Fields;
 	const editing = Schema.Struct(rest) as unknown as RestWithId<F, B>;
@@ -348,7 +354,7 @@ const buildLink = <
 				reply: { ids: Schema.Array(Schema.String) }
 			},
 			{
-				description: `Link each record of ${between[0]} with each record of ${between[1]}, at most ${MOST_PAIRS} pairs at a time. All of them will be saved, or none. chosen names the field that a refusal of a pair will stand at, ${between[1]} if you leave it out.`
+				description: `Link each record of ${between[0]} with each record of ${between[1]}, at most ${MOST_PAIRS} pairs at a time. All of them will be saved, or none. chosen names the field that a refusal of a pair will stand at, ${between[1]} if you leave it out.${linesOfUse(when)}`
 			}
 		)
 	);
@@ -380,7 +386,7 @@ const buildLink = <
 			}
 		},
 		{
-			description: `Change ${withArticle(words)}. Send only the fields that change, and the revision that you read last. The two records that it links stay.`
+			description: `Change ${withArticle(words)}. Send only the fields that change, and the revision that you read last. The two records that it links stay.${linesOfUse(when)}`
 		}
 	);
 	const Update = holdsLists
