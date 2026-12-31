@@ -1,5 +1,5 @@
 import { TABLE } from '@alchemy.run/effect-cluster/ObjectHost';
-import type * as Clock from 'effect/Clock';
+import * as Clock from 'effect/Clock';
 import * as Context from 'effect/Context';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
@@ -61,6 +61,8 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 	);
 };
 
+const SOON = 10_000;
+
 export const openPlaces = Effect.fn(function* ({ emptyDatabase }: Postgres) {
 	const { client } = yield* emptyDatabase;
 	const context = yield* Layer.build(client);
@@ -92,20 +94,27 @@ export const openPlaces = Effect.fn(function* ({ emptyDatabase }: Postgres) {
 			Effect.map((found) => found.map(({ id }) => id)),
 			Effect.orElseSucceed((): readonly string[] => [])
 		);
-	const underway = sql<{ readonly place: string }>`
-		SELECT object || ' ' || key AS place FROM ${sql(TABLE)}
-		WHERE starts_with(key, 'cb:') ORDER BY 1`.pipe(
-		Effect.map((found) => found.map(({ place }) => place)),
-		Effect.orDie
-	);
+	const underway = (dueBefore?: number) =>
+		sql<{ readonly place: string }>`
+			SELECT object || ' ' || key AS place FROM ${sql(TABLE)}
+			WHERE starts_with(key, 'cb:')
+			AND ${dueBefore === undefined ? sql`TRUE` : sql`(value::json ->> 'due')::float8 < ${dueBefore}`}
+			ORDER BY 1`.pipe(
+			Effect.map((found) => found.map(({ place }) => place)),
+			Effect.orDie
+		);
 	const quiet = (patience?: `${number} seconds`) =>
-		eventually(underway, (places) => places.length === 0, patience);
+		eventually(underway(), (places) => places.length === 0, patience);
+	const atRest = eventually(
+		Effect.flatMap(Clock.currentTimeMillis, (now) => underway(now + SOON)),
+		(places) => places.length === 0
+	);
 	const resting = Effect.map(
 		sql`SELECT 1 FROM cluster_messages
 			WHERE payload::json ->> 'name' = 'kept' AND payload::json ->> 'workflowName' LIKE '%/PilasterRunWork'`,
 		(found) => found.length
 	);
-	return { sql, database, tables, placesOf, idsIn, quiet, resting };
+	return { sql, database, tables, placesOf, idsIn, quiet, atRest, resting };
 });
 
 interface Hosting {
@@ -117,7 +126,7 @@ export const databaseOf = <Options extends object, Shop, E>(
 	open: (options: Options & Hosting) => Effect.Effect<Shop, E, Scope.Scope>
 ) =>
 	Effect.fn(function* (postgres: Postgres) {
-		const { sql, database, tables, placesOf, idsIn, quiet } = yield* openPlaces(postgres);
+		const { sql, database, tables, placesOf, idsIn, quiet, atRest } = yield* openPlaces(postgres);
 		const serve = Effect.fn(function* (
 			{
 				ending,
@@ -141,7 +150,17 @@ export const databaseOf = <Options extends object, Shop, E>(
 			}).pipe(Scope.provide(scope));
 			return { ...shop, stop: Scope.close(scope, Exit.void) };
 		});
-		return { sql, database, tables, placesOf, places: placesOf(SECRET), idsIn, quiet, serve };
+		return {
+			sql,
+			database,
+			tables,
+			placesOf,
+			places: placesOf(SECRET),
+			idsIn,
+			quiet,
+			atRest,
+			serve
+		};
 	});
 export const openDatabase = databaseOf<
 	Release & Pick<Serving, 'clock' | 'heard' | 'onRunner'>,
