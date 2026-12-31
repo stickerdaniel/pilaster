@@ -604,6 +604,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			Stream.fromEffect(Effect.delay(queries.Follow, '500 millis')).pipe(
 				Stream.flatMap(({ record }) => record(id))
 			),
+		followOthers: (id: string) =>
+			Stream.unwrap(Effect.map(queries.Follow, ({ others }) => others(id))),
 		mayShare: (person: string) => mayShareViews(whole, holds(person)),
 		mayExport: (person: string) => opens === undefined && mayExport(whole, holds(person)),
 		trends,

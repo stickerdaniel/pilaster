@@ -110,7 +110,7 @@ const live = {
 
 export const MINUTE = 60_000;
 const [SECOND, DAY] = [1000, 24 * 60 * MINUTE];
-const EACH_ROUND_OF_A_LENS = 15 * SECOND;
+const EACH_ROUND = 15 * SECOND;
 
 export const timeOf = (rows: ReadonlyArray<{ readonly available: object }>, latest = DAY) =>
 	Effect.map(Clock.currentTimeMillis, (now): Timed => {
@@ -298,6 +298,7 @@ export interface Asks<R extends Admin.AnyResource, Name extends string> {
 
 export interface Followed {
 	readonly record: (id: string) => Stream.Stream<never>;
+	readonly others: (id: string) => Stream.Stream<never>;
 }
 
 const buildQueries = <R extends Admin.AnyResource>(
@@ -422,7 +423,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 		lens !== undefined || resource.lens !== undefined;
 
 	const latestFor = (asked: Pick<Admin.Filtered<R>, 'filters' | 'lens'>) => {
-		if (isLens(asked)) return EACH_ROUND_OF_A_LENS;
+		if (isLens(asked)) return EACH_ROUND;
 		const isTimed = Object.entries<readonly unknown[] | undefined>(asked.filters).some(
 			([field, values = []]) => values.some(Admin.isWhen) || field in resource.filterAs
 		);
@@ -466,9 +467,19 @@ const buildQueries = <R extends Admin.AnyResource>(
 					Stream.orDie
 				);
 			};
+			const others: Followed['others'] = (id) =>
+				Admin.relationsOf(resource.schema).length === 0
+					? Stream.empty
+					: Stream.tick(EACH_ROUND).pipe(
+							Stream.drop(1),
+							Stream.mapEffect(() => ReadRecord.invalidate({ id })),
+							Stream.provideService(Query.Cache, cache),
+							whileVisible,
+							Stream.drain
+						);
 			const opened = { cache, since: yield* Clock.currentTimeMillis };
 			return Layer.mergeAll(
-				Layer.succeed(Follow, { record: follow }),
+				Layer.succeed(Follow, { record: follow, others }),
 				Layer.succeed(Holds, Effect.succeed({ source, whileSignedIn })),
 				ReadPage.toLayer(({ listing, cursor }) => {
 					const read = whileSignedIn(
@@ -676,7 +687,9 @@ const servicesFor = Effect.fnUntraced(function* (
 			);
 	const follow: AnyQueries['Follow']['Service'] = {
 		record: (id) =>
-			Stream.unwrap(Effect.map(services, (all) => Context.get(all, queries.Follow).record(id)))
+			Stream.unwrap(Effect.map(services, (all) => Context.get(all, queries.Follow).record(id))),
+		others: (id) =>
+			Stream.unwrap(Effect.map(services, (all) => Context.get(all, queries.Follow).others(id)))
 	};
 	const holds: AnyQueries['Holds']['Service'] = Effect.flatMap(services, (all) =>
 		Context.get(all, queries.Holds)
