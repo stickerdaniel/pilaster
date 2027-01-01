@@ -19,6 +19,7 @@ export const savedFiles = (): Saved[] => {
 		vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
 		vi.stubGlobal('document', {
 			documentElement: { lang: 'en' },
+			addEventListener: () => undefined,
 			createElement: () => {
 				const link = {
 					href: '',

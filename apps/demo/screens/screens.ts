@@ -7,12 +7,14 @@ export interface Screen {
 	readonly path: string;
 	readonly shows: string;
 	readonly press?: string;
+	readonly clicks?: Readonly<Record<Size, readonly string[]>>;
 	readonly rows?: Readonly<Record<Size, number>>;
 }
 
 const FRAME = 'The panel';
 const HEADING = 'h1';
-const SUBMIT = 'form [type=submit]';
+const FORM = 'form:has([type=submit]) :focus';
+const NAME = 'button[aria-haspopup=menu]';
 const NOTHING = 'text=This page does not exist.';
 const KINDS = ['list', 'calendar', 'import', 'record', 'edit', 'new'];
 const FORMS = ['edit', 'new'];
@@ -20,7 +22,17 @@ const FIRST = { desktop: 0, phone: 0 };
 const OF_ITS_OWN = { desktop: 1, phone: 2 };
 
 const IN_NO_MENU: readonly Screen[] = [
-	{ group: FRAME, name: 'Sign in', path: '/sign-out', shows: SUBMIT },
+	{ group: FRAME, name: 'Sign in', path: '/sign-out', shows: FORM },
+	{
+		group: FRAME,
+		name: 'Account menu',
+		path: '/',
+		clicks: {
+			desktop: [`#sidebar ${NAME}`],
+			phone: ['button[aria-label^="Open sidebar"]', `[role=dialog] ${NAME}`]
+		},
+		shows: '[role=menuitem]'
+	},
 	{
 		group: FRAME,
 		name: 'Search',
@@ -54,7 +66,7 @@ export const screensOf = (
 				group: wordsOf(resource),
 				name: wordsOf(name),
 				path,
-				shows: FORMS.includes(kind) ? SUBMIT : HEADING,
+				shows: FORMS.includes(kind) ? FORM : HEADING,
 				rows: kind === 'edit' ? OF_ITS_OWN : FIRST
 			}))
 	];
