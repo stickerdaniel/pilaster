@@ -428,7 +428,7 @@ export const Surface = surfaceOf((h, { placed, phone, drawer, wide, leaving }) =
 						'flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 p-4',
 						barred && 'border-t bg-muted/50',
 						paged &&
-							'sticky bottom-0 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] lg:px-6',
+							'sticky bottom-0 z-1 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] lg:px-6',
 						!barred && 'pt-0'
 					)
 				)
