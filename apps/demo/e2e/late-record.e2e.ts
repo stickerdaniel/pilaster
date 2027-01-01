@@ -118,8 +118,9 @@ test('a person who goes forward to a record that is not read yet gets to its tit
 	await expect(heading(page)).toHaveText('Bookings');
 	await page.reload();
 	await expect(page.getByRole('link', { name: booking.code })).toBeVisible();
-	const { release } = await holdBack(page, 'BookingDetails');
+	const { held, release } = await holdBack(page, 'BookingRecord');
 	await page.goForward();
+	await expect.poll(() => held.length).toBeGreaterThan(0);
 	await expect(page.getByText('Loading booking...')).toBeAttached();
 	await drawn(page);
 	await drawn(page);
@@ -133,7 +134,7 @@ for (const { what, from, file, href, title, first } of [
 		what: 'the calendar',
 		from: '/repairs',
 		href: '/bookings/calendar',
-		title: 'Bookings',
+		title: 'Calendar',
 		first: 'Today'
 	},
 	{
