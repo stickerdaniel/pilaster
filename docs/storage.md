@@ -130,6 +130,54 @@ The server answers on port 3000. Serve the folder `dist` of `bunx vite build` wi
 
 The lists and the pages follow a change a moment later, because they are filled from the events. A script that reads right after a change can get the record from before it. The answer to a generated command has the new `revision`, so the script can wait for it.
 
+### Sessions
+
+The example keeps its sessions in the memory of the server, so everybody signs in again after a deploy. With a sign-in of your own, keep its sessions in a database. For the sign-in of the example, `session-store.ts` gets this content:
+
+```ts session-store.ts
+import { createHash, randomUUID } from 'node:crypto';
+import { PgClient } from '@effect/sql-pg';
+import * as Config from 'effect/Config';
+import * as Context from 'effect/Context';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import * as Persistence from 'effect/persistence/Persistence';
+import * as Scope from 'effect/Scope';
+
+const SessionsLive = Persistence.layerBackingSql.pipe(
+	Layer.provide(PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') }))
+);
+
+const opened = Layer.build(SessionsLive).pipe(
+	Effect.flatMap((built) => Context.get(built, Persistence.BackingPersistence).make('sessions')),
+	Scope.provide(Scope.makeUnsafe()),
+	Effect.cachedWithTTL((exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0)),
+	Effect.runSync
+);
+
+const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
+
+export const sessions = {
+	open: (person: string) => {
+		const token = randomUUID();
+		return Effect.flatMap(opened, ({ set }) =>
+			set(hashOf(token), { person }, Duration.days(7))
+		).pipe(Effect.as(token), Effect.orDie);
+	},
+	personOf: (token: string) =>
+		Effect.flatMap(opened, ({ get }) => get(hashOf(token))).pipe(
+			Effect.map((found) => (found && 'person' in found ? found.person : undefined)),
+			Effect.orDie
+		),
+	close: (token: string) =>
+		Effect.flatMap(opened, ({ remove }) => remove(hashOf(token))).pipe(Effect.orDie)
+};
+```
+
+The table `effect_persistence` has a hash of each token, and only the browser has the token itself. A session ends after 7 days. When Postgres does not answer while a person signs out, their session stays open until then.
+
 ### Files beside Postgres
 
 A resource with a [file](files.md) needs a [bucket](files.md#a-bucket) here. `layerFolder` writes into the container, and its files are gone after the next deploy or restart. The record still names them then.

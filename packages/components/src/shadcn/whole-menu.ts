@@ -27,13 +27,23 @@ const Trigger = Html.ref('DropdownMenu.trigger', 'button');
 const HINT = 'text-xs text-pretty text-muted-foreground';
 const FOOT = 'text-xs text-pretty text-muted-foreground in-data-[side=top]:order-first';
 
+const openWith = ({ holds, items }: typeof MenuProps.Type) => ({
+	open: true,
+	side: null,
+	held: holds ? items : null
+});
+
 const placeOfIcon = <Msg>(h: Html.H<Msg>) =>
 	Icon(h, ExternalLinkIcon, 'invisible ml-auto size-3.5');
 
 export const WholeMenu = Html.component({
 	name: 'WholeMenu',
 	props: Schema.Struct({ ...MenuProps.fields, id: Schema.String, kept: Kept }),
-	model: Schema.Struct({ open: Schema.Boolean, side: OpenSide }),
+	model: Schema.Struct({
+		open: Schema.Boolean,
+		side: OpenSide,
+		held: Schema.NullOr(MenuProps.fields.items)
+	}),
 	message: MenuMessage,
 	events: MenuEvents,
 	restore: false
@@ -41,8 +51,9 @@ export const WholeMenu = Html.component({
 	init: ($) => {
 		const { id, kept } = $.props;
 		const { opens, pressedBy } = kept;
-		if (!opens || pressedBy === null) return $.set({ open: false, side: null });
-		return $.set({ open: false, side: null }).run(
+		const closed = $.set({ open: false, side: null, held: null });
+		if (!opens || pressedBy === null) return closed;
+		return closed.run(
 			PressAgain.make({ ref: Box, id, by: pressedBy }).pipe(
 				Command.map((isPressed) => MenuMessage.Pressed({ isPressed }))
 			)
@@ -52,8 +63,8 @@ export const WholeMenu = Html.component({
 		subject === previous.subject ? undefined : MenuMessage.RequestedClose(),
 	update: {
 		Pressed: ($, { isPressed }) =>
-			isPressed ? $.model : $.evolve({ open: true, side: null }).emit(MenuEvents.Opened()),
-		RequestedOpen: ($) => $.evolve({ open: true, side: null }).emit(MenuEvents.Opened()),
+			isPressed ? $.model : $.set(openWith($.props)).emit(MenuEvents.Opened()),
+		RequestedOpen: ($) => $.set(openWith($.props)).emit(MenuEvents.Opened()),
 		RequestedClose: ($) => $.evolve({ open: false }),
 		Chose: ($, { value }) =>
 			$.run(
@@ -64,11 +75,12 @@ export const WholeMenu = Html.component({
 		ReturnedFocus: ($, { value }) => $.emit(MenuEvents.Picked({ value })),
 		TookSide: ($, { side }) => $.evolve({ side })
 	},
-	view: (h, { open, side }) =>
-		Menu(h, {
+	view: (h, { open, side, held }) => {
+		const items = held ?? h.props.items;
+		return Menu(h, {
 			props: {
 				open,
-				items: h.props.items.map(({ value, label, note, closed }) => ({
+				items: items.map(({ value, label, note, closed }) => ({
 					value,
 					label,
 					...((closed || note !== undefined) && { disabled: true })
@@ -82,7 +94,7 @@ export const WholeMenu = Html.component({
 				RequestedClose: ({ reason }) =>
 					reason === 'cancel-open' ? undefined : MenuMessage.RequestedClose(),
 				Picked: ({ value }) =>
-					h.props.items.some((item) => item.value === value && item.link)
+					items.some((item) => item.value === value && item.link)
 						? undefined
 						: MenuMessage.Chose({ value }),
 				Highlighted: () => undefined,
@@ -123,7 +135,7 @@ export const WholeMenu = Html.component({
 										: popup
 								)
 								.children(
-									h.props.items.flatMap(
+									items.flatMap(
 										({
 											value,
 											label,
@@ -164,7 +176,7 @@ export const WholeMenu = Html.component({
 																	'data-[variant=destructive]:text-destructive-text data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
 																	'max-w-64 wrap-anywhere whitespace-normal',
 																	note !== undefined && 'flex-col items-start gap-0.5',
-																	atFoot && [FOOT, h.props.items.length > 1 && 'w-0 min-w-full']
+																	atFoot && [FOOT, items.length > 1 && 'w-0 min-w-full']
 																)
 															),
 															value
@@ -192,5 +204,6 @@ export const WholeMenu = Html.component({
 								)
 						)
 					)
-		})
+		});
+	}
 });

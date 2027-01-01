@@ -335,6 +335,7 @@ const workOf = (
 ) =>
 	Effect.gen(function* () {
 		const { session, person: asking, holds } = setup;
+		const served = yield* Effect.context<never>();
 		const pace = yield* RunPace;
 		const { waits } = pace;
 		const runs = yield* PilasterRun;
@@ -846,7 +847,7 @@ const workOf = (
 			yield* rows.forget(key);
 		});
 
-		return Effect.fn(function* ({ key }: { readonly key: string }) {
+		const steps = Effect.fn(function* ({ key }: { readonly key: string }) {
 			const holding: Holding[] = [];
 			let end: RunEnd | null = null;
 			for (let part = 1; end === null; part += 1)
@@ -871,6 +872,9 @@ const workOf = (
 				yield* DurableClock.sleep({ name: `again ${ask}`, duration: hours * pace.again });
 			}
 		});
+		type Own = Context.Context<Effect.Services<ReturnType<typeof steps>>>;
+		return (asked: { readonly key: string }) =>
+			Effect.updateContext(steps(asked), (own: Own) => Context.merge(served, own));
 	});
 
 const Counted = Schema.Union([
