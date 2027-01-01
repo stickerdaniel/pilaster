@@ -474,7 +474,7 @@ export const appOf = (
 						...AT_REST
 					}
 				: { ...model.form, ...AT_REST },
-			wanted: stays && !isForm ? model.wanted : null,
+			wanted: (stays || isGone(model, model.page)) && !isForm ? model.wanted : null,
 			typed: opensForm(model.place.route) ? undefined : model.typed,
 			ended: model.ended.filter(
 				({ shown, page }) => shown === null || page === routes.printPath(trail.page)
@@ -789,13 +789,12 @@ export const appOf = (
 				const { route } = place;
 				if (route._tag === SIGN_OUT) return $.run(SignOut.make({ person }));
 				if (model.form.closing && !popped && place.index > model.place.index) {
-					const wanted = AppMessage.FollowedLink({ route });
-					return model.form.goesBack
-						? $.set({ ...model, wanted })
-						: $.set({ ...model, wanted, form: { ...model.form, goesBack: true } }).run(
-								HoldLinks.make({}).pipe(Command.asNoop),
-								Router.Back.make({}).pipe(Command.asNoop)
-							);
+					const after = $.set({
+						...model,
+						wanted: AppMessage.FollowedLink({ route }),
+						form: { ...model.form, goesBack: true }
+					});
+					return model.form.goesBack ? after : after.run(Router.Back.make({}).pipe(Command.asNoop));
 				}
 				if (model.form.goesBack && popped && sameRoute(route, model.place.route))
 					return leaveForm($, model);

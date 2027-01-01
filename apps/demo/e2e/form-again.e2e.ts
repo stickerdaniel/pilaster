@@ -1,6 +1,17 @@
 import { expect, type Page } from '@playwright/test';
 import type { Booking } from '../src/booking.ts';
-import { drawn, firstFocus, holdTasks, open, set, standsStill, test, write } from './demo.ts';
+import {
+	drawn,
+	firstFocus,
+	holdTasks,
+	open,
+	openBoard,
+	set,
+	standsStill,
+	test,
+	write
+} from './demo.ts';
+import type {} from './yard.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const requested = few.bookings.find(({ status }) => status === 'requested') as Booking;
@@ -264,3 +275,56 @@ for (const { way, from, form, first, leave, next, behind = LIST } of LEFT)
 		await drawn(page);
 		await expect(surface(page, form.name)).toHaveCount(0);
 	});
+
+const YARD = 'e2e/yard.html';
+const SHIFT = '/shifts/s';
+const closeLine = (page: Page) => page.evaluate(() => window.yard.close('line'));
+const openLine = (page: Page) => page.evaluate(() => window.yard.open('line'));
+
+for (const from of ['the list', 'its own address'])
+	test(`a record that a person opens as they delete another one from ${from} stays open`, async ({
+		page
+	}) => {
+		const tasks = await holdTasks(page, CLOSING);
+		await openBoard(page, from === 'the list' ? '/shifts' : SHIFT, YARD);
+		if (from === 'the list')
+			await page.getByRole('link', { name: 'Paint', exact: true }).first().click();
+		await button(page, 'Archive').click();
+		await button(page, 'Delete').click();
+		await standsStill(page);
+		await button(page, 'Delete shift').click();
+		await expect(page.locator(CLOSING)).toHaveCount(1);
+		await closeLine(page);
+		await page.getByRole('link', { name: 'North', exact: true }).press('Enter');
+		await tasks.release();
+		await expect(surface(page, /^Delete/)).toHaveCount(0);
+		await drawn(page);
+		await openLine(page);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('North');
+		await drawn(page);
+		await expect(page).toHaveURL(/\/bays\/a$/);
+	});
+
+test('a link that a person presses as the form of a deleted record closes leads to its page', async ({
+	page
+}) => {
+	const tasks = await holdTasks(page, CLOSING);
+	await openBoard(page, `${SHIFT}/edit`, YARD);
+	await firstFocus(page);
+	await standsStill(page);
+	await page.evaluate(() => window.yard.removeForGood());
+	await expect(page.getByRole('heading', { name: 'Shift not found' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(page.locator(CLOSING)).toHaveCount(1);
+	await page
+		.getByRole('navigation')
+		.getByRole('link', { name: 'Bays', exact: true })
+		.press('Enter');
+	await tasks.release();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bays');
+	await drawn(page);
+	await expect(page).toHaveURL(/\/bays$/);
+	await expect(surface(page, /./)).toHaveCount(0);
+	await page.goBack();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Shifts');
+});
