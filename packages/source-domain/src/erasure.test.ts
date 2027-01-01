@@ -474,7 +474,7 @@ test.concurrent(
 					'60 seconds'
 				);
 				expect(found.entries).toHaveLength(1);
-				expect((yield* ada.CustomerDetails({ id: 'cap' }))?.history).toHaveLength(2);
+				yield* eventually(ada.CustomerDetails({ id: 'cap' }), (cap) => cap?.history.length === 2);
 			})
 		),
 	LONG
