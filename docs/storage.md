@@ -524,7 +524,7 @@ Never lower the number. The same steps apply after a new language in `Admin.Lang
 
 An older release writes its changes into the older table alone. After the way back, the newer table lacks them. Raise `version` by one more, and the new table fills from all events. The same step helps when a row stays old after a deploy with several runners, because an older one served beside a newer one.
 
-With [`deletes`](#delete-a-record-for-good), an older table that was still filling when the newer release started stays without some records after the way back. Nobody can save a new value in a `unique` field of such a resource, and the log names the table. Raise `version` above the number of the newer release.
+With [`deletes`](#delete-a-record-for-good), an older table that was still filling when the newer release started stays without some records after the way back. Nobody can save a new value in a [`unique`](fields.md#one-value-one-record) field of such a resource, and the log names the table. To get out of this, raise `version` above the number of the newer release, so from 1 to 3 when the newer release had 2. People can save new values again once the server has [filled that table](#change-a-schema).
 
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
 

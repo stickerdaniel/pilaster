@@ -3,12 +3,14 @@ import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
+import * as Logger from 'effect/Logger';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { RecordStore } from './store.ts';
 import { PilasterTaken, PilasterValueTaken } from './taken.ts';
 import { endingBefore } from './testing/ending.ts';
+import { writingTo } from './testing/log.ts';
 import { clubOn, refusedOnceFull, reported, SORTS, type Jump } from './testing/members.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
@@ -144,7 +146,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 				})
 			));
 
-		test('a table that a higher version left unfinished frees no value after the way back', () =>
+		test('a table that a higher version left unfinished frees no value, until version goes above it', () =>
 			timed((jump) =>
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
@@ -159,11 +161,23 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					yield* reported(higher);
 					expect(yield* refusedOnceFull(higher, next, jump('91 seconds'))).toEqual(taken);
 					yield* higher.stop;
-					const back = yield* serve({ version: 1, isEarly: true });
+					const lines: string[] = [];
+					const back = yield* serve({ version: 1, isEarly: true }).pipe(
+						Effect.provide(Logger.layer([writingTo(lines)]))
+					);
 					yield* reported(back);
 					expect(yield* Effect.flip(back.ada.CreateMember(next))).toEqual(FILLING);
 					yield* jump('1 hour');
 					expect(yield* Effect.flip(back.ada.CreateMember(next))).toEqual(FILLING);
+					expect(lines.join('\n')).toContain(
+						`the table ${sort.name}s.1 was full, so it stays without some records. Raise version of ${sort.name}s above the number of that release.`
+					);
+					yield* back.stop;
+
+					const raised = yield* serve({ version: 3, isEarly: true });
+					yield* reported(raised);
+					expect(yield* refusedOnceFull(raised, next, jump('91 seconds'))).toEqual(taken);
+					yield* raised.ada.CreateMember({ ...next, email: 'free@club.test' });
 				})
 			));
 	}
