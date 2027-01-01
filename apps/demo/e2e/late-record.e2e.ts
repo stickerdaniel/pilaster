@@ -8,6 +8,7 @@ const part = set.parts.find(
 	({ internal, price, archived }) => internal && price !== null && !archived
 ) as (typeof set.parts)[number];
 const CODE = '**/assets/record-*.js';
+const READER = '**/assets/reader-*.js';
 const LINES = '**/assets/part-lines-*.js';
 
 const hold = async (page: Page) => {
@@ -142,6 +143,86 @@ test('a person reads that a form or a record did not arrive', async ({ page, few
 	await tabTo(page.getByRole('link', { name: 'Load it again' }));
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('heading', { level: 1, name: booking.code })).toBeVisible();
+});
+
+const lose = async (page: Page) => {
+	await page.route(CODE, (route) => route.abort());
+	return () => page.unroute(CODE);
+};
+const loadAgain = async (page: Page) => {
+	await tabTo(page.getByRole('link', { name: 'Load it again' }));
+	await page.keyboard.press('Enter');
+};
+const ANY_CODE = /\/assets\/index-[^/]+\.js$/;
+
+test('the message of a lost record stays when the answer comes later', async ({ page, few }) => {
+	const find = await lose(page);
+	const { answer, settled } = await open(page, few, {
+		path: `/bookings/${booking.id}`,
+		held: true
+	});
+	const message = page.getByRole('alert');
+	await expect(message).toHaveText('This page did not arrive. Load it again');
+	await find();
+	answer();
+	await settled(ANY_CODE);
+	await expect(message).toHaveText('This page did not arrive. Load it again');
+	await loadAgain(page);
+	await expect(page.getByRole('heading', { level: 1, name: booking.code })).toBeVisible();
+});
+
+const askForLink = async (page: Page) => {
+	await button(page, `Actions for ${room.name}`).click();
+	await page.getByRole('menuitem', { name: 'Calendar link', exact: true }).click();
+};
+
+for (const { what, path, ask, askAgain } of [
+	{ what: 'at its own address', path: '/repairs/new' },
+	{
+		what: 'over a list',
+		path: '/repairs',
+		ask: (page: Page) => button(page, 'New repair').click()
+	},
+	{ what: 'of an action in a row', path: '/rooms', ask: askForLink, askAgain: askForLink }
+])
+	test(`the message of a lost form ${what} stays while other code arrives`, async ({
+		page,
+		few
+	}) => {
+		const find = await lose(page);
+		const { promise, resolve } = Promise.withResolvers<void>();
+		await page.route(READER, async (route) => {
+			await promise;
+			await route.fallback();
+		});
+		const { settled } = await open(page, few, { path });
+		await ask?.(page);
+		const message = page.getByRole('alert');
+		await expect(message).toHaveText('The form did not arrive. Load it again');
+		await find();
+		resolve();
+		await settled(ANY_CODE);
+		await expect(message).toHaveText('The form did not arrive. Load it again');
+		await page.getByRole('link', { name: 'Load it again' }).click();
+		await expect(message).toHaveCount(0);
+		await askAgain?.(page);
+		await firstFocus(page);
+	});
+
+test('a person who closes a form finds the record whose code was lost before', async ({
+	page,
+	few
+}) => {
+	const find = await lose(page);
+	const { answer } = await open(page, few, { path: `/rooms/${room.id}/edit`, held: true });
+	await expect(page.getByRole('alert')).toHaveText('This page did not arrive. Load it again');
+	await find();
+	answer();
+	await firstFocus(page);
+	await button(page, 'Cancel').click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(page.getByRole('heading', { level: 1, name: room.name })).toBeVisible();
+	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('formatted text waits for its reader, and a person never sees its marks', async ({

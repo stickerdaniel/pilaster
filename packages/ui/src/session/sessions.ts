@@ -8,19 +8,37 @@ import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as Semaphore from 'effect/Semaphore';
 import * as Stream from 'effect/Stream';
+import * as Struct from 'effect/Struct';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Query, QueryPersistence, Router } from 'effect/ui';
+import type { LogoSource } from '../logo.ts';
 import { layerWithoutNarrowedCounts } from './kept-counts.ts';
+import { idIn, peopleOf, type PersonId, type PersonKey, type Someone } from './person.ts';
 
 const STORED = 'session';
 const KEPT = 'signed-in/';
-export const keptUntilSignOut = (person: string) => `${KEPT}${encodeURIComponent(person)}/`;
+export const keptUntilSignOut = (person: PersonId) => `${KEPT}${encodeURIComponent(person)}/`;
 const LEAVING = '/sign-out';
 
-const Session = Schema.Struct({ person: Schema.String, token: Schema.String });
-export type Session = typeof Session.Type;
+const Stored = Schema.fromJsonString(
+	Schema.Struct({
+		person: Schema.StructWithRest(Schema.Struct({ id: Schema.String }), [
+			Schema.Record(Schema.String, Schema.Unknown)
+		]),
+		token: Schema.String
+	})
+);
 
-const codec = Schema.fromJsonString(Session);
+export interface Session {
+	readonly person: Someone;
+	readonly token: string;
+}
+
+interface Known {
+	readonly person: string;
+	readonly id: PersonId;
+	readonly token: string;
+}
 
 const Text = Schema.Struct({ title: Schema.String, text: Schema.String });
 
@@ -36,15 +54,16 @@ const USUAL_TEXTS: SignInTexts = {
 };
 
 interface SessionState {
-	readonly session: Session | null;
+	readonly session: Known | null;
 	readonly ended: boolean;
 	readonly turn: number;
 }
 
 export interface SessionOptions {
+	readonly person: PersonKey<Someone>;
 	readonly ended: Schema.Constraint;
 	readonly home: string;
-	readonly logo?: string | undefined;
+	readonly logo?: LogoSource | undefined;
 	readonly texts?: Partial<SignInTexts>;
 	readonly signOut?: (token: string) => Effect.Effect<unknown, unknown>;
 }
@@ -55,11 +74,12 @@ export class Sessions extends Context.Service<
 		readonly state: SubscriptionRef.SubscriptionRef<SessionState>;
 		readonly isEnded: (failure: unknown) => boolean;
 		readonly signIn: (session: Session) => Effect.Effect<void>;
-		readonly signOut: (person: string) => Effect.Effect<void>;
+		readonly signOut: (person: PersonId) => Effect.Effect<void>;
+		readonly learn: (before: Known, told: unknown) => Effect.Effect<void>;
 		readonly followStore: Effect.Effect<void>;
 		readonly isStored: Effect.Effect<boolean>;
 		readonly texts: SignInTexts;
-		readonly logo: string | undefined;
+		readonly logo: LogoSource | undefined;
 	}
 >()('ui/Sessions') {
 	static readonly layer = (options: SessionOptions) =>
@@ -71,19 +91,58 @@ export class Sessions extends Context.Service<
 				const router = yield* Router.Router;
 				const store = yield* KeyValueStore.KeyValueStore;
 				let known = yield* Effect.orElseSucceed(store.get(STORED), () => undefined);
-				const knownSession = () => Option.getOrNull(Schema.decodeUnknownOption(codec)(known));
-				const keep = (session: Session | null) => {
-					const text = session ? Schema.encodeSync(codec)(session) : undefined;
-					const kept = text === undefined ? store.remove(STORED) : store.set(STORED, text);
-					return Effect.ignore(Effect.tap(kept, () => Effect.sync(() => (known = text))));
+				const { textOf, textFrom } = peopleOf(options.person);
+				const knownAs = (person: string, token: string): Known => ({
+					person,
+					id: idIn(person),
+					token
+				});
+				const stored = () => Option.getOrNull(Schema.decodeUnknownOption(Stored)(known));
+				const knownSession = () => {
+					const found = stored();
+					const text = found && Option.getOrNull(textFrom(found.person));
+					return found && text !== null ? knownAs(text, found.token) : null;
+				};
+				const isOfAnotherRelease = ({ id, token }: Known) => {
+					const found = stored();
+					return (
+						found?.token === token &&
+						found.person.id === id &&
+						Option.isNone(textFrom(found.person))
+					);
+				};
+				const fieldsOfAnotherRelease = ({ token }: Known) => {
+					const found = stored();
+					if (found?.token !== token) return {};
+					const own = Option.getOrNull(textFrom(found.person));
+					return own === null ? {} : Struct.omit(found.person, Object.keys(JSON.parse(own)));
+				};
+				const keep = (session: Known | null) => {
+					const text =
+						session &&
+						JSON.stringify({
+							person: { ...fieldsOfAnotherRelease(session), ...JSON.parse(session.person) },
+							token: session.token
+						});
+					const kept = text === null ? store.remove(STORED) : store.set(STORED, text);
+					return Effect.ignore(
+						Effect.tap(kept, () => Effect.sync(() => (known = text ?? undefined)))
+					);
 				};
 				const state = yield* SubscriptionRef.make<SessionState>({
 					session: knownSession(),
 					ended: false,
 					turn: 0
 				});
-				const become = (session: Session | null) =>
-					SubscriptionRef.update(state, ({ turn }) => ({ session, ended: false, turn: turn + 1 }));
+				const become = (session: Known | null) =>
+					SubscriptionRef.update(state, (now) =>
+						!now.ended &&
+						session &&
+						now.session?.id === session.id &&
+						now.session.token === session.token
+							? { ...now, session }
+							: { session, ended: false, turn: now.turn + 1 }
+					);
 				const isEnded = Schema.is(
 					Schema.TaggedStruct('Denied', { error: Schema.toType(options.ended) })
 				);
@@ -97,7 +156,7 @@ export class Sessions extends Context.Service<
 					yield* goHome;
 				});
 				const leave = Effect.andThen(keep(null), close);
-				const endOnServer = ({ token }: Session) =>
+				const endOnServer = ({ token }: Known) =>
 					signOut
 						? Effect.suspend(() => signOut(token)).pipe(
 								Effect.retry({ times: 2, schedule: Schedule.spaced('1 second') }),
@@ -108,17 +167,18 @@ export class Sessions extends Context.Service<
 							)
 						: Effect.void;
 				const follow = Effect.gen(function* () {
-					const stored = yield* store.get(STORED);
-					if (stored === known) return;
-					known = stored;
+					const text = yield* store.get(STORED);
+					if (text === known) return;
+					known = text;
 					const { session: before } = yield* SubscriptionRef.get(state);
+					if (before && isOfAnotherRelease(before)) return;
 					const next = knownSession();
-					if (before && before.person !== next?.person) yield* close;
+					if (before && before.id !== next?.id) yield* close;
 					if (next) yield* become(next);
 				}).pipe(Effect.ignore);
-				const enter = Effect.fn(function* (session: Session) {
+				const enter = Effect.fn(function* (session: Known) {
 					const { session: before } = yield* SubscriptionRef.get(state);
-					if (before && before.person !== session.person) yield* leave;
+					if (before && before.id !== session.id) yield* leave;
 					if (isLeaving()) yield* goHome;
 					yield* keep(session);
 					yield* become(session);
@@ -132,13 +192,32 @@ export class Sessions extends Context.Service<
 					isEnded,
 					texts: { ...USUAL_TEXTS, ...options.texts },
 					logo: options.logo,
-					signIn: (session) => toTheEnd(enter(session)),
+					signIn: ({ person, token }) =>
+						Effect.flatMap(
+							Effect.sync(() => knownAs(textOf(person), token)),
+							(session) => toTheEnd(enter(session))
+						),
+					learn: (before, told) =>
+						Option.match(textFrom(told), {
+							onNone: () => Effect.void,
+							onSome: (person) =>
+								person === before.person && !isOfAnotherRelease(before)
+									? Effect.void
+									: toTheEnd(
+											Effect.gen(function* () {
+												yield* follow;
+												const { session, ended } = yield* SubscriptionRef.get(state);
+												if (session === before && !ended)
+													yield* enter(knownAs(person, before.token));
+											})
+										)
+						}),
 					signOut: (person) =>
 						toTheEnd(
 							Effect.gen(function* () {
 								yield* follow;
 								const { session } = yield* SubscriptionRef.get(state);
-								if (session?.person !== person) return;
+								if (session?.id !== person) return;
 								yield* endOnServer(session);
 								yield* leave;
 							})
@@ -153,7 +232,7 @@ export class Sessions extends Context.Service<
 		);
 }
 
-const keptFor = (person: string) =>
+const keptFor = (person: PersonId) =>
 	Layer.effect(
 		KeyValueStore.KeyValueStore,
 		Effect.gen(function* () {
@@ -165,7 +244,7 @@ const keptFor = (person: string) =>
 			yield* Effect.ignore(Effect.forEach(foreign, store.remove));
 			yield* Effect.addFinalizer(() =>
 				Effect.flatMap(SubscriptionRef.get(state), ({ session }) =>
-					session?.person === person ? Effect.void : Effect.ignore(store.clearPrefix(own))
+					session?.id === person ? Effect.void : Effect.ignore(store.clearPrefix(own))
 				)
 			);
 			return KeyValueStore.prefix(store, own);
@@ -176,19 +255,26 @@ export class Caller extends Context.Service<
 	Caller,
 	{
 		readonly token: Effect.Effect<string>;
+		readonly person: Effect.Effect<string>;
+		readonly learning: <A extends { readonly person?: unknown }, E, R>(
+			call: Effect.Effect<A, E, R>
+		) => Effect.Effect<A, E, R>;
 		readonly isStored: Effect.Effect<boolean>;
 		readonly whileSignedIn: <A, E, R>(call: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
 		readonly followSignedIn: <A, E, R>(changes: Stream.Stream<A, E, R>) => Stream.Stream<A, E, R>;
 	}
 >()('ui/Caller') {
-	static readonly layer = (person: string) => {
+	static readonly layer = (person: PersonId) => {
 		const caller = Layer.effect(
 			Caller,
-			Effect.map(Sessions, ({ state, isEnded, isStored }) => {
+			Effect.map(Sessions, ({ state, isEnded, isStored, learn }) => {
 				const signedIn = SubscriptionRef.changes(state).pipe(
-					Stream.filter(({ session, ended }) => session?.person === person && !ended),
+					Stream.filter(({ session, ended }) => session?.id === person && !ended),
 					Stream.runHead,
 					Effect.map(Option.getOrThrow)
+				);
+				const own = Effect.flatMap(SubscriptionRef.get(state), ({ session }) =>
+					session?.id === person ? Effect.succeed(session) : Effect.never
 				);
 				const end = (used: number) =>
 					SubscriptionRef.update(state, (now) =>
@@ -207,9 +293,14 @@ export class Caller extends Context.Service<
 				return {
 					followSignedIn,
 					isStored,
-					token: Effect.flatMap(SubscriptionRef.get(state), ({ session }) =>
-						session?.person === person ? Effect.succeed(session.token) : Effect.never
-					),
+					token: Effect.map(own, ({ token }) => token),
+					person: Effect.map(own, ({ person }) => person),
+					learning: (call) =>
+						Effect.flatMap(own, (before) =>
+							Effect.tap(call, ({ person: told }) =>
+								told === undefined ? Effect.void : learn(before, told)
+							)
+						),
 					whileSignedIn: (call) =>
 						signedIn.pipe(
 							Effect.flatMap(({ turn }) => Effect.tapError(call, endWith(turn))),

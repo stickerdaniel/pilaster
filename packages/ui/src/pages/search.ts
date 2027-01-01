@@ -25,11 +25,13 @@ import {
 } from '#repo/components/internal';
 import { SearchAgain, searchQueries } from '../resource/search-queries.ts';
 import type { Desk } from './desk.ts';
+import { partsIn } from './found-in.ts';
 import { entriesOf, isLong } from '../menu-rows.ts';
 import { menuOf } from './menu.ts';
 import type { Navigation } from './navigation.ts';
 import { NOT_FOUND, type AnyRoutes } from './routes.ts';
 import { recentIn } from './own-store.ts';
+import { idIn } from '../session/person.ts';
 import { Kept, keptBy } from './person-store.ts';
 import { Here } from './search-here.ts';
 import { modKey, SEARCH_FIELD } from './search-keys.ts';
@@ -89,16 +91,10 @@ const OpenMarkedInTab = onMarked('OpenMarkedInTab', ({ href }) => {
 const PLACEHOLDER = 'Search records, pages and actions...';
 const MUTED = 'text-muted-foreground';
 
-const withFound = (h: H, text: string, found = ''): Contents => {
-	const at = found === '' ? -1 : text.toLowerCase().indexOf(found.toLowerCase());
-	if (at < 0) return [text];
-	const end = at + found.length;
-	return [
-		text.slice(0, at),
-		h.span.class('font-medium text-foreground').children(text.slice(at, end)),
-		text.slice(end)
-	];
-};
+const withFound = (h: H, text: string, found = ''): Contents =>
+	partsIn(text, found).map((part) =>
+		part.isFound ? h.span.class('font-medium text-foreground').children(part.text) : part.text
+	);
 
 const rowView = (h: H, parts: Parts, row: Row) => {
 	const { id, title, lang, meta = '', found, badge, icon, goal, waits } = row;
@@ -274,7 +270,7 @@ export const searchOf = (
 					isLong(linksFor(NOT_FOUND, person)) &&
 					Subscription.make('recent', person, () =>
 						Stream.fromEffect(
-							Effect.map(keptBy(person), (kept) => {
+							Effect.map(keptBy(idIn(person)), (kept) => {
 								const known = new Set(entriesOf(linksFor(NOT_FOUND, person)));
 								return SearchMessage.ReadRecent({
 									recent: recentIn(kept, (entry) => known.has(entry))
@@ -479,8 +475,9 @@ export const searchOf = (
 			}
 		})
 		.pipe(
-			Component.provide(({ person }: typeof SearchProps.Type) =>
-				searchQueries(searchableFor(person), load)
-			)
+			Component.provide({
+				key: ({ person }: typeof SearchProps.Type) => person,
+				layer: (person) => searchQueries(searchableFor(person), load)
+			})
 		);
 };

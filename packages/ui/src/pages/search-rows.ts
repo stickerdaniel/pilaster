@@ -13,8 +13,10 @@ import {
 } from '#repo/components/internal';
 import {
 	COPY_OF,
+	folded,
 	lineOf,
 	namingOf,
+	soughtIn,
 	valueIn,
 	type AnyAction,
 	type Hit,
@@ -76,12 +78,12 @@ export interface Results {
 	readonly hint: { readonly title: string; readonly text: string } | null;
 }
 
-const wordsIn = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
+const wordsIn = (text: string) => folded(text).split(/\s+/).filter(Boolean);
 
 const fits = (typed: string) => {
 	const words = wordsIn(typed);
 	return ({ title, alias = '' }: Row) => {
-		const names = `${title} ${alias}`.toLowerCase();
+		const names = folded(`${title} ${alias}`);
 		return words.every((word) => names.includes(word));
 	};
 };
@@ -289,12 +291,15 @@ export const searchRowsOf = (
 
 	const lineIn = (kit: Kit, hit: Hit, term: string) => {
 		const { line, searched } = lineOf(kit.resource);
-		const holds = (text: string) => text.toLowerCase().includes(term.toLowerCase());
 		const textAt = (id: string) => textIn(kit, id, valueIn(kit.resource, hit, id), hit.labels[id]);
 		const shown = line.flatMap(textAt);
-		const isTold = [hit.title ?? '', ...shown].some(holds);
-		const reason = isTold ? undefined : searched.flatMap(textAt).find(holds);
-		return [...(reason === undefined ? [] : [reason]), ...shown].join(', ');
+		const told = [hit.title ?? '', ...shown].map(folded);
+		const untold = soughtIn(term).filter((word) => !told.some((text) => text.includes(word)));
+		const texts = untold.length > 0 ? searched.flatMap(textAt) : [];
+		const reasons = new Set(
+			untold.flatMap((word) => texts.find((text) => folded(text).includes(word)) ?? [])
+		);
+		return [...reasons, ...shown].join(', ');
 	};
 
 	const recordsIn = ({ stands, term, groups }: Searching): readonly Group[] => {

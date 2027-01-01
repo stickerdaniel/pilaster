@@ -10,9 +10,10 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { Sessions } from '#repo/ui';
-import { SessionEnded } from './acting.ts';
+import { CurrentPerson, SessionEnded } from './acting.ts';
 import type { Booking } from './booking.ts';
 import { toInput } from './bookings/format.ts';
+import { personWith } from './ChoosePerson.ts';
 import type { TeamBooking } from './fixtures.ts';
 import { generateRecords } from './testing/records.ts';
 import { AppRoute, DemoSessions } from './pages.ts';
@@ -31,6 +32,7 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 
 type Session = Effect.Success<ReturnType<typeof visit>>;
 
+const idOf = (id: string) => id as Parameters<typeof Sessions.Service.signOut>[0];
 const nameOf = (id: string) => set.persons.find((person) => person.id === id)?.name ?? '';
 const idsOf = (person: string) =>
 	some.bookings.filter(({ personId }) => personId === person).map(({ id }) => id);
@@ -260,6 +262,9 @@ const RETURNS = [
 	{ after: 'the same person signs in again', ends: true }
 ];
 
+const alertsIn = (session: Session) =>
+	session.root.all(HtmlLocator.role('alert')).map(Locator.textOf);
+
 const closeAndDiscard = Effect.fn(function* (session: Session) {
 	yield* session.click(
 		Locator.and(button('Close'), Locator.not(Locator.attr('aria-label', 'Close')))
@@ -270,11 +275,11 @@ const closeAndDiscard = Effect.fn(function* (session: Session) {
 });
 
 test.each(RETURNS)(
-	'a right withdrawn while the form is open refuses the save and keeps the input, after $after',
+	'a role that goes while the form is open and comes back keeps the input, after $after',
 	({ ends }) =>
 		run(
 			Effect.gen(function* () {
-				const { url, client, makeMember, endSessionsOf } = yield* startDemo(few);
+				const { url, client, makeMember, changePerson, endSessionsOf } = yield* startDemo(few);
 				const session = yield* visit(url, { person: '4', url: '/bookings/new' });
 				yield* session.answered;
 				const choose = (label: string, option: string) =>
@@ -299,15 +304,26 @@ test.each(RETURNS)(
 					.expect(HtmlLocator.role('combobox', { name: 'Person' }))
 					.toHaveText(new RegExp(nameOf('1')));
 
+				yield* session.expect(button('Create booking')).toBeAbsent();
+				expect(alertsIn(session)).toContainEqual(
+					expect.stringMatching(
+						/You cannot create a booking.*"Room", and you may not see or change it/
+					)
+				);
+				expect(yield* client.BookingCount(everything)).toBe(8);
+
+				yield* changePerson('4', { role: 'office' });
+				yield* comeBack(session);
+				yield* session.answered;
+				yield* session.expect(HtmlLocator.role('alert')).toBeAbsent();
+				yield* session.expect(reason).toHaveValue('Pitch rehearsal');
+				yield* session
+					.expect(HtmlLocator.role('combobox', { name: 'Room' }))
+					.toHaveText(new RegExp(set.rooms[0]?.name ?? ''));
 				yield* session.click(button('Create booking'));
 				yield* session.answered;
-				yield* session
-					.expect(HtmlLocator.role('alert'))
-					.toHaveText(/was not saved.*You do not have the right to do this\./);
-				yield* session.expect(reason).toHaveValue('Pitch rehearsal');
-				expect(yield* client.BookingCount(everything)).toBe(8);
-				yield* closeAndDiscard(session);
-				expect(session.history.current().url).toBe('/bookings');
+				yield* session.expect(surface).toBeAbsent();
+				expect(yield* client.BookingCount(everything)).toBe(9);
 			})
 		)
 );
@@ -542,15 +558,18 @@ test('a sign-out that comes late leaves the next person signed in', () =>
 			const sessions = yield* Sessions;
 			const personNow = Effect.map(
 				SubscriptionRef.get(sessions.state),
-				({ session }) => session?.person
+				({ session }) => session?.id
 			);
-			yield* sessions.signIn({ person: '12', token: 'first' });
+			yield* sessions.signIn({ person: personWith('12'), token: 'first' });
 			yield* Effect.all(
-				[sessions.signIn({ person: '9', token: 'second' }), sessions.signOut('12')],
+				[
+					sessions.signIn({ person: personWith('9'), token: 'second' }),
+					sessions.signOut(idOf('12'))
+				],
 				{ concurrency: 2 }
 			);
 			expect(yield* personNow).toBe('9');
-			yield* sessions.signOut('9');
+			yield* sessions.signOut(idOf('9'));
 			expect(yield* personNow).toBeUndefined();
 		}).pipe(
 			Effect.provide(
@@ -656,21 +675,26 @@ test('a sign-out leaves a person signed in who came in another tab meanwhile', (
 			).pipe(Effect.map(Context.get(Sessions)));
 			const first = yield* tab;
 			const second = yield* tab;
-			yield* first.signIn({ person: '12', token: 'first' });
-			yield* second.signIn({ person: '9', token: 'second' });
-			yield* first.signOut('12');
+			yield* first.signIn({ person: personWith('12'), token: 'first' });
+			yield* second.signIn({ person: personWith('9'), token: 'second' });
+			yield* first.signOut(idOf('12'));
 			expect(yield* store.get('session')).toContain('second');
 			const { session } = yield* SubscriptionRef.get(first.state);
-			expect(session?.person).toBe('9');
+			expect(session?.id).toBe('9');
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
 	));
 
 const signOutTold = (answer: (token: string) => Effect.Effect<unknown, unknown>) =>
-	Sessions.layer({ ended: SessionEnded, home: '/overview', signOut: answer }).pipe(
+	Sessions.layer({
+		person: CurrentPerson,
+		ended: SessionEnded,
+		home: '/overview',
+		signOut: answer
+	}).pipe(
 		Layer.provide(Router.memory({ routes: AppRoute, history: Router.memoryHistory('/bookings') }))
 	);
 const personIn = ({ state }: typeof Sessions.Service) =>
-	Effect.map(SubscriptionRef.get(state), ({ session }) => session?.person);
+	Effect.map(SubscriptionRef.get(state), ({ session }) => session?.id);
 
 test('the server hears once of a sign-out, from the tab where the person signed out', () =>
 	run(
@@ -682,14 +706,14 @@ test('the server hears once of a sign-out, from the tab where the person signed 
 			);
 			const first = yield* tab;
 			const second = yield* tab;
-			yield* first.signIn({ person: '12', token: 'first' });
+			yield* first.signIn({ person: personWith('12'), token: 'first' });
 			yield* second.followStore;
-			yield* first.signOut('9');
+			yield* first.signOut(idOf('9'));
 			expect(told).toEqual([]);
-			yield* first.signOut('12');
+			yield* first.signOut(idOf('12'));
 			yield* second.followStore;
-			yield* second.signOut('12');
-			yield* first.signOut('12');
+			yield* second.signOut(idOf('12'));
+			yield* first.signOut(idOf('12'));
 			expect(yield* personIn(second)).toBeUndefined();
 			yield* Effect.sleep('20 millis');
 			expect(told).toEqual(['first']);
@@ -715,8 +739,8 @@ test('a person is signed out at once, also when the server fails twice and never
 				),
 				Context.get(Sessions)
 			);
-			yield* sessions.signIn({ person: '12', token: 'first' });
-			yield* sessions.signOut('12').pipe(Effect.timeout('900 millis'));
+			yield* sessions.signIn({ person: personWith('12'), token: 'first' });
+			yield* sessions.signOut(idOf('12')).pipe(Effect.timeout('900 millis'));
 			expect(yield* personIn(sessions)).toBeUndefined();
 			expect(yield* store.get('session')).toBeUndefined();
 			yield* Deferred.await(answered).pipe(Effect.timeout('10 seconds'));
@@ -735,8 +759,8 @@ test('a person is signed out although the function of the developer throws', () 
 				),
 				Context.get(Sessions)
 			);
-			yield* sessions.signIn({ person: '12', token: 'first' });
-			yield* sessions.signOut('12');
+			yield* sessions.signIn({ person: personWith('12'), token: 'first' });
+			yield* sessions.signOut(idOf('12'));
 			expect(yield* personIn(sessions)).toBeUndefined();
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
 	));
@@ -749,10 +773,12 @@ test('a page that never lets go holds the next sign-in for a second at most', ()
 	return run(
 		Effect.gen(function* () {
 			const sessions = yield* Sessions;
-			yield* sessions.signIn({ person: '12', token: 'first' });
-			yield* sessions.signIn({ person: '9', token: 'second' }).pipe(Effect.timeout('5 seconds'));
+			yield* sessions.signIn({ person: personWith('12'), token: 'first' });
+			yield* sessions
+				.signIn({ person: personWith('9'), token: 'second' })
+				.pipe(Effect.timeout('5 seconds'));
 			const { session } = yield* SubscriptionRef.get(sessions.state);
-			expect(session?.person).toBe('9');
+			expect(session?.id).toBe('9');
 		}).pipe(
 			Effect.provide(
 				DemoSessions.pipe(
@@ -869,10 +895,7 @@ test('a form with input stays when a read takes the right away, and only the per
 			yield* session.expect(surface).toExist();
 			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
 			expect(session.history.current().url).toBe('/bookings/new');
-			yield* session.click(button('Cancel'));
-			yield* session.click(button('Discard'));
-			yield* session.answered;
-			yield* session.expect(surface).toBeAbsent();
+			yield* closeAndDiscard(session);
 			expect(session.history.current().url).toBe('/bookings');
 			yield* session.expect(newBooking).toBeAbsent();
 			yield* session.follow('/bookings/new');
@@ -1076,8 +1099,6 @@ test('after a withdrawn right the chosen person and their teams stay on offer, a
 			yield* session.type(input('Start'), toInput(target.end + HOUR));
 			yield* session.type(input('End'), toInput(target.end + 2 * HOUR));
 			yield* makeMember('4');
-			yield* comeBack(session);
-			yield* session.answered;
 
 			yield* session.click(picker('Person'));
 			expect(offered()).toEqual([
@@ -1090,9 +1111,9 @@ test('after a withdrawn right the chosen person and their teams stay on offer, a
 			yield* session.click(HtmlLocator.role('option', { name: teams[1] ?? '' }));
 			yield* session.click(button('Create booking'));
 			yield* session.answered;
-			yield* session
-				.expect(HtmlLocator.role('alert'))
-				.toHaveText(/was not saved.*You do not have the right to do this\./);
+			expect(alertsIn(session)).toContainEqual(
+				expect.stringMatching(/was not saved.*You do not have the right to do this\./)
+			);
 			yield* session.expect(picker('Person')).toHaveText(new RegExp(chosen.name));
 			yield* session.expect(picker('Team')).toHaveText(teams[1] ?? '');
 		})

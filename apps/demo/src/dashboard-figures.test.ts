@@ -6,9 +6,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf } from '#repo/ui';
-import { holds } from './acting.ts';
+import { CurrentPerson, holds } from './acting.ts';
 import { Bookings } from './bookings/Bookings.ts';
-import { personWith } from './ChoosePerson.ts';
 import { DemoApi } from './demo.ts';
 import { generateFixtures } from './fixtures.ts';
 import { Checklists } from './checklists/Checklists.ts';
@@ -63,7 +62,7 @@ const showing = (...metrics: readonly Admin.AnyMetric[]) =>
 			title: 'Test',
 			fieldTypes,
 			sources: DemoSources,
-			person: personWith,
+			person: CurrentPerson,
 			holds,
 			account: ({ name }) => ({ name, detail: '' })
 		}

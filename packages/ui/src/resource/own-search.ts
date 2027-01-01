@@ -1,11 +1,13 @@
 import * as Effect from 'effect/Effect';
 import {
+	folded,
 	hitOf,
 	labelIn,
 	sourceServiceOf,
 	startOrder,
 	textsOf,
 	type AnyResource,
+	type Hit,
 	type Row,
 	type SearchAnswer
 } from '#repo/core/internal';
@@ -26,7 +28,15 @@ const titleOf = (
 };
 
 export const beginsWith = (title: string | null, term: string) =>
-	title?.toLowerCase().startsWith(term.toLowerCase()) === true;
+	title !== null && folded(title).startsWith(folded(term));
+
+const rankOf = ({ title, record, labels }: Hit, term: string) => {
+	if (beginsWith(title, term)) return 0;
+	const texts = [title, ...Object.values(labels), ...Object.values(record)];
+	return texts.some((text) => typeof text === 'string' && folded(text).includes(folded(term)))
+		? 1
+		: 2;
+};
 
 export const findIn = Effect.fnUntraced(function* (resource: AnyResource) {
 	const { resourceName } = resource;
@@ -44,10 +54,11 @@ export const findIn = Effect.fnUntraced(function* (resource: AnyResource) {
 			Effect.timeout(only === null ? '1 second' : '5 seconds'),
 			Effect.map(([{ entries }, count]): SearchAnswer => {
 				const hits = entries.map((row) => hitOf(resource, titleOf(resource, row), row));
-				const [first, others] = [true, false].map((begins) =>
-					hits.filter(({ title }) => beginsWith(title, term) === begins)
-				) as [typeof hits, typeof hits];
-				const shown = [...first, ...others].slice(0, MOST_HITS);
+				const shown = hits
+					.map((hit) => ({ hit, rank: rankOf(hit, term) }))
+					.sort((a, b) => a.rank - b.rank)
+					.map(({ hit }) => hit)
+					.slice(0, MOST_HITS);
 				return count === 0
 					? none
 					: { groups: [{ resource: resourceName, count, hits: shown }], unanswered: [] };

@@ -47,10 +47,13 @@ import type { RunRows } from './run-rows.ts';
 import type { KeysNote } from './secret-service.ts';
 import { bySize, searchedIn, sortKindOf, sortedIn, termsIn } from './rows-in-order.ts';
 import {
+	asText,
 	exact,
 	kindIn,
 	NOTHING,
 	RecordStore,
+	relatedBy,
+	wordsOf,
 	type Amount,
 	type Group,
 	type Held,
@@ -76,7 +79,7 @@ class TableUnfit extends Schema.TaggedError<TableUnfit>()('TableUnfit', {
 	unknown: Schema.Array(Schema.String)
 }) {
 	override get message() {
-		return `The table ${this.table} in Postgres was made for other fields. It lacks [${this.missing.join(', ')}] and has [${this.unknown.join(', ')}] beyond the schema. Nothing was read or written. Raise the version of its resource by one, also after an update of the admin that adds a column. The server then makes a new table and fills it from the events.`;
+		return `The table ${this.table} in Postgres was made for other fields. It lacks [${this.missing.join(', ')}] and has [${this.unknown.join(', ')}] beyond the schema. Nothing was read or written. Raise the version of its resource by one, also after an update of the admin that adds or renames a column. The server then makes a new table and fills it from the events.`;
 	}
 }
 
@@ -102,13 +105,13 @@ interface Column {
 
 const sortNameOf = ({ fields }: RecordSchema, by: string) => {
 	const [first = by] = pathsOf(by, fields[by]);
-	return `sort.${first}`;
+	return `order.${first}`;
 };
 
 const searchPartsOf = ({ fields }: RecordSchema, field: string) =>
 	partsIn(fields[field])
 		? []
-		: searchedPathsOf(field, fields[field]).map((path) => ({ path, name: `search.${path}` }));
+		: searchedPathsOf(field, fields[field]).map((path) => ({ path, name: `words.${path}` }));
 
 const rowOf = ({ fields }: RecordSchema) =>
 	Schema.Struct(
@@ -333,13 +336,13 @@ const openTable = Effect.fnUntraced(function* (
 				AND ${among(held, next)})`;
 	};
 
-	const sought = ({ term, fields, refers, begins }: Sought, alias?: Alias) => {
+	const holdsWord = (word: string, { fields, refers, as }: Sought, alias?: Alias) => {
 		const { at: rows, next } = placeFor(alias);
-		const matches = begins ? textBegins : textHolds;
+		const matches = as === 'start' ? textBegins : textHolds;
 		return some([
 			...fields
 				.flatMap((field) => searchPartsOf(schema, field))
-				.map(({ name }) => matches(name, term)),
+				.map(({ name }) => matches(name, word)),
 			...Object.entries(refers).map(([field, related]) => {
 				const at = sql`${rows}.${named(`value.${field}`)}`;
 				if (!('table' in related)) {
@@ -349,10 +352,13 @@ const openTable = Effect.fnUntraced(function* (
 				const [from, held] = holdsList(field)
 					? [sql`${listed(at)} AS held(word), `, sql`held.word`]
 					: [sql``, sql`${at}::text`];
-				return standsIn(related, held, next, from);
+				return standsIn(relatedBy(related, word, as), held, next, from);
 			})
 		]);
 	};
+
+	const sought = (search: Sought, alias?: Alias) =>
+		every(wordsOf(search).map((word) => holdsWord(word, search, alias)));
 
 	const allWithin = (within: Within = {}, alias?: Alias) => {
 		const { at, next } = placeFor(alias);
@@ -463,15 +469,18 @@ const openTable = Effect.fnUntraced(function* (
 
 	const find = (selection: Selection<AnyRow>, by: string, take: number, beginning?: Sought) => {
 		const key = named(sortNameOf(schema, by));
-		const isFirst = beginning ? sought(beginning) : sql`FALSE`;
+		const [isFirst, isNext] = [beginning, asText(selection.search)].map((search) =>
+			search ? sought(search) : sql`FALSE`
+		) as [Fragment, Fragment];
+		const rank = sql`CASE WHEN ${isFirst} THEN 0 WHEN ${isNext} THEN 1 ELSE 2 END`;
 		return Effect.map(
 			sql<{ readonly row: string; readonly count: number }>`
 				SELECT kept.${row}::text AS "row", found."count" FROM (
-					SELECT ${id}, count(*) OVER ()::int AS "count", ${isFirst} AS "first", ${key} AS "key"
+					SELECT ${id}, count(*) OVER ()::int AS "count", ${rank} AS "rank", ${key} AS "key"
 					FROM ${table} WHERE ${chosen(selection)}
-					ORDER BY "first" DESC, "key" NULLS LAST, ${id} LIMIT ${take}
+					ORDER BY "rank", "key" NULLS LAST, ${id} LIMIT ${take}
 				) AS found JOIN ${table} AS kept ON kept.${id} = found.${id}
-				ORDER BY found."first" DESC, found."key" NULLS LAST, found.${id}`,
+				ORDER BY found."rank", found."key" NULLS LAST, found.${id}`,
 			(found) => ({
 				entries: found.map(({ row }) => decode(row)),
 				count: found[0]?.count ?? 0

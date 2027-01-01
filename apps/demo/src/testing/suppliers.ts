@@ -16,7 +16,14 @@ import {
 	snapshotOf
 } from '#repo/source-domain';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
-import { ActingPerson, carry, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import {
+	ActingPerson,
+	carry,
+	CurrentPerson,
+	holds,
+	MayChangeRooms,
+	MayOpenRooms
+} from '../acting.ts';
 import { GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
@@ -443,7 +450,7 @@ export const openTrade = Effect.gen(function* () {
 			never,
 			Layer.Services<typeof base>
 		>,
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Trade' })
 	});

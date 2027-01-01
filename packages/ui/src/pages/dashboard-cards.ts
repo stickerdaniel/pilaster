@@ -115,15 +115,21 @@ const counts = (metric: AnyMetric) => measuredBy(metric) === undefined;
 const nounFor = ({ of: { noun } }: AnyMetric, count: number) =>
 	count === 1 ? noun.one : noun.other;
 
+const WIDTH_OF_A_SIGN = 0.57;
+const fitting = (text: string) => `min(1em, ${100 / (WIDTH_OF_A_SIGN * text.length)}cqi)`;
+
 const total = <Msg>(
 	h: Html.H<Msg>,
 	{ metric, amounts }: Shown<Msg>,
 	{ tally, reading, failure }: State,
 	beside?: Drawn<Msg>,
-	size = 'gap-1.5 md:min-h-9 md:text-3xl'
+	size = 'flex-wrap gap-x-1.5 md:min-h-9 md:text-3xl md:leading-9'
 ) => {
 	const box = h.p.class(
-		cn('row-start-2 flex min-h-8 items-baseline text-2xl font-semibold tabular-nums', size)
+		cn(
+			'row-start-2 flex min-h-8 items-baseline text-2xl leading-8 font-semibold tabular-nums',
+			size
+		)
 	);
 	if (!tally)
 		return failure === undefined
@@ -132,16 +138,18 @@ const total = <Msg>(
 	if (!reading) return box.class('items-center').children(failed(h, 'This number did not arrive'));
 	const { now } = reading;
 	const isIdle = now === 0 && metric.period === undefined;
+	const text = now === null ? '-' : amounts.text(now);
 	return box.children(
 		h.span
-			.class(isIdle ? 'font-normal text-muted-foreground' : '')
+			.class(cn('whitespace-nowrap', isIdle && 'font-normal text-muted-foreground'))
+			.style({ fontSize: fitting(text) })
 			.attr('title', now !== null && amounts.isLarge(now) ? amounts.full(now) : undefined)
-			.children(now === null ? '-' : amounts.text(now)),
+			.children(text),
 		counts(metric) &&
 			h.span
 				.class(
 					cn(
-						'text-sm font-normal text-muted-foreground max-md:sr-only',
+						'min-w-0 truncate text-sm font-normal text-muted-foreground max-md:sr-only',
 						beside !== undefined && 'sr-only'
 					)
 				)
@@ -194,12 +202,24 @@ export const numberCard = <Msg>(h: Html.H<Msg>, card: Card<Msg>) => {
 		.attr('aria-busy', card.isOfAnother ? 'true' : undefined)
 		.children(
 			heading(h, card, true),
-			h.div.class(cn('contents', old(card))).children(total(h, card, state)),
 			h.div
 				.class(
-					'col-start-2 row-start-2 self-center text-muted-foreground md:row-start-1 md:self-start'
+					'@container col-span-2 row-start-2 flex flex-wrap content-start items-center justify-between gap-x-2 gap-y-1 md:contents'
 				)
-				.children(badge()),
+				.children(
+					h.div
+						.class(cn('contents', old(card)))
+						.children(
+							total(
+								h,
+								card,
+								state,
+								undefined,
+								'gap-1.5 md:@container md:col-span-2 md:min-h-9 md:text-3xl md:leading-9'
+							)
+						),
+					h.div.class('text-muted-foreground md:col-start-2 md:row-start-1').children(badge())
+				),
 			h.div
 				.class(
 					'col-span-2 row-start-3 flex flex-wrap content-end items-end justify-between gap-y-2 pt-3 text-muted-foreground md:pt-6'
@@ -396,7 +416,7 @@ export const columnCard = <Msg>(h: Html.H<Msg>, card: ColumnCard<Msg>) => {
 					card,
 					state,
 					beside && h.span.class('text-sm font-normal text-muted-foreground').children(beside),
-					'mt-1 gap-2'
+					'mt-1 flex-wrap gap-x-2'
 				);
 	const chart = () => {
 		if (reading?.steps.length === 0) return `No ${metric.of.noun.other}`;

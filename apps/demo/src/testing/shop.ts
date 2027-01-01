@@ -4,6 +4,7 @@ import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
+import { ArchiveIcon } from '#repo/components';
 import * as Admin from '#repo/core';
 import { PanelSource, type PanelSources } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
@@ -15,9 +16,16 @@ import {
 	snapshotOf
 } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
-import { ActingPerson, carry, holds, MayChangeRooms, MayCreate, MayOpenRooms } from '../acting.ts';
+import {
+	ActingPerson,
+	carry,
+	CurrentPerson,
+	holds,
+	MayChangeRooms,
+	MayCreate,
+	MayOpenRooms
+} from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { besideThePage } from './beside-the-page.ts';
@@ -166,6 +174,33 @@ class ShopAdmin extends Admin.Panel('ShopAdmin', {
 	]
 }) {}
 
+const sold = { of: Products, period: 'soldAt', better: 'more' } as const;
+class Income extends Admin.Metric('Income', { ...sold, sum: 'price', goal: 1_300_000 }) {}
+class Sold extends Admin.Metric('Sold', { ...sold, title: 'Products sold' }) {}
+class MeanPrice extends Admin.Metric('MeanPrice', {
+	...sold,
+	title: 'Average price',
+	average: 'price'
+}) {}
+class IncomePerDay extends Admin.Metric('IncomePerDay', {
+	...sold,
+	title: 'Income over time',
+	sum: 'price',
+	trend: true
+}) {}
+const metrics = [Income, Sold, MeanPrice, IncomePerDay] as const;
+
+class SalesAdmin extends Admin.Panel('SalesAdmin', {
+	serves: ShopApi,
+	resources: [Products, Suppliers, Labels, Pots],
+	leftOut: [SupplierRecord.Update],
+	dashboards: [class extends Admin.Dashboard('Sales', { metrics, startsWith: 'last 30 days' }) {}],
+	cards: [
+		{ besideListOf: Products, metrics },
+		{ onRecordsOf: Suppliers, through: 'supplierId', metrics }
+	]
+}) {}
+
 const shop = connect(ShopApi);
 
 const server = resources.guards.pipe(
@@ -225,15 +260,23 @@ export const openShop = Effect.gen(function* () {
 	const sources = shop
 		.sources(Products, Suppliers, Labels, Pots)
 		.pipe(Layer.provide(shop.layer), Layer.provide(asCaller));
-	const views = pagesOf(ShopAdmin, {
+	const about = {
 		title: 'Shop',
+		logo: ArchiveIcon,
 		fieldTypes,
 		sources: Layer.effect(PanelSource, Effect.map(PanelSource, behind)).pipe(
 			Layer.provideMerge(sources)
 		),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
-		account: ({ name }) => ({ name, detail: 'Shop' })
-	});
-	return { client, views, rank, line, gates };
+		account: ({ name }: { readonly name: string }) => ({ name, detail: 'Shop' })
+	};
+	return {
+		client,
+		views: pagesOf(ShopAdmin, about),
+		sales: pagesOf(SalesAdmin, about),
+		rank,
+		line,
+		gates
+	};
 });
