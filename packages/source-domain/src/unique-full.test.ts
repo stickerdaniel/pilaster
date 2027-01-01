@@ -3,6 +3,7 @@ import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
+import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { RecordStore } from './store.ts';
@@ -95,7 +96,15 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					const after = yield* serve({ version: 1, isEarly: true });
 					yield* reported(after);
 					expect(yield* Effect.flip(after.ada.CreateMember(next))).toEqual(FILLING);
-					yield* jump('61 seconds');
+					yield* jump('45 seconds');
+					expect(yield* Effect.flip(after.ada.CreateMember(next))).toEqual(FILLING);
+					yield* jump('20 seconds');
+					yield* after.ada.MemberCount({ search: '', filters: {} }).pipe(
+						Effect.repeat({
+							until: (count) => count === 1,
+							schedule: Schedule.spaced('20 millis')
+						})
+					);
 					yield* jump('30 seconds');
 					expect(yield* refusedOnceFull(after, next)).toEqual(taken);
 					expect(yield* after.holdersOf(X, ['old', 'next'])).toEqual(['old']);
