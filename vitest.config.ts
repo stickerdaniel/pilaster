@@ -25,7 +25,11 @@ export default defineConfig({
 	plugins: [examples],
 	test: {
 		exclude: [...configDefaults.exclude, '**/scratch/**'],
-		setupFiles: [inside('test-day.setup.ts'), inside('test-language.setup.ts')],
+		setupFiles: [
+			inside('test-day.setup.ts'),
+			inside('test-language.setup.ts'),
+			inside('packages/source-domain/src/testing/runs.setup.ts')
+		],
 		testTimeout: 60_000,
 		hookTimeout: 60_000
 	}

@@ -3,6 +3,7 @@ import { RunnerHost } from '@alchemy.run/effect-cluster/Host';
 import { type ClusterObjects, layerObjectHost } from '@alchemy.run/effect-cluster/ObjectHost';
 import { PgClient } from '@effect/sql-pg';
 import { stackConstant } from 'alchemy/Runtime/Bootstrap';
+import { RuntimeContext } from 'alchemy/RuntimeContext';
 import type { ObjectHost } from 'alchemy/Workers/ObjectHost';
 import * as ClusterWorkflowEngine from 'effect/cluster/ClusterWorkflowEngine';
 import * as SingleRunner from 'effect/cluster/SingleRunner';
@@ -11,6 +12,7 @@ import * as Digest from 'effect/crypto/Digest';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
+import { newRuntime } from './one-process.ts';
 
 globalThis.__ALCHEMY_RUNTIME__ = true;
 
@@ -35,6 +37,7 @@ export const makeRunner = (url: Redacted.Redacted<string>) => {
 					})
 			})
 		),
+		Layer.provide(Layer.sync(RuntimeContext, newRuntime)),
 		Layer.provide(stackConstant('market', 'test')),
 		Layer.provide(config)
 	);
@@ -42,7 +45,12 @@ export const makeRunner = (url: Redacted.Redacted<string>) => {
 		Layer.build(
 			Layer.mergeAll(Layer.empty, ...hosted).pipe(
 				Layer.provide(ClusterWorkflowEngine.layer),
-				Layer.provideMerge(SingleRunner.layer({ runnerStorage: 'memory' })),
+				Layer.provideMerge(
+					SingleRunner.layer({
+						runnerStorage: 'memory',
+						shardingConfig: { entityTerminationTimeout: '1 second' }
+					})
+				),
 				Layer.provide(PgClient.layer({ url })),
 				Layer.provide([Digest.layerWebCrypto, config])
 			)

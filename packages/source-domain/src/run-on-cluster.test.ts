@@ -7,8 +7,8 @@ import { startPostgres } from './testing/postgres.ts';
 import { makeRunner } from './testing/runner.ts';
 
 const openCluster = Effect.gen(function* () {
-	const { url, emptyDatabase } = yield* startPostgres;
-	const { store } = yield* emptyDatabase;
+	const { emptyDatabase } = yield* startPostgres;
+	const { url, store } = yield* emptyDatabase;
 	const { host, join } = makeRunner(url);
 	const market = yield* openMarket({ store, host, pace: { inATurn: 1, waits: [0] } });
 	return { market, cluster: yield* join };
