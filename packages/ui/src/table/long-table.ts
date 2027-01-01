@@ -226,7 +226,7 @@ const ReachRows = Mount.make('ReachRows', {}, (marker: HTMLElement) =>
 	Effect.gen(function* () {
 		const { signal } = yield* listening;
 		const frame = marker.parentElement ?? marker;
-		const box = frame.querySelector(TABLE);
+		const box = frame.querySelector<HTMLElement>(TABLE);
 		const body = box?.querySelector('tbody');
 		const isGrid = box?.querySelector('[role=grid]') !== null;
 		if (!box || !body) return Component.noop;
@@ -301,6 +301,10 @@ const ReachRows = Mount.make('ReachRows', {}, (marker: HTMLElement) =>
 					tag: target === cell ? undefined : target.tagName,
 					steps: 0
 				});
+				if (!step && sought) {
+					left = box;
+					box.focus({ preventScroll: true });
+				}
 			},
 			{ signal }
 		);
