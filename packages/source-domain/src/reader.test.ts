@@ -199,14 +199,15 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 				const atLeast = saved.flatMap(({ commits }) => commits);
 				const afterSave = yield* staff.BrandChoices({ field: 'tags', search: '' }, { atLeast });
 				expect(afterSave.entries).toHaveLength(5);
-				expect((yield* offered(staff)).tags).toEqual(['art', 'faded', 'vault', 'Zebra', 'ärger']);
-				expect((yield* offered(guest)).tags).toEqual(['art', 'faded', 'Zebra', 'ärger']);
+				expect((yield* offered(staff)).tags).toEqual(['ärger', 'art', 'faded', 'vault', 'Zebra']);
+				expect((yield* offered(guest)).tags).toEqual(['ärger', 'art', 'faded', 'Zebra']);
 				expect(yield* offered(guest, 'VAULT')).toEqual({ tags: [], complete: false });
-				expect(yield* offered(guest, 'ÄR')).toEqual({ tags: ['ärger'], complete: false });
+				for (const typed of ['ÄRG', 'arg'])
+					expect(yield* offered(guest, typed)).toEqual({ tags: ['ärger'], complete: false });
 
 				const archived = yield* staff.ArchiveBrand({ id: 'old' });
 				yield* staff.BrandCount(everything, { atLeast: archived.commits });
-				expect((yield* offered(guest)).tags).toEqual(['art', 'Zebra', 'ärger']);
+				expect((yield* offered(guest)).tags).toEqual(['ärger', 'art', 'Zebra']);
 
 				const many = Array.from({ length: 60 }, (_, index) => `t${String(index).padStart(2, '0')}`);
 				const crowded = yield* staff.CreateBrand({

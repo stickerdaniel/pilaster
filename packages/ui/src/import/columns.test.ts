@@ -21,6 +21,14 @@ test('columns are matched by the title and by the name in the code', () => {
 	expect(found([' Supplier ', '', '#'], fields)).toEqual(['supplierId', undefined, undefined]);
 });
 
+test('a column is matched without its marks, and by the exact title where two differ in marks', () => {
+	expect(found(['Grosse'], { size: titled('Größe') })).toEqual(['size']);
+	expect(found(['Größe'], { size: titled('Grosse') })).toEqual(['size']);
+	const two = { first: titled('Bar'), second: titled('Bär') };
+	expect(found(['Bär', 'Bar'], two)).toEqual(['second', 'first']);
+	expect(found(['bar'], two)).toEqual([undefined]);
+});
+
 test('a column that fits two fields is matched to neither', () => {
 	const fields = { net: titled('Price €'), gross: titled('Price $') };
 	expect(found(['price'], fields)).toEqual([undefined]);

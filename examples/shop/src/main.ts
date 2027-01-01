@@ -8,6 +8,7 @@ import { connect } from 'pilaster/domain';
 import { fieldTypes } from 'pilaster/fields';
 import { Caller, emailSignIn, mountAdmin, pagesOf, SignInRefused } from 'pilaster/ui';
 import './app.css';
+import { store } from './logo.ts';
 import { holds } from './records.ts';
 import { CurrentPerson, Session, SessionEnded, withToken } from './session.ts';
 import { Products, ShopAdmin, ShopApi } from './shop.ts';
@@ -22,6 +23,7 @@ const ShopClient = Layer.unwrap(
 
 const pages = pagesOf(ShopAdmin, {
 	title: 'Shop',
+	logo: store,
 	fieldTypes,
 	sources: connect(ShopApi).sources(Products).pipe(Layer.provide(ShopClient)),
 	person: CurrentPerson,

@@ -129,6 +129,52 @@ const openDemo = Effect.fnUntraced(function* (role: string, url = '/house-rules'
 	return { session, heard };
 });
 
+const Call = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	city: Schema.String,
+	day: Schema.Int
+});
+class Calls extends Admin.Resource('Calls', {
+	schema: Call,
+	right: MayOpenRooms,
+	reads: readsWith(MayOpenRooms),
+	title: 'name',
+	search: ['name', 'city'],
+	list: ['name', 'day'],
+	sorts: ['name', 'day'],
+	sort: { by: 'day', descending: true }
+}) {}
+class CallAdmin extends Admin.Panel('CallAdmin', {
+	serves: { commands: [] },
+	resources: [Calls]
+}) {}
+
+const openCalls = Effect.fnUntraced(function* (calls: ReadonlyArray<typeof Call.Type>) {
+	const views = pagesOf(CallAdmin, {
+		title: 'Calls',
+		fieldTypes,
+		sources: Layer.succeed(queriesOf(Calls).Source, {
+			...sourceOf('Calls', calls, []),
+			list: ({ sort, take }) =>
+				Effect.succeed({
+					entries: calls
+						.toSorted((a, b) => (sort.descending ? b.day - a.day : a.day - b.day))
+						.slice(0, take)
+						.map((record) => ({ record, labels: {}, available: {} })),
+					previous: null,
+					next: null
+				})
+		}),
+		person: CurrentPerson,
+		holds,
+		account: ({ name }) => ({ name, detail: '' })
+	});
+	const session = yield* visit('', { url: '/calls', measured: true, views });
+	yield* openSearch(session);
+	return session;
+});
+
 describe('what a person types', () => {
 	test('a person who types without a pause asks once, with the last text', () =>
 		run(
@@ -233,6 +279,53 @@ describe('what a person types', () => {
 				);
 				yield* search(session, 'atrium');
 				expect(options(session)).toEqual(['Atrium door', 'The atrium']);
+			})
+		));
+
+	test('a list whose title begins with the text stands first, with and without its marks', () =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* openWith(() =>
+					Effect.succeed({
+						groups: [
+							...found('Rooms', 'Alte Straße').groups,
+							...found('Repairs', 'Straßenlampe').groups
+						],
+						unanswered: []
+					})
+				);
+				yield* search(session, 'strasse');
+				expect(options(session)).toEqual(['Straßenlampe', 'Alte Straße']);
+			})
+		));
+
+	test('the line of a record marks the letters that a person found, also when they typed others', () =>
+		run(
+			Effect.gen(function* () {
+				const rooms = set.rooms.map((room) =>
+					room.id === first.roomId ? { ...room, name: 'Große Straße 5' } : room
+				);
+				const { session } = yield* openDemo('office', '/house-rules', { ...few, rooms });
+				for (const typed of ['strasse', 'STRASSE', 'Straße']) {
+					yield* search(session, typed);
+					const marked = Locator.inside(
+						HtmlLocator.role('group', { name: 'Repairs' }),
+						Locator.attr('class', 'font-medium text-foreground')
+					);
+					expect(session.root.all(marked).map(text)).toContain('Straße');
+				}
+			})
+		));
+
+	test('a page and an action are found by their letters, whatever marks a person types', () =>
+		run(
+			Effect.gen(function* () {
+				const repairs = [repair('door', 'Große Tür klemmt')];
+				const { session } = yield* openDemo('office', '/repairs/door', { ...few, repairs });
+				yield* search(session, 'höuse rulés');
+				expect(options(session)[0]).toMatch(/^House rules/);
+				yield* search(session, 'edit grosse tur');
+				expect(options(session)[0]).toMatch(/^Edit Große Tür klemmt/);
 			})
 		));
 
@@ -357,52 +450,31 @@ describe('what a person finds', () => {
 	test('a list that opens with the newest shows its newest records', () =>
 		run(
 			Effect.gen(function* () {
-				const Call = Schema.Struct({ id: Schema.String, name: Schema.String, day: Schema.Int });
-				class Calls extends Admin.Resource('Calls', {
-					schema: Call,
-					right: MayOpenRooms,
-					reads: readsWith(MayOpenRooms),
-					title: 'name',
-					search: ['name'],
-					sorts: ['name', 'day'],
-					sort: { by: 'day', descending: true }
-				}) {}
-				class CallAdmin extends Admin.Panel('CallAdmin', {
-					serves: { commands: [] },
-					resources: [Calls]
-				}) {}
-				const calls = Array.from({ length: 9 }, (_, index) => ({
-					id: `call-${index}`,
-					name: `Call of day ${index + 1}`,
-					day: index + 1
-				}));
-				const views = pagesOf(CallAdmin, {
-					title: 'Calls',
-					fieldTypes,
-					sources: Layer.succeed(queriesOf(Calls).Source, {
-						...sourceOf('Calls', calls, []),
-						list: ({ sort, take }) =>
-							Effect.succeed({
-								entries: calls
-									.toSorted((a, b) => (sort.descending ? b.day - a.day : a.day - b.day))
-									.slice(0, take)
-									.map((record) => ({ record, labels: {}, available: {} })),
-								previous: null,
-								next: null
-							})
-					}),
-					person: CurrentPerson,
-					holds,
-					account: ({ name }) => ({ name, detail: '' })
-				});
-				const session = yield* visit('', { url: '/calls', measured: true, views });
-				yield* openSearch(session);
+				const session = yield* openCalls(
+					Array.from({ length: 9 }, (_, index) => ({
+						id: `call-${index}`,
+						name: `Call of day ${index + 1}`,
+						city: 'Köln',
+						day: index + 1
+					}))
+				);
 				yield* search(session, 'call');
 				expect(inGroup(session, 'Calls').slice(0, 3)).toEqual([
 					expect.stringContaining('Call of day 9'),
 					expect.stringContaining('Call of day 8'),
 					expect.stringContaining('Call of day 7')
 				]);
+			})
+		));
+
+	test('a record found by a field outside its line tells this field first, also without its marks', () =>
+		run(
+			Effect.gen(function* () {
+				const session = yield* openCalls([{ id: 'a', name: 'Ada', city: 'Köln', day: 7 }]);
+				for (const typed of ['köln', 'koln']) {
+					yield* search(session, typed);
+					expect(inGroup(session, 'Calls')[0]).toMatch(/^Ada Köln, Day 7/);
+				}
 			})
 		));
 

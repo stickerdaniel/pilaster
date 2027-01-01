@@ -13,6 +13,7 @@ import {
 	PassEscapeOn,
 	ROW
 } from '#repo/components/internal';
+import { folded } from '#repo/core/internal';
 import { ReadChoices, type Choices } from './choices.ts';
 
 let caret: { readonly id: string; readonly from: number; readonly to: number } | undefined;
@@ -69,8 +70,6 @@ const WordModel = Schema.Struct({
 	term: Schema.String,
 	before: Schema.Array(Schema.String)
 });
-
-const folded = (text: string) => text.toLowerCase();
 
 const wordsFor = (
 	{ term }: typeof WordModel.Type,

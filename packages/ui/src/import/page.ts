@@ -85,8 +85,8 @@ import {
 	choicesView,
 	FIRST_GOOD,
 	goodRows,
+	isRowWith,
 	MORE,
-	textsIn,
 	wrongRows,
 	type GroupOn
 } from './rows-view.ts';
@@ -826,9 +826,8 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 				const groups = groupsIn(book);
 				const hasWrong = groups.length > 0;
 				const tab = hasWrong ? model.tab : 'good';
-				const sought = model.sought.trim().toLowerCase();
-				const textsOf = textsIn(book, kit);
-				const isSought = (row: Row) => textsOf(row).some((text) => text.includes(sought));
+				const sought = model.sought.trim();
+				const isSought = isRowWith(book, kit.resource.title, sought);
 				const found =
 					sought === ''
 						? groups

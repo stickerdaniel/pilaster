@@ -343,6 +343,22 @@ test('a German page offers the countries by their German names', () =>
 		})
 	));
 
+test.each([
+	['de', 'osterreich', ['Österreich']],
+	['da', 'faeroerne', ['Færøerne']],
+	['fr', 'papouasie nouvelle guinee', ['Papouasie-Nouvelle-Guinée']]
+])('on a page in %s a person who types %s is offered %j', (language, typed, expected) =>
+	run(
+		Effect.gen(function* () {
+			speak(language);
+			const form = yield* fill('madeIn');
+			yield* form.click(HtmlLocator.role('combobox', { name: 'Made in (optional)' }));
+			yield* form.type(HtmlLocator.label('Search made in'), typed);
+			expect(form.root.all(HtmlLocator.role('option')).map(Locator.textOf)).toEqual(expected);
+		})
+	)
+);
+
 test('a stored slug is locked until a person opens it, and a new or an empty one is open', () =>
 	run(
 		Effect.gen(function* () {

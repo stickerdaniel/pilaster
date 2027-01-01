@@ -25,6 +25,7 @@ import {
 } from '#repo/components/internal';
 import { SearchAgain, searchQueries } from '../resource/search-queries.ts';
 import type { Desk } from './desk.ts';
+import { foundIn } from './found-in.ts';
 import { entriesOf, isLong } from '../menu-rows.ts';
 import { menuOf } from './menu.ts';
 import type { Navigation } from './navigation.ts';
@@ -91,14 +92,10 @@ const PLACEHOLDER = 'Search records, pages and actions...';
 const MUTED = 'text-muted-foreground';
 
 const withFound = (h: H, text: string, found = ''): Contents => {
-	const at = found === '' ? -1 : text.toLowerCase().indexOf(found.toLowerCase());
-	if (at < 0) return [text];
-	const end = at + found.length;
-	return [
-		text.slice(0, at),
-		h.span.class('font-medium text-foreground').children(text.slice(at, end)),
-		text.slice(end)
-	];
+	const parts = foundIn(text, found);
+	if (!parts) return [text];
+	const [before, part, after] = parts;
+	return [before, h.span.class('font-medium text-foreground').children(part), after];
 };
 
 const rowView = (h: H, parts: Parts, row: Row) => {

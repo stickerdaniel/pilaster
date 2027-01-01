@@ -31,7 +31,11 @@ const randomFrom = (seed: number) => {
 	};
 };
 
-const openList = Effect.fnUntraced(function* (count: number, descending = false) {
+const openList = Effect.fnUntraced(function* (
+	count: number,
+	descending = false,
+	nameAt = (at: number) => `Order ${five(at * 7)}`
+) {
 	const table = yield* Effect.provide(openTable(shape), RecordStore.layerMemory);
 	const sort = { by: 'name', descending };
 	const stored = new Map<string, Order>();
@@ -50,7 +54,7 @@ const openList = Effect.fnUntraced(function* (count: number, descending = false)
 	yield* table.write(
 		Array.from({ length: count }, (_, at) => {
 			const id = `o-${five(at)}`;
-			return writeOf(id, { id, name: `Order ${five(at * 7)}` });
+			return writeOf(id, { id, name: nameAt(at) });
 		})
 	);
 
@@ -178,6 +182,20 @@ test('a page at a place is one request, and a row removed above it loses no row 
 			const seen = new Set(drawn);
 			const wanted = Array.from({ length: 400 }, (_, at) => `o-${five(4900 + at)}`);
 			expect(wanted.filter((id) => !seen.has(id))).toEqual([]);
+		})
+	));
+
+test('a person who scrolls 100,000 names finds those with marks beside the same letters without them', () =>
+	run(
+		Effect.gen(function* () {
+			const names = ['Arzt', 'Ärzt', 'ARZT', 'ärzt'];
+			const list = yield* openList(100_000, false, (at: number) => `${names[at % 4]} ${five(at)}`);
+			for (const row of [60_000, 60_080, 60_160, 60_050, 99_988]) {
+				yield* list.show(row);
+				const from = row - list.at();
+				const seen = idsOf(list.rows().slice(from, from + IN_VIEW));
+				expect(seen).toEqual(Array.from({ length: IN_VIEW }, (_, at) => `o-${five(row + at)}`));
+			}
 		})
 	));
 

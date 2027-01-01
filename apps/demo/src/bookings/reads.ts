@@ -1,5 +1,5 @@
 import * as Layer from 'effect/Layer';
-import { wordsOf, type Filtered, type Listing, type Offers } from '#repo/core';
+import { folded, wordsOf, type Filtered, type Listing, type Offers } from '#repo/core';
 import { queriesOf } from '#repo/ui';
 import { BookingDetail } from '../booking.ts';
 import { demo } from '../connection.ts';
@@ -46,10 +46,10 @@ const choicesIn = (
 		readonly name: string;
 		readonly note?: string;
 	}> = field === 'roomId' ? seated : field === 'personId' ? persons : (person?.teams ?? []);
-	const term = search.trim().toLowerCase();
+	const term = folded(search).trim();
 	const entries = records
 		.map(({ id, name, note }) => ({ id, label: name, ...(note && { note }) }))
-		.filter(({ label }) => label.toLowerCase().includes(term));
+		.filter(({ label }) => folded(label).includes(term));
 	return { entries, complete: term === '' };
 };
 

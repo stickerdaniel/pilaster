@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
+import { isFoundBy, wholeFirst } from '#repo/core/internal';
 import { BOX, CHIP, MULTI_INPUT } from './choosing-classes.ts';
 import { ItemDetail, NEW } from './combobox.ts';
 import { CheckIcon, Icon, XIcon } from './icon.ts';
@@ -68,16 +69,22 @@ export const WholeMultiCombobox = Html.component({
 	view: (h, { open, text }) => {
 		const { id, label, items, chosen, readonly, invalid, describedBy } = h.props;
 		const box = h.id('box');
+		const isFound = isFoundBy(text);
+		const offered = items.map(({ value, label, refused, disabled }) => ({
+			value,
+			label,
+			disabled: disabled ?? refused !== undefined
+		}));
 		return ComboboxPrimitive(h, {
 			props: {
 				id,
 				open,
 				multiple: true,
-				items: items.map(({ value, label, refused, disabled }) => ({
-					value,
-					label,
-					disabled: disabled ?? refused !== undefined
-				})),
+				items: offered,
+				filteredItems:
+					h.props.filtered || !open
+						? undefined
+						: offered.filter(({ label }) => isFound(label)).sort(wholeFirst(text)),
 				value: chosen.map(({ value }) => value),
 				inputValue: text,
 				filter: h.props.filtered ? 'none' : 'contains',

@@ -175,8 +175,10 @@ import { CursorRefused } from 'pilaster/domain';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
+const Room = Schema.Struct({ id: Schema.String, name: Schema.String.check(Schema.isNonEmpty()) });
+
 export class RoomRecord extends Records.Aggregate('Room', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String.check(Schema.isNonEmpty()) }),
+	schema: Room,
 	right: SignedIn
 }) {}
 

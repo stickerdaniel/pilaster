@@ -1,4 +1,5 @@
 import { colorAt, colorOf } from '#repo/components/internal';
+import { folded, inOrder } from '#repo/core/internal';
 import { NO_ROOM } from './calendar-state.ts';
 
 export interface Room {
@@ -45,7 +46,7 @@ export const roomsOf = (
 				note: others.get(id)?.note,
 				color: colorOf(id)
 			});
-	const sorted = [...others.values()].sort((a, b) => a.name.localeCompare(b.name, 'en'));
+	const sorted = [...others.values()].sort((a, b) => inOrder(a.name, b.name));
 	const isWithout = booked.some(({ id }) => !id);
 	return [
 		...first,
@@ -60,9 +61,9 @@ export const roomsFound = (
 	found: readonly string[],
 	isKept: (id: string) => boolean
 ) => {
-	const word = text.trim().toLowerCase();
+	const word = folded(text).trim();
 	if (word === '') return rooms;
 	return rooms.filter(
-		({ id, name }) => name.toLowerCase().includes(word) || found.includes(id) || isKept(id)
+		({ id, name }) => folded(name).includes(word) || found.includes(id) || isKept(id)
 	);
 };
