@@ -90,6 +90,8 @@ export class Tickets extends Records.Resource('Tickets', {
 
 `sort` takes each field that can sort, also one that `sorts` leaves out. A lens without a `sort` of its own starts in the same order.
 
+A list sorts texts by their letters without case and accents, in one order for every language: "Ärzte" stands beside "Arzt", and "Bracket 10" before "Bracket 2".
+
 - "Updated" is the time of the newest entry in the history. A save, an archive, a restore, "Undo" and an [action of your own](actions.md) move it. A move in the [order of the list](#an-order-that-people-make) leaves it as it is, although the history names the move.
 - A [link](#link-two-records) has both times. A link that was removed and made again was created on the day it was made again.
 - A resource over `Records.ByHand` has neither field, and its page reads both times from the history.
@@ -597,7 +599,7 @@ Put both functions into the mapping that you give to `connect(api).source`. The 
 | a number             | the rows behind that many rows, so `5000` starts at row 5,001 |
 | `{ before: cursor }` | the last rows in front of it, from the top to the bottom      |
 
-`before` is the cursor of the first row of the page, and `null` when no row is in front of it. `page` of a `Table` from `pilaster/domain` answers all four. The types refuse `listAt` when the query does not answer `before`. Without `listAt` the list has the sizes up to 100.
+`before` is the cursor of the first row of the page, and `null` when no row is in front of it. `page` of a `Table` from `pilaster/domain` answers all four. A `Table` folds the text of a search by itself. `Admin.folded('Müller')` gives `muller`, for names that your own code compares. The types refuse `listAt` when the query does not answer `before`. Without `listAt` the list has the sizes up to 100.
 
 ## Change a value in the list
 
@@ -684,7 +686,7 @@ The schema of the field decides what its filter takes:
 | several choices, tags           | one of the values                                                       | the same value, and a record fits when it has one of them                                                                         |
 | a country                       | its code, such as `DE`                                                  | the same code                                                                                                                     |
 
-A text is found as the search finds it, in upper and lower case. The days of a time begin and end in the zone of the person who reads the list. So do `today`, `yesterday`, `this week` from Monday on, `this month`, `this quarter` and `this year`. Each of them ends now, and `yesterday` ends at midnight. The [link of a trend](dashboards.md#draw-a-trend) has `today and the 6 days before`, or the 29, 89 or 364 days before. These words end now as well. The menu of the filter shows their days as "From" and "To". The browser sends its zone with the word, and the server refuses a zone that it does not know. A run and an export keep the zone they started with. A saved or shared view keeps the word alone, so each person reads it in their own zone.
+A text is found as the search finds it, in upper and lower case, with and without accents. The days of a time begin and end in the zone of the person who reads the list. So do `today`, `yesterday`, `this week` from Monday on, `this month`, `this quarter` and `this year`. Each of them ends now, and `yesterday` ends at midnight. The [link of a trend](dashboards.md#draw-a-trend) has `today and the 6 days before`, or the 29, 89 or 364 days before. These words end now as well. The menu of the filter shows their days as "From" and "To". The browser sends its zone with the word, and the server refuses a zone that it does not know. A run and an export keep the zone they started with. A saved or shared view keeps the word alone, so each person reads it in their own zone.
 
 An empty value asks for the records without a value, and `..` for those with one. In your code they are `null` and `{ not: null }`. Both work for a field that can be `null`, a text that can be empty, several choices, tags and a list of relations. A list of relations has a value when the person sees one of its records.
 
@@ -956,7 +958,7 @@ The columns are divided by `;` in a browser that writes 1.5 as `1,5`, and by `,`
 
 ## Search over all resources
 
-The header of every page has a search over the whole admin. A person finds pages, actions and the records of every resource that has `search`, and only what their rights allow. Up to three records of each resource are shown, with a link to the list of all matches. A record whose title begins with the text stands first.
+The header of every page has a search over the whole admin. A person finds pages, actions and the records of every resource that has `search`, and only what their rights allow. Up to three records of each resource are shown, with a link to the list of all matches. A record whose title begins with the text stands first. Each search goes by the letters without case and accents, so `muller` finds "Müller", and `strasse` finds "Straße".
 
 Beside the title a row shows three short fields, such as a name, a number or a date, and the first field of `detail` that is a badge. The [`subtitle`](#tell-two-records-of-one-name-apart) stands first, and the columns of `list` follow. A text that matches in another field of `search` is shown too.
 

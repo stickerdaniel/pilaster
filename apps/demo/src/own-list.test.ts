@@ -247,6 +247,23 @@ test('the field finds names, then groups, then other words, and Escape clears be
 		})
 	));
 
+test('the field finds a name whose marks a person leaves out, and marks the whole part', () =>
+	run(
+		Effect.gen(function* () {
+			const groups = { ...groupOf(12), Streets: ['Große Straßen', 'Höfe'] };
+			const session = yield* opens(serverWith(), { url: '/place-a', groups });
+			yield* openAll(session);
+			yield* session.type(FIELD, 'strasse');
+			yield* session.settled;
+			expect(inPanel(session)).toEqual([expect.stringMatching(/^Große Straßen/)]);
+			const marked = Locator.inside(PANEL, Locator.tag('b'));
+			expect(session.root.all(marked).map(Locator.textOf)).toEqual(['Straße']);
+			yield* session.type(FIELD, 'hofe');
+			yield* session.settled;
+			expect(inPanel(session)).toEqual([expect.stringMatching(/^Höfe/)]);
+		})
+	));
+
 test('the search shows what a person opened last, and leaves it out of the other pages', () =>
 	run(
 		Effect.gen(function* () {

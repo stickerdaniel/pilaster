@@ -14,9 +14,11 @@ import {
 	SearchIcon,
 	XIcon
 } from '#repo/components/internal';
+import { folded } from '#repo/core/internal';
 import { dayOfYear } from '#repo/fields/internal';
 import { listening } from '../focus.ts';
 import { MenuLink, MenuShape } from '../menu-rows.ts';
+import { foundIn } from './found-in.ts';
 import { openedIn } from './own-store.ts';
 import { Kept } from './person-store.ts';
 import { IN_ROW, waitingMark } from './waiting.ts';
@@ -80,7 +82,7 @@ const placesIn = (links: readonly MenuLink[]) =>
 	});
 
 const rankOf = (words: readonly string[], { label, group, alsoCalled = [] }: Place) => {
-	const parts = [label, group, ...alsoCalled].map((part) => part.toLowerCase());
+	const parts = [label, group, ...alsoCalled].map(folded);
 	return [1, 2, parts.length].findIndex((count) => {
 		const names = parts.slice(0, count).join(' ');
 		return words.every((word) => names.includes(word));
@@ -88,7 +90,7 @@ const rankOf = (words: readonly string[], { label, group, alsoCalled = [] }: Pla
 };
 
 const found = (places: readonly Place[], typed: string) => {
-	const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+	const words = folded(typed).split(/\s+/).filter(Boolean);
 	return places
 		.map((place) => ({ place, rank: rankOf(words, place) }))
 		.filter(({ rank }) => rank >= 0)
@@ -129,14 +131,10 @@ export const AllResources = Html.component({
 		const hits = typed === '' ? [] : found(places, typed);
 
 		const marked = (label: string) => {
-			const at = label.toLowerCase().indexOf(typed.toLowerCase());
-			if (typed === '' || at < 0) return label;
-			const end = at + typed.length;
-			return [
-				label.slice(0, at),
-				h.b.class('font-semibold').children(label.slice(at, end)),
-				label.slice(end)
-			];
+			const parts = foundIn(label, typed);
+			if (!parts) return label;
+			const [before, part, after] = parts;
+			return [before, h.b.class('font-semibold').children(part), after];
 		};
 
 		const row = (place: Place, isFirst = false) => {
