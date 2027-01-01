@@ -341,7 +341,7 @@ const kitFor = async () => {
 		panel: PostAdmin,
 		fieldTypes,
 		bound,
-		routes: {},
+		routes: { base: () => '' },
 		personOf: personWith,
 		holds: (id: string) => holds(personWith(id)),
 		cellsOf: () => ({})
