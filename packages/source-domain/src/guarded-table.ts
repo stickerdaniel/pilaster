@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import { isMark, type RecordSchema } from '#repo/core/internal';
 import { eachSecret } from './secret-marks.ts';
-import type { Table, TableShape } from './store.ts';
+import { RecordStore, type Table, type TableShape } from './store.ts';
 
 const keptMark = (value: unknown) =>
 	value === null || value === undefined || isMark(String(value)) ? value : '';
@@ -13,7 +13,7 @@ const WRITE_AGAIN = {
 	)
 };
 
-export const guardedTable = <S extends RecordSchema>(
+const guardedTable = <S extends RecordSchema>(
 	{ name, schema }: TableShape<S>,
 	table: Table<S['Type']>
 ): Table<S['Type']> => {
@@ -36,3 +36,9 @@ export const guardedTable = <S extends RecordSchema>(
 			)
 	};
 };
+
+export const openTable = <S extends RecordSchema>(shape: TableShape<S>) =>
+	Effect.map(
+		Effect.flatMap(RecordStore, ({ table }) => table(shape)),
+		(table) => guardedTable(shape, table)
+	);

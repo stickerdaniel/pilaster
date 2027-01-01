@@ -20,8 +20,8 @@ test.concurrent.each([
 	'a server ends in the middle of a deletion, and the next one, with %s, leaves nothing',
 	(_, version) =>
 		leavesNothing(
+			Effect.suspend(() => openDatabase(postgres)),
 			{
-				open: Effect.suspend(() => openDatabase(postgres)),
 				prepare: ({ ada }) =>
 					Effect.gen(function* () {
 						yield* keepCustomer(ada, 'mug');

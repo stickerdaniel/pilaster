@@ -1,5 +1,5 @@
 import { dayAt, midnight } from './day.ts';
-import type { Named } from './period.ts';
+import type { Named, WithToday } from './period.ts';
 
 const DAY = 86_400_000;
 const WEEK = 7;
@@ -20,13 +20,22 @@ const monthsFrom = (unit: number) => ({
 	before: (today: string) => monthsAfter(today, -unit)
 });
 
+const daily = (days: number) => ({
+	start: (today: string) => daysAfter(today, 1 - days),
+	before: (today: string) => daysAfter(today, -days)
+});
+
 const UNITS: Readonly<
 	Record<
-		Exclude<Named, 'yesterday'>,
+		Exclude<Named | WithToday, 'yesterday'>,
 		{ readonly start: (today: string) => string; readonly before: (today: string) => string }
 	>
 > = {
-	today: { start: (today) => today, before: (today) => daysAfter(today, -1) },
+	today: daily(1),
+	'today and the 6 days before': daily(7),
+	'today and the 29 days before': daily(30),
+	'today and the 89 days before': daily(90),
+	'today and the 364 days before': daily(365),
 	'this week': {
 		start: (today) => daysAfter(today, -((weekdayOf(today) + WEEK - 1) % WEEK)),
 		before: (today) => daysAfter(today, -WEEK)
@@ -36,14 +45,14 @@ const UNITS: Readonly<
 	'this year': monthsFrom(12)
 };
 
-export const daysDuring = (period: Named, today: string) => {
+export const daysDuring = (period: Named | WithToday, today: string) => {
 	if (period !== 'yesterday') return { from: UNITS[period].start(today), to: today };
 	const day = daysAfter(today, -1);
 	return { from: day, to: day };
 };
 
-export const samePointBefore = (period: Named, today: string) => {
+export const samePointBefore = (period: Named | WithToday, today: string) => {
 	const day = UNITS[period === 'yesterday' ? 'today' : period].before(today);
-	const isByMonths = period !== 'yesterday' && period !== 'today' && period !== 'this week';
+	const isByMonths = ['this month', 'this quarter', 'this year'].includes(period);
 	return { day, isPastItsEnd: isByMonths && day.slice(8) !== today.slice(8) };
 };

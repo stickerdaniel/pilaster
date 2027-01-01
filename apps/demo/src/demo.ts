@@ -43,15 +43,9 @@ import { Repairs } from './repairs/Repairs.ts';
 import { RoomAdded, RoomRecord } from './room.ts';
 import { Rooms } from './rooms/Rooms.ts';
 import { BookingDetailLive, QueriesLive } from './queries-live.ts';
+import { BookingIndex, DirectoryIndex } from './indexes.ts';
 import { RequestsLive } from './rooms/requests-live.ts';
-import {
-	BookingIndex,
-	BookingIndexGate,
-	BookingIndexLive,
-	DirectoryIndex,
-	DirectoryIndexLive,
-	Tables
-} from './tables.ts';
+import { BookingIndexGate, BookingIndexLive, DirectoryIndexLive, Tables } from './tables.ts';
 
 export { Demo, DemoApi };
 

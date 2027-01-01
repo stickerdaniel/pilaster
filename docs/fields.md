@@ -791,7 +791,11 @@ export class CreateFactory extends Admin.Action('Create', {
 }) {}
 ```
 
-Two people can miss the same factory at the same moment. `AddFactory` keeps each name once and answers the second person with `RecordTaken`, which names the field and the `id` of the record that is there. Their form says "Harbour exists already." and has a button "Use Harbour". When the record is hidden from them, they read "This name is taken." and no more. The `id` reaches the browser in both cases, so draw it at random.
+Two people can miss the same factory at the same moment. `AddFactory` refuses a name that another `AddFactory` took, and answers the second person with `RecordTaken`, which names the field and the `id` of the record that is there. Their form says "Harbour exists already." and has a button "Use Harbour". When the record is hidden from them, they read "This name is taken." and no more. The `id` reaches the browser in both cases, so draw it at random.
+
+`Factories` takes this action with `create: CreateFactory`. The model names the two classes that stand beside the generated ones, with `aggregates: [...resources.aggregates, FactoryName]` and `decisions: [...resources.decisions, FactoryAddition]`.
+
+`FactoryName` knows the names from `AddFactory` alone. A person who renames a factory in its form can still give it the name of another one, and a script can still make a second "Harbour" with the generated command `CreateFactory`. After a rename, `AddFactory` still refuses the old name.
 
 ## A field type of your own
 
@@ -844,6 +848,8 @@ export const ownTypes = { ...fieldTypes, stars };
 Give `ownTypes` to `pagesOf` in place of `fieldTypes`.
 
 `read` is optional. It turns the text of a cell in a CSV file back into the value, so it takes what `text` writes. `undefined` refuses the cell. Without `read`, an [import of a file](import.md) leaves the field out.
+
+`align: 'end'` is optional too. It puts the value and the head of its column at the right edge in a list, as `number` and `money` do.
 
 ### A number with a unit
 

@@ -6,6 +6,6 @@ staged | xargs -0r git diff --exit-code --stat -- || {
 	echo 'Staged files differ from the worktree. Stage or discard the changes above.'
 	exit 1
 }
-staged | xargs -0r prettier --check --ignore-unknown
-staged | xargs -0r eslint --no-warn-ignored
+staged | xargs -0r bun fmt --check --ignore-unknown
+staged | xargs -0r bun lint --no-script --flavor=eslint --no-warn-ignored
 staged | xargs -0r oxlint --no-error-on-unmatched-pattern

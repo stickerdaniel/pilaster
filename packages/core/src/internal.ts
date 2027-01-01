@@ -325,7 +325,16 @@ export type { ListedIn, TargetOf } from './record.ts';
 export { midnight } from './day.ts';
 export { daysAfter, daysDuring, monthsAfter, samePointBefore } from './days.ts';
 export { isDay, isPresent, isSpan, narrowingOf } from './filter.ts';
-export { isDuring, isNamed, isRecent, isWhen, lengthOf, TimeWord, type Named } from './period.ts';
+export {
+	isDuring,
+	isNamed,
+	isRecent,
+	isWhen,
+	isWithToday,
+	lengthOf,
+	TimeWord,
+	type Named
+} from './period.ts';
 export { orderOf, type SortPlace, type PlaceValue } from './place.ts';
 export { PRODUCT_NAME } from './product-name.ts';
 export {

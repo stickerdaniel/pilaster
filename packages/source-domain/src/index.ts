@@ -1,6 +1,7 @@
 export type { All, EachDecision } from './all.ts';
 export { connect } from './connect.ts';
 export { snapshotOf } from './flat.ts';
+export { openTable } from './guarded-table.ts';
 export { historyOf } from './history.ts';
 export type { Notice } from './notices.ts';
 export { agoOf } from './moments.ts';
@@ -29,14 +30,7 @@ export {
 	PilasterRunMissing,
 	PilasterRunNotYours
 } from './run.ts';
-export {
-	openTable,
-	RecordStore,
-	type Selection,
-	type Table,
-	type TableShape,
-	type Write
-} from './store.ts';
+export { RecordStore, type Selection, type Table, type TableShape, type Write } from './store.ts';
 export { trendOf } from './steps.ts';
 export { eachOf, tallyOf } from './tally.ts';
 export type { MadeFile, Running, SeenRow } from './work.ts';

@@ -177,7 +177,9 @@ The number of the card is the sum of its bars, the average over all of its recor
 - A step without records is a zero in a count or a sum, and a gap in an average or a last value.
 - A finger, a pointer or an arrow key on a bar shows its days and its value. The chart is one stop for Tab.
 
-A metric with a trend counts whole days, today among them. A metric without one counts back from this moment. At 14:00, "last 30 days" without a trend begins 30 days ago at 14:00, and with a trend at the midnight after that. An order from 15:00 of that day is in the first number and not in the second. Each card leads to the list with as many records as it counted.
+A trend ends where its period ends, so the bar of today has the records up to this moment. On a dashboard it begins at a midnight. At 14:00, "last 30 days" without a trend begins 30 days ago at 14:00, and with a trend at the midnight after that. An order from 15:00 of that day is in the first number and not in the second.
+
+Each card leads to the list with as many records as it counted. The list behind a trend over the last 30 days has the filter "today and the 29 days before", so a link that a person shares moves on with the days. The days that it is compared with end at this time of day too.
 
 A trend needs a time of the record in `filters`, and `filterAs` leaves this filter as it is.
 
@@ -215,11 +217,11 @@ An entry of `cards` with `besideListOf` puts cards beside the list that they cou
 
 A card counts the records of the list under its search and its filters. The filter by the `period` of the metric decides the days:
 
-| This filter in the list                         | The card counts                                                            |
-| ----------------------------------------------- | -------------------------------------------------------------------------- |
-| none                                            | the days of `startsWith`, and its name says them. A click sets this filter |
-| "last 30 days", or days with a first and a last | the records of the list, with the change against as many days before       |
-| any other, such as "past"                       | the records of the list, as a number without bars and without a change     |
+| This filter in the list                                                         | The card counts                                                            |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| none                                                                            | the days of `startsWith`, and its name says them. A click sets this filter |
+| "last 30 days", "today and the 29 days before", or days with a first and a last | the records of the list, with the change against as many days before       |
+| any other, such as "past"                                                       | the records of the list, as a number without bars and without a change     |
 
 - The `filters` of a metric hold in its card as well. Where the list has another value, the card has a link that sets them.
 - "Last 30 days" in the list begins 30 days ago at this time of day, so a trend has 31 bars and the first one is a part of a day.

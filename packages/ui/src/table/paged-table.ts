@@ -48,11 +48,15 @@ export interface Column<Row, Field extends string> {
 	readonly id: string;
 	readonly title: string;
 	readonly width: number;
+	readonly align?: 'end' | undefined;
 	readonly sort?: Field;
 	readonly again?: string;
 	readonly skeleton: <Msg>(h: Html.H<Msg>, share: string) => View.Content<Msg>;
 	readonly cell: <Msg>(h: Html.H<Msg>, row: Row, now: number) => View.Content<Msg>;
 }
+
+const AT_END = 'pr-4 text-right';
+const ROOM = '[--pencil:0px] max-md:[--pencil:32px] pointer-coarse:[--pencil:32px]';
 
 export interface Page<Row> {
 	readonly entries: readonly Row[];
@@ -218,8 +222,15 @@ export const PagedTable = <
 	const needed =
 		widthOf(start, { actions: !!actions, ticks: !!selecting, order: !!order }) - EDGES_PX;
 	const spread = (px: number) => `max(${px}px, ${((px / needed) * 100).toFixed(3)}cqw)`;
-	const widths = columns.map(({ id, width }) =>
-		start.some((column) => column.id === id) ? spread(width) : `${width}px`
+	const hasPencil = ({ id, align }: Column<Row, Field>) =>
+		align && options.pencils && options.pencils.of(id) !== false;
+	const roomFor = (column: Column<Row, Field>, width: string) =>
+		hasPencil(column) ? `calc(${width} + var(--pencil))` : width;
+	const widths = columns.map((column) =>
+		roomFor(
+			column,
+			start.some(({ id }) => column.id === id) ? spread(column.width) : `${column.width}px`
+		)
 	);
 	const least = [
 		order ? spread(ORDER_PX) : '0px',
@@ -236,11 +247,12 @@ export const PagedTable = <
 				: 'none';
 
 	const header = (column: Column<Row, Field>, index: number): View.Content<Msg> => {
-		const head = TableHead(h)
+		const atEnd = column.align === 'end';
+		const head = TableHead(h, { class: atEnd && !column.again ? AT_END : '' })
 			.key(column.id)
 			.style({
 				width: widths[index],
-				minWidth: `${column.width}px`
+				minWidth: roomFor(column, `${column.width}px`)
 			});
 		const { sort, again } = column;
 		if (again !== undefined)
@@ -263,7 +275,11 @@ export const PagedTable = <
 		const { pencils } = options;
 		const pencil = pencils && pencils.of(column.id);
 		const beside = (...content: View.Children<Msg, never>) =>
-			pencil ? h.div.class('flex items-center').children(...content, pencil) : content;
+			pencil
+				? h.div
+						.class(atEnd ? 'flex items-center justify-end' : 'flex items-center')
+						.children(...(atEnd ? [pencil, ...content] : [...content, pencil]))
+				: content;
 		const named = pencil && pencils.areShown ? head.attr('aria-label', column.title) : head;
 		if (!sort) return named.children(beside(column.title));
 		const direction = directionOf(sort);
@@ -277,9 +293,13 @@ export const PagedTable = <
 				Button(h, {
 					variant: 'ghost',
 					size: 'sm',
-					class: '-ml-2.75',
+					class: atEnd ? '-mr-2.75' : '-ml-2.75',
 					onPress: options.onSort(next[direction] as Sort<Field>)
-				}).children(column.title, Icon(h, SORT_ICONS[direction], 'ml-2'))
+				}).children(
+					atEnd && Icon(h, SORT_ICONS[direction], 'mr-2'),
+					column.title,
+					!atEnd && Icon(h, SORT_ICONS[direction], 'ml-2')
+				)
 			)
 		);
 	};
@@ -308,7 +328,7 @@ export const PagedTable = <
 				order && TableCell(h),
 				selecting && TableCell(h, { class: 'pl-3' }).children(Skeleton(h, { class: 'size-4' })),
 				columns.map((column, index) =>
-					TableCell(h)
+					TableCell(h, { class: column.align && `${AT_END} *:ml-auto *:justify-end` })
 						.key(column.id)
 						.children(column.skeleton(h, shareOf(row, index)))
 				),
@@ -359,7 +379,7 @@ export const PagedTable = <
 						),
 				columns.map((column, index) => {
 					const cell = column.cell(h, row, row.readAt ?? now);
-					const td = TableCell(h).key(column.id);
+					const td = TableCell(h, { class: column.align && AT_END }).key(column.id);
 					const content =
 						index === 0 && href !== undefined
 							? h.a
@@ -514,7 +534,9 @@ export const PagedTable = <
 			: undefined) ??
 		table.children(head, tbody.children(body()));
 
-	const frame = h.div.class('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border');
+	const frame = h.div.class(
+		cn('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border', options.pencils && ROOM)
+	);
 	const framed = (selecting ? frame.on('keydown', pressedAll, { preventDefault: true }) : frame)
 		.style({
 			'--least': `calc(${least})`,
