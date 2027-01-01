@@ -252,7 +252,9 @@ test('the bar takes the theme of the shop at once and keeps it', async ({ page, 
 	await page.locator('#sidebar').getByRole('button', { name: 'Ada' }).click();
 	await page.getByRole('menuitemradio', { name: 'Dark' }).click();
 	await expect.poll(shades).toEqual(dark);
+	await page.route('**/assets/*.js', (route) => route.abort());
 	await page.reload();
+	await expect(page.getByText('This page did not arrive.')).toBeVisible();
 	expect(await shades()).toEqual(dark);
 });
 
