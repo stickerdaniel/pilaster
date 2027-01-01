@@ -19,7 +19,7 @@ export default defineConfig({
 		viewport: { width: 1440, height: 900 },
 		actionTimeout: LIMIT,
 		navigationTimeout: LIMIT,
-		trace: 'retain-on-failure'
+		trace: { mode: 'retain-on-failure', screenshots: false }
 	},
 	projects: [
 		{
