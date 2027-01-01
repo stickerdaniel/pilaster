@@ -536,6 +536,17 @@ export const appOf = (
 		);
 	};
 
+	const askedIn = ({ asked }: AppModel) => asked.findLast(({ open }) => open);
+
+	const awaitsForm = (model: AppModel) => {
+		const asked = askedIn(model);
+		const shown = [
+			showsForm(model) ? formKeyOf(model, resourceIn(model.place.route) ?? '') : undefined,
+			asked && askedKeyOf(asked)
+		];
+		return shown.some((key) => key !== undefined && !model.placed.includes(key));
+	};
+
 	const mayEditAt = (model: AppModel, route: RouteValue) => {
 		const [spot, found] = [recordIn(route), currentAt(model, route)];
 		if (!showsWhoIsHere || !spot || !entries.get(spot.resource)?.resource.tellsWhoIsHere)
@@ -993,6 +1004,7 @@ export const appOf = (
 			const held = heldBy(model);
 			const ahead = formAheadOf(model);
 			const isAnswered = foundAt(model, page) ?? aloneOf(model, resourceIn(page));
+			const hasRecord = recordIn(page) !== undefined;
 			return [
 				Router.subscription(routes, (next ?? place).route, (route, { action, index }) =>
 					AppMessage.ChangedRoute({ place: { route, index }, popped: action === 'pop' })
@@ -1036,9 +1048,10 @@ export const appOf = (
 						Stream.drain(Stream.fromEffect(Effect.promise(() => ahead.kit.preload(ahead.action))))
 					),
 				isAnswered &&
+					!awaitsForm(model) &&
 					Subscription.make('near', resourceIn(page) ?? '', () =>
 						Stream.fromEffect(
-							Effect.promise(async () => pagesAt(page)?.comeNear()).pipe(
+							Effect.promise(async () => pagesAt(page)?.comeNear({ hasRecord })).pipe(
 								Effect.as(AppMessage.CameNear())
 							)
 						)
@@ -1094,7 +1107,7 @@ export const appOf = (
 			const isNew = spotOf(place.route)?.screen === 'new';
 			const formAction = isNew ? formKit?.create : formKit?.update;
 			const formPage = editing ? paged(formKit, formAction) : undefined;
-			const asked = model.asked.findLast(({ open }) => open);
+			const asked = askedIn(model);
 			const askedKit = kitOf(asked?.resource);
 			const actionPage = paged(askedKit, askedKit?.actionNamed(asked?.action ?? ''));
 			const { name, detail, links = [] } = account(person);
