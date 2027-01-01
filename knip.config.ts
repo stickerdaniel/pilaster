@@ -9,5 +9,6 @@ export default {
 	workspaces: { 'apps/demo': { entry: [...scripts, 'alchemy.run.ts'] } },
 	ignore: ['examples/**'],
 	ignoreExportsUsedInFile: { interface: true, type: true },
+	ignoreBinaries: ['fmt'],
 	ignoreDependencies: [new RegExp(`^@${PRODUCT_NAME}/`)]
 } satisfies KnipConfig;
