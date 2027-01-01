@@ -79,7 +79,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 			yield* Effect.sleep('200 millis');
 			expect(person.pollUnsafe()).toBeUndefined();
 			yield* jump('5 seconds');
-			expect(yield* Fiber.join(person)).toEqual(FILLING);
+			expect(yield* Effect.timeout(Fiber.join(person), '10 seconds')).toEqual(FILLING);
 		});
 
 		test.each([
@@ -218,9 +218,9 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 			));
 
 		test.each([
-			['a server that cannot find the saved events', withoutJournal],
-			['a record that the schema cannot read', withUnreadable]
-		])('with %s, nobody gets a new value, and the log says what is missing', (_, storeOver) =>
+			['a server that cannot find the saved events', { storeOver: withoutJournal }],
+			['a record that the schema cannot read', { storeOver: withUnreadable, hold: neverFilled }]
+		])('with %s, nobody gets a new value, and the log says what is missing', (_, seams) =>
 			timed((jump) =>
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
@@ -228,8 +228,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					const club = yield* serve({
 						version: 1,
 						isEarly: true,
-						hold: neverFilled,
-						storeOver
+						...seams
 					}).pipe(Effect.provide(Logger.layer([writingTo(lines)])));
 					yield* refused(club, jump);
 					yield* Effect.repeat(jump('1 minute'), {
