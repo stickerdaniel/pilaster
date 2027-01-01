@@ -1,18 +1,16 @@
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { copyText, isCopied } from './copying.ts';
+import { beginCopy, type CopyAnswer, isCopied, laterCopy, writeText } from './copying.ts';
 
-export const copyArriving = <E>(text: Effect.Effect<string, E>): Effect.Effect<boolean, E> =>
-	Effect.suspend(() => {
-		if (!navigator.clipboard) return Effect.succeed(false);
-		if (typeof ClipboardItem === 'undefined') return Effect.flatMap(text, copyText);
-		const { promise, resolve, reject } = Promise.withResolvers<Blob>();
-		promise.catch(() => undefined);
-		const write = async () =>
-			navigator.clipboard.write([new ClipboardItem({ 'text/plain': promise })]);
-		const writing = write();
-		writing.catch(() => undefined);
-		return text.pipe(
+const begun = () => {
+	const { promise, resolve, reject } = Promise.withResolvers<Blob>();
+	promise.catch(() => undefined);
+	const write = async () =>
+		navigator.clipboard.write([new ClipboardItem({ 'text/plain': promise })]);
+	const writing = write();
+	writing.catch(() => undefined);
+	return <E>(text: Effect.Effect<string, E>) =>
+		text.pipe(
 			Effect.onExit((exit) =>
 				Effect.sync(() =>
 					Exit.isSuccess(exit)
@@ -21,5 +19,19 @@ export const copyArriving = <E>(text: Effect.Effect<string, E>): Effect.Effect<b
 				)
 			),
 			Effect.andThen(isCopied(() => writing))
+		);
+};
+
+export const copyArriving = <E>(
+	text: Effect.Effect<string, E>
+): Effect.Effect<typeof CopyAnswer.Type, E> =>
+	Effect.suspend(() => {
+		if (!navigator.clipboard) return Effect.succeed('failed');
+		beginCopy();
+		const copied =
+			typeof ClipboardItem === 'undefined' ? Effect.flatMap(text, writeText) : begun()(text);
+		return Effect.raceFirst(
+			Effect.map(copied, (is) => (is ? 'copied' : 'failed')),
+			laterCopy
 		);
 	});

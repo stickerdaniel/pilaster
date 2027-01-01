@@ -37,10 +37,9 @@ const Message = UiSchema.TaggedEnum({
 	PressedShow: {},
 	PressedCopy: {},
 	Opened: { value: Value, at: Schema.Finite },
-	Copied: {},
-	FailedCopy: {},
+	Copied: { turn: Schema.Int, answer: CopyAnswer },
 	ReadAnswer: {},
-	Refused: { said: Schema.String },
+	Refused: { turn: Schema.Int, said: Schema.String },
 	Ticked: { at: Schema.Finite },
 	LetGo: {}
 });
@@ -119,25 +118,25 @@ export const secretValueOf = (kit: Kit) => {
 			)
 		);
 
-	const open = (id: string, field: string) =>
+	const open = (turn: number, id: string, field: string) =>
 		read(id, field).pipe(
 			Effect.zipWith(Clock.currentTimeMillis, (value, at) => Message.Opened({ value, at })),
-			Effect.catch((said) => Effect.succeed(Message.Refused({ said })))
+			Effect.catch((said) => Effect.succeed(Message.Refused({ turn, said })))
 		);
 
 	const arriving = new Map<string, Deferred.Deferred<string, string>>();
 	const CopySecret = Command.make(
 		'CopySecret',
-		{ args: { copy: Schema.String, value: Schema.NullOr(Value) } },
-		({ copy, value }) => {
+		{ args: { turn: Schema.Int, copy: Schema.String, value: Schema.NullOr(Value) } },
+		({ turn, copy, value }) => {
 			const arrives = Deferred.makeUnsafe<string, string>();
 			if (!value) arriving.set(copy, arrives);
 			return copyArriving(
 				value ? Effect.succeed(Redacted.value(value)) : Deferred.await(arrives)
 			).pipe(
 				Effect.match({
-					onSuccess: (isCopied) => (isCopied ? Message.Copied() : Message.FailedCopy()),
-					onFailure: (said) => Message.Refused({ said })
+					onSuccess: (answer) => Message.Copied({ turn, answer }),
+					onFailure: (said) => Message.Refused({ turn, said })
 				}),
 				Effect.ensuring(Effect.sync(() => arriving.delete(copy)))
 			);
@@ -183,24 +182,27 @@ export const secretValueOf = (kit: Kit) => {
 					waits: model.value ? 'None' : 'Copy',
 					copy: 'none',
 					said: ''
-				}).run(CopySecret.make({ copy: copyOf(props, turn), value: model.value }));
+				}).run(CopySecret.make({ turn, copy: copyOf(props, turn), value: model.value }));
 			},
 			Opened: ($, { value, at }) =>
 				$.set({ ...$.model, ...CLOSED, value, until: at + SHOWN_FOR * 1000, left: SHOWN_FOR }),
-			Copied: ($) => $.evolve({ waits: () => 'None' as const, copy: () => 'copied' as const }),
-			FailedCopy: ($) => $.evolve({ waits: () => 'None' as const, copy: () => 'failed' as const }),
+			Copied: ($, { turn, answer }) =>
+				turn === $.model.turn ? $.set({ ...$.model, waits: 'None', copy: answer }) : $.model,
 			ReadAnswer: ($) => $.evolve({ copy: () => 'none' as const }),
-			Refused: ($, { said }) => $.set({ ...$.model, ...CLOSED, said }),
+			Refused: ($, { turn, said }) =>
+				turn === $.model.turn ? $.set({ ...$.model, ...CLOSED, said }) : $.model,
 			Ticked: ($, { at }) => {
 				const { model } = $;
 				const left = Math.min(model.left - 1, Math.ceil((model.until - at) / 1000));
 				return $.set(left > 0 ? { ...model, left } : { ...model, ...CLOSED });
 			},
-			LetGo: ($) => $.set({ ...$.model, ...CLOSED })
+			LetGo: ($) => $.set({ turn: $.model.turn + 1, ...CLOSED })
 		},
 		subscriptions: ({ props, model: { turn, waits, value, copy } }) => [
 			waits === 'Show' &&
-				Subscription.make('open', turn, () => Stream.fromEffect(open(props.record, props.field))),
+				Subscription.make('open', turn, () =>
+					Stream.fromEffect(open(turn, props.record, props.field))
+				),
 			waits === 'Copy' &&
 				Subscription.make('copy', turn, () =>
 					Stream.drain(Stream.fromEffect(arrive(copyOf(props, turn), props.record, props.field)))

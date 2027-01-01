@@ -215,6 +215,62 @@ test.describe('an account', () => {
 		expect(await pasted(page)).toBe(VALUE);
 	});
 
+	for (const [name, later, expected] of [
+		['the ID', async (page: Page) => row(page, 'ID').getByRole('button').click(), DISPLAYS],
+		[
+			'Ctrl C',
+			async (page: Page) => {
+				await row(page, 'Username').getByText('@').selectText();
+				await page.keyboard.press('ControlOrMeta+c');
+			},
+			set.accounts.find(({ id }) => id === DISPLAYS)?.username ?? ''
+		]
+	] as const)
+		test(`a password that arrives after a copy of ${name} leaves the clipboard alone`, async ({
+			page,
+			start
+		}) => {
+			await open(page, await start(three), { path: PAGE });
+			const { held, release } = await holdBack(page, 'AccountSecret');
+			await copy(page).click();
+			await expect.poll(() => held.length).toBe(1);
+			await later(page);
+			await expect(copy(page)).not.toHaveAttribute('aria-busy', 'true');
+			await expect(copy(page)).toHaveText('Copy Password');
+			release();
+			await page.waitForTimeout(500);
+			await expect(row(page).getByRole('alert')).toHaveCount(0);
+			expect(await pasted(page)).toBe(expected);
+			await copy(page).click();
+			await expect.poll(() => pasted(page)).toBe(VALUE);
+		});
+
+	test('a late answer of the clipboard leaves a later Show alone', async ({ page, start }) => {
+		await page.addInitScript(() => {
+			const { clipboard } = navigator;
+			const write = clipboard.write.bind(clipboard);
+			const gate = Promise.withResolvers<void>();
+			Object.assign(window, { letWrite: gate.resolve });
+			clipboard.write = async (items) => {
+				await write(items);
+				await gate.promise;
+			};
+		});
+		await open(page, await start(three), { path: PAGE });
+		await show(page).click();
+		await expect(row(page)).toContainText(VALUE);
+		const { held, release } = await holdBack(page, 'AccountSecret');
+		await copy(page).click();
+		await hide(page).click();
+		await show(page).click();
+		await expect.poll(() => held.length).toBe(1);
+		await page.evaluate(() => (Reflect.get(window, 'letWrite') as () => void)());
+		await page.waitForTimeout(200);
+		await expect(show(page)).toHaveAttribute('aria-busy', 'true');
+		release();
+		await expect(row(page)).toContainText(VALUE);
+	});
+
 	test('a value is gone after another page and the way back, and stands in no store', async ({
 		page,
 		start

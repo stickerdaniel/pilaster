@@ -20,4 +20,27 @@ export const isCopied = (write: () => Promise<void>) =>
 		}
 	});
 
-export const copyText = (text: string) => isCopied(() => navigator.clipboard.writeText(text));
+const copies = new EventTarget();
+
+export const beginCopy = () => void copies.dispatchEvent(new Event('copy'));
+
+export const laterCopy = Effect.callback<'none'>((resume) => {
+	const listening = new AbortController();
+	const { signal } = listening;
+	const end = () => {
+		listening.abort();
+		resume(Effect.succeed('none'));
+	};
+	copies.addEventListener('copy', end, { signal });
+	for (const type of ['copy', 'cut'])
+		document.addEventListener(type, end, { capture: true, signal });
+	return Effect.sync(() => listening.abort());
+});
+
+export const writeText = (text: string) => isCopied(() => navigator.clipboard.writeText(text));
+
+export const copyText = (text: string) =>
+	Effect.suspend(() => {
+		beginCopy();
+		return writeText(text);
+	});
