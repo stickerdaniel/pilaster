@@ -45,7 +45,12 @@ export const makeRunner = (url: Redacted.Redacted<string>) => {
 		Layer.build(
 			Layer.mergeAll(Layer.empty, ...hosted).pipe(
 				Layer.provide(ClusterWorkflowEngine.layer),
-				Layer.provideMerge(SingleRunner.layer({ runnerStorage: 'memory' })),
+				Layer.provideMerge(
+					SingleRunner.layer({
+						runnerStorage: 'memory',
+						shardingConfig: { entityTerminationTimeout: '1 second' }
+					})
+				),
 				Layer.provide(PgClient.layer({ url })),
 				Layer.provide([Digest.layerWebCrypto, config])
 			)
