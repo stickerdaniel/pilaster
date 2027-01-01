@@ -51,6 +51,25 @@ test('a person who opens a record before its code has arrived gets to its title'
 	await expect(heading(page)).toBeFocused();
 });
 
+test('a person whose record does not arrive gets to the title over the message', async ({
+	page,
+	few
+}) => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	await page.route(CODE, async (route) => {
+		await promise;
+		await route.abort();
+	});
+	await open(page, few);
+	await page.getByRole('link', { name: booking.code }).press('Enter');
+	await expect(page.getByText('Loading booking...')).toBeAttached();
+	await drawn(page);
+	await drawn(page);
+	resolve();
+	await expect(page.getByRole('alert')).toHaveText('This page did not arrive. Load it again');
+	await expect(heading(page)).toBeFocused();
+});
+
 test('a person who goes forward to a record that is not read yet gets to its title', async ({
 	page,
 	few

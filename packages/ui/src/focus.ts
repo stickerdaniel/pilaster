@@ -273,7 +273,7 @@ const pageArrived = Effect.callback<void>((resume) => {
 		if (!document.querySelector(`main [${LATE}]`)) resume(Effect.void);
 	};
 	const changes = new MutationObserver(look);
-	changes.observe(document, { childList: true, subtree: true, attributeFilter: [LATE] });
+	changes.observe(document, { childList: true, subtree: true });
 	look();
 	return Effect.sync(() => changes.disconnect());
 });
@@ -283,10 +283,9 @@ export const focusHeadings = Layer.effectDiscard(
 		const router = yield* Router.Router;
 		yield* router.settled.pipe(
 			Stream.filter(({ quiet }) => !quiet),
-			Stream.switchMap(() =>
-				Stream.fromEffect(Effect.all([focusHeading, pageArrived, focusHeading], { discard: true }))
+			Stream.runForEach(() =>
+				Effect.all([focusHeading, pageArrived, focusHeading], { discard: true })
 			),
-			Stream.runDrain,
 			Effect.forkScoped
 		);
 	})
