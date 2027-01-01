@@ -87,13 +87,16 @@ const layerPlatform = ({ host, storageOf, hold, isOff }: Seams) =>
 					yield* Effect.forkIn(Effect.delay(apart(Effect.suspend(() => ring(at))), wait), scope);
 				});
 				const ring = (due: number) =>
-					gate.call(
-						Effect.gen(function* () {
-							if (isOff()) return yield* Effect.never;
-							const at = yield* plain.get<number>('~alarm');
-							if (at !== undefined && at <= due) yield* plain.delete('~alarm');
-							yield* callbacks.fire;
-						})
+					Effect.andThen(
+						hold(object, 'alarm'),
+						gate.call(
+							Effect.gen(function* () {
+								if (isOff()) return yield* Effect.never;
+								const at = yield* plain.get<number>('~alarm');
+								if (at !== undefined && at <= due) yield* plain.delete('~alarm');
+								yield* callbacks.fire;
+							})
+						)
 					);
 				const methods = (yield* impl.pipe(
 					Effect.provideService(ObjectState, {
