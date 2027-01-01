@@ -21,3 +21,13 @@ export const holdShortTimers = (page: Page) =>
 		window.setTimeout = ((run: () => void, ms = 0) =>
 			later(run, ms || 60_000)) as typeof window.setTimeout;
 	});
+
+export const holdAnimations = (page: Page) =>
+	page.evaluate(() => {
+		const { animate } = Element.prototype;
+		Element.prototype.animate = function (...args) {
+			const held = animate.apply(this, args);
+			held.pause();
+			return held;
+		};
+	});

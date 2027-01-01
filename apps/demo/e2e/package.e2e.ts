@@ -10,6 +10,7 @@ import { PRODUCT_NAME } from '#repo/core/internal';
 import { pack, runWithin, typeErrors } from '../../../release/pack.ts';
 import { testOnRealDay } from './day.ts';
 import { signOut } from './demo.ts';
+import { underPolicyOfDocs } from './policy.ts';
 
 const EXAMPLE = join(import.meta.dirname, '../../../examples/shop');
 const DOCS = join(import.meta.dirname, '../../../docs');
@@ -56,7 +57,7 @@ const test = testOnRealDay.extend<{ folder: string }>({
 	}
 });
 
-test('a project of its own installs the package, checks its types and those of the docs, builds, saves a record and signs out', async ({
+test('a project of its own installs the package, checks its types and those of the docs, builds, and under the policy of the docs saves a record and signs out', async ({
 	page,
 	folder
 }) => {
@@ -127,6 +128,7 @@ test('a project of its own installs the package, checks its types and those of t
 				() => false
 			);
 		await expect.poll(answers).toBe(true);
+		const notAllowed = await underPolicyOfDocs(page, `http://127.0.0.1:${web}`);
 		await page.goto(`http://127.0.0.1:${web}`);
 		const signIn = page.getByRole('button', { name: 'Sign in' });
 		const [email, password] = [page.getByLabel('Email'), page.getByLabel('Password')];
@@ -145,8 +147,16 @@ test('a project of its own installs the package, checks its types and those of t
 		await page.getByRole('option', { name: 'On sale' }).click();
 		await form.getByRole('textbox', { name: 'About' }).pressSequentially('Blue, with a white rim');
 		await form.getByRole('button', { name: 'Create product' }).click();
-		const read = page.waitForRequest((request) => !!request.postData()?.includes('session'));
-		await page.getByRole('link', { name: 'Enamel mug' }).click();
+		const title = page.getByRole('heading', { level: 1 });
+		await expect(title.and(page.getByText('New product'))).toHaveCount(0);
+		await expect(title).toHaveText('Enamel mug');
+		const read = page.waitForEvent(
+			'requestfinished',
+			(request) => !!request.postData()?.includes('session')
+		);
+		await form.getByRole('link', { name: 'Products' }).click();
+		await form.getByRole('link', { name: 'Enamel mug' }).click();
+		await expect(title).toHaveText('Enamel mug');
 		await expect(form.getByText('Blue, with a white rim')).toBeVisible();
 		const request = await read;
 		const again = () => page.request.fetch(request).then((answer) => answer.text());
@@ -155,6 +165,7 @@ test('a project of its own installs the package, checks its types and those of t
 		await signOut(page);
 		await expect(signIn).toBeVisible();
 		await expect.poll(again).toContain('SessionEnded');
+		expect(notAllowed).toEqual([]);
 	} finally {
 		for (const process of started) process.kill();
 	}

@@ -45,8 +45,11 @@ for (const width of [1440, 390])
 		await type('Notes', 'Mind your head.');
 		await press(button(page, 'Create room'));
 		await expect(surface('New room')).toHaveCount(0);
-		await expect(button(page, 'New room')).toBeFocused();
+		await expect(heading(page)).toHaveText('Attic');
+		await expect(heading(page)).toBeFocused();
 
+		await press(page.getByRole('main').getByRole('link', { name: 'Rooms', exact: true }));
+		await expect(heading(page)).toHaveText('Rooms');
 		await tabTo(page.getByRole('searchbox', { name: 'Search rooms' }));
 		await keyboard.type('atti');
 		await expect(page.locator('tbody tr')).toHaveCount(1);

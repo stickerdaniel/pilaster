@@ -4,8 +4,10 @@ import type * as HttpClient from 'effect/http/HttpClient';
 import * as Layer from 'effect/Layer';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import * as Stream from 'effect/Stream';
+import * as SubscriptionRef from 'effect/SubscriptionRef';
 import type { Component, Route } from 'effect/ui';
 import { BrowserHost } from 'effect/ui/html';
+import { SignInOpens } from '#repo/fields/internal';
 import { browserRouter } from './browser-router.ts';
 import { focusHeadings, listening } from './focus.ts';
 import { takeLettersAsTyped } from './letters-as-typed.ts';
@@ -36,6 +38,16 @@ const followTabs = Effect.gen(function* () {
 	yield* followStore;
 });
 
+const signInOpens = Layer.effect(
+	SignInOpens,
+	Effect.map(Sessions, ({ state }) =>
+		SubscriptionRef.changes(state).pipe(
+			Stream.filter(({ ended }) => ended),
+			Stream.as(undefined)
+		)
+	)
+);
+
 const storeOfAdmin = Layer.effect(
 	KeyValueStore.KeyValueStore,
 	Effect.map(KeyValueStore.KeyValueStore, KeyValueStore.prefix('admin/'))
@@ -58,6 +70,7 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 	pages: {
 		readonly routes: Route.AnyUnion;
 		readonly home: string;
+		readonly title: string;
 		readonly logo?: LogoSource | undefined;
 		readonly person: SessionOptions['person'];
 		readonly layer: Layer.Layer<SignedInApp, never, PagesNeed>;
@@ -67,7 +80,7 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 		signIn,
 		signOut,
 		...session
-	}: Omit<SessionOptions, 'home' | 'logo' | 'person' | 'signOut'> & {
+	}: Omit<SessionOptions, 'home' | 'title' | 'logo' | 'person' | 'signOut'> & {
 		readonly root: Element;
 		readonly signOut?: (token: string) => Effect.Effect<unknown, unknown, HttpClient.HttpClient>;
 		readonly signIn: Component.Mountable<typeof SignIn.props.Type, never, SignInNeeds>;
@@ -85,10 +98,12 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 		)
 	).pipe(
 		Layer.provide(Layer.merge(pages.layer, SignIn.toLayer(signIn))),
+		Layer.provide(signInOpens),
 		Layer.provide(
 			Sessions.layer({
 				...session,
 				home: pages.home,
+				title: pages.title,
 				logo: pages.logo,
 				person: pages.person,
 				...(signOut && { signOut: (token) => Effect.provide(signOut(token), outlivesTheTab) })

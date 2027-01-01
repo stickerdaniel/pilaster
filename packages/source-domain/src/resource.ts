@@ -718,7 +718,8 @@ export const resourceWith =
 						open: files.Open,
 						...(pictures && { pictures: pictures.Pictures })
 					}
-				})
+				}),
+			...(revealing && { secret: revealing })
 		} as unknown as MappingOf<typeof resource>;
 
 		const asked = askedOf(listed, options.lenses ?? []);
@@ -745,6 +746,7 @@ export const resourceWith =
 			reading: { listed, log: views.Log as never } as Reading,
 			tellsWhoIsHere: resource.update !== undefined,
 			sharesViews: (options.sharesViews ?? (made && update?.right)) || undefined,
+			reveals: revealing && reveals,
 			erases: (written?.remove as AnyAction | undefined)?.command,
 			between: link?.between,
 			many,

@@ -126,7 +126,7 @@ The admin asks the server who the person is: on each load, every 30 seconds in a
 | a form                                      | everything they typed, with a sentence at each field that they may no longer change |
 | a button, an action or an entry of the menu | it is gone                                                                          |
 
-With the right, all of it comes back, and the form saves what they typed. An import starts again with the choice of its file. Pins, saved views and columns stay, because they belong to the `id` of the person.
+With the right, all of it comes back, and the form saves what they typed, also when the server refused it in the meantime. An import starts again with the choice of its file. Pins, saved views and columns stay, because they belong to the `id` of the person.
 
 The role in the browser decides only what the admin shows. The server checks the right on each request, so a person who writes another role into their browser reads and changes nothing more.
 
@@ -287,7 +287,7 @@ A field that is [copied from another record](fields.md#copy-a-field-of-a-chosen-
 
 A [secret](fields.md#a-secret) reaches nobody with a page, a list or a file. `reveals` of the aggregate names the right to read one, beside the rights of the session and of the record. A field with a rule `hidden` and a record outside `sees` stay closed to a person with this right too.
 
-- Each reading leaves an entry with the name of the person and the time. The history shows it to everybody who reads the record. A person from whom the field is hidden reads "Secret shown" without its name.
+- Each reading leaves an entry with the name of the person and the time. The history shows it to everybody who reads the record. A person from whom the field is hidden reads "Opened a field that you cannot see".
 - The answer waits for the entry. When the entry cannot be saved, the person gets no value.
 - A person who may change the field and lacks `reveals` can replace a password that they cannot read.
 
