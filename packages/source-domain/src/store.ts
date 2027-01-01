@@ -88,6 +88,39 @@ export interface Write<Row> {
 	readonly row: Row | null;
 	readonly stream: string;
 	readonly seq: number;
+	readonly lacksPast?: boolean;
+}
+
+export interface Seen {
+	readonly lacksPast: boolean;
+	readonly seqIn: (stream: string) => number;
+}
+
+export interface Standing<Row> extends Seen {
+	readonly row: Row | null;
+}
+
+export interface Kept {
+	readonly id: string;
+	readonly version: number;
+}
+
+export interface KeptEvent {
+	readonly id: string;
+	readonly event: { readonly _tag: string };
+	readonly envelope: {
+		readonly id: string;
+		readonly stream: string;
+		readonly seq: number;
+		readonly at: number;
+		readonly commandId: string;
+		readonly correlationId?: string;
+	};
+}
+
+export interface Journal {
+	readonly page: (after: string | undefined, since?: number) => Effect.Effect<readonly Kept[]>;
+	readonly events: (ids: readonly string[]) => Effect.Effect<readonly KeptEvent[]>;
 }
 
 export interface Amount {
@@ -184,6 +217,8 @@ export interface Table<Row> {
 		field: keyof Row & string
 	) => Effect.Effect<readonly string[]>;
 	readonly all: (selection: Selection<Row>) => Effect.Effect<readonly Row[]>;
+	readonly seen: (ids: readonly string[]) => Effect.Effect<ReadonlyMap<string, Seen>>;
+	readonly standing: (ids: readonly string[]) => Effect.Effect<ReadonlyMap<string, Standing<Row>>>;
 }
 
 export interface AnyRow {
@@ -247,6 +282,7 @@ export class RecordStore extends Context.Service<
 		readonly here: HereRows;
 		readonly notices: NoticeRows;
 		readonly secretKeys: KeysNote;
+		readonly journalOf: (aggregate: string) => Effect.Effect<Journal | undefined>;
 	}
 >()('source-domain/RecordStore') {
 	static readonly layerMemory = Layer.effect(
@@ -264,3 +300,4 @@ export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
 export const openCounts = Effect.map(RecordStore, ({ counts }) => counts);
 export const openKeysNote = Effect.map(RecordStore, ({ secretKeys }) => secretKeys);
 export const openNoticeRows = Effect.map(RecordStore, ({ notices }) => notices);
+export const openJournals = Effect.map(RecordStore, ({ journalOf }) => journalOf);

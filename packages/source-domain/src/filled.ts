@@ -1,14 +1,48 @@
 import type { Progress } from '@alchemy.run/domain/Projection';
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
+import * as Semaphore from 'effect/Semaphore';
 import type { Listed } from './origin.ts';
 import { ListFilling } from './refusals.ts';
+import { openJournals, type Kept, type RecordStore } from './store.ts';
 
 const LAST_ROWS_WITHIN = '1 second';
 
+export interface Look {
+	readonly alone: Semaphore.Semaphore;
+	readonly unread: Map<string, Kept>;
+	lookedAt?: number;
+}
+
+interface Looks {
+	readonly turn: Semaphore.Semaphore;
+	readonly of: Map<Listed, Look>;
+}
+
+const looks = new WeakMap<object, Looks>();
 const filled = new WeakSet<Progress>();
 
-const isFilled = Effect.fnUntraced(function* ({ rows }: Listed) {
+const looksIn = Effect.map(openJournals, (journals) => {
+	const found = looks.get(journals) ?? { turn: Semaphore.makeUnsafe(1), of: new Map() };
+	looks.set(journals, found);
+	return found;
+});
+
+export const lookOf = (listed: Listed) =>
+	Effect.map(looksIn, ({ of, turn }) => {
+		const look = of.get(listed) ?? { alone: Semaphore.makeUnsafe(1), unread: new Map() };
+		of.set(listed, look);
+		return { look, turn };
+	});
+
+export const isWhole = ({ lookedAt, unread }: Look) => lookedAt !== undefined && unread.size === 0;
+
+export const journalFor = ({ origin }: Listed) =>
+	origin.begins === undefined
+		? Effect.undefined
+		: Effect.flatMap(openJournals, (journalOf) => journalOf(origin.aggregate.aggregateName));
+
+export const isFilled = Effect.fnUntraced(function* ({ rows }: Listed) {
 	const progress = yield* rows.Progress as Context.Key<never, Progress>;
 	if (filled.has(progress)) return true;
 	const { complete } = yield* progress.history;
@@ -18,12 +52,19 @@ const isFilled = Effect.fnUntraced(function* ({ rows }: Listed) {
 	return true;
 });
 
-export const refuseWhileFilling = (lists: readonly Listed[]) =>
+const refuseWhileFilling = (lists: readonly Listed[]) =>
 	Effect.forEach(
 		new Set(lists),
-		(listed) =>
-			Effect.flatMap(isFilled(listed), (isReady) =>
-				isReady ? Effect.void : Effect.fail(new ListFilling())
-			),
+		Effect.fnUntraced(function* (listed) {
+			const { look } = yield* lookOf(listed);
+			if (isWhole(look)) return;
+			const journal = yield* journalFor(listed);
+			if (journal || !(yield* isFilled(listed))) return yield* new ListFilling();
+		}),
 		{ concurrency: 'unbounded', discard: true }
 	);
+
+export const openRefusal = Effect.map(
+	Effect.context<RecordStore>(),
+	(store) => (lists: readonly Listed[]) => Effect.provideContext(refuseWhileFilling(lists), store)
+);

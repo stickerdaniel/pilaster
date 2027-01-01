@@ -45,19 +45,22 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 		});
 	return Layer.effect(
 		RecordStore,
-		Effect.map(RecordStore, ({ table, counts, runs, deletions, here, notices, secretKeys }) =>
-			RecordStore.of({
-				table: (shape) =>
-					Effect.map(table(shape), (opened) =>
-						fillsTables ? opened : { ...opened, write: () => Effect.never }
-					),
-				runs: each(runs, { erase: 'emptyLines' }),
-				deletions: each(deletions, { begin: 'begin', forget: 'forgetRows' }),
-				here,
-				secretKeys,
-				counts,
-				notices: each(notices, { dropFor: 'dropNotices' })
-			})
+		Effect.map(
+			RecordStore,
+			({ table, counts, runs, deletions, here, notices, secretKeys, journalOf }) =>
+				RecordStore.of({
+					table: (shape) =>
+						Effect.map(table(shape), (opened) =>
+							fillsTables ? opened : { ...opened, write: () => Effect.never }
+						),
+					runs: each(runs, { erase: 'emptyLines' }),
+					deletions: each(deletions, { begin: 'begin', forget: 'forgetRows' }),
+					here,
+					secretKeys,
+					counts,
+					journalOf,
+					notices: each(notices, { dropFor: 'dropNotices' })
+				})
 		)
 	);
 };
