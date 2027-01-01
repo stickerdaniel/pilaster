@@ -123,6 +123,29 @@ describe.each([
 			})
 		));
 
+	test('a whole name stands first also when 50 other names hold its words and sort before it', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* open;
+				const others = Array.from({ length: 51 }, (_, at) => maker(`o${at}`, `Inn ${at} Nook Oak`));
+				yield* settled(ada, [
+					...(yield* Effect.forEach(others, (each) => ada.CreateMaker(each))),
+					yield* ada.CreateMaker(maker('m1', 'Oak Nöok')),
+					yield* ada.CreateMaker(maker('m2', 'Oak Nook')),
+					yield* ada.CreateDeal({ id: 'd1', makerId: 'm1', note: '' })
+				]);
+				for (const [search, first] of [
+					['oak nook', 'Oak Nook'],
+					['oak nöok', 'Oak Nöok'],
+					['nook oak', 'Inn 0 Nook Oak']
+				] as const) {
+					const { entries } = yield* ada.DealChoices({ field: 'makerId', search });
+					expect(entries[0]?.label).toBe(first);
+					expect(entries).toHaveLength(50);
+				}
+			})
+		));
+
 	test('words in any order and field find a record, in the search, a list and a picker', () =>
 		run(
 			Effect.gen(function* () {
