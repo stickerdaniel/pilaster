@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { openBoard, signOut, test } from './demo.ts';
+import { openBoard, signOut, test, visit } from './demo.ts';
 import { openHouse } from './house-menu.ts';
 
 const home = (within: Page | Locator, name: string) =>
@@ -99,12 +99,13 @@ test.describe('on a phone of 320 px', () => {
 	test.use({ viewport: { width: 320, height: 640 } });
 
 	const title = 'Donaudampfschifffahrtsgesellschaften and their warehouses';
-	const openSignIn = (page: Page) =>
-		openBoard(page, `/sign-out?title=${encodeURIComponent(title)}`, 'e2e/sign-in.html');
+	const path = `/sign-out?title=${encodeURIComponent(title)}`;
 
 	test('the sign-in names the panel in its first frame, and nothing in it moves', async ({
 		page
 	}) => {
+		await openBoard(page, path, 'e2e/sign-in.html');
+		await expect(page.getByLabel('Email')).toBeFocused();
 		await page.addInitScript(() => {
 			const drawnFrames = new Set<string>();
 			Object.assign(window, { drawnFrames });
@@ -119,7 +120,7 @@ test.describe('on a phone of 320 px', () => {
 			};
 			look();
 		});
-		await openSignIn(page);
+		await visit(page, path);
 		await expect(page.getByLabel('Email')).toBeFocused();
 		await page.evaluate(
 			() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
@@ -132,7 +133,7 @@ test.describe('on a phone of 320 px', () => {
 	test('a long title of a panel stands whole at the sign-in, on several lines', async ({
 		page
 	}) => {
-		await openSignIn(page);
+		await openBoard(page, path, 'e2e/sign-in.html');
 		await expect(heading(page)).toHaveText(`Sign in to ${title}`);
 		await expect(page.getByLabel('Email')).toBeFocused();
 		const { width, height, words } = await heading(page).evaluate((heading) => {
