@@ -387,6 +387,7 @@ export const openFiles = Effect.fn(function* ({
 		});
 		return entries.map(({ record }) => record);
 	});
+	const counted = Effect.orDie(ada.ProductCount({ search: '', filters: {} }));
 	const settled = <A>(wanted: Effect.Effect<A>, isThere: (found: A) => boolean) =>
 		wanted.pipe(
 			Effect.repeat({ until: isThere, schedule: Schedule.spaced('20 millis') }),
@@ -407,6 +408,7 @@ export const openFiles = Effect.fn(function* ({
 		bring,
 		ended,
 		listed,
+		counted,
 		settled,
 		rows
 	};
