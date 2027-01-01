@@ -176,7 +176,7 @@ export const sessions = {
 };
 ```
 
-The table `effect_persistence` has a hash of each token, and only the browser has the token itself. A session ends after 7 days.
+The table `effect_persistence` has a hash of each token, and only the browser has the token itself. A session ends after 7 days. When Postgres does not answer while a person signs out, their session stays open until then.
 
 ### Files beside Postgres
 
