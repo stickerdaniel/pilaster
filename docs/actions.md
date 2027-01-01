@@ -620,8 +620,10 @@ import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
+const Hall = Schema.Struct({ id: Schema.String, name: Schema.String });
+
 class HallRecord extends Records.Aggregate('Hall', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Hall,
 	right: SignedIn
 }) {}
 
@@ -631,13 +633,15 @@ export class Halls extends Records.Resource('Halls', {
 	title: 'name'
 }) {}
 
+const Visit = Schema.Struct({
+	id: Schema.String,
+	guest: Schema.String,
+	hallId: Schema.String.pipe(Admin.refersTo(() => HallRecord.schema)),
+	state: Admin.Choice({ requested: 'Requested', confirmed: 'Confirmed', over: 'Over' })
+});
+
 class VisitRecord extends Records.Aggregate('Visit', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		guest: Schema.String,
-		hallId: Schema.String.pipe(Admin.refersTo(() => HallRecord.schema)),
-		state: Admin.Choice({ requested: 'Requested', confirmed: 'Confirmed', over: 'Over' })
-	}),
+	schema: Visit,
 	right: SignedIn
 }) {}
 
@@ -801,8 +805,10 @@ import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
+const Item = Schema.Struct({ id: Schema.String, name: Schema.String, pieces: Schema.Int });
+
 class ItemRecord extends Records.Aggregate('Item', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String, pieces: Schema.Int }),
+	schema: Item,
 	right: SignedIn
 }) {}
 
