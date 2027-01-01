@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { foundIn } from './found-in.ts';
+import { foundIn, partsIn } from './found-in.ts';
 
 test.each([
 	['Jonas Müller', 'muller', ['Jonas ', 'Müller', '']],
@@ -24,4 +24,18 @@ test.each([
 	['', 'a']
 ])('in %j nothing is marked for %j', (text, typed) => {
 	expect(foundIn(text, typed)).toBeUndefined();
+});
+
+test.each([
+	['Arlo Ashdown', 'ashdown arlo', '[Arlo] [Ashdown]'],
+	['Arlo Ashdown', 'arlo ash', '[Arlo Ash]down'],
+	['Große Straße', 'strasse x gross', '[Groß]e [Straße]'],
+	['Anna Ann', 'ann anna', '[Anna] Ann'],
+	['abcd', 'bcd abc', '[abcd]'],
+	['Birch', 'oak', 'Birch'],
+	['Birch', '', 'Birch']
+])('in %j a person who typed %j sees %j', (text, typed, expected) => {
+	const parts = partsIn(text, typed);
+	const seen = parts.map((part) => (part.isFound ? `[${part.text}]` : part.text)).join('');
+	expect(seen.replaceAll('][', '')).toBe(expected);
 });

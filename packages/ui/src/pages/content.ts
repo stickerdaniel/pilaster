@@ -78,6 +78,7 @@ interface Shown<Msg> {
 		readonly Chose: (chosen: Omit<Extract<PageEvents, { readonly _tag: 'Chose' }>, '_tag'>) => Msg;
 		readonly SetExport: (set: { readonly exporting: StartedExport }) => Msg;
 		readonly Repeated: (started: { readonly run: GoingRun }) => Msg;
+		readonly ReadPage: (read: { readonly isLost: boolean }) => Msg;
 		readonly Saved: (saved: {
 			readonly turn: number;
 			readonly change: SavedChange | null;
@@ -245,6 +246,6 @@ export const contentOf =
 			},
 			onEmit: onEmit(spot.resource),
 			slots: { lists: lists.map((list) => listSection(h, list)) },
-			fallback: ({ _tag }) => recordFallback(h, pages.kit, _tag === 'Failure')
+			fallback: ({ _tag }) => recordFallback(h, pages.kit, _tag === 'Failure', on.ReadPage)
 		});
 	};

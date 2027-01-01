@@ -188,7 +188,8 @@ test.each(Object.entries(STORES))(
 				expect(yield* listed('AAL')).toEqual(['harbour']);
 				expect(yield* listed('boul')).toEqual(['bolt']);
 				expect(yield* listed('corps mill')).toEqual(['mill']);
-				expect(yield* listed('zebra aal')).toEqual([]);
+				expect(yield* listed('zebra aal')).toEqual(['harbour']);
+				expect(yield* listed('zebra zone')).toEqual([]);
 			})
 		)
 );

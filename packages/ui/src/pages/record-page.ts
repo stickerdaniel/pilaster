@@ -21,7 +21,7 @@ import { besideArchived, type AnyBoundField } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import type { RecordFile } from '../files/record-file.ts';
 import type { AsksSource } from '../files/uploads.ts';
-import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
+import { ArriveAtPlace, FocusIfLost, LATE } from '../focus.ts';
 import { formFallback } from './fallbacks.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { archivedNote } from './archive.ts';
@@ -448,7 +448,10 @@ export const recordPageOf = (
 		const bar = Skeleton(h, { class: 'my-0.5 h-4 w-3/5' });
 		const groups = groupsOf(person, {});
 		return h.div.class(PAGE).children(
-			h.div.class('sr-only').attr('role', 'status').children(`Loading ${noun.one}...`),
+			h.div
+				.class('sr-only')
+				.attrs({ role: 'status', [LATE]: '' })
+				.children(`Loading ${noun.one}...`),
 			h.div
 				.class(cn('flex h-8 items-center', who !== null && 'mb-3.5'))
 				.children(Skeleton(h, { class: 'h-6 w-28' })),

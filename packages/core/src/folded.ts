@@ -35,7 +35,18 @@ export const wholeFirst = (typed: string) => {
 
 const bare = (text: string) => folded(text).replace(/[\p{P}\p{Z}]/gu, '');
 
+const MOST_WORDS = 8;
+
+export const soughtIn = (typed: string): readonly string[] => {
+	const whole = folded(typed).trim();
+	const words = [...new Set(whole.split(/\s+/))];
+	return words.length > MOST_WORDS ? [whole] : words;
+};
+
 export const isFoundBy = (typed: string) => {
-	const sought = bare(typed);
-	return (label: string) => bare(label).includes(sought);
+	const words = soughtIn(typed).map(bare);
+	return (label: string) => {
+		const letters = bare(label);
+		return words.every((word) => letters.includes(word));
+	};
 };

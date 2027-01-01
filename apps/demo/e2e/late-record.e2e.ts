@@ -1,5 +1,16 @@
 import { expect, type Page } from '@playwright/test';
-import { firstFocus, open, set, tabTo, test, three } from './demo.ts';
+import {
+	account,
+	drawn,
+	firstFocus,
+	holdBack,
+	open,
+	openBoard,
+	set,
+	tabTo,
+	test,
+	three
+} from './demo.ts';
 
 const [booking] = three.bookings as [(typeof three.bookings)[number]];
 const [room] = set.rooms as [(typeof set.rooms)[number]];
@@ -10,6 +21,7 @@ const part = set.parts.find(
 const CODE = '**/assets/record-*.js';
 const READER = '**/assets/reader-*.js';
 const LINES = '**/assets/part-lines-*.js';
+const HISTORY = '**/assets/linked-history-*.js';
 
 const hold = async (page: Page) => {
 	const { promise, resolve } = Promise.withResolvers<void>();
@@ -33,6 +45,142 @@ test('a skeleton stands in the place of a record until its code has arrived', as
 	await expect(page.getByRole('heading', { level: 1, name: booking.code })).toBeVisible();
 	await expect(page.getByText('Loading booking...')).toHaveCount(0);
 });
+
+const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+
+test('a person who opens a record before its code has arrived gets to its title', async ({
+	page,
+	few
+}) => {
+	const release = await hold(page);
+	await open(page, few);
+	await page.getByRole('link', { name: booking.code }).press('Enter');
+	await expect(page.getByText('Loading booking...')).toBeAttached();
+	await drawn(page);
+	await drawn(page);
+	release();
+	await expect(heading(page)).toHaveText(booking.code);
+	await expect(heading(page)).toBeFocused();
+});
+
+for (const { what, goOn } of [
+	{
+		what: 'opens the search',
+		goOn: async (page: Page) => {
+			await page.keyboard.press('ControlOrMeta+k');
+			await firstFocus(page);
+			await page.keyboard.type('a');
+		}
+	},
+	{
+		what: 'opens a menu',
+		goOn: async (page: Page) => {
+			await tabTo(account(page));
+			await page.keyboard.press('Enter');
+			await expect(page.getByRole('menu').locator(':focus')).toHaveCount(1);
+		}
+	},
+	{
+		what: 'goes on to a link',
+		goOn: (page: Page) =>
+			tabTo(page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Rooms' }))
+	}
+])
+	test(`a person who ${what} before a record has arrived stays there`, async ({ page, few }) => {
+		const release = await hold(page);
+		await open(page, few);
+		await page.getByRole('link', { name: booking.code }).press('Enter');
+		await expect(page.getByText('Loading booking...')).toBeAttached();
+		await goOn(page);
+		const place = await page.evaluateHandle(() => document.activeElement);
+		release();
+		await expect(page.getByText('Loading booking...')).toHaveCount(0);
+		await expect(page.locator('main h1')).toHaveText(booking.code);
+		for (let pair = 0; pair < 4; pair += 1) await drawn(page);
+		expect(await place.evaluate((element) => element === document.activeElement)).toBe(true);
+	});
+
+test('a person whose record does not arrive gets to the title over the message', async ({
+	page,
+	few
+}) => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	await page.route(CODE, async (route) => {
+		await promise;
+		await route.abort();
+	});
+	await open(page, few);
+	await page.getByRole('link', { name: booking.code }).press('Enter');
+	await expect(page.getByText('Loading booking...')).toBeAttached();
+	await drawn(page);
+	await drawn(page);
+	resolve();
+	await expect(page.getByRole('alert')).toHaveText('This page did not arrive. Load it again');
+	await expect(heading(page)).toBeFocused();
+});
+
+test('a person who goes forward to a record that is not read yet gets to its title', async ({
+	page,
+	few
+}) => {
+	await open(page, few);
+	await page.getByRole('link', { name: booking.code }).press('Enter');
+	await expect(heading(page)).toHaveText(booking.code);
+	await page.goBack();
+	await expect(heading(page)).toHaveText('Bookings');
+	await page.reload();
+	await expect(page.getByRole('link', { name: booking.code })).toBeVisible();
+	const { held, release } = await holdBack(page, 'BookingRecord');
+	await page.goForward();
+	await expect.poll(() => held.length).toBeGreaterThan(0);
+	await expect(page.getByText('Loading booking...')).toBeAttached();
+	await drawn(page);
+	await drawn(page);
+	release();
+	await expect(heading(page)).toHaveText(booking.code);
+	await expect(heading(page)).toBeFocused();
+});
+
+for (const { what, from, file, href, title, first } of [
+	{
+		what: 'the calendar',
+		from: '/repairs',
+		href: '/bookings/calendar',
+		title: 'Calendar',
+		first: 'Today'
+	},
+	{
+		what: 'an import',
+		from: '/products',
+		file: 'e2e/shop.html',
+		href: '/products/import',
+		title: 'Import products',
+		first: 'Choose file'
+	}
+])
+	test(`a person who opens ${what} before its code has arrived gets to its title`, async ({
+		page,
+		few
+	}) => {
+		if (file) await openBoard(page, from, file);
+		else await (await open(page, few, { path: from })).settled();
+		const link = page.locator(`a[href="${href}"]`).first();
+		await expect(link).toBeVisible();
+		const { promise, resolve } = Promise.withResolvers<void>();
+		await page.route('**/assets/*.js', async (route) => {
+			await promise;
+			await route.fallback();
+		});
+		await link.press('Enter');
+		await expect(page).toHaveURL(new RegExp(`${href}$`));
+		await expect(heading(page)).toHaveText(title);
+		await drawn(page);
+		await drawn(page);
+		await expect(button(page, first)).toHaveCount(0);
+		resolve();
+		await expect(button(page, first)).toBeVisible();
+		await expect(heading(page)).toBeFocused();
+	});
 
 test('a form that a person asks for early opens with its code, and closes to its button', async ({
 	page,
@@ -209,19 +357,73 @@ for (const { what, path, ask, askAgain } of [
 		await firstFocus(page);
 	});
 
-test('a person who closes a form finds the record whose code was lost before', async ({
+for (const { what, path, name } of [
+	{ what: 'beside its record', path: `/bookings/${booking.id}/edit`, name: booking.code },
+	{ what: 'in place of its record', path: `/rooms/${room.id}/edit`, name: room.name }
+])
+	for (const width of [1440, 390])
+		test(`a form ${what} leaves the message of a lost record in sight at ${width} px`, async ({
+			page,
+			few
+		}) => {
+			await page.setViewportSize({ width, height: 844 });
+			const find = await lose(page);
+			const { answer, settled } = await open(page, few, { path, held: true });
+			const message = page.getByRole('alert');
+			await expect(message).toHaveText('This page did not arrive. Load it again');
+			await find();
+			answer();
+			await settled(ANY_CODE);
+			await expect(button(page, 'Cancel')).toHaveCount(0);
+			await expect(message).toHaveText('This page did not arrive. Load it again');
+			await message.getByRole('link').click();
+			await firstFocus(page);
+			await button(page, 'Cancel').click();
+			await expect(button(page, 'Cancel')).toHaveCount(0);
+			await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+			await expect(message).toHaveCount(0);
+		});
+
+test('a form opens over a list after a person went back from a lost record', async ({
 	page,
 	few
 }) => {
-	const find = await lose(page);
-	const { answer } = await open(page, few, { path: `/rooms/${room.id}/edit`, held: true });
+	await page.route(HISTORY, (route) => route.abort());
+	await open(page, few, { path: '/repairs' });
+	const row = page.getByRole('row').nth(1);
+	await row.getByRole('link').first().click();
 	await expect(page.getByRole('alert')).toHaveText('This page did not arrive. Load it again');
-	await find();
-	answer();
+	await page.goBack();
+	await row.getByRole('button', { name: /^Actions for/ }).click();
+	await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
 	await firstFocus(page);
+});
+
+test('a form keeps its text when its record is lost later, and closes to the record', async ({
+	page,
+	few
+}) => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	await page.route(HISTORY, async (route) => {
+		await promise;
+		await route.abort();
+	});
+	const { settled } = await open(page, few, { path: `/repairs/${repair.id}/edit` });
+	await firstFocus(page);
+	const title = page.getByLabel('Title', { exact: true });
+	await title.fill('Choir');
+	const lost = page.waitForEvent('requestfailed', (request) =>
+		request.url().includes('linked-history')
+	);
+	resolve();
+	await lost;
+	await settled();
+	await expect(title).toHaveValue('Choir');
+	await title.fill(repair.title);
+	await page.unroute(HISTORY);
 	await button(page, 'Cancel').click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
-	await expect(page.getByRole('heading', { level: 1, name: room.name })).toBeVisible();
+	await expect(button(page, 'Cancel')).toHaveCount(0);
+	await expect(page.getByRole('heading', { level: 1, name: repair.title })).toBeVisible();
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
