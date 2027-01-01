@@ -24,8 +24,6 @@ export const suggestsBeside = (suggests: Suggests = {}, between: readonly string
 			: suggest
 	);
 
-const isBlank = (value: unknown) => value === undefined || value === null || value === '';
-
 interface Suggesting {
 	readonly resourceName: string;
 	readonly schema: RecordSchema;
@@ -58,7 +56,7 @@ export const checkSuggests = ({ resourceName, schema, suggests, between, forms }
 				`${at}, and a yes or no is never empty, so no suggestion could fill it in. Make ${field} Schema.NullOr(Schema.Boolean)`
 			);
 		const first = unsetOf(own);
-		if (!isBlank(first) && !Equal.equals(first, emptyValueOf(own)))
+		if (first !== '' && !Equal.equals(first, emptyValueOf(own)))
 			refuse(
 				`${at}, and a field with a default is never empty, so no suggestion could fill it in. Take the default out`
 			);

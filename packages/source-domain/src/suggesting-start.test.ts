@@ -157,6 +157,7 @@ const Bill = Schema.Struct({
 	size: Size.pipe(Schema.withDecodingDefaultKey(Effect.succeed('small' as const))),
 	isLate: Schema.NullOr(Schema.Boolean).pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	label: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
+	hint: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
 	bonus: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	day: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.sync(() => Date.now()))),
 	locked: Schema.NullOr(Schema.Int),
@@ -185,7 +186,7 @@ test.each([
 	);
 });
 
-test.each(['label', 'bonus', 'day', 'locked', 'parts'])(
+test.each(['label', 'hint', 'bonus', 'day', 'locked', 'parts'])(
 	'the start takes a suggestion for %s, which can start empty',
 	(field) => {
 		expect(billing({ [field]: answers })).not.toThrow();
