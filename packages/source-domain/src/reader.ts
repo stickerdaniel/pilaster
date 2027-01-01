@@ -117,6 +117,7 @@ import {
 	termIn,
 	type Order,
 	RecordStore,
+	type Referred,
 	type Related,
 	type Selection,
 	type Sought,
@@ -561,16 +562,16 @@ export const readerOf = <N extends string>(
 			};
 		};
 
-		const refersTo = (person: Person, term: string, fields: readonly string[], begins = false) =>
+		const refersTo = (person: Person, fields: readonly string[]) =>
 			Object.fromEntries(
 				references
 					.filter(({ field, target }) => fields.includes(field) && isNamed(target, person))
-					.map(({ field, target }): readonly [string, Related] => [
+					.map(({ field, target }): readonly [string, Referred] => [
 						field,
 						{
 							table: target.shape.name,
-							where: rowsFor(target.origin.sighted, person) as Related['where'],
-							search: { term, fields: [target.title], begins }
+							where: rowsFor(target.origin.sighted, person) as Referred['where'],
+							fields: [target.title]
 						}
 					])
 			);
@@ -691,7 +692,7 @@ export const readerOf = <N extends string>(
 			const kin = { where, contains, asked: conditions.asked, ...within(person) };
 			if (term === '') return kin;
 			const searched = resource.search.filter((id) => !mayHide(resource, person)(id));
-			const refers = refersTo(person, term, searched);
+			const refers = refersTo(person, searched);
 			return { ...kin, search: { term, fields: ownFields(searched), refers } };
 		});
 
@@ -932,8 +933,8 @@ export const readerOf = <N extends string>(
 
 		const beginningWith = (person: Person, term: string): Sought => {
 			const fields = [listed.title];
-			const refers = refersTo(person, term, fields, true);
-			return { term, fields: ownFields(fields), refers, begins: true };
+			const refers = refersTo(person, fields);
+			return { term, fields: ownFields(fields), refers, as: 'start' };
 		};
 
 		const hitsIn = Effect.fn(function* (person: Person, records: readonly AnyRecord[]) {

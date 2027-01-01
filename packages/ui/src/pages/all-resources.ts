@@ -18,7 +18,7 @@ import { folded } from '#repo/core/internal';
 import { dayOfYear } from '#repo/fields/internal';
 import { listening } from '../focus.ts';
 import { MenuLink, MenuShape } from '../menu-rows.ts';
-import { foundIn } from './found-in.ts';
+import { partsIn } from './found-in.ts';
 import { openedIn } from './own-store.ts';
 import { Kept } from './person-store.ts';
 import { IN_ROW, waitingMark } from './waiting.ts';
@@ -130,12 +130,10 @@ export const AllResources = Html.component({
 		const places = placesIn(links);
 		const hits = typed === '' ? [] : found(places, typed);
 
-		const marked = (label: string) => {
-			const parts = foundIn(label, typed);
-			if (!parts) return label;
-			const [before, part, after] = parts;
-			return [before, h.b.class('font-semibold').children(part), after];
-		};
+		const marked = (label: string) =>
+			partsIn(label, typed).map(({ text, isFound }) =>
+				isFound ? h.b.class('font-semibold').children(text) : text
+			);
 
 		const row = (place: Place, isFirst = false) => {
 			const { label, entry, href, icon, group, active, of } = place;

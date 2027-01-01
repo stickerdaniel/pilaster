@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { folded, isFoundBy, wholeFirst } from './folded.ts';
+import { folded, isFoundBy, soughtIn, wholeFirst } from './folded.ts';
 import { inOrder } from './reference-list.ts';
 
 test.each([
@@ -68,9 +68,23 @@ test.each([
 	['Straße', 'Strasse 5', true],
 	['oneills', 'O’Neill’s', true],
 	['jean luc', 'Jean-Luc', true],
-	['muller', 'Mueller', false]
+	['muller', 'Mueller', false],
+	['ashdown arlo', 'Arlo Ashdown', true],
+	['neill o', 'O’Neill’s', true],
+	['ashdown bea', 'Arlo Ashdown', false]
 ])('a person who types %j among names and %j: found is %s', (typed, name, isFound) => {
 	expect(isFoundBy(typed)(name)).toBe(isFound);
+});
+
+test.each([
+	['  Ärzte  in\tÅlesund ', ['arzte', 'in', 'alesund']],
+	['Straße strasse', ['strasse']],
+	['"new york" -old', ['"new', 'york"', '-old']],
+	['', ['']],
+	['1 2 3 4 5 6 7 8 1', ['1', '2', '3', '4', '5', '6', '7', '8']],
+	['1 2 3 4 5 6 7 8 9', ['1 2 3 4 5 6 7 8 9']]
+])('a search for %j looks for %j', (typed, words) => {
+	expect(soughtIn(typed)).toEqual(words);
 });
 
 test('names stand in the order of their folded letters, and equal ones in one fixed order', () => {
