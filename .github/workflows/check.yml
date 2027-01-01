@@ -19,8 +19,44 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  scope:
+    name: Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      parts: ${{ steps.scope.outputs.parts }}
+      tree: ${{ steps.scope.outputs.tree }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tree=$(git rev-parse 'HEAD^{tree}')
+          parts=all
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            own='[.artifacts[] | select(.expired | not) | .workflow_run | select(.head_repository_id == .repository_id)] | length'
+            tested=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-$tree" --jq "$own") || tested=0
+            [ "$tested" -eq 0 ] || parts=none
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --no-renames --name-only 'HEAD^1' HEAD > "$RUNNER_TEMP/changed"
+            code=$(grep -cvE '^(docs/|[^/]+\.md$)' "$RUNNER_TEMP/changed") || true
+            [ "$code" -ne 0 ] || parts=docs
+          fi
+          echo "$parts for the tree $tree" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "parts=$parts" "tree=$tree" >> "$GITHUB_OUTPUT"
+
   code:
     name: Code
+    needs: scope
+    if: needs.scope.outputs.parts != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -32,33 +68,37 @@ jobs:
       - run: bun run --parallel --no-exit-on-error format:check lint types knip
 
   test:
-    name: Test (${{ matrix.shard }})
+    name: Test (${{ matrix.part }})
+    needs: scope
+    if: needs.scope.outputs.parts != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [1/2, 2/2]
+        part: ${{ fromJSON(needs.scope.outputs.parts == 'docs' && '["docs"]' || '["1/2", "2/2"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - run: bun install --frozen-lockfile
-      - run: bun run test --shard="$SHARD"
+      - run: xargs bun run test <<< "$TESTS"
         env:
-          SHARD: ${{ matrix.shard }}
+          TESTS: ${{ matrix.part == 'docs' && 'docs.test.ts product-name.test.ts' || format('--shard={0}', matrix.part) }}
 
   browser:
-    name: Browser (${{ matrix.project }} ${{ matrix.shard }})
+    name: Browser (${{ matrix.project }} ${{ matrix.part }})
+    needs: scope
+    if: needs.scope.outputs.parts != 'none'
     runs-on: ubuntu-latest
     container: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
     timeout-minutes: ${{ inputs.held-back > 0 && 45 || 20 }}
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.head_ref == 'release/next') && '["chromium", "webkit", "firefox"]' || '["chromium", "webkit"]') }}
-        shard: [1/3, 2/3, 3/3]
+        project: ${{ fromJSON(needs.scope.outputs.parts == 'docs' && '["chromium"]' || (github.event_name == 'workflow_dispatch' || github.head_ref == 'release/next') && '["chromium", "webkit", "firefox"]' || '["chromium", "webkit"]') }}
+        part: ${{ fromJSON(needs.scope.outputs.parts == 'docs' && '["docs"]' || '["1/3", "2/3", "3/3"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -67,11 +107,11 @@ jobs:
       - run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
       - run: npm install --global "$(node -p "require('./package.json').packageManager")"
       - run: bun install --frozen-lockfile
-      - run: bunx playwright test --project="$PROJECT" --shard="$SHARD"
+      - run: bunx playwright test --project="$PROJECT" "$TESTS"
         working-directory: apps/demo
         env:
           PROJECT: ${{ matrix.project }}
-          SHARD: ${{ matrix.shard }}
+          TESTS: ${{ matrix.part == 'docs' && '/package.e2e' || format('--shard={0}', matrix.part) }}
           STALL: ${{ inputs.held-back }}
           HOME: /root
       - if: failure()
@@ -83,6 +123,8 @@ jobs:
 
   workflows:
     name: Workflows
+    needs: scope
+    if: needs.scope.outputs.parts != 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -105,12 +147,22 @@ jobs:
   done:
     name: Check
     if: always()
-    needs: [code, test, browser, workflows]
+    needs: [scope, code, test, browser, workflows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: stickerdaniel/pr-guardrails@2e1667f81c9b32c5dfd78e2f81bb8a973822143e # v2.0.0
+      - if: needs.scope.outputs.parts != 'none'
+        uses: stickerdaniel/pr-guardrails@2e1667f81c9b32c5dfd78e2f81bb8a973822143e # v2.0.0
         with:
           check: verdict
-          expected-jobs: '["code", "test", "browser", "workflows"]'
+          expected-jobs: '["scope", "code", "test", "browser", "workflows"]'
           job-results: ${{ toJSON(needs) }}
+      - if: github.event_name == 'pull_request'
+        run: echo "$GITHUB_SHA" > tested
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tested-${{ needs.scope.outputs.tree }}
+          path: tested
+          overwrite: true
+          retention-days: 14

@@ -50,7 +50,7 @@ export const noteText = <Msg>(
 };
 
 const BOX =
-	'max-w-[calc(100vw-2rem)] rounded-md bg-popover p-3 text-sm font-normal whitespace-normal text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden';
+	'max-w-[calc(100vw-2rem)] rounded-md bg-popover p-3 text-left text-sm font-normal whitespace-normal text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden';
 
 const boxed = <Msg>(
 	h: Html.H<Msg>,

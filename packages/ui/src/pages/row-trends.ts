@@ -72,10 +72,11 @@ export const rowTrendColumn = (
 	trend: RowTrend,
 	results: readonly Result[] = []
 ): Column<{ readonly id: string }, never> => {
-	const { id, title, metric } = trend;
+	const { id, title, metric, as } = trend;
 	const isPlain = metric.period === undefined;
-	const skeleton = <Msg>(h: Html.H<Msg>) =>
-		Skeleton(h, { class: isPlain ? 'h-4 w-8' : 'h-6 w-24' });
+	const align = as ? undefined : 'end';
+	const bar = as ? 'h-4 w-8' : 'ml-auto h-4 w-8';
+	const skeleton = <Msg>(h: Html.H<Msg>) => Skeleton(h, { class: isPlain ? bar : 'h-6 w-full' });
 	const isLost = results.some(
 		(result) =>
 			!AsyncResult.isInitial(result) &&
@@ -86,6 +87,7 @@ export const rowTrendColumn = (
 		id,
 		title,
 		width: Math.max(isPlain && !isLost ? 100 : 208, title.length * 8 + 16),
+		align,
 		skeleton,
 		cell: (h, row) => drawnIn?.(h, row) ?? (isLost ? h.span : skeleton(h)),
 		...(isLost && { again: metric.of.resourceName })

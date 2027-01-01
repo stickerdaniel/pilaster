@@ -97,6 +97,7 @@ type Stored = Readonly<Record<string, unknown>> | undefined;
 interface BoundField<Value> extends Field {
 	readonly size: Size;
 	readonly width: number;
+	readonly align: 'end' | undefined;
 	readonly wholeRow: boolean;
 	readonly texts: readonly AnyBoundField[];
 	readonly columns: readonly AnyBoundField[];
@@ -325,6 +326,7 @@ export const bindField = <Value>(
 		langOf,
 		size: type.size,
 		width: type.width ?? USUAL_WIDTH,
+		align: type.align,
 		wholeRow: type.wholeRow ?? type.size !== 'short',
 		empty: !isEmpty(field.initial)
 			? type.draft(field.initial, field)

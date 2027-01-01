@@ -104,7 +104,7 @@ const widthsIn = ({ root }: Effect.Success<ReturnType<typeof visit>>) =>
 	root
 		.all(HtmlLocator.role('columnheader'))
 		.map((header) => ('attrs' in header ? String(header.attrs?.['style']) : ''))
-		.map((style) => Number(/width: ?(\d+)px/.exec(style)?.[1]));
+		.map((style) => Number(/width: ?(?:calc\()?(\d+)px/.exec(style)?.[1]));
 
 test('a column has the width of its field type or its title, and the definition can set another', () =>
 	Effect.gen(function* () {
