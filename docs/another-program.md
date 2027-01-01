@@ -143,9 +143,11 @@ On [Docker Swarm](storage.md#in-postgres), the feed goes into `host.ts` and `Sit
 
 The key belongs on the server of the website. A browser that gets it can read and write all that the website can. To change the key, start the server and the website with a new one.
 
+On a tablet, a person can sign in as in the admin. `POST /api/sign-in` answers with a token, `withToken` sends it to `ShopApi`, and the history names this person.
+
 ## Read the records
 
-The website imports `SiteApi` and calls it over HTTP, so TypeScript knows each input and each answer. `withToken` of the shop sends the key.
+The website imports `SiteApi` from `shop.ts` and calls it over HTTP, so TypeScript knows each input and each answer. `withToken` of the shop sends the key.
 
 ```ts site-client.ts
 import * as Config from 'effect/Config';
@@ -192,7 +194,9 @@ export const catalog = Stream.paginate(
 );
 ```
 
-10,000 products are 100 pages, one after the other. With the tables in Postgres on a server with 4 processors, that takes 1.0 to 1.4 seconds. Read the catalog once and keep it up to date with the [changes](#hear-of-a-change).
+10,000 products are 100 pages, one after the other. With the tables in a Postgres on the same machine, that took 1.0 to 1.4 seconds. Read the catalog once and keep it up to date with the [changes](#hear-of-a-change).
+
+`ProductDetails` reads one product by its ID. Its answer has the history too, with the names of the people who changed the product. Pass on to a browser only the fields that the page shows.
 
 ## Write a record
 
@@ -223,7 +227,7 @@ A script with thousands of rows [imports them](import.md#import-from-a-script). 
 
 ## Hear of a change
 
-`ProductFeed` of `shop.ts` has one entry for each change of a product, with its ID and its version and no values. The website reads the product again and gets what it may see of it. A product that left the sale is `null`.
+`ProductFeed` of `shop.ts` has one entry for each change of a product, with its ID and its version and no values. The website reads the product again and gets what it may see of it. A product that left the sale is `null`, and an archived one has `archived: true`.
 
 ```ts website.ts
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
@@ -250,9 +254,9 @@ const keepUp = Effect.gen(function* () {
 			if (!('event' in entry)) return;
 			const { id, stream, version } = entry.event;
 			const found = yield* shop.ProductDetails({ id }, { atLeast: { stream, version } });
-			if (found === null) products.delete(id);
+			if (found === null || found.record.archived) products.delete(id);
 			else products.set(id, found.record);
-			yield* Effect.logInfo(found === null ? `${id} is gone` : `${id} is ${found.record.name}`);
+			yield* Effect.logInfo(`${id} is ${products.get(id)?.name ?? 'gone'}`);
 		})
 	);
 });
@@ -299,7 +303,7 @@ export const PlainSite = HttpApiBuilder.layer(Plain, {
 
 `PlainSite` stands beside `Site` in `server.ts` or `service.ts`.
 
-A tablet or a script in any language sends the key in the same header:
+A script in any language sends the key in the same header:
 
 ```sh
 curl http://127.0.0.1:3000/site-json/ProductPage -X QUERY -H "session: $WEBSITE_KEY" \
@@ -318,4 +322,4 @@ curl -N "http://127.0.0.1:3000/site-json/ProductFeed/all/events?after=0" -H "ses
 
 - The admin has no page for keys. You make a key by hand, and each further program needs a path and a layer like `WebsiteSignedInLive`.
 - No call reads all records at once. `catalog` reads a page after the other.
-- The server calls no address of yours on a change. The program listens, or a [policy](https://alchemy.run/domain/policy) of yours on the server sends the call, as [this one](notices.md#send-one) sends a notice.
+- The server calls no address of yours on a change. Let the program listen, or write a [policy](https://alchemy.run/domain/policy) that sends the call, as [this one](notices.md#send-one) sends a notice. Give its `toLayer` a `retry`, such as `{ retry: Schedule.spaced('2 seconds') }`. Without it, `node src/server.ts` drops a call that failed.
