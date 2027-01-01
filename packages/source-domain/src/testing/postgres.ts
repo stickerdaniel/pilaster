@@ -92,7 +92,9 @@ export const startPostgres = Effect.gen(function* () {
 			const schema = `test_${(schemas += 1)}`;
 			yield* run((sql) => sql`CREATE SCHEMA ${sql(schema)}`);
 			const client = PgClient.layer({ url, startupParameters: { search_path: schema } });
-			return { client, store: tablesIn(client) };
+			const own = new URL(Redacted.value(url));
+			own.searchParams.set('options', `-csearch_path=${schema}`);
+			return { url: Redacted.make(own.href), client, store: tablesIn(client) };
 		})
 	};
 });
