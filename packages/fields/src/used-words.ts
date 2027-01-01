@@ -5,7 +5,14 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Component, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Autocomplete, ComboboxPopup, Input, PassEscapeOn, ROW } from '#repo/components/internal';
+import {
+	Autocomplete,
+	ComboboxPopup,
+	Input,
+	ListSide,
+	PassEscapeOn,
+	ROW
+} from '#repo/components/internal';
 import { ReadChoices, type Choices } from './choices.ts';
 
 let caret: { readonly id: string; readonly from: number; readonly to: number } | undefined;
@@ -104,6 +111,7 @@ export const UsedWords = Html.component({
 		draft: Schema.String,
 		busy: Schema.Boolean,
 		autofocus: Schema.Boolean,
+		side: ListSide,
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
 		placeholder: Schema.UndefinedOr(Schema.String)
@@ -151,7 +159,7 @@ export const UsedWords = Html.component({
 		PressedEscape: ($) => $.run(PassEscapeOn.make().pipe(Command.asNoop))
 	},
 	view: (h, model) => {
-		const { id, title, draft, busy, autofocus, invalid, describedBy, placeholder } = h.props;
+		const { id, title, draft, busy, autofocus, side, invalid, describedBy, placeholder } = h.props;
 		const words = wordsFor(model, draft, h.queries.used);
 		const items = (model.term === '' ? model.before : words).map((word) => ({
 			value: word,
@@ -166,6 +174,7 @@ export const UsedWords = Html.component({
 				items,
 				filteredItems: items,
 				readOnly: busy,
+				side,
 				align: 'start',
 				sideOffset: 4
 			},

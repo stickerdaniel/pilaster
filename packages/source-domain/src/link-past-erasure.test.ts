@@ -98,6 +98,7 @@ test.concurrent(
 				yield* fill(first.ada);
 				yield* add(first.ada, 'mug', 'acme', 'brio');
 				yield* eventually(rowsIn('SupplyPast'), (ids) => ids.length === 4);
+				yield* database.atRest;
 				yield* first.stop;
 				const { ada } = yield* database.serve({ version: 1 });
 				yield* ada.UpdateSupply({

@@ -38,6 +38,8 @@ const ComboboxItem = Schema.Struct({
 export const ItemDetail = <Msg>(h: Html.H<Msg>, line: string) =>
 	h.span.class('text-xs text-pretty text-muted-foreground').children(line);
 
+export const ListSide = Schema.optional(Schema.Literal('top'));
+
 export const ComboboxProps = Schema.Struct({
 	id: Schema.String,
 	label: Schema.String,
@@ -52,7 +54,8 @@ export const ComboboxProps = Schema.Struct({
 	invalid: Schema.Boolean,
 	describedBy: Schema.UndefinedOr(Schema.String),
 	autofocus: Schema.Boolean,
-	opens: Schema.optionalKey(Schema.Boolean)
+	opens: Schema.optionalKey(Schema.Boolean),
+	side: ListSide
 });
 
 export const comboboxFace = <Msg>(

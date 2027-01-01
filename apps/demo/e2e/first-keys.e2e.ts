@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { atNow, block, CALENDAR, drawnWeek } from './calendar.ts';
-import { drawn, holdTasks, open, set, test, type Demo } from './demo.ts';
+import { drawn, holdFrames, holdTasks, open, set, test, type Demo } from './demo.ts';
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -247,20 +247,12 @@ test('Escape leads back to the runs while the list lets go of its selection', as
 	await page.keyboard.press('Enter');
 	await expect(dialog(page).locator(':focus')).toHaveCount(1);
 	await expect(selected).toHaveCount(1);
-	const frames = await page.evaluateHandle(() => {
-		const frame = window.requestAnimationFrame.bind(window);
-		const held: FrameRequestCallback[] = [];
-		window.requestAnimationFrame = (run) => held.push(run);
-		return () => {
-			window.requestAnimationFrame = frame;
-			for (const run of held) frame(run);
-		};
-	});
+	const frames = await holdFrames(page);
 	await page.keyboard.press('Escape');
 	await expect(page.locator('[role=dialog][inert]')).toHaveCount(1);
 	list.resolve();
 	await expect(selected).toHaveCount(0);
-	await frames.evaluate((release) => release());
+	await frames.release();
 	await expect(dialog(page)).toHaveCount(0);
 	await expect(button(page, /^Your actions/)).toBeFocused();
 });
