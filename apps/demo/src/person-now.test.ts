@@ -1,3 +1,4 @@
+import { setTimeout as pause } from 'node:timers/promises';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -8,13 +9,13 @@ import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Router } from 'effect/ui';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { Sessions } from '#repo/ui';
 import { CurrentPerson, SessionEnded, tokenOf } from './acting.ts';
 import { personWith } from './ChoosePerson.ts';
 import { generateFixtures } from './fixtures.ts';
 import { AppRoute } from './pages.ts';
-import { button, searchField, surface, visit } from './testing/app.ts';
+import { button, searchField, storageOver, surface, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -128,6 +129,37 @@ test('an import whose right is gone closes, and opens again with the right', () 
 			expect(session.history.current().url).toBe('/parts/import');
 		})
 	));
+
+test.each([
+	{ by: 'two releases by turns', nameOf: (answer: number) => (answer % 2 ? 'Ada' : 'Ada Moor') },
+	{ by: 'a value that is new in each answer', nameOf: (answer: number) => `Ada ${answer}` }
+])('a page at rest asks once in 30 seconds, also with $by', ({ nameOf }) =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(few);
+			let answers = 0;
+			const session = yield* visit(url, {
+				person: ADA,
+				changed: {
+					answered: inPulse((body) =>
+						body.replace(/("person":\{"id":"4","name":)"[^"]*"/, `$1"${nameOf((answers += 1))}"`)
+					)
+				}
+			});
+			const atRest = session.until(Effect.promise(() => pause(300)));
+			yield* session.release;
+			yield* atRest;
+			for (let round = 0; round < 3; round += 1) {
+				answers = round;
+				session.inputs('PilasterPulse');
+				yield* session.wait('30 seconds');
+				yield* atRest;
+				expect(session.inputs('PilasterPulse')).toHaveLength(1);
+				expect(whoStands(session)).toContain(nameOf(round + 1));
+			}
+		})
+	)
+);
 
 test('a command refused for a right brings the new role at once', () =>
 	run(
@@ -329,10 +361,38 @@ test('a new role leaves everything that the browser keeps of the person', () =>
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
 	));
 
+test('a person who does not fit the class leaves the rest of the pulse, and no value of theirs is in the log', () => {
+	const lines: string[] = [];
+	const spies = (['log', 'error'] as const).map((level) =>
+		vi.spyOn(console, level).mockImplementation((...told) => void lines.push(told.join()))
+	);
+	return run(
+		Effect.gen(function* () {
+			const { url, traffic, changePerson } = yield* startDemo(few);
+			const session = yield* visit(url, { person: ADA });
+			yield* session.answered;
+			yield* changePerson(ADA, { name: 'Ada Moor', teamIds: 'Quagga' as never });
+			traffic.length = 0;
+			yield* comeBack(session);
+			const pulses = traffic.filter(({ asked }) => asked.includes('PilasterPulse'));
+			expect(pulses.length).toBeGreaterThan(0);
+			for (const { answered } of pulses) {
+				expect(JSON.parse(answered)).toMatchObject({
+					exit: { _tag: 'Success', value: { runs: [], notices: { unread: 0 } } }
+				});
+				expect(answered).not.toContain('Ada');
+			}
+			expect(whoStands(session)).toContain(`${nameOf(ADA)}Office`);
+			expect(lines.join('\n')).toContain('teamIds');
+			expect(lines.join('\n')).not.toContain('Quagga');
+		})
+	).finally(() => spies.forEach((spy) => spy.mockRestore()));
+});
+
 const Ada = { id: Schema.String, name: Schema.String };
 const ada = { id: 'ada', name: 'Ada' };
 
-const startedWith = (person: Schema.Codec<typeof ada, unknown>) =>
+const startedWith = (person: Schema.Codec<typeof ada, { readonly id: string }>) =>
 	Effect.map(
 		Layer.build(
 			Sessions.layer({ person: { schema: person }, ended: SessionEnded, home: '/overview' }).pipe(
@@ -374,5 +434,88 @@ test('the class of the signed-in person names what the browser keeps', () =>
 				person: personWith(ADA),
 				token: 'first'
 			});
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+const knownTo = ({ state }: typeof Sessions.Service) =>
+	Effect.flatMap(SubscriptionRef.get(state), ({ session }) =>
+		Effect.fromNullishOr(session).pipe(Effect.orDie)
+	);
+
+test('a tab of the release before leaves the open form of a newer tab, and the two stop writing', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, changePerson } = yield* startDemo(few);
+			const written: string[] = [];
+			const signedIn = new (class extends Map<string, string> {
+				override set(key: string, value: string) {
+					written.push(value);
+					return super.set(key, value);
+				}
+			})();
+			const session = yield* visit(url, {
+				signedIn,
+				person: ADA,
+				url: `/bookings/${few.bookings[0]?.id}/edit`
+			});
+			yield* session.answered;
+			yield* session.type(reason, 'Pitch rehearsal');
+			const old = yield* startedWith(Schema.Struct(Ada)).pipe(
+				Effect.provide(KeyValueStore.layerStorage(() => storageOver(signedIn)))
+			);
+			const row = { ...personWith(ADA), name: 'Ada Moor' };
+			yield* changePerson(ADA, { name: 'Ada Moor' });
+			yield* old.learn(yield* knownTo(old), row);
+			expect(keptIn(signedIn).person).toEqual({ id: ADA, name: 'Ada Moor' });
+			yield* session.hold(['PilasterPulse']);
+			yield* session.setVisible(false);
+			yield* session.setVisible(true);
+			yield* session.settled;
+			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
+			yield* session.expect(signIn).toBeAbsent();
+			yield* session.answered;
+			expect(whoStands(session)).toContain('Ada MoorOffice');
+			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
+			expect(keptIn(signedIn).person).toEqual(row);
+			written.length = 0;
+			for (let round = 0; round < 3; round += 1) {
+				yield* old.followStore;
+				yield* old.learn(yield* knownTo(old), row);
+				yield* comeBack(session);
+			}
+			expect(written).toEqual([]);
+			expect((yield* knownTo(old)).person).toBe(JSON.stringify({ id: ADA, name: 'Ada Moor' }));
+		})
+	));
+
+test.each([
+	{ what: 'another person', person: { id: 'bo', name: 'Bo' }, token: 'first' },
+	{ what: 'another session', person: ada, token: 'second' }
+])('a tab closes when the release before keeps $what', ({ person, token }) =>
+	run(
+		Effect.gen(function* () {
+			const newer = yield* startedWith(Schema.Struct({ ...Ada, role: Schema.String }));
+			const asOffice = { ...ada, role: 'office' };
+			yield* newer.signIn({ person: asOffice, token: 'first' });
+			const old = yield* startedWith(Schema.Struct(Ada));
+			yield* old.signIn({ person, token });
+			yield* newer.followStore;
+			expect(yield* isSignedIn(newer)).toBe(false);
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	)
+);
+
+test('a newer tab keeps its session over a reload, also when a change was taken back before it asked', () =>
+	run(
+		Effect.gen(function* () {
+			const withRole = Schema.Struct({ ...Ada, role: Schema.String });
+			const asOffice = { ...ada, role: 'office' };
+			const newer = yield* startedWith(withRole);
+			yield* newer.signIn({ person: asOffice, token: 'first' });
+			const old = yield* startedWith(Schema.Struct(Ada));
+			yield* old.learn(yield* knownTo(old), { ...asOffice, name: 'Ada Moor' });
+			yield* newer.followStore;
+			yield* newer.learn(yield* knownTo(newer), asOffice);
+			expect(yield* isSignedIn(yield* startedWith(withRole))).toBe(true);
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
 	));

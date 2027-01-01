@@ -35,7 +35,7 @@ export class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Curren
 ) {}
 ```
 
-The browser gets every field of `CurrentPerson` and keeps it until the person signs out. Name only what the person may read about themselves. A column of your table that the class leaves out, such as a note about the person, stays on the server.
+The browser gets every field of `CurrentPerson` and keeps it until the person signs out. Name only what the person may read about themselves. A column of your table that the class leaves out, such as a note about the person, stays on the server. Leave out a value that changes with each request, such as the last visit, because the admin reads every open list again after each change of the person.
 
 A new field with `Schema.optionalKey` keeps everybody signed in, and a new field without it asks each person for one new sign-in.
 

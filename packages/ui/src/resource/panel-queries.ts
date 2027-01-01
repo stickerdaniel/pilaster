@@ -265,7 +265,7 @@ export const panelQueries = (
 					Effect.gen(function* () {
 						yield* Effect.yieldNow;
 						yield* changedHere(cache);
-						const reads = [...resources.flatMap(rightsIn), ReadAnswer, ReadOwnWaiting, ReadPulse];
+						const reads = [...resources.flatMap(rightsIn), ReadAnswer, ReadOwnWaiting];
 						for (const read of new Set(reads)) yield* read.invalidate();
 					}).pipe(Effect.provideService(Query.Cache, cache))
 				),

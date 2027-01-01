@@ -235,7 +235,7 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 	let written = 0;
 	const changePerson = (
 		id: string,
-		changes: Partial<Pick<FixtureSet['persons'][number], 'name' | 'role'>>
+		changes: Partial<Pick<FixtureSet['persons'][number], 'name' | 'role' | 'teamIds'>>
 	) =>
 		Effect.flatMap(Effect.provide(Tables, services), ({ persons }) =>
 			Effect.flatMap(persons.all({ where: { id } }), (found) =>

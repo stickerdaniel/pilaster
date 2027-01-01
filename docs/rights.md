@@ -126,7 +126,7 @@ The admin asks the server who the person is: on each load, every 30 seconds in a
 | a form                                      | everything they typed, with a sentence at each field that they may no longer change |
 | a button, an action or an entry of the menu | it is gone                                                                          |
 
-With the right, all of it comes back, and the form saves what they typed. Pins, saved views and columns stay, because they belong to the `id` of the person.
+With the right, all of it comes back, and the form saves what they typed. An import starts again with the choice of its file. Pins, saved views and columns stay, because they belong to the `id` of the person.
 
 The role in the browser decides only what the admin shows. The server checks the right on each request, so a person who writes another role into their browser reads and changes nothing more.
 
