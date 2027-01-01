@@ -17,7 +17,7 @@ const ABOUT = "	about: Schema.String.annotate({ admin: { kind: 'markdown' } }),\
 const RAW = `https://raw.githubusercontent.com/stickerdaniel/${PRODUCT_NAME}/HEAD/.github/pictures/`;
 
 const copyDocs = async (src: string) => {
-	const example = ['session.ts', 'sign-in.ts', 'records.ts', 'shop.ts'];
+	const example = ['session.ts', 'session-store.ts', 'sign-in.ts', 'records.ts', 'shop.ts'];
 	for (const page of await readdir(DOCS)) {
 		const text = await readFile(join(DOCS, page), 'utf8');
 		const blocks = [...text.matchAll(/^```ts (?!src\/)(\S+)\n(.*?)^```$/gms)];
