@@ -488,7 +488,8 @@ export const PagedTable = <
 
 	const table = Table(h, {
 		class: 'min-w-(--least) table-fixed',
-		container: `@container ${within ? 'h-(--box)' : 'max-h-128 max-md:max-h-[min(32rem,60dvh)]'} min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-x-auto overflow-y-scroll table-header-gutter`
+		container: `@container ${within ? 'h-(--box)' : 'max-h-128 max-md:max-h-[min(32rem,60dvh)]'} min-h-0 flex-auto scroll-p-1 scroll-pt-11 overflow-x-auto overflow-y-scroll table-header-gutter`,
+		holds: `Table of ${other}`
 	}).attr('role', editors && 'grid');
 	const drawsOrder = order?.draw !== undefined && count > 0;
 	const tbody = TableBody(h, {

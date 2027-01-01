@@ -66,7 +66,7 @@ import {
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import { heldFilesIn } from './attaching.ts';
-import { deletionIn } from './deletion.ts';
+import { deletionIn } from './deleted.ts';
 import { changesWith } from './history-changes.ts';
 import { entriesOf, type Past } from './history.ts';
 import {

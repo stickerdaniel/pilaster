@@ -3,7 +3,18 @@ import { join } from 'node:path';
 import * as Effect from 'effect/Effect';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
-import { account, drawn, open, sendAtOnce, set, tabTo, test, type Demo } from './demo.ts';
+import {
+	account,
+	drawn,
+	holdFrames,
+	leaveAndReturn,
+	open,
+	sendAtOnce,
+	set,
+	tabTo,
+	test,
+	type Demo
+} from './demo.ts';
 import { openHouse } from './house-menu.ts';
 
 const requested = set.bookings.find(({ status }) => status === 'requested')!;
@@ -216,6 +227,20 @@ test('Escape ahead of the code takes the press back', async ({ page, start: serv
 	await expect(rowMenu(page)).toBeFocused();
 });
 
+test('a press on a menu stays when the focus comes straight back', async ({
+	page,
+	start: serve
+}) => {
+	const { release } = await holdMenus(page);
+	await open(page, await serve(fixtures));
+	await rowMenu(page).press('Enter');
+	await leaveAndReturn(rowMenu(page));
+	await drawn(page);
+	await expect(rowMenu(page)).toHaveAttribute('aria-expanded', 'true');
+	release();
+	await expect(enabled(page).first()).toBeFocused();
+});
+
 test('a person hears that the menu did not arrive and tries again', async ({
 	page,
 	start: serve,
@@ -336,33 +361,6 @@ test('Enter ahead of the code picks the marked entry while the focus is still on
 	await expect(messages(page)).toContainText('archived');
 	await expect(firstRepair(page)).not.toHaveText(name);
 });
-
-const holdFrames = async (page: Page) => {
-	const frames = await page.evaluateHandle(() => {
-		const draw = window.requestAnimationFrame;
-		const held: FrameRequestCallback[] = [];
-		window.requestAnimationFrame = (run) => held.push(run);
-		const next = () => {
-			for (const run of held.splice(0)) run(performance.now());
-		};
-		const release = () => {
-			window.requestAnimationFrame = draw;
-			next();
-		};
-		return { next, release };
-	});
-	const isFocused = (target: Locator) =>
-		target.evaluateAll((found) => found.includes(document.activeElement as HTMLElement));
-	return {
-		until: (target: Locator) =>
-			expect(async () => {
-				if (await isFocused(target)) return;
-				await frames.evaluate(({ next }) => next());
-				expect(await isFocused(target)).toBe(true);
-			}).toPass({ intervals: [150] }),
-		release: () => frames.evaluate(({ release }) => release())
-	};
-};
 
 const pictureMenus = async (page: Page, demo: Demo) => {
 	const part = set.parts.find(({ name }) => name === 'Door closer');

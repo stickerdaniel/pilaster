@@ -9,7 +9,7 @@ import * as Record from 'effect/Record';
 import { availableAlone, type AnyResource, type Availability } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import type { Listed } from './origin.ts';
-import { deletionIn } from './deletion.ts';
+import { deletionIn } from './deleted.ts';
 import { seesDeletion } from './references.ts';
 import { pastWriterOf } from './past-live.ts';
 import { readerOf, RightMissing, writerOf, type Log as LogOf, type Person } from './reader.ts';

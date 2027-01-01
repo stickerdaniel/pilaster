@@ -34,6 +34,7 @@ import { late } from './late.ts';
 import type { LinkParts } from './link.ts';
 import type { Holds } from './named.ts';
 import type { Ordering } from './ordering.ts';
+import { checkJoining } from './own-names.ts';
 import type { SecretParts } from './secret-parts.ts';
 import { markedBy } from './secret-marks.ts';
 import type { TableShape } from './store.ts';
@@ -92,6 +93,7 @@ export const byHandWith =
 		if (CHECKED) {
 			refuseUnknown('Records.ByHand', withoutRules(origin), OPTIONS);
 			refuseChecked(origin.schema);
+			checkJoining(origin.aggregate.aggregateName, origin.schema.fields);
 			const [file] = fileFieldsOf(origin.schema.fields);
 			if (file)
 				refuse(

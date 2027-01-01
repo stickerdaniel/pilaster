@@ -10,11 +10,11 @@ import {
 } from './filter.ts';
 import { isNamed, ownTimeZone, type During, type Recent } from './period.ts';
 import type { ListedIn, RecordOf, ReferenceOf } from './record.ts';
+import { SAVED_VIEW } from './address-names.ts';
 import {
 	filterableIn,
 	filterValueOf,
 	narrowingIn,
-	SAVED_VIEW,
 	startOrder,
 	type AnyResource
 } from './resource.ts';

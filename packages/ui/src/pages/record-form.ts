@@ -118,7 +118,8 @@ import {
 	type Kit,
 	type Labels
 } from './kit.ts';
-import { LanguageSwitch, MissingNote, RefusedNote } from './languages.ts';
+import { MissingNote, RefusedNote } from './languages.ts';
+import { lateSwitch, needsSwitch } from './late-languages.ts';
 import { loadAdding } from './late-record.ts';
 import { inLineGroups, LineGroup } from './line-group.ts';
 import type { LinkPanel } from './link-panel.ts';
@@ -1572,7 +1573,7 @@ export const recordFormOf = (
 				lines ? [lines.counts(model.drafts[id] ?? '', model.base.drafts[id] ?? '')] : []
 			);
 			const inGrid = paged || languages.length > 0;
-			const isSwitched = languages.length > 2;
+			const isSwitched = needsSwitch(languages);
 			const { code: shownLanguage = '' } =
 				languages.find(({ code }) => code === model.language) ?? languages[0] ?? {};
 			const lacking = lackingIn(openEntries, model.drafts).map(({ field }) => field);
@@ -2013,7 +2014,7 @@ export const recordFormOf = (
 										}
 									}),
 								isSwitched &&
-									LanguageSwitch(h, {
+									lateSwitch()?.LanguageSwitch(h, {
 										id: h.id('language'),
 										languages,
 										shown: shownLanguage,

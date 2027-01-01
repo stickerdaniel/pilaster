@@ -14,7 +14,12 @@ export const nextFrame = Effect.callback<void>((resume) => {
 
 export const isLost = () => {
 	const active = document.activeElement;
-	return active === null || active === document.body || active.closest('[inert]') !== null;
+	return (
+		active === null ||
+		active === document.body ||
+		active.matches('[data-scroll][tabindex="-1"]') ||
+		active.closest('[inert]') !== null
+	);
 };
 
 const isClosing = () =>

@@ -221,7 +221,7 @@ test.each(['createdAt', 'changedAt'])('an own field %s stops the start and is na
 			right: MayBorrow
 		} as never)
 	).toThrow(
-		`The aggregate keeps the field ${name} itself, so leave it out of the schema or give yours another name`
+		`Notice keeps the field ${name} itself, so leave it out of the schema or give yours another name`
 	);
 });
 

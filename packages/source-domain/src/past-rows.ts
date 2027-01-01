@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
-import { partsIn, refuse, TIMES, type RecordSchema } from '#repo/core/internal';
-import { reservedMistake } from './flat.ts';
+import { CHECKED, partsIn, TIMES, type RecordSchema } from '#repo/core/internal';
 import type { Listed, Origin } from './origin.ts';
+import { refuseNames } from './own-names.ts';
 import { cellOf } from './paging.ts';
 import type { AnyRecord } from './sight.ts';
 import type { TableShape } from './store.ts';
@@ -47,7 +47,7 @@ export const pastShapeOf = ({ origin, past, resourceName }: Listed): TableShape 
 	if (!link || !past) return undefined;
 	const { between } = link;
 	const fields = pastFieldsOf(origin);
-	for (const [field] of fields) if (field in OWN) refuse(reservedMistake(field));
+	if (CHECKED) refuseNames(resourceName, Object.fromEntries(fields), Object.keys(OWN));
 	const kept = fields.map(([field, schema]) => [
 		field,
 		field === 'id' || between.includes(field) ? schema : mayLack(schema)

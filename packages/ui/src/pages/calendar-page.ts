@@ -226,10 +226,9 @@ const ShowNew = Command.make('ShowNew', { args: { phone: Schema.Boolean } }, ({ 
 
 const FocusArrived = Command.make('FocusArrived', { args: { id: Schema.String } }, ({ id }) =>
 	Effect.map(nextFrame, () => {
-		const { activeElement, body } = document;
 		const arrived = document.getElementById(id);
 		const grid = arrived?.closest('[role=region]');
-		if (activeElement === body || activeElement === grid) arrived?.focus();
+		if (isLost() || document.activeElement === grid) arrived?.focus();
 		return Component.noop;
 	})
 );
@@ -1193,7 +1192,8 @@ export const calendarPageOf = (
 													.attr('aria-label', 'Close')
 													.children(Icon(h, XIcon)),
 												h.div
-													.class('flex min-h-0 flex-col gap-3 overflow-y-auto pb-4')
+													.class('flex min-h-0 flex-col gap-3 overflow-y-auto pb-4 outline-hidden')
+													.attr('tabindex', '-1')
 													.children(side(drawer))
 											)
 									})
