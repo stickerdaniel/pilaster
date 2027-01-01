@@ -3,6 +3,7 @@ import type { Html } from 'effect/ui/html';
 import { ToastProvider } from 'effect/ui/kit';
 import { HoldPress } from '../hold-press.ts';
 import { PopupsFirst } from '../popups-first.ts';
+import { UndoKeys } from '../undo-keys.ts';
 import { cn } from './utils.ts';
 import { Button } from './button.ts';
 import { CircleAlertIcon, CircleCheckIcon, Icon, XIcon } from './icon.ts';
@@ -123,15 +124,15 @@ export const Toaster = <Msg>(
 										onPress: onPress(toast.id)
 									})
 										.key('undo')
-										.attr('aria-keyshortcuts', hasKey ? 'Control+Z Meta+Z' : undefined)
 										.children(
 											'Undo',
 											hasKey &&
 												h.kbd
 													.class(
-														'font-sans text-xs font-normal text-muted-foreground max-md:hidden [body:has([data-typed])_&]:hidden'
+														'font-sans text-xs font-normal text-muted-foreground max-md:hidden'
 													)
 													.attr('aria-hidden', 'true')
+													.onMount(UndoKeys())
 													.children('Ctrl Z')
 										),
 								(toast.type === 'sending' || toast.type === 'unanswered') &&

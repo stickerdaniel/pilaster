@@ -214,8 +214,10 @@ test.describe('in the cell that opens after a save', () => {
 
 	test('the keys belong to the input once the person types', async ({ page, start }) => {
 		const { cell, input } = await openNext(page, await start(few));
+		await expect(undo(page)).toHaveAttribute('aria-keyshortcuts', 'Control+Z Meta+Z');
 		await page.keyboard.type('7');
 		await expect(message(page).getByText('Ctrl Z')).toBeHidden();
+		await expect(undo(page)).not.toHaveAttribute('aria-keyshortcuts');
 		await page.keyboard.press('ControlOrMeta+z');
 		await expect(input).not.toHaveValue('7');
 		await page.keyboard.press('ControlOrMeta+z');
@@ -224,6 +226,12 @@ test.describe('in the cell that opens after a save', () => {
 		await expect(cell).toContainText('4,321');
 		await page.keyboard.press('Escape');
 		await expect(message(page).getByText('Ctrl Z')).toBeVisible();
+		await expect(undo(page)).toHaveAttribute('aria-keyshortcuts', 'Control+Z Meta+Z');
+		await page.keyboard.press('Enter');
+		await expect(input).toBeFocused();
+		await page.keyboard.type('7');
+		await expect(message(page).getByText('Ctrl Z')).toBeHidden();
+		await expect(undo(page)).not.toHaveAttribute('aria-keyshortcuts');
 	});
 
 	test('the keys belong to a search in the cell', async ({ page, start }) => {
