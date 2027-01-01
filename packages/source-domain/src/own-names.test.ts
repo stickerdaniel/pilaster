@@ -6,6 +6,7 @@ import * as Schema from 'effect/Schema';
 import { describe, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { RecordStore } from './index.ts';
+import { seenPartOf, type AnySighted } from './sight.ts';
 import { openOffice, TicketRecord } from './testing/office.ts';
 import { guardsLive, MayBorrow, Records } from './testing/workshop.ts';
 
@@ -42,6 +43,12 @@ test('a field listPlace without an order reaches the list, the page and the past
 		const details = yield* ada.TicketDetails({ id: 't2' }, { atLeast: made.commits });
 		expect(details?.record.listPlace).toBe(4);
 	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a list that people order gives the record without its place', () => {
+	const stored = { id: 's1', name: 'Main', listPlace: 'a0' };
+	const sighted = StageRecord as unknown as AnySighted;
+	expect(seenPartOf(sighted, {}, stored)).toEqual({ id: 's1', name: 'Main' });
+});
 
 describe('the start names the record, the field and the way out', () => {
 	test.each(['revision', 'archived', 'createdAt'])('for %s, which each record has', (field) => {
