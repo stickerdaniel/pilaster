@@ -90,7 +90,7 @@ type Step = Component.Update<
 
 const POPUPS = { select: 'listbox', combobox: 'dialog', chips: 'listbox', menu: 'menu' } as const;
 
-const StayAway = Command.make('StayAway', {}, () => Effect.void);
+const StayAway = Command.make('StayAway', {}, () => Effect.yieldNow);
 
 const Lost = Mount.make('Lost', {}, () => Effect.void);
 
