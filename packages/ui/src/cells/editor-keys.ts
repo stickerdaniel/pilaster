@@ -18,6 +18,7 @@ interface Keys<Msg> {
 }
 
 const VALUE = '[data-cell-value]';
+const TYPED = '[data-typed]';
 const PICKS =
 	'[aria-expanded=true]:not([data-slot=input]), [data-slot=input][aria-activedescendant]';
 
@@ -38,6 +39,12 @@ const typeAhead = (value: HTMLElement | null): { readonly to: To | null } => {
 };
 
 const inputIn = (box: Element | null) => box?.querySelector<HTMLInputElement>('input') ?? null;
+
+const isPicked = (box: Element) => box.querySelector(PICKS) !== null;
+const isSearched = (box: Element) => isPicked(box) && Boolean(inputIn(box)?.value);
+
+const isUndo = ({ key, shiftKey, altKey }: KeyboardEvent) =>
+	key.toLowerCase() === 'z' && !shiftKey && !altKey;
 
 export const isUnfinished = (id: string) =>
 	inputIn(document.getElementById(id))?.validity.badInput ?? false;
@@ -78,7 +85,12 @@ export const editorKeys = <Msg>(id: string, inDrawer: boolean, keys: Keys<Msg>) 
 				after = undefined;
 				if (!box || event.isComposing) return;
 				const { key, ctrlKey, metaKey, altKey } = event;
-				if (ctrlKey || metaKey || altKey) return event.stopPropagation();
+				if (ctrlKey || metaKey || altKey) {
+					event.stopPropagation();
+					if (!isUndo(event) || box.matches(TYPED) || isSearched(box)) return;
+					event.preventDefault();
+					return document.dispatchEvent(new KeyboardEvent('keydown', event));
+				}
 				if (key === 'Escape') {
 					event.preventDefault();
 					event.stopPropagation();
@@ -86,8 +98,8 @@ export const editorKeys = <Msg>(id: string, inDrawer: boolean, keys: Keys<Msg>) 
 				}
 				const isInValue = event.target instanceof Element && event.target.closest(VALUE) !== null;
 				if ((key !== 'Enter' && key !== 'Tab') || !isInValue || (inDrawer && key === 'Tab')) return;
-				const isPicking = box.querySelector(PICKS) !== null;
-				searched = isPicking && Boolean(inputIn(box)?.value);
+				const isPicking = isPicked(box);
+				searched = isSearched(box);
 				if (isPicking && key === 'Enter') {
 					after = tabbed ?? directionOf(event);
 					return emit(keys.picks());
