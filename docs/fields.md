@@ -805,7 +805,7 @@ Add `unique` to an aggregate that has records already, and leave its `version` a
 1. Deploy the release, and wait until no server of the release before runs. An older server saves a double as before.
 2. [Export the list](resources.md#export-a-list), and look for doubles. Two records that share a value from before stay, and a person can change their other fields. Nobody else gets the value while one of them has it.
 
-Give a [change of the schema](storage.md#change-a-schema) a release of its own. After a higher `version` the server fills the table again, which takes [about 19 seconds for 1,000 records](storage.md#change-a-schema). Until 90 seconds after the last row, a person who saves a new value reads "The list of members is still being filled. Try again in a few minutes." at the field. The form keeps what they typed, and every other change is saved.
+Give a [change of the schema](storage.md#change-a-schema) a release of its own. After a higher `version` the server fills the table again, which takes [about 24 seconds for 1,000 records](storage.md#change-a-schema). Until 90 seconds after the last row, a person who saves a new value reads "The list of members is still being filled. Try again in a few minutes." at the field. The form keeps what they typed, and every other change is saved.
 
 ## A field type of your own
 
