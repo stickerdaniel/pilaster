@@ -843,6 +843,72 @@ Give `ownTypes` to `pagesOf` in place of `fieldTypes`.
 
 `read` is optional. It turns the text of a cell in a CSV file back into the value, so it takes what `text` writes. `undefined` refuses the cell. Without `read`, an [import of a file](import.md) leaves the field out.
 
+### A number with a unit
+
+A rental takes 3 days or 3 hours. The field stores hours, its input takes both units, and its help follows what a person types:
+
+```ts lengths.ts
+import * as Schema from 'effect/Schema';
+import { controlOf, fieldTypes, TextSkeleton, type FieldType } from 'pilaster/fields';
+import { ClippedText, Field, Input } from 'pilaster/shadcn';
+
+export const Length = Schema.Int.check(
+	Schema.isBetween({ minimum: 1, maximum: 720 }, { message: 'Enter 1 hour to 30 days.' })
+).annotate({ admin: { kind: 'length' } });
+
+const wordsFor = (hours: number) => {
+	const [count, unit] = hours % 24 === 0 ? [hours / 24, 'day'] : [hours, 'hour'];
+	return `${count} ${unit}${count === 1 ? '' : 's'}`;
+};
+
+const hoursIn = (text: string) => {
+	const [, count, unit] = /^(\d+) ?(day|hour)s?$/i.exec(text.trim()) ?? [];
+	return unit ? Number(count) * (unit.toLowerCase() === 'day' ? 24 : 1) : undefined;
+};
+
+const helpFor = (draft: string) =>
+	/day/i.test(draft) && hoursIn(draft)
+		? `That makes ${hoursIn(draft)} hours.`
+		: 'Enter days or hours, such as 3 days.';
+
+const length: FieldType<number> = {
+	size: 'short',
+	invalid: 'Enter a length such as 3 days or 3 hours.',
+	skeleton: TextSkeleton,
+	cell: (h, { value }) => ClippedText(h, wordsFor(value)),
+	display: (h, { value }) => h.span.children(wordsFor(value)),
+	text: ({ value }) => wordsFor(value),
+	input: (h, entered) => {
+		const { id, draft, readOnly, busy, onChange } = entered;
+		const help = entered.help ?? (readOnly ? undefined : helpFor(draft));
+		const { options, invalid, describedBy } = controlOf({ ...entered, help });
+		return Field(
+			h,
+			options,
+			Input(h, {
+				props: { value: draft },
+				onUpdate: ({ value }) => onChange(value)
+			}).attrs({
+				id,
+				autocomplete: 'off',
+				readonly: readOnly || busy ? '' : undefined,
+				'aria-invalid': invalid ? 'true' : undefined,
+				'aria-describedby': describedBy
+			})
+		);
+	},
+	draft: wordsFor,
+	parse: hoursIn,
+	read: hoursIn
+};
+
+export const ownTypes = { ...fieldTypes, length };
+```
+
+- A field type keeps one value. `Records.Aggregate` refuses `Schema.Struct({ count, unit })`, so the number and its unit become one number of hours. A list then sorts 3 hours before 10 days.
+- `draft` is the text in the input, and `parse` makes the value of it. A person who types `24 hours` keeps this text until they save, and reads `1 day` afterwards.
+- `entered.help` holds a sentence of the form, such as "Follows from Machine.", and goes first.
+
 ## A cell of a CSV file
 
 `Admin.cell(value)` writes one cell of a CSV file. It doubles the quotes, and puts a `'` in front of a text that a spreadsheet would run as a formula. The import takes this `'` away again.
