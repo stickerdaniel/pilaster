@@ -425,6 +425,25 @@ test('"More options" leaves an emptied price empty, and a typed one as it is', a
 	await expectDrafts(page, { Hours: '6', Price: '20' });
 });
 
+test('"More options" leaves an emptied note empty that follows a copied field', async ({
+	page
+}) => {
+	await open(page, '/trips/calendar?view=day&day=2027-01-05');
+	await button(page, 'New trip').click();
+	await input(page, 'Name').fill('Harbour');
+	await pick(page, 'Boat');
+	await expectDrafts(page, { Note: 'Collect later' });
+	await input(page, 'Note').fill('');
+	await page.evaluate(() => window.workshop.hold());
+	await button(page, 'More options').click();
+	await expect(button(page, 'More options')).toHaveCount(0);
+	await page.evaluate(() => window.workshop.answer());
+	await expect(input(page, 'Note')).toHaveValue('');
+	await button(page, 'Create trip').click();
+	await expect(toast(page)).toContainText('Harbour created');
+	expect(await lastSent(page)).not.toMatchObject({ note: 'Collect later' });
+});
+
 test('the small form of the calendar shows each value that it suggests', async ({ page }) => {
 	await open(page, '/trips/calendar?view=day&day=2027-01-05');
 	await button(page, 'New trip').click();

@@ -283,7 +283,8 @@ export const broughtTo = (
 		if (!asked.includes(reference))
 			return { reference, values: { ...(hasOwn ? {} : before), id: from }, awaits: false };
 		const answer = answerTo(reference, id);
-		if (!answer) return { reference, values: { ...former, ...before, id: from }, awaits: true };
+		if (!answer)
+			return { reference, values: { ...former, ...before, id: from }, awaits: from !== id };
 		const { brings = {} } = answer.entries.find((each) => each.id === id) ?? {};
 		const values = Record.map(brings, (value, field) => decodedIn(resource, field, value));
 		return {

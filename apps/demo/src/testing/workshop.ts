@@ -221,11 +221,14 @@ const Trip = Schema.Struct({
 	hours: whole,
 	start: time,
 	end: time,
-	price: whole
+	price: whole,
+	paid: Schema.NullOr(Paid),
+	note: Schema.NullOr(Schema.String)
 });
 class TripRecord extends Records.Aggregate('Trip', {
 	schema: Trip,
-	right
+	right,
+	derives: { paid: 'kindId.paid' }
 }) {}
 class Trips extends Records.Resource('Trips', {
 	from: TripRecord,
@@ -236,7 +239,8 @@ class Trips extends Records.Resource('Trips', {
 		price: 'kindId.price',
 		hours: ({ start, end }) =>
 			start === undefined || end === undefined ? undefined : (end - start) / 3_600_000,
-		end: ({ start }) => (start === undefined ? undefined : start + 3_600_000)
+		end: ({ start }) => (start === undefined ? undefined : start + 3_600_000),
+		note: ({ paid }) => (paid === 'later' ? 'Collect later' : undefined)
 	}
 }) {}
 
