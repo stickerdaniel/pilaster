@@ -66,6 +66,7 @@ export const RelationInput = <Msg>(
 				describedBy,
 				autofocus,
 				opens: entered.opens ?? false,
+				side: entered.side,
 				offer: entered.offer
 			},
 			onEmit: {

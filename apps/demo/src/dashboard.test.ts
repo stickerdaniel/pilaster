@@ -60,7 +60,9 @@ const inNumbers = Locator.and(
 	Locator.not(Locator.inside(inParts, Locator.tag('li')))
 );
 const cardsOf = (session: Session, target = inNumbers) =>
-	textsIn(session, target).map((text) => text.replace(Held.help ?? '', ''));
+	textsIn(session, target).map((text) =>
+		text.replace(Held.help ?? '', '').replace(ToConfirm.help ?? '', '')
+	);
 const cardOf = (session: Session, { title, by }: Admin.AnyMetric) => {
 	const texts = cardsOf(session, by === undefined ? inNumbers : inParts);
 	const [text, ...more] = texts.filter((text) => text.startsWith(title));
@@ -408,7 +410,7 @@ test('each person sees the cards of their rights, counted over the records they 
 			const { url } = yield* startDemo(few);
 			const member = yield* opens(url, { person: MEMBER });
 			expect(cardsOf(member).filter((text) => /Now$|Previous/.test(text))).toEqual([
-				'Bookings to confirm0bookingsNow',
+				'Future requests0bookingsNow',
 				'Bookings held1bookingPrevious 0',
 				'Declined bookings0bookingsPrevious 0'
 			]);
