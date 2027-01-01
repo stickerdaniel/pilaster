@@ -1,6 +1,5 @@
 import type * as Domain from '@alchemy.run/domain';
 import type { AggregateClass, AnyDefinition as AnyAggregate } from '@alchemy.run/domain/Aggregate';
-import type { DecisionClass } from '@alchemy.run/domain/Decision';
 import type { AnyDefinition as AnyQuery, QueryClass } from '@alchemy.run/domain/Query';
 import type { ViewClass } from '@alchemy.run/domain/View';
 import type * as Schema from 'effect/Schema';
@@ -73,15 +72,13 @@ export interface PanelCommandIn<R extends Parted, I> extends CommandIn<R, I> {
 }
 type NamedCommand<R extends Parted, I> =
 	CommandAt<R, I> extends { readonly servesPanel: true } ? PanelCommandIn<R, I> : CommandIn<R, I>;
-export interface DecisionIn<R extends Parted, I> extends DecisionClass<
-	Extract<NamedCommand<R, I>, Domain.Command.Any>,
-	DecisionAt<R, I>['reads']
-> {
-	readonly kind: 'Decision';
-}
-export type DecisionsIn<R extends Parted, Ds = Decided<R>> = {
-	readonly [I in keyof Ds]: DecisionIn<R, I>;
-};
+export type CommandsIn<R extends Parted, Ds = Decided<R>> = {
+	readonly [I in keyof Ds]: Extract<NamedCommand<R, I>, Domain.Command.Any>;
+}[keyof Ds & `${number}`];
+export type ReadBy<D> = D extends { readonly reads: infer Reads }
+	? Extract<Reads[keyof Reads], { readonly aggregateName: string }>['aggregateName']
+	: never;
+export type ReadsIn<R extends Parted> = ReadBy<Extract<Decided<R>, readonly unknown[]>[number]>;
 
 type QueryAt<R extends Parted, I> = Extract<At<R['queries'], I>, Domain.Query.Any>;
 type Refused<D extends AnyQuery> = Domain.Aggregate.InstanceOf<NonNullable<D['rejects']>[number]>;

@@ -1,5 +1,6 @@
 import type * as Domain from '@alchemy.run/domain';
 import type { CompactionKey } from '@alchemy.run/domain/Compaction';
+import type { Key as DecisionKey } from '@alchemy.run/domain/Decision';
 import type { ImplementationKey } from '@alchemy.run/domain/Saga';
 import type { PolicyKey } from '@alchemy.run/domain/Policy';
 import type { QueryKey } from '@alchemy.run/domain/Query';
@@ -53,9 +54,11 @@ import type { Searched, SearchQuery, searchOf } from './search.ts';
 import type {
 	AggregateIn,
 	AggregateOf,
-	DecisionsIn,
+	CommandsIn,
 	EndsIn,
 	QueriesIn,
+	ReadBy,
+	ReadsIn,
 	ViewsIn
 } from './resource-parts.ts';
 import { guardsWith, type Standings } from './standing.ts';
@@ -71,19 +74,21 @@ import type { NeededBy } from './work.ts';
 
 type AnyLayer = Layer.Layer<never, unknown, unknown>;
 
-type AggregatesReadBy<Decision> = Decision extends { readonly reads: infer Reads }
-	? Reads[keyof Reads]
-	: never;
-type ByName<Aggregates> = {
-	readonly [
-		Each in Aggregates as Each extends { readonly aggregateName: infer Name extends string }
-			? Name
-			: never
-	]: Each;
-};
-type AsOneDecision<Decisions> = Decisions & {
-	readonly reads: ByName<AggregatesReadBy<Decisions>>;
-};
+type KeysOf<C> = C extends { readonly tag: infer Tag extends string } ? DecisionKey<Tag> : never;
+interface EachDecision<C extends Domain.Command.Any, Reads extends string> extends Context.Key<
+	KeysOf<C>,
+	unknown
+> {
+	readonly kind: 'Decision';
+	readonly annotations: Domain.Decision.Any['annotations'];
+	readonly decisionName: C['tag'];
+	readonly command: C;
+	readonly reads: {
+		readonly [Name in Reads]: Domain.Aggregate.Any & { readonly aggregateName: Name };
+	};
+	readonly definition: Domain.Decision.Any['definition'];
+}
+type OwnDecision<Session extends Right> = ImportRows<Session> | ShareViews<Session>;
 
 type RepeatedIn<Names, Seen = never, Repeated = never> = Names extends readonly [
 	infer First,
@@ -118,13 +123,6 @@ export interface Registered {
 }
 
 type HostOf<A> = A extends Context.Key<infer Host, unknown> ? Host : never;
-type Joined<Lists, Done extends readonly unknown[] = readonly []> = Lists extends readonly [
-	infer First extends readonly unknown[],
-	...infer Rest
-]
-	? Joined<Rest, readonly [...Done, ...First]>
-	: Done;
-
 type RunsFor<Session extends Right, Person extends Actor> = ReturnType<
 	typeof runsOf<Session, Person>
 >;
@@ -178,53 +176,49 @@ export interface All<
 	Session extends Right = Right,
 	Person extends Actor = Actor
 > {
-	readonly aggregates: readonly [
-		...{ readonly [I in keyof Rs]: AggregateIn<Rs[I]> },
-		RunStore<Session>,
-		DeskStore<Session>,
-		MarksStore<Session>,
-		typeof PilasterImports,
-		typeof PilasterImportPart,
-		typeof PilasterTeam,
-		...Joined<{ [I in keyof Rs]: EndsIn<Rs[I]> }>
-	];
+	readonly aggregates: ReadonlyArray<
+		| { [I in keyof Rs]: AggregateIn<Rs[I]> | EndsIn<Rs[I]>[number] }[number]
+		| RunStore<Session>
+		| DeskStore<Session>
+		| MarksStore<Session>
+		| typeof PilasterImports
+		| typeof PilasterImportPart
+		| typeof PilasterTeam
+	>;
 	readonly decisions: [ListedTwice<Rs>] extends [never]
 		? readonly [
-				AsOneDecision<
-					(readonly [
-						...Joined<{ [I in keyof Rs]: DecisionsIn<Rs[I]> }>,
-						ImportRows<Session>,
-						ShareViews<Session>
-					])[number]
+				EachDecision<
+					{ [I in keyof Rs]: CommandsIn<Rs[I]> }[number] | OwnDecision<Session>['command'],
+					{ [I in keyof Rs]: ReadsIn<Rs[I]> }[number] | ReadBy<OwnDecision<Session>>
 				>
 			]
 		: readonly [Mistake<`Records.all takes ${ListedTwice<Rs>} twice`>];
-	readonly views: Joined<{ [I in keyof Rs]: ViewsIn<Rs[I]> }>;
-	readonly projections: Joined<{ [I in keyof Rs]: Rs[I]['projections'] }>;
-	readonly queries: readonly [
-		...Joined<{ [I in keyof Rs]: QueriesIn<Rs[I]> }>,
-		RunAnswers<Session>,
-		RunResults<Session>,
-		ImportCheck<Session>,
-		ImportLeftOut<Session>,
-		PulseQuery<Session>,
-		SearchQuery<Session>,
-		LinkedPast<Session>
-	];
-	readonly policies: readonly [
-		RunBegins<Session>,
-		DeskTidy<Session>,
-		typeof PilasterTidyTeam,
-		...Joined<{ [I in keyof Rs]: Rs[I]['policies'] }>
-	];
+	readonly views: ReadonlyArray<{ [I in keyof Rs]: ViewsIn<Rs[I]>[number] }[number]>;
+	readonly projections: ReadonlyArray<Rs[number]['projections'][number]>;
+	readonly queries: ReadonlyArray<
+		| { [I in keyof Rs]: QueriesIn<Rs[I]>[number] }[number]
+		| RunAnswers<Session>
+		| RunResults<Session>
+		| ImportCheck<Session>
+		| ImportLeftOut<Session>
+		| PulseQuery<Session>
+		| SearchQuery<Session>
+		| LinkedPast<Session>
+	>;
+	readonly policies: ReadonlyArray<
+		| RunBegins<Session>
+		| DeskTidy<Session>
+		| typeof PilasterTidyTeam
+		| Rs[number]['policies'][number]
+	>;
 	readonly sagas: readonly [typeof PilasterRunWork, typeof PilasterOldNotices];
-	readonly rewrites: readonly [
-		RunForget<Session>,
-		typeof PilasterEmptyPart,
-		DeskForget<Session>,
-		MarksForget<Session>,
-		...Joined<{ [I in keyof Rs]: Rs[I]['rewrites'] }>
-	];
+	readonly rewrites: ReadonlyArray<
+		| RunForget<Session>
+		| typeof PilasterEmptyPart
+		| DeskForget<Session>
+		| MarksForget<Session>
+		| Rs[number]['rewrites'][number]
+	>;
 	readonly compactions: readonly [DeskKeep<Session>, MarksKeep<Session>, typeof PilasterKeepTeam];
 	readonly layer: Layer.Layer<
 		Layer.Success<Rs[number]['layer'] | OwnLayer<Rs, Person>>,
