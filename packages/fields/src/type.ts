@@ -98,6 +98,7 @@ export interface Filtered<Msg, Value> {
 export interface FieldType<Value> {
 	readonly size: Size;
 	readonly width?: number;
+	readonly align?: 'end';
 	readonly wholeRow?: boolean;
 	readonly empty?: string;
 	readonly invalid?: string;

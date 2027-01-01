@@ -1,6 +1,7 @@
 import type { Html } from 'effect/ui/html';
 import {
 	ClippedText,
+	cn,
 	Skeleton,
 	Table,
 	TableBody,
@@ -99,7 +100,10 @@ export const PartsTable = <Msg, R = never>(
 		TableHeader(h).children(
 			TableRow(h).children(
 				columns.map((column) =>
-					TableHead(h).key(column.id).attr('scope', 'col').children(column.title)
+					TableHead(h, { class: column.align && 'text-right' })
+						.key(column.id)
+						.attr('scope', 'col')
+						.children(column.title)
 				)
 			)
 		),
@@ -109,7 +113,12 @@ export const PartsTable = <Msg, R = never>(
 					.key(part.id)
 					.children(
 						columns.map((column) =>
-							TableCell(h, { class: 'max-w-80 min-w-20 align-top whitespace-normal' })
+							TableCell(h, {
+								class: cn(
+									'max-w-80 min-w-20 align-top whitespace-normal',
+									column.align && 'text-right'
+								)
+							})
 								.key(column.id)
 								.children(drawn(column, part))
 						)

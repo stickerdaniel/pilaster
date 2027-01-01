@@ -15,6 +15,7 @@ const digitsOf = (text: string) =>
 export const number: FieldType<number> = {
 	size: 'short',
 	width: 120,
+	align: 'end',
 	skeleton: TextSkeleton,
 	cell: (h, { field, value }) => ClippedText(h, shown(value, field)).class('tabular-nums'),
 	display: (h, { field, value }) => h.span.class('tabular-nums').children(shown(value, field)),

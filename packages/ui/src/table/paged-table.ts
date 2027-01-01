@@ -48,6 +48,7 @@ export interface Column<Row, Field extends string> {
 	readonly id: string;
 	readonly title: string;
 	readonly width: number;
+	readonly align?: 'end' | undefined;
 	readonly sort?: Field;
 	readonly again?: string;
 	readonly skeleton: <Msg>(h: Html.H<Msg>, share: string) => View.Content<Msg>;
@@ -236,7 +237,8 @@ export const PagedTable = <
 				: 'none';
 
 	const header = (column: Column<Row, Field>, index: number): View.Content<Msg> => {
-		const head = TableHead(h)
+		const atEnd = column.align === 'end';
+		const head = TableHead(h, { class: atEnd && !column.again ? 'text-right' : '' })
 			.key(column.id)
 			.style({
 				width: widths[index],
@@ -263,7 +265,11 @@ export const PagedTable = <
 		const { pencils } = options;
 		const pencil = pencils && pencils.of(column.id);
 		const beside = (...content: View.Children<Msg, never>) =>
-			pencil ? h.div.class('flex items-center').children(...content, pencil) : content;
+			pencil
+				? h.div
+						.class(atEnd ? 'flex items-center justify-end' : 'flex items-center')
+						.children(...(atEnd ? [pencil, ...content] : [...content, pencil]))
+				: content;
 		const named = pencil && pencils.areShown ? head.attr('aria-label', column.title) : head;
 		if (!sort) return named.children(beside(column.title));
 		const direction = directionOf(sort);
@@ -277,9 +283,13 @@ export const PagedTable = <
 				Button(h, {
 					variant: 'ghost',
 					size: 'sm',
-					class: '-ml-2.75',
+					class: atEnd ? '-mr-2.75' : '-ml-2.75',
 					onPress: options.onSort(next[direction] as Sort<Field>)
-				}).children(column.title, Icon(h, SORT_ICONS[direction], 'ml-2'))
+				}).children(
+					atEnd && Icon(h, SORT_ICONS[direction], 'mr-2'),
+					column.title,
+					!atEnd && Icon(h, SORT_ICONS[direction], 'ml-2')
+				)
 			)
 		);
 	};
@@ -308,7 +318,7 @@ export const PagedTable = <
 				order && TableCell(h),
 				selecting && TableCell(h, { class: 'pl-3' }).children(Skeleton(h, { class: 'size-4' })),
 				columns.map((column, index) =>
-					TableCell(h)
+					TableCell(h, { class: column.align && '*:ml-auto *:justify-end' })
 						.key(column.id)
 						.children(column.skeleton(h, shareOf(row, index)))
 				),
@@ -359,7 +369,7 @@ export const PagedTable = <
 						),
 				columns.map((column, index) => {
 					const cell = column.cell(h, row, row.readAt ?? now);
-					const td = TableCell(h).key(column.id);
+					const td = TableCell(h, { class: column.align && 'text-right' }).key(column.id);
 					const content =
 						index === 0 && href !== undefined
 							? h.a
