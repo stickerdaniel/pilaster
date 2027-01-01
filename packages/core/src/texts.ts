@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import { CHECKED } from './checked.ts';
 import { refuse } from './declare.ts';
 import { withDecimals } from './field.ts';
+import { folded } from './folded.ts';
 
 export const matches = (isRight: (text: string) => boolean, message: string) =>
 	Schema.makeFilter(isRight, { message, whenEntered: true });
@@ -36,20 +37,8 @@ export const countriesIn = (language: string) => {
 	);
 };
 
-const LETTERS: Readonly<Record<string, string>> = {
-	ß: 'ss',
-	æ: 'ae',
-	œ: 'oe',
-	ø: 'o',
-	ł: 'l',
-	đ: 'd'
-};
-
 export const slugOf = (text: string, most?: number) =>
-	text
-		.toLowerCase()
-		.normalize('NFKD')
-		.replace(/[ßæœøłđ]/g, (letter) => LETTERS[letter] ?? '')
+	folded(text)
 		.replace(/[\p{M}'’]/gu, '')
 		.replace(/[^a-z0-9]+/g, '-')
 		.replace(/^-/, '')

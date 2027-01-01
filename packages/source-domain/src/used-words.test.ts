@@ -89,9 +89,9 @@ describe.each(['memory', 'Postgres'] as const)('from %s', (kind) => {
 				const cities = ['Köln', 'KÖLN', 'Koln', '100% Aa', '1000 Aa', 'a_b', 'aXb', 'x\0y'];
 				const { ada } = yield* openWith(from(...cities));
 				for (const [search, found] of [
-					['kö', ['KÖLN', 'Köln']],
-					[' KÖ ', ['KÖLN', 'Köln']],
-					['ko', ['Koln']],
+					['kö', ['Koln', 'KÖLN', 'Köln']],
+					[' KÖ ', ['Koln', 'KÖLN', 'Köln']],
+					['ko', ['Koln', 'KÖLN', 'Köln']],
 					['0%', ['100% Aa']],
 					['a_', ['a_b']],
 					['x\0', ['x\0y']]

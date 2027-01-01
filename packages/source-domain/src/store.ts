@@ -3,6 +3,7 @@ import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import {
+	folded,
 	languagesOf,
 	type After,
 	type Contains,
@@ -196,7 +197,7 @@ export const languagesIn = (fields: Fields, field: string) => {
 	return (schema && languagesOf(schema)) ?? [];
 };
 
-export const termIn = (text: string) => text.trim().toLowerCase();
+export const termIn = (text: string) => folded(text).trim();
 
 export const kindIn = (fields: Fields, field: string) => {
 	const schema = fields[field];
