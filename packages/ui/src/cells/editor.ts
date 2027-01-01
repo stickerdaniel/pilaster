@@ -75,6 +75,9 @@ const TICKS =
 const PICKS =
 	'[&_[data-slot$=trigger][data-popup-open]]:border-ring [&_[data-slot$=trigger][data-popup-open]]:ring-3 [&_[data-slot$=trigger][data-popup-open]]:ring-ring/50';
 
+const AT_END =
+	'[&_[data-slot=input]]:text-right [&_[type=number]]:[appearance:textfield] [&_input::-webkit-inner-spin-button]:appearance-none';
+
 const valueOf = (
 	kit: Kit,
 	h: Html.H<EditorMessage>,
@@ -85,6 +88,7 @@ const valueOf = (
 	const input = inputAt(kit, field);
 	const unused = cell ? null : unusedText(kit, row, field);
 	const told = toldIn(model, cell);
+	const atEnd = drawer === null && kit.field(field).align === 'end';
 	const entries = kit.update ? entriesOf(kit, kit.update, row.record) : [];
 	const drawn =
 		unused === null &&
@@ -106,8 +110,12 @@ const valueOf = (
 			cn(
 				'relative [&_[data-slot=input]]:bg-background [&_[data-slot=input]]:tabular-nums',
 				PICKS,
+				atEnd && AT_END,
 				inputAt(kit, field)?.kind === 'boolean' && TICKS,
-				told && '[&_[data-slot$=trigger]]:pr-8 [&_[data-slot=input]]:pr-8',
+				told &&
+					(atEnd
+						? '[&_[data-slot=input]]:pl-8'
+						: '[&_[data-slot$=trigger]]:pr-8 [&_[data-slot=input]]:pr-8'),
 				told?.theirs && CLASHES
 			)
 		)
@@ -119,7 +127,8 @@ const valueOf = (
 					h,
 					told.theirs ? UserPenIcon : CircleAlertIcon,
 					cn(
-						'pointer-events-none absolute top-2.5 right-2 size-4',
+						'pointer-events-none absolute top-2.5 size-4',
+						atEnd ? 'left-2' : 'right-2',
 						told.theirs ? 'text-warning-text' : 'text-destructive-text'
 					)
 				)
@@ -282,7 +291,8 @@ export const cellEditorOf = (kit: Kit) => {
 			if (!drawer)
 				return group
 					.class(
-						'-my-0.5 -ml-2 w-[calc(100%+0.5rem)] [&_[data-slot=combobox-content]]:min-w-64 [&_[data-slot=select-content]]:min-w-50 [&_[data-slot=input]]:px-[7px] [&_[data-slot$=trigger]]:pl-[7px]'
+						kit.field(field).align ? '-mr-2' : '-ml-2',
+						'-my-0.5 w-[calc(100%+0.5rem)] [&_[data-slot=combobox-content]]:min-w-64 [&_[data-slot=select-content]]:min-w-50 [&_[data-slot=input]]:px-[7px] [&_[data-slot$=trigger]]:pl-[7px]'
 					)
 					.children(
 						unused === null ? value : unusedValue(h, unused),

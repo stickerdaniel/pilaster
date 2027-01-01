@@ -35,7 +35,8 @@ export const pencilsIn =
 		return Button(h, {
 			variant: 'ghost',
 			size: 'icon-sm',
-			class: '[button+&]:-ml-2 hidden max-md:inline-flex pointer-coarse:inline-flex',
+			class:
+				'[button+&]:-ml-2 [&:has(+button)]:-mr-2 hidden max-md:inline-flex pointer-coarse:inline-flex',
 			props: { disabled: !start, focusableWhenDisabled: true },
 			onPress: start
 		})

@@ -43,7 +43,7 @@ const TrendInRow = <Msg>(
 	const { text } = amountsOf(measured);
 	const noun = sum === undefined ? ` ${now === 1 ? of.noun.one : of.noun.other}` : '';
 	return h.div
-		.class('flex items-center gap-3')
+		.class('flex items-center justify-between gap-3')
 		.children(
 			Bars(h, steps),
 			h.span

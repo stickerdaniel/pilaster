@@ -847,6 +847,8 @@ Give `ownTypes` to `pagesOf` in place of `fieldTypes`.
 
 `read` is optional. It turns the text of a cell in a CSV file back into the value, so it takes what `text` writes. `undefined` refuses the cell. Without `read`, an [import of a file](import.md) leaves the field out.
 
+`align: 'end'` is optional too. It puts the value and the head of its column at the right edge in a list, as `number` and `money` do.
+
 ### A number with a unit
 
 A rental takes 3 days or 3 hours. The field stores hours, its input takes both units, and its help follows what a person types:
