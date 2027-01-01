@@ -276,7 +276,12 @@ describe.each([
 				const keys = yield* keysOf(reports.ada);
 				yield* reports.ada.PilasterMarkNotices({ id: 'ada', as: 'read', keys });
 				const later = yield* reports.ada.PilasterPulse({ desk: desk?.revision ?? null });
-				expect(later).toEqual({ runs: [], desk: null, notices: { unread: 0 } });
+				expect(later).toEqual({
+					runs: [],
+					desk: null,
+					notices: { unread: 0 },
+					person: expect.objectContaining({ id: 'ada' })
+				});
 				expect((yield* pulseOf(reports.ada)).desk).toEqual(desk);
 			})
 		));

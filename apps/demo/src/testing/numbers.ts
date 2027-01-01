@@ -2,12 +2,11 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf } from '#repo/ui';
 import { DemoApi } from '../api.ts';
-import { holds } from '../acting.ts';
+import { CurrentPerson, holds } from '../acting.ts';
 import { Bookings } from '../bookings/Bookings.ts';
 import { Checklists } from '../checklists/Checklists.ts';
 import { Firms } from '../firms/Firms.ts';
 import { Quotes } from '../firms/Quotes.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Locations } from '../locations/Locations.ts';
 import { Held, HeldPerDay, RepairCost } from '../overview.ts';
 import { DemoSources } from '../pages.ts';
@@ -50,7 +49,7 @@ export const numbersPages = (cards: readonly Admin.AnyCard[]) =>
 			title: 'Numbers',
 			fieldTypes,
 			sources: DemoSources,
-			person: personWith,
+			person: CurrentPerson,
 			holds,
 			account: ({ name }) => ({ name, detail: '' })
 		}

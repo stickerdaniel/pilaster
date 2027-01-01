@@ -1,7 +1,7 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { cp, glob, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { promisify } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 import manifest from './package.json' with { type: 'json' };
 
 export const ROOT = join(import.meta.dirname, '..');
@@ -86,4 +86,14 @@ export const pack = async (folder: string) => {
 	return join(folder, `${manifest.name}-${manifest.version}.tgz`);
 };
 
-if (import.meta.main) console.log(await pack(process.argv[2] ?? join(ROOT, 'release', 'dist')));
+if (import.meta.main) {
+	const { values, positionals } = parseArgs({
+		options: { help: { type: 'boolean', short: 'h' } },
+		allowPositionals: true
+	});
+	console.log(
+		values.help
+			? 'bun release/pack.ts [folder] packs the library, into release/dist without a folder'
+			: await pack(positionals[0] ?? join(ROOT, 'release', 'dist'))
+	);
+}

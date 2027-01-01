@@ -3,9 +3,10 @@ import * as Redacted from 'effect/Redacted';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { emailSignIn, SignInRefused } from '#repo/ui';
 import { tokenOf } from './acting.ts';
+import { personWith } from './ChoosePerson.ts';
 import { generateFixtures, threeBookings } from './fixtures.ts';
 import { button, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
@@ -44,7 +45,7 @@ const signInWith = <A, E>(
 		)
 	);
 
-const ada = Effect.succeed({ person: '1', token: tokenOf('1', crypto.randomUUID()) });
+const ada = Effect.succeed({ person: personWith('1'), token: tokenOf('1', crypto.randomUUID()) });
 
 test('an empty form names what is missing and asks nobody', () =>
 	signInWith([], (session, given) =>
@@ -120,3 +121,29 @@ test.each([
 		})
 	)
 );
+
+test('a person who does not fit the class opens nothing, and no line of the log holds the token', async () => {
+	const lines: string[] = [];
+	const log = vi
+		.spyOn(console, 'log')
+		.mockImplementation((...told) => void lines.push(told.join()));
+	const error = vi
+		.spyOn(console, 'error')
+		.mockImplementation((...told) => void lines.push(told.join()));
+	const token = 'the-secret-token';
+	const unfit = { id: '1', name: 'Ada' };
+	await signInWith([Effect.succeed({ person: unfit, token })], (session) =>
+		Effect.gen(function* () {
+			yield* session.type(email, 'ada@example.com');
+			yield* session.type(password, 'right');
+			yield* session.click(button('Sign in'));
+			yield* session.answered;
+			yield* session.expect(noAnswer).toExist();
+			yield* session.expect(page).toBeAbsent();
+		})
+	);
+	log.mockRestore();
+	error.mockRestore();
+	expect(lines.join()).toContain('role');
+	expect(lines.join()).not.toContain(token);
+});

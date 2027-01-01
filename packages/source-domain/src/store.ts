@@ -5,6 +5,7 @@ import * as Layer from 'effect/Layer';
 import {
 	folded,
 	languagesOf,
+	soughtIn,
 	type After,
 	type Contains,
 	type Present,
@@ -35,13 +36,17 @@ export interface TableShape<S extends RecordSchema = RecordSchema> {
 interface Text {
 	readonly term: string;
 	readonly fields: readonly string[];
-	readonly begins?: boolean;
+	readonly as?: 'words' | 'text' | 'start';
 }
 
 export interface Related {
 	readonly table: string;
 	readonly where: Domain.Filter<AnyRow>;
 	readonly search?: Text;
+}
+
+export interface Referred extends Pick<Related, 'table' | 'where'> {
+	readonly fields?: readonly string[];
 }
 
 export interface Within {
@@ -61,7 +66,7 @@ export interface Asked<Row> {
 }
 
 export interface Sought extends Text {
-	readonly refers: { readonly [field in string]: readonly string[] | Related };
+	readonly refers: { readonly [field in string]: readonly string[] | Referred };
 }
 
 export interface Selection<Row> {
@@ -198,6 +203,17 @@ export const languagesIn = (fields: Fields, field: string) => {
 };
 
 export const termIn = (text: string) => folded(text).trim();
+
+export const wordsOf = ({ term, as = 'words' }: Pick<Text, 'term' | 'as'>) =>
+	as === 'words' ? soughtIn(term) : [folded(term)];
+
+export const relatedBy = ({ fields, ...related }: Referred, term: string, as?: Text['as']) => ({
+	...related,
+	...(fields && { search: { term, fields, ...(as && { as }) } })
+});
+
+export const asText = (search: Sought | undefined): Sought | undefined =>
+	search && wordsOf(search).length > 1 ? { ...search, as: 'text' } : undefined;
 
 export const kindIn = (fields: Fields, field: string) => {
 	const schema = fields[field];

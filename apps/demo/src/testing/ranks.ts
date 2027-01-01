@@ -9,9 +9,8 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { connect, RecordStore } from '#repo/source-domain';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
-import { carry, holds, MayListBookings, MayChangeRooms } from '../acting.ts';
+import { carry, CurrentPerson, holds, MayChangeRooms, MayListBookings } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 
@@ -163,7 +162,7 @@ export const openRanks = Effect.fn(function* (count: number, albums: readonly nu
 		title: 'Ranks',
 		fieldTypes,
 		sources: gated.pipe(Layer.provideMerge(sources)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Ranks' })
 	});
