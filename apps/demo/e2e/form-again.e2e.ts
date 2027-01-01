@@ -303,6 +303,36 @@ test('a person who opens a record at once is not led past the list when the brow
 	await expect(page).toHaveURL(new RegExp(`${LIST}$`));
 });
 
+const goBackAtOnce = (page: Page) =>
+	page.evaluate(
+		() =>
+			new Promise<void>((arrived) => {
+				addEventListener('popstate', () => arrived(), { once: true });
+				history.back();
+			})
+	);
+
+for (const { way, form, first, leave } of LEFT.filter(({ from }) => from === 'the list'))
+	test(`${way} in a form: a person who goes back at once reaches the page before the list`, async ({
+		page,
+		start
+	}) => {
+		const tasks = await holdTasks(page, CLOSING);
+		await open(page, await start(few), { path: '/rooms' });
+		await page.getByRole('link', { name: 'Bookings' }).first().click();
+		await first?.(page);
+		await firstFocus(page);
+		await standsStill(page);
+		await leave(page);
+		await expect(page.locator(CLOSING)).toHaveCount(1);
+		await goBackAtOnce(page);
+		await tasks.release();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rooms');
+		await drawn(page);
+		await expect(page).toHaveURL(/\/rooms$/);
+		await expect(surface(page, form.name)).toHaveCount(0);
+	});
+
 const YARD = 'e2e/yard.html';
 const SHIFT = '/shifts/s';
 const closeLine = (page: Page) => page.evaluate(() => window.yard.close('line'));

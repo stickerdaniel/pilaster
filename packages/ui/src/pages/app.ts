@@ -808,6 +808,10 @@ export const appOf = (
 						leaving: model.next ? model.leaving : pageTitle(model, person)
 					});
 				const arrived = holding(arrive(model, place, person));
+				const { form, pageIsBefore } = model;
+				const stillStepsBack = form.closing && !form.goesBack && pageIsBefore;
+				if (stillStepsBack && popped && place.index === model.place.index - 1)
+					return $.set(arrived).run(Router.Back.make({}).pipe(Command.asNoop));
 				return samePage(arrived.page, model.page) ? arrived : $.set(arrived).viewTransition();
 			},
 			ReadRecord: ($, { read }) => {
