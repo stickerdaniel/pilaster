@@ -687,7 +687,7 @@ export const recordFormOf = (
 		);
 		return !carried || Equal.equals(carried, model.carried)
 			? model
-			: counted({ ...model, carried }, held ?? []);
+			: turned(model, counted({ ...model, carried }, held ?? []));
 	};
 
 	const withHelp = (model: FormModel, results: ReadSoFar): FormModel => {
@@ -971,7 +971,7 @@ export const recordFormOf = (
 			shown: model.shown.filter((field) => !taken.includes(field)),
 			problems: model.problems.filter(({ inputs }) => !inputs.some((id) => taken.includes(id)))
 		};
-		return settle(turned(model, touched(model, next, taken)), results);
+		return settle(turned(model, counted(touched(model, next, taken))), results);
 	};
 
 	const nameOf = ({ row, seen }: FormModel) =>
