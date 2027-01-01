@@ -45,6 +45,7 @@ const membersAt = ({ isUnique = true }: { readonly isUnique?: boolean }) => {
 		right: MaySeeShelves,
 		deletes: MaySeeShelves,
 		sees: ({ role }) => (role === 'staff' ? {} : { hidden: false }),
+		access: { number: { readOnly: ({ person }) => person.role === 'guest' } },
 		commands: [MoveMember, GuessMember],
 		decide: {
 			MoveMember: (_, { email }) => ({ email }),

@@ -16,7 +16,8 @@ beforeAll(async () => {
 afterAll(() => Effect.runPromise(Scope.close(databases, Exit.void)));
 
 const ROWS = 100_000;
-const TIMES = 150;
+const TIMES = Number(process.env['ROUNDS'] ?? 150);
+const BROUGHT = Number(process.env['BROUGHT'] ?? 100);
 const middle = (times: readonly number[], at = 0.5) =>
 	times.toSorted((a, b) => a - b)[Math.floor(times.length * at)]?.toFixed(1);
 
@@ -63,7 +64,7 @@ const timed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 		return performance.now() - since;
 	});
 
-test(
+test.skipIf(!process.env['ROUNDS'])(
 	'the time of a create and a change with 100,000 members',
 	() =>
 		Effect.runPromise(
@@ -125,4 +126,32 @@ test(
 			)
 		),
 	180_000
+);
+
+test.skipIf(!process.env['ROUNDS'])(
+	'the time of bringing members',
+	() =>
+		Effect.runPromise(
+			Effect.scoped(
+				Effect.gen(function* () {
+					for (const isUnique of [false, true, false, true]) {
+						const { client, store } = yield* postgres.emptyDatabase;
+						const { here, MemberRecord } = yield* openMembers({
+							isUnique,
+							store,
+							host: oneProcessWith({}).pipe(Layer.provide(client), Layer.orDie) as never
+						});
+						const rows = Array.from({ length: BROUGHT }, (_, at) => ({
+							id: `b${at}`,
+							name: `B${at}`,
+							email: `b${at}@club.test`,
+							createdAt: at
+						}));
+						const time = yield* timed(here(MemberRecord.bring(rows, { commandId: 'move' })));
+						console.log(`bringing ${BROUGHT}, unique ${isUnique}: ${time.toFixed(0)} ms`);
+					}
+				})
+			) as Effect.Effect<void, unknown>
+		),
+	120_000
 );

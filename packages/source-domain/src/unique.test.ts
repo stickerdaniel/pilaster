@@ -152,7 +152,7 @@ describe.each([
 	test('a number is taken within its team, whichever of the two a person changes', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, Members } = yield* open as typeof inMemory;
+				const { ada, gil, Members } = yield* open as typeof inMemory;
 				yield* ada.CreateMember({ id: 'a', name: 'A', number: 7, team: 'red' });
 				yield* ada.CreateMember({ id: 'b', name: 'B', number: 7, team: 'blue' });
 				yield* ada.CreateMember({ id: 'c', name: 'C', number: 7 });
@@ -176,6 +176,8 @@ describe.each([
 				expect(Admin.refusalText(action, refused as never).text).toBe(
 					'This number is taken in this team.'
 				);
+				const closed = { id: 'e', name: 'E', number: 7, team: 'red' };
+				expect(yield* Effect.flip(gil.CreateMember(closed))).toMatchObject({ _tag: 'FieldClosed' });
 			})
 		));
 
