@@ -3,11 +3,11 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
-import { generateFixtures } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { badge, button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 
-const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set, manifest } = Effect.runSync(generateRecords());
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 
 const OFFICE = '1';

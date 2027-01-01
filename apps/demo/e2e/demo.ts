@@ -4,7 +4,8 @@ import { expect, type Browser, type Locator, type Page, type Request } from '@pl
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
-import { generateFixtures, threeBookings, type FixtureSet } from '../src/fixtures.ts';
+import { threeBookings, type FixtureSet } from '../src/fixtures.ts';
+import { generateRecords } from '../src/testing/records.ts';
 import { startDemo } from '../src/testing/server.ts';
 import { signedInAs, signedInOnBoard } from '../src/testing/signed-in.ts';
 import { DIST } from '../src/testing/dist.ts';
@@ -14,7 +15,7 @@ import { stall } from './stall.ts';
 const ORIGIN = 'http://localhost';
 const LATE = Number(process.env['STALL'] ?? 0);
 
-export const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+export const { set, quotedSet, manifest } = Effect.runSync(generateRecords());
 export const three = threeBookings(set);
 
 export type Demo = Effect.Success<ReturnType<typeof startDemo>>;
@@ -97,7 +98,8 @@ const settles = (page: Page, held: readonly string[]) => {
 		expect
 			.poll(
 				() =>
-					loaded.some((url) => code.test(url)) && loading.size === 0 && Date.now() - changed >= 500
+					loaded.some((url) => code.test(url)) && loading.size === 0 && Date.now() - changed >= 500,
+				{ intervals: [50] }
 			)
 			.toBe(true);
 };
@@ -409,7 +411,7 @@ export const test = base.extend<{ few: Demo; start: Start }, { full: Demo }>({
 		void page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
 	},
 	full: [
-		({ browser }, use) => serve(browser, async (start) => use(await start(set))),
+		({ browser }, use) => serve(browser, async (start) => use(await start(quotedSet))),
 		{ scope: 'worker', timeout: 60_000 }
 	],
 	few: ({ browser }, use) => serve(browser, async (start) => use(await start(three))),

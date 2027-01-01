@@ -9,6 +9,7 @@ import {
 	holdFrames,
 	leaveAndReturn,
 	open,
+	quotedSet,
 	sendAtOnce,
 	set,
 	tabTo,
@@ -19,7 +20,7 @@ import { openHouse } from './house-menu.ts';
 
 const requested = set.bookings.find(({ status }) => status === 'requested')!;
 const confirmed = set.bookings.find(({ status }) => status === 'confirmed')!;
-const fixtures = { ...set, bookings: [requested, confirmed] };
+const fixtures = { ...quotedSet, bookings: [requested, confirmed] };
 
 const button = (page: Page, name: string | RegExp) =>
 	page.getByRole('button', { name, exact: true });
@@ -264,7 +265,7 @@ test('a person hears that the menu did not arrive and tries again', async ({
 	await expect(message).toHaveCount(0);
 });
 
-const withoutQuotes = { ...fixtures, quotes: [] };
+const withoutQuotes = { ...set, bookings: fixtures.bookings };
 const firstRepair = (page: Page) => page.locator('tbody td a[href^="/repairs/"]').first();
 const firstRepairMenu = (page: Page) =>
 	page

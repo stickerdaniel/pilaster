@@ -1,11 +1,11 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { generateFixtures } from '../src/fixtures.ts';
+import { generateRecords } from '../src/testing/records.ts';
 import { holdBack, holdTasks, open, tabTo, test, type Demo } from './demo.ts';
 
 const HOUR = 3_600_000;
-const { set } = Effect.runSync(generateFixtures(Math.floor(Date.now() / HOUR) * HOUR, 1000));
+const { set } = Effect.runSync(generateRecords(Math.floor(Date.now() / HOUR) * HOUR));
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const CARETAKER = set.persons.find(({ role }) => role === 'caretaker')?.id ?? '';
 const [, OTHER] = set.persons.filter(({ role }) => role === 'office');

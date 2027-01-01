@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { drawn, firstFocus, holdTasks, open, set, standsStill, test } from './demo.ts';
+import { drawn, firstFocus, holdTasks, open, quotedSet, set, standsStill, test } from './demo.ts';
 
 const LINES = Array.from({ length: 60 }, (_, at) => `Line ${at + 1}`);
 const TEXT = LINES.join('\n\n');
@@ -7,7 +7,7 @@ const [room] = set.rooms;
 const [repair] = set.repairs;
 if (!room || !repair) throw new Error('a set without the records of these tests');
 const long = {
-	...set,
+	...quotedSet,
 	bookings: [],
 	rooms: [{ ...room, description: { en: TEXT, de: '' } }, ...set.rooms.slice(1)],
 	repairs: [{ ...repair, description: TEXT }, ...set.repairs.slice(1)]

@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test';
-import { open, set, tabTo, test } from './demo.ts';
+import { open, quotedSet, set, tabTo, test } from './demo.ts';
 
 const eight = {
-	...set,
+	...quotedSet,
 	bookings: set.bookings.slice(0, 8),
 	repairs: set.repairs.slice(0, 8).map((repair) => ({ ...repair, archived: false }))
 };

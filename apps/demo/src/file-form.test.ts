@@ -5,7 +5,7 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test, vi } from 'vitest';
-import { generateFixtures } from './fixtures.ts';
+import { generateRecords } from './testing/records.ts';
 import { button, surface, visit } from './testing/app.ts';
 import { alert, input, within } from './testing/forms.ts';
 import { openHall } from './testing/machines.ts';
@@ -16,7 +16,7 @@ type Hall = Effect.Success<typeof openHall>;
 type Session = Effect.Success<ReturnType<Hall['open']>>;
 type Opened = Effect.Success<ReturnType<typeof visit>>;
 
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set } = Effect.runSync(generateRecords());
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));

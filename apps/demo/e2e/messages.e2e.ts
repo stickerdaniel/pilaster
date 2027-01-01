@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { firstFocus, open, set, test } from './demo.ts';
+import { firstFocus, open, quotedSet, set, test } from './demo.ts';
 
 const [first] = set.parts as [(typeof set.parts)[number]];
 const full = {
@@ -76,7 +76,7 @@ for (const [width, height] of [
 			expect(await isApart(message(page), button(page, name))).toBe(true);
 	});
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...quotedSet, bookings: set.bookings.slice(0, 8) };
 
 const holdMessage = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('blur')));
 
