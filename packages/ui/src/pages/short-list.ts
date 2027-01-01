@@ -6,6 +6,7 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { ArrowRightIcon, Button, cn, Icon, Skeleton } from '#repo/components/internal';
 import { listingOf, type AnyLens, type AnyResource, type ListAddress } from '#repo/core/internal';
+import { behindSince } from '../action/changes.ts';
 import { RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { CARD, failed, FOCUS, heading, WIDE } from './dashboard-cards.ts';
@@ -70,6 +71,7 @@ export const shortListOf = (
 			const rows = Option.getOrUndefined(AsyncResult.value(page))?.entries;
 			const count = Option.getOrUndefined(AsyncResult.value(total))?.count;
 			const isFailed = AsyncResult.isFailure(page) || AsyncResult.isFailure(total);
+			const isOld = isFailed || behindSince(page) !== undefined;
 
 			const valueIn = ({ record, labels, withheld }: AnyRow) =>
 				kit.isHidden(by, person, valuesOf(record), withheld)
@@ -182,7 +184,7 @@ export const shortListOf = (
 									Icon(h, ArrowRightIcon, 'size-3.5')
 								)
 					),
-					rows && isFailed && h.div.class('col-span-2').children(failed(h, 'Not up to date'))
+					rows && isOld && h.div.class('col-span-2').children(failed(h, 'Not up to date'))
 				);
 		}
 	});

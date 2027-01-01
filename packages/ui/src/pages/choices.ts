@@ -5,6 +5,7 @@ import type * as Schema from 'effect/Schema';
 import { Query } from 'effect/ui';
 import {
 	actionsOf,
+	Behind,
 	decodedIn,
 	inputOutlinesOf,
 	relationsOf,
@@ -119,6 +120,7 @@ const readerOf = Effect.fnUntraced(function* ({ panel: { resources }, bound }: S
 				...(chosen !== undefined && { chosen })
 			})
 		).pipe(
+			Effect.provideService(Behind, form === undefined ? () => {} : undefined),
 			Effect.flatMap((offers) => withDetails(asker, field, offers)),
 			Effect.map(stillOffered),
 			Effect.mapError((failure) => new ChoicesUnread({ refused: isFinal(failure) }))

@@ -295,8 +295,8 @@ export interface SourceOf<Name extends string> {
 	readonly '~admin/Source': Name;
 }
 
-export const Behind = Context.Reference<(since: number) => void>('admin/Behind', {
-	defaultValue: () => () => {}
+export const Behind = Context.Reference<((since: number) => void) | undefined>('admin/Behind', {
+	defaultValue: () => undefined
 });
 
 export const sourceServiceOf = <R extends AnyResource>({ resourceName }: R) =>

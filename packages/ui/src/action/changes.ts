@@ -14,7 +14,7 @@ export const readAt = <A, E>(result: AsyncResult.AsyncResult<A, E>) => {
 		: Infinity;
 };
 
-const behindSince = <A, E>(result: AsyncResult.AsyncResult<A, E>) => {
+export const behindSince = <A, E>(result: AsyncResult.AsyncResult<A, E>) => {
 	const value = Option.getOrUndefined(AsyncResult.value(result));
 	return Predicate.hasProperty(value, 'behindSince') && Predicate.isNumber(value.behindSince)
 		? value.behindSince
@@ -30,5 +30,5 @@ export const changesAfter = <C extends Change, A, E>(
 };
 
 export const isBehind = <A, E>(changes: readonly Change[], result: AsyncResult.AsyncResult<A, E>) =>
-	(AsyncResult.isFailure(result) || behindSince(result) !== undefined) &&
-	changesAfter(changes, result).length > 0;
+	behindSince(result) !== undefined ||
+	(AsyncResult.isFailure(result) && changesAfter(changes, result).length > 0);

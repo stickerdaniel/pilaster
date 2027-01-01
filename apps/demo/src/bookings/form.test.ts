@@ -1,10 +1,13 @@
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
+import * as Layer from 'effect/Layer';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
+import { PanelSource } from '#repo/core/internal';
 import type { Booking } from '../booking.ts';
+import { DemoSources, pagesWith } from '../pages.ts';
 import { generateRecords } from '../testing/records.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { input } from '../testing/forms.ts';
@@ -289,9 +292,12 @@ for (const { kind, command, save, open, start, toast, count } of KINDS) {
 const behind = shown('Saved. The list is not up to date yet.');
 const LATE = 60_000;
 
-const createBehindTheList = Effect.fn(function* (url = '/bookings') {
+const createBehindTheList = Effect.fn(function* (
+	url = '/bookings',
+	options: Parameters<typeof visit>[1] = {}
+) {
 	const demo = yield* startDemo(few);
-	const session = yield* visit(demo.url, { url });
+	const session = yield* visit(demo.url, { url, ...options });
 	yield* session.answered;
 	yield* fillNew(session, free, free + HOUR);
 	yield* Latch.close(demo.bookingIndex);
@@ -392,6 +398,70 @@ test.concurrent(
 				yield* session.answered;
 				yield* session.expect(behind).toBeAbsent();
 				expect(session.codes()).toHaveLength(8);
+			})
+		),
+	LATE
+);
+
+test.concurrent(
+	'the dashboard, the menu and the search answer without the late booking, and the numbers and rows that lack it say so',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { session, bookingIndex } = yield* createBehindTheList('/bookings', {
+					measured: true,
+					views: pagesWith({}, Layer.merge(DemoSources, Layer.succeed(PanelSource, {})))
+				});
+				const textsIn = (where: Locator.Locator) =>
+					session.root.all(where).map((node) => Locator.textOf(node).replace(/\s+/g, ' ').trim());
+				const main = (inside: Locator.Locator) =>
+					textsIn(Locator.inside(Locator.tag('main'), inside));
+				const numbers = () =>
+					[...main(Locator.tag('li')), ...main(Locator.tag('section'))].filter((text) =>
+						/^(Future requests|Bookings)/.test(text)
+					);
+				const OLD = /Not up to date/;
+				const waiting = Locator.inside(
+					HtmlLocator.role('navigation', { name: 'Menu' }),
+					HtmlLocator.role('link', { name: /^Bookings/ })
+				);
+				yield* session.follow('/');
+				yield* session.answered;
+				expect(numbers()).toHaveLength(5);
+				expect(numbers().filter((text) => !OLD.test(text))).toEqual([]);
+				expect(
+					main(Locator.tag('li')).filter(
+						(text) => text.startsWith('Open repairs') && OLD.test(text)
+					)
+				).toEqual([]);
+				yield* session.follow('/rooms');
+				yield* session.answered;
+				yield* session.expect(behind).toExist();
+				yield* Effect.repeat(Effect.andThen(session.wait('1 second'), session.answered), {
+					times: 29
+				});
+				expect(textsIn(waiting)).toEqual(['Bookings 2 waiting']);
+				yield* session.click(button('Search everything'));
+				yield* session.answered;
+				yield* session.type(HtmlLocator.role('combobox', { name: 'Search' }), person.name);
+				yield* session.wait('300 millis');
+				yield* session.answered;
+				const found = textsIn(
+					Locator.inside(
+						HtmlLocator.role('group', { name: 'Bookings' }),
+						HtmlLocator.role('option')
+					)
+				);
+				expect(found.join()).toContain('BK-');
+				expect(found.join()).not.toContain('BK-9');
+				yield* Latch.open(bookingIndex);
+				yield* session.wait('5 seconds');
+				yield* session.answered;
+				yield* session.expect(behind).toBeAbsent();
+				yield* session.follow('/');
+				yield* session.answered;
+				expect(numbers()).toHaveLength(5);
+				expect(numbers().filter((text) => OLD.test(text))).toEqual([]);
 			})
 		),
 	LATE

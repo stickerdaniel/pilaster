@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Record from 'effect/Record';
 import {
+	Behind,
 	isOwn,
 	lensOn,
 	mayRead,
@@ -59,6 +60,7 @@ export const countOwn = Effect.fnUntraced(function* (own: readonly OwnCount[], v
 			Effect.flatMap(sourceServiceOf<AnyResource>(list), (source) =>
 				whileSignedIn(source.total({ search: '', filters, ...(lens !== undefined && { lens }) }))
 			).pipe(
+				Effect.provideService(Behind, () => {}),
 				Effect.timeout(LONGEST_WAIT),
 				Effect.map((count) => [{ ...told, count: Math.min(count, MOST_COUNTED) }]),
 				Effect.orElseSucceed(() => [])

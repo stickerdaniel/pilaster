@@ -148,14 +148,14 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 			const read: Effect.Effect<unknown, unknown> = Effect.gen(function* () {
 				const now = yield* Clock.currentTimeMillis;
 				const own = (yield* Ref.get(held)).filter(({ at }) => now - at < HELD_FOR);
-				const prompt = own.filter((receipt) => !late.has(receipt));
+				const behind = yield* Behind;
+				const awaited = behind ? own.filter((receipt) => !late.has(receipt)) : own;
 				const [oldest] = own.filter((receipt) => late.has(receipt)).map(({ at }) => at);
-				const answer = Effect.catchIf(after(prompt), isLate, (error) => {
-					if (prompt.length === 0) return Effect.fail(error);
-					for (const receipt of prompt) late.add(receipt);
-					return read;
+				const answer = Effect.catchIf(after(awaited), isLate, (error) => {
+					for (const receipt of awaited) late.add(receipt);
+					return behind && awaited.length > 0 ? read : Effect.fail(error);
 				});
-				if (oldest === undefined) return yield* answer;
+				if (!behind || oldest === undefined) return yield* answer;
 				const whole = yield* Effect.forkScoped(Effect.exit(after(own)));
 				const known = yield* answer;
 				const found = yield* Fiber.join(whole).pipe(
@@ -163,7 +163,7 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 					Effect.provideService(Clock.Clock, Clock.Clock.defaultValue())
 				);
 				if (Option.isSome(found) && Exit.isSuccess(found.value)) return found.value.value;
-				(yield* Behind)(oldest);
+				behind(oldest);
 				return known;
 			}).pipe(Effect.scoped);
 			return named(waitsFor.length === 0 ? call(input, {}) : read, {
