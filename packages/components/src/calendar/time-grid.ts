@@ -16,7 +16,7 @@ import {
 } from './entry.ts';
 import { PX, type Dragged } from './ghosts.ts';
 import { blocksOn, type Bar, type Block } from './layout.ts';
-import { spanText, startText } from './times.ts';
+import { hourText, spanText, startText } from './times.ts';
 
 const LINE = 16;
 const WIDE = 0.6;
@@ -80,8 +80,6 @@ const HoldUnderPointer = Mount.make('HoldUnderPointer', {}, (head: HTMLElement) 
 		Component.noop
 	)
 );
-
-const hourText = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;
 
 const CalendarBlock = <Msg>(
 	h: Html.H<Msg>,

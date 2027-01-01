@@ -90,6 +90,7 @@ import { earlierIn } from './past.ts';
 import { pastReaderOf } from './past-reader.ts';
 import { pastShapeOf } from './past-rows.ts';
 import { cursorIn, positionOf, print, type Cell } from './paging.ts';
+import { otherIn, referenceIn } from './path.ts';
 import { orLeftOut } from './pulse-part.ts';
 import { fittingFor, followedFrom } from './fitting.ts';
 import { offeredTo, seesDeletion, shownTo } from './references.ts';
@@ -272,7 +273,7 @@ export const readerOf = <N extends string>(
 	listed: Listed,
 	log: Log<N>
 ) => {
-	const { origin, resourceName } = listed;
+	const { origin, resourceName, suggests } = listed;
 	const { recordOf } = origin;
 	const secrets = new Set(secretsIn(origin.sighted.schema.fields));
 	const { isFirst, isReading, needsPast, newestIn } = stampsOf(origin);
@@ -311,10 +312,13 @@ export const readerOf = <N extends string>(
 	const bringsFor = (reference: string, person: Person) => {
 		const { schema } = sighted;
 		const mayHideFrom = mayHide(resource, person);
-		const copies = Object.keys(useIn(schema).derives).flatMap((copy) => {
-			const [from, other = ''] = copiedFrom(schema, copy) ?? [];
-			return from === reference && !mayHideFrom(copy) ? [[copy, other] as const] : [];
-		});
+		const isKept = (field: string) => mayHideFrom(field) || staysClosed(resource, person, field);
+		const copies = Object.entries({ ...useIn(schema).derives, ...suggests }).flatMap(
+			([copy, path]) =>
+				typeof path === 'string' && referenceIn(path) === reference && !isKept(copy)
+					? [[copy, otherIn(path)] as const]
+					: []
+		);
 		if (copies.length === 0) return () => ({});
 		return (record: AnyRecord) => ({
 			brings: Object.fromEntries(

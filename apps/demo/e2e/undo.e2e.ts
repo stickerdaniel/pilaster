@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { holdBack, open, set, test, type Demo } from './demo.ts';
 
@@ -97,6 +97,23 @@ for (const [role, name] of [
 		expect(await stored(demo)).toEqual({ title: target.title, entries: before.entries + 2 });
 	});
 
+test('the message shows no key while a form is open', async ({ page, start }) => {
+	await open(page, await start(few), { path: PAGE });
+	await button(page, 'Edit').waitFor();
+	await save(page, 'Wrong title');
+	const key = message(page).getByText('Ctrl Z');
+	await expect(key).toBeVisible();
+	await expect(undo(page)).toHaveAttribute('aria-keyshortcuts', 'Control+Z Meta+Z');
+	await button(page, 'Edit').click();
+	await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeFocused();
+	await expect(undo(page)).toBeVisible();
+	await expect(key).toHaveCount(0);
+	await expect(undo(page)).not.toHaveAttribute('aria-keyshortcuts');
+	await button(page, 'Cancel').click();
+	await expect(key).toBeVisible();
+	await expect(undo(page)).toHaveAttribute('aria-keyshortcuts', 'Control+Z Meta+Z');
+});
+
 test('two quick clicks send one command, and the page has the former value', async ({
 	page,
 	start
@@ -163,6 +180,65 @@ test('a value typed in the list goes back in its cell', async ({ page, start }) 
 	await undo(page).click();
 	await expect(cell).toHaveText(before);
 	await expect(message(page)).toContainText(/again|former value is back/);
+});
+
+test.describe('in the cell that opens after a save', () => {
+	const openNext = async (page: Page, demo: Demo) => {
+		await open(page, demo, { path: '/repairs' });
+		const [cell, next] = [0, 1].map((row) =>
+			page.locator('tbody tr').nth(row).locator('[data-cell="cost"]')
+		) as [Locator, Locator];
+		const before = (await cell.textContent()) ?? '';
+		await cell.focus();
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('4321');
+		await page.keyboard.press('Enter');
+		await expect(cell).toContainText('4,321');
+		await expect(message(page).getByText('Ctrl Z')).toBeVisible();
+		const input = next.getByRole('spinbutton');
+		await expect(input).toBeFocused();
+		return { cell, before, input, stored: await input.inputValue() };
+	};
+
+	for (const keys of ['Control+z', 'Meta+z'])
+		test(`${keys} takes the save back before the person types`, async ({ page, start }) => {
+			const { cell, before, input, stored } = await openNext(page, await start(few));
+			await page.keyboard.press(keys);
+			await expect(cell).toHaveText(before);
+			await expect(message(page)).toContainText(/again|former value is back/);
+			await expect(input).toBeFocused();
+			await expect(input).toHaveValue(stored);
+			await page.keyboard.type('7');
+			await expect(input).toHaveValue('7');
+		});
+
+	test('the keys belong to the input once the person types', async ({ page, start }) => {
+		const { cell, input } = await openNext(page, await start(few));
+		await page.keyboard.type('7');
+		await expect(message(page).getByText('Ctrl Z')).toBeHidden();
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect(input).not.toHaveValue('7');
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect(input).toBeFocused();
+		await expect(undo(page)).toBeVisible();
+		await expect(cell).toContainText('4,321');
+		await page.keyboard.press('Escape');
+		await expect(message(page).getByText('Ctrl Z')).toBeVisible();
+	});
+
+	test('the keys belong to a search in the cell', async ({ page, start }) => {
+		const { cell } = await openNext(page, await start(few));
+		await page.keyboard.press('Escape');
+		await page.locator('tbody tr').nth(1).locator('[data-cell="roomId"]').focus();
+		await page.keyboard.press('Enter');
+		const search = page.getByLabel('Search room');
+		await expect(search).toBeFocused();
+		await page.keyboard.type('a');
+		await page.keyboard.press('ControlOrMeta+z');
+		await expect(search).not.toHaveValue('a');
+		await expect(undo(page)).toBeVisible();
+		await expect(cell).toContainText('4,321');
+	});
 });
 
 const holdSlide = (page: Page) =>

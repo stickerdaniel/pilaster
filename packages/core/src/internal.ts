@@ -323,7 +323,7 @@ export {
 } from './panel-source.ts';
 export type { ListedIn, TargetOf } from './record.ts';
 export { midnight } from './day.ts';
-export { daysAfter, daysDuring, monthsAfter, samePointBefore, weekdayOf } from './days.ts';
+export { daysAfter, daysDuring, monthsAfter, samePointBefore } from './days.ts';
 export { isDay, isPresent, isSpan, narrowingOf } from './filter.ts';
 export {
 	isDuring,

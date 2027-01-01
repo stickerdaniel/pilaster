@@ -97,6 +97,7 @@ import {
 	suggestedIn,
 	typedIn,
 	valueIn,
+	valuesAt,
 	wholeTitleOf,
 	withoutRefused,
 	type Drafts,
@@ -213,6 +214,11 @@ const FormModel = Schema.Struct({
 	appeared: Names,
 	waiting: Names,
 	carried: Schema.Struct({ brought: Schema.Record(Schema.String, Held), awaited: Names }),
+	counted: Schema.Struct({
+		values: Held,
+		brought: Schema.Record(Schema.String, Held)
+	}),
+	refits: Schema.Int,
 	fallen: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
 	submits: Schema.Boolean,
 	stopped: Schema.Boolean,
@@ -373,7 +379,7 @@ export const recordFormOf = (
 ) => {
 	const { resource, queries, noun } = kit;
 	const { schema } = resource;
-	const rule = ruleOf(schema);
+	const rule = ruleOf(resource);
 	const { resourceName } = resource;
 	const { Answer } = queries;
 	const Fields = Html.ref(`${resourceName}Fields`, 'div');
@@ -462,9 +468,13 @@ export const recordFormOf = (
 		const entries = used?.entries ?? all;
 		const access = found.now;
 		const open = openIn(entries, access);
-		const before: Readonly<Record<string, string | undefined>> = model.base.drafts;
+		const suggested = row ? [] : model.suggested;
+		const before: Readonly<Record<string, string | undefined>> = {
+			...model.base.drafts,
+			...Struct.pick(drafts, suggested)
+		};
 		const changed = changedIn(open, model.drafts, before);
-		const told = [...changed, ...Object.keys(model.seen.given)];
+		const told = [...changed, ...Object.keys(model.seen.given), ...suggested];
 		const sent = sentIn(entries, told, record);
 		const locked = lockedIn(sent, found, model.newest?.record ?? null);
 		return {
@@ -508,7 +518,7 @@ export const recordFormOf = (
 
 	const choicesAsked = (model: FormModel, view: Viewed = viewOf(model)) => {
 		const { open } = view;
-		const carried = rule?.carriedAmong(schema, open, model);
+		const carried = rule?.carriedAmong(kit, actionIn(model), open, model);
 		return open.flatMap(({ field }) => {
 			const { id, relation } = field;
 			const { follows, waitsFor } = followedIn(model, view, field);
@@ -596,24 +606,93 @@ export const recordFormOf = (
 		};
 	};
 
-	const carry = (model: FormModel, results: ReadSoFar): FormModel => {
+	const isLeftOut = ({ seen }: FormModel, entry: Entry) =>
+		actionIn({ seen }) === kit.create &&
+		!(entry.field.id in seen.given) &&
+		kit.staysClosed(ownerOf(entry), seen.person);
+
+	const valuesOn = (model: FormModel, view = viewOf(model)) => {
+		const { entries, access, lost, used } = view;
+		const seen = entries.filter(
+			(entry) => entry.asked && access.get(entry.field.id) !== 'hidden' && !isLeftOut(model, entry)
+		);
+		const closed = seen.filter(
+			({ field: { id } }) => access.get(id) !== 'open' && !lost.includes(id)
+		);
+		const stored = draftsOf(closed, model.newest);
+		return (drafts: Drafts) => ({ ...used?.copies, ...valuesAt(seen, { ...drafts, ...stored }) });
+	};
+
+	const countedIn = (model: FormModel) => ({
+		values: valuesOn(model)(model.drafts),
+		brought: model.carried.brought
+	});
+
+	const touched = (before: FormModel, after: FormModel, ids: readonly string[]): FormModel => {
+		const action = actionIn(after);
+		const followers = action ? ids.flatMap((id) => followersOf(kit.inputs(action), id)) : [];
+		const { open } = viewOf(after);
+		return {
+			...after,
+			waiting: [...new Set([...after.waiting, ...followers])].filter((id) => !ids.includes(id)),
+			problems: after.problems.filter((problem) =>
+				stillTold(problem, open, [...ids, ...followers], before.drafts, after.drafts)
+			)
+		};
+	};
+
+	const counted = (typed: FormModel, held?: readonly string[]): FormModel => {
+		const action = actionIn(typed);
+		const before = typed.counted;
+		if (!action || Equal.equals(countedIn(typed), before)) return typed;
+		const filledAfter = (
+			model: FormModel,
+			filled: readonly string[],
+			rounds: number
+		): FormModel => {
+			const view = viewOf(model);
+			const { open } = view;
+			const free = open.filter(
+				({ field: { id } }) =>
+					model.suggested.includes(id) || (model.drafts[id] === '' && held?.includes(id) === false)
+			);
+			const came = open.flatMap(({ field: { id } }) => (typed.writable.includes(id) ? [] : [id]));
+			const drafts = suggestedIn(
+				action,
+				free,
+				[...came, ...filled],
+				before.values,
+				{ ...model.drafts, ...rule?.filledIn(kit, action, came, free, before, model) },
+				valuesOn(model, view)
+			);
+			const fresh = Object.keys(drafts).filter((id) => drafts[id] !== model.drafts[id]);
+			const all = [...filled, ...fresh];
+			const suggested = [...new Set([...model.suggested, ...fresh])];
+			const next = { ...model, drafts, suggested };
+			return fresh.length > 0 && rounds > 0
+				? filledAfter(next, all, rounds - 1)
+				: turned(typed, touched(typed, { ...next, counted: countedIn(next) }, all));
+		};
+		return filledAfter(typed, [], Object.keys(typed.drafts).length);
+	};
+
+	const carry = (given: FormModel, results: ReadSoFar, held?: readonly string[]): FormModel => {
+		const model = counted(given, held);
 		const carried = rule?.broughtTo(
 			kit,
+			actionIn(model),
 			model,
 			() => viewOf(model).open,
 			(id, chosen) => choicesIn(model, results, id, chosen, true)
 		);
 		return !carried || Equal.equals(carried, model.carried)
 			? model
-			: turned(model, { ...model, carried });
+			: turned(model, counted({ ...model, carried }, held ?? []));
 	};
 
-	const withHelp = (given: FormModel, results: ReadSoFar): FormModel => {
-		const typed = carry(given, results);
-		const view = viewOf(typed);
-		const { all, entries, before } = view;
-		const drafts = files?.withArrived(all, typed) ?? typed.drafts;
-		const model = { ...typed, drafts };
+	const withHelp = (model: FormModel, results: ReadSoFar): FormModel => {
+		const view = viewOf(model);
+		const { entries, before } = view;
 		const help = Object.fromEntries(
 			entries.flatMap((entry) => {
 				const { id } = entry.field;
@@ -664,7 +743,7 @@ export const recordFormOf = (
 
 	const startWith = (props: FormProps, language = '', round = 0): FormModel => {
 		const { row, copied, person } = props;
-		const typed = round === 0 ? props.typed : undefined;
+		const { drafts, labels, ...kept }: Partial<TypedAhead> = (round === 0 && props.typed) || {};
 		const action = actionIn({ seen: props });
 		const entries = action ? entriesOf(kit, action, null, linesFor, !!files) : [];
 		const given = {
@@ -694,8 +773,8 @@ export const recordFormOf = (
 			newest: row,
 			former: row,
 			now: null,
-			drafts: { ...base.drafts, ...typed?.drafts },
-			labels: { ...base.labels, ...typed?.labels },
+			drafts: { ...base.drafts, ...drafts },
+			labels: { ...base.labels, ...labels },
 			base,
 			help: {},
 			notes: {},
@@ -710,6 +789,8 @@ export const recordFormOf = (
 				id in given && kind === 'relation' && id !== ownEnd({ seen }) ? [id] : []
 			),
 			carried: { brought: {}, awaited: [] },
+			counted: { values: {}, brought: {} },
+			refits: entries.length,
 			fallen: {},
 			submits: false,
 			stopped: false,
@@ -727,7 +808,13 @@ export const recordFormOf = (
 			weighed: null,
 			run: Run.Idle()
 		};
-		return { ...started, writable: writableIn(started) };
+		const blank = row ? started : { ...started, drafts: draftsOf(entries, null) };
+		const unnamed = entries.flatMap((entry) =>
+			action?.suggests[ownerOf(entry)] ? [] : [entry.field.id]
+		);
+		const writable = writableIn(blank);
+		const model = counted({ ...started, writable, counted: countedIn(blank), ...kept }, unnamed);
+		return { ...model, appeared: [], writable: writableIn(model) };
 	};
 
 	const isDirty = (model: FormModel) => {
@@ -743,6 +830,7 @@ export const recordFormOf = (
 		return {
 			drafts: { ...model.drafts, ...stored.drafts },
 			labels: { ...model.labels, ...stored.labels },
+			suggested: model.suggested.filter((id) => !among.includes(id)),
 			base: {
 				drafts: { ...model.base.drafts, ...stored.drafts },
 				labels: { ...model.base.labels, ...stored.labels }
@@ -784,7 +872,11 @@ export const recordFormOf = (
 		const stored = draftsOf(entries, newest);
 		const inLines = entries.flatMap(({ field: { id }, lines }) => (lines ? [id] : []));
 		const settled = entries.flatMap(({ field: { id }, lines }) =>
-			!lines && !model.waiting.includes(id) && [before[id], stored[id]].includes(model.drafts[id])
+			!lines &&
+			!model.waiting.includes(id) &&
+			(model.suggested.includes(id)
+				? before[id] !== stored[id]
+				: [before[id], stored[id]].includes(model.drafts[id]))
 				? [id]
 				: []
 		);
@@ -794,7 +886,7 @@ export const recordFormOf = (
 			(id) => !inLines.includes(id) && (before[id] !== undefined || settled.includes(id))
 		);
 		const taken = { ...next, ...storedFor(next, settled), base: storedFor(next, compared).base };
-		return withReturned(withShown(taken, changed), entries);
+		return withReturned(withShown(counted(taken), changed), entries);
 	};
 
 	const follow = (model: FormModel, given: FormProps): FormModel => {
@@ -822,8 +914,9 @@ export const recordFormOf = (
 			: next;
 	};
 
-	const settle = (typed: FormModel, results: ReadSoFar): FormModel => {
-		const model = carry(typed, results);
+	const settle = (given: FormModel, results: ReadSoFar, held?: readonly string[]): FormModel => {
+		const arrived = files?.withArrived(viewOf(given).all, given) ?? given.drafts;
+		const model = carry({ ...given, drafts: arrived }, results, held);
 		const action = actionIn(model);
 		if (!action || model.waiting.length === 0) return withHelp(model, results);
 		const { drafts, labels, waiting, fallen } = fitted(
@@ -834,13 +927,15 @@ export const recordFormOf = (
 					? UNTOLD
 					: choicesIn({ ...model, drafts }, results, id, chosen)
 		);
-		const given = Object.keys(model.seen.given).filter((id) => model.waiting.includes(id));
+		const among = Object.keys(model.seen.given).filter((id) => model.waiting.includes(id));
 		const base = {
 			...model.base,
-			drafts: { ...model.base.drafts, ...Struct.pick(drafts, given) }
+			drafts: { ...model.base.drafts, ...Struct.pick(drafts, among) }
 		};
 		const next = { ...model, base, drafts, labels, waiting, fallen };
-		return withHelp({ ...next, writable: writableIn(next, viewOf(next).lost) }, results);
+		return model.refits > 0 && !Equal.equals(drafts, model.drafts)
+			? settle({ ...next, refits: model.refits - 1 }, results, held ?? [])
+			: withHelp({ ...next, counted: countedIn(next) }, results);
 	};
 
 	const type = (
@@ -848,51 +943,35 @@ export const recordFormOf = (
 		results: ReadSoFar,
 		{ input, draft, label, upload }: Draft & { readonly upload?: Starts | undefined }
 	) => {
-		const action = actionIn(model);
-		const drafts = { ...model.drafts, [input]: draft };
-		const mine = model.suggested.filter((id) => id !== input);
-		const shown = model.shown.filter((field) => !rule?.isLedBy(schema, field, input));
-		const { open } = viewOf({ ...model, drafts, shown });
-		const free = open.filter(
-			({ field: { id } }) => id !== input && (drafts[id] === '' || mine.includes(id))
-		);
-		const suggested = action ? suggestedIn(action, free, open, model.drafts, drafts) : {};
-		const changed = [input, ...Object.keys(suggested)];
-		const followers = action ? changed.flatMap((id) => followersOf(kit.inputs(action), id)) : [];
-		const touched = [...changed, ...followers];
 		const submits = model.submits && upload !== undefined && model.files.asks.includes(input);
 		const typed = {
 			...model,
-			drafts: { ...drafts, ...suggested },
+			drafts: { ...model.drafts, [input]: draft },
 			labels: { ...model.labels, [input]: label },
-			suggested: [...new Set([...mine, ...Object.keys(suggested)])],
-			shown,
-			waiting: [...new Set([...model.waiting.filter((id) => id !== input), ...followers])],
+			suggested: model.suggested.filter((id) => id !== input),
+			shown: model.shown.filter((field) => !rule?.isLedBy(schema, field, input)),
+			refits: Object.keys(model.drafts).length,
 			fallen: Struct.omit(model.fallen, [input]),
-			problems: model.problems.filter((problem) =>
-				stillTold(problem, open, touched, model.drafts, drafts)
-			),
 			submits,
 			stopped: !submits && (model.submits || model.stopped),
 			attempt: null,
 			files: (upload && files?.started(model, input, upload)) ?? model.files,
 			run: Run.Idle()
 		};
-		return settle(turned(model, typed), results);
+		const held = [input];
+		return settle(turned(model, counted(touched(model, typed, held), held)), results, held);
 	};
 
 	const takeTheirs = (model: FormModel, results: ReadSoFar, taken: readonly string[]) => {
-		const action = actionIn(model);
-		const followers = action ? taken.flatMap((id) => followersOf(kit.inputs(action), id)) : [];
 		const next = {
 			...model,
 			...storedFor(model, taken),
-			waiting: [...new Set([...model.waiting, ...followers])].filter((id) => !taken.includes(id)),
+			refits: Object.keys(model.drafts).length,
 			fallen: Struct.omit(model.fallen, taken),
 			shown: model.shown.filter((field) => !taken.includes(field)),
 			problems: model.problems.filter(({ inputs }) => !inputs.some((id) => taken.includes(id)))
 		};
-		return settle(turned(model, next), results);
+		return settle(turned(model, counted(touched(model, next, taken))), results);
 	};
 
 	const nameOf = ({ row, seen }: FormModel) =>
@@ -963,14 +1042,14 @@ export const recordFormOf = (
 	};
 
 	const told = ($: Step, model: FormModel, leaves = false) => {
-		const { drafts, labels } = model;
+		const typed = Struct.pick(model, ['drafts', 'labels', 'suggested', 'carried', 'counted']);
 		const step = $.set(model);
-		return look ? step.emit(FormEvents.Typed({ typed: { drafts, labels }, leaves })) : step;
+		return look ? step.emit(FormEvents.Typed({ typed, leaves })) : step;
 	};
 
 	const moved = ($: Step, id: string, state: UploadState) => {
 		const next = { ...$.model, ...files?.moved($.model, id, state) };
-		const model = withHelp(next, $.queries.choices);
+		const model = settle(next, $.queries.choices);
 		return model.submits ? submit($, model, true) : model;
 	};
 
@@ -1159,7 +1238,7 @@ export const recordFormOf = (
 					const row = stillLocked(current, model);
 					const fresh = startWith({ ...idle.seen, row }, idle.language, idle.round + 1);
 					return $.set(
-						withHelp(
+						settle(
 							{
 								...fresh,
 								former: knownIn(row, model.former),
@@ -1193,7 +1272,7 @@ export const recordFormOf = (
 							: successToast(live, told, action.tells?.(reply as never));
 				const next = $.set(
 					stays
-						? withHelp(
+						? settle(
 								{ ...startWith(model.seen, '', model.round + 1), again: true },
 								$.queries.choices
 							)
@@ -1266,8 +1345,9 @@ export const recordFormOf = (
 					seen: idle.seen,
 					writable: idle.writable,
 					told: idle.told,
-					suggested: idle.suggested,
+					suggested: idle.suggested.filter((id) => kept.has(id)),
 					carried: idle.carried,
+					counted: model.counted,
 					files: idle.files,
 					weighed: idle.weighed,
 					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(typed.drafts)) },
@@ -1284,7 +1364,7 @@ export const recordFormOf = (
 					'Save again to keep your changes.'
 				];
 				return $.set(
-					withHelp(
+					settle(
 						locked.length === 0 ? settled : refuse(settled, reasons.join(' '), 'Lacking'),
 						$.queries.choices
 					)
@@ -1326,14 +1406,14 @@ export const recordFormOf = (
 			const begun = startWith(props);
 			const begins = props.nested?.begins;
 			const model = begins ? type(begun, NOTHING_YET, begins) : begun;
-			return model.open ? withHelp(model, NOTHING_YET) : model;
+			return model.open ? settle(model, NOTHING_YET) : model;
 		},
 		onPropsChange: () => FormMessage.ChangedProps(),
 		update: {
 			ChangedProps: ($) => {
 				const model = follow($.model, $.props);
 				if (!model.open) return model;
-				const next = withHelp(model, $.queries.choices);
+				const next = settle(model, $.queries.choices);
 				const isOver = next.submits && next.waiting.length === 0 && !isUploading(next);
 				return isOver ? submit($, next, true) : next;
 			},
@@ -1485,13 +1565,10 @@ export const recordFormOf = (
 			const own = action ? kit.shapeOf(action) : 'dialog';
 			const shape = nested && own === 'page' ? 'panel' : own;
 			const paged = !look && shape === 'page';
-			const isLeftOut = (entry: Entry) =>
-				action === kit.create &&
-				!(entry.field.id in seen.given) &&
-				kit.staysClosed(ownerOf(entry), seen.person);
 			const linked = linking(model);
 			const hidden = ownEnd(model);
-			const isSeen = (entry: Entry) => access.get(entry.field.id) !== 'hidden' && !isLeftOut(entry);
+			const isSeen = (entry: Entry) =>
+				access.get(entry.field.id) !== 'hidden' && !isLeftOut(model, entry);
 			const visible = entries.filter(
 				(entry) => entry.field.id !== hidden && (lost.includes(entry.field.id) || isSeen(entry))
 			);
