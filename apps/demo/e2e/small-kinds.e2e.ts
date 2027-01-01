@@ -103,7 +103,7 @@ test('a person reaches the whole bar of the form above a long code on a phone', 
 	await open(page, await start(few), { path: '/locations/1/edit' });
 	await firstFocus(page);
 	const code = page.getByRole('textbox', { name: 'Door sign' });
-	await expect(code).toBeVisible();
+	await expect(code).toBeEditable();
 	const cancel = button(page, 'Cancel');
 	const edgeOf = async (part: typeof code) => (await part.boundingBox()) ?? { y: 0, height: 0 };
 	const [behind, bar] = await Promise.all([edgeOf(code), edgeOf(cancel)]);

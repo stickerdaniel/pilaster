@@ -1,10 +1,9 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { DIST } from '../src/testing/dist.ts';
 import { test as base } from './day.ts';
-import { firstFocus, open, set, test, visit, write } from './demo.ts';
+import { codeWith, firstFocus, open, set, test, visit, write } from './demo.ts';
 
 const ORIGIN = 'http://localhost';
 
@@ -254,10 +253,7 @@ test('without the code that cleans it a text stays plain, tags included', async 
 	start
 }) => {
 	await open(page, await start(few));
-	await page.route('**/*.js', async (route) => {
-		const code = await readFile(join(DIST, new URL(route.request().url()).pathname), 'utf8');
-		return code.includes(CUT) ? route.abort() : route.fallback();
-	});
+	await page.route(codeWith(CUT), (route) => route.abort());
 	await visit(page, PAGE);
 	await expect(shown(page)).toContainText('<h1>A kitchen for everybody</h1>');
 	await expect(shown(page).locator('*')).toHaveCount(0);
