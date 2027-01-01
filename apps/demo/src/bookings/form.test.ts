@@ -512,7 +512,7 @@ test('a chosen Start sets an empty End one hour later, and an End the person cho
 			yield* session.type(input('Start'), toInput(free + 2 * HOUR));
 			yield* end.toHaveValue(toInput(free + 3 * HOUR));
 			yield* session.type(input('Start'), '');
-			yield* end.toHaveValue(toInput(free + 3 * HOUR));
+			yield* end.toHaveValue('');
 			yield* session.type(input('Start'), toInput(free));
 			yield* end.toHaveValue(toInput(free + HOUR));
 

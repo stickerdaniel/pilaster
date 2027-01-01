@@ -312,7 +312,7 @@ export const accessIn = (
 	const kept = state ? valuesOf(state.record) : valuesIn(kit, entries, draftsOf(entries, null));
 	const own = state ? kept : unsetFor(kit);
 	const inputs = [...new Set(entries.flatMap((entry) => (entry.asked ? [ownerOf(entry)] : [])))];
-	const rule = ruleOf(schema);
+	const rule = ruleOf({ schema });
 	const asks = { person, held: state && kept, state, known, inputs, sets, shown, brought };
 	const usedWithout = (dropped: readonly string[]) => {
 		const values = { ...typed, ...Object.fromEntries(dropped.map((id) => [id, kept[id]])) };
@@ -387,30 +387,30 @@ export const lackingIn = (entries: readonly Entry[], drafts: Drafts) =>
 			entries.some((other) => ownerOf(other) === ownerOf(entry) && !isEmpty(other, drafts))
 	);
 
-const allParsed = (entries: readonly Entry[], drafts: Drafts): Values =>
-	Object.fromEntries(entries.map((entry) => [entry.field.id, parsed(entry, drafts)]));
+export const valuesAt = (entries: readonly Entry[], drafts: Drafts): Values =>
+	nestedIn(
+		entries,
+		Object.fromEntries(entries.map((entry) => [entry.field.id, parsed(entry, drafts)]))
+	);
 
 export const suggestedIn = (
 	action: AnyAction,
 	free: readonly Entry[],
-	open: readonly Entry[],
-	before: Drafts,
-	drafts: Drafts
-): Drafts => {
-	const [earlier, typed] = [before, drafts].map((each) => nestedIn(open, allParsed(open, each)));
-	return Object.fromEntries(
-		free.flatMap((entry) => {
-			const { field } = entry;
-			const owner = ownerOf(entry);
-			const [value, former] = [typed, earlier].map((values = {}) =>
-				valueIn({ [owner]: suggestedFor(action, owner, values, field) }, field)
-			);
-			return value === undefined || value === former
-				? []
-				: [[field.id, field.draft(value as never)]];
-		})
-	);
-};
+	anew: readonly string[],
+	before: Values,
+	drafts: Drafts,
+	valuesWith: (drafts: Drafts) => Values
+): Drafts =>
+	free.reduce((drafts, entry) => {
+		const { field } = entry;
+		const owner = ownerOf(entry);
+		if (typeof action.suggests[owner] === 'string') return drafts;
+		const [former, now = ''] = [before, valuesWith(drafts)].map((values) => {
+			const value = valueIn({ [owner]: suggestedFor(action, owner, values, field) }, field);
+			return value == null ? '' : field.draft(value as never);
+		});
+		return now === former && !anew.includes(field.id) ? drafts : { ...drafts, [field.id]: now };
+	}, drafts);
 
 export const ownProblemsIn = (open: readonly Entry[], drafts: Drafts): readonly Problem[] =>
 	open.flatMap((entry): readonly Problem[] => {
@@ -445,7 +445,7 @@ export const problemsIn = (
 	const plain = open.filter(({ lines }) => !lines);
 	const own = [...ownProblemsIn(plain, drafts), ...inLines];
 	const named = new Set(own.flatMap(({ inputs }) => inputs));
-	const foreseen = foreseenIn(action, nestedIn(open, allParsed(open, drafts)))
+	const foreseen = foreseenIn(action, valuesAt(open, drafts))
 		.filter(({ at }) => !at.some((input) => named.has(input)))
 		.map(({ at, text }) => ({ ...placeOf(open, at), message: text }));
 	return [...own, ...foreseen];

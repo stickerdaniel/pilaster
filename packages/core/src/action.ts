@@ -272,7 +272,7 @@ export interface AnyAction {
 	readonly shows: readonly string[];
 	readonly sections: Readonly<Record<string, readonly string[]>>;
 	readonly shape: Shape | 'auto' | undefined;
-	readonly suggests: { readonly [input in string]?: (typed: never) => unknown };
+	readonly suggests: { readonly [input in string]?: string | ((typed: never) => unknown) };
 	readonly when: { readonly [field in string]?: readonly unknown[] };
 	readonly during: ((record: never) => During<Rejected>) | undefined;
 	readonly blockedBy: ((record: never) => Rejected | undefined) | undefined;
@@ -1008,6 +1008,6 @@ export const suggestedFor = (
 	{ from, isStored, maxLength }: Pick<Field, 'from' | 'isStored' | 'maxLength'>
 ) => {
 	const suggest = action.suggests[input];
-	if (suggest) return suggest(typed as never);
+	if (suggest) return typeof suggest === 'function' ? suggest(typed as never) : undefined;
 	return from === undefined || isStored ? undefined : slugOf(wordsIn(typed[from]), maxLength);
 };

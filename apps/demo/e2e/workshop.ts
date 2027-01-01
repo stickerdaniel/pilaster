@@ -4,8 +4,19 @@ import { openWorkshop } from '../src/testing/workshop.ts';
 import { launch, type Late } from './launch.ts';
 
 type Opened = Effect.Success<typeof openWorkshop>;
-const handleOn = ({ changeJob, storedJob, archiveMachine, answers, line, sent }: Opened) => ({
+const handleOn = ({
+	changeJob,
+	changeRental,
+	storedJob,
+	archiveMachine,
+	answers,
+	line,
+	sent,
+	asked
+}: Opened) => ({
 	change: (changes: Parameters<typeof changeJob>[0]) => Effect.runPromise(changeJob(changes)),
+	changeRental: (changes: Parameters<typeof changeRental>[0]) =>
+		Effect.runPromise(changeRental(changes)),
 	archive: (id: string) => Effect.runPromise(Effect.asVoid(archiveMachine(id))),
 	stored: () => Effect.runPromise(storedJob),
 	hold: () => Effect.runPromise(Latch.close(answers)),
@@ -13,7 +24,11 @@ const handleOn = ({ changeJob, storedJob, archiveMachine, answers, line, sent }:
 	lose: () => {
 		line.isDown = true;
 	},
-	sent: () => [...sent]
+	beforeSave: (changes: Parameters<typeof changeRental>[0]) => {
+		line.before = Effect.andThen(Effect.orDie(changeRental(changes)), Latch.await(answers));
+	},
+	sent: () => [...sent],
+	asked: () => [...asked]
 });
 
 declare global {

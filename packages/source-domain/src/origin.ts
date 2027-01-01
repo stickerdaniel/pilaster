@@ -38,6 +38,7 @@ import { checkJoining } from './own-names.ts';
 import type { SecretParts } from './secret-parts.ts';
 import { markedBy } from './secret-marks.ts';
 import type { TableShape } from './store.ts';
+import type { Suggests } from './suggests.ts';
 import type { AnyRecord, AnySighted, Checked, Rules, RulesOn, Where } from './sight.ts';
 
 export interface ByHand<
@@ -254,6 +255,7 @@ export interface Listed {
 	readonly title: string;
 	readonly shape: TableShape;
 	readonly takesLens: boolean;
+	readonly suggests: Suggests;
 	readonly ownFilters: AnyResource['ownFilters'];
 	readonly rows: Domain.Projection.Any;
 	readonly past?: { readonly rows: Domain.Projection.Any; readonly table: string } | undefined;
@@ -317,7 +319,7 @@ export const chosenFrom = (relation: RecordSchema, field: string) => {
 const known = new WeakMap<Listed, readonly Reference[]>();
 
 export const referencesOf = (resource: Listed): readonly Reference[] => {
-	const { origin, resourceName, shape } = resource;
+	const { origin, resourceName, shape, suggests } = resource;
 	const found = known.get(resource);
 	if (found) return found;
 	const { schema } = origin.sighted;
@@ -336,18 +338,23 @@ export const referencesOf = (resource: Listed): readonly Reference[] => {
 			);
 		return { ...reference, target };
 	});
-	const name = origin.aggregate.aggregateName;
-	for (const [copy, path] of Object.entries(useIn(schema).derives)) {
-		const chosen = references.find(({ field }) => field === referenceIn(path))?.target.origin;
-		if (!chosen) continue;
-		const { sighted, aggregate } = chosen;
-		checkOpen(name, copy, path, sighted.access);
-		if (CHECKED)
-			checkPath({ name, schema }, copy, path, {
-				name: aggregate.aggregateName,
-				schema: sighted.schema
-			});
-	}
+	const checkPaths = (word: string, name: string, paths: Suggests) => {
+		for (const [field, path] of Object.entries(paths)) {
+			const chosen =
+				typeof path === 'string' && references.find((each) => each.field === referenceIn(path));
+			if (!chosen) continue;
+			const { sighted, aggregate } = chosen.target.origin;
+			const at = `${word} of ${name} has ${field} from ${path}`;
+			checkOpen(at, path, sighted.access);
+			if (CHECKED)
+				checkPath(at, { name, schema }, field, path, {
+					name: aggregate.aggregateName,
+					schema: sighted.schema
+				});
+		}
+	};
+	checkPaths('derives', origin.aggregate.aggregateName, useIn(schema).derives);
+	checkPaths('suggests', resourceName, suggests);
 	known.set(resource, references);
 	return references;
 };

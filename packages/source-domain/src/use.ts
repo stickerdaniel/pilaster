@@ -127,7 +127,7 @@ const checkUsed = (at: string, schema: Schema.Constraint, condition: Conditions[
 		);
 };
 
-const ownFieldAt = (
+export const ownFieldAt = (
 	at: string,
 	{ fields }: RecordSchema,
 	field: string,
