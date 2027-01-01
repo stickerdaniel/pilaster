@@ -65,7 +65,7 @@ for (const { kind, title, path, file, first } of [
 		await signOut(page);
 		const above = signs(signIn(page)).first();
 		await expect(above).toBeVisible();
-		expect(await isDrawn(above)).toBe(true);
+		await expect.poll(() => isDrawn(above)).toBe(true);
 		await expect(above).toHaveCSS('width', '32px');
 		await expect(above).toHaveCSS('height', '32px');
 		if (kind === 'an icon') await expect(above).toHaveCSS('stroke-width', '1.5px');
@@ -87,8 +87,9 @@ test('a panel without a logo shows its title alone, over the icons of the menu',
 	expect((await boxOf(bell(page))).y).toBe(16);
 
 	await signOut(page);
-	const top = await boxOf(signIn(page).getByRole('heading', { name: 'Sign in' }));
-	expect((await boxOf(signs(signIn(page)).first())).y).toBeGreaterThan(top.y);
+	const title = page.getByRole('heading', { name: 'Sign in' });
+	await expect(title).toBeVisible();
+	await expect(signs(signIn(page).locator('div', { has: title }))).toHaveCount(0);
 });
 
 test('the narrow menu without a logo and without the bell starts with its first page', async ({

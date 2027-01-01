@@ -116,7 +116,6 @@ const nounFor = ({ of: { noun } }: AnyMetric, count: number) =>
 	count === 1 ? noun.one : noun.other;
 
 const WIDTH_OF_A_SIGN = 0.57;
-const fitting = (text: string) => `min(1em, ${100 / (WIDTH_OF_A_SIGN * text.length)}cqi)`;
 
 const total = <Msg>(
 	h: Html.H<Msg>,
@@ -139,10 +138,14 @@ const total = <Msg>(
 	const { now } = reading;
 	const isIdle = now === 0 && metric.period === undefined;
 	const text = now === null ? '-' : amounts.text(now);
-	return box.children(
+	return box.style({ '--ems': String(WIDTH_OF_A_SIGN * text.length) }).children(
 		h.span
-			.class(cn('whitespace-nowrap', isIdle && 'font-normal text-muted-foreground'))
-			.style({ fontSize: fitting(text) })
+			.class(
+				cn(
+					'text-[length:min(1em,100cqi/var(--ems))] whitespace-nowrap',
+					isIdle && 'font-normal text-muted-foreground'
+				)
+			)
 			.attr('title', now !== null && amounts.isLarge(now) ? amounts.full(now) : undefined)
 			.children(text),
 		counts(metric) &&
@@ -204,7 +207,7 @@ export const numberCard = <Msg>(h: Html.H<Msg>, card: Card<Msg>) => {
 			heading(h, card, true),
 			h.div
 				.class(
-					'@container col-span-2 row-start-2 flex flex-wrap content-start items-center justify-between gap-x-2 gap-y-1 md:contents'
+					'col-span-2 row-start-2 flex flex-wrap content-start items-center justify-between gap-x-2 gap-y-1 md:contents'
 				)
 				.children(
 					h.div
@@ -215,7 +218,10 @@ export const numberCard = <Msg>(h: Html.H<Msg>, card: Card<Msg>) => {
 								card,
 								state,
 								undefined,
-								'gap-1.5 md:@container md:col-span-2 md:min-h-9 md:text-3xl md:leading-9'
+								cn(
+									'gap-1.5 md:col-span-2 md:min-h-9 md:text-3xl md:leading-9',
+									reading && '@container grow basis-[min(100%,var(--ems)*1em)]'
+								)
 							)
 						),
 					h.div.class('text-muted-foreground md:col-start-2 md:row-start-1').children(badge())

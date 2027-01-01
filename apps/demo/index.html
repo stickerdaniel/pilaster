@@ -4,12 +4,37 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="color-scheme" content="light dark" />
+		<script>
+			document.documentElement.classList.toggle(
+				'dark',
+				matchMedia('(prefers-color-scheme: dark)').matches
+			);
+			addEventListener(
+				'error',
+				({ target }) => {
+					const app = document.getElementById('app');
+					const sentence = document.getElementById('not-loaded');
+					if (!sentence || (target instanceof Element && !(target instanceof HTMLScriptElement)))
+						return;
+					const follow = () => (sentence.hidden = app.children.length > 0);
+					follow();
+					new MutationObserver(follow).observe(app, { childList: true });
+					sentence.querySelector('button').onclick = () => location.reload();
+				},
+				true
+			);
+		</script>
 		<link rel="icon" href="./src/brand/favicon.ico" sizes="32x32" />
 		<link rel="icon" href="./src/brand/favicon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="./src/brand/apple-touch-icon.png" />
 		<title>Pilaster admin</title>
-		<style>
-			#not-loaded {
+	</head>
+	<body>
+		<div id="app"></div>
+		<p
+			id="not-loaded"
+			role="alert"
+			style="
 				position: fixed;
 				inset: 0;
 				margin: 0;
@@ -18,38 +43,25 @@
 				background: Canvas;
 				color: CanvasText;
 				font: 1rem / 1.5 system-ui;
-			}
-			#not-loaded button {
-				min-height: 2.75rem;
-				padding: 0 0.75rem;
-				border: 1px solid;
-				border-radius: 0.5rem;
-				background: none;
-				color: inherit;
-				font: inherit;
-			}
-			#not-loaded[hidden],
-			#app:not(:empty) ~ #not-loaded {
-				display: none;
-			}
-		</style>
-	</head>
-	<body>
-		<div id="app"></div>
-		<p id="not-loaded" role="alert" hidden>
+			"
+			hidden
+		>
 			This page did not arrive.
-			<button type="button" onclick="location.reload()">Load it again</button>
+			<button
+				type="button"
+				style="
+					min-height: 2.75rem;
+					padding: 0 0.75rem;
+					border: 1px solid;
+					border-radius: 0.5rem;
+					background: none;
+					color: inherit;
+					font: inherit;
+				"
+			>
+				Load it again
+			</button>
 		</p>
-		<script>
-			addEventListener(
-				'error',
-				({ target }) => {
-					const isExtra = target instanceof HTMLLinkElement || target instanceof HTMLImageElement;
-					if (!isExtra) document.getElementById('not-loaded').hidden = false;
-				},
-				true
-			);
-		</script>
 		<script type="module" src="/src/main.ts"></script>
 	</body>
 </html>

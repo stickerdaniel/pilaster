@@ -722,6 +722,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			const move = opens === undefined && !lens?.sort ? whole.ordered?.move : undefined;
 			return move && holds(person)(move.right) ? move : undefined;
 		},
+		mayDo: ({ right }: AnyAction, person: string) => holds(person)(right),
 		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
 		aloneFor: (person: string) => alone.filter(({ right }) => holds(person)(right)),
 		mayAct: (person: string) => hasRecordLinks(acts) || onRowFor(person).length > 0,

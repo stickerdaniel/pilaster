@@ -8,6 +8,7 @@ import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as Semaphore from 'effect/Semaphore';
 import * as Stream from 'effect/Stream';
+import * as Struct from 'effect/Struct';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Query, QueryPersistence, Router } from 'effect/ui';
 import type { LogoSource } from '../logo.ts';
@@ -110,9 +111,19 @@ export class Sessions extends Context.Service<
 						Option.isNone(textFrom(found.person))
 					);
 				};
+				const fieldsOfAnotherRelease = ({ token }: Known) => {
+					const found = stored();
+					if (found?.token !== token) return {};
+					const own = Option.getOrNull(textFrom(found.person));
+					return own === null ? {} : Struct.omit(found.person, Object.keys(JSON.parse(own)));
+				};
 				const keep = (session: Known | null) => {
 					const text =
-						session && `{"person":${session.person},"token":${JSON.stringify(session.token)}}`;
+						session &&
+						JSON.stringify({
+							person: { ...fieldsOfAnotherRelease(session), ...JSON.parse(session.person) },
+							token: session.token
+						});
 					const kept = text === null ? store.remove(STORED) : store.set(STORED, text);
 					return Effect.ignore(
 						Effect.tap(kept, () => Effect.sync(() => (known = text ?? undefined)))

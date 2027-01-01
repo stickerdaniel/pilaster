@@ -182,6 +182,7 @@ export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 export { Switch } from './shadcn/switch.ts';
 export { Tabs, TabsList, TabsTrigger } from './shadcn/tabs.ts';
 export { Textarea } from './shadcn/textarea.ts';
+export { LateTip, loadTip } from './shadcn/late-tip.ts';
 export { Tooltip, TooltipContent } from './shadcn/tooltip.ts';
 export {
 	failedToast,

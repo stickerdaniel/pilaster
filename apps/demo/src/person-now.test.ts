@@ -1,4 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
+import { format } from 'node:util';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -325,6 +326,114 @@ test('an open edit form keeps what was typed while the role is away, and saves i
 		})
 	));
 
+const { id: requested = '', roomId = '' } =
+	few.bookings.find(({ status }) => status === 'requested') ?? {};
+
+test.each([
+	{
+		what: 'a new room',
+		at: '/rooms/new',
+		typed: ['Name', 'Capacity'],
+		submit: 'Create room'
+	},
+	{
+		what: 'a changed room',
+		at: `/rooms/${few.rooms[0]?.id}/edit`,
+		typed: ['Name'],
+		submit: 'Save'
+	},
+	{
+		what: 'the reason of an action',
+		at: `/bookings/${requested}`,
+		opens: 'Decline',
+		typed: ['Reason'],
+		submit: 'Decline booking'
+	}
+])('$what that was refused without the role is saved once the role is back', (form) =>
+	run(
+		Effect.gen(function* () {
+			const { url, changePerson, makeMember } = yield* startDemo(few);
+			const session = yield* visit(url, { person: ADA, url: form.at });
+			yield* session.answered;
+			if (form.opens) yield* session.click(button(form.opens));
+			const inputs = form.typed.map((label) => HtmlLocator.label(label));
+			for (const input of inputs) yield* session.type(input, '12');
+			yield* makeMember(ADA);
+			const submit = Locator.inside(surface, button(form.submit));
+			yield* session.click(submit);
+			yield* session.answered;
+			const refusals = () =>
+				session.root
+					.all(HtmlLocator.role('alert'))
+					.map(Locator.textOf)
+					.filter((text) => text.includes('You do not have the right to do this.'));
+			yield* changePerson(ADA, { name: 'Ada Moor' });
+			yield* comeBack(session);
+			expect(whoStands(session)).toContain('Ada MoorMember');
+			expect(refusals()).toHaveLength(1);
+			yield* session.expect(submit).toBeAbsent();
+			yield* changePerson(ADA, { role: 'office' });
+			yield* comeBack(session);
+			expect(refusals()).toEqual([]);
+			for (const input of inputs) yield* session.expect(input).toHaveValue('12');
+			yield* session.click(submit);
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.expect(signIn).toBeAbsent();
+		})
+	)
+);
+
+test('a refusal stays when the record changes and the person does not', () =>
+	run(
+		Effect.gen(function* () {
+			const bookings = few.bookings.map((booking) =>
+				booking.id === requested ? { ...booking, personId: ADA } : booking
+			);
+			const { url, client, makeMember } = yield* startDemo({ ...few, bookings });
+			const session = yield* visit(url, {
+				person: ADA,
+				url: `/bookings/${requested}`,
+				changed: {
+					answered: inPulse((body) =>
+						body.replace(/("person":\{"id":"4"[^}]*"role":)"member"/, '$1"office"')
+					)
+				}
+			});
+			yield* session.answered;
+			yield* session.click(button('Decline'));
+			yield* session.type(HtmlLocator.label('Reason'), '12');
+			yield* makeMember(ADA);
+			yield* session.click(Locator.inside(surface, button('Decline booking')));
+			yield* session.answered;
+			const refusal = Locator.inside(surface, HtmlLocator.role('alert'));
+			yield* session.expect(refusal).toHaveText(/You do not have the right to do this\./);
+			const changes = { reason: 'Choir' };
+			yield* client.ChangeBooking({ bookingId: requested, roomId, revision: 1, changes });
+			yield* comeBack(session);
+			yield* session.expect(Locator.text('Choir')).toExist();
+			yield* session.expect(refusal).toHaveText(/You do not have the right to do this\./);
+		})
+	));
+
+test('the refusal of an action without a form stays until the person closes it', () =>
+	run(
+		Effect.gen(function* () {
+			const part = few.parts.find(({ internal, price }) => internal && price !== null);
+			const { url, changePerson, makeMember } = yield* startDemo(few);
+			const session = yield* visit(url, { person: ADA, url: `/parts/${part?.id}` });
+			yield* session.answered;
+			yield* makeMember(ADA);
+			yield* session.click(button('Show to everybody'));
+			yield* session.answered;
+			const refusal = Locator.inside(surface, HtmlLocator.role('alert'));
+			yield* session.expect(refusal).toHaveText(/You do not have the right to do this\./);
+			yield* changePerson(ADA, { role: 'office' });
+			yield* comeBack(session);
+			yield* session.expect(refusal).toHaveText(/You do not have the right to do this\./);
+		})
+	));
+
 test('a column that the schema does not name reaches neither the answer nor the browser', () =>
 	run(
 		Effect.gen(function* () {
@@ -364,7 +473,7 @@ test('a new role leaves everything that the browser keeps of the person', () =>
 test('a person who does not fit the class leaves the rest of the pulse, and no value of theirs is in the log', () => {
 	const lines: string[] = [];
 	const spies = (['log', 'error'] as const).map((level) =>
-		vi.spyOn(console, level).mockImplementation((...told) => void lines.push(told.join()))
+		vi.spyOn(console, level).mockImplementation((...told) => void lines.push(format(...told)))
 	);
 	return run(
 		Effect.gen(function* () {
@@ -384,6 +493,7 @@ test('a person who does not fit the class leaves the rest of the pulse, and no v
 			}
 			expect(whoStands(session)).toContain(`${nameOf(ADA)}Office`);
 			expect(lines.join('\n')).toContain('teamIds');
+			expect(lines.join('\n')).toContain(`person: '${ADA}'`);
 			expect(lines.join('\n')).not.toContain('Quagga');
 		})
 	).finally(() => spies.forEach((spy) => spy.mockRestore()));
@@ -466,11 +576,12 @@ test('a tab of the release before leaves the open form of a newer tab, and the t
 			const row = { ...personWith(ADA), name: 'Ada Moor' };
 			yield* changePerson(ADA, { name: 'Ada Moor' });
 			yield* old.learn(yield* knownTo(old), row);
-			expect(keptIn(signedIn).person).toEqual({ id: ADA, name: 'Ada Moor' });
+			expect(keptIn(signedIn).person).toEqual(row);
 			yield* session.hold(['PilasterPulse']);
 			yield* session.setVisible(false);
 			yield* session.setVisible(true);
 			yield* session.settled;
+			expect(whoStands(session)).toContain('Ada MoorOffice');
 			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
 			yield* session.expect(signIn).toBeAbsent();
 			yield* session.answered;
@@ -505,17 +616,64 @@ test.each([
 	)
 );
 
-test('a newer tab keeps its session over a reload, also when a change was taken back before it asked', () =>
+const personIn = Effect.gen(function* () {
+	const store = yield* KeyValueStore.KeyValueStore;
+	const kept = JSON.parse((yield* store.get('session')) ?? 'null') as { readonly person: unknown };
+	return kept.person;
+});
+const asOffice = { ...ada, role: 'office' };
+
+test('a newer tab keeps its session when the stored person does not fit its class, and writes the person again', () =>
 	run(
 		Effect.gen(function* () {
+			const store = yield* KeyValueStore.KeyValueStore;
 			const withRole = Schema.Struct({ ...Ada, role: Schema.String });
-			const asOffice = { ...ada, role: 'office' };
 			const newer = yield* startedWith(withRole);
 			yield* newer.signIn({ person: asOffice, token: 'first' });
-			const old = yield* startedWith(Schema.Struct(Ada));
-			yield* old.learn(yield* knownTo(old), { ...asOffice, name: 'Ada Moor' });
+			yield* store.set('session', JSON.stringify({ person: ada, token: 'first' }));
 			yield* newer.followStore;
 			yield* newer.learn(yield* knownTo(newer), asOffice);
+			expect(yield* isSignedIn(newer)).toBe(true);
 			expect(yield* isSignedIn(yield* startedWith(withRole))).toBe(true);
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
 	));
+
+const withOptionalRole = Schema.Struct({ ...Ada, role: Schema.optionalKey(Schema.String) });
+
+test('a tab of the release before keeps the field that it does not know', () =>
+	run(
+		Effect.gen(function* () {
+			const newer = yield* startedWith(withOptionalRole);
+			yield* newer.signIn({ person: asOffice, token: 'first' });
+			const old = yield* startedWith(Schema.Struct(Ada));
+			yield* old.learn(yield* knownTo(old), { ...ada, name: 'Ada Moor' });
+			yield* newer.followStore;
+			const { person } = yield* knownTo(newer);
+			expect(JSON.parse(person)).toEqual({ ...asOffice, name: 'Ada Moor' });
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+test('a field that the server takes away is gone in the store when the class knows it', () =>
+	run(
+		Effect.gen(function* () {
+			const sessions = yield* startedWith(withOptionalRole);
+			yield* sessions.signIn({ person: asOffice, token: 'first' });
+			yield* sessions.learn(yield* knownTo(sessions), ada);
+			expect(yield* personIn).toEqual(ada);
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+test.each([
+	{ what: 'person', person: { id: 'bo', name: 'Bo' }, token: 'first' },
+	{ what: 'session', person: ada, token: 'second' }
+])('a tab of the release before gives no field to another $what', ({ person, token }) =>
+	run(
+		Effect.gen(function* () {
+			const newer = yield* startedWith(withOptionalRole);
+			yield* newer.signIn({ person: asOffice, token: 'first' });
+			const old = yield* startedWith(Schema.Struct(Ada));
+			yield* old.signIn({ person, token });
+			expect(yield* personIn).toEqual(person);
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	)
+);

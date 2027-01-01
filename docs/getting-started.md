@@ -15,7 +15,15 @@ bun add --dev vite@8.4.4 tailwindcss@4.3.5 @tailwindcss/vite@4.3.5 typescript@6.
 
 Set `"type": "module"` in `package.json`, and copy `index.html`, `vite.config.ts` and `tsconfig.json` from the example. The code on this page leaves out the imports and some small declarations. The example has them.
 
-`index.html` also has the sentence for a person whose browser gets no script of your app, with a button that loads the page again. Change its words and its look there. A page with a [Content Security Policy](https://developer.mozilla.org/docs/Web/HTTP/Guides/CSP) has to allow the short script and the button, because both stand in the page itself.
+`index.html` also has a short script. It gives the page the light or dark colors of the device before your app arrives. When the browser gets no script of your app, it shows a sentence with a button that loads the page again. Change the words and the look of the sentence there.
+
+A page with a [Content Security Policy](https://developer.mozilla.org/docs/Web/HTTP/Guides/CSP) has to allow this script and the style attributes, which give a menu its place and a column its width. Send this policy with the page that `bunx vite build` makes:
+
+```http
+Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-zwgsnUyVsFfP/5/0hoWokQZwKDO4PKdBuEAz0Wg/a5w='; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:
+```
+
+The hash belongs to the script. After a change to the script, Chrome and Firefox name the new hash in their console. A bucket for [files](files.md#a-bucket) needs its origin in `connect-src`, `frame-src` and `img-src`, each beside `'self'`.
 
 ## Say who asks
 
