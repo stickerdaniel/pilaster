@@ -46,7 +46,8 @@ class LocationRecord extends Records.Aggregate('Location', {
 class Locations extends Records.Resource('Locations', {
 	from: LocationRecord,
 	right: MayOpenRooms,
-	title: 'name'
+	title: 'name',
+	copies: true
 }) {}
 
 const Room = Schema.Struct({

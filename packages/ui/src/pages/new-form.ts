@@ -71,10 +71,8 @@ const takenBy = (rejection: unknown, { id = '' }: Readonly<Record<string, string
 		readonly _tag: string;
 		readonly field: string;
 		readonly id: string;
-		readonly reason?: string;
 	};
-	if (refused._tag === 'RecordTaken')
-		return refused.id === '' || refused.reason ? null : { field: refused.field, id: refused.id };
+	if (refused._tag === 'RecordTaken') return { field: refused.field, id: refused.id };
 	return refused._tag === 'RecordExists' && id !== '' ? { field: 'id', id } : null;
 };
 

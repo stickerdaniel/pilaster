@@ -179,6 +179,7 @@ test('a taken name of a hidden location shows no name and no way to it', () =>
 		yield* page.ask(inside(ROOM, field('Location')), 'location', 'vault nine');
 		yield* page.press(create);
 		yield* page.expect(inside(LOCATION, alert)).toHaveText('This name is taken.');
+		yield* page.settled;
 		yield* page.expect(Locator.text('Vault Nine')).toBeAbsent();
 		yield* page.expect(HtmlLocator.role('button', { name: /^Use / })).toBeAbsent();
 		yield* page.expect(dialog(LOCATION)).toExist();
@@ -199,15 +200,18 @@ test('the name of an archived location is refused, and only who may see it reads
 			yield* page.ask(inside(ROOM, field('Location')), 'location', typed);
 			yield* page.press(create);
 			yield* page.expect(inside(LOCATION, alert)).toHaveText(text);
+			yield* page.settled;
 			yield* page.expect(HtmlLocator.role('button', { name: /^Use / })).toBeAbsent();
 		}
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('a copy of a location leaves the name to the person, and the page names a taken one', () =>
 	Effect.gen(function* () {
-		const page = yield* open('/locations/new?copy-of=annex');
+		const has = [['vault', 'Vault Nine', true]] as const;
+		const page = yield* open('/locations/new?copy-of=vault', { has });
+		yield* page.expect(HtmlLocator.role('checkbox', { name: 'Secret' })).toBeChecked();
 		yield* page.expect(name).toHaveValue('');
-		yield* page.type(name, 'North Annex');
+		yield* page.type(name, 'Vault Nine');
 		yield* page.press(create);
 		yield* page.expect(inside(LOCATION, alert)).toHaveText('This name is taken.');
 	}).pipe(Effect.scoped, Effect.runPromise));
