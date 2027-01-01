@@ -16,7 +16,7 @@ import { oneProcessWith, type Seams } from './one-process.ts';
 import type { startPostgres } from './postgres.ts';
 import { openShop, SECRET, type OpenShop, type Release } from './shop.ts';
 
-type Step = 'begin' | 'dropNotices' | 'forgetRows' | 'emptyLines';
+type Step = 'look' | 'begin' | 'dropNotices' | 'forgetRows' | 'emptyLines';
 type Postgres = Effect.Success<typeof startPostgres>;
 export interface Serving extends Release {
 	readonly clock?: Clock.Clock;
@@ -58,7 +58,11 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 					here,
 					secretKeys,
 					counts,
-					journalOf,
+					journalOf: (aggregate) =>
+						Effect.map(
+							journalOf(aggregate),
+							(journal) => journal && each(journal, { page: 'look' })
+						),
 					notices: each(notices, { dropFor: 'dropNotices' })
 				})
 		)

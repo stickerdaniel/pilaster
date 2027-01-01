@@ -487,7 +487,9 @@ test.concurrent(
 				yield* isFinished(ada, 'cup', '60 seconds');
 				yield* eventually(database.places, (places) => places.length === 0, '60 seconds');
 				yield* staysEmpty(database);
-				expect(yield* database.idsIn('Customers.1')).toEqual(['cap']);
+				expect((yield* ada.CustomerPage(ARCHIVED)).entries).toMatchObject([
+					{ record: { id: 'cap' } }
+				]);
 			})
 		),
 	LONG

@@ -13,6 +13,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { ListFilling, RecordStore } from './index.ts';
 import { listedFor } from './origin.ts';
+import { DELETIONS_NAME } from './postgres-deletions.ts';
 import { layerPostgres } from './postgres.ts';
 import type { Journal } from './store.ts';
 import { oneProcessWith } from './testing/one-process.ts';
@@ -175,7 +176,7 @@ const openInn = Effect.gen(function* () {
 		).pipe(Effect.provide(built), Effect.timeout('40 seconds'));
 		const erased = (id: string) =>
 			Effect.map(
-				sql`SELECT 1 FROM pilaster_deletions WHERE id = ${id} AND due IS NULL`,
+				sql`SELECT 1 FROM ${sql(DELETIONS_NAME)} WHERE id = ${id} AND due IS NULL`,
 				(found) => found.length === 1
 			);
 		return { ada, guests, exported, full, erased, told, stop: Scope.close(server, Exit.void) };
@@ -361,7 +362,10 @@ test(
 				});
 				yield* read.await;
 				yield* next.ada.DeleteGuest({ id: 'ann' });
-				yield* eventually(next.ada.GuestDetails({ id: 'ann' }), (found) => found?.record == null);
+				yield* eventually(
+					next.ada.GuestDetails({ id: 'ann' }),
+					(found) => found?.deletion?.state === 'finished'
+				);
 				yield* eventually(next.erased('ann'), (isErased) => isErased);
 				yield* gate.open;
 				yield* next.full;
