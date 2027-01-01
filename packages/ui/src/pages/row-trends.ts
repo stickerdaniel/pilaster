@@ -1,12 +1,12 @@
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import type { Query } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { cn, Skeleton } from '#repo/components/internal';
+import { Skeleton } from '#repo/components/internal';
 import type { AnyMetric, AnyResource, TallyWithEach } from '#repo/core';
 import { countedForEach } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
 import { queriesOf, refusalIn } from '../resource/resource-queries.ts';
-import { END_GAP, type Column } from '../table/paged-table.ts';
+import type { Column } from '../table/paged-table.ts';
 import type * as Drawn from './trend-in-row.ts';
 
 export interface RowTrend {
@@ -75,8 +75,8 @@ export const rowTrendColumn = (
 	const { id, title, metric, as } = trend;
 	const isPlain = metric.period === undefined;
 	const align = as ? undefined : 'end';
-	const skeleton = <Msg>(h: Html.H<Msg>) =>
-		Skeleton(h, { class: cn(isPlain ? 'h-4 w-8' : 'h-6 w-24', align && 'ml-auto') });
+	const bar = as ? 'h-4 w-8' : 'ml-auto h-4 w-8';
+	const skeleton = <Msg>(h: Html.H<Msg>) => Skeleton(h, { class: isPlain ? bar : 'h-6 w-full' });
 	const isLost = results.some(
 		(result) =>
 			!AsyncResult.isInitial(result) &&
@@ -86,7 +86,7 @@ export const rowTrendColumn = (
 	return {
 		id,
 		title,
-		width: Math.max(isPlain && !isLost ? 100 : 208, title.length * 8 + 16) + (align ? END_GAP : 0),
+		width: Math.max(isPlain && !isLost ? 100 : 208, title.length * 8 + 16),
 		align,
 		skeleton,
 		cell: (h, row) => drawnIn?.(h, row) ?? (isLost ? h.span : skeleton(h)),

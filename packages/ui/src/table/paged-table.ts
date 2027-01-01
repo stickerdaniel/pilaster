@@ -55,8 +55,8 @@ export interface Column<Row, Field extends string> {
 	readonly cell: <Msg>(h: Html.H<Msg>, row: Row, now: number) => View.Content<Msg>;
 }
 
-export const END_GAP = 8;
 const AT_END = 'pr-4 text-right';
+const ROOM = '[--pencil:0px] max-md:[--pencil:32px] pointer-coarse:[--pencil:32px]';
 
 export interface Page<Row> {
 	readonly entries: readonly Row[];
@@ -222,8 +222,15 @@ export const PagedTable = <
 	const needed =
 		widthOf(start, { actions: !!actions, ticks: !!selecting, order: !!order }) - EDGES_PX;
 	const spread = (px: number) => `max(${px}px, ${((px / needed) * 100).toFixed(3)}cqw)`;
-	const widths = columns.map(({ id, width }) =>
-		start.some((column) => column.id === id) ? spread(width) : `${width}px`
+	const hasPencil = ({ id, align }: Column<Row, Field>) =>
+		align && options.pencils && options.pencils.of(id) !== false;
+	const roomFor = (column: Column<Row, Field>, width: string) =>
+		hasPencil(column) ? `calc(${width} + var(--pencil))` : width;
+	const widths = columns.map((column) =>
+		roomFor(
+			column,
+			start.some(({ id }) => column.id === id) ? spread(column.width) : `${column.width}px`
+		)
 	);
 	const least = [
 		order ? spread(ORDER_PX) : '0px',
@@ -245,7 +252,7 @@ export const PagedTable = <
 			.key(column.id)
 			.style({
 				width: widths[index],
-				minWidth: `${column.width}px`
+				minWidth: roomFor(column, `${column.width}px`)
 			});
 		const { sort, again } = column;
 		if (again !== undefined)
@@ -527,7 +534,9 @@ export const PagedTable = <
 			: undefined) ??
 		table.children(head, tbody.children(body()));
 
-	const frame = h.div.class('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border');
+	const frame = h.div.class(
+		cn('flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md border', options.pencils && ROOM)
+	);
 	const framed = (selecting ? frame.on('keydown', pressedAll, { preventDefault: true }) : frame)
 		.style({
 			'--least': `calc(${least})`,

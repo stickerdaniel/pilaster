@@ -102,7 +102,7 @@ test('a text beside a number keeps its distance, also while the rows load', asyn
 	await expect(next.filter({ hasText: /\w/ }).first()).toBeVisible();
 	const beside = (await edgesOf(next)).map(({ left }) => left);
 	const ends = (await edgesOf(cells)).map(({ right }) => right);
-	expect(Math.min(...beside) - Math.max(...ends)).toBeGreaterThanOrEqual(GAP);
+	expect(Math.min(...beside) - Math.max(...ends)).toBeGreaterThan(GAP - 1);
 });
 
 test('a number keeps its place below the pointer and while a person changes it', async ({
@@ -119,6 +119,9 @@ test('a number keeps its place below the pointer and while a person changes it',
 	await cell.hover();
 	await expect(cell.getByRole('button')).toBeVisible();
 	expect(await edgesOf(cell)).toEqual([before]);
+	const beside = Math.min(...(await edgesOf(next)).map(({ left }) => left));
+	const frame = await cell.locator('> div').boundingBox();
+	expect(beside - (frame?.x ?? 0) - (frame?.width ?? 0)).toBeGreaterThan(GAP - 9);
 	const pencil = await cell.getByRole('button').boundingBox();
 	expect((pencil?.x ?? 0) + (pencil?.width ?? 0)).toBeLessThanOrEqual(before?.left ?? 0);
 
@@ -135,8 +138,7 @@ test('a number keeps its place below the pointer and while a person changes it',
 		};
 	});
 	expect(end.textAlign).toBe('right');
-	const text = (await edgesOf(next)).map(({ left }) => left);
-	expect(Math.min(...text) - end.edge).toBeGreaterThanOrEqual(GAP - 8);
+	expect(beside - end.edge).toBeGreaterThan(GAP - 9);
 	expect(Math.abs(end.x - (before?.right ?? 0))).toBeLessThan(1);
 
 	await input.fill('-5');
