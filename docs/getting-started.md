@@ -15,12 +15,12 @@ bun add --dev vite@8.4.4 tailwindcss@4.3.5 @tailwindcss/vite@4.3.5 typescript@6.
 
 Set `"type": "module"` in `package.json`, and copy `index.html`, `vite.config.ts` and `tsconfig.json` from the example. The code on this page leaves out the imports and some small declarations. The example has them.
 
-`index.html` also has a short script. It gives the page the light or dark colors of the device before your app arrives. When the browser gets no script of your app, it shows a sentence with a button that loads the page again. Change the words and the look of the sentence there.
+`index.html` also has a short script. It gives the page its light or dark colors before your app arrives. It reads the [theme that the person chose](#light-dark-or-system), and without a choice it takes the one of the device. When the browser gets no script of your app, it shows a sentence with a button that loads the page again. Change the words and the look of the sentence there.
 
 A page with a [Content Security Policy](https://developer.mozilla.org/docs/Web/HTTP/Guides/CSP) has to allow this script and the style attributes, which give a menu its place and a column its width. Send this policy with the page that `bunx vite build` makes:
 
 ```http
-Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-zwgsnUyVsFfP/5/0hoWokQZwKDO4PKdBuEAz0Wg/a5w='; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:
+Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-ez3qyQdKBw9ZajZcXdv8m6iOHEPdD0Gw1digDqvQu0Q='; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:
 ```
 
 The hash belongs to the script. After a change to the script, Chrome and Firefox name the new hash in their console. A bucket for [files](files.md#a-bucket) needs its origin in `connect-src`, `frame-src` and `img-src`, each beside `'self'`.
@@ -197,6 +197,12 @@ Buttons and chosen things are porphyry. For a color of your own, set it below th
 ```
 
 The line around the focus follows it.
+
+### Light, dark or system
+
+A person chooses the theme in the menu under their name. "System" follows the device, and everybody starts with it. The browser keeps the choice, also after a sign-out, and the page for signing in has the same theme. The other open tabs follow at once.
+
+`.dark` in a style of yours follows the choice. `prefers-color-scheme` follows the device, so leave it out of your styles.
 
 ## Run it
 

@@ -7,6 +7,7 @@ import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import type { Component, Route } from 'effect/ui';
 import { BrowserHost } from 'effect/ui/html';
+import { followTheme, themesLive } from '#repo/components/internal';
 import { SignInOpens } from '#repo/fields/internal';
 import { browserRouter } from './browser-router.ts';
 import { focusHeadings, listening } from './focus.ts';
@@ -20,10 +21,6 @@ import { openRows } from './table/row-links.ts';
 import { showTrigger } from './trigger-in-view.ts';
 
 const followWindow = Effect.map(listening, ({ signal }) => {
-	const dark = matchMedia('(prefers-color-scheme: dark)');
-	const follow = () => document.documentElement.classList.toggle('dark', dark.matches);
-	follow();
-	dark.addEventListener('change', follow, { signal });
 	document.addEventListener('keydown', showTrigger, { capture: true, signal });
 	ignoreRestingPointer(signal);
 	takeLettersAsTyped(signal);
@@ -88,7 +85,7 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 ) =>
 	Layer.unwrap(
 		Effect.as(
-			Effect.all([followWindow, followTabs, fontLoaded]),
+			Effect.all([followTheme, followWindow, followTabs, fontLoaded]),
 			Layer.mergeAll(
 				BrowserHost.mount(SessionGate, sessionNow, root),
 				openRows,
@@ -109,5 +106,6 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 				...(signOut && { signOut: (token) => Effect.provide(signOut(token), outlivesTheTab) })
 			})
 		),
+		Layer.provide(themesLive),
 		Layer.provide([browserRouter({ routes: pages.routes }), FetchHttpClient.layer, storeOfAdmin])
 	);

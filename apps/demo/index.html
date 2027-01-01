@@ -5,24 +5,30 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="color-scheme" content="light dark" />
 		<script>
-			document.documentElement.classList.toggle(
-				'dark',
-				matchMedia('(prefers-color-scheme: dark)').matches
-			);
-			addEventListener(
-				'error',
-				({ target }) => {
-					const app = document.getElementById('app');
-					const sentence = document.getElementById('not-loaded');
-					if (!sentence || (target instanceof Element && !(target instanceof HTMLScriptElement)))
-						return;
-					const follow = () => (sentence.hidden = app.children.length > 0);
-					follow();
-					new MutationObserver(follow).observe(app, { childList: true });
-					sentence.querySelector('button').onclick = () => location.reload();
-				},
-				true
-			);
+			{
+				let theme = '';
+				try {
+					theme = localStorage.getItem('admin/theme') ?? '';
+				} catch {}
+				const device = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+				document.documentElement.classList.toggle('dark', (theme || device) === 'dark');
+				document.documentElement.style.colorScheme = theme;
+				addEventListener(
+					'error',
+					({ target }) => {
+						const app = document.getElementById('app');
+						const sentence = document.getElementById('not-loaded');
+						if (!sentence || (target instanceof Element && !(target instanceof HTMLScriptElement)))
+							return;
+						if (theme) sentence.style.colorScheme = theme;
+						const follow = () => (sentence.hidden = app.children.length > 0);
+						follow();
+						new MutationObserver(follow).observe(app, { childList: true });
+						sentence.querySelector('button').onclick = () => location.reload();
+					},
+					true
+				);
+			}
 		</script>
 		<link rel="icon" href="./src/brand/favicon.ico" sizes="32x32" />
 		<link rel="icon" href="./src/brand/favicon.svg" type="image/svg+xml" />
