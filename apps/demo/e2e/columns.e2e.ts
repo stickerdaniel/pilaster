@@ -1,9 +1,7 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { DIST } from '../src/testing/dist.ts';
-import { open, tabTo, test, visit } from './demo.ts';
+import { codeWith, open, tabTo, test, visit } from './demo.ts';
 
+const PART = 'Kept in this browser';
 const VIEWPORTS = [
 	{ width: 1440, height: 900 },
 	{ width: 390, height: 844 }
@@ -89,9 +87,8 @@ for (const viewport of VIEWPORTS) {
 	}) => {
 		await page.setViewportSize(viewport);
 		const gate = Promise.withResolvers<void>();
-		await page.route(`${full.url}/assets/*.js`, async (route) => {
-			const file = join(DIST, new URL(route.request().url()).pathname);
-			if ((await readFile(file, 'utf8')).includes('Kept in this browser')) await gate.promise;
+		await page.route(codeWith(PART), async (route) => {
+			await gate.promise;
 			return route.continue();
 		});
 		await open(page, full, { path: '/repairs' });
@@ -114,11 +111,7 @@ for (const viewport of VIEWPORTS) {
 }
 
 test('a part that does not arrive says so, and the list stays', async ({ page, full }) => {
-	await page.route(`${full.url}/assets/*.js`, async (route) => {
-		const file = join(DIST, new URL(route.request().url()).pathname);
-		const isPart = (await readFile(file, 'utf8')).includes('Kept in this browser');
-		return isPart ? route.abort() : route.continue();
-	});
+	await page.route(codeWith(PART), (route) => route.abort());
 	await open(page, full, { path: '/repairs' });
 	await button(page).click();
 	await expect(page.getByRole('alert')).toHaveText(

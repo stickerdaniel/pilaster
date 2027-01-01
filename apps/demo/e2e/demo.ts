@@ -1,6 +1,13 @@
-import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type Browser, type Locator, type Page, type Request } from '@playwright/test';
+import {
+	expect,
+	type Browser,
+	type Locator,
+	type Page,
+	type Request,
+	type Route
+} from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
@@ -12,6 +19,7 @@ import { test as base } from './day.ts';
 import { stall } from './stall.ts';
 
 const ORIGIN = 'http://localhost';
+export const EDITOR = 'ProseMirror';
 const LATE = Number(process.env['STALL'] ?? 0);
 
 export const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -28,6 +36,53 @@ const endRoutes = (browser: Browser) =>
 			.flatMap((context) => [context, ...context.pages()])
 			.map((routed) => routed.unrouteAll({ behavior: 'ignoreErrors' }))
 	);
+
+interface Hold {
+	readonly name: string;
+	isMet: boolean;
+}
+
+const holds: Hold[] = [];
+const watched = new WeakSet<Page>();
+const names = new WeakMap<object, string>();
+
+const named = <A extends object>(name: string, held: A) => {
+	names.set(held, name);
+	return held;
+};
+
+const watchRoutes = (page: Page) => {
+	if (watched.has(page)) return;
+	watched.add(page);
+	const setRoute = page.route.bind(page);
+	page.route = (address, handle, options) => {
+		const name = names.get(handle) ?? names.get(Object(address)) ?? String(address);
+		const hold: Hold = { name, isMet: false };
+		holds.push(hold);
+		const watching: typeof handle = (route, request) => {
+			let isPassedOn = false;
+			const { continue: proceed, fallback } = route;
+			route.continue = (changes) => {
+				isPassedOn ||= !changes;
+				return proceed.call(route, changes);
+			};
+			route.fallback = (changes) => {
+				isPassedOn ||= !changes;
+				return fallback.call(route, changes);
+			};
+			const handled: unknown = handle(route, request);
+			hold.isMet ||= !isPassedOn;
+			return handled;
+		};
+		return setRoute(address, watching, options);
+	};
+};
+
+const unmetHolds = () =>
+	holds
+		.splice(0)
+		.filter(({ isMet }) => !isMet)
+		.map(({ name }) => name);
 
 export const serve = async (browser: Browser, use: (start: Start) => Promise<void>) => {
 	const scope = Scope.makeUnsafe();
@@ -52,6 +107,21 @@ const signIn = (page: Page, session: string) => {
 
 const fileFor = (pathname: string, page = 'index.html') =>
 	join(DIST, pathname.startsWith('/assets/') ? pathname : page);
+
+export const codeWith = (text: string) =>
+	named(text, ({ pathname }: URL) => {
+		if (!/^\/assets\/.*\.js$/.test(pathname)) return false;
+		return readFileSync(fileFor(pathname), 'utf8').includes(text);
+	});
+
+export const loadsOf = (page: Page, text: string) => {
+	const isCode = codeWith(text);
+	const loads: string[] = [];
+	page.on('request', (request) => {
+		if (isCode(new URL(request.url()))) loads.push(request.url());
+	});
+	return loads;
+};
 
 export const openBoard = async (
 	page: Page,
@@ -114,21 +184,17 @@ export const open = async (
 	} = {}
 ) => {
 	await signIn(page, signedInAs(options.person ?? '1'));
-	const gate = Promise.withResolvers<void>();
+	watchRoutes(page);
 	const { held = false, shape, editor, path = '/bookings' } = options;
 	const file = shape ? 'e2e/shaped.html' : options.file;
-	if (held)
-		await page.route(`${url}/api/`, async (route) => {
-			const body = route.request().postData() ?? '';
-			if (held === true || held.some((tag) => body.includes(`"tag":"${tag}"`))) await gate.promise;
-			return route.continue();
-		});
+	const gates =
+		held === false
+			? []
+			: await Promise.all((held === true ? [''] : held).map((tag) => holdBack(page, tag)));
 	if (editor)
-		await page.route(`${url}/assets/*.js`, async (route) => {
-			const file = fileFor(new URL(route.request().url()).pathname);
-			const isEditor = (await readFile(file, 'utf8')).includes('ProseMirror');
-			return isEditor && (await editor()) === 'fails' ? route.abort() : route.continue();
-		});
+		await page.route(codeWith(EDITOR), async (route) =>
+			(await editor()) === 'fails' ? route.abort() : route.continue()
+		);
 	if (shape) await page.addInitScript((shape) => sessionStorage.setItem('shape', shape), shape);
 	if (file)
 		await page.route(
@@ -137,7 +203,7 @@ export const open = async (
 		);
 	const settled = settles(page);
 	await page.goto(`${url}${path}`);
-	return { answer: () => gate.resolve(), settled };
+	return { answer: () => gates.forEach(({ release }) => release()), settled };
 };
 
 export const account = (page: Page) => page.locator('#sidebar button[aria-haspopup="menu"]');
@@ -148,16 +214,20 @@ export const signOut = async (page: Page) => {
 };
 
 export const holdBack = async (page: Page, tag: string, only = '') => {
+	watchRoutes(page);
 	const gate = Promise.withResolvers<void>();
 	const held: string[] = [];
-	await page.route('**/api/', async (route) => {
-		const asked = route.request().postData() ?? '';
-		if (asked.includes(`"tag":"${tag}"`) && asked.includes(only)) {
-			held.push(asked);
-			await gate.promise;
-		}
-		await route.fallback();
-	});
+	await page.route(
+		'**/api/',
+		named(`${tag || 'any request'} ${only}`.trim(), async (route: Route) => {
+			const asked = route.request().postData() ?? '';
+			if ((!tag || asked.includes(`"tag":"${tag}"`)) && asked.includes(only)) {
+				held.push(asked);
+				await gate.promise;
+			}
+			await route.fallback();
+		})
+	);
 	return { held, release: gate.resolve };
 };
 
@@ -401,8 +471,13 @@ export const write = async (field: Locator, text: string) => {
 
 export const test = base.extend<{ few: Demo; start: Start }, { full: Demo }>({
 	page: async ({ page }, use) => {
+		holds.length = 0;
+		watchRoutes(page);
+		page.context().on('page', watchRoutes);
 		if (LATE > 0) await stall(page, LATE);
 		await use(page);
+		if (test.info().status === 'passed')
+			expect(unmetHolds(), 'The test holds these and nothing asked for them').toEqual([]);
 		void page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
 	},
 	full: [

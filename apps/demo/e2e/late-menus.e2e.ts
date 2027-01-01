@@ -1,13 +1,12 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import * as Effect from 'effect/Effect';
 import { expect, type Locator, type Page } from '@playwright/test';
-import { DIST } from '../src/testing/dist.ts';
 import {
 	account,
+	codeWith,
 	drawn,
 	holdFrames,
 	leaveAndReturn,
+	loadsOf,
 	open,
 	sendAtOnce,
 	set,
@@ -28,23 +27,12 @@ const entries = (page: Page) => page.getByRole('menuitem').filter({ visible: tru
 const enabled = (page: Page) =>
 	page.locator('[role=menuitem]:not([aria-disabled=true])').filter({ visible: true });
 
-const holdsMenus = async (url: string) => {
-	const { pathname } = new URL(url);
-	if (!/^\/assets\/.*\.js$/.test(pathname)) return false;
-	return (await readFile(join(DIST, pathname), 'utf8')).includes('data-menu-popup');
-};
-
-const scriptsOf = (page: Page) => {
-	const urls: string[] = [];
-	page.on('request', (request) => urls.push(request.url()));
-	return async () => (await Promise.all(urls.map(holdsMenus))).filter(Boolean).length;
-};
+const MENUS = 'data-menu-popup';
 
 const holdMenus = async (page: Page, fails = false) => {
 	const gate = Promise.withResolvers<void>();
 	let isBroken = fails;
-	await page.route('**/assets/*.js', async (route) => {
-		if (!(await holdsMenus(route.request().url()))) return route.fallback();
+	await page.route(codeWith(MENUS), async (route) => {
 		if (isBroken) return route.abort();
 		await gate.promise;
 		return route.fallback();
@@ -142,12 +130,12 @@ for (const { what, widths, start, from } of PLACES)
 			start: serve
 		}) => {
 			await page.setViewportSize({ width: widths[0] ?? 1440, height: 900 });
-			const loadedMenus = scriptsOf(page);
+			const loads = loadsOf(page, MENUS);
 			await start(page, await serve(fixtures));
 			const trigger = from(page);
 			await expect(trigger).toBeVisible();
 			await drawn(page);
-			expect(await loadedMenus()).toBe(0);
+			expect(loads).toEqual([]);
 			const { release } = await holdMenus(page);
 			await press(trigger);
 			await expect(trigger).toHaveAttribute('aria-expanded', 'true');

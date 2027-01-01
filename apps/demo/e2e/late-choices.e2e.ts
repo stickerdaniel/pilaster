@@ -1,8 +1,16 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
-import { drawn, firstFocus, holdFrames, leaveAndReturn, open, openBoard, test } from './demo.ts';
+import {
+	codeWith,
+	drawn,
+	firstFocus,
+	holdFrames,
+	leaveAndReturn,
+	open,
+	openBoard,
+	test
+} from './demo.ts';
 
 const ORIGIN = 'http://localhost';
 
@@ -10,11 +18,8 @@ const holdChoices = async (page: Page, fails = false) => {
 	const gate = Promise.withResolvers<void>();
 	const asked: string[] = [];
 	let isBroken = fails;
-	await page.route('**/assets/*.js', async (route) => {
-		const { pathname } = new URL(route.request().url());
-		if (!(await readFile(join(DIST, pathname), 'utf8')).includes('data-combobox-chips'))
-			return route.fallback();
-		asked.push(pathname);
+	await page.route(codeWith('data-combobox-chips'), async (route) => {
+		asked.push(route.request().url());
 		if (isBroken) return route.abort();
 		await gate.promise;
 		return route.fallback();

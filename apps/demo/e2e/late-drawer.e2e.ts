@@ -1,8 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { DIST } from '../src/testing/dist.ts';
-import { firstFocus, open, openBoard, set, test, three, visit } from './demo.ts';
+import { codeWith, firstFocus, loadsOf, open, openBoard, set, test, three, visit } from './demo.ts';
 
 const [booking] = three.bookings as [(typeof three.bookings)[number]];
 const RECORD = `/bookings/${booking.id}`;
@@ -11,14 +8,13 @@ const WIDE = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const SWITCH = '**/assets/language-switch-*.js';
 
+const DRAWER = '--drawer-swipe-progress';
+
 const holdDrawer = async (page: Page, fails = false) => {
 	const gate = Promise.withResolvers<void>();
 	const asked: string[] = [];
-	await page.route('**/assets/*.js', async (route) => {
-		const { pathname } = new URL(route.request().url());
-		if (!(await readFile(join(DIST, pathname), 'utf8')).includes('--drawer-swipe-progress'))
-			return route.fallback();
-		asked.push(pathname);
+	await page.route(codeWith(DRAWER), async (route) => {
+		asked.push(route.request().url());
 		if (fails) return route.abort();
 		await gate.promise;
 		return route.fallback();
@@ -38,12 +34,12 @@ test('a person at a wide window edits a record without the code of a drawer', as
 	few
 }) => {
 	await page.setViewportSize(WIDE);
-	const { asked } = await holdDrawer(page);
+	const loads = loadsOf(page, DRAWER);
 	const { settled } = await open(page, few, { path: RECORD });
 	await settled();
 	await button(page, 'Edit').click();
 	await firstFocus(page);
-	expect(asked).toEqual([]);
+	expect(loads).toEqual([]);
 });
 
 test('the drawer of a phone is on its way together with the form, which opens in it', async ({

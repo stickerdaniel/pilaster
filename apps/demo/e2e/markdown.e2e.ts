@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { firstFocus, manifest, open, set, test, visit } from './demo.ts';
+import { EDITOR, firstFocus, loadsOf, manifest, open, set, test, visit } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [target] = set.repairs as [(typeof set.repairs)[number]];
@@ -485,21 +485,16 @@ for (const [who, person, loads] of [
 		page,
 		start
 	}) => {
-		let asked = 0;
-		const editor = async () => {
-			asked += 1;
-			return 'loads' as const;
-		};
+		const loaded = loadsOf(page, EDITOR);
 		const { roomId, name } = manifest.R4;
 		const { settled } = await open(page, await start(few), {
 			path: `/rooms/${roomId}`,
-			person,
-			editor
+			person
 		});
 		await expect(page.getByRole('heading', { name })).toBeVisible();
-		if (loads) await expect.poll(() => asked).toBe(1);
+		if (loads) await expect.poll(() => loaded.length).toBe(1);
 		await settled();
-		expect(asked).toBe(loads ? 1 : 0);
+		expect(loaded).toHaveLength(loads ? 1 : 0);
 	});
 
 test('a text with a table opens as Markdown and keeps the focus', async ({ page, start }) => {

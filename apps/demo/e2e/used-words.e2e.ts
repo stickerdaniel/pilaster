@@ -1,8 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { devices, expect, type Locator, type Page } from '@playwright/test';
-import { DIST } from '../src/testing/dist.ts';
-import { openBoard, tabTo, test } from './demo.ts';
+import { codeWith, openBoard, tabTo, test } from './demo.ts';
 import { catchPickers } from './picker.ts';
 
 const FILE = 'e2e/lodge.html';
@@ -201,12 +198,9 @@ const twoFrames = (page: Page) =>
 const holdCode = async (page: Page) => {
 	const gate = Promise.withResolvers<void>();
 	let held = '';
-	await page.route('**/assets/*.js', async (route) => {
-		const { pathname } = new URL(route.request().url());
-		if ((await readFile(join(DIST, pathname), 'utf8')).includes('TakeCaret')) {
-			held = pathname;
-			await gate.promise;
-		}
+	await page.route(codeWith('TakeCaret'), async (route) => {
+		held = new URL(route.request().url()).pathname;
+		await gate.promise;
 		return route.fallback();
 	});
 	return {
