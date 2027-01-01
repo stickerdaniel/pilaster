@@ -6,7 +6,10 @@ const pages = globSync('e2e/*.html', { cwd: 'apps/demo' });
 const scripts = pages.map((page) => page.replace(/html$/, 'ts'));
 
 export default {
-	workspaces: { 'apps/demo': { entry: [...scripts, 'alchemy.run.ts'] } },
+	workspaces: {
+		'apps/demo': { entry: [...scripts, 'alchemy.run.ts'] },
+		'apps/public-demo': { ignoreDependencies: ['@alchemy.run/domain', 'tailwindcss'] }
+	},
 	ignore: ['examples/**'],
 	ignoreExportsUsedInFile: { interface: true, type: true },
 	ignoreBinaries: ['fmt'],

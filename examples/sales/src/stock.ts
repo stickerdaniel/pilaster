@@ -56,7 +56,7 @@ const LAMP = `A lamp with a brass arm and a linen cable. The dimmer sits in the 
 Wipe the brass with a dry cloth. We keep [spare parts](https://example.com/parts) for ten years.`;
 
 const POPULAR = [0, 0, 0, 0, 1, 1, 1, 4, 4, 4, 2, 2, 2, 8, 8, 10, 6];
-const ORDERS = 402;
+export const ORDERS = 402;
 const RECENT = 238;
 
 const slug = (name: string) =>

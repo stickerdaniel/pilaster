@@ -1,0 +1,24 @@
+{
+	"name": "@pilaster/public-demo",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "vite build",
+		"dev": "vite",
+		"types": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@alchemy.run/domain": "2.0.0-beta.88",
+		"@pilaster/components": "workspace:*",
+		"@pilaster/core": "workspace:*",
+		"@pilaster/fields": "workspace:*",
+		"@pilaster/source-domain": "workspace:*",
+		"@pilaster/ui": "workspace:*",
+		"effect": "4.2.1"
+	},
+	"devDependencies": {
+		"@tailwindcss/vite": "4.3.5",
+		"tailwindcss": "4.3.5",
+		"vite": "8.4.4"
+	}
+}
