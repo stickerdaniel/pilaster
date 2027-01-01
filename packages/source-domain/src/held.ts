@@ -8,7 +8,9 @@ export const answersIn = (wanted: unknown) => {
 
 interface Asking {
 	readonly asked?: ReadonlyArray<{ readonly has: object }>;
+	readonly search?: { readonly refers: Readonly<Record<string, object>> };
 }
 
-export const asksOthers = ({ asked = [] }: Asking) =>
-	asked.some(({ has }) => Object.keys(has).length > 0);
+export const asksOthers = ({ asked = [], search }: Asking) =>
+	asked.some(({ has }) => Object.keys(has).length > 0) ||
+	Object.values(search?.refers ?? {}).some((referred) => 'table' in referred);
