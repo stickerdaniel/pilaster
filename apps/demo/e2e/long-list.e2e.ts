@@ -10,7 +10,7 @@ const repairs = Array.from({ length: 6 }, (_, copy) =>
 		.filter(({ archived }) => !archived)
 		.map((repair) => ({ ...repair, id: `${repair.id}-${copy}`, title: `${repair.title} ${copy}` }))
 ).flat();
-const many = { ...set, bookings: set.bookings.slice(0, 8), repairs };
+const many = { ...set, bookings: set.bookings.slice(0, 8), repairs, quotes: [] };
 
 const box = (page: Page) => page.locator('[data-slot=table-container]').first();
 const row = (page: Page, index: number) =>

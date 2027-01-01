@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { firstFocus, open, openBoard, placesIn, set, test, visit } from './demo.ts';
 
-const few = { ...set, bookings: [], repairs: [] };
+const few = { ...set, bookings: [], repairs: [], quotes: [] };
 const [studio] = set.rooms;
 if (!studio) throw new Error('no room');
 const PAGE = `/rooms/${studio.id}`;

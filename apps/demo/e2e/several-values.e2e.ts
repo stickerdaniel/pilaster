@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { firstFocus, open, set, tabTo, test, write } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const inLine = (page: Page, row: number, name: 'Key' | 'Value') =>

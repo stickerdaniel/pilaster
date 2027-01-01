@@ -12,7 +12,7 @@ import { bookings } from './reads.ts';
 
 const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 const three = threeBookings(set);
-const sevenPages = { ...set, bookings: set.bookings.slice(0, 175) };
+const sevenPages = { ...set, bookings: set.bookings.slice(0, 175), quotes: [] };
 
 const everything = { search: '', sortBy: 'start', descending: false } as const;
 const ofPage = (page: number, size = 25) => set.bookings.slice((page - 1) * size, page * size);

@@ -22,6 +22,7 @@ const { access } = Bookings;
 const caretaker = set.persons.find(({ role }) => role === 'caretaker')?.id ?? '';
 const few = {
 	...set,
+	quotes: [],
 	bookings: bookingsOf([
 		ending(-80),
 		ending(-40, { room: blue }),

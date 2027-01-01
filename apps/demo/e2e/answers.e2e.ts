@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import type { Room } from '../src/room.ts';
 import { manifest, open, set, test, visit } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
 const room = few.rooms.find(({ id }) => id === manifest.R6.roomId) as Room;
 const WEBSITE = 'https://northwharf.example';
 const ON_THE_WEBSITE = 'Room on the website (opens in a new tab)';

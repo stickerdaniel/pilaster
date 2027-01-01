@@ -10,7 +10,7 @@ import { alert, input, picker, within } from '../testing/forms.ts';
 import { startDemo } from '../testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
 const RECEPTION = '10';
 const [handover] = set.checklists;
 const questions = handover?.questions ?? [];

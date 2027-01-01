@@ -6,7 +6,7 @@ const DESKTOP = { width: 1440, height: 900 };
 
 const studio = set.rooms[0]!;
 const confirmed = set.bookings.find(({ status }) => status === 'confirmed')!;
-const few = { ...set, bookings: [confirmed], repairs: [] };
+const few = { ...set, bookings: [confirmed], repairs: [], quotes: [] };
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const surface = (page: Page) => page.getByRole('dialog');

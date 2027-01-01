@@ -9,7 +9,7 @@ import { button, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-const some = { ...set, bookings: set.bookings.slice(0, 60) };
+const some = { ...set, bookings: set.bookings.slice(0, 60), quotes: [] };
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));

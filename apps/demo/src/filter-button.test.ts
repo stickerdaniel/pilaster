@@ -13,6 +13,7 @@ const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000))
 const reasons = ['50 % off', '50 off'];
 const few = {
 	...set,
+	quotes: [],
 	bookings: set.bookings
 		.slice(0, 40)
 		.map((booking, index) => ({ ...booking, reason: reasons[index] ?? booking.reason }))

@@ -22,6 +22,7 @@ const { id: bookingId, roomId, code, start } = confirmed;
 const end = start + HOUR;
 const few = {
 	...set,
+	quotes: [],
 	bookings: seeded.map((booking) => (booking === confirmed ? { ...booking, end } : booking))
 };
 const place = { bookingId, roomId };

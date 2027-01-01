@@ -8,7 +8,7 @@ import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-const few = { ...set, bookings: [] };
+const few = { ...set, bookings: [], quotes: [] };
 
 const [studio] = set.rooms;
 if (!studio) throw new Error('no room');

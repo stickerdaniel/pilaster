@@ -19,6 +19,7 @@ const repair = (id: string, title: string, rest: object = {}) => ({
 const room = set.rooms.find(({ id }) => id === first.roomId)?.name;
 const fixtures = {
 	...set,
+	quotes: [],
 	bookings: set.bookings.slice(0, 8),
 	repairs: [
 		repair('a', '=1+2', { due: '2027-01-14' }),

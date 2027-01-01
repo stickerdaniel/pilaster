@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { manifest, open, set, test } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
 const FROM_THE_MIDDLE = 21;
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });

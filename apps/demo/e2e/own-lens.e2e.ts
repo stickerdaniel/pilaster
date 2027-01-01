@@ -16,6 +16,7 @@ const rooms = Array.from({ length: 60 }, (_, index) => ({
 }));
 const requests = {
 	...set,
+	quotes: [],
 	rooms: [...set.rooms, ...rooms],
 	bookings: rooms.map(({ id: roomId }, index) => ({
 		...booking,

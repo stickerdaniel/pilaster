@@ -14,6 +14,7 @@ const [first] = set.repairs as [(typeof set.repairs)[number]];
 const NAMES = ['Lamp', 'Door', 'Sink'];
 const few = {
 	...set,
+	quotes: [],
 	bookings: set.bookings.slice(0, 8),
 	repairs: NAMES.map((title, index) => ({
 		...first,

@@ -15,7 +15,7 @@ const ORIGIN = 'http://localhost';
 const LATE = Number(process.env['STALL'] ?? 0);
 
 export const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-export const three = threeBookings(set);
+export const three = { ...threeBookings(set), quotes: [] };
 
 export type Demo = Effect.Success<ReturnType<typeof startDemo>>;
 

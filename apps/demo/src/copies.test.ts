@@ -10,7 +10,7 @@ import { input, picker } from './testing/forms.ts';
 import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
 const [kitchen] = set.locations as [(typeof set.locations)[number]];
 const [room] = set.rooms as [(typeof set.rooms)[number]];
 const screws = set.parts.find(({ name }) => name === 'Wood screws') as (typeof set.parts)[number];

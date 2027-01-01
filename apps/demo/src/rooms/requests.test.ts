@@ -46,6 +46,7 @@ const confirmed = {
 };
 const three = {
 	...set,
+	quotes: [],
 	bookings: [...requestsOf(3, (index) => (index < 2 ? oak : elm).id), confirmed]
 };
 

@@ -19,7 +19,7 @@ const TABLET = { width: 1024, height: 800 };
 const DESKTOP = { width: 1440, height: 900 };
 const HOUR = 3_600_000;
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
 const withStatus = (status: Booking['status']) =>
 	few.bookings.find((booking) => booking.status === status) as Booking;
 const target = few.bookings[0] as Booking;

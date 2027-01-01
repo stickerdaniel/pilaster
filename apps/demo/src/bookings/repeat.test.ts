@@ -29,7 +29,7 @@ const booking = bookingAt(0, START);
 const place = { bookingId: booking.id, roomId: booking.roomId };
 const repeat = { ...place, copyId: 'copy', every: 'week', times: 3, leaveOut: false } as const;
 
-const demoWith = (...bookings: readonly Booking[]) => startDemo({ ...set, bookings });
+const demoWith = (...bookings: readonly Booking[]) => startDemo({ ...set, bookings, quotes: [] });
 type Demo = Effect.Success<ReturnType<typeof startDemo>>;
 
 const listed = ({ client }: Demo) =>

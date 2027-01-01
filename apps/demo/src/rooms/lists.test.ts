@@ -43,7 +43,7 @@ const { roomId: ROOM, name: ROOM_NAME, bookingIds } = manifest.R4;
 const PAGE = `/rooms/${ROOM}`;
 const own = bookingsOf(ROOM);
 const [other] = set.rooms as [(typeof set.rooms)[number]];
-const ofTwoRooms = { ...set, bookings: [...own, ...bookingsOf(other.id)] };
+const ofTwoRooms = { ...set, bookings: [...own, ...bookingsOf(other.id)], quotes: [] };
 
 const heading = HtmlLocator.role('heading', { level: 1 });
 const shown = (text: string) => Locator.text(text);

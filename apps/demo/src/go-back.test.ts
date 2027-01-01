@@ -640,7 +640,7 @@ test('an entry that a person opens again after a while has the values of now', (
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
 
 const openLocation = Effect.gen(function* () {
-	const demo = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8) });
+	const demo = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8), quotes: [] });
 	const stored = Effect.map(demo.client.LocationDetails({ id: '2' }), (found) => found?.record);
 	const before = yield* stored;
 	const { commits } = yield* demo.client.UpdateLocation({
@@ -660,7 +660,11 @@ const openLocation = Effect.gen(function* () {
 const DESK = { key: 'Desk', value: '12' };
 
 const openDetails = Effect.gen(function* () {
-	const { url, client } = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8) });
+	const { url, client } = yield* startDemo({
+		...set,
+		bookings: set.bookings.slice(0, 8),
+		quotes: []
+	});
 	const stored = Effect.map(client.LocationDetails({ id: '1' }), (found) => found?.record);
 	const old = (yield* stored)?.details ?? [];
 	const change = Effect.fn(function* (after: typeof old) {

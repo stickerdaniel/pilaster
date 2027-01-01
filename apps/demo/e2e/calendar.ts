@@ -117,6 +117,7 @@ export const bookedSet = (
 ): FixtureSet => ({
 	...set,
 	rooms,
+	quotes: [],
 	bookings: places
 		.map((place) => ({
 			...template,

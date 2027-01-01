@@ -10,7 +10,7 @@ import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';
 
 const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
 
 const OFFICE = '1';
 const RECEPTION = '10';

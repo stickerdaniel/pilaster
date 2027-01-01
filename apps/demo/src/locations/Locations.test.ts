@@ -81,7 +81,7 @@ test('a person sees the floor that they saved while the list still waits for its
 		expect(cells(session)[0]).toBe(rowOf(id, 'Attic'));
 	}).pipe(Effect.scoped, Effect.runPromise));
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
 const RECEPTION = '10';
 const slug = HtmlLocator.label('Slug (optional)');
 const contact = HtmlLocator.label('Contact (optional)');

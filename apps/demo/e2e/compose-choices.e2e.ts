@@ -7,6 +7,7 @@ const [room] = set.rooms as [(typeof set.rooms)[number]];
 const nook = (name: string, at: number) => ({ ...room, id: `9${at}`, name: `${name} Nook` });
 const crowd = {
 	...set,
+	quotes: [],
 	bookings: set.bookings.slice(0, 40),
 	rooms: [
 		...set.rooms,

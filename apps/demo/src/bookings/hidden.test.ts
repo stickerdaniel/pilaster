@@ -11,7 +11,7 @@ import { Bookings, Edit } from './Bookings.ts';
 import { period, toInput } from './format.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
 
 const { access } = Bookings;
 const changedMeanwhile: { readonly current?: unknown } = Edit.refusals['ChangedMeanwhile'] ?? {};
