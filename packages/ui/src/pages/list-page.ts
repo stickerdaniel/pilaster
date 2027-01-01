@@ -224,6 +224,7 @@ const BESIDE = '(min-width: 1100px)';
 const isAsked = ({ field, values }: typeof Limit.Type, address: object) =>
 	JSON.stringify(valuesOf(address)[field] ?? []) === JSON.stringify(values);
 
+const PENCIL = 24;
 const headerWidth = (title: string, sorts: boolean) => title.length * 8 + (sorts ? 48 : 16);
 
 interface TableRow extends AnyRow {
@@ -486,10 +487,12 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			if (trend) return rowTrendColumn(trend, trendResults(trend, results));
 			const { title, width, align, skeleton, cell } = kit.field(id);
 			const own = kit.cells[id];
+			const beside = align && resource.editInList.includes(id) ? PENCIL : 0;
+			const least = headerWidth(title, sorts.includes(id)) + beside;
 			return {
 				id,
 				title,
-				width: resource.widths[id] ?? Math.max(width, headerWidth(title, sorts.includes(id))),
+				width: resource.widths[id] ?? Math.max(width, least),
 				align,
 				skeleton,
 				...(sorts.includes(id) && { sort: id }),

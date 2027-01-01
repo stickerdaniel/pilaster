@@ -59,6 +59,16 @@ for (const viewport of [WIDE, PHONE])
 		await settled();
 		for (const title of ['Capacity', OPEN_REPAIRS, HELD])
 			await expectOneEdge(await column(page, title), 'right');
+		if (viewport === PHONE)
+			expect(
+				await page
+					.getByRole('button', { name: 'Change "Capacity" row by row' })
+					.evaluate(
+						(pencil) =>
+							pencil.getBoundingClientRect().left -
+							(pencil.closest('th')?.getBoundingClientRect().left ?? 0)
+					)
+			).toBeGreaterThanOrEqual(0);
 		for (const title of ['Name', 'Type']) await expectOneEdge(await column(page, title), 'left');
 
 		await page.goto(`${demo.url}/repairs`);
@@ -100,6 +110,14 @@ test('a number keeps its place below the pointer and while a person changes it',
 	});
 	expect(end.textAlign).toBe('right');
 	expect(Math.abs(end.x - (before?.right ?? 0))).toBeLessThan(1);
+
+	await input.fill('-5');
+	await page.keyboard.press('Enter');
+	const note = page.getByRole('group', { name: 'Not saved' });
+	await expect(note).toBeVisible();
+	const lines = await edgesOf(note.locator('p'));
+	expect(lines.length).toBe(2);
+	expect(new Set(lines.map(({ left }) => Math.round(left))).size).toBe(1);
 });
 
 test('numbers of the parts of a record and of its short lists end below their titles', async ({
