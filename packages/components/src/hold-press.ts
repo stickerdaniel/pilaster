@@ -15,7 +15,7 @@ const between = (one: Point, other: Point) => Math.hypot(one.x - other.x, one.y 
 
 let press: { readonly part: HTMLElement; readonly place: Point; readonly at: Point } | undefined;
 
-export const HoldPress = Mount.make('HoldPress', {}, (around: HTMLElement) =>
+const holdPress = (around: HTMLElement) =>
 	Effect.callback<never>(() => {
 		const controller = new AbortController();
 		const { signal } = controller;
@@ -42,5 +42,10 @@ export const HoldPress = Mount.make('HoldPress', {}, (around: HTMLElement) =>
 			{ capture: true, signal }
 		);
 		return Effect.sync(() => controller.abort());
-	})
+	});
+
+export const HoldPress = Mount.make('HoldPress', {}, holdPress);
+
+export const HoldPressBeside = Mount.make('HoldPressBeside', {}, (marker: HTMLElement) =>
+	holdPress(marker.parentElement ?? marker)
 );
