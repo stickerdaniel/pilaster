@@ -5,7 +5,8 @@ import { Overdue, Repairs } from './repairs/Repairs.ts';
 
 export class ToConfirm extends Admin.Metric('ToConfirm', {
 	of: Bookings,
-	title: 'Bookings to confirm',
+	title: 'Future requests',
+	help: 'Requested bookings whose time is not over yet. The menu counts the past ones too.',
 	filters: { status: ['requested'], end: ['upcoming'] }
 }) {}
 

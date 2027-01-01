@@ -438,8 +438,8 @@ export const columnCard = <Msg>(h: Html.H<Msg>, card: ColumnCard<Msg>) => {
 							.class(cn(LINK, href !== undefined && `group-hover:underline ${STRETCHED}`))
 							.attrs({ href, tabindex: href === undefined ? '-1' : undefined })
 							.children(
-								title,
-								href !== undefined && Icon(h, ArrowRightIcon, 'ml-1.5 inline size-3.5')
+								h.span.class(href === undefined ? '' : 'pr-5').children(title),
+								href !== undefined && Icon(h, ArrowRightIcon, '-ml-3.5 inline size-3.5')
 							)
 					),
 					help

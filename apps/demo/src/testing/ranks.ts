@@ -20,12 +20,13 @@ const PEOPLE = [
 	{ id: '10', name: 'Bea Birch', role: 'reception', teamIds: [] }
 ] as const;
 
+const Song = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	status: Admin.Choice({ open: 'Open', played: 'Played' })
+});
 class SongRecord extends Records.Aggregate('Song', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		status: Admin.Choice({ open: 'Open', played: 'Played' })
-	}),
+	schema: Song,
 	right: MayChangeRooms,
 	ordered: true
 }) {}
@@ -52,18 +53,20 @@ class Songs extends Records.Resource('Songs', {
 	lenses: [Played, ByName]
 }) {}
 
+const Album = Schema.Struct({ id: Schema.String, name: Schema.String });
 class AlbumRecord extends Records.Aggregate('Album', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Album,
 	right: MayChangeRooms,
 	ordered: true
 }) {}
 
+const Track = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	albumId: Schema.String.pipe(Admin.refersTo(() => AlbumRecord.schema))
+});
 class TrackRecord extends Records.Aggregate('Track', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		albumId: Schema.String.pipe(Admin.refersTo(() => AlbumRecord.schema))
-	}),
+	schema: Track,
 	right: MayChangeRooms,
 	ordered: { within: 'albumId' }
 }) {}

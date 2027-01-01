@@ -1,9 +1,11 @@
 import * as Domain from '@alchemy.run/domain';
+import type { ReplySchema } from '@alchemy.run/domain/Command';
 import type * as Rpc from 'effect/rpc/Rpc';
 import * as Schema from 'effect/Schema';
 import * as SchemaIssue from 'effect/SchemaIssue';
 import * as SchemaTransformation from 'effect/SchemaTransformation';
 import { CHECKED, type Command } from '#repo/core/internal';
+import type { GeneratedCommand } from './generated.ts';
 import { secretsCheck } from './secrets.ts';
 
 type Fields = Schema.Struct.Fields;
@@ -69,7 +71,24 @@ export const StrictQuery = ((...given: Parameters<typeof Domain.Query>) =>
 export const StrictCommand = ((...given: Parameters<typeof Domain.Command>) => {
 	const command = Domain.Command(...given);
 	return strict(command, command as unknown as Command);
-}) as unknown as typeof Domain.Command;
+}) as unknown as <
+	const Tag extends string,
+	const F extends Fields = Record<never, never>,
+	const Ms extends Domain.Command.Any['middleware'] = readonly [],
+	const Events extends readonly Domain.Event.Any[] = readonly [],
+	const Rejects extends readonly Domain.Rejection.Any[] = readonly [],
+	const Reply extends Fields | undefined = undefined
+>(
+	tag: Tag,
+	options: {
+		readonly input?: F;
+		readonly middleware?: Ms;
+		readonly events?: Events;
+		readonly rejects?: Rejects;
+		readonly reply?: Reply;
+	},
+	annotations?: { readonly description?: string }
+) => GeneratedCommand<Tag, F, Events, Rejects, ReplySchema<Reply>, Ms>;
 
 export const checkSecretsOf = (name: string, command: unknown) => {
 	const Declared = command as Call;

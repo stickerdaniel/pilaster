@@ -43,60 +43,67 @@ const hiddenFromGil = {
 };
 const secretsApart = ({ id }: { readonly id: string }) => (id === 'bo' ? { secret: false } : {});
 
+const Room = Schema.Struct({
+	id: Schema.String,
+	state: Admin.Choice({ open: 'Open', closed: 'Closed' }),
+	beds: Schema.Int
+});
 class RoomRecord extends Records.Aggregate('Room', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		state: Admin.Choice({ open: 'Open', closed: 'Closed' }),
-		beds: Schema.Int
-	}),
+	schema: Room,
 	right
 }) {}
 const RoomId = Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema));
+const Person = Schema.Struct({ id: Schema.String, secret: Schema.Boolean });
 class PersonRecord extends Records.Aggregate('Person', {
-	schema: Schema.Struct({ id: Schema.String, secret: Schema.Boolean }),
+	schema: Person,
 	right,
 	sees: secretsApart
 }) {}
 const PersonIdOf = Schema.String.pipe(Admin.refersTo(() => PersonRecord.schema));
+const Booking = Schema.Struct({
+	id: Schema.String,
+	roomId: RoomId,
+	until: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+	secret: Schema.Boolean
+});
 class BookingRecord extends Records.Aggregate('Booking', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		roomId: RoomId,
-		until: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
-		secret: Schema.Boolean
-	}),
+	schema: Booking,
 	right,
 	sees: secretsApart,
 	access: { until: hiddenFromGil }
 }) {}
+const Repair = Schema.Struct({ id: Schema.String, roomId: RoomId, secret: Schema.Boolean });
 class RepairRecord extends Records.Aggregate('Repair', {
-	schema: Schema.Struct({ id: Schema.String, roomId: RoomId, secret: Schema.Boolean }),
+	schema: Repair,
 	right,
 	sees: secretsApart,
 	access: { roomId: hiddenFromGil }
 }) {}
+const Key = Schema.Struct({ roomId: RoomId, personId: PersonIdOf });
 class KeyRecord extends Records.Link('Key', {
-	schema: Schema.Struct({ roomId: RoomId, personId: PersonIdOf }),
+	schema: Key,
 	between: ['roomId', 'personId'],
 	right
 }) {}
+const Shift = Schema.Struct({
+	repairId: Schema.String.pipe(Admin.refersTo(() => RepairRecord.schema)),
+	personId: PersonIdOf,
+	roomId: RoomId
+});
 class ShiftRecord extends Records.Link('Shift', {
-	schema: Schema.Struct({
-		repairId: Schema.String.pipe(Admin.refersTo(() => RepairRecord.schema)),
-		personId: PersonIdOf,
-		roomId: RoomId
-	}),
+	schema: Shift,
 	between: ['repairId', 'personId'],
 	right
 }) {}
+const Folder = Schema.Struct({
+	id: Schema.String,
+	parentId: Schema.NullOr(
+		Schema.String.pipe(Admin.refersTo((): Admin.RecordSchema => FolderRecord.schema))
+	),
+	done: Schema.Boolean
+});
 class FolderRecord extends Records.Aggregate('Folder', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		parentId: Schema.NullOr(
-			Schema.String.pipe(Admin.refersTo((): Admin.RecordSchema => FolderRecord.schema))
-		),
-		done: Schema.Boolean
-	}),
+	schema: Folder,
 	right
 }) {}
 
@@ -627,22 +634,25 @@ test('a person without the right to the bookings gets LensMissing for a lens tha
 	));
 
 test('a condition that cannot be asked stops the start and says what to do', () => {
+	const Cell = Schema.Struct({ id: Schema.String, size: Schema.Int });
 	class CellRecord extends Records.Aggregate('Cell', {
-		schema: Schema.Struct({ id: Schema.String, size: Schema.Int }),
+		schema: Cell,
 		right
 	}) {}
 	const CellId = Schema.String.pipe(Admin.refersTo(() => CellRecord.schema));
+	const Lamp = Schema.Struct({
+		id: Schema.String,
+		cellId: CellId,
+		watt: Schema.Int,
+		spareIds: Schema.Array(CellId)
+	});
 	class LampRecord extends Records.Aggregate('Lamp', {
-		schema: Schema.Struct({
-			id: Schema.String,
-			cellId: CellId,
-			watt: Schema.Int,
-			spareIds: Schema.Array(CellId)
-		}),
+		schema: Lamp,
 		right
 	}) {}
+	const Door = Schema.Struct({ id: Schema.String, cellId: CellId });
 	class DoorRecord extends Records.Aggregate('Door', {
-		schema: Schema.Struct({ id: Schema.String, cellId: CellId }),
+		schema: Door,
 		right
 	}) {}
 	class Lamps extends Records.Resource('Lamps', { from: LampRecord, right, title: 'id' }) {}

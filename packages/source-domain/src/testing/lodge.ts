@@ -8,26 +8,29 @@ import { RecordStore } from '../index.ts';
 import { RunPace } from '../run-live.ts';
 import { carry, guardsLive, MayBorrow, MaySeeShelves, Records, type PersonId } from './workshop.ts';
 
+const Room = Schema.Struct({ id: Schema.String, floor: Schema.Int });
 class RoomRecord extends Records.Aggregate('Room', {
-	schema: Schema.Struct({ id: Schema.String, floor: Schema.Int }),
+	schema: Room,
 	right: MayBorrow
 }) {}
 const refersToRoom = Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema));
+const Repair = Schema.Struct({ id: Schema.String, roomId: refersToRoom, urgent: Schema.Boolean });
 class RepairRecord extends Records.Aggregate('Repair', {
-	schema: Schema.Struct({ id: Schema.String, roomId: refersToRoom, urgent: Schema.Boolean }),
+	schema: Repair,
 	right: MayBorrow
 }) {}
+const Stay = Schema.Struct({
+	id: Schema.String,
+	guest: Schema.String,
+	day: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	nights: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
+	secret: Schema.Boolean,
+	roomId: Schema.NullOr(refersToRoom),
+	nextId: Schema.NullOr(refersToRoom),
+	spareId: Schema.NullOr(refersToRoom)
+});
 export class StayRecord extends Records.Aggregate('Stay', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		guest: Schema.String,
-		day: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-		nights: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))),
-		secret: Schema.Boolean,
-		roomId: Schema.NullOr(refersToRoom),
-		nextId: Schema.NullOr(refersToRoom),
-		spareId: Schema.NullOr(refersToRoom)
-	}),
+	schema: Stay,
 	right: MayBorrow,
 	sees: ({ id }) => (id === 'bo' ? { secret: false } : {}),
 	when: { nights: { while: { day: [false] }, else: 0 } },
@@ -55,12 +58,13 @@ export class StayRecord extends Records.Aggregate('Stay', {
 	}
 }) {}
 
+const Key = Schema.Struct({
+	stay: Schema.String.pipe(Admin.refersTo(() => StayRecord.schema)),
+	room: refersToRoom,
+	copies: Schema.Int
+});
 class KeyRecord extends Records.Link('Key', {
-	schema: Schema.Struct({
-		stay: Schema.String.pipe(Admin.refersTo(() => StayRecord.schema)),
-		room: refersToRoom,
-		copies: Schema.Int
-	}),
+	schema: Key,
 	between: ['stay', 'room'],
 	right: MayBorrow,
 	offers: {

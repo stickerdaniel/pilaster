@@ -10,6 +10,7 @@ import {
 import { ServerOnly } from './attaching.ts';
 import { Actor } from './flat.ts';
 import { FOR_TOOLS } from './for-tools.ts';
+import { eventOf } from './generated.ts';
 import { FieldUnseen, RecordMissing, SecretClosed } from './refusals.ts';
 import { StrictQuery } from './strict.ts';
 
@@ -18,7 +19,7 @@ export const secretPartsOf = <const N extends string, V extends Right>(
 	{ fields }: RecordSchema,
 	reveals: V | undefined
 ) => {
-	const SecretShown = Domain.Event(`${name}SecretShown` as `${N}SecretShown`, {
+	const SecretShown = eventOf(`${name}SecretShown` as `${N}SecretShown`, {
 		id: Schema.String,
 		field: Schema.String,
 		by: Actor

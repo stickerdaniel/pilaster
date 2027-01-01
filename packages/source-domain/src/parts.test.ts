@@ -413,8 +413,9 @@ test('a record comes back with its parts, unless a part names a record that is g
 	));
 
 const depotWith = (fields: Schema.Struct.Fields) => {
+	const Part = Schema.Struct({ id: Schema.String, name: Schema.String, ...fields });
 	class PartRecord extends Records.Aggregate('Part', {
-		schema: Schema.Struct({ id: Schema.String, name: Schema.String, ...fields }),
+		schema: Part,
 		right: MayBorrow
 	}) {}
 	class Parts extends Records.Resource('Parts', {

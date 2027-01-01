@@ -195,6 +195,25 @@ test('the help of a number opens on hover and on focus', async ({ page, start })
 	await expect(page).toHaveURL(/\/overview$/);
 });
 
+test('a person reads why the menu and the card count the requested bookings differently', async ({
+	page,
+	start
+}) => {
+	const { settled } = await open(page, await start(set), { path: '/overview' });
+	await settled(/\/assets\//);
+	const requested = set.bookings.filter(({ status }) => status === 'requested').length;
+	await expect(
+		page
+			.getByRole('navigation', { name: 'Menu' })
+			.getByRole('link', { name: `Bookings ${requested} waiting` })
+	).toBeVisible();
+	expect(await numberOn(page, 'Future requests')).toBeLessThan(requested);
+	await page.getByRole('button', { name: 'About Future requests' }).hover();
+	await expect(page.getByRole('tooltip')).toHaveText(
+		'Requested bookings whose time is not over yet. The menu counts the past ones too.'
+	);
+});
+
 test('the keyboard reaches the link in the help of a number, and Escape leads back', async ({
 	page,
 	start

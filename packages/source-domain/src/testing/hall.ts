@@ -24,8 +24,9 @@ import {
 	type PersonId
 } from './workshop.ts';
 
+const Building = Schema.Struct({ id: Schema.String, name: Schema.String });
 class BuildingRecord extends Records.Aggregate('Building', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Building,
 	right: MayBorrow
 }) {}
 class Buildings extends Records.Resource('Buildings', {
@@ -141,13 +142,14 @@ class Bookings extends Records.Resource('Bookings', {
 	imports: { right: MayBorrow, by: 'title' }
 }) {}
 
+const Keyholder = Schema.Struct({
+	bookingId: Schema.String.pipe(Admin.refersTo(() => BookingRecord.schema)),
+	roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)),
+	buildingId: Schema.String.pipe(Admin.refersTo(() => BuildingRecord.schema)),
+	doorId: Schema.NullOr(roomRef)
+});
 class KeyholderRecord extends Records.Link('Keyholder', {
-	schema: Schema.Struct({
-		bookingId: Schema.String.pipe(Admin.refersTo(() => BookingRecord.schema)),
-		roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)),
-		buildingId: Schema.String.pipe(Admin.refersTo(() => BuildingRecord.schema)),
-		doorId: Schema.NullOr(roomRef)
-	}),
+	schema: Keyholder,
 	between: ['bookingId', 'roomId'],
 	right: MayBorrow,
 	offers: {
@@ -169,14 +171,15 @@ const seated = {
 		seats: { gte: record.people }
 	})
 } as const;
+const Talk = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	people: Schema.Int,
+	roomId: Schema.NullOr(roomRef),
+	backId: Schema.NullOr(roomRef)
+});
 class TalkRecord extends Records.Aggregate('Talk', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		title: Schema.String,
-		people: Schema.Int,
-		roomId: Schema.NullOr(roomRef),
-		backId: Schema.NullOr(roomRef)
-	}),
+	schema: Talk,
 	right: MayBorrow,
 	access: {
 		roomId: { readOnly: ({ person }) => person.role === 'guest' },

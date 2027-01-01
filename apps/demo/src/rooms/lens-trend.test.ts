@@ -19,16 +19,18 @@ import { sourceOf } from '../testing/street.ts';
 
 const right = MayOpenRooms;
 
+const Shelf = Schema.Struct({ id: Schema.String, name: Schema.String });
 class ShelfRecord extends Records.Aggregate('Shelf', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Shelf,
 	right
 }) {}
+const Loan = Schema.Struct({
+	id: Schema.String,
+	shelfId: Schema.String.pipe(Admin.refersTo(() => ShelfRecord.schema)),
+	due: Schema.Int.annotate({ admin: { kind: 'dateTime' } })
+});
 class LoanRecord extends Records.Aggregate('Loan', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		shelfId: Schema.String.pipe(Admin.refersTo(() => ShelfRecord.schema)),
-		due: Schema.Int.annotate({ admin: { kind: 'dateTime' } })
-	}),
+	schema: Loan,
 	right
 }) {}
 class Loans extends Records.Resource('Loans', {

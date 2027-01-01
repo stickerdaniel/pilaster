@@ -22,8 +22,9 @@ import {
 	type PersonId
 } from './workshop.ts';
 
+const Mill = Schema.Struct({ id: Schema.String, name: Schema.String, secret: Schema.Boolean });
 class MillRecord extends Records.Aggregate('Mill', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String, secret: Schema.Boolean }),
+	schema: Mill,
 	right: MayBorrow,
 	deletes: MayBorrow,
 	sees: ({ role }) => (role === 'staff' ? {} : { secret: false })

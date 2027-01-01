@@ -53,6 +53,7 @@ import { FOR_TOOLS } from './for-tools.ts';
 import { late } from './late.ts';
 import type { LinkStep } from './link-deciding.ts';
 import { endIdOf, isTwice, linkIdOf, pairIn, type Between, type Pair } from './link-ids.ts';
+import { eventOf } from './generated.ts';
 import { nameOfRead, type Holds } from './named.ts';
 import { checkOffers, checkTold, type HeldOn, type OffersOn } from './offers.ts';
 import { chosenFrom } from './origin.ts';
@@ -206,8 +207,8 @@ const partsOf = <const N extends string, F extends Fields>(
 		...Object.fromEntries(between.map((field) => [field, Schema.String]))
 	};
 	const happened = { record, by: Actor };
-	const Grew = Domain.Event(`${name}EndGrew` as `${N}EndGrew`, { ids: HELD.ids });
-	const Closed = Domain.Event(`${name}EndClosed` as `${N}EndClosed`, {});
+	const Grew = eventOf(`${name}EndGrew` as `${N}EndGrew`, { ids: HELD.ids });
+	const Closed = eventOf(`${name}EndClosed` as `${N}EndClosed`, {});
 	const End = Domain.Aggregate(
 		`${name}End` as `${N}End`,
 		{
@@ -231,15 +232,15 @@ const partsOf = <const N extends string, F extends Fields>(
 		End,
 		Grew,
 		Closed,
-		Added: Domain.Event(`${name}Added` as `${N}Added`, happened),
-		Updated: Domain.Event(`${name}Updated` as `${N}Updated`, happened),
-		Removed: Domain.Event(`${name}Removed` as `${N}Removed`, happened),
-		Deleted: Domain.Event(`${name}Deleted` as `${N}Deleted`, {
+		Added: eventOf(`${name}Added` as `${N}Added`, happened),
+		Updated: eventOf(`${name}Updated` as `${N}Updated`, happened),
+		Removed: eventOf(`${name}Removed` as `${N}Removed`, happened),
+		Deleted: eventOf(`${name}Deleted` as `${N}Deleted`, {
 			...ids,
 			by: Actor,
 			wasLinked: Schema.Boolean
 		}),
-		Emptied: Domain.Event(`${name}Emptied` as `${N}Emptied`, ids)
+		Emptied: eventOf(`${name}Emptied` as `${N}Emptied`, ids)
 	};
 };
 

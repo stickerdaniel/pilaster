@@ -44,16 +44,18 @@ class Zones extends Records.Resource('Zones', {
 const toCrew = Schema.String.pipe(Admin.refersTo(() => CrewRecord.schema));
 const toZone = Schema.String.pipe(Admin.refersTo(() => ZoneRecord.schema));
 
+const Tour = Schema.Struct({ crew: toCrew, zone: toZone });
 class TourRecord extends Records.Link('Tour', {
-	schema: Schema.Struct({ crew: toCrew, zone: toZone }),
+	schema: Tour,
 	between: ['crew', 'zone'],
 	right
 }) {}
 class Tours extends Records.Resource('Tours', { from: TourRecord, right }) {}
 
 const time = Schema.Int.annotate({ admin: { kind: 'dateTime' } });
+const Shift = Schema.Struct({ crew: toCrew, zone: toZone, start: time, end: time });
 class ShiftRecord extends Records.Link('Shift', {
-	schema: Schema.Struct({ crew: toCrew, zone: toZone, start: time, end: time }),
+	schema: Shift,
 	between: ['crew', 'zone'],
 	right
 }) {}
@@ -63,8 +65,9 @@ class Shifts extends Records.Resource('Shifts', {
 	calendar: { start: 'start', end: 'end' }
 }) {}
 
+const Border = Schema.Struct({ zone: toZone, neighbour: toZone });
 class BorderRecord extends Records.Link('Border', {
-	schema: Schema.Struct({ zone: toZone, neighbour: toZone }),
+	schema: Border,
 	between: ['zone', 'neighbour'],
 	right
 }) {}

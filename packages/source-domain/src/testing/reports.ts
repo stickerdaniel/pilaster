@@ -59,14 +59,15 @@ const holds =
 
 export const Records = recordsOf({ session: SignedIn, person: Asker, holds });
 
+const Product = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	stock: Schema.Int,
+	cost: Schema.Int,
+	secret: Schema.Boolean
+});
 class ProductRecord extends Records.Aggregate('Product', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		stock: Schema.Int,
-		cost: Schema.Int,
-		secret: Schema.Boolean
-	}),
+	schema: Product,
 	right: MayWrite,
 	deletes: MayWrite,
 	sees: ({ role }) => (role === 'seller' ? {} : { secret: false }),
@@ -75,8 +76,9 @@ class ProductRecord extends Records.Aggregate('Product', {
 		stock: { readOnly: ({ person }) => person.role !== 'seller' }
 	}
 }) {}
+const Supplier = Schema.Struct({ id: Schema.String, name: Schema.String });
 class SupplierRecord extends Records.Aggregate('Supplier', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Supplier,
 	right: MayWrite
 }) {}
 
