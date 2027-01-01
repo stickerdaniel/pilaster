@@ -146,12 +146,10 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 						isEarly: true,
 						storeOver: rowsHeld(isOpen)
 					}).pipe(Effect.provide(Logger.layer([writingTo(lines)])));
+					yield* refused(club, jump);
+					yield* jump('11 minutes');
 					expect(yield* sentWhileFilling(club)).toEqual([null, null]);
-					for (const wait of ['6 seconds', '11 minutes'] as const) {
-						yield* Effect.sleep('1 second');
-						yield* jump(wait);
-					}
-					yield* Effect.sleep('1 second');
+					yield* Effect.sleep('3 seconds');
 					expect(yield* standOf(club, 'import-members')).toMatchObject({
 						_tag: 'Working',
 						done: 0
@@ -169,6 +167,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
 					const club = yield* serve({ version: 1, isEarly: true, storeOver: withoutJournal });
+					yield* refused(club, jump);
 					yield* sentWhileFilling(club);
 					yield* Effect.sleep('1 second');
 					expect(yield* standOf(club, 'import-members')).toMatchObject({
