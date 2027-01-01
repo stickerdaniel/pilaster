@@ -5,7 +5,7 @@ import { partOf } from './flat.ts';
 import { FOR_TOOLS } from './for-tools.ts';
 import type { Listed } from './origin.ts';
 import { filteredBy, guards, sortedBy } from './reads.ts';
-import { FieldUnseen, LensMissing } from './refusals.ts';
+import { FieldUnseen, LensMissing, ListFilling } from './refusals.ts';
 import { StrictQuery } from './strict.ts';
 
 export const exportQueryOf = <
@@ -55,7 +55,7 @@ export const exportQueryOf = <
 				),
 				next: Schema.NullOr(Schema.String)
 			}) as unknown as Schema.Codec<ExportPage, unknown>,
-			rejects: [FieldUnseen, LensMissing] as const,
+			rejects: [FieldUnseen, LensMissing, ListFilling] as const,
 			get waitsFor() {
 				return waits();
 			}
