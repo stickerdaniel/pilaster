@@ -1,11 +1,10 @@
-import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { expect, test } from 'vitest';
 import { RecordStore } from '#repo/source-domain';
 import { startPostgres } from '#repo/source-domain/testing/postgres';
 import { actAs } from '../acting.ts';
-import { DemoApi, hostDemo, seed } from '../demo.ts';
+import { DemoApi, layerDemo } from '../demo.ts';
 import { generateFixtures } from '../fixtures.ts';
 
 const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -15,9 +14,7 @@ const MEMBER = '3';
 const everything = { search: '', sortBy: 'start', descending: false } as const;
 
 const answersFrom = Effect.fn(function* (store: Layer.Layer<RecordStore>) {
-	const services = yield* Layer.build(
-		Layer.effectDiscard(seed(some)).pipe(Layer.provideMerge(hostDemo(Domain.InMemory, store)))
-	);
+	const services = yield* Layer.build(layerDemo(some, store));
 	const readAs = Effect.fn(function* (person: string) {
 		const client = yield* Effect.provide(
 			DemoApi.clientInProcess,

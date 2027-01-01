@@ -95,6 +95,7 @@ export {
 	type EarlierState,
 	type Figure,
 	type FileFailure,
+	type SecretFailure,
 	type FileSource,
 	type Found,
 	type ListFailure,

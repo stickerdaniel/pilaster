@@ -31,25 +31,43 @@ export const waitingToast = (
 
 const UNDO = 'undo';
 const UNDO_TIME = 10_000;
+const SHORT_TIME = 5_000;
 
 export const undoToast = (id: string, title: string) => ({
 	_tag: 'RequestedAdd' as const,
 	toast: { id, title, type: UNDO, timeout: UNDO_TIME }
 });
 
-export const lastingToast = (id: string, title: string, description: string) => ({
+const toastFor = (timeout: number) => (id: string, title: string, description?: string) => ({
 	_tag: 'RequestedAdd' as const,
-	toast: { id, title, description, type: 'success', timeout: UNDO_TIME }
+	toast: { ...successToast(id, title, description).toast, timeout }
+});
+
+export const lastingToast = toastFor(UNDO_TIME);
+export const openToast = toastFor(0);
+
+export const endsToast = (id: string) => ({
+	_tag: 'RequestedUpdate' as const,
+	id,
+	timeout: SHORT_TIME
 });
 
 const OPENS = 'opens';
+const MADE = 'made';
+
+export const offersOpen = (id: string) => ({
+	_tag: 'RequestedUpdate' as const,
+	id,
+	type: MADE,
+	timeout: UNDO_TIME
+});
 
 export const stayedToast = (id: string, title: string, description: string, opens: boolean) => ({
 	_tag: 'RequestedAdd' as const,
 	toast: { id, title, description, type: opens ? OPENS : 'failed', timeout: 0 }
 });
 
-const isDone = (type: string | undefined) => type === 'success' || type === UNDO;
+const isDone = (type = '') => ['success', UNDO, MADE].includes(type);
 
 const TOAST = cn(
 	'absolute right-0 bottom-0 h-(--height) w-full rounded-lg border bg-popover text-[13px] text-popover-foreground shadow-[0_4px_12px_rgba(0,0,0,0.1)] outline-hidden wrap-anywhere select-text focus-visible:ring-2 focus-visible:ring-ring',
@@ -144,11 +162,14 @@ export const Toaster = <Msg>(
 									})
 										.key('again')
 										.children('Try again'),
-								toast.type === OPENS &&
+								(toast.type === OPENS || toast.type === MADE) &&
 									Button(h, {
 										variant: 'outline',
 										size: 'sm',
-										element: toaster.action({ element: h.button, toast }),
+										element:
+											toast.type === MADE
+												? toaster.close({ element: h.button, toast })
+												: toaster.action({ element: h.button, toast }),
 										onPress: onPress(toast.id)
 									})
 										.key('open')

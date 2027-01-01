@@ -287,7 +287,7 @@ A field that is [copied from another record](fields.md#copy-a-field-of-a-chosen-
 
 A [secret](fields.md#a-secret) reaches nobody with a page, a list or a file. `reveals` of the aggregate names the right to read one, beside the rights of the session and of the record. A field with a rule `hidden` and a record outside `sees` stay closed to a person with this right too.
 
-- Each reading leaves an entry with the name of the person and the time. The history shows it to everybody who reads the record. A person from whom the field is hidden reads "Secret shown" without its name.
+- Each reading leaves an entry with the name of the person and the time. The history shows it to everybody who reads the record. A person from whom the field is hidden reads "Opened a field that you cannot see".
 - The answer waits for the entry. When the entry cannot be saved, the person gets no value.
 - A person who may change the field and lacks `reveals` can replace a password that they cannot read.
 

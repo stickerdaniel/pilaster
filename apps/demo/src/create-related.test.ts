@@ -61,7 +61,17 @@ const open = (
 			yield* search(picker, one === 'sponsor' ? '' : one, text);
 			yield* press(option(`New ${one} “${text}”`));
 		});
-		return { ...venue, ...session, press, search, ask };
+		const rooms = Effect.map(
+			venue.client.RoomPage({
+				search: '',
+				filters: {},
+				sort: { by: 'id', descending: false },
+				take: 25,
+				after: null
+			}),
+			({ entries }) => entries.map(({ record }) => record)
+		);
+		return { ...venue, ...session, rooms, press, hold: session.press, search, ask };
 	});
 
 beforeAll(() =>
@@ -95,17 +105,41 @@ test('a missing location is created on the way, and the room keeps what was type
 		expect(page.sent).toHaveLength(1);
 
 		yield* page.press(inside(ROOM, button('Create room')));
-		const { entries } = yield* page.client.RoomPage({
-			search: '',
-			filters: {},
-			sort: { by: 'id', descending: false },
-			take: 25,
-			after: null
-		});
 		const [made] = page.sent as ReadonlyArray<{ readonly input: { readonly id: string } }>;
-		expect(entries.map(({ record }) => record)).toMatchObject([
-			{ name: 'Studio', locationId: made?.input.id }
-		]);
+		expect(yield* page.rooms).toMatchObject([{ name: 'Studio', locationId: made?.input.id }]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('Ctrl S creates the location alone, and then the room', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		const save = Effect.andThen(page.hold('s', { code: 'KeyS', ctrl: true }), page.answered);
+		yield* page.type(inside(ROOM, label('Name')), 'Studio');
+		yield* page.type(inside(ROOM, label('Seats')), '12');
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Harbour');
+		yield* save;
+		yield* page.expect(dialog(LOCATION)).toBeAbsent();
+		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Harbour');
+		yield* page.expect(alert).toBeAbsent();
+		expect(yield* page.rooms).toEqual([]);
+		yield* save;
+		yield* page.expect(dialog(ROOM)).toBeAbsent();
+		const [made] = page.sent as ReadonlyArray<{ readonly input: { readonly id: string } }>;
+		expect(yield* page.rooms).toMatchObject([{ name: 'Studio', locationId: made?.input.id }]);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('Ctrl S creates the room after a person cancelled the new location', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		yield* page.type(inside(ROOM, label('Name')), 'Studio');
+		yield* page.type(inside(ROOM, label('Seats')), '12');
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Harbour');
+		yield* page.press(inside(LOCATION, button('Cancel')));
+		yield* page.press(button('Discard'));
+		yield* page.expect(dialog(LOCATION)).toBeAbsent();
+		yield* page.hold('s', { code: 'KeyS', ctrl: true });
+		yield* page.answered;
+		yield* page.expect(dialog(ROOM)).toBeAbsent();
+		expect(yield* page.rooms).toMatchObject([{ name: 'Studio', locationId: null }]);
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('the first of all rows wins, and the last row creates without a name', () =>

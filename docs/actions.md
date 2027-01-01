@@ -991,3 +991,20 @@ export class Invoice extends Admin.Action('Invoice', {
 - "Create another" and "Save and keep editing" leave the person in the form.
 - "Undo" in the message takes the command back, and the person stays on the page that opened. A record that the undo archives then says so above its fields.
 - An action with `many: true` or `answer` cannot have `opens`, and the panel does not start with both.
+
+### After a new record
+
+The action that creates a record leads to it without `opens`. It needs `saves`, which tells the panel the ID.
+
+| Where the person creates it         | Where they will stand         | "Open" in the message |
+| ----------------------------------- | ----------------------------- | --------------------- |
+| a form with the shape `page`        | the page of the new record    | no                    |
+| a dialog, a panel or the calendar   | the list or the calendar      | yes                   |
+| the page of another record          | the page of that other record | yes                   |
+| a form with "Create another" ticked | the empty form                | yes                   |
+
+- "Open" appears once the record can be read, and it stays for 10 seconds. A person who may not see the new record gets no "Open", and a form of a page leads them back to the list.
+- A form of a page stays until the record can be read, and so does its message. When the read fails or takes longer than 30 seconds, the person will stand in the list with the message.
+- "Back" on the new record leads to the list.
+- An `opens` of your own decides instead. When it answers `undefined`, the person stays on the page that they are on.
+- `Ctrl S` or `Cmd S` creates the record, as it saves one in "Edit".

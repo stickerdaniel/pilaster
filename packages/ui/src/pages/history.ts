@@ -11,6 +11,7 @@ type Drawn<Msg> = View.Children<Msg, never>[number];
 const SHOWN = 60;
 const NEWEST = 3;
 const LINES = 10;
+const OPENED_UNSEEN = 'Opened a field that you cannot see';
 const SMALL = 'h-6 px-1.5 text-xs text-muted-foreground max-md:h-8';
 
 const shortened = (text: string) => {
@@ -48,6 +49,11 @@ export const lineIn = (kit: Kit, { field, part, before, after }: Change): Histor
 	return isWhole
 		? { ...change, title: '', told: `${name} ${after === null ? 'removed' : 'added'}` }
 		: { ...change, title: `${name}, ${named}` };
+};
+
+const openingOf = (kit: Kit, id: string): HistoryLine => {
+	const { title, langOf } = kit.field(id);
+	return { field: id, title, from: '', to: '', told: 'Opened', langOf };
 };
 
 export interface ToldEntry<Msg> {
@@ -197,15 +203,15 @@ export const ownEntriesOf = (kit: Kit) => {
 		{ viewer, opened, onToggle, onBack, waitsFor }: OwnPast<Msg>
 	): ReadonlyArray<ToldEntry<Msg>> => {
 		const mayHide = kit.mayHide(viewer);
-		const titleOf = ({ title, shown }: HistoryEntry) =>
-			shown == null || mayHide(shown) ? title : `${kit.field(shown).title} shown`;
 		return history.map((each, index) => {
-			const { revision, person, message, at } = each;
-			const title = titleOf(each);
+			const { revision, person, message, at, shown } = each;
+			const isUnseen = shown === null || (shown !== undefined && mayHide(shown));
+			const title = isUnseen ? OPENED_UNSEEN : shown === undefined ? each.title : null;
 			const key = String(history.length - index);
-			const lines = each.changes
+			const changes = each.changes
 				.filter(({ field }) => !mayHide(ownerOf(fields, field)))
 				.map((change) => lineIn(kit, change));
+			const lines = shown == null || isUnseen ? changes : [openingOf(kit, shown)];
 			const past = each.opens === true && !asksForMore ? revision : undefined;
 			return {
 				key,

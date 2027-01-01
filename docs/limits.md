@@ -14,7 +14,6 @@ What version 0.1 does not have, and what to do instead.
 | an input for a file in the small form of a [calendar](calendars.md)                              | "More options", which opens the whole form                                                                  |
 | more than 10,000 rows [on one page](resources.md#all-rows-on-one-page)                           | a search or a filter that makes the list shorter, or an [export](resources.md#export-a-list)                |
 | an export of more than 100,000 rows                                                              | a [work](actions.md#work-that-takes-minutes) that writes a file                                             |
-| a button that shows or copies a [secret](fields.md#a-secret)                                     | the query of the record from code of yours                                                                  |
 | words of the admin in another language than English                                              | none, only the titles and texts of your fields                                                              |
 | a field in use only while another record with this link exists                                   | a check in an action of your own                                                                            |
 | a field that the server adds up, such as the total of a booking                                  | a [cell of your own](resources.md#change-a-cell-or-a-page) that adds up the parts of the record             |
