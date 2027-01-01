@@ -286,6 +286,7 @@ export class RecordStore extends Context.Service<
 		readonly notices: NoticeRows;
 		readonly secretKeys: KeysNote;
 		readonly journalOf: (aggregate: Domain.Aggregate.Any) => Effect.Effect<Journal | undefined>;
+		readonly isLasting: boolean;
 	}
 >()('source-domain/RecordStore') {
 	static readonly layerMemory = Layer.effect(
@@ -304,3 +305,4 @@ export const openCounts = Effect.map(RecordStore, ({ counts }) => counts);
 export const openKeysNote = Effect.map(RecordStore, ({ secretKeys }) => secretKeys);
 export const openNoticeRows = Effect.map(RecordStore, ({ notices }) => notices);
 export const openJournals = Effect.map(RecordStore, ({ journalOf }) => journalOf);
+export const openLasting = Effect.map(RecordStore, ({ isLasting }) => isLasting);

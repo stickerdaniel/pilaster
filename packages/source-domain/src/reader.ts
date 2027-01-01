@@ -208,7 +208,7 @@ export const openRows = ({ shape }: Listed) =>
 
 const opened = new WeakMap<object, Map<Listed, Rows>>();
 
-export const storeOfGuards = Effect.flatMap(
+const storeOfGuards = Effect.flatMap(
 	Effect.serviceOption(RecordStore),
 	Option.match({
 		onNone: () =>
@@ -218,6 +218,9 @@ export const storeOfGuards = Effect.flatMap(
 		onSome: Effect.succeed
 	})
 );
+
+export const withStoreOfGuards = <A, E, R>(asked: Effect.Effect<A, E, R>) =>
+	Effect.flatMap(storeOfGuards, (store) => Effect.provideService(asked, RecordStore, store));
 
 export const openPlaces = Effect.fnUntraced(function* (listed: Listed) {
 	const store = yield* storeOfGuards;

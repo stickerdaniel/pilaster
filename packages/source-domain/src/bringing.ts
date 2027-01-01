@@ -166,6 +166,7 @@ interface Rules {
 const AT_ONCE = { concurrency: 8 } as const;
 const HELD_FOR = 3_600_000;
 const LEAST_LEFT = 300_000;
+const PATIENCE = 60_000;
 const MOST_PLACES = DIGITS.length ** TIME;
 const TIMES = ['createdAt', 'changedAt', 'archivedAt'] as const;
 const LATE = 'This time lies ahead of the clock of the server.';
@@ -414,7 +415,13 @@ export const bringWith = ({
 			if (prints.length === 0) return Infinity;
 			const { seenBy } = yield* Effect.promise(() => import('./taken-live.ts'));
 			const seen = yield* Effect.forEach(prints, (each) =>
-				seenBy({ ...each, aggregate: () => aggregate as never, shown, record })
+				seenBy({
+					...each,
+					aggregate: () => aggregate as never,
+					shown,
+					record,
+					patience: PATIENCE
+				})
 			);
 			const problems = seen.flatMap(({ unique: { field }, holder, coming, isFilling }) => {
 				const other = holder?.id ?? coming;

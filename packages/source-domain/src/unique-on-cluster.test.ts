@@ -1,4 +1,5 @@
 import { RunnerHost } from '@alchemy.run/effect-cluster/Host';
+import { PgClient } from '@effect/sql-pg';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Logger from 'effect/Logger';
@@ -6,17 +7,20 @@ import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { writingTo } from './testing/log.ts';
 import { openMembers } from './testing/members.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 import { makeRunner } from './testing/runner.ts';
 
 const X = 'x@club.test';
 
 const lines: string[] = [];
 const openCluster = Effect.gen(function* () {
-	const { url, emptyDatabase } = yield* startPostgres;
-	const { store } = yield* emptyDatabase;
+	const { url } = yield* startPostgres;
 	const { host, join } = makeRunner(url);
-	const club = yield* openMembers({ store, host, isEarly: true }).pipe(
+	const club = yield* openMembers({
+		store: tablesIn(PgClient.layer({ url })),
+		host,
+		isEarly: true
+	}).pipe(
 		Effect.provideService(RunnerHost, { host: () => Effect.void }),
 		Effect.provide(Logger.layer([writingTo(lines)]))
 	);
@@ -34,13 +38,33 @@ const onRunner = <A, E>(scenario: (club: typeof opened.club) => Effect.Effect<A,
 	Effect.runPromise(Effect.scoped(Effect.provideContext(scenario(opened.club), opened.cluster)));
 
 test('a run on a runner leaves out the members whose value is taken', () =>
-	onRunner(({ ada, ended, holdersOf }) =>
+	onRunner(({ ada, here, ended, holdersOf, MemberRecord }) =>
 		Effect.gen(function* () {
+			const old = { id: 'old', name: 'Old', email: 'old@club.test', number: null, crewId: null };
+			yield* here(
+				Effect.flatMap(MemberRecord, (records) =>
+					records.import(
+						'old',
+						[
+							new MemberRecord.Created({
+								record: { ...old, hidden: false, revision: 1, archived: false },
+								by: { id: 'ada', name: 'Ada' }
+							})
+						],
+						{ commandId: 'before', expectedVersion: 0 }
+					)
+				)
+			);
 			const ids = ['a', 'b', 'c'];
 			for (const id of ids) {
 				const { commits } = yield* ada.CreateMember({ id, name: id });
 				yield* ada.MemberDetails({ id }, { atLeast: commits });
 			}
+			yield* ada.MoveMemberOnMany({ id: 'early', chosen: { ids }, email: 'old@club.test' });
+			expect(yield* ended('early')).toMatchObject({
+				done: 0,
+				leftOut: [{ text: 'This email is taken.', count: 3 }]
+			});
 			yield* ada.MoveMemberOnMany({ id: 'move', chosen: { ids }, email: X });
 			expect(yield* ended('move')).toMatchObject({
 				done: 1,

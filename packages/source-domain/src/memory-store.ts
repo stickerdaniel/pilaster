@@ -27,6 +27,7 @@ export const memoryStore = (): typeof RecordStore.Service => {
 			write: () => Effect.sync(() => void (hasKeys = true))
 		},
 		journalOf: () => Effect.undefined,
+		isLasting: false,
 		counts: (asked, most) =>
 			Effect.forEach(asked, ({ table, selection }) =>
 				orLeftOut(

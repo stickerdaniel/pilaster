@@ -259,7 +259,6 @@ export interface Listed {
 	readonly ownFilters: AnyResource['ownFilters'];
 	readonly rows: Domain.Projection.Any;
 	readonly past?: { readonly rows: Domain.Projection.Any; readonly table: string } | undefined;
-	readonly former: readonly string[];
 	readonly waits: readonly Domain.Projection.Any[];
 }
 

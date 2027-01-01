@@ -46,7 +46,7 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 		RecordStore,
 		Effect.map(
 			RecordStore,
-			({ table, counts, runs, deletions, here, notices, secretKeys, journalOf }) =>
+			({ table, counts, runs, deletions, here, notices, secretKeys, journalOf, isLasting }) =>
 				RecordStore.of({
 					table: (shape) =>
 						Effect.map(table(shape), (opened) =>
@@ -57,6 +57,7 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 					here,
 					secretKeys,
 					counts,
+					isLasting,
 					journalOf: (aggregate) =>
 						Effect.map(
 							journalOf(aggregate),

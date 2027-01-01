@@ -2,6 +2,7 @@ import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import { hasDefault, initialOf } from '#repo/core/internal';
 import { deletedIn } from './deletion.ts';
+import { isFull } from './full-live.ts';
 import { listedFor } from './origin.ts';
 import { openPlaces, sightedOf } from './reader.ts';
 import { isShownTo } from './references.ts';
@@ -9,7 +10,6 @@ import { withheldFrom, type AnyRecord } from './sight.ts';
 import { hostOf, NOTHING } from './standing-of.ts';
 import type { Input, Sending, StandingFor, TakenSeen, Taking } from './standing.ts';
 import { commandWith } from './strict.ts';
-import { isFull } from './tables-live.ts';
 import {
 	PilasterTaken,
 	placeOf,
@@ -27,6 +27,7 @@ interface Asked extends Pick<Taking, 'aggregate' | 'shown'> {
 	readonly unique: SoleField;
 	readonly print: string;
 	readonly record: Values & { readonly id: string };
+	readonly patience?: number;
 }
 
 export interface Holder {
@@ -45,7 +46,8 @@ export const seenBy = Effect.fnUntraced(function* ({
 	shown,
 	unique,
 	print,
-	record
+	record,
+	patience
 }: Asked) {
 	const { id: own, [unique.field]: value } = record;
 	const { aggregateName } = aggregate();
@@ -84,7 +86,7 @@ export const seenBy = Effect.fnUntraced(function* ({
 	const listed = listedFor(shown);
 	if (holder || coming !== undefined || !listed) return { ...seen, holder };
 
-	if (!(yield* isFull(listed))) return { ...seen, holder, isFilling: true };
+	if (!(yield* isFull(listed, patience))) return { ...seen, holder, isFilling: true };
 	const rows = yield* openPlaces(listed);
 	const alike = yield* rows.all({
 		where: {},

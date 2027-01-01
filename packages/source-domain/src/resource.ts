@@ -554,7 +554,6 @@ export const resourceWith =
 				views.Log
 			);
 		const pictures = pictureFieldsOf(schema.fields).length > 0 && files;
-		const tableAt = (number: number) => (number === 0 ? resourceName : `${resourceName}.${number}`);
 		const listed = list({
 			resourceName,
 			origin,
@@ -564,7 +563,7 @@ export const resourceWith =
 			suggests,
 			ownFilters,
 			shape: {
-				name: tableAt(version),
+				name: version === 0 ? resourceName : `${resourceName}.${version}`,
 				of: { aggregate: name, resource: resourceName },
 				schema: ordering ? withListPlace(schema) : schema,
 				search,
@@ -598,7 +597,6 @@ export const resourceWith =
 				rows: views.Past as unknown as Domain.Projection.Any,
 				table: `${name}Past${version === 0 ? '' : `.${version}`}`
 			},
-			former: origin.empties ? Array.from({ length: version }, (_, number) => tableAt(number)) : [],
 			waits: [views.Rows, ...(erasure ? [erasure.Deletions] : [])] as never
 		});
 		const references = () => referencesOf(listed).flatMap(({ target }) => target.waits);

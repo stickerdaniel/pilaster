@@ -26,11 +26,6 @@ export interface DeletionRows {
 	readonly emptied: (aggregate: string, id: string, resource: string) => Effect.Effect<void>;
 	readonly forget: (aggregate: string, ids: readonly string[]) => Effect.Effect<void>;
 	readonly named: (aggregate: string, named: NamedLinks) => Effect.Effect<readonly string[]>;
-	readonly lackedBy: (
-		table: string,
-		aggregate: string,
-		most?: number
-	) => Effect.Effect<readonly string[]>;
 }
 
 export interface NamedLinks {
@@ -90,8 +85,7 @@ export const memoryDeletions = (tables: ReadonlyMap<string, OpenedTable>) => {
 				for (const table of tablesOf(aggregate)) ids.forEach(table.forget);
 			}),
 		named: (aggregate, named) =>
-			Effect.sync(() => [...new Set(tablesOf(aggregate).flatMap((table) => table.named(named)))]),
-		lackedBy: () => Effect.succeed([])
+			Effect.sync(() => [...new Set(tablesOf(aggregate).flatMap((table) => table.named(named)))])
 	};
 	const isDeleted = (aggregate: string, id: string) => kept.has(keyOf(aggregate, id));
 	return { rows, deletedFrom: idsFrom, isDeleted };

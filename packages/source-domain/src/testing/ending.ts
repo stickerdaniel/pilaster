@@ -67,18 +67,21 @@ export const endingBefore = (
 		});
 	const layerStore = Layer.effect(
 		RecordStore,
-		Effect.map(RecordStore, ({ table, counts, runs, deletions, here, notices, secretKeys }) =>
-			RecordStore.of({
-				runs: stepped('runs', runs),
-				deletions: stepped('deletions', deletions),
-				here,
-				secretKeys,
-				counts,
-				journalOf: () => Effect.undefined,
-				notices: stepped('notices', notices),
-				table: (shape) =>
-					Effect.map(table(shape), (opened) => stepped(`table ${shape.name}`, opened))
-			})
+		Effect.map(
+			RecordStore,
+			({ table, counts, runs, deletions, here, notices, secretKeys, isLasting }) =>
+				RecordStore.of({
+					runs: stepped('runs', runs),
+					deletions: stepped('deletions', deletions),
+					here,
+					secretKeys,
+					counts,
+					journalOf: () => Effect.undefined,
+					isLasting,
+					notices: stepped('notices', notices),
+					table: (shape) =>
+						Effect.map(table(shape), (opened) => stepped(`table ${shape.name}`, opened))
+				})
 		)
 	);
 	return {

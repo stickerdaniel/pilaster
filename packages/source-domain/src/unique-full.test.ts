@@ -2,16 +2,22 @@ import * as Clock from 'effect/Clock';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import * as Layer from 'effect/Layer';
+import * as Fiber from 'effect/Fiber';
 import * as Logger from 'effect/Logger';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { RecordStore } from './store.ts';
-import { PilasterTaken, PilasterValueTaken } from './taken.ts';
+import type { Journal } from './store.ts';
 import { endingBefore } from './testing/ending.ts';
 import { writingTo } from './testing/log.ts';
-import { clubOn, refusedOnceFull, reported, SORTS, type Jump } from './testing/members.ts';
+import {
+	clubOn,
+	refusedOnceFull,
+	rowsHeld,
+	SORTS,
+	storeWith,
+	type Jump
+} from './testing/members.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
 
@@ -24,8 +30,10 @@ afterAll(() => Effect.runPromise(Scope.close(databases, Exit.void)));
 
 const X = 'x@club.test';
 const next = { id: 'next', name: 'Next', email: X };
+const free = { ...next, email: 'free@club.test' };
 const FILLING = expect.objectContaining({ _tag: 'RecordTaken', id: '', reason: 'filling' });
-const taken = expect.objectContaining({ _tag: 'RecordTaken', field: 'email', id: 'old' });
+const takenBy = (id: string) =>
+	expect.objectContaining({ _tag: 'RecordTaken', field: 'email', id });
 
 const timed = <A, E>(scenario: (jump: Jump) => Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.gen(function* () {
@@ -34,57 +42,23 @@ const timed = <A, E>(scenario: (jump: Jump) => Effect.Effect<A, E, Scope.Scope>)
 	}).pipe(Effect.scoped, Effect.runPromise);
 
 const neverFilled = (_: string, method: string) =>
-	method === 'bfPush' ? Effect.never : Effect.void;
+	method.startsWith('bf') ? Effect.never : Effect.void;
 
-type Serve = Effect.Success<ReturnType<typeof clubOn>>;
+const withoutJournal = storeWith(() => ({ journalOf: () => Effect.undefined }));
 
-const logged = Effect.fnUntraced(function* (serve: Serve, release: Parameters<Serve>[0]) {
-	const lines: string[] = [];
-	const club = yield* serve({ ...release, isEarly: true }).pipe(
-		Effect.provide(Logger.layer([writingTo(lines)]))
-	);
-	return { ...club, lines };
-});
-
-const neverFull = Effect.fnUntraced(function* (
-	club: Effect.Success<ReturnType<typeof logged>>,
-	jump: Jump,
-	table: string
-) {
-	yield* reported(club);
-	expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(FILLING);
-	yield* jump('1 hour');
-	const line = yield* Effect.sync(() =>
-		club.lines.find((line) => line.includes(`The table ${table} stays without some records`))
-	).pipe(
-		Effect.repeat({
-			until: (line) => line !== undefined,
-			schedule: Schedule.spaced('20 millis')
-		}),
-		Effect.timeout('20 seconds')
-	);
-	expect(line).toContain(`Raise version of ${table.split('.')[0]} above each number that it had.`);
-	yield* Effect.flip(club.ada.CreateMember(next)).pipe(
-		Effect.tap((end) => Effect.sync(() => expect(end).toEqual(FILLING))),
-		Effect.repeat({ times: 20, schedule: Schedule.spaced('50 millis') })
-	);
-	yield* club.stop;
-});
-
-const rowsHeld = (isOpen: Deferred.Deferred<void>) => (store: Layer.Layer<RecordStore, unknown>) =>
-	Layer.effect(
-		RecordStore,
-		Effect.map(RecordStore, (held) =>
-			RecordStore.of({
-				...held,
-				table: (shape) =>
-					Effect.map(held.table(shape), (table) => ({
-						...table,
-						write: (writes) => Effect.andThen(Deferred.await(isOpen), table.write(writes))
-					}))
-			})
+const unreadable =
+	(read: Journal['events']): Journal['events'] =>
+	(ids) =>
+		Effect.map(read(ids), (events) =>
+			events.map((each) => ({ ...each, event: { _tag: each.event._tag } }))
+		);
+const withUnreadable = storeWith(({ journalOf }) => ({
+	journalOf: (aggregate) =>
+		Effect.map(
+			journalOf(aggregate),
+			(journal) => journal && { ...journal, events: unreadable(journal.events) }
 		)
-	).pipe(Layer.provide(store));
+}));
 
 describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 	'a table that fills again, $label',
@@ -97,26 +71,33 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 			yield* before.stop;
 			return serve;
 		});
+		const refused = Effect.fnUntraced(function* (
+			{ ada }: Parameters<typeof refusedOnceFull>[0],
+			jump: Jump
+		) {
+			const person = yield* Effect.forkChild(Effect.flip(ada.CreateMember(next)));
+			yield* Effect.sleep('200 millis');
+			expect(person.pollUnsafe()).toBeUndefined();
+			yield* jump('5 seconds');
+			expect(yield* Fiber.join(person)).toEqual(FILLING);
+		});
 
 		test.each([
-			['a higher version', {}],
-			['a higher version and a new name', { listName: 'People' }]
-		])('with %s, a value whose row comes after the report stays with its member', (_, renamed) =>
+			['a higher version', { version: 1 }],
+			['a higher version and a new name', { version: 1, listName: 'People' }],
+			['a new name', { listName: 'People' }]
+		])('with %s, a value waits for the rows and then stays with its member', (_, release) =>
 			timed((jump) =>
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
 					const isOpen = yield* Deferred.make<void>();
-					const club = yield* serve({
-						...renamed,
-						version: 1,
-						isEarly: true,
-						storeOver: rowsHeld(isOpen)
-					});
-					yield* reported(club);
+					const club = yield* serve({ ...release, isEarly: true, storeOver: rowsHeld(isOpen) });
+					yield* refused(club, jump);
+					yield* club.ada.UpdateMember({ id: 'old', revision: 1, changes: { name: 'Older' } });
 					expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(FILLING);
 					yield* Deferred.succeed(isOpen, undefined);
-					yield* jump('91 seconds');
-					expect(yield* refusedOnceFull(club, next)).toEqual(taken);
+					expect(yield* refusedOnceFull(club, next)).toEqual(takenBy('old'));
+					yield* club.ada.CreateMember(free);
 				})
 			)
 		);
@@ -126,14 +107,13 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
 					const ending = endingBefore(1);
-					const never = yield* Deferred.make<void>();
 					const before = yield* serve({
 						version: 1,
 						isEarly: true,
 						ending,
-						storeOver: rowsHeld(never)
+						storeOver: rowsHeld(yield* Deferred.make<void>())
 					});
-					yield* reported(before);
+					yield* refused(before, jump);
 					yield* ending.begin;
 					yield* Effect.raceFirst(
 						ending.ended,
@@ -143,38 +123,8 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					yield* Effect.forkDetach(before.stop);
 
 					const after = yield* serve({ version: 1, isEarly: true });
-					yield* reported(after);
-					expect(yield* Effect.flip(after.ada.CreateMember(next))).toEqual(FILLING);
-					yield* jump('50 seconds');
-					yield* after.ada.MemberCount({ search: '', filters: {} }).pipe(
-						Effect.repeat({
-							until: (count) => count === 1,
-							schedule: Schedule.spaced('20 millis')
-						})
-					);
-					expect(yield* Effect.flip(after.ada.CreateMember(next))).toEqual(FILLING);
-					yield* jump('41 seconds');
-					expect(yield* refusedOnceFull(after, next)).toEqual(taken);
-					expect(yield* after.holdersOf(X, ['old', 'next'])).toEqual(['old']);
-				})
-			));
-
-		test('a server takes the word of another one that saw the table full', () =>
-			timed(() =>
-				Effect.gen(function* () {
-					const serve = yield* filledBefore();
-					const first = yield* serve({ version: 1, isEarly: true });
-					expect(yield* Effect.flip(first.ada.CreateMember(next))).toEqual(FILLING);
-					yield* first.stop;
-					const second = yield* serve({ version: 1, isEarly: true });
-					expect(yield* Effect.flip(second.ada.CreateMember(next))).toEqual(FILLING);
-					const seen = new PilasterValueTaken({ by: [], revision: 0, until: 1 });
-					yield* second.here(
-						Effect.flatMap(PilasterTaken, (marks) =>
-							marks.import(`${sort.name}s.1`, [seen], { commandId: 'other', expectedVersion: 1 })
-						)
-					);
-					expect(yield* refusedOnceFull(second, next)).toEqual(taken);
+					expect(yield* refusedOnceFull(after, next)).toEqual(takenBy('old'));
+					yield* after.ada.CreateMember(free);
 				})
 			));
 
@@ -183,85 +133,57 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
 					const club = yield* serve({ isEarly: true });
-					expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(taken);
+					expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(takenBy('old'));
 				})
 			));
 
-		test.each([0, 1])('a new database with version %i takes a value within seconds', (version) =>
+		test.each([0, 1])('a new database with version %i takes the first value at once', (version) =>
 			timed(() =>
 				Effect.gen(function* () {
 					const serve = yield* clubOn(postgres, sort);
 					const club = yield* serve({ version, isEarly: true });
-					yield* club.ada
-						.CreateMember(next)
-						.pipe(
-							Effect.retry({ schedule: Schedule.spaced('100 millis') }),
-							Effect.timeout('45 seconds')
-						);
+					yield* Effect.timeout(club.ada.CreateMember(next), '3 seconds');
 				})
 			)
 		);
 
 		test.each([
-			['full', false],
-			['unfinished', true]
-		])(
-			'a version that starts for the first time after a higher one that was %s frees no value',
-			(_, isUnfinished) =>
-				timed((jump) =>
-					Effect.gen(function* () {
-						const serve = yield* filledBefore();
-						const higher = yield* serve({
-							version: 2,
-							isEarly: true,
-							...(isUnfinished && { hold: neverFilled })
-						});
-						expect(yield* Effect.flip(higher.ada.CreateMember(next))).toEqual(FILLING);
-						if (!isUnfinished)
-							expect(yield* refusedOnceFull(higher, next, jump('91 seconds'))).toEqual(taken);
-						yield* higher.stop;
-						yield* neverFull(yield* logged(serve, { version: 1 }), jump, `${sort.name}s.1`);
-					})
-				)
-		);
-
-		test('a new name of the list without a higher version leaves each value with its member', () =>
+			['an older server without the option', { isUnique: false }],
+			['an older server with the option', {}],
+			['a newer server without the option', { version: 2, isUnique: false }],
+			['a newer server with the option', { version: 2 }]
+		])('a member that %s saves in between keeps its value', (_, release) =>
 			timed((jump) =>
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
-					const renamed = yield* logged(serve, { listName: 'People' });
-					yield* reported(renamed);
-					expect(yield* Effect.flip(renamed.ada.CreateMember(next))).toEqual(FILLING);
-					expect(yield* refusedOnceFull(renamed, next, jump('91 seconds'))).toEqual(taken);
-					yield* renamed.ada.CreateMember({ ...next, email: 'free@club.test' });
-					expect(renamed.lines.join()).toContain('The table People stays without 1 of the records');
-				})
-			));
-
-		test.each([
-			['without the option', false],
-			['with the option', true]
-		])('a member that an older server %s saves during the fill keeps its value', (_, isUnique) =>
-			timed((jump) =>
-				Effect.gen(function* () {
-					const serve = yield* filledBefore();
-					if (isUnique) yield* (yield* serve()).stop;
-					const newer = yield* serve({ version: 1, isEarly: true });
-					yield* reported(newer);
-					yield* newer.stop;
-					const older = yield* serve({ isUnique });
+					const first = yield* serve({
+						version: 1,
+						isEarly: true,
+						storeOver: rowsHeld(yield* Deferred.make<void>())
+					});
+					yield* refused(first, jump);
+					yield* first.stop;
+					const between = yield* serve(release);
 					const late = { id: 'late', name: 'Late', email: 'late@club.test' };
-					const { commits } = yield* older.ada.CreateMember(late);
-					yield* older.ada.MemberCount({ search: '', filters: {} }, { atLeast: commits });
-					yield* older.stop;
+					yield* between.ada.CreateMember(late);
+					yield* between.ada.CreateMember({ ...late, id: 'gone', email: 'gone@club.test' });
+					yield* between.ada.UpdateMember({
+						id: 'gone',
+						revision: 1,
+						changes: { email: 'moved@club.test' }
+					});
+					yield* between.stop;
 
 					const again = yield* serve({ version: 1, isEarly: true });
-					const same = { ...late, id: 'next' };
-					yield* refusedOnceFull(again, next, jump('91 seconds'));
-					expect(yield* Effect.flip(again.ada.CreateMember(same))).toEqual(
-						expect.objectContaining({ _tag: 'RecordTaken', field: 'email', id: 'late' })
-					);
-					yield* again.ada.CreateMember({ ...next, email: 'free@club.test' });
+					expect(yield* refusedOnceFull(again, next)).toEqual(takenBy('old'));
+					for (const [id, email] of [
+						['late', 'late@club.test'],
+						['gone', 'moved@club.test']
+					] as const)
+						expect(yield* Effect.flip(again.ada.CreateMember({ ...next, email }))).toEqual(
+							takenBy(id)
+						);
+					yield* again.ada.CreateMember({ ...next, email: 'gone@club.test' });
 				})
 			)
 		);
@@ -271,38 +193,38 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
 					const before = yield* serve({ version: 1, isEarly: true });
-					yield* reported(before);
-					expect(yield* refusedOnceFull(before, next, jump('91 seconds'))).toEqual(taken);
+					expect(yield* refusedOnceFull(before, next)).toEqual(takenBy('old'));
 					yield* before.stop;
 					const isOpen = yield* Deferred.make<void>();
 					const after = yield* serve({ version: 2, isEarly: true, storeOver: rowsHeld(isOpen) });
-					yield* reported(after);
-					expect(yield* Effect.flip(after.ada.CreateMember(next))).toEqual(FILLING);
+					yield* refused(after, jump);
 				})
 			));
 
-		test('a table that a higher version left unfinished frees no value, until version goes above it', () =>
+		test.each([
+			['a server that cannot find the saved events', withoutJournal],
+			['a record that the schema cannot read', withUnreadable]
+		])('with %s, nobody gets a new value, and the log says what is missing', (_, storeOver) =>
 			timed((jump) =>
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
-					const first = yield* serve({
+					const lines: string[] = [];
+					const club = yield* serve({
 						version: 1,
 						isEarly: true,
-						hold: neverFilled
-					});
-					expect(yield* Effect.flip(first.ada.CreateMember(next))).toEqual(FILLING);
-					yield* first.stop;
-					const higher = yield* serve({ version: 2, isEarly: true });
-					yield* reported(higher);
-					expect(yield* refusedOnceFull(higher, next, jump('91 seconds'))).toEqual(taken);
-					yield* higher.stop;
-					yield* neverFull(yield* logged(serve, { version: 1 }), jump, `${sort.name}s.1`);
-
-					const raised = yield* serve({ version: 3, isEarly: true });
-					yield* reported(raised);
-					expect(yield* refusedOnceFull(raised, next, jump('91 seconds'))).toEqual(taken);
-					yield* raised.ada.CreateMember({ ...next, email: 'free@club.test' });
+						hold: neverFilled,
+						storeOver
+					}).pipe(Effect.provide(Logger.layer([writingTo(lines)])));
+					yield* refused(club, jump);
+					yield* Effect.repeat(jump('1 minute'), {
+						until: () =>
+							lines.some((line) => line.includes('nobody can save a new value in email')),
+						schedule: Schedule.spaced('100 millis')
+					}).pipe(Effect.timeout('2 hours'));
+					expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(FILLING);
+					yield* club.ada.UpdateMember({ id: 'old', revision: 1, changes: { name: 'Older' } });
 				})
-			));
+			)
+		);
 	}
 );

@@ -1,6 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
-import type { Progress } from '@alchemy.run/domain/Projection';
-import type * as Context from 'effect/Context';
+import * as Context from 'effect/Context';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
@@ -19,7 +19,7 @@ import {
 	snapshotOf
 } from '../index.ts';
 import { listedFor } from '../origin.ts';
-import { isFull } from '../tables-live.ts';
+import { isFull } from '../full-live.ts';
 import { PilasterTaken, placeOf } from '../taken.ts';
 import type { Ending } from './ending.ts';
 import { openPlaces } from './erasing.ts';
@@ -202,24 +202,27 @@ export const openMembers = Effect.fn(function* ({
 export type OpenMembers = Effect.Success<ReturnType<typeof openMembers>>;
 export type Jump = Effect.Success<typeof makeTime>['jump'];
 
-export const reported = ({ here, MemberRecord }: OpenMembers) => {
-	const progress = listedFor(MemberRecord.schema)?.rows.Progress as Context.Key<never, Progress>;
-	return here(Effect.flatMap(progress, ({ history }) => history)).pipe(
-		Effect.repeat({
-			until: ({ complete }) => complete,
-			schedule: Schedule.spaced('20 millis')
-		}),
-		Effect.timeout('40 seconds')
-	);
-};
+type Changed = (store: RecordStore['Service']) => Partial<RecordStore['Service']>;
+export const storeWith = (change: Changed) => (store: Layer.Layer<RecordStore, unknown>) =>
+	Layer.effect(
+		RecordStore,
+		Effect.map(RecordStore, (held) => RecordStore.of({ ...held, ...change(held) }))
+	).pipe(Layer.provide(store));
+
+export const rowsHeld = (isOpen: Deferred.Deferred<void>) =>
+	storeWith(({ table }) => ({
+		table: (shape) =>
+			Effect.map(table(shape), (opened) => ({
+				...opened,
+				write: (writes) => Effect.andThen(Deferred.await(isOpen), opened.write(writes))
+			}))
+	}));
 
 export const refusedOnceFull = (
 	{ ada }: OpenMembers,
-	member: Parameters<OpenMembers['ada']['CreateMember']>[0],
-	between: Effect.Effect<void> = Effect.void
+	member: Parameters<OpenMembers['ada']['CreateMember']>[0]
 ) =>
 	Effect.flip(ada.CreateMember(member)).pipe(
-		Effect.tap((end) => ('reason' in end ? between : Effect.void)),
 		Effect.repeat({
 			until: (end) => !('reason' in end),
 			schedule: Schedule.spaced('500 millis')
@@ -233,6 +236,16 @@ interface Serving extends Release, Partial<Pick<Seams, 'hold' | 'isOff'>> {
 		store: Layer.Layer<RecordStore, unknown>
 	) => Layer.Layer<RecordStore, unknown>;
 }
+
+const endingIn = ({ layerStore }: Ending, plain: Layer.Layer<RecordStore, unknown>) =>
+	Layer.effect(
+		RecordStore,
+		Effect.gen(function* () {
+			const { journalOf } = yield* RecordStore;
+			const held = Context.get(yield* Layer.build(layerStore), RecordStore);
+			return RecordStore.of({ ...held, journalOf });
+		})
+	).pipe(Layer.provide(plain));
 
 export const clubOn = Effect.fnUntraced(function* (
 	postgres: Parameters<typeof openPlaces>[0],
@@ -253,7 +266,7 @@ export const clubOn = Effect.fnUntraced(function* (
 		const opened = yield* openMembers({
 			...sort,
 			...release,
-			store: ending ? Layer.provide(ending.layerStore, plain) : plain,
+			store: ending ? endingIn(ending, plain) : plain,
 			host: oneProcessWith({
 				...ending?.seams,
 				...(hold && { hold }),

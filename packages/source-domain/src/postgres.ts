@@ -857,6 +857,7 @@ export const layerPostgres = <E, R>(
 				journalOf: (yield* rowsIn<Journals>(
 					Effect.map(connected, (sql) => openJournals(sql, model))
 				)).of,
+				isLasting: true,
 				counts: Effect.fnUntraced(function* (asked, most) {
 					if (asked.length === 0) return [];
 					const { sql } = yield* withDeletions;

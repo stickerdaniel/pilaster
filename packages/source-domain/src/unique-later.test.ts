@@ -7,7 +7,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { clubOn, openMembers, refusedOnceFull, reported } from './testing/members.ts';
+import { clubOn, openMembers, refusedOnceFull, rowsHeld } from './testing/members.ts';
 import { placeOf } from './taken.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
@@ -95,31 +95,24 @@ describe('switched on later', () => {
 	test('while the table fills again, a value is held or waits, and the rest can be changed', () =>
 		run(
 			Effect.gen(function* () {
-				const time = yield* makeTime;
-				yield* Effect.gen(function* () {
-					const serve = yield* servedBefore({ old: X });
-					const between = yield* serve();
-					yield* between.ada.CreateMember({ id: 'new', name: 'N', email: 'new@club.test' });
-					yield* between.stop;
-					const isOpen = yield* Deferred.make<void>();
-					const club = yield* serve({
-						version: 1,
-						isEarly: true,
-						hold: (_, method) => (method === 'bfPush' ? Deferred.await(isOpen) : Effect.void)
-					});
-					const { ada } = club;
-					const next = { id: 'next', name: 'N', email: X };
-					const filling = taken('', { reason: 'filling' });
-					expect(yield* Effect.flip(ada.CreateMember(next))).toEqual(filling);
-					expect(yield* Effect.flip(ada.CreateMember({ ...next, email: 'new@club.test' }))).toEqual(
-						taken('new')
-					);
-					yield* ada.UpdateMember({ id: 'old', revision: 1, changes: { name: 'Older' } });
-					yield* ada.CreateMember({ id: 'none', name: 'None' });
-					yield* Deferred.succeed(isOpen, undefined);
-					yield* reported(club);
-					expect(yield* refusedOnceFull(club, next, time.jump('91 seconds'))).toEqual(taken('old'));
-				}).pipe(Effect.provideService(Clock.Clock, time.clock));
+				const serve = yield* servedBefore({ old: X });
+				const between = yield* serve();
+				yield* between.ada.CreateMember({ id: 'new', name: 'N', email: 'new@club.test' });
+				yield* between.stop;
+				const isOpen = yield* Deferred.make<void>();
+				const club = yield* serve({ version: 1, isEarly: true, storeOver: rowsHeld(isOpen) });
+				const { ada } = club;
+				const next = { id: 'next', name: 'N', email: X };
+				expect(yield* Effect.flip(ada.CreateMember(next))).toEqual(
+					taken('', { reason: 'filling' })
+				);
+				expect(yield* Effect.flip(ada.CreateMember({ ...next, email: 'new@club.test' }))).toEqual(
+					taken('new')
+				);
+				yield* ada.UpdateMember({ id: 'old', revision: 1, changes: { name: 'Older' } });
+				yield* ada.CreateMember({ id: 'none', name: 'None' });
+				yield* Deferred.succeed(isOpen, undefined);
+				expect(yield* refusedOnceFull(club, next)).toEqual(taken('old'));
 			})
 		));
 });
@@ -156,6 +149,34 @@ describe('brought', () => {
 		));
 
 	const row = { id: 'brought', name: 'B', email: X, createdAt: 1 };
+	test('a script waits for a list that fills, and a taken value stays out', () =>
+		run(
+			Effect.gen(function* () {
+				const time = yield* makeTime;
+				yield* Effect.gen(function* () {
+					const serve = yield* servedBefore({ old: 'old@club.test' });
+					const isOpen = yield* Deferred.make<void>();
+					const { here, MemberRecord } = yield* serve({
+						version: 1,
+						isEarly: true,
+						storeOver: rowsHeld(isOpen)
+					});
+					const rows = [row, { ...row, id: 'double', email: 'old@club.test' }];
+					const bringing = yield* Effect.forkChild(
+						here(MemberRecord.bring(rows, { commandId: 'move' }))
+					);
+					yield* Effect.sleep('200 millis');
+					yield* time.jump('50 seconds');
+					yield* Effect.sleep('200 millis');
+					yield* Deferred.succeed(isOpen, undefined);
+					expect(yield* Fiber.join(bringing)).toMatchObject({
+						brought: 1,
+						left: [{ id: 'double', problems: [{ fields: ['email'] }] }]
+					});
+				}).pipe(Effect.provideService(Clock.Clock, time.clock));
+			})
+		));
+
 	const typed = { id: 'typed', name: 'T', email: X };
 	const beside = Effect.fnUntraced(function* (late: Duration.Input, behind: number) {
 		const time = yield* makeTime;
