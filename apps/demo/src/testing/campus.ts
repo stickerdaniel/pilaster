@@ -17,7 +17,7 @@ import {
 } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
 import { ActingPerson, carry, holds, MayOpenRooms } from '../acting.ts';
-import { GuardsLive, Sessions } from '../acting-live.ts';
+import { endSessionsOf, GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
@@ -248,5 +248,6 @@ export const openCampus = Effect.gen(function* () {
 		yield* client.TalkDetails({ id: 'talk' }, { atLeast: commits });
 	});
 	const found = Effect.map(client.CourseDetails({ id: LOGIC.id }), (details) => details);
-	return { client, views, edit, close, found, talkIn };
+	const endSessions = (person: string) => Effect.provide(endSessionsOf(person), services);
+	return { client, views, edit, close, found, talkIn, endSessions };
 });
