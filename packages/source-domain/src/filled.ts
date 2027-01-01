@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as Semaphore from 'effect/Semaphore';
 import type { Listed } from './origin.ts';
 import { ListFilling } from './refusals.ts';
-import { openJournals, type Kept, type RecordStore } from './store.ts';
+import { openEventsInMemory, openJournals, type Kept, type RecordStore } from './store.ts';
 
 const LAST_ROWS_WITHIN = '1 second';
 
@@ -38,10 +38,11 @@ export const lookOf = (listed: Listed) =>
 
 export const isWhole = ({ lookedAt, unread }: Look) => lookedAt !== undefined && unread.size === 0;
 
+export const isFilledByDomain = ({ origin }: Listed) =>
+	Effect.map(openEventsInMemory, (eventsInMemory) => eventsInMemory || origin.begins === undefined);
+
 export const journalFor = ({ origin }: Listed) =>
-	origin.begins === undefined
-		? Effect.undefined
-		: Effect.flatMap(openJournals, (journalOf) => journalOf(origin.aggregate));
+	Effect.flatMap(openJournals, (journalOf) => journalOf(origin.aggregate));
 
 export const isFilled = Effect.fnUntraced(function* ({ rows }: Listed) {
 	const progress = yield* rows.Progress as Context.Key<never, Progress>;
@@ -62,8 +63,8 @@ const refuseUnlessWhole = Effect.fnUntraced(function* (
 	const { look } = yield* lookOf(listed);
 	if (begins && isWhole(look) && look.again) yield* look.alone.withPermits(1)(look.again);
 	if (isWhole(look)) return;
-	const journal = yield* journalFor(listed);
-	if (journal || !(yield* isFilled(listed))) return yield* new ListFilling();
+	if ((yield* isFilledByDomain(listed)) && (yield* isFilled(listed))) return;
+	return yield* new ListFilling();
 });
 
 export const openRefusal = Effect.map(

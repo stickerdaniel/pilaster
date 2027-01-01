@@ -190,6 +190,31 @@ test('an address outside the demo leads into it', async ({ page, address }) => {
 	expect(page.url()).toContain(address);
 });
 
+test('the worker sends itself no message, because Safari can crash on one during a reload', async ({
+	page,
+	address
+}) => {
+	await open(page, address);
+	await expect(page.getByText('€48,253.50').first()).toBeVisible();
+	const [worker] = page.workers();
+	await worker?.evaluate(() => {
+		const { postMessage } = MessagePort.prototype;
+		Object.assign(globalThis, { toItself: 0, answers: 0 });
+		MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) {
+			const name = message === 0 ? 'toItself' : 'answers';
+			Object.assign(globalThis, { [name]: Reflect.get(globalThis, name) + 1 });
+			postMessage.call(this, message);
+		};
+	});
+	await inMenu(page, 'Products').click();
+	await expect(rows(page)).toHaveCount(12);
+	const sent = await worker?.evaluate(() => ({
+		toItself: Reflect.get(globalThis, 'toItself'),
+		hasAnswered: Reflect.get(globalThis, 'answers') > 0
+	}));
+	expect(sent).toEqual({ toItself: 0, hasAnswered: true });
+});
+
 test('a visitor signs in as the second person, in every tab', async ({
 	page,
 	address,

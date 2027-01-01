@@ -39,12 +39,14 @@ export const linkItemOf = ({ title, href, opens }: Target) => ({
 	link: { href, opens }
 });
 
+export const lacksSave = (what: string) => `Saved. ${what} is not up to date yet.`;
+
 export const noticeOn = (
 	what: string,
 	result: AsyncResult.AsyncResult<unknown, { readonly _tag: string }>,
 	saved: readonly Change[]
 ) => {
-	if (isBehind(saved, result)) return `Saved. ${what} is not up to date yet.`;
+	if (isBehind(saved, result)) return lacksSave(what);
 	const isOld = AsyncResult.isFailure(result) && Option.isSome(AsyncResult.value(result));
 	return isOld && !refusalIn(result) ? `${what} may not be up to date. Trying again.` : '';
 };

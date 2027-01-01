@@ -9,10 +9,11 @@ import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { expect } from 'vitest';
+import { DELETIONS_NAME } from '../postgres-deletions.ts';
 import { RecordStore } from '../store.ts';
 import type { Ending } from './ending.ts';
 import { oneProcessWith, type Seams } from './one-process.ts';
-import { type startPostgres, tablesIn } from './postgres.ts';
+import { rowsAt, type startPostgres, tablesIn } from './postgres.ts';
 import { openShop, SECRET, type OpenShop, type Release } from './shop.ts';
 
 type Step = 'look' | 'begin' | 'dropNotices' | 'forgetRows' | 'emptyLines';
@@ -46,7 +47,7 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 		RecordStore,
 		Effect.map(
 			RecordStore,
-			({ table, counts, runs, deletions, here, notices, secretKeys, journalOf }) =>
+			({ table, counts, runs, deletions, here, notices, secretKeys, eventsInMemory, journalOf }) =>
 				RecordStore.of({
 					table: (shape) =>
 						Effect.map(table(shape), (opened) =>
@@ -57,6 +58,7 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 					here,
 					secretKeys,
 					counts,
+					eventsInMemory,
 					journalOf: (aggregate) =>
 						Effect.map(
 							journalOf(aggregate),
@@ -96,11 +98,15 @@ export const openPlaces = Effect.fn(function* ({ emptyDatabase }: Postgres) {
 				.map(({ place }) => place)
 				.toSorted();
 		}).pipe(Effect.orDie);
-	const idsIn = (table: string) =>
-		sql<{ readonly id: string }>`SELECT id FROM ${sql.literal(`"${table}"`)} ORDER BY id`.pipe(
+	const idsOf = (rows: Effect.Effect<ReadonlyArray<{ readonly id: string }>, unknown>) =>
+		rows.pipe(
 			Effect.map((found) => found.map(({ id }) => id)),
 			Effect.orElseSucceed((): readonly string[] => [])
 		);
+	const idsIn = (resource: string, version?: number) => idsOf(rowsAt(sql, resource, version));
+	const deletedIds = idsOf(
+		sql<{ readonly id: string }>`SELECT id FROM ${sql(DELETIONS_NAME)} ORDER BY id`
+	);
 	const underway = (dueBefore?: number) =>
 		sql<{ readonly place: string }>`
 			SELECT object || ' ' || key AS place FROM ${sql(TABLE)}
@@ -121,7 +127,7 @@ export const openPlaces = Effect.fn(function* ({ emptyDatabase }: Postgres) {
 			WHERE payload::json ->> 'name' = 'kept' AND payload::json ->> 'workflowName' LIKE '%/PilasterRunWork'`,
 		(found) => found.length
 	);
-	return { sql, database, tables, placesOf, idsIn, quiet, atRest, resting };
+	return { sql, database, tables, placesOf, idsIn, deletedIds, quiet, atRest, resting };
 });
 
 interface Hosting {
@@ -133,7 +139,8 @@ export const databaseOf = <Options extends object, Shop, E>(
 	open: (options: Options & Hosting) => Effect.Effect<Shop, E, Scope.Scope>
 ) =>
 	Effect.fn(function* (postgres: Postgres) {
-		const { sql, database, tables, placesOf, idsIn, quiet, atRest } = yield* openPlaces(postgres);
+		const { sql, database, tables, placesOf, idsIn, deletedIds, quiet, atRest } =
+			yield* openPlaces(postgres);
 		const serve = Effect.fn(function* (
 			{
 				ending,
@@ -164,6 +171,7 @@ export const databaseOf = <Options extends object, Shop, E>(
 			placesOf,
 			places: placesOf(SECRET),
 			idsIn,
+			deletedIds,
 			quiet,
 			atRest,
 			serve

@@ -1,4 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Latch from 'effect/Latch';
@@ -11,6 +12,7 @@ import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
+import { connect } from './connect.ts';
 import { FileStore } from './files/index.ts';
 import { ListFilling, RecordMissing, RecordStore, snapshotOf } from './index.ts';
 import { listedFor } from './origin.ts';
@@ -18,15 +20,15 @@ import { DELETIONS_NAME } from './postgres-deletions.ts';
 import { layerPostgres } from './postgres.ts';
 import type { Journal } from './store.ts';
 import { oneProcessWith } from './testing/one-process.ts';
-import { startPostgres, tablesIn } from './testing/postgres.ts';
+import { rowsAt, startPostgres, tablesIn } from './testing/postgres.ts';
 import { openAccounts, plain, plainVault } from './testing/accounts.ts';
+import { makeTime } from './testing/time.ts';
 import { makeBucket, PDF } from './testing/tools.ts';
 import { carry, guardsLive, MaySeeShelves, Records, SignedIn } from './testing/workshop.ts';
 import { whole } from './whole-live.ts';
 
 const LONG = 90_000;
-const FILL_BY_DOMAIN = / bf\w+$/;
-const GUEST_ROWS = /^Inn\.GuestRows\d*Projection\//;
+const GUEST_TABLE = /^Inn\.GuestTableProjection\//;
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -120,6 +122,8 @@ const innAt = ({
 	class InnApi extends Domain.Api('InnApi', { model: Inn }) {}
 	return {
 		InnApi,
+		Guests,
+		GuestRecord,
 		schemas: [GuestRecord.schema, StayRecord.schema],
 		live: resources.guards.pipe(
 			Layer.provideMerge(Inn.layer(resources.layer)),
@@ -185,7 +189,7 @@ const openInn = Effect.gen(function* () {
 	} = {}) {
 		const server = yield* Scope.make();
 		yield* Effect.addFinalizer(() => Scope.close(server, Exit.void));
-		const { InnApi, live, schemas } = innAt(release);
+		const { InnApi, Guests, GuestRecord, live, schemas } = innAt(release);
 		const told: string[] = [];
 		const built = yield* Layer.build(
 			live.pipe(
@@ -229,13 +233,60 @@ const openInn = Effect.gen(function* () {
 				sql`SELECT 1 FROM ${sql(DELETIONS_NAME)} WHERE id = ${id} AND due IS NULL`,
 				(found) => found.length === 1
 			);
-		return { ada, guests, exported, full, erased, told, stop: Scope.close(server, Exit.void) };
+		const openPage = Effect.gen(function* () {
+			const house = connect(InnApi);
+			const { list, run } = yield* Effect.provide(
+				house.source(Guests),
+				yield* Layer.build(
+					house.layer.pipe(
+						Layer.provide(InnApi.layerClientInProcess),
+						Layer.provide([carry('ada'), Layer.succeedContext(built)])
+					)
+				)
+			);
+			const sort = { by: 'name', descending: false } as const;
+			return {
+				list: Effect.suspend(() => {
+					let isBehind = false;
+					return list({ search: '', filters: {}, sort, take: 25 }, null).pipe(
+						Effect.provideService(Admin.Behind, () => void (isBehind = true)),
+						Effect.map(({ entries }) => ({
+							names: entries.map(({ record }) => record.name),
+							isBehind
+						}))
+					);
+				}),
+				rename: (id: string, revision: number, name: string) =>
+					run(
+						{ command: GuestRecord.Update } as never,
+						{ id, revision, changes: { name } } as never,
+						{ commandId: `${id} ${revision}` }
+					)
+			};
+		});
+		return {
+			ada,
+			guests,
+			openPage,
+			exported,
+			full,
+			erased,
+			told,
+			stop: Scope.close(server, Exit.void)
+		};
 	});
-	const rowsIn = (table: string) =>
-		sql<{ readonly id: string; readonly row: string; readonly seen: string }>`
-			SELECT id, "row"::text AS "row", seen::text AS seen FROM ${sql.literal(`"${table}"`)}
-			WHERE "row" IS NOT NULL ORDER BY id`;
-	return { serve, rowsIn };
+	const rowsIn = (resource: string, version?: number) =>
+		Effect.map(rowsAt(sql, resource, version), (rows) => rows.filter(({ row }) => row !== null));
+	const queues = (key: string) =>
+		Effect.map(
+			sql<{ readonly object: string }>`
+				SELECT DISTINCT object FROM alchemy_domain_objects
+				WHERE object LIKE '%.Guest%Projection/%' AND starts_with(key, ${key}) ORDER BY object`,
+			(found) => found.map(({ object }) => object)
+		);
+	const consumers = (key: string) =>
+		Effect.map(queues(key), (found) => [...new Set(found.map((object) => object.split('/')[0]))]);
+	return { serve, rowsIn, queues, consumers };
 });
 
 type Inn = Effect.Success<ReturnType<Effect.Success<typeof openInn>['serve']>>;
@@ -277,30 +328,24 @@ const fillTheInn = Effect.fnUntraced(function* ({ ada, guests }: Inn) {
 const TABLES = ['Guests', 'Stays', 'StayPast'];
 
 test(
-	'the server writes the same rows as a fill by Domain, for records, links and their history',
+	'the server writes the same rows as Domain with each save, for records, links and their history',
 	() =>
 		run(
 			Effect.gen(function* () {
 				const { serve, rowsIn } = yield* openInn;
-				const first = yield* serve();
+				const first = yield* serve({ change: () => ({ journalOf: () => Effect.undefined }) });
 				yield* fillTheInn(first);
 				yield* eventually(rowsIn('StayPast'), (rows) =>
-					rows.some(({ row }) => row.includes('"ended"'))
+					rows.some(({ row }) => row?.includes('"ended"') === true)
 				);
 				yield* eventually(rowsIn('Guests'), (rows) => rows.length === 5);
 				yield* first.stop;
-				const filled = yield* serve({
-					version: 1,
-					change: () => ({ journalOf: () => Effect.undefined })
-				});
-				yield* filled.full;
-				yield* filled.stop;
-				const written = yield* serve({ version: 2, stalled: FILL_BY_DOMAIN });
+				const written = yield* serve({ version: 1 });
 				yield* written.full;
 				for (const table of TABLES) {
-					const rows = yield* rowsIn(`${table}.2`);
+					const rows = yield* rowsIn(table, 1);
 					expect(rows.length).toBeGreaterThan(0);
-					expect(rows).toEqual(yield* rowsIn(`${table}.1`));
+					expect(rows).toEqual(yield* rowsIn(table));
 				}
 				expect(yield* seenIn(written)).toHaveLength(5);
 			})
@@ -320,7 +365,6 @@ test(
 				let left = 1;
 				const dying = yield* serve({
 					version: 1,
-					stalled: FILL_BY_DOMAIN,
 					change: ({ table }) => ({
 						table: (shape) =>
 							Effect.map(table(shape), (opened) => ({
@@ -336,7 +380,6 @@ test(
 				const gate = Latch.makeUnsafe();
 				const next = yield* serve({
 					version: 1,
-					stalled: FILL_BY_DOMAIN,
 					change: journalWith(({ events }) => ({
 						events: (ids) => Effect.andThen(gate.await, events(ids))
 					}))
@@ -355,14 +398,196 @@ test(
 		run(
 			Effect.gen(function* () {
 				const { serve } = yield* openInn;
-				const { ada, guests, exported, full } = yield* serve({ stalled: GUEST_ROWS });
+				const { ada, exported, full } = yield* serve({ stalled: GUEST_TABLE });
 				yield* ada.CreateGuest({ id: 'ann', name: 'ann' });
 				yield* full;
 				expect(yield* exported).toEqual(['ann']);
 				yield* ada.CreateGuest({ id: 'ben', name: 'ben' });
+				expect(yield* exported).toEqual(['ann', 'ben']);
 				yield* ada.UpdateGuest({ id: 'ann', revision: 1, changes: { name: 'Anna' } });
-				expect((yield* guests).map(({ name }) => name)).toEqual(['ann']);
 				expect(yield* exported).toEqual(['Anna', 'ben']);
+			})
+		),
+	LONG
+);
+
+test(
+	'a list shows a record that Domain has not delivered after a few seconds',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { serve } = yield* openInn;
+				const { ada, guests, full } = yield* serve({ stalled: GUEST_TABLE });
+				yield* full;
+				yield* ada.CreateGuest({ id: 'ann', name: 'ann' });
+				const seen = yield* eventually(guests, (found) => found.length === 1).pipe(
+					Effect.timeout('10 seconds')
+				);
+				expect(seen.map(({ name }) => name)).toEqual(['ann']);
+			})
+		),
+	LONG
+);
+
+test.each([0, 1])(
+	'no file leaves a server of version %i that cannot find the events',
+	(version) =>
+		run(
+			Effect.gen(function* () {
+				const { serve } = yield* openInn;
+				const first = yield* serve();
+				yield* first.ada.CreateGuest({ id: 'ann', name: 'ann' });
+				yield* first.stop;
+				const blind = yield* serve({
+					version,
+					change: () => ({ journalOf: () => Effect.undefined })
+				});
+				yield* blind.ada.CreateGuest({ id: 'ben', name: 'ben' });
+				yield* eventually(blind.guests, (found) => found.some(({ id }) => id === 'ben'));
+				yield* Effect.sleep('2 seconds');
+				expect(yield* Effect.flip(blind.exported)).toBeInstanceOf(ListFilling);
+			})
+		),
+	LONG
+);
+
+test(
+	'two releases that take turns have each record in both tables, and one consumer serves both',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { serve, rowsIn, consumers } = yield* openInn;
+				const wanted = new Map<string, string>();
+				for (const [turn, version] of [0, 1, 0, 1].entries()) {
+					const inn = yield* serve({ version });
+					const made = yield* inn.ada.CreateGuest({ id: `guest ${turn}`, name: `${turn}` });
+					const atLeast = [...made.commits];
+					wanted.set(`guest ${turn}`, `${turn}`);
+					for (const earlier of Array.from({ length: turn }, (_, at) => at)) {
+						const name = `${earlier} at ${turn}`;
+						const { commits } = yield* inn.ada.UpdateGuest({
+							id: `guest ${earlier}`,
+							revision: turn - earlier,
+							changes: { name }
+						});
+						atLeast.push(...commits);
+						wanted.set(`guest ${earlier}`, name);
+					}
+					expect((yield* eventually(inn.exported, () => true)).toSorted()).toEqual(
+						[...wanted.values()].toSorted()
+					);
+					yield* inn.ada.GuestPage({ ...everyGuest, take: 25 }, { atLeast });
+					yield* eventually(consumers('drain-lease'), (held) => held.length === 0);
+					expect(yield* consumers('in:')).toEqual([]);
+					yield* inn.stop;
+				}
+				expect(yield* consumers('meta')).toEqual(['Inn.GuestTableProjection']);
+				const names = yield* Effect.forEach([0, 1], (version) =>
+					Effect.map(rowsIn('Guests', version), (rows) => rows.map(({ id }) => id))
+				);
+				expect(names).toEqual([
+					['guest 0', 'guest 1', 'guest 2'],
+					['guest 0', 'guest 1', 'guest 2', 'guest 3']
+				]);
+			})
+		),
+	LONG
+);
+
+const goBackFrom = Effect.fnUntraced(function* (
+	{ serve, queues }: Effect.Success<typeof openInn>,
+	version: number,
+	clock?: Clock.Clock
+) {
+	let isStuck = false;
+	const newer = yield* serve({
+		version,
+		greets: true,
+		change: ({ table }) => ({
+			table: (shape) =>
+				Effect.map(table(shape), (opened) => ({
+					...opened,
+					write: (rows) => Effect.suspend(() => (isStuck ? Effect.never : opened.write(rows)))
+				}))
+		})
+	});
+	for (const id of ['ann', 'ben']) yield* newer.ada.CreateGuest({ id, name: id });
+	yield* eventually(queues('ckpt:'), (delivered) =>
+		['ann', 'ben'].every((id) => delivered.includes(`Inn.GuestTableProjection/${id}`))
+	);
+	yield* eventually(queues('drain-lease'), (held) => held.length === 0);
+	isStuck = true;
+	yield* (newer.ada as unknown as Anything)['GreetGuest']!({ id: 'ann' });
+	yield* eventually(queues('in:'), (waiting) => waiting.length === 1);
+	yield* newer.stop;
+	const older = yield* clock ? Effect.provideService(serve(), Clock.Clock, clock) : serve();
+	yield* older.full;
+	return older;
+});
+
+test.concurrent.each([0, 1])(
+	'after the way back from version %i, a page says that it lacks a save until the server has looked twice',
+	(version) =>
+		run(
+			Effect.gen(function* () {
+				const { clock, jump } = yield* makeTime;
+				const older = yield* goBackFrom(yield* openInn, version, clock);
+				const page = yield* older.openPage;
+				const list = Effect.provideService(page.list, Clock.Clock, clock);
+				expect(yield* list).toEqual({ names: ['ann', 'ben'], isBehind: false });
+				yield* jump('6 minutes');
+				yield* Effect.sleep('2 seconds');
+				yield* Effect.provideService(page.rename('ann', 2, 'Anna'), Clock.Clock, clock);
+				expect(yield* list).toEqual({ names: ['ann', 'ben'], isBehind: true });
+				yield* jump('30 seconds');
+				expect(yield* eventually(list, ({ names }) => names.includes('Anna'))).toEqual({
+					names: ['Anna', 'ben'],
+					isBehind: true
+				});
+				yield* jump('30 seconds');
+				expect(yield* list).toEqual({ names: ['Anna', 'ben'], isBehind: false });
+				yield* Effect.provideService(page.rename('ben', 1, 'Benno'), Clock.Clock, clock);
+				expect(yield* list).toEqual({ names: ['Anna', 'Benno'], isBehind: false });
+			})
+		),
+	LONG
+);
+
+test.concurrent.each([0, 1])(
+	'after the way back from version %i, a record deleted for good leaves the list and the files',
+	(version) =>
+		run(
+			Effect.gen(function* () {
+				const inn = yield* openInn;
+				const older = yield* goBackFrom(inn, version);
+				yield* older.ada.ArchiveGuest({ id: 'ann' });
+				yield* eventually(seenIn(older), (found) => found.some((guest) => guest.archivedBy));
+				yield* older.ada.DeleteGuest({ id: 'ann' });
+				yield* eventually(seenIn(older), (found) => found.length === 1).pipe(
+					Effect.timeout('10 seconds')
+				);
+				expect(yield* older.exported).toEqual(['ben']);
+				expect(yield* inn.queues('in:')).toEqual(['Inn.GuestTableProjection/ann']);
+			})
+		),
+	LONG
+);
+
+test(
+	'an event of a newer release in the queue keeps no later save out of the older list',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const inn = yield* openInn;
+				const { serve, queues } = inn;
+				const older = yield* goBackFrom(inn, 1);
+				yield* older.ada.UpdateGuest({ id: 'ann', revision: 2, changes: { name: 'Anna' } });
+				yield* eventually(older.guests, ([ann]) => ann?.name === 'Anna');
+				expect(yield* queues('in:')).toEqual(['Inn.GuestTableProjection/ann']);
+				expect(yield* eventually(older.exported, () => true)).toEqual(['Anna', 'ben']);
+				yield* older.stop;
+				const again = yield* serve({ version: 1, greets: true });
+				expect(yield* eventually(again.exported, () => true)).toEqual(['Anna', 'ben']);
 			})
 		),
 	LONG
@@ -385,7 +610,10 @@ test(
 				yield* eventually(two.guests, (found) => found.length === 3);
 				yield* two.ada.ReorderGuest({ id: 'cem', after: null, before: 'ann' });
 				yield* two.ada.ArchiveGuest({ id: 'cem' });
-				const before = yield* eventually(seenIn(two), ([first]) => first?.archivedBy !== undefined);
+				const before = yield* eventually(
+					seenIn(two),
+					(found) => found[0]?.archivedBy !== undefined && found.some(({ name }) => name === 'Anna')
+				);
 				expect(before.map(({ id, name }) => `${id} ${name}`)).toEqual([
 					'cem cem',
 					'ann Anna',
@@ -438,7 +666,7 @@ test(
 				yield* eventually(next.erased('ann'), (isErased) => isErased);
 				yield* gate.open;
 				yield* next.full;
-				expect((yield* rowsIn('Guests.1')).map(({ id }) => id)).toEqual(['ben']);
+				expect((yield* rowsIn('Guests', 1)).map(({ id }) => id)).toEqual(['ben']);
 				expect(yield* next.exported).toEqual(['ben']);
 			})
 		),
@@ -506,9 +734,9 @@ test(
 				);
 				expect(newest).toHaveLength(12);
 				yield* next.stop;
-				const fresh = yield* serve({ version: 2, stalled: FILL_BY_DOMAIN });
+				const fresh = yield* serve({ version: 2 });
 				yield* fresh.full;
-				expect(yield* rowsIn('Guests.1')).toEqual(yield* rowsIn('Guests.2'));
+				expect(yield* rowsIn('Guests', 1)).toEqual(yield* rowsIn('Guests', 2));
 			})
 		),
 	LONG
@@ -531,9 +759,8 @@ test(
 					({ ada, here, AccountRecord: { schema } }) => ({ ada, here, schema })
 				);
 				const held = Effect.map(
-					sql<{ readonly row: string; readonly seq: number }>`
-						SELECT "row"::text AS "row", (seen ->> 'Account/mail')::int AS seq FROM "Accounts"`,
-					([found]) => found
+					rowsAt(sql, 'Accounts'),
+					([found]) => found && { row: found.row, seq: JSON.parse(found.seen)['Account/mail'] }
 				);
 				const password = plain('mail', 'password-1');
 				yield* ada.CreateAccount({ id: 'mail', name: 'Mail', password } as never);
@@ -620,7 +847,7 @@ test.each(NEWER)(
 				let writes = 0;
 				const back = yield* serve({
 					...older,
-					stalled: GUEST_ROWS,
+					stalled: GUEST_TABLE,
 					change: ({ table }) => ({
 						table: (shape) =>
 							Effect.map(table(shape), (opened) => ({
@@ -670,16 +897,16 @@ test(
 						rows.length === 2 && rows.every(({ seen }, nth) => seen.includes(`: ${nth + 2}`))
 				);
 				yield* newer.stop;
-				const older = yield* serve({ version: 1, stalled: FILL_BY_DOMAIN });
+				const older = yield* serve({ version: 1 });
 				yield* older.full;
-				expect((yield* rowsIn('Guests.1')).map(({ seen }) => seen)).toEqual([
+				expect((yield* rowsIn('Guests', 1)).map(({ seen }) => seen)).toEqual([
 					expect.stringContaining('1'),
 					expect.stringContaining('lacks past')
 				]);
 				yield* older.stop;
-				const again = yield* serve({ version: 1, greets: true, stalled: FILL_BY_DOMAIN });
+				const again = yield* serve({ version: 1, greets: true });
 				yield* again.full;
-				expect(yield* rowsIn('Guests.1')).toEqual(right);
+				expect(yield* rowsIn('Guests', 1)).toEqual(right);
 			})
 		),
 	LONG
@@ -717,7 +944,7 @@ test(
 				const first = yield* serve({ host });
 				for (const id of ['ann', 'ben', 'cem']) yield* first.ada.CreateGuest({ id, name: id });
 				yield* first.stop;
-				const next = yield* serve({ host, version: 1, stalled: FILL_BY_DOMAIN });
+				const next = yield* serve({ host, version: 1 });
 				expect(yield* eventually(next.exported, () => true)).toEqual(['ann', 'ben', 'cem']);
 			})
 		),

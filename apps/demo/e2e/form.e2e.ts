@@ -1,4 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import * as Effect from 'effect/Effect';
+import * as Latch from 'effect/Latch';
 import { toInput } from '../src/bookings/format.ts';
 import type { Booking } from '../src/booking.ts';
 import type { TeamBooking } from '../src/fixtures.ts';
@@ -685,4 +687,28 @@ test('one digit too many in the year keeps the form, and the corrected date is s
 	await button(page, 'Save').click();
 	await expect(form(page)).toHaveCount(0);
 	await expect(page.getByText(`${target.code} saved`)).toBeVisible();
+});
+
+test('a booking that reaches the list 40 seconds late stands there by itself, and the list says so until then', async ({
+	page,
+	start: serve
+}) => {
+	const demo = await serve(few);
+	const notice = page.getByText('Saved. The list is not up to date yet.');
+	const made = page.getByRole('main').getByRole('row').filter({ hasText: 'BK-9' });
+	await page.clock.install();
+	await open(page, demo);
+	await button(page, 'New booking').click();
+	await fill(page, free);
+	await Effect.runPromise(Latch.close(demo.bookingIndex));
+	await button(page, 'Create booking').click();
+	await expect(page.getByText('BK-9 created')).toBeVisible();
+	await expect(notice).toBeVisible({ timeout: 15_000 });
+	await page.clock.runFor(30_000);
+	await expect(notice).toBeVisible();
+	await expect(made).toHaveCount(0);
+	await Effect.runPromise(Latch.open(demo.bookingIndex));
+	await page.clock.runFor(3000);
+	await expect(made).toBeVisible();
+	await expect(notice).toHaveCount(0);
 });

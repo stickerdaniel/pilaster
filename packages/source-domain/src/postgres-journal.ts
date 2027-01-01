@@ -1,4 +1,5 @@
 import type * as Domain from '@alchemy.run/domain';
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import type { SqlClient } from 'effect/sql/SqlClient';
 import type { SqlError } from 'effect/sql/SqlError';
@@ -10,6 +11,7 @@ const CLASS =
 	'[A-Za-z0-9_.]*\\.[A-Za-z0-9_]*(?:Aggregate|(?:View|Projection)(?:V[0-9]+)?(?:Run)?|Policy|Stream|Directory|VaultKeys)';
 const KIND = `^((?:[^/]*/)*?${CLASS})/`;
 const IS_CLASS = new RegExp(`^${CLASS}/`);
+const STANDS_WITHIN = 60_000;
 const AFTER_SLASH = '0';
 const EVENTS = { from: 'event:', to: 'event;' };
 
@@ -21,13 +23,21 @@ type Statements = {
 	readonly of: (aggregate: Domain.Aggregate.Any) => Effect.Effect<Journal | undefined, SqlError>;
 };
 
-const classOf = (model: string, aggregate: string) =>
-	`${model}.${aggregate}Aggregate`.replace(/[^A-Za-z0-9_.]/g, '_');
+const nameOf = (name: string) => name.replace(/[^A-Za-z0-9_.]/g, '_');
+
+const hostsIn = (kinds: readonly string[], model: string) =>
+	new Set(
+		kinds
+			.filter((kind) => kind.slice(kind.lastIndexOf('/') + 1, kind.lastIndexOf('.')) === model)
+			.map((kind) => kind.slice(0, kind.lastIndexOf('/') + 1))
+	);
 
 export const openJournals = (sql: SqlClient, model: Domain.Model.Any): Statements => {
 	const objects = sql(NAME);
 	const known = new Map<Domain.Aggregate.Any, Journal>();
 	const told = new Set<string>();
+	let onlyHost: string | undefined;
+	let missingSince: number | undefined;
 
 	const kinds = Effect.map(
 		sql<{ readonly object: string; readonly kind: string }>`WITH RECURSIVE each(object) AS (
@@ -94,21 +104,43 @@ export const openJournals = (sql: SqlClient, model: Domain.Model.Any): Statement
 			const { aggregateName } = aggregate;
 			const [place] = yield* sql<{ readonly stands: boolean }>`
 				SELECT to_regclass(${NAME}) IS NOT NULL AS stands`;
-			if (!place?.stands) return undefined;
 			const leave = Effect.fnUntraced(function* (reason: string) {
 				if (!told.has(aggregateName))
 					yield* Effect.logWarning(
-						`${reason}. The server does not look for records that a list lacks`
+						`${reason}. The server cannot look for records that a list lacks, so nobody can export the list`
 					);
 				told.add(aggregateName);
 				return undefined;
 			});
+			if (!place?.stands) {
+				const now = yield* Clock.currentTimeMillis;
+				missingSince ??= now;
+				if (now - missingSince < STANDS_WITHIN) return undefined;
+				return yield* leave(
+					`The database of layerPostgres has no table ${NAME}. Give layerPostgres the database where Domain keeps the events`
+				);
+			}
 			if (!model.definitions.aggregates.includes(aggregate))
 				return yield* leave(
 					`layerPostgres has the model ${model.modelName}, and ${aggregateName} is not in it. Give each model a layerPostgres of its own`
 				);
-			const own = classOf(model.modelName, aggregateName);
+			const own = nameOf(`${model.modelName}.${aggregateName}Aggregate`);
+			const keep = (kind: string) => {
+				const journal = journalIn(kind);
+				known.set(aggregate, journal);
+				return journal;
+			};
+			if (onlyHost !== undefined) return keep(`${onlyHost}${own}`);
 			const all = yield* kinds;
+			const isClear = all.every((each) => each.isClear);
+			const [host, ...otherHosts] = hostsIn(
+				all.map(({ kind }) => kind),
+				nameOf(model.modelName)
+			);
+			if (isClear && host !== undefined && otherHosts.length === 0) {
+				onlyHost = host;
+				return keep(`${host}${own}`);
+			}
 			const [kind, ...others] = all
 				.map(({ kind }) => kind)
 				.filter((each) => each === own || each.endsWith(`/${own}`));
@@ -117,14 +149,12 @@ export const openJournals = (sql: SqlClient, model: Domain.Model.Any): Statement
 					`${NAME} holds the events of ${aggregateName} under several names: ${[kind, ...others].join(', ')}. The server cannot tell which are its own`
 				);
 			if (kind === undefined)
-				return all.every(({ isClear }) => isClear)
+				return isClear
 					? empty
 					: yield* leave(
 							`${NAME} has a host with a name like a class of Domain, so nobody can tell where the events of ${aggregateName} are`
 						);
-			const journal = journalIn(kind);
-			known.set(aggregate, journal);
-			return journal;
+			return keep(kind);
 		})
 	};
 };
