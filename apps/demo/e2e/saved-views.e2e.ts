@@ -72,6 +72,23 @@ test('the keyboard alone saves a view, renames it and removes it, and the focus 
 	await expect(button(page, 'View "For everybody"')).toBeFocused();
 });
 
+test('a name that is refused has the focus again', async ({ page, few }) => {
+	await keep(few, { id: 'cheap', name: 'Cheap' });
+	await open(page, few, { path: LIST });
+	await button(page, 'Save view').click();
+	const dialog = page.getByRole('dialog', { name: 'Save view' });
+	const name = dialog.getByLabel('Name');
+	for (const [text, mistake] of [
+		['', 'Enter a name.'],
+		['Cheap', 'Another view of this list has the name.']
+	] as const) {
+		await name.fill(text);
+		await dialog.getByRole('button', { name: 'Save view' }).click();
+		await expect(dialog.getByText(mistake)).toBeVisible();
+		await expect(name).toBeFocused();
+	}
+});
+
 test('a second tab shows a view that the first one saved, and one that it removed is gone there', async ({
 	page,
 	context,
