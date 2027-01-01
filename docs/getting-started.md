@@ -188,6 +188,8 @@ bunx vite
 
 Open the address that Vite prints, and sign in as `ada@example.com` with the password `lovelace`.
 
+`Ctrl C` ends the server after 2 seconds at most, also while a page is open. A download that still runs then breaks off. `gracefulShutdownTimeout` in `src/server.ts` sets the time.
+
 A mistake in a declaration stops the server and the page of `bunx vite` at the start, and a sentence names it. The page that `bunx vite build` makes leaves out the checks that the server makes. So open the page with `bunx vite` once after a change to a resource, an action, a metric or a panel that the server does not import.
 
 ## Go on
