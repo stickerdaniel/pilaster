@@ -80,9 +80,11 @@ const SurfaceProps = Schema.Struct({
 	answered: Schema.Boolean,
 	submit: Schema.String,
 	keeps: Schema.Boolean,
+	creates: Schema.optional(Schema.Boolean),
 	dismiss: Schema.String,
 	danger: Schema.Boolean,
 	dirty: Schema.Boolean,
+	saved: Schema.optional(Schema.Boolean),
 	late: Schema.Boolean,
 	waits: Schema.Boolean,
 	holds: Schema.optional(Schema.Boolean),
@@ -274,7 +276,10 @@ export const surfaceOf = (
 			Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),
 			SettledClosed: ($) => $.emit(SurfaceEvents.Settled())
 		},
-		subscriptions: ({ props: { open, keeps, dirty, run }, model: { released, closing } }) => [
+		subscriptions: ({
+			props: { open, shape, keeps, creates, dirty, saved, run },
+			model: { released, closing, leaving }
+		}) => [
 			HtmlSubscription.onMediaQuery(NARROW, (phone) => SurfaceMessage.ChangedPhone({ phone })),
 			HtmlSubscription.onMediaQuery('(width >= 80rem)', (wide) =>
 				SurfaceMessage.ChangedWide({ wide })
@@ -286,17 +291,20 @@ export const surfaceOf = (
 			),
 			open &&
 				!released &&
+				!saved &&
 				(dirty || run._tag === 'Sending') &&
 				blockLeaving((attempt) => SurfaceMessage.RequestedLeave({ attempt })),
 			open &&
-				keeps &&
+				(keeps || creates) &&
+				!leaving &&
 				!released &&
 				HtmlSubscription.shortcuts([
 					{
 						key: 's',
 						mod: true,
 						whileTyping: true,
-						message: SurfaceMessage.ClickedSubmit({ keeps: true })
+						whileModal: shape !== 'page',
+						message: SurfaceMessage.ClickedSubmit({ keeps })
 					}
 				]),
 			closing &&

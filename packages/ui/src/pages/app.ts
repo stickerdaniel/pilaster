@@ -102,6 +102,7 @@ const Undo = Schema.Struct({
 const Back = Schema.Struct({ turn: Schema.Int, change: SavedChange, before: Before });
 
 const Place = Schema.Struct({ route: RouteValue, index: Schema.Int });
+const AT_REST = { closing: false, goesBack: false, lands: false };
 
 const RecordRead = Schema.Struct({
 	resource: Schema.String,
@@ -192,7 +193,8 @@ export const appOf = (
 			jumps: Schema.Int,
 			held: Schema.Boolean,
 			closing: Schema.Boolean,
-			goesBack: Schema.Boolean
+			goesBack: Schema.Boolean,
+			lands: Schema.Boolean
 		}),
 		wanted: Schema.NullOr(Wanted),
 		typed: Schema.optional(TypedAhead),
@@ -241,7 +243,12 @@ export const appOf = (
 			before: Schema.optional(Before),
 			opens: Schema.optional(Opens)
 		},
-		FoundPlace: { route: Schema.NullOr(RouteValue), from: RouteValue },
+		FoundPlace: {
+			route: Schema.NullOr(RouteValue),
+			from: RouteValue,
+			form: Schema.NullOr(Schema.Int)
+		},
+		PressedOpen: { toast: Schema.String },
 		UndoIsOver: { turn: Schema.Int },
 		OpenedRecord: { resource: Schema.String, id: Schema.String },
 		Started: { turn: Schema.Int, id: Schema.String },
@@ -451,10 +458,9 @@ export const appOf = (
 						turn: model.form.turn + 1,
 						jumps: model.form.jumps + (opensForm(model.place.route) ? 1 : 0),
 						held: false,
-						closing: false,
-						goesBack: false
+						...AT_REST
 					}
-				: { ...model.form, closing: false, goesBack: false },
+				: { ...model.form, ...AT_REST },
 			wanted: stays && !isForm ? model.wanted : null,
 			typed: opensForm(model.place.route) ? undefined : model.typed,
 			ended: model.ended.filter(
@@ -542,7 +548,7 @@ export const appOf = (
 		const { place, next, form } = model;
 		return (
 			opensForm(place.route) &&
-			next === null &&
+			(next === null || form.lands) &&
 			!form.closing &&
 			!model.isPageLost &&
 			(form.held || verdictOn(model, place.route) === 'allowed')
@@ -730,7 +736,7 @@ export const appOf = (
 				available: [],
 				slow: false,
 				isPageLost: false,
-				form: { turn: 1, jumps: 0, held: false, closing: false, goesBack: false },
+				form: { turn: 1, jumps: 0, held: false, ...AT_REST },
 				wanted: null,
 				placed: [],
 				asked: [],
@@ -892,19 +898,27 @@ export const appOf = (
 					]
 				};
 				const model = before && change ? withBack(saved, change, before) : saved;
-				const after = $.set(stays ? model : shut(model, turn));
+				const waits = opens && turn === EDITING && showsForm(model);
+				const after = $.set(stays || waits ? model : shut(model, turn));
 				const from = model.page;
+				const form = waits ? model.form.turn : null;
 				const next = opens
 					? after.run(
-							FindPlace.make({ opens, person: $.props.person }).pipe(
-								Command.map((route) => AppMessage.FoundPlace({ route, from }))
+							FindPlace.make({ opens, person: $.props.person, holds: form !== null }).pipe(
+								Command.map((route) => AppMessage.FoundPlace({ route, from, form }))
 							)
 						)
 					: after;
 				return turn === MOVING ? next : next.run(RefreshWaiting.make().pipe(Command.asNoop));
 			},
-			FoundPlace: ($, { route, from }) => {
+			FoundPlace: ($, { route, from, form }) => {
 				const { model } = $;
+				const stillWaits = form === model.form.turn && showsForm(model);
+				if (form !== null && !stillWaits) return model;
+				if (stillWaits)
+					return route && !sameRoute(route, model.page)
+						? $.set({ ...model, form: { ...model.form, lands: true } }).run(replaceWith(route))
+						: shut(model, EDITING);
 				const { resource = '' } = recordIn(from) ?? {};
 				const isHere =
 					samePage(from, model.page) ||
@@ -912,6 +926,11 @@ export const appOf = (
 				return route && isHere && !model.next
 					? { ...model, wanted: AppMessage.FollowedLink({ route }) }
 					: model;
+			},
+			PressedOpen: ($, { toast }) => {
+				const [resource = '', ...id] = toast.split(' ');
+				const route = routeTo(resource, 'record', { id: id.join(' ') });
+				return { ...$.model, wanted: AppMessage.FollowedLink({ route }) };
 			},
 			UndoIsOver: ($, { turn }) =>
 				$.model.back?.turn === turn
@@ -1532,7 +1551,9 @@ export const appOf = (
 							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 							Previews(h, { props: { person, saved: model.saved } }),
 							Toaster(h, toaster, hasUndoKey(model), (id) =>
-								AppMessage.PressedAgain({ turn: Number(id) })
+								id.includes(' ')
+									? AppMessage.PressedOpen({ toast: id })
+									: AppMessage.PressedAgain({ turn: Number(id) })
 							)
 						)
 			});

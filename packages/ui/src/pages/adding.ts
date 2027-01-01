@@ -74,6 +74,7 @@ export interface Chosen {
 export interface Outcome {
 	readonly made?: string;
 	readonly isHidden?: boolean;
+	readonly closed?: boolean;
 	readonly left?: boolean;
 	readonly waits?: 'late' | 'lost';
 }
@@ -87,6 +88,7 @@ interface Note {
 interface State {
 	readonly turn: number;
 	readonly layer: Layer | null;
+	readonly closed: boolean;
 	readonly notes: Readonly<Record<string, Note>>;
 }
 
@@ -99,6 +101,7 @@ interface Filled {
 }
 
 export interface Adding {
+	readonly covers: boolean;
 	readonly asks: (field: AnyBoundField | undefined, draft: string) => boolean;
 	readonly at: (
 		key: string,
@@ -277,6 +280,7 @@ export const addingOf = (
 	};
 
 	const withState = (state: State): Adding => ({
+		covers: state.layer !== null && !state.closed,
 		asks,
 		at: (key, field, draft = '') => {
 			const { held = '', text = '' } = state.notes[key] ?? {};
@@ -295,6 +299,7 @@ export const addingOf = (
 				adding: withState({
 					turn: state.turn + 1,
 					layer: { ...place, pages, draft, given: givenFor(place, pages) },
+					closed: false,
 					notes
 				}),
 				submits: false,
@@ -336,6 +341,7 @@ export const addingOf = (
 					adding: withState({
 						turn,
 						layer: outcome.left ? null : layer,
+						closed: state.closed || outcome.closed === true,
 						notes: { ...lasting(notes), ...(note && { [key]: note }) }
 					})
 				});
@@ -357,5 +363,5 @@ export const addingOf = (
 			});
 		}
 	});
-	return withState({ turn: 0, layer: null, notes: {} });
+	return withState({ turn: 0, layer: null, closed: false, notes: {} });
 };

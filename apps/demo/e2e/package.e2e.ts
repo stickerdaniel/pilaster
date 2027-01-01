@@ -147,8 +147,16 @@ test('a project of its own installs the package, checks its types and those of t
 		await page.getByRole('option', { name: 'On sale' }).click();
 		await form.getByRole('textbox', { name: 'About' }).pressSequentially('Blue, with a white rim');
 		await form.getByRole('button', { name: 'Create product' }).click();
-		const read = page.waitForRequest((request) => !!request.postData()?.includes('session'));
-		await page.getByRole('link', { name: 'Enamel mug' }).click();
+		const title = page.getByRole('heading', { level: 1 });
+		await expect(title.and(page.getByText('New product'))).toHaveCount(0);
+		await expect(title).toHaveText('Enamel mug');
+		const read = page.waitForEvent(
+			'requestfinished',
+			(request) => !!request.postData()?.includes('session')
+		);
+		await form.getByRole('link', { name: 'Products' }).click();
+		await form.getByRole('link', { name: 'Enamel mug' }).click();
+		await expect(title).toHaveText('Enamel mug');
 		await expect(form.getByText('Blue, with a white rim')).toBeVisible();
 		const request = await read;
 		const again = () => page.request.fetch(request).then((answer) => answer.text());

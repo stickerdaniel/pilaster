@@ -185,7 +185,10 @@ export { Textarea } from './shadcn/textarea.ts';
 export { LateTip, loadTip } from './shadcn/late-tip.ts';
 export { Tooltip, TooltipContent } from './shadcn/tooltip.ts';
 export {
+	endsToast,
 	failedToast,
+	offersOpen,
+	openToast,
 	successToast,
 	Toaster,
 	ToastProvider,
