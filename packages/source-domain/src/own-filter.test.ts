@@ -36,20 +36,22 @@ const STORES = {
 };
 const KINDS = ['memory', 'Postgres'] satisfies ReadonlyArray<keyof typeof STORES>;
 
+const Rack = Schema.Struct({ id: Schema.String, name: Schema.String });
 class ShelfRecord extends Records.Aggregate('Rack', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Rack,
 	right: MayBorrow
 }) {}
+const Loan = Schema.Struct({
+	id: Schema.String,
+	item: Schema.String,
+	holder: Schema.String,
+	state: Admin.Choice({ out: 'Out', back: 'Back' }),
+	due: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+	fee: Schema.Int,
+	secret: Schema.Boolean
+});
 class LoanRecord extends Records.Aggregate('Loan', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		item: Schema.String,
-		holder: Schema.String,
-		state: Admin.Choice({ out: 'Out', back: 'Back' }),
-		due: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
-		fee: Schema.Int,
-		secret: Schema.Boolean
-	}),
+	schema: Loan,
 	right: MayBorrow,
 	sees: ({ role }) => (role === 'staff' ? {} : { secret: false }),
 	access: { fee: { hidden: ({ person }) => person.role === 'guest' } }

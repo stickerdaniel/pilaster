@@ -23,8 +23,9 @@ const NOON = Date.UTC(2026, 11, 28, 11);
 const Named = { id: Schema.String, name: Schema.String };
 const Drive = Admin.Choice({ electric: 'Electric', fuel: 'Fuel' });
 
+const Machine = Schema.Struct({ ...Named, drive: Drive, hourly: Schema.Int });
 class MachineRecord extends Records.Aggregate('Machine', {
-	schema: Schema.Struct({ ...Named, drive: Drive, hourly: Schema.Int }),
+	schema: Machine,
 	right
 }) {}
 class Machines extends Records.Resource('Machines', {
@@ -35,21 +36,23 @@ class Machines extends Records.Resource('Machines', {
 }) {}
 const toMachine = Schema.String.pipe(Admin.refersTo(() => MachineRecord.schema));
 
+const Pack = Schema.Struct({ ...Named, drive: Drive });
 class PackRecord extends Records.Aggregate('Pack', {
-	schema: Schema.Struct({ ...Named, drive: Drive }),
+	schema: Pack,
 	right
 }) {}
 class Packs extends Records.Resource('Packs', { from: PackRecord, right, title: 'name' }) {}
 
+const Job = Schema.Struct({
+	...Named,
+	machineId: Schema.NullOr(toMachine),
+	drive: Schema.NullOr(Drive),
+	hourly: Schema.NullOr(Schema.Int),
+	battery: Schema.NullOr(Admin.Choice({ full: 'Full', half: 'Half full' })),
+	packId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => PackRecord.schema)))
+});
 class JobRecord extends Records.Aggregate('Job', {
-	schema: Schema.Struct({
-		...Named,
-		machineId: Schema.NullOr(toMachine),
-		drive: Schema.NullOr(Drive),
-		hourly: Schema.NullOr(Schema.Int),
-		battery: Schema.NullOr(Admin.Choice({ full: 'Full', half: 'Half full' })),
-		packId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => PackRecord.schema)))
-	}),
+	schema: Job,
 	right,
 	offers: {
 		packId: {
@@ -62,14 +65,15 @@ class JobRecord extends Records.Aggregate('Job', {
 }) {}
 class Jobs extends Records.Resource('Jobs', { from: JobRecord, right, title: 'name' }) {}
 
+const Turn = Schema.Struct({
+	...Named,
+	machineId: toMachine,
+	hourly: Schema.Int,
+	start: time,
+	end: time
+});
 class TurnRecord extends Records.Aggregate('Turn', {
-	schema: Schema.Struct({
-		...Named,
-		machineId: toMachine,
-		hourly: Schema.Int,
-		start: time,
-		end: time
-	}),
+	schema: Turn,
 	right,
 	derives: { hourly: 'machineId.hourly' }
 }) {}
@@ -84,8 +88,9 @@ class ShopRecord extends Records.Aggregate('Shop', { schema: Schema.Struct(Named
 class Shops extends Records.Resource('Shops', { from: ShopRecord, right, title: 'name' }) {}
 const toShop = Schema.String.pipe(Admin.refersTo(() => ShopRecord.schema));
 
+const Display = Schema.Struct({ ...Named, machineId: toMachine, drive: Drive, shopId: toShop });
 class DisplayRecord extends Records.Aggregate('Display', {
-	schema: Schema.Struct({ ...Named, machineId: toMachine, drive: Drive, shopId: toShop }),
+	schema: Display,
 	right,
 	derives: { drive: 'machineId.drive' },
 	offers: {
@@ -103,12 +108,13 @@ class Displays extends Records.Resource('Displays', {
 	inMenu: false
 }) {}
 
+const Loan = Schema.Struct({
+	machine: toMachine,
+	shop: toShop,
+	hourly: Schema.Int
+});
 class LoanRecord extends Records.Link('Loan', {
-	schema: Schema.Struct({
-		machine: toMachine,
-		shop: toShop,
-		hourly: Schema.Int
-	}),
+	schema: Loan,
 	between: ['machine', 'shop'],
 	right,
 	derives: { hourly: 'machine.hourly' }

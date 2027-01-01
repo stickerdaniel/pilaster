@@ -26,17 +26,19 @@ const STORES = {
 
 const right = MayBorrow;
 const Pin = Schema.NullOr(Admin.Secret(Schema.String));
+const Room = Schema.Struct({ id: Schema.String, alarm: Pin });
 class RoomRecord extends Records.Aggregate('Room', {
-	schema: Schema.Struct({ id: Schema.String, alarm: Pin }),
+	schema: Room,
 	right,
 	access: { alarm: { hidden: ({ person }) => person.id === 'gil' } }
 }) {}
+const Key = Schema.Struct({
+	id: Schema.String,
+	pin: Pin,
+	roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema))
+});
 class KeyRecord extends Records.Aggregate('Key', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		pin: Pin,
-		roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema))
-	}),
+	schema: Key,
 	right,
 	access: { pin: { hidden: ({ person }) => person.id === 'gil' } }
 }) {}

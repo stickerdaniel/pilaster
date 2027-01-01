@@ -108,15 +108,16 @@ const supplyingAt = ({ version = 0, erases = true, linked = true }: Release = {}
 		deletes: MayDelete,
 		sees: ({ seesSecrets }) => (seesSecrets ? {} : { secret: false })
 	}) {}
+	const Supply = Schema.Struct({
+		product: Schema.String.pipe(Admin.refersTo(() => ProductRecord.schema)),
+		supplier: Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)),
+		cost: Schema.Int,
+		note: Schema.String.check(Schema.isMaxLength(40)).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(''))
+		)
+	});
 	class SupplyRecord extends Records.Link('Supply', {
-		schema: Schema.Struct({
-			product: Schema.String.pipe(Admin.refersTo(() => ProductRecord.schema)),
-			supplier: Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)),
-			cost: Schema.Int,
-			note: Schema.String.check(Schema.isMaxLength(40)).pipe(
-				Schema.withDecodingDefaultKey(Effect.succeed(''))
-			)
-		}),
+		schema: Supply,
 		between: ['product', 'supplier'],
 		right: MayLink,
 		sees: ({ seesBelow, seesOnly }) => ({

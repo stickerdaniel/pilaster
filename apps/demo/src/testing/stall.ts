@@ -34,8 +34,9 @@ const Languages = Admin.Languages({ en: 'English', de: 'German' });
 export const LASTING = 'The buyers got a mail with the new day.';
 export const PAINTED = 'The old text is painted over.';
 
+const Maker = Schema.Struct({ id: Schema.String, name: Schema.String, secret: Schema.Boolean });
 class MakerRecord extends Records.Aggregate('Maker', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String, secret: Schema.Boolean }),
+	schema: Maker,
 	right: MayListBookings,
 	sees: ({ role }) => (role === 'office' ? {} : { secret: false })
 }) {}

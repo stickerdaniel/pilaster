@@ -94,15 +94,16 @@ const Variant = Schema.Struct({
 	makerId: Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema))
 });
 
+const Product = Schema.Struct({
+	...Named,
+	supplierId: Schema.NullOr(toSupplier),
+	backupId: Schema.NullOr(toSupplier.annotate({ title: 'Backup supplier' })),
+	state: Admin.Choice({ stocked: 'In stock', ordered: 'Ordered', ended: 'Ended' }),
+	secret: Schema.Boolean,
+	variants: Admin.Parts(Variant, { title: 'name' })
+});
 class ProductRecord extends Records.Aggregate('Product', {
-	schema: Schema.Struct({
-		...Named,
-		supplierId: Schema.NullOr(toSupplier),
-		backupId: Schema.NullOr(toSupplier.annotate({ title: 'Backup supplier' })),
-		state: Admin.Choice({ stocked: 'In stock', ordered: 'Ordered', ended: 'Ended' }),
-		secret: Schema.Boolean,
-		variants: Admin.Parts(Variant, { title: 'name' })
-	}),
+	schema: Product,
 	right: MayOpenRooms,
 	sees: ({ role }) => (role === 'reception' ? { secret: false } : {}),
 	access: {
@@ -118,8 +119,9 @@ class Products extends Records.Resource('Products', {
 	open: { state: ['stocked', 'ordered'] }
 }) {}
 
+const Bundle = Schema.Struct({ ...Named, supplierIds: Schema.Array(toSupplier) });
 class BundleRecord extends Records.Aggregate('Bundle', {
-	schema: Schema.Struct({ ...Named, supplierIds: Schema.Array(toSupplier) }),
+	schema: Bundle,
 	right: ActingPerson
 }) {}
 class Bundles extends Records.Resource('Bundles', {
@@ -181,12 +183,13 @@ class Clerks extends Records.Resource('Clerks', {
 }) {}
 
 const toClerk = Schema.String.pipe(Admin.refersTo(() => ClerkRecord.schema));
+const Ticket = Schema.Struct({
+	...Named,
+	reporterId: toClerk.annotate({ title: 'Reporter' }),
+	resolverId: Schema.NullOr(toClerk.annotate({ title: 'Resolver' }))
+});
 class TicketRecord extends Records.Aggregate('Ticket', {
-	schema: Schema.Struct({
-		...Named,
-		reporterId: toClerk.annotate({ title: 'Reporter' }),
-		resolverId: Schema.NullOr(toClerk.annotate({ title: 'Resolver' }))
-	}),
+	schema: Ticket,
 	right: ActingPerson
 }) {}
 class Tickets extends Records.Resource('Tickets', {
@@ -209,8 +212,9 @@ class Couriers extends Records.Resource('Couriers', {
 	onMany: ['Archive', 'Restore', 'Delete']
 }) {}
 
+const Zone = Schema.Struct({ ...Named, secret: Schema.Boolean });
 class ZoneRecord extends Records.Aggregate('Zone', {
-	schema: Schema.Struct({ ...Named, secret: Schema.Boolean }),
+	schema: Zone,
 	right: ActingPerson,
 	sees: ({ role }) => (role === 'reception' ? { secret: false } : {})
 }) {}
@@ -221,12 +225,13 @@ class Zones extends Records.Resource('Zones', {
 }) {}
 
 const toZone = Schema.String.pipe(Admin.refersTo(() => ZoneRecord.schema));
+const Tour = Schema.Struct({
+	courier: Schema.String.pipe(Admin.refersTo(() => CourierRecord.schema)),
+	zone: toZone,
+	state: Admin.Choice({ running: 'Running', ended: 'Ended' })
+});
 class TourRecord extends Records.Link('Tour', {
-	schema: Schema.Struct({
-		courier: Schema.String.pipe(Admin.refersTo(() => CourierRecord.schema)),
-		zone: toZone,
-		state: Admin.Choice({ running: 'Running', ended: 'Ended' })
-	}),
+	schema: Tour,
 	between: ['courier', 'zone'],
 	right: ActingPerson
 }) {}
@@ -237,8 +242,9 @@ class Tours extends Records.Resource('Tours', {
 	open: { state: ['running'] }
 }) {}
 
+const Border = Schema.Struct({ zone: toZone, neighbour: toZone });
 class BorderRecord extends Records.Link('Border', {
-	schema: Schema.Struct({ zone: toZone, neighbour: toZone }),
+	schema: Border,
 	between: ['zone', 'neighbour'],
 	right: ActingPerson
 }) {}

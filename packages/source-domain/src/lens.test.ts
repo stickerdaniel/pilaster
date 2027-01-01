@@ -36,22 +36,24 @@ const STORES = {
 	Postgres: Effect.suspend(() => Effect.map(postgres.emptyDatabase, ({ store }) => store))
 };
 
+const Member = Schema.Struct({ id: Schema.String, name: Schema.String });
 class MemberRecord extends Records.Aggregate('Member', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Member,
 	right: MayBorrow
 }) {}
+const Loan = Schema.Struct({
+	id: Schema.String,
+	item: Schema.String,
+	holder: Schema.String,
+	state: Admin.Choice({ out: 'Out', back: 'Back' }),
+	due: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+	fee: Schema.Int,
+	secret: Schema.Boolean,
+	lenderId: Schema.String.pipe(Admin.refersTo(() => MemberRecord.schema)),
+	memberIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => MemberRecord.schema)))
+});
 class LoanRecord extends Records.Aggregate('Loan', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		item: Schema.String,
-		holder: Schema.String,
-		state: Admin.Choice({ out: 'Out', back: 'Back' }),
-		due: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
-		fee: Schema.Int,
-		secret: Schema.Boolean,
-		lenderId: Schema.String.pipe(Admin.refersTo(() => MemberRecord.schema)),
-		memberIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => MemberRecord.schema)))
-	}),
+	schema: Loan,
 	right: MayBorrow,
 	sees: ({ role }) => (role === 'staff' ? {} : { secret: false }),
 	access: { fee: { hidden: ({ person }) => person.role === 'guest' } }

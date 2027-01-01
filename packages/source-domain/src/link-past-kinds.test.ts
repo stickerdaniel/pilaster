@@ -21,22 +21,22 @@ const toHarbour = Schema.String.pipe(Admin.refersTo(() => HarbourRecord.schema))
 const toBoat = Schema.String.pipe(Admin.refersTo(() => BoatRecord.schema));
 const toPilot = Schema.String.pipe(Admin.refersTo(() => PilotRecord.schema));
 
+const Berth = Schema.Struct({
+	harbour: toHarbour,
+	boat: toBoat,
+	pilot: Schema.NullOr(toPilot),
+	helpers: Schema.Array(toPilot),
+	tags: Schema.Array(Schema.String).annotate({ admin: { kind: 'tags' } }),
+	size: Schema.Literals(['small', 'large']),
+	isPaid: Schema.Boolean,
+	address: Schema.NullOr(Admin.Address()),
+	labels: Admin.Entries({ most: 4 }),
+	fees: Admin.Parts(Schema.Struct({ id: Schema.String, name: Schema.String, price: Schema.Int }), {
+		title: 'name'
+	})
+});
 class BerthRecord extends Records.Link('Berth', {
-	schema: Schema.Struct({
-		harbour: toHarbour,
-		boat: toBoat,
-		pilot: Schema.NullOr(toPilot),
-		helpers: Schema.Array(toPilot),
-		tags: Schema.Array(Schema.String).annotate({ admin: { kind: 'tags' } }),
-		size: Schema.Literals(['small', 'large']),
-		isPaid: Schema.Boolean,
-		address: Schema.NullOr(Admin.Address()),
-		labels: Admin.Entries({ most: 4 }),
-		fees: Admin.Parts(
-			Schema.Struct({ id: Schema.String, name: Schema.String, price: Schema.Int }),
-			{ title: 'name' }
-		)
-	}),
+	schema: Berth,
 	between: ['harbour', 'boat'],
 	right
 }) {}

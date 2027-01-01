@@ -302,8 +302,9 @@ test('a condition that asks the wrong field stops the start and says what to do'
 		size: Schema.Int
 	});
 	const right = MayBorrow;
+	const Door = Schema.Struct({ id: Schema.String, stayId: Shed.fields.stayId });
 	class DoorRecord extends Records.Aggregate('Door', {
-		schema: Schema.Struct({ id: Schema.String, stayId: Shed.fields.stayId }),
+		schema: Door,
 		right
 	}) {}
 	const shed = { schema: Shed, right };
@@ -350,17 +351,19 @@ test('a condition that asks the wrong field stops the start and says what to do'
 });
 
 test('a server without resources.guards stops at the start and says what to do', () => {
+	const Hut = Schema.Struct({ id: Schema.String });
 	class HutRecord extends Records.Aggregate('Hut', {
-		schema: Schema.Struct({ id: Schema.String }),
+		schema: Hut,
 		right: MayBorrow,
 		archives: false,
 		restores: false
 	}) {}
+	const Party = Schema.Struct({
+		id: Schema.String,
+		hutId: Schema.String.pipe(Admin.refersTo(() => HutRecord.schema))
+	});
 	class PartyRecord extends Records.Aggregate('Party', {
-		schema: Schema.Struct({
-			id: Schema.String,
-			hutId: Schema.String.pipe(Admin.refersTo(() => HutRecord.schema))
-		}),
+		schema: Party,
 		right: MayBorrow,
 		archives: false,
 		restores: false,

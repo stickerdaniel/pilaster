@@ -445,8 +445,9 @@ test.each([
 );
 
 test('a lens with the address of a resource stops the start', () => {
+	const Note = Schema.Struct({ id: Schema.String, text: Schema.String });
 	class NoteRecord extends Records.Aggregate('Note', {
-		schema: Schema.Struct({ id: Schema.String, text: Schema.String }),
+		schema: Note,
 		right: MayOpenRooms
 	}) {}
 	const options = { from: NoteRecord, right: MayOpenRooms, title: 'text' } as const;
