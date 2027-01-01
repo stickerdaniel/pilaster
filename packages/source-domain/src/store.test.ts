@@ -314,6 +314,21 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		}
 	);
 
+	test('a row that gets another name after a person read the list moves to its new place', async () => {
+		const table = await tableWith([part('a', 'Arzt', 1), part('b', 'Müller', 2)]);
+		const inOrder = () => run(table.page(everything, { by: 'name', descending: false }, null, 5));
+		const foundBy = (term: string) =>
+			run(table.all({ where: {}, search: { term, fields: ['name'], refers: {} } }));
+		expect(idsIn([await inOrder()])).toEqual(['a', 'b']);
+		expect(await foundBy('arzt')).toHaveLength(1);
+		await run(
+			table.write([{ id: 'a', row: part('a', 'Österreich', 1), stream: 'Part/a', seq: 2 }])
+		);
+		expect(idsIn([await inOrder()])).toEqual(['b', 'a']);
+		expect(await foundBy('arzt')).toEqual([]);
+		expect(await foundBy('osterr')).toHaveLength(1);
+	});
+
 	test('a name of marks alone stands with the empty ones, and its cursor leads on', async () => {
 		const parts = [
 			part('a', 'axle', 1),
