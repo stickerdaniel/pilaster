@@ -15,6 +15,7 @@ export {
 	LensMissing,
 	ListFilling,
 	RecordArchived,
+	RecordExists,
 	RecordMissing,
 	RecordNotArchived,
 	RecordTaken,

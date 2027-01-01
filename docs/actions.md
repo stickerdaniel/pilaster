@@ -253,6 +253,7 @@ When a booking has to be a [record of its own](resources.md#when-a-part-is-a-rec
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
+import { RecordExists } from 'pilaster/domain';
 import { Records } from './records.ts';
 import { CurrentPerson, SignedIn } from './session.ts';
 
@@ -285,23 +286,25 @@ class BookBike extends Domain.Command('BookBike', {
 	middleware: [SignedIn],
 	input: Booking.fields,
 	events: [BookingRecord.Created, DaysTaken],
-	rejects: [DaysGone]
+	rejects: [DaysGone, RecordExists]
 }) {}
 
 export class BikeBooking extends Domain.Decision(BookBike, {
 	reads: { booking: BookingRecord, days: BikeDays },
 	keyOf: ({ id, bikeId }) => ({ booking: id, days: bikeId }),
-	decide: Effect.fn(function* ({ booking, days }, input) {
-		const { from, until } = input;
-		if (days.state.some((taken) => taken.from <= until && from <= taken.until))
-			return yield* new DaysGone();
-		const { id, name } = yield* CurrentPerson;
-		const record = { ...input, revision: 1, archived: false };
-		return [
-			booking.record(new BookingRecord.Created({ record, by: { id, name } })),
-			days.record(new DaysTaken({ from, until }))
-		];
-	})
+	decide: ({ booking, days }, input) =>
+		Effect.gen(function* () {
+			if (booking.state) return yield* new RecordExists();
+			const { from, until } = input;
+			if (days.state.some((taken) => taken.from <= until && from <= taken.until))
+				return yield* new DaysGone();
+			const { id, name } = yield* CurrentPerson;
+			const record = { ...input, revision: 1, archived: false };
+			return [
+				booking.record(new BookingRecord.Created({ record, by: { id, name } })),
+				days.record(new DaysTaken({ from, until }))
+			];
+		})
 }) {}
 ```
 
