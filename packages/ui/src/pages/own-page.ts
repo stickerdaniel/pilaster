@@ -7,7 +7,7 @@ import { idIn } from '../session/person.ts';
 import { pageNotArrived } from './fallbacks.ts';
 import type { Setup } from './kit.ts';
 import { HEADING, PAGE } from './parts.ts';
-import { ownPageTo, pathOf } from './routes.ts';
+import { addressOf, ownPageTo } from './routes.ts';
 import type { PageViews } from './views.ts';
 
 type OwnView = Component.Lazy<
@@ -39,7 +39,7 @@ const framed = (title: string, view: OwnView) =>
 	});
 
 export const ownPageOf = (
-	{ holds }: Setup,
+	{ holds, routes }: Setup,
 	{ pageName, title, group = '', right }: AnyPage,
 	{ page, icon = FileTextIcon }: PageViews
 ) => {
@@ -49,7 +49,7 @@ export const ownPageOf = (
 		group,
 		icon,
 		tag: ownPageTo(pageName)._tag,
-		href: pathOf(pageName),
+		href: addressOf(routes, pageName),
 		view,
 		Page: framed(title, view),
 		mayOpen: (person: string) => right === undefined || holds(person)(right)

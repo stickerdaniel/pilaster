@@ -37,7 +37,8 @@ const HouseRulesPage = Component.lazy('HouseRulesPage', () =>
 
 export const pagesWith = (
 	views: Omit<ViewsOf<typeof DemoAdmin>, 'HouseRules'>,
-	sources: typeof DemoSources = DemoSources
+	sources: typeof DemoSources = DemoSources,
+	base?: string
 ) =>
 	pagesOf(DemoAdmin, {
 		title: 'Pilaster admin',
@@ -47,6 +48,7 @@ export const pagesWith = (
 		person: CurrentPerson,
 		holds,
 		account: ({ name, role }) => ({ name, detail: ROLES[role].name }),
+		...(base && { base }),
 		views: { ...views, HouseRules: { page: HouseRulesPage } }
 	});
 
@@ -61,7 +63,8 @@ const views = {
 	Firms: { icon: BriefcaseIcon }
 };
 
-export const pagesFrom = (sources: typeof DemoSources) => pagesWith(views, sources);
+export const pagesFrom = (sources: typeof DemoSources, base?: string) =>
+	pagesWith(views, sources, base);
 export const pages = pagesFrom(DemoSources);
 
 export const { routes: AppRoute, home: HOME } = pages;

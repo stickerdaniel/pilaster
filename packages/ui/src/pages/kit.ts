@@ -73,7 +73,7 @@ import type { Pages } from './desk.ts';
 import { AskedExport } from './exporting.ts';
 import { Choice } from './person-store.ts';
 import type { RowTrend } from './row-trends.ts';
-import { dashboardTo, pathOf, routeTo, type AnyRoutes } from './routes.ts';
+import { addressOf, dashboardTo, routeTo, type AnyRoutes } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
 import { Many } from './selection.ts';
 
@@ -218,7 +218,8 @@ const listOf = (setup: Setup, whole: AnyResource, lens?: AnyLens) => {
 		resource,
 		acts: lens && isOwn(lens) ? actingOn(whole, lens) : resource,
 		title: lens?.title ?? capital(resource.noun.other),
-		listHref: pathOf(lens?.lensId ?? resource.resourceName),
+		wholeHref: addressOf(setup.routes, whole.resourceName),
+		listHref: addressOf(setup.routes, lens?.lensId ?? resource.resourceName),
 		seenBy: (person: string) =>
 			seenBy(resource, personOf(person), closedTo(resource, viewerOf(setup, person))),
 		closedTo: (person: string) => closedTo(resource, viewerOf(setup, person)),
@@ -276,7 +277,7 @@ export const boardOf = (setup: Setup, dashboard: AnyDashboard) => {
 		periods,
 		startsWith,
 		tag: dashboardTo(dashboard)._tag,
-		href: pathOf(dashboardName),
+		href: addressOf(setup.routes, dashboardName),
 		lists,
 		metricsFor,
 		listsFor,

@@ -38,7 +38,7 @@ const setup = {
 	panel: YardAdmin,
 	fieldTypes,
 	bound,
-	routes: {},
+	routes: { base: () => '' },
 	personOf: personWith,
 	holds: (id: string) => holds(personWith(id)),
 	cellsOf: () => ({})
