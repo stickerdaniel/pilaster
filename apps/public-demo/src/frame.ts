@@ -21,8 +21,7 @@ type Nothing = typeof still.message.Type;
 const never = { init: () => ({}), update: { Nothing: () => ({}) } };
 
 const IN_BAR = 'max-md:h-10 max-[22.5rem]:px-1.5';
-const ON_BAR =
-	'hover:bg-background has-[+_:popover-open]:bg-background dark:hover:bg-accent dark:has-[+_:popover-open]:bg-accent';
+const ON_BAR = 'hover:bg-background dark:hover:bg-background has-[+_:popover-open]:bg-background';
 const POPUP =
 	'inset-auto top-13 m-0 max-h-[calc(100svh-4rem)] overflow-y-auto rounded-md bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden max-md:inset-x-2 max-md:top-15 max-md:w-auto';
 const ROW =
