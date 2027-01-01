@@ -33,10 +33,10 @@ export const KeepSide = Mount.makeStream(
 					frame = requestAnimationFrame(() => {
 						const before = stoodAt;
 						stoodAt = popup.getBoundingClientRect().top;
-						const side = sideOf(popup, popup.ownerDocument.getElementById(current.trigger));
-						if (side === null || stoodAt !== before) return look();
+						if (stoodAt !== before) return look();
 						hidden = hiddenIn(popup);
-						Queue.offerUnsafe(queue, side);
+						const trigger = popup.ownerDocument.getElementById(current.trigger);
+						Queue.offerUnsafe(queue, sideOf(popup, trigger));
 					});
 				};
 				yield* Effect.acquireRelease(
