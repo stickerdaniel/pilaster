@@ -14,6 +14,7 @@ import { MOVED, MOVING, REMOVED, SAVED } from '../cells/cells.ts';
 import { AskedForRun, WantedRun } from '../bell.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
 import { Downloads } from '../files/downloads.ts';
+import type { LogoSource } from '../logo.ts';
 import { Presence, Who } from '../resource/here.ts';
 import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
@@ -110,7 +111,7 @@ export const appOf = (
 		showsWhoIsHere
 	}: {
 		readonly title: string;
-		readonly logo: string | undefined;
+		readonly logo: LogoSource | undefined;
 		readonly account: (person: string) => Account;
 		readonly footer: string | undefined;
 		readonly showsWhoIsHere: boolean;

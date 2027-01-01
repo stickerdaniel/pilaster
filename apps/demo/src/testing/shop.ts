@@ -4,6 +4,7 @@ import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
+import { ArchiveIcon } from '#repo/components';
 import * as Admin from '#repo/core';
 import { PanelSource, type PanelSources } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
@@ -227,6 +228,7 @@ export const openShop = Effect.gen(function* () {
 		.pipe(Layer.provide(shop.layer), Layer.provide(asCaller));
 	const views = pagesOf(ShopAdmin, {
 		title: 'Shop',
+		logo: ArchiveIcon,
 		fieldTypes,
 		sources: Layer.effect(PanelSource, Effect.map(PanelSource, behind)).pipe(
 			Layer.provideMerge(sources)

@@ -5,9 +5,9 @@ import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Command, Feature, Head, Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { AlertDialog, DialogContent } from '#repo/components/internal';
+import { AlertDialog, cn, DialogContent } from '#repo/components/internal';
 import { Kept, keptBy } from '../pages/person-store.ts';
-import { Logo } from '../logo.ts';
+import { Logo, LogoSource } from '../logo.ts';
 import { keptFolded } from '../pages/record-lists.ts';
 import { Presence } from '../resource/here.ts';
 import { keptSidebar } from '../shell.ts';
@@ -38,7 +38,7 @@ const Now = Schema.Struct({
 	folded: Schema.Array(Schema.String),
 	kept: Kept,
 	texts: SignInTexts,
-	logo: Schema.UndefinedOr(Schema.String)
+	logo: Schema.UndefinedOr(LogoSource)
 });
 type Now = typeof Now.Type;
 
@@ -144,7 +144,12 @@ export const SessionGate = Html.component({
 						h.div
 							.class('flex flex-col gap-2')
 							.children(
-								logo !== undefined && Logo(h, logo, 'mb-2 size-8'),
+								logo !== undefined &&
+									Logo(
+										h,
+										logo,
+										cn('mb-2 size-8', typeof logo !== 'string' && '-ml-0.5 stroke-[1.5]')
+									),
 								dialog.title(h.h2.class('text-base font-medium')).children(title),
 								dialog.description(h.p.class('text-pretty text-muted-foreground')).children(text)
 							),

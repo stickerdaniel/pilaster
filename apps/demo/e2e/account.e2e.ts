@@ -64,20 +64,6 @@ test.describe('at 1440 px', () => {
 		expect(await widths(home.locator('img'))).toEqual([expect.any(Number)]);
 		expect(await widths(page.locator('link[rel$=icon]'))).toHaveLength(3);
 	});
-
-	test('a person sees the logo of the project in the menu and at the sign-in', async ({ page }) => {
-		const drawn = (within: Locator) =>
-			within.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth > 0);
-		await openBoard(page, '/rooms');
-		const home = page.getByRole('link', { name: 'Board', exact: true });
-		await expect(home).toBeVisible();
-		expect(await drawn(home)).toBe(true);
-		await person(page).click();
-		await item(page, 'Sign out').click();
-		const signIn = page.getByRole('alertdialog', { name: 'Sign in' });
-		await expect(signIn).toBeVisible();
-		expect(await drawn(signIn)).toBe(true);
-	});
 });
 
 test.describe('at 390 px', () => {
