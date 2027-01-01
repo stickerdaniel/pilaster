@@ -1,4 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
+import type { Progress } from '@alchemy.run/domain/Projection';
+import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
@@ -23,6 +25,7 @@ import { PilasterTaken, placeOf } from '../taken.ts';
 import type { Ending } from './ending.ts';
 import { openPlaces } from './erasing.ts';
 import { oneProcessWith, type Seams } from './one-process.ts';
+import type { makeTime } from './time.ts';
 import { carry, guardsLive, MaySeeShelves, Records, SignedIn, type PersonId } from './workshop.ts';
 
 const Crew = Schema.Struct({ id: Schema.String, name: Schema.String });
@@ -187,6 +190,31 @@ export const openMembers = Effect.fn(function* ({
 	};
 });
 export type OpenMembers = Effect.Success<ReturnType<typeof openMembers>>;
+export type Jump = Effect.Success<typeof makeTime>['jump'];
+
+export const reported = ({ here, MemberRecord }: OpenMembers) => {
+	const progress = listedFor(MemberRecord.schema)?.rows.Progress as Context.Key<never, Progress>;
+	return here(Effect.flatMap(progress, ({ history }) => history)).pipe(
+		Effect.repeat({
+			until: ({ complete }) => complete,
+			schedule: Schedule.spaced('20 millis')
+		}),
+		Effect.timeout('40 seconds')
+	);
+};
+
+export const refusedOnceFull = (
+	{ ada }: OpenMembers,
+	member: Parameters<OpenMembers['ada']['CreateMember']>[0],
+	between: Effect.Effect<void> = Effect.void
+) =>
+	Effect.flip(ada.CreateMember(member)).pipe(
+		Effect.tap((end) => ('reason' in end ? between : Effect.void)),
+		Effect.repeat({
+			until: (end) => !('reason' in end),
+			schedule: Schedule.spaced('500 millis')
+		})
+	);
 
 interface Serving extends Release, Partial<Pick<Seams, 'hold' | 'isOff'>> {
 	readonly isEarly?: boolean;

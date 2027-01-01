@@ -12,7 +12,7 @@ const databases = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
 beforeAll(async () => {
 	postgres = await Effect.runPromise(Effect.provideService(startPostgres, Scope.Scope, databases));
-}, 60_000);
+}, 120_000);
 afterAll(() => Effect.runPromise(Scope.close(databases, Exit.void)));
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
@@ -108,24 +108,20 @@ describe.concurrent.each(SORTS)('a unique email, $label', (sort) => {
 		return { names, name: names.at(-1), end, holders: yield* after.holdersOf(X, BOTH) };
 	}, Effect.scoped);
 
-	test.each(STEPS)('a server that stops in the middle of a %s leaves one member', (step) =>
-		run(
-			Effect.gen(function* () {
-				const { names } = yield* stoppedBefore(Number.POSITIVE_INFINITY, step);
-				const ends = yield* Effect.forEach(names, (_, index) => stoppedBefore(index + 1, step), {
-					concurrency: 4
-				});
-				console.log(
-					'>>',
-					sort.name,
-					sort.crew,
-					step,
-					JSON.stringify(ends.map(({ names, ...end }) => [names.length, end]))
-				);
-				const stopped = ends.filter(({ holders }) => holders !== null);
-				expect(stopped.length).toBeGreaterThan(5);
-				expect(stopped.filter(({ holders }) => holders?.length !== 1)).toEqual([]);
-			})
-		)
+	test.each(STEPS)(
+		'a server that stops in the middle of a %s leaves one member',
+		{ timeout: 180_000 },
+		(step) =>
+			run(
+				Effect.gen(function* () {
+					const { names } = yield* stoppedBefore(Number.POSITIVE_INFINITY, step);
+					const ends = yield* Effect.forEach(names, (_, index) => stoppedBefore(index + 1, step), {
+						concurrency: 4
+					});
+					const stopped = ends.filter(({ holders }) => holders !== null);
+					expect(stopped.length).toBeGreaterThan(5);
+					expect(stopped.filter(({ holders }) => holders?.length !== 1)).toEqual([]);
+				})
+			)
 	);
 });

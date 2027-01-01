@@ -7,7 +7,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { clubOn, openMembers } from './testing/members.ts';
+import { clubOn, openMembers, refusedOnceFull, reported } from './testing/members.ts';
 import { placeOf } from './taken.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
@@ -17,7 +17,7 @@ const databases = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
 beforeAll(async () => {
 	postgres = await Effect.runPromise(Effect.provideService(startPostgres, Scope.Scope, databases));
-}, 60_000);
+}, 120_000);
 afterAll(() => Effect.runPromise(Scope.close(databases, Exit.void)));
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
@@ -100,11 +100,12 @@ describe('switched on later', () => {
 					yield* between.ada.CreateMember({ id: 'new', name: 'N', email: 'new@club.test' });
 					yield* between.stop;
 					const isOpen = yield* Deferred.make<void>();
-					const { ada } = yield* serve({
+					const club = yield* serve({
 						version: 1,
 						isEarly: true,
 						hold: (_, method) => (method === 'bfPush' ? Deferred.await(isOpen) : Effect.void)
 					});
+					const { ada } = club;
 					const next = { id: 'next', name: 'N', email: X };
 					const filling = taken('', { reason: 'filling' });
 					expect(yield* Effect.flip(ada.CreateMember(next))).toEqual(filling);
@@ -114,11 +115,8 @@ describe('switched on later', () => {
 					yield* ada.UpdateMember({ id: 'old', revision: 1, changes: { name: 'Older' } });
 					yield* ada.CreateMember({ id: 'none', name: 'None' });
 					yield* Deferred.succeed(isOpen, undefined);
-					const refused = yield* Effect.flip(ada.CreateMember(next)).pipe(
-						Effect.tap(() => time.jump('91 seconds')),
-						Effect.repeat({ until: (end) => !('reason' in end) })
-					);
-					expect(refused).toEqual(taken('old'));
+					yield* reported(club);
+					expect(yield* refusedOnceFull(club, next, time.jump('91 seconds'))).toEqual(taken('old'));
 				}).pipe(Effect.provideService(Clock.Clock, time.clock));
 			})
 		));

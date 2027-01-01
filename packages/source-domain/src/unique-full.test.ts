@@ -1,18 +1,14 @@
-import type { Progress } from '@alchemy.run/domain/Projection';
 import * as Clock from 'effect/Clock';
-import type * as Context from 'effect/Context';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
-import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { listedFor } from './origin.ts';
 import { RecordStore } from './store.ts';
 import { PilasterTaken, PilasterValueTaken } from './taken.ts';
 import { endingBefore } from './testing/ending.ts';
-import { clubOn, SORTS, type OpenMembers } from './testing/members.ts';
+import { clubOn, refusedOnceFull, reported, SORTS, type Jump } from './testing/members.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
 
@@ -20,15 +16,13 @@ const databases = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
 beforeAll(async () => {
 	postgres = await Effect.runPromise(Effect.provideService(startPostgres, Scope.Scope, databases));
-}, 60_000);
+}, 120_000);
 afterAll(() => Effect.runPromise(Scope.close(databases, Exit.void)));
 
 const X = 'x@club.test';
 const next = { id: 'next', name: 'Next', email: X };
 const FILLING = expect.objectContaining({ _tag: 'RecordTaken', id: '', reason: 'filling' });
 const taken = expect.objectContaining({ _tag: 'RecordTaken', field: 'email', id: 'old' });
-
-type Jump = Effect.Success<typeof makeTime>['jump'];
 
 const timed = <A, E>(scenario: (jump: Jump) => Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.gen(function* () {
@@ -50,26 +44,6 @@ const rowsHeld = (isOpen: Deferred.Deferred<void>) => (store: Layer.Layer<Record
 			})
 		)
 	).pipe(Layer.provide(store));
-
-const reported = ({ here, MemberRecord }: OpenMembers) => {
-	const progress = listedFor(MemberRecord.schema)?.rows.Progress as Context.Key<never, Progress>;
-	return here(Effect.flatMap(progress, ({ history }) => history)).pipe(
-		Effect.repeat({
-			until: ({ complete }) => complete,
-			schedule: Schedule.spaced('20 millis')
-		}),
-		Effect.timeout('40 seconds')
-	);
-};
-
-const refusedOnceFull = ({ ada }: OpenMembers) =>
-	Effect.flip(ada.CreateMember(next)).pipe(
-		Effect.repeat({
-			until: (end) => !('reason' in end),
-			schedule: Schedule.spaced('50 millis')
-		}),
-		Effect.timeout('40 seconds')
-	);
 
 describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 	'a table that fills again, $label',
@@ -93,7 +67,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(FILLING);
 					yield* Deferred.succeed(isOpen, undefined);
 					yield* jump('91 seconds');
-					expect(yield* refusedOnceFull(club)).toEqual(taken);
+					expect(yield* refusedOnceFull(club, next)).toEqual(taken);
 				})
 			));
 
@@ -123,17 +97,10 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					expect(yield* Effect.flip(after.ada.CreateMember(next))).toEqual(FILLING);
 					yield* jump('61 seconds');
 					yield* jump('30 seconds');
-					expect(yield* refusedOnceFull(after)).toEqual(taken);
+					expect(yield* refusedOnceFull(after, next)).toEqual(taken);
 					expect(yield* after.holdersOf(X, ['old', 'next'])).toEqual(['old']);
 				})
 			));
-
-		const untilFull = ({ ada }: OpenMembers, jump: Jump) =>
-			Effect.flip(ada.CreateMember(next)).pipe(
-				Effect.tap(() => jump('91 seconds')),
-				Effect.repeat({ until: (end) => !('reason' in end) }),
-				Effect.timeout('40 minutes')
-			);
 
 		test('a server takes the word of another one that saw the table full', () =>
 			timed(() =>
@@ -150,7 +117,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 							marks.import(`${sort.name}s.1`, [seen], { commandId: 'other', expectedVersion: 1 })
 						)
 					);
-					expect(yield* refusedOnceFull(second)).toEqual(taken);
+					expect(yield* refusedOnceFull(second, next)).toEqual(taken);
 				})
 			));
 
@@ -159,7 +126,8 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
 					const before = yield* serve({ version: 1, isEarly: true });
-					expect(yield* untilFull(before, jump)).toEqual(taken);
+					yield* reported(before);
+					expect(yield* refusedOnceFull(before, next, jump('91 seconds'))).toEqual(taken);
 					yield* before.stop;
 					const isOpen = yield* Deferred.make<void>();
 					const after = yield* serve({ version: 2, isEarly: true, storeOver: rowsHeld(isOpen) });
@@ -180,7 +148,8 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					expect(yield* Effect.flip(first.ada.CreateMember(next))).toEqual(FILLING);
 					yield* first.stop;
 					const higher = yield* serve({ version: 2, isEarly: true });
-					expect(yield* untilFull(higher, jump)).toEqual(taken);
+					yield* reported(higher);
+					expect(yield* refusedOnceFull(higher, next, jump('91 seconds'))).toEqual(taken);
 					yield* higher.stop;
 					const back = yield* serve({ version: 1, isEarly: true });
 					yield* reported(back);

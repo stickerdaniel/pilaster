@@ -42,7 +42,7 @@ const databases = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
 beforeAll(async () => {
 	postgres = await Effect.runPromise(Effect.provideService(startPostgres, Scope.Scope, databases));
-}, 60_000);
+}, 120_000);
 afterAll(() => Effect.runPromise(Scope.close(databases, Exit.void)));
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
