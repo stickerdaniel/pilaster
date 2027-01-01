@@ -61,8 +61,8 @@ import {
 	type SettledLine
 } from './run-rows.ts';
 import { firstToClaim, stillLate, type Claim, type Holding } from './run-claims.ts';
+import { closedIn, workIn } from './run-closed.ts';
 import {
-	closedIn,
 	IMPORT,
 	knownRun,
 	PilasterRunForgotten,
@@ -72,7 +72,6 @@ import {
 	type KnownRun,
 	type ManyAction,
 	type Runs,
-	workIn,
 	type Working
 } from './run.ts';
 import type { Searched } from './search.ts';
