@@ -13,34 +13,28 @@ import {
 	inputAgain,
 	inputOfMany,
 	PanelSource,
-	Pulse,
 	refusedInputs,
 	RunAnswer,
 	type AnyAction,
 	type AnyResource,
 	type HereWord,
-	type PanelSources
+	type PanelSources,
+	type Pulse
 } from '#repo/core/internal';
 import { untilAnswered } from '../action/run.ts';
 import type { Desk } from '../pages/desk.ts';
 import type { OwnPage } from '../pages/own-page.ts';
 import type { AnyRoutes } from '../pages/routes.ts';
 import { Caller } from '../session/sessions.ts';
-import { HereArgs, Presence, presence } from './here.ts';
-import { Attempt, changedBy, newAttempt } from './resource-queries.ts';
+import { Presence, presence } from './here.ts';
+import { isRunning, PanelUnread, ReadPulse, SOON } from './pulse.ts';
+import { Attempt, changedBy, newAttempt, queriesOf } from './resource-queries.ts';
 import { changedHere } from './still.ts';
-import {
-	hasWaiting,
-	ReadOwnWaiting,
-	RefreshWaiting,
-	untilNextRound,
-	withWaiting
-} from './waiting.ts';
+import { hasWaiting, ReadOwnWaiting, RefreshWaiting, withWaiting } from './waiting.ts';
 
-const [SOON, LATER] = ['2 seconds', '30 seconds'] as const;
 const UNTIL_THE_ROWS_ARE_WRITTEN = '1 second';
 
-export class PanelUnread extends Schema.TaggedError<PanelUnread>()('PanelUnread', {}) {}
+export { PanelUnread, ReadPulse };
 
 export class ReadServed extends Query.Service<ReadServed>()('ui/ReadServed', {
 	success: Schema.Struct({
@@ -52,33 +46,10 @@ export class ReadServed extends Query.Service<ReadServed>()('ui/ReadServed', {
 	staleTime: '365 days'
 }) {}
 
-const isRunning = (awaited: readonly string[] | null, runs: Pulse['runs']) => {
-	if (!awaited) return false;
-	const isOver = (id: string) => runs.some((run) => run.id === id && run.stands._tag === 'Ended');
-	return !awaited.every(isOver) || !runs.every(({ id }) => isOver(id));
-};
-
-export class ReadPulse extends Query.Service<ReadPulse>()('ui/ReadPulse', {
-	args: {
-		awaited: Schema.NullOr(Schema.Array(Schema.String)),
-		here: Schema.optional(HereArgs),
-		desk: Schema.optionalKey(Schema.Boolean)
-	},
-	success: Schema.Struct({
-		...Pulse.fields,
-		asked: Schema.Number,
-		counted: Schema.optionalKey(Schema.Number)
-	}),
-	error: PanelUnread,
-	staleTime: 0,
-	idleTimeToLive: 0,
-	refetchInterval: (result, { awaited, desk }) => {
-		if (AsyncResult.isFailure(result)) return awaited?.length ? SOON : LATER;
-		const { runs, here, waiting, asked, counted } = result.value;
-		if (isRunning(awaited, runs)) return SOON;
-		return awaited || desk || here || waiting ? untilNextRound(asked, counted) : undefined;
-	}
-}) {}
+const rightsIn = (resource: AnyResource) => [
+	queriesOf(resource).ReadAvailable,
+	...changedBy(resource)
+];
 
 export class ReadAnswer extends Query.Service<ReadAnswer>()('ui/ReadAnswer', {
 	args: { id: Schema.String },
@@ -116,6 +87,8 @@ export class StartRun extends Command.Service<StartRun>()('ui/StartRun', {
 export class RefreshRows extends Command.Service<RefreshRows>()('ui/RefreshRows', {
 	args: { resource: Schema.String }
 }) {}
+
+export class RefreshAll extends Command.Service<RefreshAll>()('ui/RefreshAll', {}) {}
 
 export class RepeatRun extends Command.Service<RepeatRun>()('ui/RepeatRun', {
 	args: {
@@ -176,7 +149,7 @@ export const panelQueries = (
 					? withWaiting(panel.pulse)
 					: undefined;
 			const pulse = waiting?.pulse ?? panel.pulse;
-			const { whileSignedIn, isStored } = yield* Caller;
+			const { whileSignedIn, isStored, learning } = yield* Caller;
 			const cache = yield* Query.Cache;
 			const resourceOf = (name: string) =>
 				resources.find(({ resourceName }) => resourceName === name);
@@ -188,12 +161,14 @@ export const panelQueries = (
 			const ask = (here?: HereWord, notices?: true) =>
 				pulse
 					? Effect.map(
-							pulse({
-								desk: desk?.revision ?? null,
-								team: team?.revision ?? null,
-								...(here && { here }),
-								...(notices && { notices })
-							}),
+							learning(
+								pulse({
+									desk: desk?.revision ?? null,
+									team: team?.revision ?? null,
+									...(here && { here }),
+									...(notices && { notices })
+								})
+							),
 							(answer) => {
 								desk = answer.desk ?? desk;
 								team = answer.team ?? team;
@@ -286,6 +261,14 @@ export const panelQueries = (
 						Effect.provideService(Query.Cache, cache)
 					);
 				}),
+				RefreshAll.toLayer(() =>
+					Effect.gen(function* () {
+						yield* Effect.yieldNow;
+						yield* changedHere(cache);
+						const reads = [...resources.flatMap(rightsIn), ReadAnswer, ReadOwnWaiting, ReadPulse];
+						for (const read of new Set(reads)) yield* read.invalidate();
+					}).pipe(Effect.provideService(Query.Cache, cache))
+				),
 				RefreshWaiting.toLayer(() =>
 					Effect.gen(function* () {
 						yield* Effect.sleep(UNTIL_THE_ROWS_ARE_WRITTEN);

@@ -49,7 +49,7 @@ class OpenSession extends Command.Service<OpenSession>()('demo/OpenSession', {
 				({ person }) =>
 					Effect.suspend(() => {
 						const id = SecureRandom.uuidV4Unsafe();
-						return signIn({ person, token: tokenOf(person, id) });
+						return signIn({ person: personWith(person), token: tokenOf(person, id) });
 					})
 		)
 	);

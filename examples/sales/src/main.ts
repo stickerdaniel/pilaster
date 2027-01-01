@@ -9,7 +9,7 @@ import { fieldTypes } from 'pilaster/fields';
 import { Caller, emailSignIn, mountAdmin, pagesOf, SignInRefused } from 'pilaster/ui';
 import './app.css';
 import { holds } from './records.ts';
-import { PEOPLE, Session, SessionEnded, withToken } from './session.ts';
+import { CurrentPerson, Session, SessionEnded, withToken } from './session.ts';
 import { views } from './views.ts';
 import { Coupons, Customers, Orders, Products, ShopAdmin, ShopApi } from './shop.ts';
 
@@ -28,7 +28,7 @@ const pages = pagesOf(ShopAdmin, {
 	sources: connect(ShopApi)
 		.sources(Orders, Customers, Products, Coupons)
 		.pipe(Layer.provide(ShopClient)),
-	person: (id) => PEOPLE.find((person) => person.id === id) ?? { id, name: id },
+	person: CurrentPerson,
 	holds,
 	account: ({ name }) => ({ name, detail: 'Shop' })
 });

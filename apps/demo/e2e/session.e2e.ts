@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { tokenOf } from '../src/acting.ts';
 import type { Booking } from '../src/booking.ts';
+import { signedInAs } from '../src/testing/signed-in.ts';
 import { type Demo, open, returnToTab, set, signOut, test, write } from './demo.ts';
 import { stall } from './stall.ts';
 
@@ -125,8 +125,7 @@ test('a page that comes back shows the person who is signed in by now', async ({
 	await returnToTab(page);
 	await expect(page.getByRole('alertdialog', { name: 'Sign in' })).toBeVisible();
 	await expect(codes).toHaveCount(0);
-	const session = JSON.stringify({ person: '9', token: tokenOf('9', crypto.randomUUID()) });
-	await page.evaluate((session) => localStorage.setItem('admin/session', session), session);
+	await page.evaluate((session) => localStorage.setItem('admin/session', session), signedInAs('9'));
 	await returnToTab(page);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard');
 	await page.getByRole('link', { name: /^Bookings( \S+ waiting)?$/ }).click();
@@ -147,7 +146,8 @@ test('a role withdrawn meanwhile leaves the typed input in the form after a retu
 	await expect(page.locator('tbody tr')).toHaveCount(1);
 	await expect(reason(page)).toHaveValue('Pitch rehearsal');
 	await expect(page).toHaveURL(/\/bookings\/new$/);
-	await button(page, 'Cancel').click();
+	await expect(page.getByText('You cannot create a booking')).toBeVisible();
+	await page.getByRole('button', { name: 'Close' }).last().click();
 	await button(page, 'Discard').click();
 	await expect(form(page)).toHaveCount(0);
 	await expect(page).toHaveURL(/\/bookings$/);

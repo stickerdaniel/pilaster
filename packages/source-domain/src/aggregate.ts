@@ -135,9 +135,13 @@ import {
 	type WhenOn
 } from './use.ts';
 
+export type AskerKey<Id, Person> = Context.Key<Id, Person> & {
+	readonly schema: Schema.Codec<Person, unknown>;
+};
+
 export interface Setup<Session extends Right, Person extends Actor> {
 	readonly session: Session;
-	readonly person: Context.Key<unknown, Person>;
+	readonly person: AskerKey<unknown, Person>;
 	readonly holds: (person: Person) => (right: Right) => boolean;
 }
 
@@ -554,7 +558,7 @@ const buildAggregate = <
 		reveals
 	} = options;
 	const use = useOf(options);
-	const asking = asker as Context.Key<never, Person>;
+	const asking = asker as AskerKey<never, Person>;
 	const schema: S = options.schema;
 	if (CHECKED) checkNames(name, schema.fields);
 	const record = recordOf<S>(options.schema);

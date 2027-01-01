@@ -4,9 +4,9 @@ import { expect, type Browser, type Locator, type Page, type Request } from '@pl
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
-import { tokenOf } from '../src/acting.ts';
 import { generateFixtures, threeBookings, type FixtureSet } from '../src/fixtures.ts';
 import { startDemo } from '../src/testing/server.ts';
+import { signedInAs } from '../src/testing/signed-in.ts';
 import { DIST } from '../src/testing/dist.ts';
 import { test as base } from './day.ts';
 import { stall } from './stall.ts';
@@ -46,7 +46,7 @@ const signIn = (page: Page, person = '1') => {
 			sessionStorage.setItem(opened, 'once');
 			localStorage.setItem('admin/session', session);
 		},
-		[`opened ${id}`, JSON.stringify({ person, token: tokenOf(person, id) })] as const
+		[`opened ${id}`, signedInAs(person)] as const
 	);
 };
 

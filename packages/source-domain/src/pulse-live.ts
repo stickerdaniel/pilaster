@@ -1,6 +1,6 @@
 import * as Clock from 'effect/Clock';
-import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
 import {
 	keyHashOf,
 	type GivenResult,
@@ -8,7 +8,7 @@ import {
 	type Pulse,
 	type Right
 } from '#repo/core/internal';
-import type { Setup } from './aggregate.ts';
+import type { AskerKey, Setup } from './aggregate.ts';
 import type { StoreOfPerson } from './desk.ts';
 import type { Actor } from './flat.ts';
 import { whoIsHere } from './here-live.ts';
@@ -58,6 +58,7 @@ export const pulseLive = (
 	{ rights, readings, works, marks, searched }: Serves
 ) => {
 	const { session, person: asker, holds } = setup;
+	const toldTo = Schema.encodeSync(Schema.toCodecJson(asker.schema));
 	return PilasterPulse.toLayer(
 		Effect.gen(function* () {
 			const desks = yield* Store;
@@ -122,7 +123,7 @@ export const pulseLive = (
 				readonly notices?: true;
 				readonly waiting?: true;
 			}) {
-				const person = yield* asker as Context.Key<never, Actor>;
+				const person = yield* asker as AskerKey<never, Actor>;
 				const here = held.here && (yield* orLeftOut(hereFor(person as Person, held.here)));
 				const [team, notices, waiting, runs, desk] = yield* Effect.all(
 					[
@@ -140,7 +141,8 @@ export const pulseLive = (
 					...(notices && { notices }),
 					...(waiting && { waiting }),
 					runs,
-					desk
+					desk,
+					person: toldTo(person)
 				} satisfies Pulse;
 			});
 		}) as never
