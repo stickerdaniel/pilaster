@@ -5,27 +5,28 @@ const VALVE = set.parts.find(({ name }) => name === 'Radiator valve')?.id ?? '';
 const PAGES = ['/bookings', `/parts/${VALVE}`, '/overview', '/bookings/calendar', '/house-rules'];
 const MOST = 200;
 
-const isNewStop = (page: Page) =>
+const stopNow = (page: Page) =>
 	page.evaluate(() => {
-		const seen: Set<Element | null> = ((window as { seen?: Set<Element | null> }).seen ??= new Set([
-			null,
-			document.body
-		]));
-		const { activeElement } = document;
-		return seen.size !== seen.add(activeElement).size;
+		const seen: Set<Element> = ((window as { seen?: Set<Element> }).seen ??= new Set());
+		const { activeElement: at, body } = document;
+		if (!at || at === body) return { place: 'outside', tag: '' } as const;
+		if (seen.has(at)) return { place: 'again', tag: '' } as const;
+		seen.add(at);
+		const isText = at.matches('[data-slot=clipped-text]');
+		const tag = (at.cloneNode() as Element).outerHTML;
+		return { place: isText ? 'text' : 'new', tag } as const;
 	});
 
 const walk = async (page: Page) => {
 	let stops = 0;
 	for (let press = 0; press < MOST; press += 1) {
 		await page.keyboard.press('Tab');
-		if (await isNewStop(page)) {
-			stops += 1;
-			const stop = page.locator(':focus:not([data-slot=clipped-text])');
-			if ((await stop.count()) === 0) continue;
-			const tag = await stop.evaluate((node) => (node.cloneNode() as Element).outerHTML);
-			await expect(stop, tag).toHaveAccessibleName(/\S/, { timeout: 5000 });
-		} else if (stops > 0 && (await page.locator(':focus').count()) > 0) return stops;
+		const { place, tag } = await stopNow(page);
+		if (place === 'again') return stops;
+		if (place === 'outside') continue;
+		stops += 1;
+		if (place === 'new')
+			await expect(page.locator(':focus'), tag).toHaveAccessibleName(/\S/, { timeout: 5000 });
 	}
 	throw new Error(`The Tab key has not come round after ${MOST} presses`);
 };
