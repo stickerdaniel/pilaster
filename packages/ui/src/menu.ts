@@ -23,6 +23,7 @@ import {
 	RING,
 	rowsOf
 } from './menu-rows.ts';
+import { RevealTips } from './menu-tips.ts';
 import { popupFallback } from './pages/fallbacks.ts';
 import { FOLDED_GROUPS, Kept } from './pages/person-store.ts';
 import { IN_ROW, waitingIn, waitingMark } from './pages/waiting.ts';
@@ -54,9 +55,7 @@ const MenuMessage = UiSchema.TaggedEnum({
 	Left: {},
 	AskedForKeys: {},
 	AskedForRun,
-	...Changed,
-	Named: { name: Schema.String },
-	Unnamed: { name: Schema.String }
+	...Changed
 });
 const MenuEvents = UiSchema.TaggedEnum({
 	Left: {},
@@ -79,28 +78,26 @@ export const Menu = Html.component({
 		...MenuProps.fields,
 		shape: MenuShape
 	}),
-	model: Schema.Struct({ named: Schema.NullOr(Schema.String) }),
+	model: Schema.Null,
 	message: MenuMessage,
 	events: MenuEvents,
 	restore: false
 }).make({
-	init: () => ({ named: null }),
+	init: () => null,
 	update: {
 		Left: ($, left) => $.emit(left),
 		AskedForKeys: ($, asked) => $.emit(asked),
 		AskedForRun: ($, asked) => $.emit(asked),
-		Chose: ($, chosen) => $.emit(chosen),
-		Named: ($, { name }) => $.evolve({ named: () => name }),
-		Unnamed: ($, { name }) => $.evolve({ named: (named) => (named === name ? null : named) })
+		Chose: ($, chosen) => $.emit(chosen)
 	},
-	view: (h, { named }) => {
+	view: (h) => {
 		const { title, logo, home, links, person, stored, keepsViews, asks, bell, footer, shape } =
 			h.props;
 		const { name, detail, initials, signOut } = h.props.account;
 		const isNarrow = shape === 'narrow';
 		const isSheet = shape === 'sheet';
 		const hasHome = !isNarrow || logo !== undefined;
-		const { row } = rowsOf(h, { shape, named, to: MenuMessage });
+		const { row } = rowsOf(h, { shape, to: MenuMessage });
 
 		const folded = stored[FOLDED_GROUPS];
 		const groups = Map.groupBy(links, ({ group }) => group);
@@ -184,7 +181,8 @@ export const Menu = Html.component({
 								onEmit: (event) => event,
 								fallback: ({ _tag }) => popupFallback(h, 'The menu', _tag === 'Failure')
 							})
-						: [...groups].map(groupOf)
+						: [...groups].map(groupOf),
+					RevealTips(h, { key: `tips ${shape}` })
 				),
 			AccountMenu(h, {
 				key: 'account',

@@ -12,7 +12,7 @@ import { Bookings } from './bookings/Bookings.ts';
 import { generateFixtures } from './fixtures.ts';
 import { pagesWith } from './pages.ts';
 import { Rooms } from './rooms/Rooms.ts';
-import { button, visit } from './testing/app.ts';
+import { button, headOf, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -129,16 +129,38 @@ test('a column has the width of its field type or its title, and the definition 
 		expect(rate).toBeGreaterThan(150);
 	}).pipe(Effect.scoped, Effect.runPromise));
 
+test('the application sets its own title for the sign-in, and the line under it only beside a logo', () =>
+	Effect.gen(function* () {
+		const { url } = yield* startDemo(few);
+		const title = 'Who are you?';
+		const text = 'Pick your name to open the front desk.';
+		for (const { logo, first, says } of [
+			{ logo: undefined, first: { title }, says: [title] },
+			{ logo: undefined, first: { title, text }, says: [title, text] },
+			{ logo: '/logo.svg', first: { title }, says: [title, 'Sign in to open the admin.'] },
+			{ logo: '/logo.svg', first: { title, text: '' }, says: [title] }
+		]) {
+			const atSignIn = { title: 'Acme admin', logo, texts: { first } };
+			expect(headOf(yield* visit(url, { person: null, atSignIn }))).toEqual(says);
+		}
+	}).pipe(Effect.scoped, Effect.runPromise));
+
 test('the application sets its own text for the sign-in and keeps the usual one of the other', () =>
 	Effect.gen(function* () {
 		const { url, endSessionsOf } = yield* startDemo(few);
 		const first = { title: 'Who are you?', text: 'Pick your name to open the front desk.' };
 		const dialog = HtmlLocator.role('alertdialog');
-		const session = yield* visit(url, { person: null, texts: { first } });
+		const session = yield* visit(url, {
+			person: null,
+			atSignIn: { title: 'Acme admin', texts: { first } }
+		});
 		yield* session.expect(Locator.inside(dialog, Locator.text(first.title))).toExist();
 		yield* session.expect(Locator.inside(dialog, Locator.text(first.text))).toExist();
 
-		const later = yield* visit(url, { person: '4', texts: { first } });
+		const later = yield* visit(url, {
+			person: '4',
+			atSignIn: { title: 'Acme admin', texts: { first } }
+		});
 		yield* later.answered;
 		yield* endSessionsOf('4');
 		yield* later.setVisible(false);

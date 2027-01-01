@@ -326,6 +326,114 @@ test('an open edit form keeps what was typed while the role is away, and saves i
 		})
 	));
 
+const { id: requested = '', roomId = '' } =
+	few.bookings.find(({ status }) => status === 'requested') ?? {};
+
+test.each([
+	{
+		what: 'a new room',
+		at: '/rooms/new',
+		typed: ['Name', 'Capacity'],
+		submit: 'Create room'
+	},
+	{
+		what: 'a changed room',
+		at: `/rooms/${few.rooms[0]?.id}/edit`,
+		typed: ['Name'],
+		submit: 'Save'
+	},
+	{
+		what: 'the reason of an action',
+		at: `/bookings/${requested}`,
+		opens: 'Decline',
+		typed: ['Reason'],
+		submit: 'Decline booking'
+	}
+])('$what that was refused without the role is saved once the role is back', (form) =>
+	run(
+		Effect.gen(function* () {
+			const { url, changePerson, makeMember } = yield* startDemo(few);
+			const session = yield* visit(url, { person: ADA, url: form.at });
+			yield* session.answered;
+			if (form.opens) yield* session.click(button(form.opens));
+			const inputs = form.typed.map((label) => HtmlLocator.label(label));
+			for (const input of inputs) yield* session.type(input, '12');
+			yield* makeMember(ADA);
+			const submit = Locator.inside(surface, button(form.submit));
+			yield* session.click(submit);
+			yield* session.answered;
+			const refusals = () =>
+				session.root
+					.all(HtmlLocator.role('alert'))
+					.map(Locator.textOf)
+					.filter((text) => text.includes('You do not have the right to do this.'));
+			yield* changePerson(ADA, { name: 'Ada Moor' });
+			yield* comeBack(session);
+			expect(whoStands(session)).toContain('Ada MoorMember');
+			expect(refusals()).toHaveLength(1);
+			yield* session.expect(submit).toBeAbsent();
+			yield* changePerson(ADA, { role: 'office' });
+			yield* comeBack(session);
+			expect(refusals()).toEqual([]);
+			for (const input of inputs) yield* session.expect(input).toHaveValue('12');
+			yield* session.click(submit);
+			yield* session.answered;
+			yield* session.expect(surface).toBeAbsent();
+			yield* session.expect(signIn).toBeAbsent();
+		})
+	)
+);
+
+test('a refusal stays when the record changes and the person does not', () =>
+	run(
+		Effect.gen(function* () {
+			const bookings = few.bookings.map((booking) =>
+				booking.id === requested ? { ...booking, personId: ADA } : booking
+			);
+			const { url, client, makeMember } = yield* startDemo({ ...few, bookings });
+			const session = yield* visit(url, {
+				person: ADA,
+				url: `/bookings/${requested}`,
+				changed: {
+					answered: inPulse((body) =>
+						body.replace(/("person":\{"id":"4"[^}]*"role":)"member"/, '$1"office"')
+					)
+				}
+			});
+			yield* session.answered;
+			yield* session.click(button('Decline'));
+			yield* session.type(HtmlLocator.label('Reason'), '12');
+			yield* makeMember(ADA);
+			yield* session.click(Locator.inside(surface, button('Decline booking')));
+			yield* session.answered;
+			const refusal = Locator.inside(surface, HtmlLocator.role('alert'));
+			yield* session.expect(refusal).toHaveText(/You do not have the right to do this\./);
+			const changes = { reason: 'Choir' };
+			yield* client.ChangeBooking({ bookingId: requested, roomId, revision: 1, changes });
+			yield* comeBack(session);
+			yield* session.expect(Locator.text('Choir')).toExist();
+			yield* session.expect(refusal).toHaveText(/You do not have the right to do this\./);
+		})
+	));
+
+test('the refusal of an action without a form stays until the person closes it', () =>
+	run(
+		Effect.gen(function* () {
+			const part = few.parts.find(({ internal, price }) => internal && price !== null);
+			const { url, changePerson, makeMember } = yield* startDemo(few);
+			const session = yield* visit(url, { person: ADA, url: `/parts/${part?.id}` });
+			yield* session.answered;
+			yield* makeMember(ADA);
+			yield* session.click(button('Show to everybody'));
+			yield* session.answered;
+			const refusal = Locator.inside(surface, HtmlLocator.role('alert'));
+			yield* session.expect(refusal).toHaveText(/You do not have the right to do this\./);
+			yield* changePerson(ADA, { role: 'office' });
+			yield* comeBack(session);
+			yield* session.expect(refusal).toHaveText(/You do not have the right to do this\./);
+		})
+	));
+
 test('a column that the schema does not name reaches neither the answer nor the browser', () =>
 	run(
 		Effect.gen(function* () {
@@ -397,7 +505,12 @@ const ada = { id: 'ada', name: 'Ada' };
 const startedWith = (person: Schema.Codec<typeof ada, { readonly id: string }>) =>
 	Effect.map(
 		Layer.build(
-			Sessions.layer({ person: { schema: person }, ended: SessionEnded, home: '/overview' }).pipe(
+			Sessions.layer({
+				person: { schema: person },
+				ended: SessionEnded,
+				home: '/overview',
+				title: 'Acme admin'
+			}).pipe(
 				Layer.provide(
 					Router.memory({ routes: AppRoute, history: Router.memoryHistory('/bookings') })
 				)

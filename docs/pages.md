@@ -177,7 +177,7 @@ export const withPicture = { title: 'Shop', logo: '/logo.svg' };
 
 An icon has the color of the title. Its shapes stand on a field of 24 by 24, as those of [Lucide](https://lucide.dev) do. A picture is 20 pixels wide and high in the menu and 32 at the sign-in, so take a square one. An SVG with a style for `prefers-color-scheme: dark` follows the colors of the panel.
 
-Without a `logo`, the menu shows the title alone, and the narrow menu and the sign-in show nothing in its place.
+Without a `logo`, the menu shows the title alone, and the narrow menu shows nothing in its place. The sign-in then names the panel in its own title, such as "Sign in to Shop".
 
 A person folds a group of the menu with a press on its name. The group stays folded for this person in this browser, and the page that is open stays in sight under it. The button at the top left narrows the menu to its icons, so give each resource and each page an `icon` in [`views`](resources.md#change-a-cell-or-a-page).
 
