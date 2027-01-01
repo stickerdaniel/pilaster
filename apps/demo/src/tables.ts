@@ -1,14 +1,13 @@
-import * as Domain from '@alchemy.run/domain';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
-import * as Schema from 'effect/Schema';
 import type { RecordSchema } from '#repo/core';
 import { openTable } from '#repo/source-domain';
-import { Booking, bookingEvents, RoomCalendar } from './booking.ts';
-import { Person, PersonAdded, PersonRecord, Team, TeamAdded, TeamRecord } from './directory.ts';
-import { Room, RoomAdded, RoomChanged, RoomClosed, RoomRecord } from './room.ts';
+import { Booking } from './booking.ts';
+import { Person, Team } from './directory.ts';
+import { BookingIndex, DirectoryIndex } from './indexes.ts';
+import { Room } from './room.ts';
 
 const named = <S extends RecordSchema>(name: string, schema: S) =>
 	openTable({ name, schema, search: ['name'], filters: [], sorts: [] });
@@ -38,13 +37,6 @@ export class BookingIndexGate extends Context.Service<BookingIndexGate, Latch.La
 	static readonly layer = Layer.effect(BookingIndexGate, Latch.make(true));
 }
 
-export class BookingIndex extends Domain.Projection('BookingIndex', {
-	from: [RoomCalendar],
-	key: Schema.String,
-	keyOf: { RoomCalendar: ({ event }) => event.booking.id },
-	on: bookingEvents
-}) {}
-
 export const BookingIndexLive = BookingIndex.toLayer(
 	Effect.gen(function* () {
 		const { bookings } = yield* Tables;
@@ -62,17 +54,6 @@ export const BookingIndexLive = BookingIndex.toLayer(
 		});
 	})
 );
-
-export class DirectoryIndex extends Domain.Projection('DirectoryIndex', {
-	from: [RoomRecord, TeamRecord, PersonRecord],
-	key: Schema.String,
-	keyOf: {
-		Room: ({ source }) => `room/${source.id}`,
-		Team: ({ source }) => `team/${source.id}`,
-		Person: ({ source }) => `person/${source.id}`
-	},
-	on: [RoomAdded, RoomChanged, RoomClosed, TeamAdded, PersonAdded]
-}) {}
 
 export const DirectoryIndexLive = DirectoryIndex.toLayer(
 	Effect.map(

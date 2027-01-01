@@ -247,11 +247,3 @@ export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
 export const openCounts = Effect.map(RecordStore, ({ counts }) => counts);
 export const openKeysNote = Effect.map(RecordStore, ({ secretKeys }) => secretKeys);
 export const openNoticeRows = Effect.map(RecordStore, ({ notices }) => notices);
-
-export const openTable = Effect.fnUntraced(function* <S extends RecordSchema>(
-	shape: TableShape<S>
-) {
-	const { table } = yield* RecordStore;
-	const { guardedTable } = yield* Effect.promise(() => import('./guarded-table.ts'));
-	return guardedTable(shape, yield* table(shape));
-});

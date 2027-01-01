@@ -85,6 +85,7 @@ import { oneOf } from './one-of.ts';
 import { listAsked } from './list-asked.ts';
 import { linkIdOf } from './link-ids.ts';
 import type { Holds } from './named.ts';
+import { openTable } from './guarded-table.ts';
 import { earlierIn } from './past.ts';
 import { pastReaderOf } from './past-reader.ts';
 import { pastShapeOf } from './past-rows.ts';
@@ -110,7 +111,6 @@ import { sortedIn } from './rows-in-order.ts';
 import {
 	kindIn,
 	openDeletions,
-	openTable,
 	termIn,
 	type Order,
 	RecordStore,
