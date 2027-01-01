@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { build, preview } from 'vite';
 import { test as onTestDay } from './day.ts';
 import { signOut } from './demo.ts';
@@ -231,6 +231,42 @@ test('each entry of Features opens a page that does what the entry names', async
 	await expect(page.locator('#sidebar')).toContainText('Ada');
 	expect(asked).toEqual([]);
 });
+
+const WAYS_IN: Record<string, (page: Page, lamp: Locator) => Promise<void>> = {
+	'Enter on the cell': async (page, lamp) => {
+		await page.keyboard.press('Escape');
+		await lamp.locator('[data-cell="price"]').press('Enter');
+	},
+	'Shift+Tab in the cell beside it': (page) => page.keyboard.press('Shift+Tab')
+};
+
+for (const [way, goesIn] of Object.entries(WAYS_IN))
+	test(`what a person types after ${way} waits for the code of the field`, async ({
+		page,
+		address
+	}) => {
+		const { promise: arrives, resolve: release } = Promise.withResolvers<void>();
+		await page.route('**/assets/late-inputs*.js', async (route) => {
+			await arrives;
+			await route.continue();
+		});
+		await open(page, address, 'products');
+		const lamp = rows(page).filter({ hasText: 'Desk lamp' });
+		const below = lamp.locator('+ tr').locator('[data-cell="price"]');
+		await lamp.locator('[data-cell="stock"]').press('Enter');
+		await expect(lamp.getByRole('spinbutton')).toBeFocused();
+		await goesIn(page, lamp);
+		await page.keyboard.type('121');
+		await page.keyboard.press('Enter');
+		await page.keyboard.type('50');
+		release();
+		await expect(below.getByRole('textbox')).toHaveValue('50');
+		await expect(below.getByRole('textbox')).toBeFocused();
+		await expect(lamp.locator('[data-cell="price"]')).toHaveText('€121.00');
+		await page.keyboard.press('Enter');
+		await expect(below).toHaveText('€50.00');
+		await page.keyboard.press('Escape');
+	});
 
 test('the address follows the shop below /demo', async ({ page, address }) => {
 	await open(page, address, 'products');

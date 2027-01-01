@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
 import { Command, Mount, Router, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { cn } from '#repo/components/internal';
@@ -54,7 +55,7 @@ export interface Listed extends Listing {
 
 interface Next {
 	readonly edits: Edits;
-	readonly loads?: boolean;
+	readonly loads?: string | undefined;
 	readonly strands?: boolean;
 	readonly focus?: FocusedRef | undefined;
 	readonly page?: Position;
@@ -65,15 +66,6 @@ interface Next {
 
 type FocusedRef = Parameters<typeof FocusInPlace.make>[0]['ref'];
 type Td<Msg> = ReturnType<Html.H<Msg>['td']['key']>;
-
-const LoadEditor = Command.make('LoadEditor', {}, () =>
-	Effect.promise(() =>
-		loadCells().then(
-			() => true,
-			() => false
-		)
-	)
-);
 
 export const editorsOf = (kit: Kit) => {
 	const { resource, noun } = kit;
@@ -89,6 +81,22 @@ export const editorsOf = (kit: Kit) => {
 		if (late) drawn ??= { CellEditor: late.cellEditorOf(kit), CellDrawer: late.cellDrawerOf(kit) };
 		return drawn;
 	};
+
+	const arrived = new Set<string>();
+	const isReady = (field: string) => lateCells() !== undefined && arrived.has(field);
+	const loadField = async (field: string) => {
+		await (kit.update && kit.inputs(kit.update)[field]?.preload?.());
+		arrived.add(field);
+	};
+	const LoadEditor = Command.make('LoadEditor', { args: { field: Schema.String } }, ({ field }) =>
+		Effect.promise(() => {
+			const fields = editInList.map(loadField);
+			return Promise.all([loadCells(), fields[editInList.indexOf(field)]]).then(
+				() => true,
+				() => false
+			);
+		})
+	);
 
 	const placed = ({ long, ...listed }: Listed): Listed => ({
 		...listed,
@@ -157,6 +165,7 @@ export const editorsOf = (kit: Kit) => {
 		const { at } = listed;
 		const now = { at, seen: listed.saved.length, rows, edited: held?.edited ?? [] };
 		const holding = listed.long ? now : (held ?? now);
+		const loads = ({ field }: CellSpot) => (isReady(field) ? undefined : field);
 		const openAt = (spot: CellSpot, phone: boolean): Next => ({
 			edits: {
 				...edits,
@@ -166,7 +175,7 @@ export const editorsOf = (kit: Kit) => {
 				arriving: null,
 				lost: false
 			},
-			loads: lateCells() === undefined
+			loads: loads(spot)
 		});
 		const stay = (next: Edits): Next => ({ edits: next });
 
@@ -194,7 +203,8 @@ export const editorsOf = (kit: Kit) => {
 				if (to === 'stay' || to === 'away') return { edits: closed, focus, strands: true };
 				const grid = gridOf(rows, listed, phone);
 				const next = spotAfter(grid, open, to);
-				if (next) return { edits: { ...closed, open: { ...next, phone }, at: next } };
+				if (next)
+					return { edits: { ...closed, open: { ...next, phone }, at: next }, loads: loads(next) };
 				const last = to === 'above' || to === 'before';
 				const page = last ? listed.previous : listed.next;
 				const from = isAtEnd(rows, listed, open, last) ? { spot: { id, field }, to } : undefined;
@@ -265,7 +275,11 @@ export const editorsOf = (kit: Kit) => {
 			...next,
 			commands: [
 				...(loads
-					? [LoadEditor.make({}).pipe(Command.map((arrived) => on(Act.Loaded({ arrived }))))]
+					? [
+							LoadEditor.make({ field: loads }).pipe(
+								Command.map((arrived) => on(Act.Loaded({ arrived })))
+							)
+						]
 					: []),
 				...(strands ? [ForgetKeys.make({}).pipe(Command.asNoop)] : []),
 				...(focus ? [FocusInPlace.make({ ref: focus }).pipe(Command.asNoop)] : []),
@@ -366,7 +380,7 @@ export const editorsOf = (kit: Kit) => {
 			const own = cellAt(cells.all, spot);
 			const lock = lockOf(person, row, field);
 			const isOpen = open !== null && keyOf(open) === keyOf(spot);
-			const late = isOpen && !open.phone ? editors() : undefined;
+			const late = isOpen && !open.phone && isReady(field) ? editors() : undefined;
 			const box = boxOf(spot);
 			if (late)
 				return placed.attr(ROW_ACTIONS, '').children(
@@ -453,7 +467,7 @@ export const editorsOf = (kit: Kit) => {
 				}) ||
 				(isOver && { key: 'over', act: () => Act.Updated() }));
 		const Drawer = editors()?.CellDrawer;
-		const isAwaited = open ? !open.phone && !Drawer : arriving?.phone === false;
+		const isAwaited = open ? !open.phone && !isReady(open.field) : arriving?.phone === false;
 
 		const sought =
 			wanted && !isHere
