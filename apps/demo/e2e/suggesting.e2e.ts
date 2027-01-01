@@ -8,11 +8,13 @@ const input = (page: Page, name: string) =>
 	form(page)
 		.locator('input')
 		.and(page.getByLabel(new RegExp(`^${name}`)));
-const kind = (page: Page) => form(page).getByRole('combobox', { name: /^Kind/ });
-const pick = async (page: Page, name: string) => {
-	await kind(page).click();
+const choice = (page: Page, name: string) =>
+	form(page).getByRole('combobox', { name: new RegExp(`^${name}`) });
+const kind = (page: Page) => choice(page, 'Kind');
+const pick = async (page: Page, name: string, among = 'Kind') => {
+	await choice(page, among).click();
 	await page.getByRole('option', { name, exact: true }).click();
-	await expect(kind(page)).toHaveText(name);
+	await expect(choice(page, among)).toHaveText(name);
 };
 const clear = async (page: Page) => {
 	await kind(page).click();
@@ -189,7 +191,7 @@ test('a stored time stays in "Edit" when the kind changes', async ({ page }) => 
 	expect(await lastSent(page)).toEqual({
 		id: 'tour',
 		revision: 1,
-		changes: { price: 5, paid: 'now' }
+		changes: { price: 5, paid: 'now', due: 5 }
 	});
 });
 
@@ -213,7 +215,7 @@ test('a price that somebody else saves meanwhile takes the place of a suggestion
 	expect(await lastSent(page)).toEqual({
 		id: 'tour',
 		revision: 1,
-		changes: { kindId: 'cart', hours: 3, total: 297, paid: 'now' }
+		changes: { kindId: 'cart', hours: 3, total: 297, paid: 'now', due: 99 }
 	});
 });
 
@@ -465,4 +467,93 @@ test('a suggestion stays one after a way back that was called off, and in a narr
 	await page.setViewportSize({ width: 390, height: 844 });
 	await pick(page, 'Bike');
 	await expectDrafts(page, { Hours: '4', Price: '5', Total: '20' });
+});
+
+test('what is due follows a deposit that goes out of use', async ({ page }) => {
+	await open(page, '/rentals/new');
+	await pick(page, 'Boat');
+	await expectDrafts(page, { Price: '20', Deposit: '20', Due: '0' });
+	await pick(page, 'Van');
+	await expect(input(page, 'Deposit')).toHaveCount(0);
+	await expectDrafts(page, { Price: '20', Due: '20' });
+	await pick(page, 'Boat');
+	await expectDrafts(page, { Deposit: '20', Due: '0' });
+	await pick(page, 'Now', 'Paid');
+	await expect(input(page, 'Deposit')).toHaveCount(0);
+	await expectDrafts(page, { Due: '20' });
+});
+
+test('a tag goes with the pack that no longer fits', async ({ page }) => {
+	await open(page, '/crates/new');
+	await pick(page, 'Electric', 'Drive');
+	await pick(page, 'Cell', 'Pack');
+	await expectDrafts(page, { Tag: 'For cell' });
+	await pick(page, 'Fuel', 'Drive');
+	await expect(choice(page, 'Pack')).toHaveText('Choose a pack');
+	await expectDrafts(page, { Tag: '' });
+});
+
+test('a pack that suggests a drive it does not fit leaves a form that saves', async ({ page }) => {
+	await open(page, '/crates/new');
+	await input(page, 'Name').fill('Harbour');
+	await expect(choice(page, 'Drive')).toHaveText('Electric');
+	await choice(page, 'Pack').click();
+	await page.getByRole('option', { name: 'Big cell', exact: true }).click();
+	await input(page, 'Name').fill('Pier');
+	await expect(input(page, 'Name')).toHaveValue('Pier');
+	await button(page, 'Create crate').click();
+	await expect(toast(page)).toContainText('Pier created');
+});
+
+const inConflict = async (
+	page: Page,
+	changes: Parameters<typeof window.workshop.beforeSave>[0],
+	typed: Readonly<Record<string, string>>
+) => {
+	for (const [name, draft] of Object.entries(typed)) await input(page, name).fill(draft);
+	await page.evaluate((given) => window.workshop.beforeSave(given), changes);
+	await button(page, 'Save').click();
+	await expect(page.getByRole('button', { name: /^Use 99/ })).toBeVisible();
+};
+
+test('a total follows the price that somebody else saved, after "Use"', async ({ page }) => {
+	await open(page, '/rentals/tour/edit');
+	await inConflict(page, { price: 99 }, { Hours: '2', Price: '30' });
+	await expectDrafts(page, { Price: '30', Total: '60', Due: '30' });
+	await page.getByRole('button', { name: /^Use 99/ }).click();
+	await expectDrafts(page, { Price: '99', Hours: '2', Total: '198', Due: '99' });
+	await button(page, 'Save').click();
+	await expect(toast(page)).toContainText('saved');
+	expect(await lastSent(page)).toMatchObject({ changes: { hours: 2, total: 198, due: 99 } });
+});
+
+test('a total follows the hours that somebody else saved beside a price that stays', async ({
+	page
+}) => {
+	await open(page, '/rentals/tour/edit');
+	await page.evaluate(() => window.workshop.changeRental({ hours: 2 }));
+	await expectDrafts(page, { Hours: '2', Total: '' });
+	await inConflict(page, { price: 99, hours: 5 }, { Price: '30' });
+	await page.getByRole('button', { name: /^Keep 30/ }).click();
+	await expectDrafts(page, { Price: '30', Hours: '5', Total: '150', Due: '30' });
+	await button(page, 'Save').click();
+	await expect(toast(page)).toContainText('saved');
+	expect(await lastSent(page)).toMatchObject({ changes: { price: 30, total: 150, due: 30 } });
+});
+
+test('typed and emptied values stay when somebody else saves others', async ({ page }) => {
+	await open(page, '/rentals/tour/edit');
+	await inConflict(page, { price: 99, hours: 5 }, { Price: '30', Total: '7', Due: '' });
+	await page.getByRole('button', { name: /^Keep 30/ }).click();
+	await expectDrafts(page, { Price: '30', Hours: '5', Total: '7', Due: '' });
+	await button(page, 'Save').click();
+	await expect(toast(page)).toContainText('saved');
+	expect(await lastSent(page)).toMatchObject({ changes: { price: 30, total: 7 } });
+});
+
+test('a function reads a discount that is read-only', async ({ page }) => {
+	await open(page, '/rentals/lake/edit');
+	await expect(form(page)).toContainText('Discount');
+	await input(page, 'Price').fill('50');
+	await expectDrafts(page, { Due: '40' });
 });

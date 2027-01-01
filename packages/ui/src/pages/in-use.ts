@@ -301,17 +301,14 @@ export const broughtTo = (
 export const filledIn = (
 	{ resource: { schema } }: Kit,
 	action: AnyAction,
-	openBefore: readonly Entry[],
-	open: readonly Entry[],
+	came: readonly string[],
 	free: readonly Entry[],
-	before: Carried,
+	before: Pick<Carried, 'brought'>,
 	model: Carrying
-) => {
-	const were = openBefore.map(({ field: { id } }) => id);
-	const came = open.flatMap(({ field: { id } }) => (were.includes(id) ? [] : [id]));
+): Drafts => {
 	const isWanted = wantedIn(schema, model);
 	const paths = new Map(pathsOf(action).map(({ field, reference }) => [field, reference]));
-	const filled: Drafts = Object.fromEntries(
+	return Object.fromEntries(
 		free.flatMap((entry) => {
 			const { field } = entry;
 			const owner = ownerOf(entry);
@@ -324,7 +321,6 @@ export const filledIn = (
 			return [[field.id, value === undefined ? '' : field.draft(value as never)]];
 		})
 	);
-	return [came, filled] as const;
 };
 
 export const usedAmong = (

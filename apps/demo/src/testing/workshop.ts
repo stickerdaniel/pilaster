@@ -157,7 +157,9 @@ const Rental = Schema.Struct({
 	isLimited: Schema.Boolean,
 	limit: Schema.NullOr(Schema.Int),
 	paid: Schema.NullOr(Paid),
-	deposit: Schema.NullOr(Schema.Int)
+	deposit: Schema.NullOr(Schema.Int),
+	discount: whole,
+	due: whole
 });
 class RentalRecord extends Records.Aggregate('Rental', {
 	schema: Rental,
@@ -165,7 +167,8 @@ class RentalRecord extends Records.Aggregate('Rental', {
 	when: {
 		limit: { while: { isLimited: [true] } },
 		deposit: { while: { paid: ['later'] } }
-	}
+	},
+	access: { discount: { readOnly: ({ values }) => values.isLimited === true } }
 }) {}
 class Rentals extends Records.Resource('Rentals', {
 	from: RentalRecord,
@@ -178,8 +181,36 @@ class Rentals extends Records.Resource('Rentals', {
 		limit: 'kindId.longest',
 		paid: 'kindId.paid',
 		deposit: 'kindId.price',
+		due: ({ price, deposit, discount }) =>
+			price == null ? undefined : price - (deposit ?? 0) - (discount ?? 0),
 		total: ({ price, hours }) => (price == null || hours == null ? undefined : price * hours),
 		end: ({ start }) => (start == null ? undefined : start + 3_600_000)
+	}
+}) {}
+
+const Crate = Schema.Struct({
+	...Named,
+	drive: Schema.NullOr(Drive),
+	packId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => PackRecord.schema))),
+	tag: Schema.NullOr(Schema.String)
+});
+class CrateRecord extends Records.Aggregate('Crate', {
+	schema: Crate,
+	right,
+	offers: {
+		packId: {
+			follows: ['drive'],
+			where: ({ record }) => (record.drive ? { drive: record.drive } : {})
+		}
+	}
+}) {}
+class Crates extends Records.Resource('Crates', {
+	from: CrateRecord,
+	right,
+	title: 'name',
+	suggests: {
+		drive: ({ name, packId }) => (packId === 'big' ? 'fuel' : name ? 'electric' : undefined),
+		tag: ({ packId }) => (packId == null ? undefined : `For ${packId}`)
 	}
 }) {}
 
@@ -256,6 +287,7 @@ const made = [
 	Displays,
 	Kinds,
 	Rentals,
+	Crates,
 	Trips,
 	Deals
 ] as const;
@@ -298,7 +330,7 @@ export const openWorkshop = Effect.gen(function* () {
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);
 	const answers = Latch.makeUnsafe(true);
-	const line = { isDown: false };
+	const line = { isDown: false, before: Effect.void };
 	const sent: unknown[] = [];
 	const asked: string[] = [];
 	const gate = <R extends Admin.AnyResource>(resource: R) => {
@@ -316,7 +348,9 @@ export const openWorkshop = Effect.gen(function* () {
 				}) as typeof source.choices,
 				run: ((...given) => {
 					sent.push(given[1]);
-					return source.run(...given);
+					const { before } = line;
+					line.before = Effect.void;
+					return Effect.andThen(before, source.run(...given));
 				}) as typeof source.run
 			}))
 		);
@@ -391,6 +425,15 @@ export const openWorkshop = Effect.gen(function* () {
 		start: NOON,
 		isLimited: false
 	});
+	yield* client.CreateRental({
+		id: 'lake',
+		name: 'Lake',
+		price: 30,
+		discount: 10,
+		isLimited: false
+	});
+	yield* client.UpdateRental({ id: 'lake', revision: 1, changes: { isLimited: true } });
+	yield* client.RentalDetails({ id: 'lake' });
 	yield* client.RentalDetails({ id: 'tour' });
 	const changeJob = Effect.fn(function* (changes: {
 		readonly machineId?: string | null;
@@ -407,6 +450,7 @@ export const openWorkshop = Effect.gen(function* () {
 		readonly name?: string;
 		readonly kindId?: string;
 		readonly price?: number;
+		readonly hours?: number;
 	}) {
 		const found = yield* client.RentalDetails({ id: 'tour' });
 		const revision = found?.record.revision ?? 0;

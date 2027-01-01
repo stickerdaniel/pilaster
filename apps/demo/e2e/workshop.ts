@@ -24,6 +24,9 @@ const handleOn = ({
 	lose: () => {
 		line.isDown = true;
 	},
+	beforeSave: (changes: Parameters<typeof changeRental>[0]) => {
+		line.before = Effect.orDie(changeRental(changes));
+	},
 	sent: () => [...sent],
 	asked: () => [...asked]
 });

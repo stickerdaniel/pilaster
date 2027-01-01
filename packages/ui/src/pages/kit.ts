@@ -124,6 +124,7 @@ export interface TypedAhead {
 	readonly labels: Readonly<Record<string, string>>;
 	readonly suggested?: readonly string[];
 	readonly carried?: Carried;
+	readonly counted?: Pick<Carried, 'brought'> & { readonly values: Values };
 }
 export const TypedAhead = AnyRow as unknown as Schema.Codec<TypedAhead, unknown>;
 
