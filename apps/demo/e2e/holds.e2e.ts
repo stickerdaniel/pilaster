@@ -1,7 +1,8 @@
-import { expect, type Page } from '@playwright/test';
-import { codeWith, holdBack, open, openBoard, test, unmetHolds, type Demo } from './demo.ts';
+import { expect, type Page, type Route } from '@playwright/test';
+import { codeWith, holdBack, open, openBoard, test, three, unmetHolds, type Demo } from './demo.ts';
 
-const list = (page: Page) => expect(page.getByRole('table')).toBeVisible();
+const [booking] = three.bookings as [(typeof three.bookings)[number]];
+const list = (page: Page) => expect(page.getByRole('link', { name: booking.code })).toBeVisible();
 const openList = async (page: Page, demo: Demo) => {
 	await open(page, demo);
 	await list(page);
@@ -56,6 +57,14 @@ test('a route of another tab is told', async ({ page, context, few }) => {
 	await other.route('**/no-such-file.js', (route) => route.abort());
 	await openList(other, few);
 	expect(unmetHolds()).toEqual(['**/no-such-file.js']);
+});
+
+test('a route ends with the handler that a test takes away', async ({ page, few }) => {
+	const cut = (route: Route) => route.abort();
+	await page.route('**/api/', cut);
+	await page.unroute('**/api/', cut);
+	await openList(page, few);
+	expect(unmetHolds()).toEqual(['**/api/']);
 });
 
 test('a test that ends with such a route turns red', async ({ page }) => {

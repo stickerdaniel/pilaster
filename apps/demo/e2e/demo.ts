@@ -47,6 +47,8 @@ const holds: Hold[] = [];
 const watched = new WeakSet<Page>();
 const names = new WeakMap<object, string>();
 
+type Handle = Parameters<Page['route']>[1];
+
 const named = <A extends object>(name: string, held: A) => {
 	names.set(held, name);
 	return held;
@@ -56,11 +58,13 @@ const watchRoutes = (page: Page) => {
 	if (watched.has(page)) return;
 	watched.add(page);
 	const setRoute = page.route.bind(page);
+	const endRoute = page.unroute.bind(page);
+	const watching = new Map<Handle, Handle[]>();
 	page.route = (address, handle, options) => {
 		const name = names.get(handle) ?? names.get(Object(address)) ?? String(address);
 		const hold: Hold = { name, isMet: false };
 		holds.push(hold);
-		const watching: typeof handle = (route, request) => {
+		const watch: Handle = (route, request) => {
 			let isPassedOn = false;
 			const { continue: proceed, fallback } = route;
 			route.continue = (changes) => {
@@ -75,7 +79,12 @@ const watchRoutes = (page: Page) => {
 			hold.isMet ||= !isPassedOn;
 			return handled;
 		};
-		return setRoute(address, watching, options);
+		watching.set(handle, [...(watching.get(handle) ?? []), watch]);
+		return setRoute(address, watch, options);
+	};
+	page.unroute = async (address, handle) => {
+		const ended = handle ? (watching.get(handle) ?? []) : [undefined];
+		for (const watch of ended) await endRoute(address, watch);
 	};
 };
 
