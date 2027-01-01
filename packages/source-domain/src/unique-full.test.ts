@@ -177,7 +177,10 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					yield* reported(back);
 					expect(yield* Effect.flip(back.ada.CreateMember(next))).toEqual(FILLING);
 					yield* jump('1 hour');
-					expect(yield* Effect.flip(back.ada.CreateMember(next))).toEqual(FILLING);
+					yield* Effect.flip(back.ada.CreateMember(next)).pipe(
+						Effect.tap((end) => Effect.sync(() => expect(end).toEqual(FILLING))),
+						Effect.repeat({ times: 20, schedule: Schedule.spaced('50 millis') })
+					);
 					expect(lines.join('\n')).toContain(
 						`the table ${sort.name}s.1 was full, so it stays without some records. Raise version of ${sort.name}s above the number of that release.`
 					);
