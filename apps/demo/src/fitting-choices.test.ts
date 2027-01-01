@@ -5,7 +5,8 @@ import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { button, surface, visit } from './testing/app.ts';
 import { openCampus } from './testing/campus.ts';
-import { alert, picker, within } from './testing/forms.ts';
+import { alert, input, picker, within } from './testing/forms.ts';
+import { PEOPLE } from './testing/stall.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -16,11 +17,14 @@ const toast = Locator.and(
 	Locator.not(Locator.attr('data-ending-style'))
 );
 
-const start = (url: string) =>
+const TRAINEE = PEOPLE.trainee.id;
+const NAME = input('Name (optional)');
+
+const start = (url: string, person: string = PEOPLE.office.id) =>
 	Effect.gen(function* () {
 		const campus = yield* openCampus;
 		const open = Effect.fn(function* (url: string) {
-			const session = yield* visit('', { url, views: campus.views, person: '1', measured: true });
+			const session = yield* visit('', { url, views: campus.views, person, measured: true });
 			yield* session.answered;
 			return session;
 		});
@@ -32,6 +36,7 @@ const start = (url: string) =>
 		const stored = Effect.map(campus.found, (details) => details?.record);
 		return { ...campus, ...session, open, press, pick, offered, stored };
 	});
+type Page = Effect.Success<ReturnType<typeof start>>;
 
 test('a form offers the open rooms of the chosen building, and another building offers its own', () =>
 	run(
@@ -194,6 +199,64 @@ test('a room that closed while the form was open is refused at its field', () =>
 			expect(yield* page.stored).toMatchObject({ roomId: 'lab' });
 		})
 	));
+
+const signInAgain = (page: Page, meanwhile: Effect.Effect<unknown, unknown>) =>
+	Effect.gen(function* () {
+		const signIn = HtmlLocator.role('alertdialog', { name: 'Your session has ended' });
+		yield* page.endSessions(TRAINEE);
+		yield* page.setVisible(false);
+		yield* page.setVisible(true);
+		yield* page.progressed;
+		yield* page.expect(signIn).toExist();
+		yield* meanwhile;
+		yield* page.press(Locator.inside(signIn, HtmlLocator.role('button')));
+		yield* page.expect(signIn).toBeAbsent();
+	});
+
+test('a draft waits for a new sign-in, and its room that closed meanwhile is refused at its field', () =>
+	run(
+		Effect.gen(function* () {
+			const page = yield* start('/courses/logic/edit', TRAINEE);
+			yield* page.type(NAME, 'Logic and sets');
+			yield* page.pick('Room (optional)', 'Aula');
+			yield* signInAgain(page, page.close('aula'));
+			yield* page.expect(NAME).toHaveValue('Logic and sets');
+			yield* page.expect(picker('Room (optional)')).toHaveText('Aula');
+			yield* page.press(within(button('Save')));
+			yield* page
+				.expect(alert)
+				.toHaveText('Aula does not fit the building. Choose a room of this building.');
+			expect(yield* page.stored).toMatchObject({ name: 'Logic', roomId: 'lab' });
+			yield* page.pick('Room (optional)', 'None');
+			yield* page.press(within(button('Save')));
+			expect(yield* page.stored).toMatchObject({ name: 'Logic and sets', roomId: null });
+		})
+	));
+
+for (const { which, closes, room, stored } of [
+	{ which: 'comes back with its building', closes: 'studio', room: 'Aula', stored: 'aula' },
+	{ which: 'stays away once it is closed', closes: 'aula', room: 'Lab', stored: 'lab' }
+])
+	test(`a room that left a draft before a new sign-in ${which}`, () =>
+		run(
+			Effect.gen(function* () {
+				const page = yield* start('/courses/logic/edit', TRAINEE);
+				yield* page.type(NAME, 'Logic and sets');
+				yield* page.pick('Room (optional)', 'Aula');
+				yield* page.pick('Building', 'South');
+				yield* page.expect(picker('Room (optional)')).toHaveText('Studio');
+				yield* signInAgain(page, page.close(closes));
+				yield* page.expect(picker('Room (optional)')).toHaveText('Studio');
+				yield* page.pick('Building', 'North');
+				yield* page.expect(picker('Room (optional)')).toHaveText(room);
+				yield* page.press(within(button('Save')));
+				expect(yield* page.stored).toMatchObject({
+					name: 'Logic and sets',
+					buildingId: 'north',
+					roomId: stored
+				});
+			})
+		));
 
 test('an own action offers what fits the stored building', () =>
 	run(
