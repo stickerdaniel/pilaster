@@ -40,6 +40,7 @@ test.each([
 	['de-DE', DAY_FIRST],
 	['de', DAY_FIRST],
 	['en', US],
+	['xx', US],
 	[undefined, US],
 	['not a language', US]
 ])('a browser in %s reads days and times in the form of its region', async (language, form) => {
