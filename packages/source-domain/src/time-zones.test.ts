@@ -10,6 +10,7 @@ import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import { WorkflowEngine } from 'effect/workflow';
 import { expect, test } from 'vitest';
+import type { During } from '#repo/core';
 import { RecordStore } from './store.ts';
 import { makeTime } from './testing/time.ts';
 import { carry, guardsLive, MayBorrow, Records } from './testing/workshop.ts';
@@ -46,9 +47,9 @@ const RETURNS = {
 	'tuesday in Kiritimati': '2027-01-04T11:00:00Z'
 };
 
-const opened = Effect.gen(function* () {
+const openedAt = Effect.fn(function* (now: number, returns: Readonly<Record<string, string>>) {
 	const time = yield* makeTime;
-	yield* time.jump(NOW - time.now());
+	yield* time.jump(now - time.now());
 	const context = yield* Layer.build(
 		resources.guards.pipe(
 			Layer.provideMerge(Library.layer(resources.layer)),
@@ -63,7 +64,7 @@ const opened = Effect.gen(function* () {
 		Effect.provide(carry('ada')),
 		Effect.provide(context)
 	);
-	const sent = yield* Effect.forEach(Object.entries(RETURNS), ([id, at]) =>
+	const sent = yield* Effect.forEach(Object.entries(returns), ([id, at]) =>
 		client.CreateReturn({ id, at: Date.parse(at) })
 	);
 	const atLeast = sent.flatMap(({ commits }) => commits);
@@ -81,8 +82,10 @@ const opened = Effect.gen(function* () {
 		}).pipe(Effect.provide(layer), Effect.provide(context));
 	return { client, asksWith, time };
 });
+const opened = openedAt(NOW, RETURNS);
 
-const during = (word: 'today' | 'yesterday' | 'this week', zone: string) =>
+type Word = (typeof During.Type)['during'];
+const during = (word: Word, zone: string) =>
 	({ search: '', filters: { at: [{ during: word, zone }] } }) as const;
 const page = { sort: { by: 'id', descending: false }, after: null } as const;
 
@@ -127,6 +130,59 @@ test.each([
 );
 
 test.each([
+	{
+		day: 'the clock goes forward',
+		now: '2026-03-29T10:00:00Z',
+		hours: [24, 24, 24, 24, 24, 24, 11],
+		returns: {
+			'a minute before the days before': '2026-03-15T22:59:00Z',
+			'the days before begin': '2026-03-15T23:00:00Z',
+			'the days before end': '2026-03-22T11:00:00Z',
+			'a minute after the days before': '2026-03-22T11:01:00Z',
+			'the days begin': '2026-03-22T23:00:00Z',
+			'the clock has changed': '2026-03-29T01:00:00Z',
+			now: '2026-03-29T10:00:00Z',
+			'in an hour': '2026-03-29T11:00:00Z'
+		}
+	},
+	{
+		day: 'the clock goes back',
+		now: '2026-10-25T11:00:00Z',
+		hours: [24, 24, 24, 24, 24, 24, 13],
+		returns: {
+			'a minute before the days before': '2026-10-11T21:59:00Z',
+			'the days before begin': '2026-10-11T22:00:00Z',
+			'the days before end': '2026-10-18T10:00:00Z',
+			'a minute after the days before': '2026-10-18T10:01:00Z',
+			'the days begin': '2026-10-18T22:00:00Z',
+			'the clock has changed': '2026-10-25T01:00:00Z',
+			now: '2026-10-25T11:00:00Z',
+			'in an hour': '2026-10-25T12:00:00Z'
+		}
+	}
+])(
+	'on the day that $day, a trend ends now, its days before at the same time of day, and an hour later it has the next one',
+	({ now, hours, returns }) =>
+		run(
+			Effect.gen(function* () {
+				const { client, time } = yield* openedAt(Date.parse(now), returns);
+				const zone = 'Europe/Berlin';
+				const asked = during('today and the 6 days before', zone);
+				const tally = client.ReturnTally({ ...asked, by: null, trend: { by: 'at', zone } });
+				const { count, before, figure } = yield* tally;
+				expect([count, before]).toEqual([3, 2]);
+				const steps = figure?.steps ?? [];
+				expect(steps.map(({ from, to }) => Math.round((to - from) / 3_600_000))).toEqual(hours);
+				expect(steps.map(({ amount }) => amount)).toEqual([1, 0, 0, 0, 0, 0, 2]);
+				expect(yield* client.ReturnCount(asked)).toBe(3);
+				yield* time.jump(3_600_000);
+				expect((yield* tally).figure?.steps.at(-1)?.amount).toBe(3);
+				expect(yield* client.ReturnCount(asked)).toBe(4);
+			})
+		)
+);
+
+test.each([
 	['Europe/Berlin', ['sunday in both']],
 	['Pacific/Kiritimati', ['monday in both', 'sunday in both']]
 ])('a run started in %s keeps the day of that zone', (zone, left) =>
@@ -155,13 +211,23 @@ test('the server refuses a zone that it does not know, and nothing is read or ar
 	run(
 		Effect.gen(function* () {
 			const { client, asksWith } = yield* opened;
-			const asked = during('today', 'Mars/Base');
-			for (const [name, input] of [
-				['LibraryApi_ReturnPage_ask', { ...asked, ...page, take: 25 }],
-				['LibraryApi_ArchiveReturnOnMany_send', { id: 'never', chosen: asked }]
-			] as const) {
-				const refused = JSON.stringify(yield* asksWith(name, input));
-				expect(refused).toContain('The server does not know the time zone Mars/Base.');
+			for (const word of ['today', 'today and the 6 days before'] as const) {
+				const asked = during(word, 'Mars/Base');
+				for (const [name, input] of [
+					['LibraryApi_ReturnPage_ask', { ...asked, ...page, take: 25 }],
+					['LibraryApi_ArchiveReturnOnMany_send', { id: 'never', chosen: asked }]
+				] as const) {
+					const refused = JSON.stringify(yield* asksWith(name, input));
+					expect(refused).toContain('The server does not know the time zone Mars/Base.');
+				}
+				for (const [at, problem] of [
+					[word, 'Expected \\"upcoming\\"'],
+					[{ during: word }, 'Missing key']
+				] as const) {
+					const withoutZone = { search: '', filters: { at: [at] }, ...page, take: 25 };
+					const refused = JSON.stringify(yield* asksWith('LibraryApi_ReturnPage_ask', withoutZone));
+					expect(refused).toContain(problem);
+				}
 			}
 			expect(yield* client.ReturnCount({ search: '', filters: {} })).toBe(3);
 		})
