@@ -186,6 +186,7 @@ export const appOf = (
 		listAt: Schema.NullOr(Schema.Int),
 		pageIsBefore: Schema.Boolean,
 		behind: Schema.NullOr(Schema.String),
+		isPageLost: Schema.Boolean,
 		form: Schema.Struct({
 			turn: Schema.Int,
 			jumps: Schema.Int,
@@ -253,6 +254,7 @@ export const appOf = (
 		Unanswered: { turn: Schema.Int },
 		Weighed: { turn: Schema.Int, stands: Schema.String },
 		PlacedForm: { key: Schema.String },
+		ReadPage: { isLost: Schema.Boolean },
 		Closed: { turn: Schema.Int },
 		Settled: { turn: Schema.Int },
 		PressedAgain: { turn: Schema.Number },
@@ -440,6 +442,7 @@ export const appOf = (
 			...trail,
 			next: null,
 			slow: false,
+			isPageLost: stays && model.isPageLost,
 			kept: stays ? model.kept : model.stored,
 			opener: stays ? model.opener : PAGE_ITSELF,
 			who: model.who && isAt(model.who, place.route) ? model.who : null,
@@ -541,9 +544,13 @@ export const appOf = (
 			opensForm(place.route) &&
 			next === null &&
 			!form.closing &&
+			!model.isPageLost &&
 			(form.held || verdictOn(model, place.route) === 'allowed')
 		);
 	};
+	const formStands = (model: AppModel) =>
+		showsForm(model) &&
+		model.placed.includes(formKeyOf(model, resourceIn(model.place.route) ?? ''));
 	const hasUndoKey = (model: AppModel) =>
 		!showsForm(model) && !model.asked.some(({ open }) => open);
 
@@ -722,6 +729,7 @@ export const appOf = (
 				records: [],
 				available: [],
 				slow: false,
+				isPageLost: false,
 				form: { turn: 1, jumps: 0, held: false, closing: false, goesBack: false },
 				wanted: null,
 				placed: [],
@@ -953,6 +961,7 @@ export const appOf = (
 					...(stands === 'free' && { tries: 1 })
 				}),
 			PlacedForm: ($, { key }) => $.evolve({ placed: (placed) => [...placed, key] }),
+			ReadPage: ($, { isLost }) => $.evolve({ isPageLost: () => isLost && !formStands($.model) }),
 			Closed: ($, { turn }) => shut($.model, turn),
 			CameNear: ($) => $.evolve({ isNear: () => true }),
 			CameViews: ($) => $.evolve({ hasViews: () => true }),
@@ -1145,7 +1154,7 @@ export const appOf = (
 			const askedHere =
 				asked && isDocked(asked.resource) ? pages?.kit.actionNamed(asked.action) : undefined;
 			const edited = resourceIn(place.route) ?? '';
-			const isFormPlaced = editing && placed.includes(formKeyOf(model, edited));
+			const isFormPlaced = formStands(model);
 			const isAskedPlaced = asked !== undefined && placed.includes(askedKeyOf(asked));
 
 			const target = (next ?? place).route;
