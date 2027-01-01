@@ -1,11 +1,6 @@
+import { CLOCK, timeFormat as format } from '#repo/components/internal';
 import { isDay, midnight } from '#repo/core/internal';
 
-const format = (options: Intl.DateTimeFormatOptions) => {
-	const formatter = new Intl.DateTimeFormat('en', options);
-	return (at: number) => formatter.format(at);
-};
-
-const CLOCK = { hour: 'numeric', minute: '2-digit' } as const;
 const DAY = { month: 'short', day: 'numeric' } as const;
 const MINUTE = 60_000;
 
@@ -26,10 +21,10 @@ export const daysIn = (times: readonly number[]) =>
 const onAnyDay = (time: string) => Date.parse(`1970-01-01T${time}Z`);
 
 const withoutZone = (instantOf: typeof midnight, options: Intl.DateTimeFormatOptions) => {
-	const formatter = new Intl.DateTimeFormat('en', { ...options, timeZone: 'UTC' });
+	const written = format({ ...options, timeZone: 'UTC' });
 	return (value: string) => {
 		const at = instantOf(value);
-		return Number.isNaN(at) ? value : formatter.format(at);
+		return Number.isNaN(at) ? value : written(at);
 	};
 };
 

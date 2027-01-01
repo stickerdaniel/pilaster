@@ -44,6 +44,8 @@ The schema of a field decides how a person sees it and how they enter it.
 
 A person reads and types a day with a time in the time zone of their browser. The form names it at the input, such as "Taipei time".
 
+Days and times follow the region of the browser, and the words stay English. A browser set to German or British English shows "11 Dec 2026, 07:45", and one set to US English shows "Dec 11, 2026, 7:45 AM". A browser whose language names no region gets the form of the region where most people speak it. Each calendar begins its week with Monday.
+
 Four annotations change the look of a value alone:
 
 - `{ as: 'id' }` adds a button to copy it.

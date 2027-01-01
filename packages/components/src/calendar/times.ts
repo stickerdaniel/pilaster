@@ -1,11 +1,12 @@
 import { coversDay, lastDayOf } from './layout.ts';
 import type { Time } from './moves.ts';
 import { instantOf, wallAt } from './days.ts';
+import { HAS_HALVES, timeFormat } from '../region.ts';
 
 const DAY = { weekday: 'short', month: 'short', day: 'numeric' } as const;
 const written = (options: Intl.DateTimeFormatOptions) => {
-	const formatter = new Intl.DateTimeFormat('en', { ...options, timeZone: 'UTC' });
-	return (day: string) => formatter.format(new Date(`${day}T00:00:00Z`));
+	const format = timeFormat({ ...options, timeZone: 'UTC' });
+	return (day: string) => format(Date.parse(`${day}T00:00:00Z`));
 };
 
 export const weekdayOn = written({ weekday: 'short' });
@@ -21,12 +22,17 @@ export const headOn = (day: string) => ({
 	label: spokenDayOn(day)
 });
 
-const halfOf = (minute: number) => (minute < 720 ? 'am' : 'pm');
+const halfOf = (minute: number) => (!HAS_HALVES ? '' : minute < 720 ? 'am' : 'pm');
+const twoDigits = (value: number) => String(value).padStart(2, '0');
 
 const clock = (minute: number) => {
-	const [hour, rest] = [Math.floor(minute / 60) % 12 || 12, minute % 60];
-	return rest === 0 ? String(hour) : `${hour}:${String(rest).padStart(2, '0')}`;
+	const [hour, rest] = [Math.floor(minute / 60), minute % 60];
+	if (!HAS_HALVES) return `${twoDigits(hour)}:${twoDigits(rest)}`;
+	return rest === 0 ? String(hour % 12 || 12) : `${hour % 12 || 12}:${twoDigits(rest)}`;
 };
+
+export const hourText = (hour: number) =>
+	[clock(hour * 60), halfOf(hour * 60).toUpperCase()].filter(Boolean).join(' ');
 
 export const startText = (at: number) => {
 	const { minute } = wallAt(at);

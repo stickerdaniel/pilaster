@@ -5,6 +5,7 @@ export { fieldTypes } from './registry.ts';
 export {
 	clockTime,
 	dayAndTime,
+	dayOfYear,
 	fromInput,
 	fullTime,
 	isSameDay,
