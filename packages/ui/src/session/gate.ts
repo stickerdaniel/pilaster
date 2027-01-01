@@ -151,8 +151,9 @@ export const SessionGate = Html.component({
 										logo,
 										cn('mb-2 size-8', typeof logo !== 'string' && '-ml-0.5 stroke-[1.5]')
 									),
-								dialog.title(h.h2.class('text-base font-medium')).children(title),
-								dialog.description(h.p.class('text-pretty text-muted-foreground')).children(text)
+								dialog.title(h.h2.class('text-base font-medium wrap-anywhere')).children(title),
+								Boolean(text) &&
+									dialog.description(h.p.class('text-pretty text-muted-foreground')).children(text)
 							),
 						SignIn.render(h, {
 							key: `sign-in-${asked.turn}`,

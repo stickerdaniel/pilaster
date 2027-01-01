@@ -688,6 +688,7 @@ const signOutTold = (answer: (token: string) => Effect.Effect<unknown, unknown>)
 		person: CurrentPerson,
 		ended: SessionEnded,
 		home: '/overview',
+		title: 'Acme admin',
 		signOut: answer
 	}).pipe(
 		Layer.provide(Router.memory({ routes: AppRoute, history: Router.memoryHistory('/bookings') }))

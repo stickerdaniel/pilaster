@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { openBoard, signOut, test } from './demo.ts';
+import { openBoard, signOut, test, visit } from './demo.ts';
 import { openHouse } from './house-menu.ts';
 
 const home = (within: Page | Locator, name: string) =>
@@ -8,6 +8,7 @@ const sidebar = (page: Page) => page.locator('#sidebar');
 const rows = (within: Locator) =>
 	within.getByRole('navigation', { name: 'Menu' }).getByRole('link');
 const signIn = (page: Page) => page.getByRole('alertdialog', { name: 'Sign in' });
+const heading = (page: Page) => signIn(page).getByRole('heading', { level: 2 });
 const bell = (page: Page) => page.getByRole('button', { name: 'Notices', exact: true });
 const signs = (within: Locator) => within.locator('svg, img');
 const narrow = async (page: Page) => {
@@ -63,6 +64,8 @@ for (const { kind, title, path, file, first } of [
 		expect(small.middle).toBe((await boxOf(signs(row).first())).middle);
 
 		await signOut(page);
+		await expect(heading(page)).toHaveText('Sign in');
+		await expect(signIn(page)).toHaveAccessibleDescription('Sign in to open the admin.');
 		const above = signs(signIn(page)).first();
 		await expect(above).toBeVisible();
 		await expect.poll(() => isDrawn(above)).toBe(true);
@@ -87,9 +90,68 @@ test('a panel without a logo shows its title alone, over the icons of the menu',
 	expect((await boxOf(bell(page))).y).toBe(16);
 
 	await signOut(page);
-	const title = page.getByRole('heading', { name: 'Sign in' });
-	await expect(title).toBeVisible();
+	const title = heading(page);
+	await expect(title).toHaveText('Sign in to Lodge');
+	await expect(page).toHaveTitle('Sign in to Lodge');
 	await expect(signs(signIn(page).locator('div', { has: title }))).toHaveCount(0);
+	const [whole, own] = await title.evaluate((title) =>
+		[title.parentElement, title].map((part) => part?.getBoundingClientRect().height ?? 0)
+	);
+	expect(whole).toBeCloseTo(own ?? 0);
+	await expect(signIn(page)).not.toHaveAttribute('aria-describedby');
+});
+
+test.describe('on a phone of 320 px', () => {
+	test.use({ viewport: { width: 320, height: 640 } });
+
+	const title = 'Donaudampfschifffahrtsgesellschaften and their warehouses';
+	const path = `/sign-out?title=${encodeURIComponent(title)}`;
+
+	test('the sign-in names the panel in its first frame, and nothing in it moves', async ({
+		page
+	}) => {
+		await openBoard(page, path, 'e2e/sign-in.html');
+		await expect(page.getByLabel('Email')).toBeFocused();
+		await page.addInitScript(() => {
+			const drawnFrames = new Set<string>();
+			Object.assign(window, { drawnFrames });
+			const look = () => {
+				const heading = document.querySelector<HTMLElement>('[role=alertdialog] h2');
+				const dialog = heading?.closest<HTMLElement>('[role=alertdialog]');
+				if (dialog)
+					drawnFrames.add(
+						`${heading?.textContent}, ${heading?.offsetHeight} of ${dialog.offsetHeight}`
+					);
+				requestAnimationFrame(look);
+			};
+			look();
+		});
+		await visit(page, path);
+		await expect(page.getByLabel('Email')).toBeFocused();
+		await page.evaluate(
+			() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
+		);
+		expect(await page.evaluate(() => Array.from(Reflect.get(window, 'drawnFrames')))).toEqual([
+			expect.stringMatching(`^Sign in to ${title}, `)
+		]);
+	});
+
+	test('a long title of a panel stands whole at the sign-in, on several lines', async ({
+		page
+	}) => {
+		await openBoard(page, path, 'e2e/sign-in.html');
+		await expect(heading(page)).toHaveText(`Sign in to ${title}`);
+		await expect(page.getByLabel('Email')).toBeFocused();
+		const { width, height, words } = await heading(page).evaluate((heading) => {
+			const range = document.createRange();
+			range.selectNodeContents(heading);
+			const { width, height } = heading.getBoundingClientRect();
+			return { width, height, words: range.getBoundingClientRect().width };
+		});
+		expect(words).toBeLessThanOrEqual(width);
+		expect(height).toBeGreaterThan(48);
+		await expect(signIn(page)).toBeInViewport({ ratio: 1 });
+	});
 });
 
 test('the narrow menu without a logo and without the bell starts with its first page', async ({
