@@ -9,7 +9,7 @@ import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
-import { ListFilling } from './index.ts';
+import { ListFilling, RecordStore } from './index.ts';
 import { layerPostgres } from './postgres.ts';
 import { oneProcessWith } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -67,6 +67,20 @@ const clubsAt = ({ members = 0, clubs = 0 }) => {
 	return { TownApi, live };
 };
 
+const writingLate = Layer.effect(
+	RecordStore,
+	Effect.map(RecordStore, (store) =>
+		RecordStore.of({
+			...store,
+			table: (shape) =>
+				Effect.map(store.table(shape), (table) => ({
+					...table,
+					write: (...rows) => Effect.delay(table.write(...rows), '300 millis')
+				}))
+		})
+	)
+);
+
 const everyMember = {
 	search: '',
 	filters: {},
@@ -94,7 +108,7 @@ const openTown = Effect.gen(function* () {
 							method === 'bfStart' && object.includes(held) ? gate.await : Effect.void
 					}).pipe(Layer.provide(database), Layer.orDie)
 				),
-				Layer.provide(layerPostgres(database))
+				Layer.provide(Layer.provide(writingLate, layerPostgres(database)))
 			)
 		).pipe(Scope.provide(server));
 		const ada = yield* TownApi.clientInProcess.pipe(
