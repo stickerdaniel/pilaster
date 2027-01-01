@@ -5,7 +5,7 @@ import * as Admin from '#repo/core';
 import { CursorRefused } from '#repo/source-domain';
 import { ActingPerson, MayListBookings, MayOpenRooms } from '../acting.ts';
 import { Booking } from '../booking.ts';
-import { BookingIndex, DirectoryIndex } from '../tables.ts';
+import { BookingIndex, DirectoryIndex } from '../indexes.ts';
 
 export const Request = Schema.Struct(
 	Struct.pick(Booking.fields, ['id', 'roomId', 'start', 'personId'])
