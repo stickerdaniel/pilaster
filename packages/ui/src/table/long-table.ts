@@ -26,6 +26,7 @@ interface Read extends Omit<Answer<AnyRow & { readonly id: string }>, 'entries'>
 	readonly entries: readonly AnyRow[];
 	readonly previous: string | null;
 	readonly places: boolean;
+	readonly behindSince?: number | undefined;
 }
 
 type Result = AsyncResult.AsyncResult<Read, { readonly _tag: string }>;
@@ -79,11 +80,11 @@ const longNow = lastOf(
 	}
 );
 
-const longPage = lastOf((long: Long, isRead: boolean): Result => {
+const longPage = lastOf((long: Long, isRead: boolean, behindSince: number | undefined): Result => {
 	if (!long.shown) return AsyncResult.initial(true);
 	const entries = rowsIn(long);
 	return AsyncResult.success(
-		{ entries, previous: null, next: null, places: true },
+		{ entries, previous: null, next: null, places: true, behindSince },
 		{ timestamp: Math.min(...entries.map(({ readAt }) => readAt)), waiting: !isRead }
 	);
 });
@@ -92,7 +93,7 @@ interface Queried {
 	readonly page: Result;
 	readonly neighbours: ReadonlyArray<{ readonly result: Result }>;
 	readonly total: AsyncResult.AsyncResult<{ readonly count: number }, unknown>;
-	readonly lastPage: AsyncResult.AsyncResult<string | null, unknown>;
+	readonly lastPage: AsyncResult.AsyncResult<{ readonly cursor: string | null }, unknown>;
 	readonly long?: Long;
 }
 
@@ -105,13 +106,14 @@ export const longRows = <Q extends Queried>(under: string, kept: Long | null, qu
 	const results = chain ? neighbours.map(({ result }) => result) : [page];
 	const count = valueOf(total)?.count ?? Infinity;
 	if (count > ALL_ROWS || !(kept ?? valueOf(page)?.places)) return undefined;
-	const long = longNow(chain, under, count, valueOf(lastPage), ...results);
+	const long = longNow(chain, under, count, valueOf(lastPage)?.cursor, ...results);
 	const isRead =
 		long === kept && results.every((result) => AsyncResult.isSuccess(result) && !result.waiting);
+	const behind = results.flatMap((result) => valueOf(result)?.behindSince ?? []);
 	return {
 		total: total as Q['total'],
 		lastPage: lastPage as Q['lastPage'],
-		page: longPage(long, isRead) as Q['page'],
+		page: longPage(long, isRead, behind.toSorted((a, b) => a - b)[0]) as Q['page'],
 		neighbours: [],
 		long,
 		follows:

@@ -1435,7 +1435,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						defaultSort: startIn(h.props),
 						total,
 						expectedTotal: countIn(h.queries.expectedTotal),
-						lastCursor: AsyncResult.value(h.queries.lastPage),
+						lastCursor: Option.map(AsyncResult.value(h.queries.lastPage), ({ cursor }) => cursor),
 						note: viewed?.notice(h),
 						filters:
 							(drawsFilters || viewed) &&

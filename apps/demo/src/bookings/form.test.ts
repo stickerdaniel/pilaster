@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Latch from 'effect/Latch';
 import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
@@ -57,6 +58,9 @@ const fillNew = Effect.fn(function* (session: Session, start: number, end: numbe
 });
 
 const free = target.end + HOUR;
+const startDay = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(
+	free
+);
 
 test('an overlap stands at the time with the occupied period, and every input stays', () =>
 	run(
@@ -270,10 +274,6 @@ for (const { kind, command, save, open, start, toast, count } of KINDS) {
 				yield* session.expect(surface).toBeAbsent();
 				yield* session.expect(shown(toast)).toExist();
 				yield* session.expect(shown('Saved. The list is not up to date yet.')).toExist();
-				const startDay = new Intl.DateTimeFormat('en', {
-					dateStyle: 'medium',
-					timeStyle: 'short'
-				}).format(free);
 				if (kind === 'edit') expect(session.rowOf(target.id)).toContain(startDay);
 
 				yield* demo.restore;
@@ -285,6 +285,117 @@ for (const { kind, command, save, open, start, toast, count } of KINDS) {
 			})
 		));
 }
+
+const behind = shown('Saved. The list is not up to date yet.');
+const LATE = 60_000;
+
+const createBehindTheList = Effect.fn(function* (url = '/bookings') {
+	const demo = yield* startDemo(few);
+	const session = yield* visit(demo.url, { url });
+	yield* session.answered;
+	yield* fillNew(session, free, free + HOUR);
+	yield* Latch.close(demo.bookingIndex);
+	yield* session.click(button('Create booking'));
+	yield* session.answered;
+	return { ...demo, session };
+});
+
+const staysBehind = Effect.fn(function* (session: Session) {
+	yield* session.expect(behind).toExist();
+	expect(session.codes()).toHaveLength(8);
+});
+
+test.concurrent.each([
+	{ list: 'list', seconds: 14, step: '2 seconds', steps: 7, url: '/bookings' },
+	{
+		list: 'long list',
+		seconds: 40,
+		step: '10 seconds',
+		steps: 4,
+		url: '/bookings?page_size=10000'
+	}
+] as const)(
+	'a booking that reaches the $list $seconds seconds late stands there by itself, and the list says so until then',
+	({ step, steps, url }) =>
+		run(
+			Effect.gen(function* () {
+				const { session, bookingIndex } = yield* createBehindTheList(url);
+				yield* session.expect(shown('BK-9 created')).toExist();
+				yield* staysBehind(session);
+				yield* Effect.repeat(
+					session
+						.wait(step)
+						.pipe(Effect.andThen(session.answered), Effect.andThen(staysBehind(session))),
+					{ times: steps - 1 }
+				);
+				yield* Latch.open(bookingIndex);
+				yield* session.wait('2 seconds');
+				yield* session.answered;
+				expect(session.codes()).toHaveLength(9);
+				yield* session.expect(behind).toBeAbsent();
+			})
+		),
+	LATE
+);
+
+test.concurrent(
+	'a row keeps the new time of its booking while the list lacks the change',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { url, bookingIndex } = yield* startDemo(few);
+				const session = yield* visit(url);
+				yield* session.answered;
+				yield* session.pick(target.id, 'Edit');
+				yield* session.answered;
+				yield* typeTimes(session, free, free + HOUR);
+				yield* Latch.close(bookingIndex);
+				yield* session.click(button('Save'));
+				yield* session.answered;
+				const changed = session.rowOf(target.id);
+				expect(changed).toContain(startDay);
+				for (let round = 0; round < 3; round += 1) {
+					yield* staysBehind(session);
+					expect(session.rowOf(target.id)).toBe(changed);
+					yield* session.wait('10 seconds');
+					yield* session.answered;
+				}
+				yield* Latch.open(bookingIndex);
+				yield* session.wait('2 seconds');
+				yield* session.answered;
+				yield* session.expect(behind).toBeAbsent();
+				expect(session.rowOf(target.id)).toBe(changed);
+			})
+		),
+	LATE
+);
+
+test.concurrent(
+	'a booking that never reaches the list holds no other list, and the notice goes after a minute',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* createBehindTheList();
+				const asked = performance.now();
+				yield* session.follow('/bookings/calendar');
+				yield* session.answered;
+				yield* session.expect(shown('Saved. The calendar is not up to date yet.')).toExist();
+				yield* session.follow('/bookings?sort=start.desc');
+				yield* session.answered;
+				expect(performance.now() - asked).toBeLessThan(5000);
+				yield* staysBehind(session);
+				yield* session.wait('30 seconds');
+				yield* session.answered;
+				yield* staysBehind(session);
+				yield* session.wait('30 seconds');
+				yield* session.wait('2 seconds');
+				yield* session.answered;
+				yield* session.expect(behind).toBeAbsent();
+				expect(session.codes()).toHaveLength(8);
+			})
+		),
+	LATE
+);
 
 test('the id of a new booking does not tell the id of the command that made it', () =>
 	run(

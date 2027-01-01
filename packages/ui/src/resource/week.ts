@@ -8,6 +8,7 @@ import {
 	failureSchema,
 	MINUTE,
 	queriesOf,
+	readTimed,
 	rereadByConditions,
 	rereadWith,
 	rowFields,
@@ -104,12 +105,14 @@ const buildWeeks = <R extends Admin.AnyResource>(resource: R) => {
 			const source = yield* Source;
 			const { whileSignedIn } = yield* Caller;
 			return (asked) =>
-				readWeek(resource, asked, (listing, after) =>
-					whileSignedIn(source.list(listing, after))
-				).pipe(
-					Effect.flatMap((read) =>
-						Effect.map(timeOf(read.entries, MINUTE), (time) => ({ ...read, ...time }))
-					)
+				Effect.map(
+					readTimed(
+						readWeek(resource, asked, (listing, after) =>
+							whileSignedIn(source.list(listing, after))
+						),
+						({ entries }) => timeOf(entries, MINUTE)
+					),
+					({ answer, time }) => ({ ...answer, ...time })
 				);
 		})
 	);

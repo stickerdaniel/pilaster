@@ -1,4 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Latch from 'effect/Latch';
@@ -21,6 +22,7 @@ import type { Journal } from './store.ts';
 import { oneProcessWith } from './testing/one-process.ts';
 import { rowsAt, startPostgres, tablesIn } from './testing/postgres.ts';
 import { openAccounts, plain, plainVault } from './testing/accounts.ts';
+import { makeTime } from './testing/time.ts';
 import { makeBucket, PDF } from './testing/tools.ts';
 import { carry, guardsLive, MaySeeShelves, Records, SignedIn } from './testing/workshop.ts';
 import { whole } from './whole-live.ts';
@@ -244,9 +246,16 @@ const openInn = Effect.gen(function* () {
 			);
 			const sort = { by: 'name', descending: false } as const;
 			return {
-				list: Effect.map(list({ search: '', filters: {}, sort, take: 25 }, null), ({ entries }) =>
-					entries.map(({ record }) => record.name)
-				),
+				list: Effect.suspend(() => {
+					let isBehind = false;
+					return list({ search: '', filters: {}, sort, take: 25 }, null).pipe(
+						Effect.provideService(Admin.Behind, () => void (isBehind = true)),
+						Effect.map(({ entries }) => ({
+							names: entries.map(({ record }) => record.name),
+							isBehind
+						}))
+					);
+				}),
 				rename: (id: string, revision: number, name: string) =>
 					run(
 						{ command: GuestRecord.Update } as never,
@@ -487,7 +496,8 @@ test(
 
 const goBackFrom = Effect.fnUntraced(function* (
 	{ serve, queues }: Effect.Success<typeof openInn>,
-	version: number
+	version: number,
+	clock?: Clock.Clock
 ) {
 	let isStuck = false;
 	const newer = yield* serve({
@@ -510,24 +520,34 @@ const goBackFrom = Effect.fnUntraced(function* (
 	yield* (newer.ada as unknown as Anything)['GreetGuest']!({ id: 'ann' });
 	yield* eventually(queues('in:'), (waiting) => waiting.length === 1);
 	yield* newer.stop;
-	const older = yield* serve();
+	const older = yield* clock ? Effect.provideService(serve(), Clock.Clock, clock) : serve();
 	yield* older.full;
 	return older;
 });
 
 test.concurrent.each([0, 1])(
-	'after the way back from version %i, a save that the queue holds fails one read of its page',
+	'after the way back from version %i, a page says that it lacks a save until the server has looked twice',
 	(version) =>
 		run(
 			Effect.gen(function* () {
-				const older = yield* goBackFrom(yield* openInn, version);
-				const { list, rename } = yield* older.openPage;
-				expect(yield* list).toEqual(['ann', 'ben']);
-				yield* rename('ann', 2, 'Anna');
-				expect(yield* Effect.flip(list)).toMatchObject({ _tag: 'TimedOut' });
-				expect(yield* list).toEqual(['Anna', 'ben']);
-				yield* rename('ben', 1, 'Benno');
-				expect(yield* list).toEqual(['Anna', 'Benno']);
+				const { clock, jump } = yield* makeTime;
+				const older = yield* goBackFrom(yield* openInn, version, clock);
+				const page = yield* older.openPage;
+				const list = Effect.provideService(page.list, Clock.Clock, clock);
+				expect(yield* list).toEqual({ names: ['ann', 'ben'], isBehind: false });
+				yield* jump('6 minutes');
+				yield* Effect.sleep('2 seconds');
+				yield* Effect.provideService(page.rename('ann', 2, 'Anna'), Clock.Clock, clock);
+				expect(yield* list).toEqual({ names: ['ann', 'ben'], isBehind: true });
+				yield* jump('30 seconds');
+				expect(yield* eventually(list, ({ names }) => names.includes('Anna'))).toEqual({
+					names: ['Anna', 'ben'],
+					isBehind: true
+				});
+				yield* jump('30 seconds');
+				expect(yield* list).toEqual({ names: ['Anna', 'ben'], isBehind: false });
+				yield* Effect.provideService(page.rename('ben', 1, 'Benno'), Clock.Clock, clock);
+				expect(yield* list).toEqual({ names: ['Anna', 'Benno'], isBehind: false });
 			})
 		),
 	LONG
@@ -827,7 +847,7 @@ test.each(NEWER)(
 				let writes = 0;
 				const back = yield* serve({
 					...older,
-					stalled: GUEST_ROWS,
+					stalled: GUEST_TABLE,
 					change: ({ table }) => ({
 						table: (shape) =>
 							Effect.map(table(shape), (opened) => ({

@@ -1,9 +1,13 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Cause from 'effect/Cause';
+import * as Clock from 'effect/Clock';
 import * as Context from 'effect/Context';
 import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Deferred from 'effect/Deferred';
+import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Ref from 'effect/Ref';
@@ -11,6 +15,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import {
+	Behind,
 	CHECKED,
 	isOwn,
 	PanelSource,
@@ -38,6 +43,10 @@ interface Receipt {
 	readonly stream: string;
 	readonly version: number;
 	readonly sig?: string;
+}
+
+interface Held extends Receipt {
+	readonly at: number;
 }
 
 interface Guards {
@@ -70,8 +79,12 @@ export interface Seen {
 }
 
 const HELD_STREAMS = 32;
+const HELD_FOR = Duration.toMillis('60 seconds');
+const LATE_ANSWERS_WITHIN = '500 millis';
 
-const newest = (held: readonly Receipt[], receipts: readonly Receipt[]) =>
+const isLate = Schema.is(Domain.ConsistencyTimeout);
+
+const newest = <R extends Receipt>(held: readonly R[], receipts: readonly R[]) =>
 	receipts
 		.reduce(
 			(kept, receipt) =>
@@ -90,7 +103,7 @@ const failureOf = ({ rejects, middleware }: Guards, cause: Cause.Cause<unknown>)
 		return { _tag: 'Rejected', rejection: error };
 	const refusing = middleware.filter((guard) => Schema.is(guard.error)(error));
 	if (refusing.length > 0) return { _tag: 'Denied', rights: refusing.map(({ key }) => key), error };
-	return { _tag: Schema.is(Domain.ConsistencyTimeout)(error) ? 'TimedOut' : 'Unknown' };
+	return { _tag: isLate(error) ? 'TimedOut' : 'Unknown' };
 };
 
 const named = <A, E, R>(call: Effect.Effect<A, E, R>, guards: Guards) =>
@@ -104,7 +117,8 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 	Effect.gen(function* () {
 		const client = (yield* api.Client) as Readonly<Record<string, Call & { watch: Watch }>>;
 		const scope = yield* Effect.scope;
-		const held = yield* Ref.make<readonly Receipt[]>([]);
+		const held = yield* Ref.make<readonly Held[]>([]);
+		const late = new WeakSet<Held>();
 		const made = yield* Ref.make<readonly Receipt[]>([]);
 		const sending = yield* SubscriptionRef.make(0);
 		let shared = { form: '', answers: new Map<string, Deferred.Deferred<unknown, unknown>>() };
@@ -129,16 +143,33 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 		) => {
 			const { rejects = [], waitsFor = [] } = query.definition;
 			const call = callOf(query.queryName);
-			const asked = Effect.flatMap(Ref.get(held), (own) => {
-				if (waitsFor.length === 0) return call(input, {});
-				const sent = newest(own, atLeast);
-				return Effect.tapError(call(input, { atLeast: sent }), (error) =>
-					Schema.is(Domain.ConsistencyTimeout)(error)
-						? Ref.update(held, (now) => now.filter((receipt) => !sent.includes(receipt)))
-						: Effect.void
+			const after = (own: readonly Held[]) =>
+				call(input, { atLeast: newest<Receipt>(own, atLeast) });
+			const read: Effect.Effect<unknown, unknown> = Effect.gen(function* () {
+				const now = yield* Clock.currentTimeMillis;
+				const own = (yield* Ref.get(held)).filter(({ at }) => now - at < HELD_FOR);
+				const prompt = own.filter((receipt) => !late.has(receipt));
+				const [oldest] = own.filter((receipt) => late.has(receipt)).map(({ at }) => at);
+				const answer = Effect.catchIf(after(prompt), isLate, (error) => {
+					if (prompt.length === 0) return Effect.fail(error);
+					for (const receipt of prompt) late.add(receipt);
+					return read;
+				});
+				if (oldest === undefined) return yield* answer;
+				const whole = yield* Effect.forkScoped(Effect.exit(after(own)));
+				const known = yield* answer;
+				const found = yield* Fiber.join(whole).pipe(
+					Effect.timeoutOption(LATE_ANSWERS_WITHIN),
+					Effect.provideService(Clock.Clock, Clock.Clock.defaultValue())
 				);
-			});
-			return named(asked, { rejects, middleware: query.middleware }) as Asked<Q>;
+				if (Option.isSome(found) && Exit.isSuccess(found.value)) return found.value.value;
+				(yield* Behind)(oldest);
+				return known;
+			}).pipe(Effect.scoped);
+			return named(waitsFor.length === 0 ? call(input, {}) : read, {
+				rejects,
+				middleware: query.middleware
+			}) as Asked<Q>;
 		};
 
 		const askOnce = <Q extends Domain.Query.Any>(
@@ -171,7 +202,16 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 				Effect.map(
 					(receipt) => receipt as { readonly reply: unknown; readonly commits: readonly Receipt[] }
 				),
-				Effect.tap(({ commits }) => Ref.update(held, (own) => newest(own, commits))),
+				Effect.tap(({ commits }) =>
+					Effect.flatMap(Clock.currentTimeMillis, (at) =>
+						Ref.update(held, (own) =>
+							newest(
+								own,
+								commits.map((commit) => ({ ...commit, at }))
+							)
+						)
+					)
+				),
 				Effect.tap(({ commits }) =>
 					Ref.update(made, (own) => newest(own, recordedBy(command, commits)))
 				),
