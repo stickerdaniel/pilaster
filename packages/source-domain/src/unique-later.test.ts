@@ -62,7 +62,9 @@ describe('switched on later', () => {
 		['a space as the 120th character', `${'a'.repeat(119)} tail`],
 		['a space as the 256th character', `${'a'.repeat(255)} tail`],
 		['400 characters', 'b'.repeat(400)],
-		['a letter and its dots apart', 'jo\u0308rg@club.test']
+		['a letter and its dots apart', 'jo\u0308rg@club.test'],
+		['a mark of the byte order in front', '\uFEFFmark@club.test'],
+		['a red heart and 140 letters', `\u2764\uFE0F${'c'.repeat(140)}`]
 	])('a value from before with %s is found', (_, email) =>
 		run(
 			Effect.gen(function* () {

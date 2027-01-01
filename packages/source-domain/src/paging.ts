@@ -17,10 +17,12 @@ const emptied = (value: Cell) => {
 
 export const ALIKE_LENGTH = 120;
 
+export const LAST_LETTER = '\u{10FFFF}';
+
 export const alikeOf = (value: Cell) => {
 	const key = emptied(typeof value === 'string' ? value.trim() : value);
 	return typeof key === 'string'
-		? [...key.normalize('NFC').trim()].slice(0, ALIKE_LENGTH).join('')
+		? [...key.replaceAll(LAST_LETTER, '').trim()].slice(0, ALIKE_LENGTH).join('')
 		: key;
 };
 

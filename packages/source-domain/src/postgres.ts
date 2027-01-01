@@ -104,6 +104,7 @@ class PartUnfit extends Schema.TaggedError<PartUnfit>()('PartUnfit', {
 }
 
 const sortable = (value: Cell) => (typeof value === 'string' ? ordered(value) : value);
+const storedAs = (value: Cell) => (typeof value === 'string' ? storable(value) : value);
 
 type AnyRow = { readonly id: string };
 
@@ -178,6 +179,7 @@ const columnsOf = (record: RecordSchema): readonly Column[] => {
 
 const EDGES =
 	"U&' \\0009\\000A\\000B\\000C\\000D\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000\\FEFF'";
+const LAST = "U&'\\+10FFFF'";
 const UNCOMPRESSED_BYTES = 8160;
 const LONGEST_HOLD = '1s';
 
@@ -235,7 +237,7 @@ const openTable = Effect.fnUntraced(function* (
 	const alikeAt = (field: string) => {
 		const key = named(sortNameOf(schema, field));
 		return kindIn(schema.fields, field) === 'string'
-			? sql`left(btrim(normalize(${key}, NFC), ${raw(EDGES)}), ${raw(String(ALIKE_LENGTH))})`
+			? sql`left(btrim(replace(${key}, ${raw(LAST)}, ''), ${raw(EDGES)}), ${raw(String(ALIKE_LENGTH))})`
 			: key;
 	};
 
@@ -408,7 +410,7 @@ const openTable = Effect.fnUntraced(function* (
 			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
 			matching(where),
 			...Object.entries(alike).map(
-				([field, value]) => sql`${alikeAt(field)} = ${sortable(alikeOf(value))}`
+				([field, value]) => sql`${alikeAt(field)} = ${storedAs(alikeOf(value))}`
 			),
 			...allWithin(within, alias),
 			...asked.map(({ where, has }) =>
