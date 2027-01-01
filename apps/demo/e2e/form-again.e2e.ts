@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import type { Booking } from '../src/booking.ts';
-import { drawn, firstFocus, holdTasks, open, set, test, write } from './demo.ts';
+import { drawn, firstFocus, holdTasks, open, set, standsStill, test, write } from './demo.ts';
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const requested = few.bookings.find(({ status }) => status === 'requested') as Booking;
@@ -221,3 +221,46 @@ test('a person saves two forms in a row and returns to the list, without a finis
 	await page.goBack();
 	await expect(page).toHaveURL(/\/rooms$/);
 });
+
+const save = async (page: Page) => {
+	await write(reason(page, EDIT.name), 'Quarterly review');
+	await button(page, 'Save').click();
+};
+const cancel = (page: Page) => button(page, 'Cancel').click();
+const escape = (page: Page) => page.keyboard.press('Escape');
+
+const beside = few.bookings.find(({ id }) => id !== requested.id) as Booking;
+const ROW = { link: beside.code, at: `${LIST}/${beside.id}` };
+const ROOM = { link: 'Amber Lab', at: '/rooms/[^/]+' };
+
+const LEFT = [
+	{ way: 'Escape', from: 'the list', form: NEW, first: openNew, leave: escape, next: ROW },
+	{ way: 'Escape', from: 'its own address', form: NEW, leave: escape, next: ROW },
+	{ way: 'Cancel', from: 'the list', form: NEW, first: openNew, leave: cancel, next: ROW },
+	{ way: 'Save', from: 'the list', form: EDIT, first: editInList, leave: save, next: ROW },
+	{ way: 'Save', from: 'its own address', form: EDIT, leave: save, next: ROOM, behind: RECORD }
+];
+
+for (const { way, from, form, first, leave, next, behind = LIST } of LEFT)
+	test(`${way} in a form from ${from}: a record that a person opens at once stays open`, async ({
+		page,
+		start
+	}) => {
+		const tasks = await holdTasks(page, CLOSING);
+		await open(page, await start(few), { path: first ? LIST : form.at });
+		await first?.(page);
+		await firstFocus(page);
+		await standsStill(page);
+		await leave(page);
+		await expect(page.locator(CLOSING)).toHaveCount(1);
+		await page.getByRole('link', { name: next.link, exact: true }).press('Enter');
+		await tasks.release();
+		await expect(page.getByRole('heading', { level: 1, name: next.link })).toBeVisible();
+		await drawn(page);
+		await expect(page).toHaveURL(new RegExp(`${next.at}$`));
+		await expect(surface(page, form.name)).toHaveCount(0);
+		await page.goBack();
+		await expect(page).toHaveURL(new RegExp(`${behind}$`));
+		await drawn(page);
+		await expect(surface(page, form.name)).toHaveCount(0);
+	});
