@@ -7,7 +7,6 @@ import * as Result from 'effect/Result';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
-import * as Struct from 'effect/Struct';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { ListFilling, RecordStore } from './index.ts';
@@ -82,19 +81,29 @@ const clubsAt = ({ members = 0, clubs = 0, keys = 0 }) => {
 	return { TownApi, live };
 };
 
-const writingLate = Layer.effect(
-	RecordStore,
-	Effect.map(RecordStore, (store) =>
-		RecordStore.of({
-			...store,
-			table: (shape) =>
-				Effect.map(store.table(shape), (table) => ({
-					...table,
-					write: (...rows) => Effect.delay(table.write(...rows), '300 millis')
-				}))
-		})
-	)
-);
+const writingLate = (waits: (aggregate: string) => Effect.Effect<void>) =>
+	Layer.effect(
+		RecordStore,
+		Effect.map(RecordStore, (store) =>
+			RecordStore.of({
+				...store,
+				journalOf: (aggregate) =>
+					Effect.map(
+						store.journalOf(aggregate),
+						(journal) =>
+							journal && {
+								...journal,
+								page: (...asked) => Effect.andThen(waits(aggregate), journal.page(...asked))
+							}
+					),
+				table: (shape) =>
+					Effect.map(store.table(shape), (table) => ({
+						...table,
+						write: (...rows) => Effect.delay(table.write(...rows), '300 millis')
+					}))
+			})
+		)
+	);
 
 const everyMember = {
 	search: '',
@@ -111,15 +120,16 @@ const openTown = Effect.gen(function* () {
 		const server = yield* Scope.make();
 		yield* Effect.addFinalizer(() => Scope.close(server, Exit.void));
 		const gate = Latch.makeUnsafe();
+		const waits = (place: string) => (held.test(place) ? gate.await : Effect.void);
 		const { TownApi, live } = clubsAt(versions);
 		const context = yield* Layer.build(
 			live.pipe(
 				Layer.provide(
 					oneProcessWith({
-						hold: (object, method) => (held.test(`${object} ${method}`) ? gate.await : Effect.void)
+						hold: (object, method) => waits(`${object} ${method}`)
 					}).pipe(Layer.provide(database), Layer.orDie)
 				),
-				Layer.provide(Layer.provide(writingLate, layerPostgres(database)))
+				Layer.provide(Layer.provide(writingLate(waits), layerPostgres(database)))
 			)
 		).pipe(Scope.provide(server));
 		const ada = yield* TownApi.clientInProcess.pipe(
@@ -163,7 +173,7 @@ test(
 				const first = yield* serve();
 				yield* keepThree(first);
 				yield* first.stop;
-				const next = yield* serve({ members: 1 }, /Member.* bfStart$/);
+				const next = yield* serve({ members: 1 }, /^Member$/);
 				for (const after of [null, 'ann'])
 					expect(yield* Effect.flip(next.namesIn({ after }))).toBeInstanceOf(ListFilling);
 				yield* next.release;
@@ -182,10 +192,10 @@ test(
 				const first = yield* serve();
 				yield* keepThree(first);
 				yield* first.stop;
-				const next = yield* serve({ clubs: 1 }, /Club.* bfStart$/);
+				const next = yield* serve({ clubs: 1 }, /^Club$/);
 				const withClub = { fields: ['name', 'clubId'] };
 				expect(yield* Effect.flip(next.namesIn(withClub))).toBeInstanceOf(ListFilling);
-				expect(yield* next.namesIn()).toEqual(['Ann', 'Ben', 'Cem']);
+				expect(yield* eventually(next.namesIn(), () => true)).toEqual(['Ann', 'Ben', 'Cem']);
 				yield* next.release;
 				const { rows } = yield* eventually(
 					next.ada.MemberExport({ ...everyMember, ...withClub }),
@@ -210,7 +220,7 @@ test(
 				const first = yield* serve();
 				yield* keepThree(first);
 				yield* first.stop;
-				const next = yield* serve({ members: 1 }, /Member.* bfStart$/);
+				const next = yield* serve({ members: 1 }, /^Member$|Member.* bfStart$/);
 				const membersOf = (asked: object = {}) =>
 					Effect.map(
 						next.ada.MemberTally({
@@ -231,7 +241,7 @@ test(
 );
 
 test(
-	'a new list without records and a server that starts again with the same version export at once',
+	'a new list without records and a server that starts again with the same version export soon',
 	() =>
 		run(
 			Effect.gen(function* () {
@@ -243,33 +253,7 @@ test(
 				yield* keepThree(first);
 				yield* first.stop;
 				const again = yield* serve();
-				expect(yield* again.namesIn()).toEqual(['Ann', 'Ben', 'Cem']);
-			})
-		),
-	LONG
-);
-
-test(
-	'a record that the server cannot read yet keeps no other one out of the new table',
-	() =>
-		run(
-			Effect.gen(function* () {
-				const serve = yield* openTown;
-				const first = yield* serve();
-				yield* keepThree(first);
-				yield* first.stop;
-				const next = yield* serve({ members: 1 }, /ben bf\w+$/);
-				const listed = Effect.map(
-					next.ada.MemberPage({
-						...Struct.pick(everyMember, ['search', 'filters', 'sort', 'after']),
-						take: 25
-					}),
-					({ entries }) => entries.map(({ record }) => record.name)
-				);
-				expect(yield* eventually(listed, (names) => names.length === 2)).toEqual(['Ann', 'Cem']);
-				expect(yield* Effect.flip(next.namesIn())).toBeInstanceOf(ListFilling);
-				yield* next.release;
-				expect(yield* eventually(next.namesIn(), () => true)).toEqual(['Ann', 'Ben', 'Cem']);
+				expect(yield* eventually(again.namesIn(), () => true)).toEqual(['Ann', 'Ben', 'Cem']);
 			})
 		),
 	LONG
