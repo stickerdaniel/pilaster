@@ -60,19 +60,28 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 			return serve;
 		});
 
-		test('a value whose row comes after the report stays with its member', () =>
+		test.each([
+			['a higher version', {}],
+			['a higher version and a new name', { listName: 'People' }]
+		])('with %s, a value whose row comes after the report stays with its member', (_, renamed) =>
 			timed((jump) =>
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
 					const isOpen = yield* Deferred.make<void>();
-					const club = yield* serve({ version: 1, isEarly: true, storeOver: rowsHeld(isOpen) });
+					const club = yield* serve({
+						...renamed,
+						version: 1,
+						isEarly: true,
+						storeOver: rowsHeld(isOpen)
+					});
 					yield* reported(club);
 					expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(FILLING);
 					yield* Deferred.succeed(isOpen, undefined);
 					yield* jump('91 seconds');
 					expect(yield* refusedOnceFull(club, next)).toEqual(taken);
 				})
-			));
+			)
+		);
 
 		test('a server that stops before the last rows leaves the value with its member', () =>
 			timed((jump) =>

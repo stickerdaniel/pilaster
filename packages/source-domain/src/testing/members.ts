@@ -51,11 +51,17 @@ type Member = typeof Member.Type;
 
 interface Release {
 	readonly name?: string;
+	readonly listName?: string;
 	readonly isUnique?: boolean;
 	readonly version?: number;
 }
 
-const membersAt = ({ name = 'Member', isUnique = true, version = 0 }: Release) => {
+const membersAt = ({
+	name = 'Member',
+	listName = `${name}s`,
+	isUnique = true,
+	version = 0
+}: Release) => {
 	class Moved extends Domain.Event(`${name}Moved` as 'MemberMoved', snapshotOf(Member)) {}
 	const move = `Move${name}` as 'MoveMember';
 	class Move extends Domain.Command(move, {
@@ -85,7 +91,7 @@ const membersAt = ({ name = 'Member', isUnique = true, version = 0 }: Release) =
 		},
 		...(isUnique && { unique: ['email', 'number'] })
 	}) {}
-	class Members extends Records.Resource(`${name}s` as 'Members', {
+	class Members extends Records.Resource(listName as 'Members', {
 		from: MemberRecord,
 		version,
 		right: MaySeeShelves,
