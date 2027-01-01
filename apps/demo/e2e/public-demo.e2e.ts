@@ -3,8 +3,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { build, preview } from 'vite';
-import { policyOf } from '../../public-demo/site.ts';
+import { build, preview, type Plugin } from 'vite';
+import { publish } from '../../public-demo/site.ts';
 import { test as onTestDay } from './day.ts';
 import { signOut } from './demo.ts';
 import { catchPickers } from './picker.ts';
@@ -12,21 +12,43 @@ import { catchPickers } from './picker.ts';
 const ROOT = join(import.meta.dirname, '../../..');
 const APP = join(ROOT, 'apps/public-demo');
 
+const headersIn = (text: string) =>
+	text
+		.trim()
+		.split('\n\n')
+		.map((rule) => {
+			const [path = '', ...lines] = rule.split('\n');
+			return { path, headers: lines.map((line) => line.trim().split(/: (.*)/, 2)) };
+		});
+
+const sends = (rules: ReturnType<typeof headersIn>): Plugin => ({
+	name: 'headers',
+	configurePreviewServer: ({ middlewares }) =>
+		void middlewares.use(({ url = '' }, answer, next) => {
+			for (const { path, headers } of rules)
+				if (path === url || (path.endsWith('*') && url.startsWith(path.slice(0, -1))))
+					for (const [name = '', value = ''] of headers) answer.setHeader(name, value);
+			next();
+		})
+});
+
 const test = onTestDay.extend<object, { address: string }>({
 	address: [
 		async ({}, use) => {
-			const outDir = await mkdtemp(join(tmpdir(), 'public-demo-'));
-			const options = { root: APP, logLevel: 'warn', build: { outDir } } as const;
-			await build(options);
-			const policy = policyOf(await readFile(join(outDir, 'index.html'), 'utf8'));
-			const headers = { 'content-security-policy': policy };
+			const site = await mkdtemp(join(tmpdir(), 'public-demo-'));
+			const options = { root: APP, logLevel: 'warn' } as const;
+			await build({ ...options, build: { outDir: join(site, 'demo'), emptyOutDir: true } });
+			await publish(site);
 			const server = await preview({
 				...options,
-				preview: { host: '127.0.0.1', port: 0, headers }
+				base: '/',
+				build: { outDir: site },
+				plugins: [sends(headersIn(await readFile(join(site, '_headers'), 'utf8')))],
+				preview: { host: '127.0.0.1', port: 0 }
 			});
-			await use(server.resolvedUrls?.local[0] ?? '');
+			await use(`${server.resolvedUrls?.local[0] ?? ''}demo/`);
 			await server.close();
-			await rm(outDir, { recursive: true });
+			await rm(site, { recursive: true });
 		},
 		{ scope: 'worker' }
 	]
@@ -111,8 +133,20 @@ test('the browser refuses each request that the page or its worker sends', async
 	page,
 	address
 }) => {
-	await open(page, address);
+	const answer = await page.goto(address);
 	await expect(page.getByText('€48,253.50').first()).toBeVisible();
+	expect(answer?.headers()['content-security-policy']?.split('; ')).toEqual([
+		"default-src 'none'",
+		expect.stringMatching(/^script-src 'self' 'sha256-[^' ]+'$/),
+		"style-src 'self'",
+		"font-src 'self'",
+		"style-src-attr 'unsafe-inline'",
+		"img-src 'self' blob: data:",
+		"worker-src 'self'",
+		"frame-ancestors 'none'",
+		"base-uri 'none'",
+		"form-action 'none'"
+	]);
 	const send = (url: string) =>
 		fetch(url).then(
 			() => 'sent',
@@ -121,6 +155,28 @@ test('the browser refuses each request that the page or its worker sends', async
 	expect(await page.evaluate(send, address)).toBe('refused');
 	const [worker] = page.workers();
 	expect(await worker?.evaluate(send, address)).toBe('refused');
+});
+
+test('a browser keeps the files that the page names, and asks for all else again', async ({
+	request,
+	address
+}) => {
+	const keeps = async (file: string) =>
+		(await request.get(new URL(file, address).href)).headers()['cache-control'] ?? '';
+	const page = await (await request.get(address)).text();
+	const named = [...page.matchAll(/(?:src|href)="([^"]+\/assets\/[^"]+)"/g)].map(
+		([, file = '']) => file
+	);
+	expect(named.length).toBeGreaterThan(5);
+	for (const file of named) expect(await keeps(file), file).toContain('immutable');
+	for (const other of [address, `${address}assets/gone.js`])
+		expect(await keeps(other), other).not.toContain('immutable');
+});
+
+test('an address outside the demo leads into it', async ({ page, address }) => {
+	await page.goto(new URL('/elsewhere', address).href);
+	await expect(heading(page, 'Sales')).toBeVisible();
+	expect(page.url()).toContain(address);
 });
 
 test('a visitor signs in as the second person, in every tab', async ({

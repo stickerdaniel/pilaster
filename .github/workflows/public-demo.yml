@@ -5,9 +5,11 @@ on:
     branches: [main]
     paths:
       - apps/public-demo/**
+      - apps/demo/src/brand/**
       - examples/sales/**
       - packages/**
       - release/package.json
+      - release/sources.ts
       - bun.lock
       - .github/workflows/public-demo.yml
   workflow_dispatch:
@@ -57,6 +59,8 @@ jobs:
           name: public-demo
           path: apps/public-demo/dist
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          no-cache: true
       - run: bun install --frozen-lockfile --ignore-scripts
         working-directory: apps/public-demo/deploy
       - run: bun run wrangler deploy
