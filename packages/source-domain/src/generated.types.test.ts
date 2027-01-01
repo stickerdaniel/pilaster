@@ -1,7 +1,10 @@
 import * as Domain from '@alchemy.run/domain';
+import type { Key as DecisionKey } from '@alchemy.run/domain/Decision';
 import type * as Effect from 'effect/Effect';
+import type * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import { expect, expectTypeOf, test } from 'vitest';
+import * as Admin from '#repo/core/internal';
 import { recordsOf } from './index.ts';
 import { Asker, holds, MayBorrow, SignedIn } from './testing/workshop.ts';
 
@@ -18,7 +21,16 @@ class Shelves extends Records.Resource('Shelves', {
 	right: MayBorrow,
 	title: 'name'
 }) {}
-class Hall extends Domain.Model('Hall', Records.all(Shelves)) {}
+const toShelf = Schema.String.pipe(Admin.refersTo(() => ShelfRecord.schema));
+const Standing = Schema.Struct({ left: toShelf, right: toShelf });
+class StandingRecord extends Records.Link('Standing', {
+	schema: Standing,
+	between: ['left', 'right'],
+	right: MayBorrow
+}) {}
+class Standings extends Records.Resource('Standings', { from: StandingRecord, right: MayBorrow }) {}
+const resources = Records.all(Shelves, Standings);
+class Hall extends Domain.Model('Hall', resources) {}
 class HallApi extends Domain.Api('HallApi', { model: Hall }) {}
 
 const oak = { id: 'a', name: 'Left', wood: 'oak' } as const;
@@ -49,6 +61,17 @@ test('a generated event holds the record and the person', () => {
 	expectTypeOf<Event['record']['revision']>().toBeNumber();
 	expectTypeOf<Event['by']>().toEqualTypeOf<{ readonly id: string; readonly name: string }>();
 	expectTypeOf<Event['_tag']>().toEqualTypeOf<'ShelfCreated'>();
+});
+
+test('a model offers what its resources bring', () => {
+	const names = resources.aggregates.map(({ aggregateName }) => aggregateName);
+	expect(names).toEqual(expect.arrayContaining(['Shelf', 'StandingEnd']));
+	type Names<Each> = Each extends { readonly aggregateName: infer Name } ? Name : never;
+	expectTypeOf<'Shelf' | 'StandingEnd'>().toExtend<Names<(typeof resources.aggregates)[number]>>();
+	expectTypeOf<'ShelfLog' | 'StandingLog'>().toExtend<(typeof Hall.views)[number]['viewName']>();
+	type Provided = Layer.Success<ReturnType<typeof Hall.layer>>;
+	expectTypeOf<(typeof resources.decisions)[0]['Identifier']>().toExtend<Provided>();
+	expectTypeOf<DecisionKey<'CreateShelf'>>().toExtend<Provided>();
 });
 
 test('the client of an Api names the inputs, the answer and each refusal', () => {
