@@ -475,8 +475,10 @@ test(
 				yield* eventually(consumers('in:'), (waiting) => waiting.length === 1);
 				yield* newer.stop;
 				const older = yield* serve();
+				yield* older.full;
 				yield* older.ada.UpdateGuest({ id: 'ann', revision: 2, changes: { name: 'Anna' } });
 				yield* eventually(older.guests, ([ann]) => ann?.name === 'Anna');
+				expect(yield* consumers('in:')).toEqual(['Inn.GuestTableProjection']);
 				expect(yield* eventually(older.exported, () => true)).toEqual(['Anna']);
 				yield* older.stop;
 				const again = yield* serve({ version: 1, greets: true });
