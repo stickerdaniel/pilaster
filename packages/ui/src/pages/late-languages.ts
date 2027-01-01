@@ -9,7 +9,7 @@ let late: typeof Switch | undefined;
 
 export const lateSwitch = () => late;
 
-export const loadSwitch = async () => (late ??= await import('./language-switch.ts'));
+const loadSwitch = async () => (late ??= await import('./language-switch.ts'));
 
 export const needsSwitch = (languages: readonly unknown[]) => languages.length > 2;
 

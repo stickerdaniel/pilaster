@@ -26,6 +26,10 @@ const holdDrawer = async (page: Page, fails = false) => {
 };
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const drawer = (page: Page) => page.locator('[data-slot=drawer-content]');
+const editOnPhone = async (page: Page) => {
+	await button(page, 'More actions').click();
+	await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+};
 const reason = (page: Page) => page.getByRole('textbox', { name: 'Reason (optional)' });
 
 test('a person at a wide window edits a record without the code of a drawer', async ({
@@ -49,7 +53,7 @@ test('the drawer of a phone is on its way before a press, and the form opens in 
 	const { asked, release } = await holdDrawer(page);
 	await open(page, few, { path: RECORD });
 	await expect.poll(() => asked.length).toBe(1);
-	await button(page, 'Edit').click();
+	await editOnPhone(page);
 	await expect(page).toHaveURL(/\/edit$/);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	release();
@@ -61,7 +65,7 @@ test('a person on a phone saves a form whose drawer is lost', async ({ page, sta
 	await page.setViewportSize(PHONE);
 	await holdDrawer(page, true);
 	await open(page, await start(three), { path: RECORD });
-	await button(page, 'Edit').click();
+	await editOnPhone(page);
 	await firstFocus(page);
 	await expect(drawer(page)).toHaveCount(0);
 	await reason(page).fill('Choir');
@@ -105,4 +109,24 @@ test('only a form in three languages waits for their switch, and says it when it
 	await page.unroute(SWITCH);
 	await page.getByRole('link', { name: 'Load it again' }).click();
 	await expect(page.getByRole('radiogroup', { name: 'Language' })).toBeVisible();
+});
+
+test('a person on a phone who goes back before the drawer is there sees no other dialog first', async ({
+	page
+}) => {
+	await page.setViewportSize(PHONE);
+	await openBoard(page, '/studios/s', 'e2e/studio.html');
+	const { asked, release } = await holdDrawer(page);
+	await visit(page, '/studios/s');
+	await page.evaluate(() => window.started);
+	await page.evaluate(() => window.house.change({ capacity: 4 }, 'reception'));
+	await expect.poll(() => asked.length).toBe(1);
+	const code = page.waitForResponse('**/assets/go-back-*.js');
+	await page.getByRole('button', { name: /^Go back to this/ }).click();
+	await code;
+	await page.waitForTimeout(500);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	release();
+	await firstFocus(page);
+	await expect(drawer(page)).toBeVisible();
 });
