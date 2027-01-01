@@ -129,6 +129,21 @@ test('a press that leaves a button at rest by a few pixels does nothing', async 
 	await expect(page).toHaveURL(/\/bookings\/new$/);
 });
 
+test('a name in a form that lies in another form ticks its box once', async ({ page, start }) => {
+	await open(page, await start(few), { path: '/bookings/new' });
+	const picker = page.getByRole('combobox', { name: 'Room', exact: true });
+	await picker.click();
+	await hold(page, 'drawer-content');
+	await page.getByRole('option', { name: 'New room' }).click();
+	const inner = page.getByRole('dialog', { name: 'New room' });
+	const intercom = inner.locator('label', { hasText: 'Intercom' });
+	const box = inner.getByRole('checkbox', { name: 'Intercom' });
+	await expect(box).not.toBeChecked();
+	await intercom.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+	expect(await pressAsItSlides(page, intercom)).toBe(true);
+	await expect(box).toBeChecked();
+});
+
 for (const gone of ['a hidden button', 'a closed panel'])
 	test(`a press on ${gone} does nothing, also at the next press`, async ({ page, start }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
