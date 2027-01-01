@@ -11,6 +11,7 @@ import { Logo, LogoSource } from '../logo.ts';
 import { keptFolded } from '../pages/record-lists.ts';
 import { Presence } from '../resource/here.ts';
 import { keptSidebar } from '../shell.ts';
+import { idIn } from './person.ts';
 import { Sessions, SignInTexts } from './sessions.ts';
 
 export class SignIn extends Feature.Service<SignIn>()('SignIn', {
@@ -50,7 +51,7 @@ export const sessionNow = Effect.gen(function* () {
 	const sidebar = yield* keptSidebar;
 	const folded = yield* keptFolded;
 	const person = session?.person ?? null;
-	const kept = person === null ? {} : yield* keptBy(person);
+	const kept = person === null ? {} : yield* keptBy(idIn(person));
 	return { person, ended, turn, url, index, sidebar, folded, kept, texts, logo };
 });
 
@@ -62,7 +63,7 @@ export class SignOut extends Command.Service<SignOut>()('ui/SignOut', {
 			Effect.all([Sessions, Presence]),
 			([{ signOut }, { leave }]) =>
 				({ person }) =>
-					Effect.andThen(leave, signOut(person))
+					Effect.andThen(leave, signOut(idIn(person)))
 		)
 	);
 }
@@ -127,7 +128,7 @@ export const SessionGate = Html.component({
 		return h.div.class('contents').children(
 			person !== null &&
 				SignedInApp.render(h, {
-					key: person,
+					key: idIn(person),
 					props: { person, url, index, sidebar, folded, kept },
 					fallback: () => h.el('template')
 				}),
@@ -155,7 +156,7 @@ export const SessionGate = Html.component({
 							),
 						SignIn.render(h, {
 							key: `sign-in-${asked.turn}`,
-							props: { person: asked.person },
+							props: { person: asked.person && idIn(asked.person) },
 							fallback: () => h.el('template')
 						})
 					)

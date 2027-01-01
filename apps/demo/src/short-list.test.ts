@@ -6,9 +6,8 @@ import { afterEach, expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf } from '#repo/ui';
-import { holds } from './acting.ts';
+import { CurrentPerson, holds } from './acting.ts';
 import { DemoAdmin } from './admin.ts';
-import { personWith } from './ChoosePerson.ts';
 import { DemoApi } from './demo.ts';
 import { generateFixtures } from './fixtures.ts';
 import { OpenRepairs } from './overview.ts';
@@ -119,7 +118,7 @@ test('a dashboard of short lists alone is absent for a person without the right'
 					title: 'Test',
 					fieldTypes,
 					sources: DemoSources,
-					person: personWith,
+					person: CurrentPerson,
 					holds,
 					account: ({ name }) => ({ name, detail: '' })
 				}

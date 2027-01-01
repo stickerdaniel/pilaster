@@ -4,7 +4,7 @@ import * as HttpRouter from 'effect/http/HttpRouter';
 import * as HttpServerRequest from 'effect/http/HttpServerRequest';
 import * as HttpServerResponse from 'effect/http/HttpServerResponse';
 import * as Layer from 'effect/Layer';
-import { Credentials, CurrentPerson, PEOPLE, SessionEnded, SignedIn } from './session.ts';
+import { Credentials, CurrentPerson, PEOPLE, Session, SessionEnded, SignedIn } from './session.ts';
 
 const ACCOUNTS = [
 	{ email: 'ada@example.com', password: 'lovelace', person: 'ada' },
@@ -26,9 +26,9 @@ export const OpenSession = HttpRouter.add(
 		const account = ACCOUNTS.find(
 			({ email, password }) => email === given.email && password === given.password
 		);
-		if (!account) return HttpServerResponse.empty({ status: 401 });
-		const { person } = account;
-		return yield* HttpServerResponse.json({ person, token: openSession(person) });
+		const person = PEOPLE.find(({ id }) => id === account?.person);
+		if (!person) return HttpServerResponse.empty({ status: 401 });
+		return yield* HttpServerResponse.schemaJson(Session)({ person, token: openSession(person.id) });
 	}).pipe(
 		Effect.catchTag('SchemaError', () => Effect.succeed(HttpServerResponse.empty({ status: 400 })))
 	)
