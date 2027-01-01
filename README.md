@@ -118,6 +118,7 @@ bun add --dev vite@8.4.4 tailwindcss@4.3.5 @tailwindcss/vite@4.3.5 typescript@6.
 - [Rights](docs/rights.md): roles, record filters and hidden or read-only fields
 - [Storage](docs/storage.md): Postgres in place of memory and schema changes
 - [Files](docs/files.md): a field for a file, with a bucket or a folder of your own
+- [Another program](docs/another-program.md): a website, a tablet or a script that uses the same records
 
 ## Not for you yet
 
