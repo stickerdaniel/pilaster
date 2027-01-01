@@ -140,6 +140,19 @@ test(
 				expect(idsOf(yield* client.BookingList(term))).toEqual(manifest.B3.bookingIds);
 				expect(yield* client.BookingCount(term)).toBe(3);
 
+				const [booking] = set.bookings as [(typeof set.bookings)[number]];
+				const nameOf = (records: ReadonlyArray<{ id: string; name: string }>, id: string) =>
+					records.find((record) => record.id === id)?.name ?? '';
+				const person = nameOf(set.persons, booking.personId);
+				const named = yield* client.BookingCount({ ...everything, search: person });
+				expect(named).toBeGreaterThan(0);
+				const turned = person.split(' ').toReversed().join(' ');
+				expect(yield* client.BookingCount({ ...everything, search: turned })).toBe(named);
+				const words = { ...everything, search: `${turned} ${nameOf(set.rooms, booking.roomId)}` };
+				const among = yield* client.BookingList(words, { take: 100 });
+				expect(idsOf(among)).toContain(booking.id);
+				expect(among.entries.length).toBeLessThan(named);
+
 				const latest = yield* client.BookingList({ ...everything, descending: true });
 				expect(idsOf(latest)[0]).toBe(manifest.B4.bookingId);
 				const byEnd = yield* client.BookingList({ ...everything, sortBy: 'end' });

@@ -13,11 +13,11 @@ import {
 } from '#repo/components';
 import { pagesOf, Sessions, type ViewsOf } from '#repo/ui';
 import { Accounts } from './accounts/Accounts.ts';
-import { holds, SessionEnded } from './acting.ts';
+import { CurrentPerson, holds, SessionEnded } from './acting.ts';
 import { DemoAdmin } from './admin.ts';
 import { BookingSource } from './bookings/reads.ts';
 import { Checklists } from './checklists/Checklists.ts';
-import { personWith, ROLES } from './ChoosePerson.ts';
+import { ROLES } from './ChoosePerson.ts';
 import { demo, DemoClient } from './connection.ts';
 import { Firms } from './firms/Firms.ts';
 import { Quotes } from './firms/Quotes.ts';
@@ -44,7 +44,7 @@ export const pagesWith = (
 		logo: new URL('./brand/sign.svg', import.meta.url).href,
 		fieldTypes,
 		sources,
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name, role }) => ({ name, detail: ROLES[role].name }),
 		views: { ...views, HouseRules: { page: HouseRulesPage } }
@@ -66,4 +66,8 @@ export const pages = pagesFrom(DemoSources);
 
 export const { routes: AppRoute, home: HOME } = pages;
 
-export const DemoSessions = Sessions.layer({ ended: SessionEnded, home: HOME });
+export const DemoSessions = Sessions.layer({
+	ended: SessionEnded,
+	home: HOME,
+	person: CurrentPerson
+});

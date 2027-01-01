@@ -7,12 +7,11 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf } from '#repo/ui';
 import { Accounts } from '../accounts/Accounts.ts';
-import { holds, MayOpenRooms } from '../acting.ts';
+import { CurrentPerson, holds, MayOpenRooms } from '../acting.ts';
 import { Bookings } from '../bookings/Bookings.ts';
 import { Checklists } from '../checklists/Checklists.ts';
 import { Firms } from '../firms/Firms.ts';
 import { Quotes } from '../firms/Quotes.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { DemoApi } from '../demo.ts';
 import { generateFixtures } from '../fixtures.ts';
 import { LocationRecord } from '../locations/Locations.ts';
@@ -217,7 +216,7 @@ const placesPages = pagesOf(PlacesAdmin, {
 	title: 'Places',
 	fieldTypes,
 	sources: DemoSources,
-	person: personWith,
+	person: CurrentPerson,
 	holds,
 	account: ({ name }) => ({ name, detail: '' })
 });

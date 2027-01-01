@@ -35,7 +35,11 @@ export class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Curren
 ) {}
 ```
 
-`src/records.ts` joins them to the records. `holds` answers whether a person has a right. Here everybody who is signed in has every right, and [Rights](rights.md) has the other cases.
+The browser gets every field of `CurrentPerson` and keeps it until the person signs out. Name only what the person may read about themselves. A column of your table that the class leaves out, such as a note about the person, stays on the server. Leave out a value that changes with each request, such as the last visit, because the admin reads every open list again after each change of the person.
+
+A new field with `Schema.optionalKey` keeps everybody signed in, and a new field without it asks each person for one new sign-in.
+
+`src/records.ts` joins both classes to the records. `holds` answers whether a person has a right. Here everybody who is signed in has every right, and [Rights](rights.md) has the other cases.
 
 ```ts src/records.ts
 export const holds = () => () => true;
@@ -96,6 +100,8 @@ export const SignedInLive = Layer.succeed(SignedIn, (effect, { headers }) => {
 });
 ```
 
+The sign-in answers the person and the token. `HttpServerResponse.schemaJson(Session)` sends the fields of the class and no other column.
+
 `src/server.ts` serves the records. They live in memory and are gone after a restart. To keep them, you [deploy the shop](storage.md#in-postgres) with Alchemy to Docker Swarm and Postgres. `resources.guards` checks the records that an archived one refers to, before a person [restores](actions.md#restore-an-archived-record) it.
 
 ```ts src/server.ts
@@ -116,15 +122,17 @@ const pages = pagesOf(ShopAdmin, {
 	logo: store,
 	fieldTypes,
 	sources: connect(ShopApi).sources(Products).pipe(Layer.provide(ShopClient)),
-	person: (id) => PEOPLE.find((person) => person.id === id) ?? { id, name: id },
+	person: CurrentPerson,
 	holds,
 	account: ({ name }) => ({ name, detail: 'Shop' })
 });
 ```
 
-`store` is the icon beside the title, from `src/logo.ts`. [A logo](pages.md#a-logo-and-a-menu-that-a-person-narrows) can be a picture too. `person` finds the person behind an id, for the one who signed in and for each one in a history. Give a name for an id that you no longer know, too. A person with a [role](rights.md#rights-by-role) needs one there as well.
+`store` is the icon beside the title, from `src/logo.ts`. [A logo](pages.md#a-logo-and-a-menu-that-a-person-narrows) can be a picture too.
 
-`emailSignIn` is a ready form. You give it one function from an email and a password to a person and a token.
+`person` is the class from `src/session.ts`. The admin asks the server who the person is on each load and while the page is open, so a new name or [role](rights.md#when-a-role-changes) is there without a new sign-in. The names in a history come from the server too.
+
+`emailSignIn` is a ready form. You give it one function from an email and a password to the person and a token.
 
 ```ts src/main.ts
 const signIn = emailSignIn(({ email, password }) =>

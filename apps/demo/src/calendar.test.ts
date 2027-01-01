@@ -250,6 +250,7 @@ describe('a person who loses their right while the calendar is open', () => {
 			],
 			{ rules: { shift: { start: forReception } } }
 		);
+		yard.pulses.tellWho = false;
 		const session = yield* yard.open(WEEK);
 		const step = (name: 'Next week' | 'Previous week') =>
 			Effect.andThen(session.click(button(name)), session.settled);
@@ -307,6 +308,23 @@ describe('a person who loses their right while the calendar is open', () => {
 				expect(entries(session)).toEqual([]);
 				expect(notes(session)).toEqual([REFUSED, REFUSED]);
 				yield* Latch.open(line);
+			})
+		));
+
+	test('the page that knows of it closes the calendar, and opens it again with the right', () =>
+		run(
+			Effect.gen(function* () {
+				const yard = yield* openRuled;
+				const { session, rank, pulses } = yard;
+				pulses.tellWho = true;
+				yield* refusedNow(yard);
+				yield* session.expect(Locator.text('This page does not exist.')).toExist();
+				expect(entries(session)).toEqual([]);
+				expect(address(session)).toContain(WEEK);
+				yield* rank('office', 'office');
+				yield* session.wait('1 minute');
+				yield* session.answered;
+				expect(entries(session)).toHaveLength(1);
 			})
 		));
 

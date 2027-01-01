@@ -20,6 +20,7 @@ import { untilAnswered, untilThere } from '../action/run.ts';
 import { once, onDemand } from '../on-demand.ts';
 import { Caller } from '../session/sessions.ts';
 import { lineOf } from './in-line.ts';
+import { ReadPulse } from './pulse.ts';
 import { changedHere, heldStill } from './still.ts';
 
 const KEY_BYTES = 24;
@@ -613,7 +614,9 @@ const buildQueries = <R extends Admin.AnyResource>(
 								return Answer.Refused({ rejection, labels });
 							}
 							if (sent.failure._tag !== 'Denied') return Answer.Unanswered({ attempt });
-							yield* Effect.provideService(ReadAvailable.invalidate(), Query.Cache, cache);
+							yield* Effect.andThen(ReadAvailable.invalidate(), ReadPulse.invalidate()).pipe(
+								Effect.provideService(Query.Cache, cache)
+							);
 							return Answer.Denied();
 						})
 					)

@@ -5,8 +5,7 @@ import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
-import { holds, MayOpenRooms as right } from '../acting.ts';
-import { personWith } from '../ChoosePerson.ts';
+import { CurrentPerson, holds, MayOpenRooms as right } from '../acting.ts';
 import { Records } from '../records.ts';
 import { visit } from './app.ts';
 import { sourceOf } from './street.ts';
@@ -67,7 +66,7 @@ export const openTheatre = (url: string) => {
 			Layer.succeed(queriesOf(Plays).Source, source('Plays')),
 			Layer.succeed(queriesOf(Posters).Source, source('Posters'))
 		),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: '' })
 	});

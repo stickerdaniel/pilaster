@@ -7,7 +7,7 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { connect, RecordStore } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
-import { ActingPerson, carry, holds } from '../acting.ts';
+import { ActingPerson, carry, CurrentPerson, holds } from '../acting.ts';
 import { GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
@@ -112,7 +112,7 @@ export const openCrews = Effect.gen(function* () {
 		title: 'Round',
 		fieldTypes,
 		sources: round.sources(...made).pipe(Layer.provide(round.layer), Layer.provide(asCaller)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Round' })
 	});

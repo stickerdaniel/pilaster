@@ -325,14 +325,12 @@ test('the focus goes from an open card to the heading when the server refuses th
 	await block(page, /^Laser cutting/).click();
 	await expect(card(page, 'Laser cutting').locator(':focus')).toHaveCount(1);
 	const porter = drawnWeek.persons.find(({ role }) => role === 'porter')?.id;
-	await page.route(`${demo.url}/api/`, (route) =>
-		route.continue({
-			postData: route
-				.request()
-				.postData()
-				?.replace(/"1:[^"]+"/, `"${porter}:now"`)
-		})
-	);
+	await page.route(`${demo.url}/api/`, (route) => {
+		const asked = route.request().postData() ?? '';
+		return asked.includes('"tag":"PilasterPulse"')
+			? route.fallback()
+			: route.continue({ postData: asked.replace(/"1:[^"]+"/, `"${porter}:now"`) });
+	});
 	await returnToTab(page);
 	await expect(page.getByText('You do not have the right to see bookings.')).toBeVisible();
 	await expect(page.locator('[data-slot=calendar-entry], [role=dialog]')).toHaveCount(0);

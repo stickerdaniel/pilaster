@@ -8,9 +8,8 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { connect, RecordStore } from '#repo/source-domain';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
-import { carry, holds, MayOpenRooms } from '../acting.ts';
+import { carry, CurrentPerson, holds, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { besideThePage } from './beside-the-page.ts';
@@ -368,7 +367,7 @@ export const openWorkshop = Effect.gen(function* () {
 		title: 'Workshop',
 		fieldTypes,
 		sources: gated.pipe(Layer.provideMerge(sources)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Workshop' })
 	});

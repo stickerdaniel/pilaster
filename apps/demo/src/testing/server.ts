@@ -233,6 +233,23 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 			Effect.provide([FetchHttpClient.layer, actAs(person)]),
 			Effect.map((client) => naming(withRows(client, DemoApi, services)))
 		);
+	let written = 0;
+	const changePerson = (
+		id: string,
+		changes: Partial<Pick<FixtureSet['persons'][number], 'name' | 'role' | 'teamIds'>>
+	) =>
+		Effect.flatMap(Effect.provide(Tables, services), ({ persons }) =>
+			Effect.flatMap(persons.all({ where: { id } }), (found) =>
+				persons.write(
+					found.map((person) => ({
+						id,
+						row: { ...person, ...changes },
+						stream: 'script',
+						seq: (written += 1)
+					}))
+				)
+			)
+		);
 	return {
 		...connection,
 		client: yield* clientOf('1'),
@@ -252,18 +269,7 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 				services
 			),
 		endSessionsOf: (person: string) => Effect.provide(endSessionsOf(person), services),
-		makeMember: (id: string) =>
-			Effect.flatMap(Effect.provide(Tables, services), ({ persons }) =>
-				Effect.flatMap(persons.all({ where: { id } }), (found) =>
-					persons.write(
-						found.map((person) => ({
-							id,
-							row: { ...person, role: 'member' },
-							stream: 'script',
-							seq: 1
-						}))
-					)
-				)
-			)
+		changePerson,
+		makeMember: (id: string) => changePerson(id, { role: 'member' })
 	};
 });

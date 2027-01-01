@@ -10,8 +10,7 @@ import * as Admin from '#repo/core';
 import { PanelSource, type SearchAnswer } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
-import { holds, MayOpenRooms } from './acting.ts';
-import { personWith } from './ChoosePerson.ts';
+import { CurrentPerson, holds, MayOpenRooms } from './acting.ts';
 import { generateFixtures } from './fixtures.ts';
 import { DemoSources, pagesWith } from './pages.ts';
 import { persons } from './persons.ts';
@@ -168,7 +167,7 @@ const openCalls = Effect.fnUntraced(function* (calls: ReadonlyArray<typeof Call.
 					next: null
 				})
 		}),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: '' })
 	});
@@ -477,6 +476,37 @@ describe('what a person finds', () => {
 					yield* search(session, typed);
 					expect(inGroup(session, 'Calls')[0]).toMatch(/^Ada Köln, Day 7/);
 				}
+			})
+		));
+
+	test('a record found by words of its title and another field tells both, and marks each word of the line', () =>
+		run(
+			Effect.gen(function* () {
+				const session = yield* openCalls([{ id: 'a', name: 'Ada', city: 'Köln Mitte', day: 7 }]);
+				yield* search(session, 'mitte ada koln');
+				expect(inGroup(session, 'Calls')[0]).toMatch(/^Ada Köln Mitte, Day 7/);
+				const marked = Locator.inside(
+					HtmlLocator.role('group', { name: 'Calls' }),
+					Locator.attr('class', 'font-medium text-foreground')
+				);
+				expect(session.root.all(marked).map(text)).toEqual(['Köln', 'Mitte']);
+			})
+		));
+
+	test('a list of its own puts the whole text before its words, and the beginning of a title first', () =>
+		run(
+			Effect.gen(function* () {
+				const session = yield* openCalls([
+					{ id: 'a', name: 'Ash Arlo', city: '', day: 9 },
+					{ id: 'b', name: 'Bea', city: 'Mr Arlo Ash', day: 8 },
+					{ id: 'c', name: 'Arlo Ashdown', city: '', day: 7 }
+				]);
+				yield* search(session, 'arlo ash');
+				expect(inGroup(session, 'Calls').slice(0, 3)).toEqual([
+					expect.stringMatching(/^Arlo Ashdown/),
+					expect.stringMatching(/^Bea Mr Arlo Ash/),
+					expect.stringMatching(/^Ash Arlo/)
+				]);
 			})
 		));
 
