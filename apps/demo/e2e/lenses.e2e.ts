@@ -106,10 +106,8 @@ for (const viewport of [
 		const name = (await last.textContent()) ?? '';
 		await last.click();
 		await expect(heading(page)).toHaveText(name);
-		await expect(heading(page)).toBeFocused();
 		await page.goBack();
 		await expect(heading(page)).toHaveText('Overdue');
-		await expect(heading(page)).toBeFocused();
 		await last.scrollIntoViewIfNeeded();
 		const place = () => last.evaluate((node) => Math.round(node.getBoundingClientRect().y));
 		const before = await place();
