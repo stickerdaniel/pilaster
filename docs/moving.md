@@ -41,7 +41,7 @@ A field with a default may stay out. `bring` reads the values as the schema has 
 
 When the aggregate has [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use), a row stays out with its reason while it has a value for a field out of use other than its fixed one, or lacks one that is needed.
 
-When the aggregate has [`unique`](fields.md#one-value-one-record), a row stays out with its reason while another record has its value. Of two rows with the same value, the first one goes in. The script holds the value for an hour while it writes the row, and its clock ends this hour, so it has to be right. After a script that stopped halfway, a person can take such a value once the hour is over, and the script itself can go on at once. While the list [fills](fields.md#while-the-list-fills), the script waits for up to a minute. Then it leaves the rows with such a value out, and you start it again.
+When the aggregate has [`unique`](fields.md#one-value-one-record), a row stays out with its reason while another record has its value. Of two rows with the same value, the second one stays out, also when the first one does. The script holds the value for an hour while it writes the row, and its clock ends this hour, so it has to be right. After a script that stopped halfway, a person can take such a value once the hour is over, and the script itself can go on at once. While the list [fills](fields.md#while-the-list-fills), the script waits for up to a minute. Then it leaves the rows with such a value out, and you start it again.
 
 When the aggregate has [`derives`](fields.md#copy-a-field-of-a-chosen-record), `bring` copies nothing. Give the row its copies, because the old system knows what was true then.
 

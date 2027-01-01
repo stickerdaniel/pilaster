@@ -341,7 +341,7 @@ The server refuses a value of a [`unique`](fields.md#one-value-one-record) field
 
 - For a record outside of `sees`, or with the field hidden, the refusal names the field alone. It says "This email is taken.", and the browser gets no ID.
 - For a record that the person sees, the refusal has its ID.
-- A person who may not set the field is refused before the server looks for the value.
+- A person who may not set the field reads that it is closed to them, and nothing about the value.
 
 ## Who a run works for
 

@@ -7,7 +7,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { clubOn, openMembers, refusedOnceFull, rowsHeld } from './testing/members.ts';
+import { clubOn, openMembers, refusedOnceFull, rowsHeld, startImport } from './testing/members.ts';
 import { placeOf } from './taken.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
@@ -130,7 +130,7 @@ describe('brought', () => {
 					{ id: 'four', name: 'Four', createdAt: 4 }
 				];
 				const bring = here(MemberRecord.bring(rows, { commandId: 'move' }));
-				const text = 'Member one has this value, and no two may have the same.';
+				const text = 'The row one has the same value.';
 				expect(yield* bring).toMatchObject({
 					brought: 2,
 					left: [
@@ -145,6 +145,25 @@ describe('brought', () => {
 				expect(
 					yield* Effect.flip(ada.CreateMember({ id: 'six', name: 'S', email: 'one@club.test' }))
 				).toEqual(taken('one'));
+			})
+		));
+
+	test('a row whose twin stays out for a reason of its own reads which row that is', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, here, MemberRecord, recordOf } = yield* openMembers();
+				const rows = [
+					{ id: 'one', name: 'One', email: X, crewId: 'nowhere', createdAt: 1 },
+					{ id: 'two', name: 'Two', email: X, createdAt: 2 }
+				];
+				const { brought, left } = yield* here(MemberRecord.bring(rows, { commandId: 'move' }));
+				expect(brought).toBe(0);
+				expect(Object.fromEntries(left.map(({ id, problems }) => [id, problems]))).toEqual({
+					one: [{ fields: ['crewId'], text: 'No crew has the ID nowhere.' }],
+					two: [{ fields: ['email'], text: 'The row one has the same value.' }]
+				});
+				expect(yield* recordOf('one')).toBe(null);
+				yield* ada.CreateMember({ id: 'typed', name: 'T', email: X });
 			})
 		));
 
@@ -335,46 +354,15 @@ describe('brought', () => {
 test('an import and a run over many leave out each record whose value is taken', () =>
 	run(
 		Effect.gen(function* () {
-			const { ada, ended, holdersOf } = yield* openMembers();
+			const club = yield* openMembers();
+			const { ada, ended, holdersOf } = club;
 			yield* ada.CreateMember({ id: 'there', name: 'T', email: 'there@club.test' });
-			const values = [
+			const id = 'import-members';
+			yield* startImport(club, id, [
 				{ name: 'One', email: 'one@club.test' },
 				{ name: 'Two', email: 'One@club.test' },
 				{ name: 'Three', email: 'there@club.test' }
-			];
-			const checked = yield* ada.PilasterImportCheck({
-				of: 'Members',
-				rows: values.map((each, at) => ({
-					line: at + 2,
-					id: null,
-					own: `row-${at + 2}`,
-					values: each,
-					names: {},
-					unread: []
-				}))
-			});
-			const id = 'import-members';
-			yield* ada.MemberImport({
-				id,
-				file: 'members.csv',
-				columns: ['Name', 'Email'],
-				rows: 3,
-				parts: 1,
-				existing: 'change'
-			});
-			yield* ada.PilasterImportRows({
-				id,
-				part: 0,
-				rows: checked.map(({ line, id, revision, met }, at) => ({
-					line,
-					id,
-					revision,
-					met,
-					values: values[at] as never,
-					cells: [],
-					reason: null
-				}))
-			});
+			]);
 			yield* ended(id);
 			const { rows } = yield* ada.PilasterImportLeft({ id, after: null });
 			expect(rows.map(({ line, reason }) => [line, reason])).toEqual([

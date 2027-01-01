@@ -61,7 +61,7 @@ import type { OpenLine, Settled } from './run-rows.ts';
 import { IMPORT, knownRun, PilasterRunMissing, type KnownRun, type Runs } from './run.ts';
 import { fitsSecret } from './secrets.ts';
 import { withheldFrom, type AnyRecord } from './sight.ts';
-import { withStanding } from './standing.ts';
+import { WhileFilling, withStanding } from './standing.ts';
 import { openRunRows } from './store.ts';
 
 type Rejected = { readonly _tag: string };
@@ -279,6 +279,7 @@ export const importerOf = (
 				return yield* decided as Effect.Effect<unknown, Rejected>;
 			}).pipe(
 				withStanding(action.command, person, command),
+				Effect.provideService(WhileFilling, 'passes'),
 				Effect.provideService(asking, person),
 				Effect.result
 			);

@@ -420,7 +420,7 @@ export const bringWith = ({
 					aggregate: () => aggregate as never,
 					shown,
 					record,
-					patience: PATIENCE
+					patience: Effect.succeed(PATIENCE)
 				})
 			);
 			const problems = seen.flatMap(({ unique: { field }, holder, coming, isFilling }) => {
@@ -555,7 +555,7 @@ export const bringWith = ({
 					);
 					const same = prints.flatMap(([field, key]) => {
 						const other = alike.get(key);
-						return other === undefined ? [] : [at(field, takenText(other))];
+						return other === undefined ? [] : [at(field, `The row ${other} has the same value.`)];
 					});
 					if (same.length > 0) leave(id, same);
 					else {

@@ -15,8 +15,10 @@ import {
 	refusedOnceFull,
 	rowsHeld,
 	SORTS,
+	startImport,
 	storeWith,
-	type Jump
+	type Jump,
+	type OpenMembers
 } from './testing/members.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
@@ -115,6 +117,95 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					yield* Deferred.succeed(isOpen, undefined);
 					expect(yield* refusedOnceFull(club, next)).toEqual(takenBy('old'));
 					yield* club.ada.CreateMember(free);
+				})
+			));
+
+		const sentWhileFilling = Effect.fnUntraced(function* (club: OpenMembers) {
+			const checked = yield* startImport(club, 'import-members', [
+				{ name: 'One', email: 'one@club.test' },
+				{ name: 'Two', email: 'two@club.test' }
+			]);
+			yield* club.ada.MoveMemberOnMany({
+				id: 'many',
+				chosen: { ids: ['old'] },
+				email: 'a@club.test'
+			});
+			return checked.map(({ reason }) => reason);
+		});
+		const standOf = ({ ada }: OpenMembers, id: string) =>
+			Effect.map(ada.PilasterRunAnswer({ id }), ({ stands }) => stands);
+
+		test('an import and a run over many wait for the rows, and leave out no record', () =>
+			timed((jump) =>
+				Effect.gen(function* () {
+					const serve = yield* filledBefore();
+					const isOpen = yield* Deferred.make<void>();
+					const lines: string[] = [];
+					const club = yield* serve({
+						version: 1,
+						isEarly: true,
+						storeOver: rowsHeld(isOpen)
+					}).pipe(Effect.provide(Logger.layer([writingTo(lines)])));
+					expect(yield* sentWhileFilling(club)).toEqual([null, null]);
+					for (const wait of ['6 seconds', '11 minutes'] as const) {
+						yield* Effect.sleep('1 second');
+						yield* jump(wait);
+					}
+					yield* Effect.sleep('1 second');
+					expect(yield* standOf(club, 'import-members')).toMatchObject({
+						_tag: 'Working',
+						done: 0
+					});
+					expect(yield* standOf(club, 'many')).toMatchObject({ _tag: 'Working', done: 0 });
+					yield* Deferred.succeed(isOpen, undefined);
+					expect(yield* club.ended('import-members')).toMatchObject({ done: 2, leftOut: [] });
+					expect(yield* club.ended('many')).toMatchObject({ done: 1, leftOut: [] });
+					expect(lines.filter((line) => line.includes(' died'))).toEqual([]);
+				})
+			));
+
+		test('an import and a run over many end with the reason when nobody can fill the list', () =>
+			timed((jump) =>
+				Effect.gen(function* () {
+					const serve = yield* filledBefore();
+					const club = yield* serve({ version: 1, isEarly: true, storeOver: withoutJournal });
+					yield* sentWhileFilling(club);
+					yield* Effect.sleep('1 second');
+					expect(yield* standOf(club, 'import-members')).toMatchObject({
+						_tag: 'Working',
+						done: 0
+					});
+					yield* jump('5 minutes');
+					const text = `The list of ${sort.name.toLowerCase()}s is still being filled. Try again in a few minutes.`;
+					expect(yield* club.ended('import-members')).toMatchObject({
+						done: 0,
+						leftOut: [{ text: `Email: ${text}`, count: 2 }]
+					});
+					expect(yield* club.ended('many')).toMatchObject({
+						done: 0,
+						leftOut: [{ text, count: 1 }]
+					});
+				})
+			));
+
+		test('a person who may not set the field reads so at once, whoever has the value', () =>
+			timed(() =>
+				Effect.gen(function* () {
+					const serve = yield* filledBefore();
+					const { ada, gil } = yield* serve({
+						version: 1,
+						isEarly: true,
+						storeOver: rowsHeld(yield* Deferred.make<void>())
+					});
+					yield* ada.CreateMember({ id: 'plain', name: 'Plain' });
+					yield* ada.UpdateMember({ id: 'plain', revision: 1, changes: { name: 'Plainer' } });
+					const closed = expect.objectContaining({ _tag: 'FieldClosed', field: 'number' });
+					const sent = { id: 'plain', revision: 2, changes: { number: 7 } };
+					for (const end of [
+						gil.CreateMember({ id: 'gil', name: 'Gil', number: 7 }),
+						gil.UpdateMember(sent)
+					])
+						expect(yield* Effect.timeout(Effect.flip(end), '3 seconds')).toEqual(closed);
 				})
 			));
 

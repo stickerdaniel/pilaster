@@ -816,6 +816,8 @@ A server lets a person save a new value once it has compared the list with the s
 
 A person who saves a new value meanwhile waits for up to 5 seconds. Then they read "The list of members is still being filled. Try again in a few minutes." at the field. The form keeps what they typed, and every other change is saved.
 
+An import or an action on many records that saves a new value waits until the list is full, then it goes on.
+
 In Postgres the events have to stand in the same database as the tables, as in [the shop](storage.md#in-postgres). Without them nobody can save a new value. The log says so 5 minutes after the first try.
 
 ## A field type of your own

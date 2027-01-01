@@ -2,12 +2,13 @@ import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import { hasDefault, initialOf } from '#repo/core/internal';
 import { deletedIn } from './deletion.ts';
-import { isFull } from './full-live.ts';
+import { isFull, PATIENCE } from './full-live.ts';
+import { guardOf } from './guard.ts';
 import { listedFor } from './origin.ts';
 import { openPlaces, sightedOf } from './reader.ts';
 import { isShownTo } from './references.ts';
 import { withheldFrom, type AnyRecord } from './sight.ts';
-import { hostOf, NOTHING } from './standing-of.ts';
+import { hostOf, NOTHING, recordOf } from './standing-of.ts';
 import type { Input, Sending, StandingFor, TakenSeen, Taking } from './standing.ts';
 import { commandWith } from './strict.ts';
 import {
@@ -27,7 +28,7 @@ interface Asked extends Pick<Taking, 'aggregate' | 'shown'> {
 	readonly unique: SoleField;
 	readonly print: string;
 	readonly record: Values & { readonly id: string };
-	readonly patience?: number;
+	readonly patience?: Effect.Effect<number>;
 }
 
 export interface Holder {
@@ -121,8 +122,17 @@ export const takenOf =
 		Effect.gen(function* () {
 			const made = sending === 'create' ? madeFor({ ...asked, unique }, input) : {};
 			Object.assign(commandWith(input), made);
-			const values = { ...sentWith(sending, input), ...made };
+			const sent = sentWith(sending, input);
+			const values = { ...sent, ...made };
 			const listed = listedFor(asked.shown);
+			const patience = Effect.gen(function* () {
+				if (!listed) return PATIENCE;
+				const stored = sending === 'create' ? null : yield* recordOf(asked.aggregate(), input.id);
+				return yield* Effect.match(guardOf(sightedOf(listed)).sets(person, stored ?? null, sent), {
+					onFailure: () => 0,
+					onSuccess: () => PATIENCE
+				});
+			});
 			const isSeen = ({ state, record }: Holder, { field }: SoleField) =>
 				listed !== undefined &&
 				isShownTo(asked.holds, person, listed, state) &&
@@ -140,7 +150,13 @@ export const takenOf =
 				printsIn(unique, values),
 				({ unique: each, print }) =>
 					Effect.map(
-						seenBy({ ...asked, unique: each, print, record: { ...values, id: input.id } }),
+						seenBy({
+							...asked,
+							unique: each,
+							print,
+							record: { ...values, id: input.id },
+							patience
+						}),
 						(seen): TakenSeen => ({
 							place: seen.place,
 							turn: seen.turn,

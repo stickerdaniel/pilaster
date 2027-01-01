@@ -163,6 +163,13 @@ export const together =
 export const rightsIn = (middleware: readonly Right[]) =>
 	middleware.filter((each) => each !== Standings);
 
+export const STILL_FILLS = new Error('The server still fills the list');
+
+export const WhileFilling = Context.Reference<'waits' | 'pauses' | 'passes'>(
+	'source-domain/WhileFilling',
+	{ defaultValue: () => 'waits' }
+);
+
 export const withStanding =
 	(command: object, person: unknown, input: Input) =>
 	<A, E, R>(send: Effect.Effect<A, E, R>) => {

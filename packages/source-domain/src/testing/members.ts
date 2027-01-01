@@ -229,6 +229,46 @@ export const refusedOnceFull = (
 		})
 	);
 
+export const startImport = Effect.fnUntraced(function* (
+	{ ada, Members }: OpenMembers,
+	id: string,
+	values: ReadonlyArray<{ readonly name: string; readonly email: string }>
+) {
+	const checked = yield* ada.PilasterImportCheck({
+		of: Members.resourceName,
+		rows: values.map((each, at) => ({
+			line: at + 2,
+			id: null,
+			own: `row-${at + 2}`,
+			values: each,
+			names: {},
+			unread: []
+		}))
+	});
+	yield* ada.MemberImport({
+		id,
+		file: 'members.csv',
+		columns: ['Name', 'Email'],
+		rows: values.length,
+		parts: 1,
+		existing: 'change'
+	});
+	yield* ada.PilasterImportRows({
+		id,
+		part: 0,
+		rows: checked.map(({ line, id, revision, met }, at) => ({
+			line,
+			id,
+			revision,
+			met,
+			values: values[at] as never,
+			cells: [],
+			reason: null
+		}))
+	});
+	return checked;
+});
+
 interface Serving extends Release, Partial<Pick<Seams, 'hold' | 'isOff'>> {
 	readonly isEarly?: boolean;
 	readonly ending?: Ending;
