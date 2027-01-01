@@ -164,6 +164,7 @@ export const importTextsOf = ({ listed, by, create, update }: Importing) => {
 			{ fields: at, text: 'No record has the ID named here.' }
 		],
 		titleOf,
+		unfitText,
 		closed,
 		sentenceOf,
 		refusalsOf,

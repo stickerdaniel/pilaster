@@ -417,9 +417,14 @@ export const CutPictures = Html.component({
 			h.div
 				.ref(Strip)
 				.class(
-					'grid shrink-0 auto-cols-[calc((100%-2rem)/5)] grid-flow-col gap-2 overflow-x-auto px-4 pt-4 pb-1 md:auto-cols-[calc((100%-3rem)/5)] md:gap-3'
+					'grid shrink-0 auto-cols-[calc((100%-2rem)/5)] grid-flow-col gap-2 overflow-x-auto px-4 pt-4 pb-1 outline-hidden md:auto-cols-[calc((100%-3rem)/5)] md:gap-3'
 				)
-				.attrs({ role: 'listbox', 'aria-label': 'Photos', 'aria-orientation': 'horizontal' })
+				.attrs({
+					role: 'listbox',
+					'aria-label': 'Photos',
+					'aria-orientation': 'horizontal',
+					tabindex: '-1'
+				})
 				.children(
 					photos.map(
 						(each, number) =>
@@ -544,7 +549,8 @@ export const CutPictures = Html.component({
 						.children(aboutOf(asked, fitting))
 				),
 			h.div
-				.class('flex min-h-0 flex-col overflow-y-auto overscroll-contain')
+				.class('flex min-h-0 flex-col overflow-y-auto overscroll-contain outline-hidden')
+				.attr('tabindex', '-1')
 				.children(
 					photo && stage(parts, photo),
 					asked.length > 1 && strip(),

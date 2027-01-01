@@ -1,12 +1,15 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import {
-	Button,
 	ArrowDownIcon,
 	ArrowUpIcon,
+	Button,
 	clashChoices,
+	cn,
 	Icon,
 	LockIcon,
+	SCROLL_RING,
+	ScrollStop,
 	UserPenIcon,
 	XIcon,
 	type IconData
@@ -110,7 +113,10 @@ export const drawerContent = <Msg>(
 				icon(h, 'ghost', 'Close', XIcon, on.close)
 			),
 		h.div
-			.class('flex min-h-0 flex-auto flex-col gap-3 overflow-y-auto px-4 pt-1 pb-1')
+			.class(
+				cn('flex min-h-0 flex-auto flex-col gap-3 overflow-y-auto px-4 pt-1 pb-1', SCROLL_RING)
+			)
+			.onMount(ScrollStop({ name: title }))
 			.children(
 				h.div
 					.class('flex items-baseline justify-between gap-3')

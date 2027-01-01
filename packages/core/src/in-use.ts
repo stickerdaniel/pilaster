@@ -9,21 +9,11 @@ import { languagesOf } from './languages.ts';
 import { missingIn } from './missing.ts';
 import { pathsOf } from './paths.ts';
 import type { RecordSchema } from './record.ts';
-import { isNeededInUse, unusedValueOf, useIn, type Condition } from './use.ts';
+import { type Condition, copiedFrom, isNeededInUse, unusedValueOf, useIn } from './use.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 
 export type CopyOf = (field: string, finished: Values) => unknown;
-
-export const copiedFrom = (
-	record: RecordSchema,
-	field: string
-): readonly [reference: string, other: string] | undefined => {
-	const path = useIn(record).derives[field];
-	if (path === undefined) return undefined;
-	const [reference = '', other = ''] = path.split('.');
-	return [reference, other];
-};
 
 const decidingIn = (record: RecordSchema, field: string) =>
 	Object.keys(useIn(record).when[field]?.while ?? {});

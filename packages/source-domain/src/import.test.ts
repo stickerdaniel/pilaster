@@ -666,6 +666,7 @@ test('a script that sends a line, a revision or an id beyond the limits is refus
 
 test.each([
 	['price', 'Sales would find the record of a row by price, and this field holds no text'],
+	['secret', 'Sales would find the record of a row by price, and this field holds no text'],
 	['title', 'The field reason of Sales has the title "Why this row stayed out"'],
 	['action', 'Sales has imports and an action with the name Import']
 ] as const)('a server refuses at its start imports with a wrong %s', (mistake, message) =>

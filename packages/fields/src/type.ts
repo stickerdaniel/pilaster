@@ -72,10 +72,13 @@ export interface Entered<Msg> extends Note {
 	readonly label: string;
 	readonly follows: Readonly<Record<string, Schema.Json>> | undefined;
 	readonly waitsFor: string | undefined;
+	readonly loads: boolean;
 	readonly other?: string | undefined;
 	readonly readOnly: boolean;
 	readonly busy: boolean;
 	readonly autofocus: boolean;
+	readonly holds: boolean;
+	readonly keeps: boolean;
 	readonly offer?: Offer | undefined;
 	readonly clash?: Clash<Msg> | undefined;
 	readonly told?: readonly Told[];
@@ -104,6 +107,7 @@ export interface FieldType<Value> {
 	text(shown: Shown<Value>): string;
 	change?(before: Shown<Value>, after: Shown<Value>): readonly [before: string, after: string];
 	tells?(before: Shown<Value>, after: Shown<Value>): string;
+	told?(had: boolean, has: boolean): string;
 	input<Msg>(h: Html.H<Msg>, entered: Entered<Msg>): View.Content<Msg, ReadChoices>;
 	preload?(field: Field): Promise<void>;
 	load?(): Promise<void>;

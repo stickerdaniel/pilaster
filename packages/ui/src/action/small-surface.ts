@@ -9,6 +9,8 @@ import {
 	Icon,
 	Popover,
 	PopoverContent,
+	SCROLL_RING,
+	ScrollStop,
 	XIcon
 } from '#repo/components/internal';
 import {
@@ -79,21 +81,20 @@ export const SmallSurface = surfaceOf((h, { placed, phone, leaving }) => {
 			key: 'form',
 			onEmit: { Submitted: () => SurfaceMessage.ClickedSubmit({ keeps: false }) },
 			view: (form) =>
-				form
-					.root(h.form.ref(SurfaceForm).class('flex min-h-0 flex-auto flex-col'))
-					.children(
-						h.div.class('shrink-0 px-4 pb-4 empty:hidden').children(h.slots.bar),
-						h.div
-							.class('min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 pb-4')
-							.children(h.slots.body),
-						noticeOf(h, run, late, false),
-						h.div
-							.class(
-								'flex shrink-0 items-center justify-end gap-2 border-t bg-muted/50 p-4 max-md:*:flex-1'
-							)
-							.attr('data-slot', 'footer')
-							.children(buttons)
-					)
+				form.root(h.form.ref(SurfaceForm).class('flex min-h-0 flex-auto flex-col')).children(
+					h.div.class('shrink-0 px-4 pb-4 empty:hidden').children(h.slots.bar),
+					h.div
+						.class(cn('min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 pb-4', SCROLL_RING))
+						.onMount(ScrollStop({ name: title }))
+						.children(h.slots.body),
+					noticeOf(h, run, late, false),
+					h.div
+						.class(
+							'flex shrink-0 items-center justify-end gap-2 border-t bg-muted/50 p-4 max-md:*:flex-1'
+						)
+						.attr('data-slot', 'footer')
+						.children(buttons)
+				)
 		}),
 		Button(h, {
 			variant: 'ghost',

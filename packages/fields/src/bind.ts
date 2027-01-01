@@ -6,6 +6,7 @@ import {
 	actionsOf,
 	CHECKED,
 	chosenFrom,
+	copiedFrom,
 	fieldOf,
 	inLanguage,
 	inputOutlinesOf,
@@ -79,6 +80,7 @@ interface Entry<Msg> extends Note {
 	readonly readOnly?: boolean;
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
+	readonly keeps?: boolean;
 	readonly offer?: Offer | undefined;
 	readonly clash?: Clash<Msg> | undefined;
 	readonly told?: readonly Told[];
@@ -106,7 +108,9 @@ interface BoundField<Value> extends Field {
 		record?: Stored
 	) => {
 		readonly follows: Readonly<Record<string, Schema.Json>> | undefined;
+		readonly lead: string | undefined;
 		readonly waitsFor: string | undefined;
+		readonly loads: boolean;
 	};
 	readonly changeOf: (before: unknown, after: unknown) => readonly [before: string, after: string];
 	readonly tells: (before: unknown, after: unknown) => string | undefined;
@@ -241,7 +245,8 @@ export const bindField = <Value>(
 	named: readonly Language[] = [],
 	target?: string,
 	bindColumn = (column: Field, others: Bound): AnyBoundField =>
-		bindField<unknown>(types, column, resource, others)
+		bindField<unknown>(types, column, resource, others),
+	leadOf = (id: string) => id
 ): BoundField<Value> => {
 	const type = typeFor(types, field);
 	const { language, relation, title } = field;
@@ -291,8 +296,9 @@ export const bindField = <Value>(
 		const { offered = false } = field;
 		const isAsked = (id: string) => !offered || id in drafts;
 		if (field.follows.some((id) => !isAsked(id) && record[id] === undefined))
-			return { follows: undefined, waitsFor: undefined };
+			return { follows: undefined, lead: undefined, waitsFor: undefined, loads: false };
 		const missing = field.follows.find((id) => isAsked(id) && !drafts[id]);
+		const lead = missing && leadOf(missing);
 		const valueOf = (id: string) => {
 			const draft = drafts[id] ?? '';
 			return isAsked(id) ? (others[id]?.parse(draft) ?? draft) : record[id];
@@ -305,7 +311,9 @@ export const bindField = <Value>(
 					return typeof id === 'string' ? [[key, id] as const] : [];
 				})
 			]),
-			waitsFor: missing === undefined ? undefined : (others[missing]?.title ?? missing)
+			lead,
+			waitsFor: lead && (others[lead]?.title ?? lead),
+			loads: !!lead && !!drafts[lead]
 		};
 	};
 	const changed = (value: unknown) =>
@@ -335,6 +343,7 @@ export const bindField = <Value>(
 			return [from, to];
 		},
 		tells: (before, after) => {
+			if (type.told) return type.told(!isEmpty(before), !isEmpty(after));
 			const lists = [before, after].map((value) => (isEmpty(value) ? [] : value));
 			const [from, to] = lists.map(changed);
 			return from && to && lists.every(Array.isArray) ? type.tells?.(from, to) : undefined;
@@ -358,6 +367,7 @@ export const bindField = <Value>(
 				readOnly = false,
 				busy = false,
 				autofocus = false,
+				keeps = false,
 				form = '',
 				list,
 				...entry
@@ -381,7 +391,9 @@ export const bindField = <Value>(
 				label,
 				readOnly,
 				busy,
-				autofocus
+				autofocus,
+				holds: !isEmpty(record?.[field.id]),
+				keeps
 			});
 		},
 		preload: async () => type.preload?.(field),
@@ -488,7 +500,8 @@ export const bindFields = <P extends AnyPanel, T extends FieldTypes>(
 			others,
 			named,
 			target?.resourceName,
-			(column, others) => bind(resource, column, others)
+			(column, others) => bind(resource, column, others),
+			(id) => copiedFrom(resource.schema, id)?.[0] ?? id
 		);
 	};
 	const bindAll = (resource: AnyResource, fields: readonly Field[]) => {

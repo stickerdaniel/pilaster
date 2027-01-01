@@ -8,6 +8,8 @@ import {
 	DialogContent,
 	Icon,
 	Kbd,
+	SCROLL_RING,
+	ScrollStop,
 	Switch,
 	XIcon
 } from '#repo/components/internal';
@@ -116,10 +118,12 @@ export const Keys = Html.component({
 					h.div
 						.class(
 							cn(
-								'-my-1 min-h-0 overflow-y-auto py-1',
-								calendar ? 'gap-10 max-md:space-y-5 md:columns-2' : 'space-y-5'
+								'-mx-3 -my-1 min-h-0 overflow-y-auto rounded-md px-3 py-1',
+								calendar ? 'gap-10 max-md:space-y-5 md:columns-2' : 'space-y-5',
+								SCROLL_RING
 							)
 						)
+						.onMount(ScrollStop({ name: 'Keys' }))
 						.children(
 							groupsFor(modKey(), calendar).map(([title, rows]) =>
 								h.div

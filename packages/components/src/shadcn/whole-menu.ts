@@ -79,7 +79,8 @@ export const WholeMenu = Html.component({
 			},
 			onEmit: {
 				RequestedOpen: () => MenuMessage.RequestedOpen(),
-				RequestedClose: () => MenuMessage.RequestedClose(),
+				RequestedClose: ({ reason }) =>
+					reason === 'cancel-open' ? undefined : MenuMessage.RequestedClose(),
 				Picked: ({ value }) =>
 					h.props.items.some((item) => item.value === value && item.link)
 						? undefined

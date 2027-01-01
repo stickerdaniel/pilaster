@@ -5,7 +5,10 @@ let late: typeof Use | undefined;
 
 export const loadUse = async () => (late ??= await import('./in-use.ts'));
 
-const isRuled = (schema: RecordSchema) => Object.keys(useIn(schema).when).length > 0;
+const isRuled = (schema: RecordSchema) => {
+	const { when, derives } = useIn(schema);
+	return Object.keys({ ...when, ...derives }).length > 0;
+};
 
 export const loadUseFor = (schema: RecordSchema) => (isRuled(schema) ? loadUse() : undefined);
 

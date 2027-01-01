@@ -16,11 +16,16 @@ export const memoryStore = (): typeof RecordStore.Service => {
 			?.rowsIn({ where, within, ...(search && { search: { ...search, refers: {} } }) }) ?? [];
 	const opened = new Map<string, OpenedTable>();
 	const { rows, deletedFrom, isDeleted } = memoryDeletions(opened);
+	let hasKeys = false;
 	return {
 		deletions: rows,
 		runs: memoryRuns(undefined, deletedFrom),
 		here: memoryHere(),
 		notices: memoryNotices(),
+		secretKeys: {
+			stands: () => Effect.sync(() => hasKeys),
+			write: () => Effect.sync(() => void (hasKeys = true))
+		},
 		counts: (asked, most) =>
 			Effect.forEach(asked, ({ table, selection }) =>
 				orLeftOut(

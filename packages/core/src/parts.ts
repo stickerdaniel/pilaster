@@ -9,10 +9,11 @@ import { defaultMistake, holdsReferences, languagesMistake, outlineOf } from './
 import { textsOf } from './languages.ts';
 import { atMostParts, eachPartOnce, MOST_PARTS, partsIn, type ListOfParts } from './part-list.ts';
 import type { FieldOf, RecordSchema } from './record.ts';
+import { secretIn } from './secret.ts';
 import type { Noun } from './words.ts';
 
 const HOLDS =
-	'A part holds the fields of a record, except lists of references, parts, and keys and values';
+	'A part holds the fields of a record, except lists of references, parts, keys and values, and secrets';
 
 const emptyIn = (schema: Schema.Constraint) => {
 	const accepts = Schema.is(Schema.toType(schema));
@@ -22,6 +23,7 @@ const emptyIn = (schema: Schema.Constraint) => {
 const mistakeIn = (field: string, schema: Schema.Constraint) => {
 	if (partsIn(schema)) return `holds parts. ${HOLDS}`;
 	if (holdsEntries(schema)) return `holds keys and values. ${HOLDS}`;
+	if (secretIn(schema)) return `holds a secret. ${HOLDS}`;
 	if (holdsReferences(schema)) return `holds a list of references. ${HOLDS}`;
 	if (SchemaAST.isOptional(schema.ast))
 		return 'may be left out, and a table shows each field of a part. Use Schema.NullOr';

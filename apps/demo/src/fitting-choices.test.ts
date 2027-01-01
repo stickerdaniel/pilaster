@@ -131,25 +131,30 @@ test('a hall that a person picks after another one fell stays', () =>
 		})
 	));
 
-test('a person empties a side hall whose hall they took away', () =>
+test('a side hall leaves with the hall that a person takes away, and comes back with it', () =>
 	run(
 		Effect.gen(function* () {
 			const { side, pick, save, kept } = yield* talkWith(HALLS, true);
 			yield* pick('Hall (optional)', 'None');
+			yield* side.toHaveText('Choose a hall first');
+			yield* pick('Hall (optional)', 'Small');
 			yield* side.toHaveText('Small');
-			yield* pick('Side (optional)', 'None');
+			yield* pick('Hall (optional)', 'Large');
+			yield* side.toHaveText('Large');
+			yield* pick('Hall (optional)', 'None');
+			yield* side.toHaveText('Choose a hall first');
 			yield* save;
 			expect(yield* kept).toMatchObject({ people: 10, hallId: null, sideId: null });
 		})
 	));
 
-test('a person empties a side hall whose hall fell', () =>
+test('a side hall leaves with a hall that is too small', () =>
 	run(
 		Effect.gen(function* () {
-			const { hall, type, pick, save, kept } = yield* talkWith(HALLS, true);
+			const { hall, side, type, save, kept } = yield* talkWith(HALLS, true);
 			yield* type('1000');
 			yield* hall.toHaveText('Choose a hall');
-			yield* pick('Side (optional)', 'None');
+			yield* side.toHaveText('Choose a hall first');
 			yield* save;
 			expect(yield* kept).toMatchObject({ people: 1000, hallId: null, sideId: null });
 		})

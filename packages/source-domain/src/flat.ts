@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import * as SchemaAST from 'effect/SchemaAST';
 import * as Struct from 'effect/Struct';
 import type { UnionToIntersection } from 'effect/Types';
+import { ofAggregate, secretMistake, withMarks } from './secrets.ts';
 import {
 	CHECKED,
 	acceptsNull,
@@ -38,6 +39,9 @@ import {
 	unsetOf,
 	type Mistake,
 	type RecordSchema,
+	secretIn,
+	type SecretField,
+	type SecretOf,
 	type TextsOf
 } from '#repo/core/internal';
 
@@ -65,7 +69,7 @@ const keptMistake = <F extends string>(field: F) =>
 	`The aggregate keeps the field ${field} itself, so leave it out of the schema or give yours another name` as const;
 
 const nestedMistake = <F extends string>(field: F) =>
-	`The field ${field} holds more than Records.Aggregate can keep. It takes texts, numbers, booleans, choices, files, references and lists of texts or references, each also as NullOr. Declare an aggregate with other fields by hand` as const;
+	`The field ${field} holds more than Records.Aggregate can keep. It takes texts, numbers, booleans, choices, files, secrets, references and lists of texts or references, each also as NullOr. Declare an aggregate with other fields by hand` as const;
 
 const missingMistake = <F extends string>(field: F) =>
 	`The field ${field} can be missing from the record. Make it Schema.NullOr(...), so that it is empty instead` as const;
@@ -109,6 +113,7 @@ type Nested<S extends RecordSchema> = {
 		| PartHeldIn<S['fields'][F & keyof S['fields']]>
 		| Extract<S['fields'][F & keyof S['fields']], ListOfEntries>
 		| Extract<IsAttachment<S['fields'][F & keyof S['fields']]>, true>
+		| Extract<IsAttachment<S['fields'][F & keyof S['fields']], SecretField>, true>
 	] extends [never]
 		? IsKeepable<KindOf<S['Type'][F]>> extends true
 			? never
@@ -227,7 +232,7 @@ const checkKeepable = (fields: ReadonlyArray<readonly [string, Schema.Constraint
 			continue;
 		}
 		const texts = textsOf(schema).map(({ schema }) => schema);
-		const isWhole = holdsEntries(schema) || fileIn(schema) !== undefined;
+		const isWhole = [holdsEntries, fileIn, secretIn].some((holds) => holds(schema));
 		if (!isWhole && !(texts.length > 0 ? texts : [schema]).every(isKeepable))
 			refuse(nestedMistake(field));
 		const accepts = Schema.is(Schema.toType(schema));
@@ -235,7 +240,7 @@ const checkKeepable = (fields: ReadonlyArray<readonly [string, Schema.Constraint
 			refuse(listedMistake(field));
 		if ([schema, ...texts].some(isChanging)) refuse(changingMistake(field));
 		const [mistake] = [schema, ...texts].flatMap(
-			(each) => languagesMistake(each) ?? defaultMistake(each) ?? []
+			(each) => languagesMistake(each) ?? defaultMistake(each) ?? secretMistake(each) ?? []
 		);
 		if (mistake) refuse(`The field ${field} ${mistake}`);
 	}
@@ -251,8 +256,12 @@ export type Stamped<S extends RecordSchema> = Schema.Struct<
 > &
 	RecordSchema;
 
-export const stampedOf = <S extends RecordSchema>({ fields }: Recorded<S>) =>
-	Schema.Struct({ ...fields, ...STAMPS }) as unknown as Stamped<S>;
+export const stampedOf = <S extends RecordSchema>(name: string, { fields }: Recorded<S>) =>
+	Schema.Struct({ ...withMarks(fields, name), ...STAMPS }) as unknown as Stamped<S>;
+
+export type Readable<S extends RecordSchema> = [SecretOf<S>] extends [never]
+	? S['Type']
+	: Omit<S['Type'], SecretOf<S>>;
 
 export const withListPlace = ({ fields }: RecordSchema): RecordSchema =>
 	Schema.Struct({
@@ -343,7 +352,7 @@ export const partOf = <S extends RecordSchema>({ fields }: S) =>
 	Schema.Struct(partsOf(seenIn(storedIn(fields)))) as unknown as Schema.Codec<PartOf<S>>;
 
 const mapFields = <A>(
-	{ fields }: RecordSchema,
+	fields: Schema.Struct.Fields,
 	change: (schema: Schema.Constraint, field: string) => A
 ) =>
 	Object.fromEntries(
@@ -353,12 +362,13 @@ const mapFields = <A>(
 	);
 
 export const inputsOf = <S extends RecordSchema, Copied = never>(
-	schema: S,
+	name: string,
+	{ fields }: S,
 	{ when, derives }: Use
 ) =>
 	Struct.omit(
-		mapFields(schema, (field, name) =>
-			isFilledIn(field) || isNeededInUse(field, when[name]) ? mayLack(field) : field
+		mapFields(ofAggregate(fields, name), (field, id) =>
+			isFilledIn(field) || isNeededInUse(field, when[id]) ? mayLack(field) : field
 		),
 		Object.keys(derives)
 	) as unknown as Inputs<S, Copied>;
@@ -367,18 +377,21 @@ export const unsentIn = (
 	schema: RecordSchema,
 	when: Conditions
 ): Readonly<Record<string, unknown>> =>
-	mapFields(schema, (field, name) =>
+	mapFields(schema.fields, (field, name) =>
 		isNeededInUse(field, when[name]) ? undefined : initialOf(field)
 	);
 
 export const initialsOf = (schema: RecordSchema): Readonly<Record<string, unknown>> =>
-	mapFields(schema, initialOf);
+	mapFields(schema.fields, initialOf);
 
 export const unsetIn = (schema: RecordSchema): Readonly<Record<string, unknown>> =>
-	mapFields(schema, unsetOf);
+	mapFields(schema.fields, unsetOf);
 
 export const changesOf = <S extends RecordSchema, Copied = never>(
+	name: string,
 	{ fields }: S,
 	copies: Use['derives']
 ) =>
-	changesIn(Struct.omit(fields, ['id', ...Object.keys(copies)])) as unknown as Changes<S, Copied>;
+	changesIn(
+		Struct.omit(ofAggregate(fields, name), ['id', ...Object.keys(copies)])
+	) as unknown as Changes<S, Copied>;

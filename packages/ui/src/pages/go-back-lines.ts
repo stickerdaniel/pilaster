@@ -317,6 +317,7 @@ export const planOf = (
 
 	const causeIn = (field: string) => causeOf(schema, field, found.typedOver) ?? null;
 
+	const hasLine = (id: string) => lines.some((line) => line.id === id);
 	const troubles = (): readonly Trouble[] => {
 		const { barred = [], needed = [] } = found;
 		if (barred.length > 0)
@@ -330,7 +331,8 @@ export const planOf = (
 		);
 		const all = own.length > 0 ? own : misfitsIn(kit, entries, drafts, found, newest.record);
 		return all.map(({ inputs, message }) => ({
-			line: inputs.find((id) => backIds.includes(id) || needed.includes(id)) ?? null,
+			line:
+				inputs.find((id) => backIds.includes(id) || (needed.includes(id) && hasLine(id))) ?? null,
 			message,
 			isClash: false
 		}));
@@ -514,10 +516,12 @@ const goneTold = (kit: Kit, newest: AnyRow, { field: path, part, now, ...stay }:
 	return lost(`${about} of ${title} will ${isToday ? 'stay as it is today' : 'be empty'}.`);
 };
 
-export const staysIn = (kit: Kit, { newest, past }: Held, { lines }: Plan) => {
+export const staysIn = (kit: Kit, { newest, past }: Held, { lines, emptied }: Plan) => {
 	const gone = past.stays.filter(({ why }) => why === 'gone');
 	const owners = [...new Set(gone.map(({ field }) => field.split('.')[0] ?? field))];
-	const others = past.stays.filter(({ why }) => why !== 'gone' && why !== 'copied');
+	const others = past.stays.filter(
+		({ field, why }) => why !== 'gone' && why !== 'copied' && !emptied.includes(field)
+	);
 	const copies = Map.groupBy(
 		past.stays.filter(({ why }) => why === 'copied'),
 		({ field }) => copiedFrom(kit.resource.schema, field)?.[0] ?? ''

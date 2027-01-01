@@ -48,6 +48,7 @@ import {
 } from '#repo/core/internal';
 import {
 	fitted,
+	NONE,
 	UNTOLD,
 	followersOf,
 	isRefused as isRefusedRead,
@@ -93,9 +94,9 @@ import {
 	problemsIn,
 	sentIn,
 	stillTold,
-	storedBeside,
 	suggestedIn,
 	typedIn,
+	valueIn,
 	wholeTitleOf,
 	withoutRefused,
 	type Drafts,
@@ -110,6 +111,7 @@ import {
 	Before,
 	doneWith,
 	labelsOf,
+	SECRETS_CLOSED,
 	surfaceTitle,
 	TypedAhead,
 	valuesOf,
@@ -209,6 +211,7 @@ const FormModel = Schema.Struct({
 	shown: Names,
 	appeared: Names,
 	waiting: Names,
+	carried: Schema.Struct({ brought: Schema.Record(Schema.String, Held), awaited: Names }),
 	fallen: Schema.Record(Schema.String, Schema.Struct({ id: Schema.String, label: Schema.String })),
 	submits: Schema.Boolean,
 	stopped: Schema.Boolean,
@@ -239,8 +242,8 @@ const knownLabels = (labels: Labels) =>
 
 const isSame = (one: AnyRow, other: AnyRow | null) =>
 	Equal.equals(
-		[one.record, one.withheld, one.locked, one.seenAt],
-		[other?.record, other?.withheld, other?.locked, other?.seenAt]
+		[one.record, one.withheld, one.locked, one.seenAt, one.secrets],
+		[other?.record, other?.withheld, other?.locked, other?.seenAt, other?.secrets]
 	);
 
 const missedIn = (rejection: unknown, inputs: readonly string[]) =>
@@ -267,7 +270,7 @@ const NotInUse = <Msg>(h: Html.H<Msg>, text: string, used: boolean) =>
 			h.p.attr('role', 'status').children(!used && text)
 		);
 
-const WITHOUT_SHORT_TEXT: readonly string[] = ['markdown', 'code', 'file', 'relations'];
+const WITHOUT_SHORT_TEXT: readonly string[] = ['markdown', 'code', 'file', 'relations', 'secret'];
 
 const copyLabel = (label: string) => `Copy ${label.toLowerCase()}`;
 
@@ -418,6 +421,11 @@ export const recordFormOf = (
 
 	const actionIn = ({ seen }: Pick<FormModel, 'seen'>): AnyAction | undefined =>
 		(seen.action === null ? undefined : kit.actionNamed(seen.action)) ?? fallback;
+	const asksForSecret = (model: FormModel) => {
+		const action = actionIn(model);
+		const inputs = model.open && action ? Object.values(kit.inputs(action)) : [];
+		return inputs.some(({ kind }) => kind === 'secret');
+	};
 	const isForm = (action: AnyAction | undefined) => action === kit.create || action === kit.update;
 	const linking = (model: Pick<FormModel, 'seen'>) =>
 		links?.adds(actionIn(model)) ? links : undefined;
@@ -432,13 +440,24 @@ export const recordFormOf = (
 		const record = model.row?.record ?? null;
 		const states = [model.newest, model.row].flatMap((state) => state ?? []);
 		const { many } = model.seen;
-		const shown = action
+		const own = action
 			? entriesOf(kit, action, states[0]?.record, many ? undefined : linesFor, !many && !!files)
 			: [];
+		const shown = rule?.withCopies(kit, own) ?? own;
 		const all = many ? shown.filter(({ asked }) => asked) : shown;
-		const { drafts, seen, row, newest } = model;
-		const found = accessIn(kit, all, drafts, seen.person, row, newest, model.shown, action?.sets);
-		const used = rule?.usedAmong(kit, all, found, record);
+		const { drafts, seen, row, newest, carried } = model;
+		const found = accessIn(
+			kit,
+			all,
+			drafts,
+			seen.person,
+			row,
+			newest,
+			model.shown,
+			action?.sets,
+			carried.brought
+		);
+		const used = rule?.usedAmong(kit, all, found, record, carried.awaited);
 		const entries = used?.entries ?? all;
 		const access = found.now;
 		const open = openIn(entries, access);
@@ -452,6 +471,7 @@ export const recordFormOf = (
 			all,
 			entries,
 			absent: used?.absent ?? [],
+			used,
 			found,
 			access,
 			open,
@@ -479,36 +499,59 @@ export const recordFormOf = (
 		...lost
 	];
 
-	const recordOf = ({ row, drafts }: FormModel) =>
-		row ? storedBeside(kit, row.record, drafts) : undefined;
+	type Viewed = Pick<ReturnType<typeof viewOf>, 'open' | 'used'>;
+	const recordOf = ({ row }: FormModel, { used }: Viewed) => ({ ...row?.record, ...used?.copies });
 
-	const choicesAsked = (model: FormModel, open: readonly Entry[]) =>
-		open.flatMap(({ field: { id, relation, followed } }) => {
-			const { follows, waitsFor } = followed(model.drafts, recordOf(model));
+	const followedIn = (model: FormModel, view: Viewed, { followed }: Entry['field']) =>
+		followed({ ...model.drafts, ...view.used?.waits }, recordOf(model, view));
+
+	const choicesAsked = (model: FormModel, view: Viewed = viewOf(model)) => {
+		const { open } = view;
+		const carried = rule?.carriedAmong(schema, open, model);
+		return open.flatMap(({ field }) => {
+			const { id, relation } = field;
+			const { follows, waitsFor } = followedIn(model, view, field);
 			const form = formOf(model);
 			if (!relation || waitsFor !== undefined || id === ownEnd(model)) return [];
 			const other = otherAt(model, id);
 			const asked = { resource: resourceName, form, field: id, follows, search: '', ...other };
-			const held = model.waiting.includes(id) ? [model.drafts[id], model.fallen[id]?.id] : [];
+			const held = [
+				model.waiting.includes(id) || carried?.includes(id) ? model.drafts[id] : '',
+				model.waiting.includes(id) ? model.fallen[id]?.id : ''
+			];
 			return [asked, ...held.flatMap((chosen) => (chosen ? [{ ...asked, chosen }] : []))];
 		});
+	};
 
 	type ReadSoFar = Pick<Component.KeyedResults<typeof ReadChoices>, 'get'>;
 	const NOTHING_YET: ReadSoFar = { get: () => Option.none() };
+
+	const unasked = (model: FormModel, id: string, chosen?: string): Choices | undefined => {
+		const { drafts, base } = model;
+		const view = viewOf(model);
+		const fieldAt = (at: string) => view.open.find(({ field }) => field.id === at)?.field;
+		const field = fieldAt(id);
+		const { lead = '', loads } = field ? followedIn(model, view, field) : {};
+		if (loads) return undefined;
+		const isAsOpened = drafts[lead] === base.drafts[lead] && chosen === base.drafts[id];
+		return fieldAt(lead)?.relation && !isAsOpened ? NONE : UNTOLD;
+	};
 
 	const choicesIn = (
 		model: FormModel,
 		results: ReadSoFar,
 		id: string,
-		chosen?: string
+		chosen?: string,
+		once = false
 	): Choices | undefined => {
-		const { open } = viewOf(model);
-		const asked = choicesAsked(model, open).find(({ field }) => field === id);
-		if (!asked) return UNTOLD;
+		const asked = choicesAsked(model).find(({ field }) => field === id);
+		if (!asked) return unasked(model, id, chosen);
 		const question = chosen === undefined ? asked : { ...asked, chosen };
 		const answer = Option.map(results.get(question), ({ result }) => result);
 		if (Option.exists(answer, isRefusedRead)) return UNTOLD;
-		return Option.getOrUndefined(Option.flatMap(answer, AsyncResult.value));
+		return Option.getOrElse(Option.flatMap(answer, AsyncResult.value), () =>
+			once && Option.exists(answer, AsyncResult.isFailure) ? UNTOLD : undefined
+		);
 	};
 
 	const helpFor = (
@@ -525,8 +568,9 @@ export const recordFormOf = (
 		if (model.row && actionIn(model) === kit.update && isEdited) {
 			const owner = ownerOf(entry);
 			const lasting = kit.lastingIn([owner]);
+			const isSet = field.kind === 'secret' && valueIn(model.row.record, field) != null;
 			return [
-				`Was ${textOf(before, model.base.labels[id]) || 'empty'}`,
+				`Was ${isSet ? 'set' : textOf(before, model.base.labels[id]) || 'empty'}`,
 				...(lasting === '' ? [] : [lasting])
 			].join('. ');
 		}
@@ -542,7 +586,29 @@ export const recordFormOf = (
 	const isUploading = (model: FormModel) =>
 		isAsking(model) || (files?.unfinishedIn(viewOf(model).open, model).running.length ?? 0) > 0;
 
-	const withHelp = (typed: FormModel, results: ReadSoFar): FormModel => {
+	const turned = (before: FormModel, after: FormModel): FormModel => {
+		const view = viewOf(after);
+		return {
+			...after,
+			writable: writableIn(after, view.lost),
+			...rule?.turnedIn(kit, viewOf(before), view, before.appeared, after)
+		};
+	};
+
+	const carry = (model: FormModel, results: ReadSoFar): FormModel => {
+		const carried = rule?.broughtTo(
+			kit,
+			model,
+			() => viewOf(model).open,
+			(id, chosen) => choicesIn(model, results, id, chosen, true)
+		);
+		return !carried || Equal.equals(carried, model.carried)
+			? model
+			: turned(model, { ...model, carried });
+	};
+
+	const withHelp = (given: FormModel, results: ReadSoFar): FormModel => {
+		const typed = carry(given, results);
 		const view = viewOf(typed);
 		const { all, entries, before } = view;
 		const drafts = files?.withArrived(all, typed) ?? typed.drafts;
@@ -642,6 +708,7 @@ export const recordFormOf = (
 			waiting: entries.flatMap(({ field: { id, kind } }) =>
 				id in given && kind === 'relation' && id !== ownEnd({ seen }) ? [id] : []
 			),
+			carried: { brought: {}, awaited: [] },
 			fallen: {},
 			submits: false,
 			stopped: false,
@@ -711,7 +778,8 @@ export const recordFormOf = (
 	});
 
 	const withNewest = (model: FormModel, newest: AnyRow): FormModel => {
-		const { all: entries, before, changed } = viewOf(model);
+		const { all, before, changed, used } = viewOf(model);
+		const entries = all.filter(({ field: { id } }) => !(id in (used?.copied ?? {})));
 		const stored = draftsOf(entries, newest);
 		const inLines = entries.flatMap(({ field: { id }, lines }) => (lines ? [id] : []));
 		const settled = entries.flatMap(({ field: { id }, lines }) =>
@@ -753,7 +821,8 @@ export const recordFormOf = (
 			: next;
 	};
 
-	const settle = (model: FormModel, results: ReadSoFar): FormModel => {
+	const settle = (typed: FormModel, results: ReadSoFar): FormModel => {
+		const model = carry(typed, results);
 		const action = actionIn(model);
 		if (!action || model.waiting.length === 0) return withHelp(model, results);
 		const { drafts, labels, waiting, fallen } = fitted(
@@ -771,15 +840,6 @@ export const recordFormOf = (
 		};
 		const next = { ...model, base, drafts, labels, waiting, fallen };
 		return withHelp({ ...next, writable: writableIn(next, viewOf(next).lost) }, results);
-	};
-
-	const turned = (before: FormModel, after: FormModel): FormModel => {
-		const view = viewOf(after);
-		return {
-			...after,
-			writable: writableIn(after, view.lost),
-			...rule?.turnedIn(schema, viewOf(before), view, before.appeared, after.problems)
-		};
 	};
 
 	const type = (
@@ -914,10 +974,17 @@ export const recordFormOf = (
 	};
 
 	const submit = ($: Step, model: FormModel, isLate = false) => {
-		if (model.waiting.length > 0 || isAsking(model)) return $.set({ ...model, submits: true });
-		const { action, entries, found, open, missing, typed, changed, lost, losses } = viewOf(model);
+		const awaits = model.waiting.length + model.carried.awaited.length > 0;
+		if (awaits || isAsking(model)) return $.set({ ...model, submits: true });
+		const { action, entries, found, open, missing, typed, changed, lost, losses, used } =
+			viewOf(model);
 		if (!action) return $.set(model);
-		const problems = problemsIn(action, open, model.drafts, model.base.drafts);
+		const problems = problemsIn(
+			action,
+			open,
+			{ ...model.drafts, ...used?.waits },
+			model.base.drafts
+		);
 		if (missing.length > 0) return $.set({ ...model, submits: false, named: true, problems });
 		const isEmpty = action === kit.update && changed.length === 0;
 		const goesOn = isLate && action === kit.update;
@@ -1199,6 +1266,7 @@ export const recordFormOf = (
 					writable: idle.writable,
 					told: idle.told,
 					suggested: idle.suggested,
+					carried: idle.carried,
 					files: idle.files,
 					weighed: idle.weighed,
 					drafts: { ...fresh.drafts, ...Object.fromEntries(mine(typed.drafts)) },
@@ -1237,8 +1305,19 @@ export const recordFormOf = (
 		queries: {
 			choices: {
 				queryMany: ReadChoices,
-				args: ({ model }) => (model.open ? choicesAsked(model, viewOf(model).open) : []),
+				args: ({ model }) => (model.open ? choicesAsked(model) : []),
 				onChange: () => FormMessage.LoadedChoices()
+			},
+			available: {
+				query: queries.ReadAvailable,
+				args: ({ model }) => (asksForSecret(model) && !model.row ? {} : undefined)
+			},
+			found: {
+				query: queries.ReadRecord,
+				args: ({ model }) =>
+					asksForSecret(model) && model.row && !model.row.secrets
+						? { id: model.row.record.id }
+						: undefined
 			}
 		}
 	}).make({
@@ -1276,7 +1355,8 @@ export const recordFormOf = (
 						submits: model.submits && upload.asks,
 						files: files.started(model, input, upload)
 					});
-				const asked = model.adding?.asked(formOf(model), model, typed);
+				const record = recordOf(model, viewOf(model));
+				const asked = model.adding?.asked(formOf(model), { ...model, record }, typed);
 				return asked
 					? $.set({ ...model, ...asked })
 					: told(
@@ -1389,6 +1469,13 @@ export const recordFormOf = (
 			const view = viewOf(model);
 			const { action, entries, absent, found, access, open: openEntries, changed, lost } = view;
 			const problems: readonly Problem[] = [...view.losses, ...model.problems];
+			const alone = valuesOf(Option.getOrUndefined(AsyncResult.value(h.queries.available)) ?? {});
+			const { secrets } =
+				[
+					newest,
+					Option.getOrUndefined(AsyncResult.value(h.queries.found)),
+					alone[action?.actionName ?? ''] as Pick<AnyRow, 'secrets'> | undefined
+				].find((each) => each?.secrets) ?? {};
 			const run = runOf(model);
 			const busy = run._tag !== 'Idle' && run._tag !== 'Lacking';
 			const framed = isForm(action);
@@ -1418,7 +1505,7 @@ export const recordFormOf = (
 			const locked = visible.filter(
 				({ field: { id } }) => access.get(id) !== 'open' && !lost.includes(id)
 			);
-			const drafts = { ...model.drafts, ...draftsOf(locked, newest) };
+			const drafts = { ...model.drafts, ...draftsOf(locked, newest), ...view.used?.copied };
 			const stored = newest ? labelsOf(newest) : {};
 			const labels = {
 				...model.labels,
@@ -1551,7 +1638,8 @@ export const recordFormOf = (
 				const { field, optional } = entry;
 				const { id, language, size } = field;
 				const isLost = lost.includes(id);
-				const isLocked = access.get(id) !== 'open' || isUnused(entry, section);
+				const isShut = field.kind === 'secret' && secrets?.closed === true;
+				const isLocked = access.get(id) !== 'open' || isUnused(entry, section) || isShut;
 				const lines = linesOf(entry, isAlone, isLocked);
 				if (lines) return h.div.key(id).class('grid min-w-0 xl:col-span-full').children(lines);
 				const problem = isLost
@@ -1565,7 +1653,7 @@ export const recordFormOf = (
 					optional,
 					busy,
 					autofocus: !paged && entry === first,
-					help: isLost ? undefined : help[id],
+					help: isLost ? undefined : isShut ? SECRETS_CLOSED : help[id],
 					reserved: isLost ? undefined : notes[id],
 					error: clash ? undefined : problem?.message,
 					repeats: noted !== id,
@@ -1587,11 +1675,12 @@ export const recordFormOf = (
 							})
 						: field.input(h, {
 								...about,
-								drafts,
-								record: recordOf(model),
+								drafts: rule?.draftsFor(entry, drafts, view) ?? drafts,
+								record: recordOf(model, view),
 								label: labels[id],
 								missing: lacking.includes(field),
 								readOnly: isLocked,
+								keeps: entry.mayBeLeftOut,
 								invalid: problem !== undefined && !clash,
 								told: toldIn(id),
 								onKept: keptAt(id),

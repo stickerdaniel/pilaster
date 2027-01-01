@@ -37,6 +37,8 @@ export {
 	dismissOfMany,
 	fileTakenIn,
 	heldTakenIn,
+	secretInputsOf,
+	secretTakenIn,
 	relationsIn,
 	relationsOf,
 	referredIn,
@@ -94,14 +96,13 @@ export {
 	type AvailableAlone,
 	type AvailableOn
 } from './availability.ts';
-export { acceptsNull, hasDefault, isList, itemsOf } from './ast.ts';
+export { acceptsNull, hasDefault, isList, itemsOf, present } from './ast.ts';
 export { hitOf, lineOf, valueIn, type Hit } from './hit.ts';
 export { decodedIn, encodedIn } from './stored.ts';
 export { leavesOut } from './count-input.ts';
 export { hangingFor, namingOf, type Hanging, type Naming } from './hanging.ts';
 export {
 	conditionTextOf,
-	copiedFrom,
 	isEmptyAt,
 	isUnusedValue,
 	leadingTo,
@@ -174,6 +175,17 @@ export {
 	type IsAttachment,
 	type PictureShape
 } from './file.ts';
+export {
+	inPlaceOf,
+	isMark,
+	MARK,
+	PLAIN_BOX,
+	plainSecret,
+	secretIn,
+	secretsIn,
+	SecretBox,
+	type SecretOf
+} from './secret.ts';
 export {
 	labelIn,
 	languageOf,
@@ -352,6 +364,7 @@ export { printShapeLines, shapeFor, shapeLines, shapeOf } from './shape.ts';
 export { ROWS_AT_ONCE, sourceServiceOf, type SourceOf } from './source.ts';
 export { keepsTimes, TIMES, type Times } from './times.ts';
 export {
+	copiedFrom,
 	isFilledIn,
 	isNeededInUse,
 	keepUse,

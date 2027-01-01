@@ -298,6 +298,39 @@ export const drawn = (page: Page) =>
 		() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
 	);
 
+export const holdFrames = async (page: Page) => {
+	const frames = await page.evaluateHandle(() => {
+		const draw = window.requestAnimationFrame;
+		const held: FrameRequestCallback[] = [];
+		window.requestAnimationFrame = (run) => held.push(run);
+		const next = () => {
+			for (const run of held.splice(0)) run(performance.now());
+		};
+		const release = () => {
+			window.requestAnimationFrame = draw;
+			next();
+		};
+		return { next, release };
+	});
+	const isFocused = (target: Locator) =>
+		target.evaluateAll((found) => found.includes(document.activeElement as HTMLElement));
+	return {
+		until: (target: Locator) =>
+			expect(async () => {
+				if (await isFocused(target)) return;
+				await frames.evaluate(({ next }) => next());
+				expect(await isFocused(target)).toBe(true);
+			}).toPass({ intervals: [150] }),
+		release: () => frames.evaluate(({ release }) => release())
+	};
+};
+
+export const leaveAndReturn = (control: Locator) =>
+	control.evaluate((node: HTMLElement) => {
+		node.blur();
+		node.focus();
+	});
+
 export const tabTo = async (target: Locator) => {
 	for (let presses = 0; presses < 100; presses += 1) {
 		const way = await target.evaluate((node) => {

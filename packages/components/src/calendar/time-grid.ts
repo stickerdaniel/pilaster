@@ -301,46 +301,49 @@ export const TimeGrid = <Msg, R = never>(
 										),
 									notice && h.div.class('sticky left-0 w-[100cqw] max-w-full').children(notice),
 									rows > 0 &&
-										h.div.class('flex max-h-26 overflow-y-auto border-b bg-background').children(
-											h.span
-												.class(
-													cn(
-														GUTTER,
-														'z-10 bg-background pr-2 text-right text-xs leading-7.75 whitespace-nowrap text-muted-foreground'
+										h.div
+											.class('flex max-h-26 overflow-y-auto border-b bg-background outline-hidden')
+											.attr('tabindex', '-1')
+											.children(
+												h.span
+													.class(
+														cn(
+															GUTTER,
+															'z-10 bg-background pr-2 text-right text-xs leading-7.75 whitespace-nowrap text-muted-foreground'
+														)
 													)
-												)
-												.children('All day'),
-											h.div
-												.class('relative flex min-w-0 flex-1')
-												.attr('data-bars', '')
-												.style({ height: `${Math.min(rows, ROWS * 4) * BAR + 7}px` })
-												.children(
-													columns.map(({ key }) =>
-														h.span.key(key).class(cn('border-l', columnClass))
-													),
-													bars.map(({ span: entry, first, last, lane }) =>
-														EntryButton(h, {
-															...shared,
-															entry,
-															place: columns[first]?.key ?? ''
-														})
-															.class(
-																'calendar-entry absolute ml-0.5 h-6 overflow-hidden rounded-sm pr-1 pl-2.5 text-left text-xs font-medium whitespace-nowrap outline-hidden'
-															)
-															.style({
-																'--calendar': `var(--calendar-${entry.color})`,
-																top: `${4 + lane * BAR}px`,
-																left: `${(first / columns.length) * 100}%`,
-																width: `calc(${((last - first + 1) / columns.length) * 100}% - 9px)`
+													.children('All day'),
+												h.div
+													.class('relative flex min-w-0 flex-1')
+													.attr('data-bars', '')
+													.style({ height: `${Math.min(rows, ROWS * 4) * BAR + 7}px` })
+													.children(
+														columns.map(({ key }) =>
+															h.span.key(key).class(cn('border-l', columnClass))
+														),
+														bars.map(({ span: entry, first, last, lane }) =>
+															EntryButton(h, {
+																...shared,
+																entry,
+																place: columns[first]?.key ?? ''
 															})
-															.children(
-																!isAmongRooms && entry.place
-																	? `${entry.title}, ${entry.place}`
-																	: entry.title
-															)
+																.class(
+																	'calendar-entry absolute ml-0.5 h-6 overflow-hidden rounded-sm pr-1 pl-2.5 text-left text-xs font-medium whitespace-nowrap outline-hidden'
+																)
+																.style({
+																	'--calendar': `var(--calendar-${entry.color})`,
+																	top: `${4 + lane * BAR}px`,
+																	left: `${(first / columns.length) * 100}%`,
+																	width: `calc(${((last - first + 1) / columns.length) * 100}% - 9px)`
+																})
+																.children(
+																	!isAmongRooms && entry.place
+																		? `${entry.title}, ${entry.place}`
+																		: entry.title
+																)
+														)
 													)
-												)
-										)
+											)
 								),
 							h.div.class('isolate flex h-288').children(
 								h.div

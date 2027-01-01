@@ -368,7 +368,7 @@ export class Mugs extends Records.Resource('Mugs', {
 - `noun` gives the words for one part and for many, such as `{ one: 'size', other: 'sizes' }`. Without it, they come from the name of the field.
 - The page of a record shows the parts as a table. A cell in a list says "3 sizes".
 - Parts whose `title` is a file take [several files](files.md#several-files) at once.
-- A part holds each kind of field that a record holds, except lists of references, parts, and keys and values. The server names a field of another kind when it starts.
+- A part holds each kind of field that a record holds, except lists of references, parts, keys and values, and secrets. The server names a field of another kind when it starts.
 - A record from before the list existed has no parts.
 - The server checks each part like a record. A [check over several fields](resources.md#check-several-fields-together) of the part gets the values of one part. A check of the record can name a part with the path `['sizes', 1, 'price']`.
 - `access` holds for the whole list. A person who may not read `sizes` finds no part on the page, in the list and in the history.
@@ -530,7 +530,7 @@ export class BookingRecord extends Records.Aggregate('Booking', {
 - `where` answers with a filter on the other record, as a [lens](lenses.md) has it. `record` has the `id` and the fields of `follows`, and the `id` of a new record is `''`.
 - Without `follows`, the condition is the same for each record. The key `'visits.roomId'` stands for the field of a [part](#parts-of-a-record), and `record` is the part then. A [link](resources.md#link-two-records) takes `offers` too.
 - The condition narrows. A person is offered the records that they may see and that fit.
-- A person fills in the followed field first, also when it may be empty. Until then, an empty room reads "Choose a building first". A room that was chosen before stays there without a building, and the person can empty it.
+- A person fills in the followed field first, also when it may be empty. Until then, an empty room reads "Choose a building first". A room leaves the field with the building that a person takes away, and it comes back with it. A record that has a room and no building keeps the room until a person empties it.
 - The form asks the server about the chosen room when the building changes, and the room leaves the field when it does not fit. The only room that fits is filled in. The room that the person chose comes back as soon as it fits again, also in place of the filled-in one. In a part, the room stays in the field, and the server checks it at the save.
 - The server asks the same condition at each save. A form, an [import](import.md), an [agent](agents.md) and a run on many records are refused with `ReferenceRefused`, and the field says "Aula does not fit the building. Choose a room of this building."
 - A room that a booking has already stays, also after it closed. A new choice has to fit.
@@ -580,10 +580,68 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 - A person who may not list and open the rentals is offered nothing.
 - "Restore" does not ask the condition, because a refusal would leave an archived rental that nobody can change or bring back.
 - An [import](import.md#what-the-check-says) gives a locker to the first of its rows, and one "Add" of a [link](resources.md#link-two-records) gives a record to one pair alone.
-- An offer can follow a field from [`derives`](#copy-a-field-of-a-chosen-record). The server copies the value at the save. The form of a new record, or of one whose reference changes, offers every locker until then, and the save refuses a taken one.
+- An offer can follow a field from [`derives`](#copy-a-field-of-a-chosen-record). The form reads the value as soon as the record is chosen, and offers the lockers that are free for it. A form that cannot read the value offers every locker, and the save refuses a taken one.
 - A command of your own cannot take a field with `has` or a field that it follows, and its `decide` cannot change such a field. Leave both to the form.
 - The server needs `resources.guards` beside the layer of the model. Without it, the start stops and says so.
 - While servers of the release before `has` still run, a save with such a field is refused, and nothing is lost.
+
+## A secret
+
+`Admin.Secret` is a field for a password, a token or a PIN that your team has to read again. The server encrypts the text before it stores it. A list, a page, a file and a search have only "Set" or "Empty".
+
+```ts mailboxes.ts
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+export class MayReveal extends RpcMiddleware.Service<MayReveal>()('MayReveal') {}
+
+export class MailboxRecord extends Records.Aggregate('Mailbox', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String.check(Schema.isNonEmpty()),
+		password: Schema.NullOr(Admin.Secret(Schema.String.check(Schema.isMinLength(8))))
+	}),
+	right: SignedIn,
+	reveals: MayReveal
+}) {}
+
+export class Mailboxes extends Records.Resource('Mailboxes', {
+	from: MailboxRecord,
+	right: SignedIn,
+	title: 'name'
+}) {}
+```
+
+The server needs the [layer with the keys](storage.md#the-keys-of-secrets) beside the store.
+
+- The form has an empty password input. An empty input keeps the value, and with `Schema.NullOr` a button removes it. A save that changes a secret has no ["Undo"](actions.md#take-back-a-change): the server gives the former value to nobody.
+- The page has a mark in place of each secret, such as `sealed.` with 16 characters. A form, a script and an import refuse a text of this shape as a new secret, so a record that is sent back as it was read loses no password.
+- An empty text or nothing but spaces is refused. Send `null` to remove a value.
+- [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use) can ask for a secret or empty it, as for each other field. The emptied value stays encrypted in the events until somebody chooses ["Delete for good"](storage.md#delete-a-record-for-good). The other secrets of the record still open. The start refuses a secret as the field that decides, and an `else` for a secret, because a fixed value would stand in the code.
+- `reveals` names the right to read a value. It brings the query `MailboxSecret({ id, field })`, which answers a `Redacted` text or `null`, and each answer leaves an entry in the history of the record. Without `reveals` nobody reads a value through the admin.
+- The page has no button for this query yet. Call it from code of yours.
+- The start refuses a secret as a title, in `search`, `filters`, `sorts` and `offersUsed`, inside a [part](#parts-of-a-record) and with a default other than `null`.
+- A condition of a [lens](lenses.md) or a [filter of your own](resources.md#a-filter-with-a-condition-of-your-own) on a secret, such as `{ password: { not: null } }`, tells only whether one is set. It is closed to a person from whom the field is hidden.
+- A script writes a value as `Domain.Sealed(Schema.String).plain('Mailbox/7', text)` in the input of `UpdateMailbox`. Give each new password a new `commandId`. Domain compares a repeated command without its secrets, so it answers "accepted" and keeps the first password. A row for `MailboxRecord.bring` has the text itself.
+
+### What a secret protects
+
+Somebody who has the database of the records and none of its keys reads no password. These people and places still do:
+
+- The server can read each secret. So can a person who has the root key and both databases.
+- A value that somebody has read is on their screen or in their clipboard. The admin cannot take it back.
+- An entry says that the server gave the value to this person. A connection that breaks at that moment leaves the entry too.
+- Code of yours that opens a value through `Domain.Vault` leaves no entry.
+- An earlier password stays encrypted in the events until the record is [deleted for good](storage.md#delete-a-record-for-good). The admin gives out only the one of today.
+
+### Make a secret of a text field
+
+Declare a new field, such as `password` beside the former `code`. Send each text to it with `UpdateMailbox` from a script, and take `code` out of the schema in a later release. The former texts stay readable in the events until the record is deleted for good, and in the former table until you drop it. So change these passwords afterwards.
+
+Do not put `Admin.Secret` on the field that has the texts. The page of each record with a text in its events then answers "Internal server error", and no change of it is saved. The log says `Expected object | null at ["record"]["code"]`. Put the former schema back, and these records open again. A record that got a password in between opens only with `Admin.Secret`.
 
 ## Copy a field of a chosen record
 
@@ -616,13 +674,15 @@ export class RepairRecord extends Records.Aggregate('Repair', {
 }) {}
 ```
 
-- The path names a reference to one record, and a field of the record chosen there. Both fields are of the same kind, with the same unit or currency. References, files and lists of parts stay out.
+- The path names a reference to one record, and a field of the record chosen there. Both fields are of the same kind, with the same unit or currency. References, files and lists of parts stay out, and the start refuses a [secret](#a-secret) on either side.
 - The server copies the value when a record is made and when its reference changes. A machine that gets another drive later changes no repair.
 - The copy is no input. `CreateRepair` and `UpdateRepair` lack it, so a form, an [import](import.md), an [agent](agents.md) and a script cannot send it. The page shows it, and the list filters and sorts by it.
 - An empty reference has an empty copy. The start asks for `Schema.NullOr(...)` when the reference can be empty.
-- The form learns the drive at the save. An electric machine without a battery is refused then, and the battery says "Choose a battery."
+- The form shows the drive of the chosen machine as a locked field with "Follows from Machine.", and an electric machine brings the battery into the form. The copy itself is made at the save, with the drive that the machine has then.
+- A list that [follows](#offer-only-the-records-that-fit) the drive offers what fits the chosen machine. It waits until a machine is chosen and the form knows its drive.
+- A form that cannot read the drive shows the battery and offers the whole list. The server decides at the save.
 - The new repair is refused at the machine when the schema of the repair does not take the value: "Longest does not take the value of this Machine. Choose another one."
-- A change of the machine has no "Undo", because the former machine can have another drive by now. ["Go back to this"](resources.md#go-back-to-an-earlier-state) brings the former machine back with its drive of today, and says so.
+- A change of the machine, such as a move in the [calendar](calendars.md), has no "Undo", because the former machine can have another drive by now. ["Go back to this"](resources.md#go-back-to-an-earlier-state) brings the former machine back with its drive of today, and says so.
 - A command of your own that changes the machine takes `machineId` as an input, and its `decide` leaves the drive as it is. It needs `RecordUnfit` in `rejects`. The server stops any other one with an error for you. A command that empties the reference needs no input for it.
 - A [link](resources.md#link-two-records) takes `derives` too, over each of its two ends.
 

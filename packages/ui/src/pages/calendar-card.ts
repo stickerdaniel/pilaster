@@ -12,6 +12,8 @@ import {
 	Icon,
 	Popover,
 	PopoverContent,
+	SCROLL_RING,
+	ScrollStop,
 	wholeSpanText,
 	XIcon,
 	type CalendarEntry
@@ -118,7 +120,7 @@ export const calendarCardOf = (kit: Kit, calendar: Calendar, entries: CalendarEn
 					h.dd.class(VALUE).children(value)
 				);
 
-		const rows = h.dl.class('flex min-h-0 flex-col gap-2 overflow-y-auto px-4 pb-4').children(
+		const list = h.dl.class('flex flex-col gap-2').children(
 			line('time', 'Time', [wholeSpanText(entry)]),
 			fieldsOn(row, person).map((id) => {
 				const field = kit.field(id);
@@ -138,6 +140,11 @@ export const calendarCardOf = (kit: Kit, calendar: Calendar, entries: CalendarEn
 				]);
 			})
 		);
+
+		const rows = h.div
+			.class(cn('min-h-0 overflow-y-auto px-4 pb-4', SCROLL_RING))
+			.onMount(ScrollStop({ name: title }))
+			.children(list);
 
 		const foot = h.div
 			.class('flex shrink-0 items-center gap-2 border-t bg-muted/50 px-4 py-3')

@@ -26,6 +26,7 @@ import {
 	pathOf,
 	referredIn,
 	refuse,
+	secretsIn,
 	statesInUse,
 	unusedValueOf,
 	useIn,
@@ -44,6 +45,7 @@ import { fitOf, type Beside } from './fit.ts';
 import { fitsWith, sentAlong } from './fitting.ts';
 import { guardOf } from './guard.ts';
 import { touchedMeanwhile } from './meanwhile.ts';
+import type { SecretParts } from './secret-parts.ts';
 import type { Ordering } from './ordering.ts';
 import { listedFor, mayOpenWith, type Listed, type Reference } from './origin.ts';
 import { LONGEST_PLACE, placeBetween } from './place-between.ts';
@@ -51,6 +53,7 @@ import { addedIn, namedIn, nameOfRead, type Holds } from './named.ts';
 import {
 	FileRefused,
 	FieldClosed,
+	FieldUnseen,
 	GapFull,
 	OrderChanged,
 	RecordArchived,
@@ -126,7 +129,16 @@ type Decider = (
 ) => Effect.Effect<readonly unknown[], unknown, unknown>;
 
 export type Step =
-	'create' | 'update' | 'archive' | 'restore' | 'delete' | 'request' | 'sweep' | 'reorder' | 'own';
+	| 'create'
+	| 'update'
+	| 'archive'
+	| 'restore'
+	| 'delete'
+	| 'request'
+	| 'sweep'
+	| 'reorder'
+	| 'show'
+	| 'own';
 
 export interface Sent {
 	readonly held: unknown;
@@ -151,10 +163,13 @@ export interface Rules {
 	readonly deletion: Deletion | undefined;
 	readonly files: Attaching | undefined;
 	readonly ordering?: Ordering | undefined;
+	readonly readings?: SecretParts | undefined;
 	readonly name: string;
 	readonly rejects: Readonly<Record<'update' | 'archive' | 'restore', readonly unknown[]>>;
 	readonly restoring: string;
 }
+
+const SEALED_ELSEWHERE = 'This value was sealed for another record. Type it here again.';
 
 const tooLong = (field: string, text: string) =>
 	new RecordUnfit({ problems: [{ fields: [field], text }] });
@@ -214,6 +229,7 @@ export const decidingWith = ({
 	deletion,
 	files,
 	ordering,
+	readings,
 	name,
 	rejects,
 	restoring
@@ -233,6 +249,21 @@ export const decidingWith = ({
 	const filing = files && filingOf({ name, guarded, events: files });
 	const checkFiles = (known: readonly HeldFile[], record: AnyRecord, stored?: AnyRecord) =>
 		filing?.check(known, record, stored) ?? Effect.void;
+
+	const secrets = secretsIn(schema.fields);
+	const checkSecrets = (record: AnyRecord, stored?: AnyRecord) => {
+		const field = secrets.find((each) => {
+			const { subject } = (record[each] ?? {}) as { readonly subject?: string };
+			return (
+				subject !== undefined &&
+				subject !== `${name}/${record.id}` &&
+				!Equal.equals(record[each], stored?.[each])
+			);
+		});
+		return field === undefined
+			? Effect.void
+			: new RecordUnfit({ problems: [{ fields: [field], text: SEALED_ELSEWHERE }] });
+	};
 
 	const open = Effect.fn(function* (held: Held | null, rejects: readonly unknown[]) {
 		const person = yield* asking;
@@ -380,6 +411,7 @@ export const decidingWith = ({
 		yield* choices.fit(person, record);
 		yield* checkValues(person, begun);
 		if (held) return yield* new RecordExists();
+		yield* checkSecrets(record);
 		yield* checkFiles(choices.files, record);
 		return signed(Created, record, person);
 	});
@@ -430,7 +462,10 @@ export const decidingWith = ({
 			return yield* new ChangedMeanwhile(
 				mayOpen(person)
 					? {
-							record: Struct.omit(seenPartOf(guarded, person, found.record), lists) as never,
+							record: Struct.omit(seenPartOf(guarded, person, found.record), [
+								...lists,
+								...secrets
+							]) as never,
 							changes: meanwhile
 						}
 					: { record: {}, changes: ownAmong(meanwhile, sent, used.causeOf) }
@@ -447,6 +482,7 @@ export const decidingWith = ({
 			found.record
 		);
 		yield* choices.fit(person, edited, found.record);
+		yield* checkSecrets(edited, found.record);
 		yield* checkFiles(choices.files, edited, found.record);
 		yield* checkLength(edited, found.record);
 		yield* checkFit(person, edited, found.record, input.changes, {
@@ -525,6 +561,17 @@ export const decidingWith = ({
 		if (place.length > LONGEST_PLACE) return yield* new GapFull();
 		const Moved = Reordered as unknown as new (fields: object) => object;
 		return [new Moved({ record, by: { id: person.id, name: person.name }, place })];
+	});
+
+	const show = Effect.fn(function* (
+		held: Held | null,
+		{ id, field }: { readonly id: string; readonly field: string }
+	) {
+		const { person, record } = yield* open(held, []);
+		if (withheldFrom(guarded, person, record).includes(field))
+			return yield* new FieldUnseen({ field });
+		const by = { id: person.id, name: person.name };
+		return readings ? [new readings.SecretShown({ id, field, by })] : [];
 	});
 
 	const request = Effect.fn(function* (held: Held | null, asked: Announced) {
@@ -636,7 +683,14 @@ export const decidingWith = ({
 							`${command.tag} puts a file in ${field} that the record does not know. Add the rejection FileRefused to the command, and take a file that Request${name}File announced`
 						)
 					);
-			if (command.rejects.includes(RecordUnfit as never)) yield* checkLength(edited, found.record);
+			const sealed = checkSecrets(edited, found.record);
+			yield* command.rejects.includes(RecordUnfit as never)
+				? Effect.andThen(sealed, checkLength(edited, found.record))
+				: Effect.catch(sealed, ({ problems: [problem] }) =>
+						refuse(
+							`${command.tag} puts a secret in ${problem?.fields[0]} that was sealed for another record. Seal it for ${name}/ and the id of this record, and add the rejection RecordUnfit to the command`
+						)
+					);
 			yield* checkFit(person, edited, found.record, sent, {
 				asked,
 				problems: used.unfit,
@@ -724,7 +778,7 @@ export const decidingWith = ({
 		};
 	};
 
-	const steps = { create, update, archive, restore, delete: remove, request, sweep, reorder };
+	const steps = { create, update, archive, restore, delete: remove, request, sweep, reorder, show };
 
 	const decideStep = (
 		command: Domain.Command.Any,

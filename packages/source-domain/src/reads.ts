@@ -18,10 +18,12 @@ import {
 	offersIn,
 	offersUsedIn,
 	referencesIn,
+	secretsIn,
 	TallyWithEach,
 	TimeZone,
 	type Last,
 	type Trend,
+	useIn,
 	withArticle,
 	type AnyAction,
 	type AnyLens,
@@ -67,6 +69,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		attaching,
 		empties,
 		link,
+		readings,
 		recordOf,
 		sighted,
 		version
@@ -96,6 +99,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		state: Schema.NullOr(sighted.schema as unknown as Schema.Codec<object>),
 		initial: null,
 		evolve: each((held: unknown, event: AnyEvent) => {
+			if (event._tag === readings?.SecretShown.tag) return held;
 			if (!empties || 'record' in event) return recordOf(event);
 			return event._tag === empties.Emptied.tag ? held : null;
 		}) as never,
@@ -257,6 +261,15 @@ const usedText = ({ fields }: RecordSchema) => {
 	return used.length === 0
 		? ''
 		: ` For ${used.join(', ')}, it is up to eight texts in use that contain the search, the most used first, and none for an empty search.`;
+};
+
+const copiesOf = (schema: RecordSchema) => Object.keys(useIn(schema).derives);
+
+const copiedText = (schema: RecordSchema) => {
+	const copies = copiesOf(schema);
+	return copies.length === 0
+		? ''
+		: ` For a chosen record, brings has its values for ${copies.join(' and ')}. The server copies them at the save, and nobody sends them.`;
 };
 
 const OTHER = { other: Schema.optionalKey(Schema.String) };
@@ -428,6 +441,9 @@ export const queriesOf = <
 							removed: Schema.Boolean,
 							archivedReferences: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 							deletion: Schema.optionalKey(Deletion),
+							...(secretsIn(schema.fields).length > 0 && {
+								secrets: Schema.optionalKey(Schema.Struct({ closed: Schema.Boolean }))
+							}),
 							history: Schema.Array(HistoryEntry),
 							past: Schema.optionalKey(
 								Schema.NullOr(
@@ -482,7 +498,10 @@ export const queriesOf = <
 								label: Schema.String,
 								note: Schema.optionalKey(Schema.String),
 								detail: Schema.optionalKey(Schema.Json),
-								...(origin.link && { taken: Schema.optionalKey(Schema.Literal(true)) })
+								...(origin.link && { taken: Schema.optionalKey(Schema.Literal(true)) }),
+								...(copiesOf(origin.sighted.schema).length > 0 && {
+									brings: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json))
+								})
 							})
 						),
 						complete: Schema.Boolean
@@ -493,7 +512,7 @@ export const queriesOf = <
 			),
 			{
 				description: FOR_TOOLS
-					? `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use. Send the id of one record as chosen to ask whether the field can keep it.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}${usedText(origin.sighted.schema)}`
+					? `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use. Send the id of one record as chosen to ask whether the field can keep it.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}${usedText(origin.sighted.schema)}${copiedText(origin.sighted.schema)}`
 					: ''
 			}
 		)

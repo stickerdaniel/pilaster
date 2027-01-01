@@ -33,6 +33,7 @@ export {
 	type PictureField,
 	type StoredFile
 } from './file.ts';
+export { Secret, type SecretField } from './secret.ts';
 export {
 	filterOf,
 	type Contains,

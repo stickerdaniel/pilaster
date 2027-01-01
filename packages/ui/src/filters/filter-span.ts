@@ -277,53 +277,56 @@ export const filterSpanOf = (kit: Kit) => {
 				readonly from?: string;
 				readonly to?: string;
 			}>;
-			return h.div.class('flex min-h-0 flex-auto flex-col overflow-y-auto').children(
-				h.div.class(isOfDays && !phone ? 'flex' : 'flex flex-col').children(
-					isOfDays && periods(),
-					h.div.class('flex min-w-0 flex-1 flex-col gap-3 p-3 max-md:p-4').children(
-						h.div
-							.class(cn('grid items-start gap-3', kind !== 'text' && 'grid-cols-2'))
-							.children(line('from'), kind !== 'text' && line('to')),
-						kind === 'number' &&
-							h.p
-								.class('text-xs text-pretty text-muted-foreground')
-								.children('Leave one empty to set only the other.'),
-						isOfDays &&
-							!phone &&
-							Calendar(h, {
-								key: 'calendar',
-								props: { from: span?.from ?? null, to: span?.to ?? null, today: todayOf() },
-								onEmit: { Picked: ({ from, to }) => SpanMessage.PickedDays({ from, to }) },
-								fallback: ({ _tag }) =>
-									h.div
-										.attr('style', 'height:16rem')
-										.children(
-											_tag === 'Failure' &&
-												h.p
-													.attr('role', 'alert')
-													.children('The calendar did not arrive. Type the days instead.')
-										)
+			return h.div
+				.class('flex min-h-0 flex-auto flex-col overflow-y-auto outline-hidden')
+				.attr('tabindex', '-1')
+				.children(
+					h.div.class(isOfDays && !phone ? 'flex' : 'flex flex-col').children(
+						isOfDays && periods(),
+						h.div.class('flex min-w-0 flex-1 flex-col gap-3 p-3 max-md:p-4').children(
+							h.div
+								.class(cn('grid items-start gap-3', kind !== 'text' && 'grid-cols-2'))
+								.children(line('from'), kind !== 'text' && line('to')),
+							kind === 'number' &&
+								h.p
+									.class('text-xs text-pretty text-muted-foreground')
+									.children('Leave one empty to set only the other.'),
+							isOfDays &&
+								!phone &&
+								Calendar(h, {
+									key: 'calendar',
+									props: { from: span?.from ?? null, to: span?.to ?? null, today: todayOf() },
+									onEmit: { Picked: ({ from, to }) => SpanMessage.PickedDays({ from, to }) },
+									fallback: ({ _tag }) =>
+										h.div
+											.attr('style', 'height:16rem')
+											.children(
+												_tag === 'Failure' &&
+													h.p
+														.attr('role', 'alert')
+														.children('The calendar did not arrive. Type the days instead.')
+											)
+								})
+						)
+					),
+					none !== null &&
+						h.div.class('border-t px-4 py-1').children(
+							Checkbox(h, {
+								label: none,
+								class: 'w-full font-normal max-md:min-h-11',
+								checked: values.includes(null),
+								readonly: false,
+								onToggle: ({ checked }) => SpanMessage.ToggledNone({ checked })
+							}),
+							Checkbox(h, {
+								label: HAS_A_VALUE,
+								class: 'w-full font-normal max-md:min-h-11',
+								checked: values.some(isPresent),
+								readonly: false,
+								onToggle: ({ checked }) => SpanMessage.ToggledFilled({ checked })
 							})
-					)
-				),
-				none !== null &&
-					h.div.class('border-t px-4 py-1').children(
-						Checkbox(h, {
-							label: none,
-							class: 'w-full font-normal max-md:min-h-11',
-							checked: values.includes(null),
-							readonly: false,
-							onToggle: ({ checked }) => SpanMessage.ToggledNone({ checked })
-						}),
-						Checkbox(h, {
-							label: HAS_A_VALUE,
-							class: 'w-full font-normal max-md:min-h-11',
-							checked: values.some(isPresent),
-							readonly: false,
-							onToggle: ({ checked }) => SpanMessage.ToggledFilled({ checked })
-						})
-					)
-			);
+						)
+				);
 		}
 	});
 };
