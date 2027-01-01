@@ -855,7 +855,15 @@ const openAsking = async (store: Layer.Layer<RecordStore, unknown>) => {
 			{ where: { used: false }, has: { used: { table: 'Parts', through: 'name', where: {} } } }
 		]
 	} as unknown as Selection<typeof Stock.Type>;
-	return { table, unused };
+	const named = {
+		where: {},
+		search: {
+			term: 'bolt',
+			fields: [],
+			refers: { name: { table: 'Parts', where: {}, fields: ['name'] } }
+		}
+	} as unknown as Selection<typeof Stock.Type>;
+	return { table, unused, named };
 };
 
 test('a refused cursor as the first question over other records leaves the table in place', async () => {
@@ -868,33 +876,39 @@ test('a refused cursor as the first question over other records leaves the table
 	expect(await run(table.count(unused))).toBe(3);
 });
 
-test('a question over other records is planned by itself and without JIT, and leaves the connection as it was', async () => {
-	const { client } = await run(postgres.emptyDatabase);
-	const one = PgClient.layer({ url: postgres.url, maxConnections: 1 });
-	const sql = await run(Effect.provide(SqlClient, await run(Layer.build(one))));
-	const [here] = await run(
-		Effect.flatMap(
-			Effect.map(Layer.build(client), (context) => Context.get(context, SqlClient)),
-			(sql) => sql<{ readonly at: string }>`SELECT current_schema() AS at`
-		)
-	);
-	await run(sql`SELECT set_config('search_path', ${here!.at}, false)`);
-	const { table, unused } = await openAsking(layerPostgres(Layer.succeed(SqlClient, sql)));
-	const settings = `SELECT current_setting('jit') AS jit, current_setting('plan_cache_mode') AS plans`;
-	const before = await run(sql.unsafe(settings));
-	const during: unknown[] = [];
-	const counted = Effect.provideService(table.count(unused), CurrentTransformer, (statement, sql) =>
-		Effect.gen(function* () {
-			if (/count\(/iu.test(statement.compile()[0]))
-				during.push(...(yield* Effect.orDie(sql.unsafe(settings))));
-			return statement;
-		})
-	);
-	expect(await run(counted)).toBe(0);
-	expect(during).toEqual([{ jit: 'off', plans: 'force_custom_plan' }]);
-	expect(await run(sql.unsafe(settings))).toEqual(before);
-	expect(before).toEqual([{ jit: 'on', plans: 'auto' }]);
-});
+test.each(['unused', 'named'] as const)(
+	'a question over other records, %s, is planned by itself and without JIT, and leaves the connection as it was',
+	async (asked) => {
+		const { client } = await run(postgres.emptyDatabase);
+		const one = PgClient.layer({ url: postgres.url, maxConnections: 1 });
+		const sql = await run(Effect.provide(SqlClient, await run(Layer.build(one))));
+		const [here] = await run(
+			Effect.flatMap(
+				Effect.map(Layer.build(client), (context) => Context.get(context, SqlClient)),
+				(sql) => sql<{ readonly at: string }>`SELECT current_schema() AS at`
+			)
+		);
+		await run(sql`SELECT set_config('search_path', ${here!.at}, false)`);
+		const { table, ...questions } = await openAsking(layerPostgres(Layer.succeed(SqlClient, sql)));
+		const settings = `SELECT current_setting('jit') AS jit, current_setting('plan_cache_mode') AS plans`;
+		const before = await run(sql.unsafe(settings));
+		const during: unknown[] = [];
+		const counted = Effect.provideService(
+			table.count(questions[asked]),
+			CurrentTransformer,
+			(statement, sql) =>
+				Effect.gen(function* () {
+					if (/count\(/iu.test(statement.compile()[0]))
+						during.push(...(yield* Effect.orDie(sql.unsafe(settings))));
+					return statement;
+				})
+		);
+		expect(await run(counted)).toBe(0);
+		expect(during).toEqual([{ jit: 'off', plans: 'force_custom_plan' }]);
+		expect(await run(sql.unsafe(settings))).toEqual(before);
+		expect(before).toEqual([{ jit: 'on', plans: 'auto' }]);
+	}
+);
 
 test('lists over other records that come while a save opens an older table all answer', async () => {
 	const { sql } = await olderStock();

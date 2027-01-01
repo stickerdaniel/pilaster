@@ -28,7 +28,7 @@ import {
 	BookingTally,
 	HISTORY
 } from './queries.ts';
-import { Tables } from './tables.ts';
+import { DIRECTORY, Tables } from './tables.ts';
 
 type Filter = (typeof BookingCount)['~input'];
 type Listing = (typeof BookingList)['~input'];
@@ -101,7 +101,6 @@ const sightOf = Effect.fn(function* ({ rooms }: Tables['Service'], asker: Asker)
 const inSightOf = (asker: Asker) => (sees(asker, null) ? {} : { personId: asker.id });
 
 export const matching = Effect.fn(function* (
-	{ rooms, persons, teams }: Tables['Service'],
 	asker: Asker,
 	{ search, status, start, time, roomId, personId, teamId, reason }: Filter,
 	ago = 0
@@ -112,14 +111,12 @@ export const matching = Effect.fn(function* (
 	const { contains } = asked;
 	const where = { AND: [inSightOf(asker), asked.where] };
 	if (term === '') return { where, contains };
-	const idsIn = (table: Pick<Named, 'all'>) =>
-		Effect.map(table.all({ where: {}, search: { term, fields: ['name'], refers: {} } }), (rows) =>
-			rows.map(({ id }) => id)
-		);
-	const refers = yield* Effect.all(
-		{ roomId: idsIn(rooms), personId: idsIn(persons), teamId: idsIn(teams) },
-		{ concurrency: 'unbounded' }
-	);
+	const byName = (table: string) => ({ table, where: {}, fields: ['name'] });
+	const refers = {
+		roomId: byName(DIRECTORY.rooms),
+		personId: byName(DIRECTORY.persons),
+		teamId: byName(DIRECTORY.teams)
+	};
 	return { where, contains, search: { term, fields: [], refers } };
 });
 
@@ -132,7 +129,7 @@ const readPage = Effect.fn(function* (
 	take: number
 ) {
 	const asker = yield* CurrentPerson;
-	const selection = yield* matching(tables, asker, listing);
+	const selection = yield* matching(asker, listing);
 	const { entries, ...cursors } = yield* tables.bookings.page(
 		selection,
 		orderOf(listing),
@@ -192,7 +189,7 @@ export const QueriesLive = Layer.mergeAll(
 			Tables,
 			(tables) => (filter) =>
 				Effect.flatMap(CurrentPerson, (asker) =>
-					Effect.flatMap(matching(tables, asker, filter), tables.bookings.count)
+					Effect.flatMap(matching(asker, filter), tables.bookings.count)
 				)
 		)
 	),
@@ -202,7 +199,7 @@ export const QueriesLive = Layer.mergeAll(
 				const asker = yield* CurrentPerson;
 				if (each)
 					return yield* eachOf(tables.bookings, {
-						selection: yield* matching(tables, asker, filter),
+						selection: yield* matching(asker, filter),
 						each,
 						now: yield* Clock.currentTimeMillis
 					});
@@ -211,14 +208,12 @@ export const QueriesLive = Layer.mergeAll(
 				const trend = asked && trendOf(asked, time, now);
 				const earlier = () => {
 					if (trend)
-						return trend.before
-							? matching(tables, asker, { ...filter, time: [trend.before] })
-							: undefined;
+						return trend.before ? matching(asker, { ...filter, time: [trend.before] }) : undefined;
 					const ago = agoOf(time, now);
-					return ago === undefined ? undefined : matching(tables, asker, filter, ago);
+					return ago === undefined ? undefined : matching(asker, filter, ago);
 				};
 				const { parts, ...counted } = yield* tallyOf(tables.bookings, {
-					selection: yield* matching(tables, asker, filter),
+					selection: yield* matching(asker, filter),
 					before: yield* earlier() ?? Effect.succeed(null),
 					by,
 					trend
@@ -237,7 +232,7 @@ export const QueriesLive = Layer.mergeAll(
 			(tables) =>
 				({ take, ...listing }) =>
 					Effect.flatMap(CurrentPerson, (asker) =>
-						Effect.flatMap(matching(tables, asker, listing), (selection) =>
+						Effect.flatMap(matching(asker, listing), (selection) =>
 							tables.bookings.lastCursor(selection, orderOf(listing), take)
 						)
 					)

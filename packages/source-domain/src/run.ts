@@ -16,7 +16,7 @@ import {
 	type Right,
 	type RightPair
 } from '#repo/core/internal';
-import type { Setup } from './aggregate.ts';
+import type { AskerKey, Setup } from './aggregate.ts';
 import type { beginRun, Read, Start } from './begin-run.ts';
 import { ChosenIds, except } from './chosen-ids.ts';
 import { Actor } from './flat.ts';
@@ -238,7 +238,7 @@ export const runsOf = <Session extends Right, Person extends Actor>({
 	person: asker,
 	holds
 }: Setup<Session, Person>) => {
-	const asking = asker as Context.Key<never, Person>;
+	const asking = asker as AskerKey<never, Person>;
 
 	const PilasterCancelRun = Object.assign(
 		StrictCommand(

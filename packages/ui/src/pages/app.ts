@@ -14,8 +14,16 @@ import { MOVED, MOVING, REMOVED, SAVED } from '../cells/cells.ts';
 import { AskedForRun, WantedRun } from '../bell.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
 import { Downloads } from '../files/downloads.ts';
+import type { LogoSource } from '../logo.ts';
 import { Presence, Who } from '../resource/here.ts';
-import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
+import {
+	ReadAnswer,
+	ReadPulse,
+	ReadServed,
+	RefreshAll,
+	RefreshRows
+} from '../resource/panel-queries.ts';
+import { idIn } from '../session/person.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { ReadOwnWaiting, RefreshWaiting } from '../resource/waiting.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
@@ -110,7 +118,7 @@ export const appOf = (
 		showsWhoIsHere
 	}: {
 		readonly title: string;
-		readonly logo: string | undefined;
+		readonly logo: LogoSource | undefined;
 		readonly account: (person: string) => Account;
 		readonly footer: string | undefined;
 		readonly showsWhoIsHere: boolean;
@@ -252,6 +260,7 @@ export const appOf = (
 		ClosedMessage: { turn: Schema.Number },
 		ReleasedForm: {},
 		ReadAnswers: {},
+		ChangedPerson: {},
 		CameNear: {},
 		CameViews: {},
 		ReadWho: { who: Schema.NullOr(Who) },
@@ -586,7 +595,7 @@ export const appOf = (
 		if (screen === 'calendar') return kit.calendarFor(person)?.title ?? kit.title;
 		if (screen === 'import') return importTitle(kit);
 		if (recordIn(page) === undefined) return kit.title;
-		const found = currentAt(model, page);
+		const found = kit.mayOpen(person, 'record') && currentAt(model, page);
 		return found ? kit.titleOf(found, person) : kit.one;
 	};
 
@@ -603,7 +612,7 @@ export const appOf = (
 	];
 	const ownPageAhead = (person: string) => (route: RouteValue) => {
 		const own = navigation.ownPageAt(route, person);
-		return own ? [Router.page(own.view, { person })] : [];
+		return own ? [Router.page(own.view, { person: idIn(person) })] : [];
 	};
 	const pagesAhead = (person: string, kept: Kept) => (route: RouteValue) => {
 		const [pages, spot] = [pagesAt(route), spotOf(route)];
@@ -744,6 +753,8 @@ export const appOf = (
 			const visible = navigation.visible(route, person);
 			return sameRoute(visible, route) ? model : $.set(model).run(replaceWith(visible));
 		},
+		onPropsChange: ({ person }, before) =>
+			person === before.person ? undefined : AppMessage.ChangedPerson(),
 		update: {
 			ChangedRoute: ($, { place, popped }) => {
 				const { model } = $;
@@ -949,6 +960,18 @@ export const appOf = (
 			SetExport: ($, { exporting }) => $.evolve({ exporting: () => exporting }),
 			AskedForRun: ($, { id, file }) =>
 				$.evolve({ wantedRun: (before) => ({ id, file, turn: (before?.turn ?? 0) + 1 }) }),
+			ChangedPerson: ($) => {
+				const { model } = $;
+				const { person } = $.props;
+				const { route } = model.place;
+				const visible = navigation.visible(route, person);
+				const page = navigation.pageNow(model, person);
+				const refreshed = $.set(
+					samePage(page, model.page) ? model : withReads({ ...model, page }, route, person)
+				).run(RefreshAll.make().pipe(Command.asNoop));
+				return sameRoute(visible, route) ? refreshed : refreshed.run(replaceWith(visible));
+			},
+
 			ReadAnswers: ($) => {
 				const over = $.model.going.flatMap((run) => {
 					const answer = Option.getOrUndefined(

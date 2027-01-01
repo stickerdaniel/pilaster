@@ -10,8 +10,7 @@ import * as Admin from '#repo/core';
 import { PanelSource } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
-import { holds, MayOpenRooms } from '../acting.ts';
-import { personWith } from '../ChoosePerson.ts';
+import { CurrentPerson, holds, MayOpenRooms } from '../acting.ts';
 import { Records } from '../records.ts';
 import { visit } from '../testing/app.ts';
 import { linesSaved, savedFiles } from '../testing/saved.ts';
@@ -88,7 +87,7 @@ const views = pagesOf(ShelfAdmin, {
 				})
 		})
 	),
-	person: personWith,
+	person: CurrentPerson,
 	holds,
 	account: ({ name }) => ({ name, detail: '' })
 });

@@ -45,7 +45,6 @@ export {
 	PencilIcon,
 	PlusIcon,
 	SearchIcon,
-	ServerCogIcon,
 	Table2Icon,
 	WrenchIcon,
 	XIcon,
