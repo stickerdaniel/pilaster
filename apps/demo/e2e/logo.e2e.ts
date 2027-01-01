@@ -66,7 +66,8 @@ for (const { kind, title, path, file, first } of [
 		const above = signs(signIn(page)).first();
 		await expect(above).toBeVisible();
 		expect(await isDrawn(above)).toBe(true);
-		expect(await boxOf(above)).toMatchObject({ width: 32, height: 32 });
+		await expect(above).toHaveCSS('width', '32px');
+		await expect(above).toHaveCSS('height', '32px');
 		if (kind === 'an icon') await expect(above).toHaveCSS('stroke-width', '1.5px');
 	});
 }
