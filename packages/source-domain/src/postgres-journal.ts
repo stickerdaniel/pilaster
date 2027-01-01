@@ -21,7 +21,7 @@ type Statements = {
 	readonly of: (aggregate: Domain.Aggregate.Any) => Effect.Effect<Journal | undefined, SqlError>;
 };
 
-export const classOf = (model: string, aggregate: string) =>
+const classOf = (model: string, aggregate: string) =>
 	`${model}.${aggregate}Aggregate`.replace(/[^A-Za-z0-9_.]/g, '_');
 
 export const openJournals = (sql: SqlClient, model: Domain.Model.Any): Statements => {
