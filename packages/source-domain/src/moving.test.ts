@@ -61,7 +61,9 @@ interface Example {
 	readonly move: Effect.Effect<Moved, unknown>;
 	readonly startMove: Effect.Effect<void>;
 	readonly resources: { readonly guards: Layer.Layer<never>; readonly layer: Layer.Layer<never> };
-	readonly Club: { readonly layer: (rows: Layer.Layer<never>) => Layer.Layer<never> };
+	readonly Club: Domain.Model.Any & {
+		readonly layer: (rows: Layer.Layer<never>) => Layer.Layer<never>;
+	};
 	readonly ClubApi: { readonly clientInProcess: Effect.Effect<Person, never, Scope.Scope> };
 	readonly SignedIn: Parameters<typeof RpcMiddleware.layerClient>[0];
 	readonly CurrentPerson: typeof Scope.Scope;
@@ -157,7 +159,7 @@ const openClub = Effect.gen(function* () {
 	const start = Effect.fn(function* (ending?: Ending) {
 		const scope = yield* Scope.make();
 		yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
-		const store = layerPostgres(database);
+		const store = layerPostgres(database, { model: Club });
 		const context = yield* Layer.build(
 			resources.guards.pipe(
 				Layer.provideMerge(Club.layer(resources.layer)),

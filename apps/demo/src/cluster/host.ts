@@ -6,7 +6,7 @@ import * as Config from 'effect/Config';
 import * as Layer from 'effect/Layer';
 import { layerPostgres } from '#repo/source-domain/postgres';
 import { layerSecrets } from '#repo/source-domain/secrets';
-import { hostDemo } from '../demo.ts';
+import { Demo, hostDemo } from '../demo.ts';
 import { DEMO_ROOT_KEY } from '../vault.ts';
 
 const CONNECTIONS = 5;
@@ -29,5 +29,5 @@ export default hostDemo(
 	DomainCluster.layerEntities().pipe(
 		Layer.provide(Cluster.layerObjectHost('Demo', { main: import.meta.url, pool: Runners }))
 	),
-	Layer.merge(layerPostgres(client), VaultLive)
+	Layer.merge(layerPostgres(client, { model: Demo }), VaultLive)
 );

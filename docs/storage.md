@@ -27,15 +27,17 @@ This is the shop on Docker Swarm, with the events and the tables in one Postgres
 bun add @alchemy.run/effect-cluster@2.0.0-beta.88 @alchemy.run/docker@2.0.0-beta.88 alchemy@2.0.0-beta.88 @effect/sql-pg@4.2.1 @effect/platform-bun@4.2.1
 ```
 
-`store.ts` has the tables. The host sets `CLUSTER_DATABASE_URL`, and the server makes the tables and their indexes at the first request.
+`store.ts` has the tables. The host sets `CLUSTER_DATABASE_URL`, and the server makes the tables and their indexes at the first request. With `model`, the server finds the events of the shop in the same database and adds the records that a table lacks. A second model needs a database of its own for its events and tables, and a `StoreLive` of its own.
 
 ```ts store.ts
 import { PgClient } from '@effect/sql-pg';
 import * as Config from 'effect/Config';
 import { layerPostgres } from 'pilaster/domain/postgres';
+import { Shop } from './shop.ts';
 
 export const StoreLive = layerPostgres(
-	PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') })
+	PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') }),
+	{ model: Shop }
 );
 ```
 
@@ -534,7 +536,7 @@ To fill such a table again, give the projection a new name, such as `Arrivals1`,
 
 A table has a column for each field. After a change of the schema, the old table does not fit, and the server says so in its log with `TableUnfit`. The list fails, and so does each list with a relation to it. Two steps bring them back:
 
-1. Give a new field a first value, because the old events do not have it. Without one, the list stays empty, and the log repeats `backfill run-pass` for this resource. A healthy start logs it too, for each table and view once with `discover` and once with `ready`, both with `done=true`.
+1. Give a new field a first value, because the old events do not have it. Without one, the list lacks the records from before, and the log repeats `backfill run-pass` for this resource. A healthy start logs it too, for each table and view once with `discover` and once with `ready`, both with `done=true`.
 2. Raise `version` of the resource by one.
 
 ```ts tools.ts
@@ -562,13 +564,17 @@ export class Tools extends Records.Resource('Tools', {
 }) {}
 ```
 
-The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records, and nobody can [export](resources.md#export-a-list) it. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
+The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records, and nobody can [export](resources.md#export-a-list) it. The server logs each record that the new schema cannot read. The list lacks this record, and nobody can export the list, until each new field has a first value. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
 
 Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds or renames a column needs step 2 alone. `archivedAt`, `archivedBy`, `createdAt` and `changedAt` are such columns: raise `version` of each resource over a `Records.Aggregate` or a `Records.Link`, and the new table has them for the earlier records too.
 
 ### After a rollback
 
-An older release writes its changes into the older table alone. After the way back, the newer table lacks them. Raise `version` by one more, and the new table fills from all events. The same step helps when a row stays old after a deploy with several runners, because an older one served beside a newer one.
+An older release writes its changes into the older table alone. When the newer release starts again, its server compares each table with the events and writes the rows that are missing or old. It does the same after a deploy with several runners, where an older one served beside a newer one. Afterwards it looks every 30 seconds, and at the start of each export, for records that were saved in between. Until you raise `version` by one more, a later change of such a record can take that long to reach the list.
+
+A record can have an event that the older release does not know, for example of a new action. The older release leaves this event out. Its list and its exports have the record with what the other events say, and the log names it once. When such an action hides a record from somebody, they can see it in the list of the older release. The newer release completes the row when it starts again.
+
+The server finds the events when they stand in the same database as the tables, as in the shop above. A list over `Records.ByHand` is left out, because its pages read a log that Domain fills. Raise `version` of such a resource by one after each way back, and after a deploy where an older runner served beside a newer one.
 
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
 

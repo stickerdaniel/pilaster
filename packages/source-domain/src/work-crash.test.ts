@@ -8,11 +8,10 @@ import * as Stream from 'effect/Stream';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import { FileWriter } from './files/index.ts';
-import { layerPostgres } from './postgres.ts';
 import { endingBefore, type Ending } from './testing/ending.ts';
 import { openPlaces } from './testing/erasing.ts';
 import { durableProcessWith } from './testing/one-process.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 import { csvOf, lineOf, makeStorage, openReports, Products } from './testing/reports.ts';
 import { makeTime } from './testing/time.ts';
 
@@ -71,7 +70,7 @@ const crashedBefore = Effect.fnUntraced(function* (write: number) {
 		if (!ending) yield* jump(LEASE_OVER);
 		const server = yield* Scope.make();
 		yield* Effect.addFinalizer(() => Scope.close(server, Exit.void));
-		const plain = layerPostgres(database);
+		const plain = tablesIn(database);
 		const reports = yield* openReports({
 			clock,
 			pace: { waits: [0.05, 0.05, 0.05] },

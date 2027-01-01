@@ -4,13 +4,12 @@ import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { ImportAsked } from '#repo/core/internal';
-import { layerPostgres } from './postgres.ts';
 import { RecordStore } from './store.ts';
 import { openPlaces } from './testing/erasing.ts';
 import { askedOf, openFiles, rowOf, type Row } from './testing/files.ts';
 import { losingTheFirstOutcome } from './testing/lost-outcome.ts';
 import { layerOneProcess } from './testing/one-process.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -57,7 +56,7 @@ describe.each(['memory', 'Postgres'] as const)('a list of references in a file o
 		const files = yield* openFiles(
 			places
 				? {
-						store: Layer.provide(around, layerPostgres(places.database)),
+						store: Layer.provide(around, tablesIn(places.database)),
 						host: layerOneProcess.pipe(Layer.provide(places.database), Layer.orDie)
 					}
 				: { store: Layer.provide(around, RecordStore.layerMemory) }

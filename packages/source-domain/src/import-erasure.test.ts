@@ -4,11 +4,10 @@ import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { PRODUCT_NAME } from '#repo/core/internal';
-import { layerPostgres } from './postgres.ts';
 import { openPlaces } from './testing/erasing.ts';
 import { askedOf, openFiles, rowOf, type Row } from './testing/files.ts';
 import { layerOneProcess } from './testing/one-process.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 
 const LINES = `${PRODUCT_NAME}_run_lines`;
 
@@ -25,7 +24,7 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 const open = Effect.gen(function* () {
 	const database = yield* openPlaces(postgres);
 	const files = yield* openFiles({
-		store: layerPostgres(database.database),
+		store: tablesIn(database.database),
 		host: layerOneProcess.pipe(Layer.provide(database.database), Layer.orDie)
 	});
 	const { ada, settled } = files;

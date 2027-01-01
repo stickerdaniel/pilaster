@@ -10,6 +10,7 @@ import { WorkflowEngine } from 'effect/workflow';
 import * as Admin from '#repo/core/internal';
 import { recordsOf, RecordStore } from '../index.ts';
 import { PANEL, PilasterTeam, PilasterTeamArranged, type ViewToForget } from '../team.ts';
+import { Hosted } from './hosted.ts';
 
 const RIGHTS = ['MaySell', 'MayList', 'MayOpen', 'MayCurate', 'MaySeeDrafts'] as const;
 type RightName = (typeof RIGHTS)[number];
@@ -219,7 +220,10 @@ export const openBazaar = Effect.fn(function* ({
 			Layer.provide(host ?? InMemory.make().layer),
 			Layer.provideMerge(Layer.merge(store, guards))
 		)
-	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
+	).pipe(
+		Effect.provideService(Hosted, Bazaar),
+		Effect.provideService(References.MinimumLogLevel, 'Warn')
+	);
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
 	const as = (id: string) =>
 		here(

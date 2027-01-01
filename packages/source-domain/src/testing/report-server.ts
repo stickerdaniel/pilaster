@@ -6,8 +6,8 @@ import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { FileWriter } from '../files/index.ts';
-import { layerPostgres } from '../postgres.ts';
 import { durableProcessWith } from './one-process.ts';
+import { tablesIn } from './postgres.ts';
 import { openReports, Products, type Does } from './reports.ts';
 import { openFolder } from './storages.ts';
 
@@ -49,7 +49,7 @@ const serve = Effect.gen(function* () {
 		pace: { waits: WAITS.split(' ').map(Number) },
 		does: { text },
 		storage: { layer: Layer.succeed(FileWriter, writer) },
-		store: layerPostgres(client),
+		store: tablesIn(client),
 		host: durableProcessWith({ isOff: () => false }, `${Number(GOES_ON)} seconds`).pipe(
 			Layer.provide(client),
 			Layer.orDie

@@ -70,6 +70,7 @@ export const endingBefore = (last = Number.POSITIVE_INFINITY, writes = WRITES) =
 				here,
 				secretKeys,
 				counts,
+				journalOf: () => Effect.undefined,
 				notices: stepped('notices', notices),
 				table: (shape) =>
 					Effect.map(table(shape), (opened) => stepped(`table ${shape.name}`, opened))

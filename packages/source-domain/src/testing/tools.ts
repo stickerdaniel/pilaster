@@ -20,6 +20,7 @@ import {
 	RecordStore,
 	snapshotOf
 } from '../index.ts';
+import { Hosted } from './hosted.ts';
 
 const Someone = Schema.Struct({
 	id: Schema.String,
@@ -237,7 +238,7 @@ export const openTools = Effect.fn(function* ({
 			Layer.provideMerge(guardsLive),
 			Layer.provide(clock ? Layer.succeed(Clock.Clock, clock) : Layer.empty)
 		)
-	);
+	).pipe(Effect.provideService(Hosted, shed.ShedApi.model));
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
 	const carry = (id: PersonId) =>
 		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>

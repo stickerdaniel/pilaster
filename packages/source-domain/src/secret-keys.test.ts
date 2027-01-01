@@ -36,10 +36,9 @@ import {
 } from './testing/accounts.ts';
 import { SecretKeys, type KeysNote } from './secret-service.ts';
 import { DELETIONS_NAME } from './postgres-deletions.ts';
-import { layerPostgres } from './postgres.ts';
 import { databaseOf, eventually, openPlaces } from './testing/erasing.ts';
 import { writingTo } from './testing/log.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -517,7 +516,7 @@ const openEvents = Effect.gen(function* () {
 					yield* sql`INSERT INTO ${sql(name)} OVERRIDING SYSTEM VALUE SELECT * FROM ${sql(`b_${name}`)}`;
 			});
 	});
-	return { serve, stop, backup, database, store: layerPostgres(database.database) };
+	return { serve, stop, backup, database, store: tablesIn(database.database) };
 });
 
 const serveKeys = Effect.gen(function* () {

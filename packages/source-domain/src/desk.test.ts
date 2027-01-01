@@ -7,10 +7,9 @@ import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { DeskChange } from '#repo/core/internal';
-import { layerPostgres } from './postgres.ts';
 import { openMarket, rule } from './testing/market.ts';
 import { layerOneProcess } from './testing/one-process.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -69,7 +68,7 @@ const openPostgres = Effect.gen(function* () {
 	const database: typeof client = Layer.succeedContext(context);
 	const sql = Context.get(context, SqlClient);
 	const market = yield* openMarket({
-		store: layerPostgres(database),
+		store: tablesIn(database),
 		host: layerOneProcess.pipe(Layer.provide(database), Layer.orDie)
 	});
 	const placesOf = (text: string) =>

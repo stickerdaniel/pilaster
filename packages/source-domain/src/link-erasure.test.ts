@@ -357,6 +357,7 @@ test.concurrent(
 				const gate = yield* held;
 				const { ada } = yield* database.serve({
 					version: 1,
+					before: (step) => (step === 'look' ? gate.wait : Effect.void),
 					hold: (object) => (ROWS.test(object) ? gate.wait : Effect.void)
 				});
 				yield* deletes(ada, 'mug');
@@ -393,6 +394,7 @@ test.concurrent.each([
 				let waits = { empty: ROWS, 'partly full': THREE }[start];
 				const { ada } = yield* database.serve({
 					version: 1,
+					before: (step) => (step === 'look' && start !== 'full' ? gate.wait : Effect.void),
 					hold: (object, method) => (waits?.test(`${object} ${method}`) ? gate.wait : Effect.void)
 				});
 				const rows = Effect.map(database.idsIn('Supplies.1'), (ids) => ids.length);

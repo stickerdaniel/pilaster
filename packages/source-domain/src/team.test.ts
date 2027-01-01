@@ -6,10 +6,9 @@ import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { SavedView, TeamChange, TeamView } from '#repo/core/internal';
-import { layerPostgres } from './postgres.ts';
 import { BREAKS, LENS_BREAKS, openBazaar } from './testing/bazaar.ts';
 import { oneProcessWith, type Seams } from './testing/one-process.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -63,7 +62,7 @@ const openPostgres = Effect.fn(function* (seams: Partial<Seams> = {}) {
 	const database: typeof client = Layer.succeedContext(context);
 	const sql = Context.get(context, SqlClient);
 	const bazaar = yield* openBazaar({
-		store: layerPostgres(database),
+		store: tablesIn(database),
 		host: oneProcessWith(seams).pipe(Layer.provide(database), Layer.orDie)
 	});
 	const linesOf = (text: string) =>

@@ -2,11 +2,10 @@ import * as Domain from '@alchemy.run/domain';
 import type { Receipt } from '@alchemy.run/domain/Rewrite';
 import * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
-import * as Context from 'effect/Context';
+import type * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as Option from 'effect/Option';
 import * as Schedule from 'effect/Schedule';
 import { deletionIn } from './deleted.ts';
 import { deletedIn, type Erasure } from './deletion.ts';
@@ -15,6 +14,7 @@ import { NO_UPLOAD_AFTER } from './files/times.ts';
 import type { Actor } from './flat.ts';
 import { importOnce, type Imports } from './importing.ts';
 import { unlinkingOf } from './link-erasure.ts';
+import { isOnRunner } from './on-runner.ts';
 import { decisionOn, type Listed } from './origin.ts';
 import type { Log as LogOf } from './reader.ts';
 import type { Runs } from './run.ts';
@@ -52,8 +52,6 @@ interface Heard {
 type Declared = {
 	readonly toLayer: (build: unknown) => Layer.Layer<never, never, RecordStore>;
 };
-
-class RunnerHost extends Context.Service<RunnerHost, unknown>()('Cluster.RunnerHost') {}
 
 const ONCE = { rewriteId: 'deleted' };
 const PATIENTLY = { timeout: '10 minutes' } as const;
@@ -135,8 +133,7 @@ export const erasureLive = (
 	);
 
 	const look = Effect.gen(function* () {
-		const isRunner = Option.isSome(yield* Effect.serviceOption(RunnerHost));
-		if (isRunner) return;
+		if (yield* isOnRunner) return;
 		const records = yield* recordsOf;
 		const sending = yield* decisionOn(aggregate, Delete) as unknown as Context.Key<never, Sender>;
 		const rows = yield* openDeletions;

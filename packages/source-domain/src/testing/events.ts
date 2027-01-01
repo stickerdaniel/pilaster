@@ -44,6 +44,7 @@ import {
 } from './repairs.ts';
 import { writingTo } from './log.ts';
 import { makeBucket } from './tools.ts';
+import { Hosted } from './hosted.ts';
 
 const Tickets = Admin.Choice({ free: 'Free', sold: 'For sale', invited: 'By invitation' });
 const Maker = Schema.Struct({ ...Named, secret: Schema.Boolean });
@@ -364,7 +365,10 @@ export const openEvents = Effect.fn(function* ({
 			Layer.provideMerge(rights),
 			Layer.provideMerge(Logger.layer([writingTo(heard)]))
 		)
-	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
+	).pipe(
+		Effect.provideService(Hosted, Planning),
+		Effect.provideService(References.MinimumLogLevel, 'Warn')
+	);
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
 	const as = (id: string, ...lacks: readonly string[]) => {
 		people.set(id, { id, name: `${id[0]?.toUpperCase()}${id.slice(1)}`, lacks });

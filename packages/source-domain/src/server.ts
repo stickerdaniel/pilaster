@@ -12,3 +12,4 @@ export { runsLive } from './run-live.ts';
 export { keysNoteLive, sealedIn } from './sealed-live.ts';
 export { secretsLive } from './secrets-live.ts';
 export { searchLive } from './search-live.ts';
+export { wholeLive } from './whole-live.ts';

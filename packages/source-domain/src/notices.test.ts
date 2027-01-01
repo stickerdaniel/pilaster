@@ -12,10 +12,9 @@ import { PRODUCT_NAME, type NoticeOpens } from '#repo/core/internal';
 import { newKey } from './notice-keys.ts';
 import type { NoticeRows } from './notice-rows.ts';
 import type { Notice } from './notices.ts';
-import { layerPostgres } from './postgres.ts';
 import { RecordStore } from './store.ts';
 import { writingTo } from './testing/log.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 import { MayList, MayReport, openReports, Records, type OpenReports } from './testing/reports.ts';
 
 const scope = Scope.makeUnsafe();
@@ -89,7 +88,7 @@ const inPostgres = Effect.gen(function* () {
 	const { client } = yield* postgres.emptyDatabase;
 	const context = yield* Layer.build(client);
 	const database: typeof client = Layer.succeedContext(context);
-	return { store: layerPostgres(database), sql: yield* Effect.provide(SqlClient, context) };
+	return { store: tablesIn(database), sql: yield* Effect.provide(SqlClient, context) };
 });
 
 describe.each([
