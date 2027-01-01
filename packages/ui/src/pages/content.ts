@@ -1,5 +1,11 @@
 import type { Html } from 'effect/ui/html';
-import type { AnyResource, Opens, Waiting as Counted, WhoIsHere } from '#repo/core/internal';
+import {
+	COPY_OF,
+	type AnyResource,
+	type Opens,
+	type Waiting as Counted,
+	type WhoIsHere
+} from '#repo/core/internal';
 import type { DashboardPage } from './dashboard.ts';
 import type { StartedExport } from './exporting.ts';
 import type { Desk } from './desk.ts';
@@ -16,7 +22,7 @@ import type { Navigation } from './navigation.ts';
 import type { GoingRun } from './selection.ts';
 import { listId, listSection } from './record-lists.ts';
 import type { Kept } from './person-store.ts';
-import { COPY_OF, routeTo, spotOf, type AnyRoutes, type RouteValue } from './routes.ts';
+import { routeTo, spotOf, type AnyRoutes, type RouteValue } from './routes.ts';
 import type { SavedChange } from './saved.ts';
 import type { EndedRun, Many } from './selection.ts';
 

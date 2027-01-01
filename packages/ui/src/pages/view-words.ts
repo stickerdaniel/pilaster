@@ -25,7 +25,8 @@ export const whyClosed = ({ whole, noun }: Kit, mayShare: boolean) => {
 const NOT_SET = 'not set';
 
 export const orderNamed = (kit: Kit, { by, descending }: NonNullable<Whole['sort']>) => {
-	if (by === LIST_PLACE) return { inText: 'the own order', alone: 'Own order' };
+	if (kit.whole.ordered && by === LIST_PLACE)
+		return { inText: 'the own order', alone: 'Own order' };
 	const { title } = kit.field(by);
 	return {
 		inText: `the order by ${title.toLowerCase()}`,

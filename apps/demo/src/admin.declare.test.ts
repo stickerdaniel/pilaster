@@ -650,7 +650,7 @@ test.each<[string, () => unknown, string]>([
 				filters: filters as Array<'size'>
 			});
 		},
-		'The filter cursor has the name of a part of the address, so give the field another name'
+		'The filter cursor of Paged has the name of a part of the address, so give the field another name'
 	],
 	[
 		'an optional choice named with two dots',

@@ -4,8 +4,8 @@ import { ruleOf } from './late-use.ts';
 import { valuesOf, type AnyFound, type Kit, type Values } from './kit.ts';
 
 const [created, updated] = Object.entries({
-	created: TIMES.createdAt,
-	updated: TIMES.changedAt
+	$created: TIMES.createdAt,
+	$updated: TIMES.changedAt
 }).map(([id, time]) => bindField<unknown>(fieldTypes, fieldOf(id, time))) as [
 	AnyBoundField,
 	AnyBoundField

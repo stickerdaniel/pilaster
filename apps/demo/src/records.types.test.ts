@@ -22,6 +22,10 @@ const kept = (field: string) =>
 
 const reserved = (field: string) =>
 	`The name ${field} already has a meaning in events, filters or JavaScript, so give the field another name`;
+const atTheStart = (name: string, message: string) =>
+	message
+		.replace(/^The aggregate keeps/, `${name} keeps`)
+		.replace(/(?<=^The name .*, so give the field)(?= another name$)/, ` of ${name}`);
 const changing = (field: string) =>
 	`The field ${field} has a schema that changes its value on the way. Use the schema of the value that you keep, such as Schema.Trimmed for Schema.Trim`;
 
@@ -549,14 +553,14 @@ beforeAll(() => {
 }, 0);
 
 test.each(Object.entries(REFUSED))(
-	'a schema with a field %s is a type error that names it, and declaring it throws the same text',
+	'a schema with a field %s is a type error that names it, and the start says it with the record',
 	(name, [, field, message]) => {
 		const found = mistakes.get(`refused-${name}`) ?? [];
 		expect(found.map((each) => each.message).join('\n')).toContain(message);
 		const schema = Schema.Struct({ id: Schema.String, ...field });
 		expect(() =>
 			Records.Aggregate('Thing', { schema: schema as never, right: MayOpenRooms })
-		).toThrow(expect.objectContaining({ message }));
+		).toThrow(expect.objectContaining({ message: atTheStart('Thing', message) }));
 	}
 );
 

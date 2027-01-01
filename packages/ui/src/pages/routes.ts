@@ -6,6 +6,7 @@ import { Route } from 'effect/ui';
 import {
 	addressFields,
 	CHECKED,
+	COPY_OF,
 	filterValueOf,
 	lensOn,
 	listsOf,
@@ -59,7 +60,6 @@ export const partOf = (search: Search, prefix: string): Search =>
 export const partAs = <Value>(prefix: string, part: Readonly<Record<string, Value>>) =>
 	Object.fromEntries(Object.entries(part).map(([key, value]) => [`${prefix}${key}`, value]));
 
-export const COPY_OF = 'copy-of';
 export const prefixOf = (list: string) => `${list}.`;
 
 const Texts = Schema.optional(Schema.Array(Schema.String));
