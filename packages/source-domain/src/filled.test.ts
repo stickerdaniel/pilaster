@@ -210,7 +210,7 @@ test(
 				const first = yield* serve();
 				yield* keepThree(first);
 				yield* first.stop;
-				const next = yield* serve({ members: 1 }, 'Member');
+				const next = yield* serve({ members: 1 }, /Member.* bfStart$/);
 				const membersOf = (asked: object = {}) =>
 					Effect.map(
 						next.ada.MemberTally({

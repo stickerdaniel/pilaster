@@ -243,7 +243,7 @@ test(
 					seed = (seed * 48_271) % 2_147_483_647;
 					return among[seed % among.length] as A;
 				};
-				const { ada, bo, bring, listed, settled } = yield* openChecking();
+				const { ada, bo, bring, counted, settled } = yield* openChecking();
 				const kinds = Array.from({ length: 2000 }, () => oneOf(IDS));
 				yield* Effect.forEach(
 					kinds.entries(),
@@ -260,9 +260,8 @@ test(
 							: Effect.void,
 					{ concurrency: 50 }
 				);
-				const last = `seen-${kinds.lastIndexOf('seen')}`;
-				yield* settled(Effect.orDie(ada.ProductDetails({ id: last })), (found) => found !== null);
-				yield* settled(Effect.orDie(listed()), (records) => records.length === 100);
+				const existing = kinds.filter((kind) => kind === 'seen' || kind === 'hidden').length;
+				yield* settled(counted, (count) => count === 4 + existing);
 				const asked = kinds.map((kind, at): ImportAsked => {
 					const values = {
 						name: oneOf(NAMES),
