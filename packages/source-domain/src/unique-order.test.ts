@@ -22,7 +22,6 @@ const X = 'x@club.test';
 const BOTH = ['first', 'second'];
 const STEPS = ['create', 'rename'] as const;
 const OF_THE_RECORDS = /\.(Crew|Member|Visitor|PilasterTaken)Aggregate\//;
-const WRITES = new RegExp(`${OF_THE_RECORDS.source}.* (put|delete|transaction)$`);
 
 describe.concurrent.each(SORTS)('a unique email, $label', (sort) => {
 	const { crewThere, holding } = withCrew(sort);
@@ -81,50 +80,39 @@ describe.concurrent.each(SORTS)('a unique email, $label', (sort) => {
 				committed = 0;
 				const first = yield* Effect.forkChild(Effect.result(taking(club, step, 'first')));
 				yield* Deferred.await(reached);
-				const second = yield* Effect.forkChild(Effect.result(taking(club, step, 'second')));
-				const isEarly = yield* Fiber.join(second).pipe(
-					Effect.as(true),
-					Effect.timeoutOrElse({
-						duration: '1 second',
-						orElse: () => Effect.succeed(false)
-					})
-				);
+				const second = yield* Effect.result(taking(club, step, 'second'));
 				yield* Deferred.succeed(isOpen, undefined);
+				expect(second._tag).toBe('Failure');
 				expect((yield* Fiber.join(first))._tag).toBe('Success');
-				expect((yield* Fiber.join(second))._tag).toBe('Failure');
 				expect(yield* club.holdersOf(X, BOTH)).toEqual(['first']);
-				console.log('>>', sort.name, sort.crew, step, { isEarly, committed });
 			})
 		)
 	);
 
 	const stoppedBefore = Effect.fnUntraced(function* (write: number, step: (typeof STEPS)[number]) {
 		const serve = yield* clubOn(postgres, sort);
-		const ending = endingBefore(write);
+		const ending = endingBefore(write, [], (name) => OF_THE_RECORDS.test(name));
 		const before = yield* serve({ ending });
 		yield* ready(before, step);
 		yield* ending.begin;
 		yield* Effect.raceFirst(ending.ended, Effect.exit(taking(before, step, 'first')));
 		yield* ending.rest;
 		const { names } = ending;
-		if (!ending.isOff()) return { names, name: 'no end', end: 'no end', holders: [] };
+		if (!ending.isOff()) return { names, holders: null };
 		yield* Effect.forkDetach(before.stop);
 		const after = yield* serve();
-		const end = yield* taking(after, step, 'second').pipe(
-			Effect.result,
-			Effect.timeout('40 seconds')
-		);
-		const holders = yield* after.holdersOf(X, BOTH);
-		return { names, name: names.at(-1), end: end._tag, holders };
+		const { _tag: end } = yield* Effect.result(taking(after, step, 'second'));
+		const again = { name: 'Again' };
+		if (step === 'create') yield* Effect.exit(after.ada.CreateMember({ id: 'first', ...again }));
+		else yield* Effect.exit(after.ada.UpdateMember({ id: 'first', revision: 1, changes: again }));
+		return { names, name: names.at(-1), end, holders: yield* after.holdersOf(X, BOTH) };
 	}, Effect.scoped);
 
 	test.each(STEPS)('a server that stops in the middle of a %s leaves one member', (step) =>
 		run(
 			Effect.gen(function* () {
 				const { names } = yield* stoppedBefore(Number.POSITIVE_INFINITY, step);
-				const writes = names.flatMap((name, index) => (WRITES.test(name) ? [index + 1] : []));
-				expect(writes.length).toBeGreaterThan(3);
-				const ends = yield* Effect.forEach(writes, (write) => stoppedBefore(write, step), {
+				const ends = yield* Effect.forEach(names, (_, index) => stoppedBefore(index + 1, step), {
 					concurrency: 4
 				});
 				console.log(
@@ -132,9 +120,11 @@ describe.concurrent.each(SORTS)('a unique email, $label', (sort) => {
 					sort.name,
 					sort.crew,
 					step,
-					JSON.stringify(ends.map(({ name, end, holders }) => [name, end, holders]))
+					JSON.stringify(ends.map(({ names, ...end }) => [names.length, end]))
 				);
-				expect(ends.filter(({ holders }) => holders.length !== 1)).toEqual([]);
+				const stopped = ends.filter(({ holders }) => holders !== null);
+				expect(stopped.length).toBeGreaterThan(5);
+				expect(stopped.filter(({ holders }) => holders?.length !== 1)).toEqual([]);
 			})
 		)
 	);

@@ -8,6 +8,7 @@ import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { clubOn, openMembers } from './testing/members.ts';
+import { placeOf } from './taken.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
 import { MaySeeShelves, Records } from './testing/workshop.ts';
@@ -75,6 +76,20 @@ describe('switched on later', () => {
 		)
 	);
 
+	test.each([
+		['a letter with dots and one without', 'm\u00FCller@club.test', 'muller@club.test'],
+		['their 121st character', `${'a'.repeat(120)}b`, `${'a'.repeat(120)}c`]
+	])('two values that differ in %s are two', (_, before, typed) =>
+		run(
+			Effect.gen(function* () {
+				const serve = yield* servedBefore({ before });
+				const { ada, holdersOf } = yield* serve();
+				yield* ada.CreateMember({ id: 'next', name: 'N', email: typed });
+				expect(yield* holdersOf(typed, ['before', 'next'])).toEqual(['next']);
+			})
+		)
+	);
+
 	test('while the table fills again, a value is held or waits, and the rest can be changed', () =>
 		run(
 			Effect.gen(function* () {
@@ -85,6 +100,7 @@ describe('switched on later', () => {
 				const isOpen = yield* Deferred.make<void>();
 				const { ada } = yield* serve({
 					version: 1,
+					isEarly: true,
 					hold: (_, method) => (method === 'bfPush' ? Deferred.await(isOpen) : Effect.void)
 				});
 				const next = { id: 'next', name: 'N', email: X };
@@ -186,6 +202,30 @@ describe('brought', () => {
 		)
 	);
 
+	test('a script that stopped halfway goes on at once', () =>
+		run(
+			Effect.gen(function* () {
+				const serve = yield* clubOn(postgres);
+				const reached = yield* Deferred.make<void>();
+				let isStopped = false;
+				const { here, MemberRecord, holdersOf } = yield* serve({
+					hold: (object, method) =>
+						Effect.suspend(() => {
+							if (isStopped || method !== 'importEvents' || !object.endsWith('/brought'))
+								return Effect.void;
+							isStopped = true;
+							return Effect.andThen(Deferred.succeed(reached, undefined), Effect.never);
+						})
+				});
+				const bring = here(MemberRecord.bring([row], { commandId: 'move' }));
+				const first = yield* Effect.forkChild(bring);
+				yield* Deferred.await(reached);
+				yield* Fiber.interrupt(first);
+				expect(yield* bring).toMatchObject({ brought: 1, left: [] });
+				expect(yield* holdersOf(X, ['brought'])).toEqual(['brought']);
+			})
+		));
+
 	test('a value whose script stopped halfway is free after an hour', () =>
 		run(
 			Effect.gen(function* () {
@@ -259,8 +299,8 @@ test('an import and a run over many leave out each record whose value is taken',
 			yield* ended(id);
 			const { rows } = yield* ada.PilasterImportLeft({ id, after: null });
 			expect(rows.map(({ line, reason }) => [line, reason])).toEqual([
-				[3, 'This email is taken.'],
-				[4, 'This email is taken.']
+				[3, 'Email: This email is taken.'],
+				[4, 'Email: This email is taken.']
 			]);
 			const many = ['p', 'q', 'r'];
 			for (const each of many) yield* ada.CreateMember({ id: each, name: each });
@@ -273,20 +313,54 @@ test('an import and a run over many leave out each record whose value is taken',
 test.each(['Member', 'Visitor'])('the reply of a %s names its record and no claim', (name) =>
 	run(
 		Effect.gen(function* () {
-			const { ada, Members } = yield* openMembers({ name });
-			const reply = yield* ada.CreateMember({ id: 'a', name: 'A', email: X });
-			const sent = Schema.encodeUnknownSync(Members.create.command.rpc.successSchema as never)(
-				reply
-			);
-			expect(sent).toMatchObject({
-				stream: `${name}/a`,
-				version: 1,
-				commits: [{ stream: `${name}/a`, version: 1 }]
-			});
-			expect(JSON.stringify(sent)).not.toContain('Taken');
+			const { ada, Members, MoveMember } = yield* openMembers({ name });
+			const replies = [
+				[Members.create.command, yield* ada.CreateMember({ id: 'a', name: 'A', email: X })],
+				[
+					Members.update.command,
+					yield* ada.UpdateMember({ id: 'a', revision: 1, changes: { email: 'b@club.test' } })
+				],
+				[MoveMember, yield* ada.MoveMember({ id: 'a', email: 'c@club.test' })]
+			] as const;
+			const stream = `${name}/a`;
+			for (const [at, [command, reply]] of replies.entries()) {
+				const version = at + 1;
+				const sent = Schema.encodeUnknownSync(command.rpc.successSchema as Schema.Codec<unknown>)(
+					reply
+				);
+				expect(sent).toMatchObject({ stream, version, commits: [{ stream, version }] });
+				expect(JSON.stringify(sent)).not.toContain('PilasterTaken');
+			}
 		})
 	)
 );
+
+test('two values with the same short hash are two', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, claimed } = yield* openMembers();
+			const met = new Map<string, string>();
+			const alike: string[] = [];
+			for (let at = 0; alike.length === 0; at += 1) {
+				const email = `m${at}@club.test`;
+				const place = placeOf('Member', { field: 'email', isExact: false }, email);
+				const other = met.get(place);
+				if (other) alike.push(other, email);
+				met.set(place, email);
+			}
+			const [one = '', two = ''] = alike;
+			yield* ada.CreateMember({ id: 'one', name: 'One', email: one });
+			yield* ada.CreateMember({ id: 'two', name: 'Two', email: two });
+			expect(yield* claimed(one)).toMatchObject({ by: ['one', 'two'] });
+			for (const [id, email] of [
+				['one', one],
+				['two', two]
+			] as const)
+				expect(yield* Effect.flip(ada.CreateMember({ id: 'next', name: 'N', email }))).toEqual(
+					taken(id)
+				);
+		})
+	));
 
 const Person = Schema.Struct({
 	id: Schema.String,

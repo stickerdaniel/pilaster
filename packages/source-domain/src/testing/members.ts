@@ -1,4 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
+import type { Progress } from '@alchemy.run/domain/Projection';
+import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
@@ -16,6 +18,7 @@ import {
 	ReferenceRefused,
 	snapshotOf
 } from '../index.ts';
+import { listedFor } from '../origin.ts';
 import { layerPostgres } from '../postgres.ts';
 import { PilasterTaken, placeOf } from '../taken.ts';
 import type { Ending } from './ending.ts';
@@ -106,7 +109,7 @@ const membersAt = ({ name = 'Member', isUnique = true, version = 0 }: Release) =
 		Layer.provideMerge(Club.layer(resources.layer)),
 		Layer.provideMerge(guardsLive)
 	);
-	return { ClubApi, MemberRecord, Members, live };
+	return { ClubApi, MemberRecord, Members, MoveMember: Move, live };
 };
 
 const calledAs = <Client extends object>(name: string, client: Client): Client =>
@@ -117,13 +120,15 @@ const calledAs = <Client extends object>(name: string, client: Client): Client =
 export const openMembers = Effect.fn(function* ({
 	store = RecordStore.layerMemory,
 	host = Domain.InMemory as unknown as Layer.Layer<never>,
+	isEarly = false,
 	...release
 }: Release & {
+	readonly isEarly?: boolean;
 	readonly store?: Layer.Layer<RecordStore, unknown>;
 	readonly host?: Layer.Layer<never>;
 } = {}) {
 	const { name = 'Member' } = release;
-	const { ClubApi, live, MemberRecord, Members } = membersAt(release);
+	const { ClubApi, live, MemberRecord, Members, MoveMember } = membersAt(release);
 	const context = yield* Layer.build(
 		live.pipe(Layer.provide(host as typeof Domain.InMemory), Layer.provideMerge(store))
 	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
@@ -154,6 +159,15 @@ export const openMembers = Effect.fn(function* ({
 		Effect.map(Effect.forEach(ids, recordOf), (records) =>
 			records.flatMap((record) => (record?.email === email ? [record.id] : []))
 		);
+	const rows = listedFor(MemberRecord.schema)?.rows.Progress as Context.Key<never, Progress>;
+	const filled = here(Effect.flatMap(rows, ({ history }) => history)).pipe(
+		Effect.repeat({
+			until: ({ complete }) => complete,
+			schedule: Schedule.spaced('10 millis')
+		}),
+		Effect.timeout('50 seconds')
+	);
+	if (!isEarly) yield* filled;
 	const ended = (id: string) =>
 		ada.PilasterRunAnswer({ id }).pipe(
 			Effect.repeat({
@@ -162,11 +176,24 @@ export const openMembers = Effect.fn(function* ({
 			}),
 			Effect.timeout('30 seconds')
 		);
-	return { ended, ada, bo, gil, here, as, claimed, recordOf, holdersOf, MemberRecord, Members };
+	return {
+		ended,
+		ada,
+		bo,
+		gil,
+		here,
+		claimed,
+		recordOf,
+		holdersOf,
+		MemberRecord,
+		Members,
+		MoveMember
+	};
 });
 export type OpenMembers = Effect.Success<ReturnType<typeof openMembers>>;
 
 interface Serving extends Release, Partial<Pick<Seams, 'hold' | 'isOff'>> {
+	readonly isEarly?: boolean;
 	readonly ending?: Ending;
 	readonly storeOver?: (
 		store: Layer.Layer<RecordStore, unknown>

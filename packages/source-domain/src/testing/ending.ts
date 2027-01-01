@@ -15,7 +15,11 @@ class InTransaction extends Context.Reference<boolean>('ending/InTransaction', {
 
 const WRITES = ['begin', 'finish', 'forget', 'erase', 'erased', 'write', 'dropFor'];
 
-export const endingBefore = (last = Number.POSITIVE_INFINITY, writes = WRITES) => {
+export const endingBefore = (
+	last = Number.POSITIVE_INFINITY,
+	writes = WRITES,
+	counts: (name: string) => boolean = () => true
+) => {
 	const names: string[] = [];
 	const ended = Deferred.makeUnsafe<void>();
 	let isCounting = false;
@@ -23,7 +27,7 @@ export const endingBefore = (last = Number.POSITIVE_INFINITY, writes = WRITES) =
 	const step: Step = (name) => (effect) =>
 		Effect.suspend(() => {
 			if (isOff) return Effect.never;
-			if (isCounting && names.push(name) >= last) {
+			if (isCounting && counts(name) && names.push(name) >= last) {
 				isOff = true;
 				Deferred.doneUnsafe(ended, Effect.void);
 				return Effect.never;
