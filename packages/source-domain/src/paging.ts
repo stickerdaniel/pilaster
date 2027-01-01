@@ -1,4 +1,4 @@
-import type { After, PlaceValue, SortPlace } from '#repo/core/internal';
+import { folded, type After, type PlaceValue, type SortPlace } from '#repo/core/internal';
 import type { Kind } from './flat.ts';
 
 export type Cell = PlaceValue;
@@ -12,7 +12,7 @@ const SORTED_LENGTH = 256;
 
 const emptied = (value: Cell) => {
 	if (typeof value !== 'string') return Number.isNaN(value) ? null : value;
-	return value === '' ? null : value.toLowerCase().slice(0, SORTED_LENGTH);
+	return folded(value).slice(0, SORTED_LENGTH) || null;
 };
 
 export const positionOf = (value: Cell, id: string): Position => ({ value: emptied(value), id });
@@ -24,7 +24,7 @@ export const print = ({ value, id }: Position) =>
 	`${value ?? ''}:${id.replaceAll('%', '%25').replaceAll(':', '%3A')}`;
 
 const READ = {
-	string: (text: string) => text,
+	string: folded,
 	number: (text: string) => (Number.isNaN(Number(text)) ? undefined : Number(text)),
 	boolean: (text: string) => ({ true: true, false: false })[text]
 };

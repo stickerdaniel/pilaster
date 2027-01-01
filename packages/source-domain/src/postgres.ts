@@ -9,6 +9,7 @@ import { SqlClient } from 'effect/sql/SqlClient';
 import type { Fragment, Statement } from 'effect/sql/Statement';
 import {
 	fieldsOfPart,
+	folded,
 	hasDefault,
 	isList,
 	LIST_PLACE,
@@ -76,7 +77,7 @@ class TableUnfit extends Schema.TaggedError<TableUnfit>()('TableUnfit', {
 	unknown: Schema.Array(Schema.String)
 }) {
 	override get message() {
-		return `The table ${this.table} in Postgres was made for other fields. It lacks [${this.missing.join(', ')}] and has [${this.unknown.join(', ')}] beyond the schema. Nothing was read or written. Raise the version of its resource by one, also after an update of the admin that adds a column. The server then makes a new table and fills it from the events.`;
+		return `The table ${this.table} in Postgres was made for other fields. It lacks [${this.missing.join(', ')}] and has [${this.unknown.join(', ')}] beyond the schema. Nothing was read or written. Raise the version of its resource by one, also after an update of the admin that adds or renames a column. The server then makes a new table and fills it from the events.`;
 	}
 }
 
@@ -102,13 +103,13 @@ interface Column {
 
 const sortNameOf = ({ fields }: RecordSchema, by: string) => {
 	const [first = by] = pathsOf(by, fields[by]);
-	return `sort.${first}`;
+	return `order.${first}`;
 };
 
 const searchPartsOf = ({ fields }: RecordSchema, field: string) =>
 	partsIn(fields[field])
 		? []
-		: searchedPathsOf(field, fields[field]).map((path) => ({ path, name: `search.${path}` }));
+		: searchedPathsOf(field, fields[field]).map((path) => ({ path, name: `words.${path}` }));
 
 const rowOf = ({ fields }: RecordSchema) =>
 	Schema.Struct(
@@ -336,10 +337,11 @@ const openTable = Effect.fnUntraced(function* (
 	const sought = ({ term, fields, refers, begins }: Sought, alias?: Alias) => {
 		const { at: rows, next } = placeFor(alias);
 		const matches = begins ? textBegins : textHolds;
+		const wanted = folded(term);
 		return some([
 			...fields
 				.flatMap((field) => searchPartsOf(schema, field))
-				.map(({ name }) => matches(name, term)),
+				.map(({ name }) => matches(name, wanted)),
 			...Object.entries(refers).map(([field, related]) => {
 				const at = sql`${rows}.${named(`value.${field}`)}`;
 				if (!('table' in related)) {
