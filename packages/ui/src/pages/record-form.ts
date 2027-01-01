@@ -896,7 +896,19 @@ export const recordFormOf = (
 		return withReturned(withShown(counted(taken), changed), entries);
 	};
 
-	const follow = (model: FormModel, given: FormProps): FormModel => {
+	const withRightBack = (model: FormModel, { person, tries }: FormProps): FormModel => {
+		const action = actionIn(model);
+		const isBack =
+			model.run._tag === 'Refused' &&
+			tries === 0 &&
+			person !== model.seen.person &&
+			action !== undefined &&
+			kit.mayDo(action, person);
+		return isBack ? { ...model, run: Run.Idle(), now: null } : model;
+	};
+
+	const follow = (before: FormModel, given: FormProps): FormModel => {
+		const model = withRightBack(before, given);
 		const isSameTurn = model.open && model.seen.turn === given.turn;
 		const props = {
 			...given,
