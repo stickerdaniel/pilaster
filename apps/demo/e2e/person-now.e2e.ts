@@ -23,7 +23,9 @@ test('a reload and a second tab open with the name and the role that the server 
 	const second = await page.context().newPage();
 	for (const tab of [page, second]) {
 		await tab.route('**/api/', (route) => route.abort());
+		const asked = tab.waitForRequest('**/api/');
 		await tab.goto(page.url());
+		await asked;
 		await expect(account(tab, 'Ada Moor')).toContainText('Reception');
 		await expect(tab.getByRole('alertdialog')).toHaveCount(0);
 	}

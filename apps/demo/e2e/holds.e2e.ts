@@ -67,6 +67,12 @@ test('a route ends with the handler that a test takes away', async ({ page, few 
 	expect(unmetHolds()).toEqual(['**/api/']);
 });
 
+test('a request that comes after the last line of a test counts', async ({ page, few }) => {
+	await openList(page, few);
+	await page.route('**/late.js', (route) => route.abort());
+	await page.evaluate(() => setTimeout(() => void fetch('/late.js').catch(() => undefined), 1000));
+});
+
 test('a test that ends with such a route turns red', async ({ page }) => {
 	test.fail();
 	await page.route('**/no-such-file.js', (route) => route.abort());

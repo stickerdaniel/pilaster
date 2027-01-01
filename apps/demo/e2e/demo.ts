@@ -22,6 +22,7 @@ import { stall } from './stall.ts';
 const ORIGIN = 'http://localhost';
 export const EDITOR = 'ProseMirror';
 const LATE = Number(process.env['STALL'] ?? 0);
+const LAST_REQUEST_WITHIN = 5000;
 
 export const { set, quotedSet, manifest } = Effect.runSync(generateRecords());
 export const three = threeBookings(set);
@@ -88,17 +89,25 @@ const watchRoutes = (page: Page) => {
 	};
 };
 
-export const unmetHolds = () =>
-	holds
-		.splice(0)
-		.filter(({ isMet }) => !isMet)
-		.map(({ name }) => name);
+const unmet = (among: readonly Hold[]) =>
+	among.filter(({ isMet }) => !isMet).map(({ name }) => name);
+
+export const unmetHolds = () => unmet(holds.splice(0));
+
+const eachHoldIsMet = async () =>
+	expect
+		.poll(() => unmet(holds), {
+			message: 'The test holds these and nothing asked for them',
+			timeout: LAST_REQUEST_WITHIN
+		})
+		.toEqual([]);
 
 export const serve = async (browser: Browser, use: (start: Start) => Promise<void>) => {
 	const scope = Scope.makeUnsafe();
 	await use((bookings) =>
 		Effect.runPromise(Effect.provideService(startDemo(bookings), Scope.Scope, scope))
 	);
+	await eachHoldIsMet().catch(() => undefined);
 	await endRoutes(browser);
 	await Effect.runPromise(Scope.close(scope, Exit.void));
 };
@@ -490,8 +499,7 @@ export const test = base.extend<{ few: Demo; start: Start }, { full: Demo }>({
 		page.context().on('page', watchRoutes);
 		if (LATE > 0) await stall(page, LATE);
 		await use(page);
-		if (test.info().status === 'passed')
-			expect(unmetHolds(), 'The test holds these and nothing asked for them').toEqual([]);
+		if (test.info().status === 'passed') await eachHoldIsMet();
 		void page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
 	},
 	full: [
