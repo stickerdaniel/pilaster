@@ -562,8 +562,10 @@ import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
+const Hall = Schema.Struct({ id: Schema.String, name: Schema.String });
+
 class HallRecord extends Records.Aggregate('Hall', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Hall,
 	right: SignedIn
 }) {}
 
@@ -573,13 +575,15 @@ export class Halls extends Records.Resource('Halls', {
 	title: 'name'
 }) {}
 
+const Visit = Schema.Struct({
+	id: Schema.String,
+	guest: Schema.String,
+	hallId: Schema.String.pipe(Admin.refersTo(() => HallRecord.schema)),
+	state: Admin.Choice({ requested: 'Requested', confirmed: 'Confirmed', over: 'Over' })
+});
+
 class VisitRecord extends Records.Aggregate('Visit', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		guest: Schema.String,
-		hallId: Schema.String.pipe(Admin.refersTo(() => HallRecord.schema)),
-		state: Admin.Choice({ requested: 'Requested', confirmed: 'Confirmed', over: 'Over' })
-	}),
+	schema: Visit,
 	right: SignedIn
 }) {}
 
@@ -726,7 +730,7 @@ export const sendAllPacked = Effect.gen(function* () {
 
 A record that somebody else changed, archived or closed to the person is left out with its reason. A command that dies is tried four times within 36 seconds, and then the record counts as failed. A record whose own value does not fit the command counts as failed at once, and the log of the server names the record and the field. The run keeps the values of a rejection of your own for 7 days, so give it IDs and no names. Each record runs through your command by itself, so your policies see one event for each record.
 
-Runs take turns of 40 records on all servers together. Give a server [20 seconds to stop](storage.md#where-a-run-stands). One that is killed earlier costs each run at work one of its four attempts.
+Runs take turns of 40 records on all servers together. When a deploy stops their runner, they [pause for up to 45 seconds](storage.md#where-a-run-stands) and go on. This costs each record that was being sent one of its four attempts, and a [work](#work-that-takes-minutes) one of its own four.
 
 The answer stays for 7 days after the end. Then the server removes the filter, the inputs and the name of the person, and keeps only the `id` of the run.
 
@@ -743,8 +747,10 @@ import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
+const Item = Schema.Struct({ id: Schema.String, name: Schema.String, pieces: Schema.Int });
+
 class ItemRecord extends Records.Aggregate('Item', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String, pieces: Schema.Int }),
+	schema: Item,
 	right: SignedIn
 }) {}
 

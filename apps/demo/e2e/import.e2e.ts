@@ -661,6 +661,7 @@ test('another device shows the import and gives back the same file', async ({
 	await check(page);
 	await bring(page);
 	await expect(panel(page)).toContainText('2 done, 1 left out.');
+	await expect(panel(page)).toContainText('Internal: Enter Yes or No.');
 	const here = await fileAfter(page, () => button(page, 'Save the wrong row').click());
 	const other = await context.newPage();
 	await open(other, few, { path: '/repairs' });

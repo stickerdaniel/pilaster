@@ -98,11 +98,11 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 				...(own?.list && listInPlace(own.list)),
 				...late,
 				...(own?.record && { RecordPage: own.record as unknown as Pages['RecordPage'] }),
-				comeNear: async () => {
+				comeNear: async ({ hasRecord } = { hasRecord: false }) => {
 					const looks = setup.bound.load(resource);
 					await Promise.all([
 						late.preloadForms(),
-						!own?.record && late.RecordPage.preload(),
+						!own?.record && !hasRecord && late.RecordPage.preload(),
 						looks
 					]);
 				}
