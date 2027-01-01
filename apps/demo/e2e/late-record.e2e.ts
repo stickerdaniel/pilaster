@@ -1,5 +1,16 @@
 import { expect, type Page } from '@playwright/test';
-import { drawn, firstFocus, holdBack, open, openBoard, set, tabTo, test, three } from './demo.ts';
+import {
+	account,
+	drawn,
+	firstFocus,
+	holdBack,
+	open,
+	openBoard,
+	set,
+	tabTo,
+	test,
+	three
+} from './demo.ts';
 
 const [booking] = three.bookings as [(typeof three.bookings)[number]];
 const [room] = set.rooms as [(typeof set.rooms)[number]];
