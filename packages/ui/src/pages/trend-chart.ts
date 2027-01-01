@@ -3,6 +3,7 @@ import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Slider } from 'effect/ui/kit';
 import { cn } from '#repo/components/internal';
+import { roomForEach } from './dates-that-fit.ts';
 
 const Mark = Schema.Struct({ at: Schema.Number, text: Schema.String });
 
@@ -22,6 +23,7 @@ const TrendMessage = UiSchema.TaggedEnum({
 });
 
 const percent = (share: number) => `${share * 100}%`;
+const hiddenBelow = (room: number) => (room > 0 ? `calc((100cqi - ${room}em) * 999)` : undefined);
 
 export const TrendChart = Html.component({
 	name: 'TrendChart',
@@ -41,6 +43,7 @@ export const TrendChart = Html.component({
 		const read = Math.min(bar ?? last, last);
 		const heightOf = (amount: number) => (amount - bottom) / (top - bottom);
 		const middleOf = (index: number) => (index + 0.5) / bars.length;
+		const rooms = roomForEach(days);
 
 		const column = ({ amount }: TrendProps['bars'][number], index: number, isClear: boolean) =>
 			h.span
@@ -147,13 +150,17 @@ export const TrendChart = Html.component({
 								isRead && bubble()
 							),
 						h.div
-							.class('relative col-start-2 flex h-6 items-end leading-4')
+							.class('@container relative col-start-2 flex h-6 items-end leading-4')
 							.attr('aria-hidden', 'true')
 							.children(
-								days.map(({ at, text }) =>
+								days.map(({ at, text }, index) =>
 									h.span
-										.class('absolute whitespace-nowrap')
-										.style({ left: percent(at), transform: `translateX(-${percent(at)})` })
+										.class('absolute overflow-hidden whitespace-nowrap')
+										.style({
+											left: percent(at),
+											maxWidth: hiddenBelow(rooms[index] ?? 0),
+											transform: `translateX(-${percent(at)})`
+										})
 										.children(text)
 								)
 							)
