@@ -13,6 +13,7 @@ import {
 } from '#repo/core/internal';
 import { bindFields, type DrawsAll, type FieldTypes } from '#repo/fields/internal';
 import { loadInList } from '../cells/late-list.ts';
+import type { LogoSource } from '../logo.ts';
 import { once } from '../on-demand.ts';
 import { panelQueries } from '../resource/panel-queries.ts';
 import { servicesOf } from '../resource/resource-queries.ts';
@@ -39,7 +40,7 @@ import type { PageViews, ResourceViews, ViewsOf } from './views.ts';
 
 interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person, RIn> {
 	readonly title: string;
-	readonly logo?: string;
+	readonly logo?: LogoSource;
 	readonly fieldTypes: T & DrawsAll<P, T>;
 	readonly sources: Layer.Layer<
 		SourceOf<P['resources'][number]['resourceName'] | OwnLensIn<P['resources'][number]>>,
