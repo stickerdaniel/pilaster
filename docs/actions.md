@@ -319,7 +319,7 @@ export class Mugs extends Records.Resource('Mugs', {
 
 ## Take back a change
 
-After a save, a message says "Hinge saved" with the button "Undo". `Ctrl Z` or `Cmd Z` outside a field does the same while no form is open. The message stays for 10 seconds, and longer while it has the pointer or the focus. It stands over a change of page, and the next save takes its place. This holds for the form, for a value in the list, for a move in the calendar and for "Go back to this".
+After a save, a message says "Hinge saved" with the button "Undo". `Ctrl Z` or `Cmd Z` does the same while no form is open, outside a field and in an open cell of the list that the person has not typed in. The message stays for 10 seconds, and longer while it has the pointer or the focus. It stands over a change of page, and the next save takes its place. When it would cover the field with the focus, it moves to the other end of the page. This holds for the form, for a value in the list, for a move in the calendar and for "Go back to this".
 
 Undo runs the update action of the resource with the former values of the fields that this save changed. The rights, the checks and the history are those of the form. The history keeps both entries. All fields of the save go back together, or none does:
 

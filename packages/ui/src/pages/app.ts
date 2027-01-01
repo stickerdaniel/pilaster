@@ -535,6 +535,8 @@ export const appOf = (
 			(form.held || verdictOn(model, place.route) === 'allowed')
 		);
 	};
+	const hasUndoKey = (model: AppModel) =>
+		!showsForm(model) && !model.asked.some(({ open }) => open);
 
 	const mayEditAt = (model: AppModel, route: RouteValue) => {
 		const [spot, found] = [recordIn(route), currentAt(model, route)];
@@ -1054,8 +1056,7 @@ export const appOf = (
 					Subscription.make('refused', form.turn, () => Stream.succeed(AppMessage.RefusedForm())),
 				wanted && !form.closing && Subscription.make('wanted', [], () => Stream.succeed(wanted)),
 				model.undos.length > 0 &&
-					!showsForm(model) &&
-					!model.asked.some(({ open }) => open) &&
+					hasUndoKey(model) &&
 					HtmlSubscription.shortcuts([
 						{ key: 'z', mod: true, shift: false, message: AppMessage.PressedUndo() }
 					]),
@@ -1485,7 +1486,9 @@ export const appOf = (
 								}),
 							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 							Previews(h, { props: { person, saved: model.saved } }),
-							Toaster(h, toaster, (id) => AppMessage.PressedAgain({ turn: Number(id) }))
+							Toaster(h, toaster, hasUndoKey(model), (id) =>
+								AppMessage.PressedAgain({ turn: Number(id) })
+							)
 						)
 			});
 		}
