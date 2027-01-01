@@ -1,8 +1,12 @@
 import { tokenOf } from '../acting.ts';
 import { persons } from '../persons.ts';
+import { PEOPLE } from './board-people.ts';
 
-export const signedInAs = (id: string) =>
+const signedInFrom = (people: ReadonlyArray<{ readonly id: string }>) => (id: string) =>
 	JSON.stringify({
-		person: persons.find((person) => person.id === id),
+		person: people.find((person) => person.id === id),
 		token: tokenOf(id, crypto.randomUUID())
 	});
+
+export const signedInAs = signedInFrom(persons);
+export const signedInOnBoard = signedInFrom(Object.values(PEOPLE));

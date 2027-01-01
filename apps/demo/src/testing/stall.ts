@@ -27,13 +27,10 @@ import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { besideThePage } from './beside-the-page.ts';
+import { PEOPLE } from './board-people.ts';
 import { withRows } from './rows.ts';
 
-export const PEOPLE = {
-	office: { id: '1', name: 'Arlo Ashdown', role: 'office', teamIds: [] },
-	reception: { id: '10', name: 'Bea Birch', role: 'reception', teamIds: [] },
-	trainee: { id: '11', name: 'Cem Cole', role: 'office', teamIds: ['trainees'] }
-} as const;
+export { PEOPLE };
 export type Role = keyof typeof PEOPLE;
 
 const Languages = Admin.Languages({ en: 'English', de: 'German' });

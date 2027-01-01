@@ -6,7 +6,7 @@ import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import { generateFixtures, threeBookings, type FixtureSet } from '../src/fixtures.ts';
 import { startDemo } from '../src/testing/server.ts';
-import { signedInAs } from '../src/testing/signed-in.ts';
+import { signedInAs, signedInOnBoard } from '../src/testing/signed-in.ts';
 import { DIST } from '../src/testing/dist.ts';
 import { test as base } from './day.ts';
 import { stall } from './stall.ts';
@@ -38,7 +38,7 @@ export const serve = async (browser: Browser, use: (start: Start) => Promise<voi
 	await Effect.runPromise(Scope.close(scope, Exit.void));
 };
 
-const signIn = (page: Page, person = '1') => {
+const signIn = (page: Page, session: string) => {
 	const id = crypto.randomUUID();
 	return page.addInitScript(
 		([opened, session]) => {
@@ -46,7 +46,7 @@ const signIn = (page: Page, person = '1') => {
 			sessionStorage.setItem(opened, 'once');
 			localStorage.setItem('admin/session', session);
 		},
-		[`opened ${id}`, signedInAs(person)] as const
+		[`opened ${id}`, session] as const
 	);
 };
 
@@ -57,10 +57,10 @@ export const openBoard = async (
 	page: Page,
 	path: string,
 	file = 'e2e/board.html',
-	person?: string,
+	person = '1',
 	origin = ORIGIN
 ) => {
-	await signIn(page, person);
+	await signIn(page, signedInOnBoard(person));
 	await page.route(`${origin}/**`, (route) =>
 		route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, file) })
 	);
@@ -113,7 +113,7 @@ export const open = async (
 		readonly file?: string;
 	} = {}
 ) => {
-	await signIn(page, options.person);
+	await signIn(page, signedInAs(options.person ?? '1'));
 	const gate = Promise.withResolvers<void>();
 	const { held = false, shape, editor, path = '/bookings' } = options;
 	const file = shape ? 'e2e/shaped.html' : options.file;
