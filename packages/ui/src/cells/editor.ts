@@ -88,6 +88,7 @@ const valueOf = (
 	const input = inputAt(kit, field);
 	const unused = cell ? null : unusedText(kit, row, field);
 	const told = toldIn(model, cell);
+	const atEnd = drawer === null && kit.field(field).align === 'end';
 	const entries = kit.update ? entriesOf(kit, kit.update, row.record) : [];
 	const drawn =
 		unused === null &&
@@ -109,9 +110,12 @@ const valueOf = (
 			cn(
 				'relative [&_[data-slot=input]]:bg-background [&_[data-slot=input]]:tabular-nums',
 				PICKS,
-				drawer === null && kit.field(field).align && AT_END,
+				atEnd && AT_END,
 				inputAt(kit, field)?.kind === 'boolean' && TICKS,
-				told && '[&_[data-slot$=trigger]]:pr-8 [&_[data-slot=input]]:pr-8',
+				told &&
+					(atEnd
+						? '[&_[data-slot=input]]:pl-8'
+						: '[&_[data-slot$=trigger]]:pr-8 [&_[data-slot=input]]:pr-8'),
 				told?.theirs && CLASHES
 			)
 		)
@@ -123,7 +127,8 @@ const valueOf = (
 					h,
 					told.theirs ? UserPenIcon : CircleAlertIcon,
 					cn(
-						'pointer-events-none absolute top-2.5 right-2 size-4',
+						'pointer-events-none absolute top-2.5 size-4',
+						atEnd ? 'left-2' : 'right-2',
 						told.theirs ? 'text-warning-text' : 'text-destructive-text'
 					)
 				)

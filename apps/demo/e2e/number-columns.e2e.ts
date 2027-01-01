@@ -128,15 +128,17 @@ test('a number keeps its place below the pointer and while a person changes it',
 	await cell.getByRole('button').click();
 	const input = page.locator('[data-cell-value] input');
 	await expect(input).toHaveValue(number?.replaceAll(',', '') ?? '');
-	const end = await input.evaluate((node) => {
-		const { paddingRight, borderRightWidth, textAlign } = getComputedStyle(node);
-		const right = node.getBoundingClientRect().right;
-		return {
-			textAlign,
-			edge: right,
-			x: right - parseFloat(paddingRight) - parseFloat(borderRightWidth)
-		};
-	});
+	const endOfInput = () =>
+		input.evaluate((node) => {
+			const { paddingRight, borderRightWidth, textAlign } = getComputedStyle(node);
+			const right = node.getBoundingClientRect().right;
+			return {
+				textAlign,
+				edge: right,
+				x: right - parseFloat(paddingRight) - parseFloat(borderRightWidth)
+			};
+		});
+	const end = await endOfInput();
 	expect(end.textAlign).toBe('right');
 	expect(beside - end.edge).toBeGreaterThan(GAP - 9);
 	expect(Math.abs(end.x - (before?.right ?? 0))).toBeLessThan(1);
@@ -145,6 +147,9 @@ test('a number keeps its place below the pointer and while a person changes it',
 	await page.keyboard.press('Enter');
 	const note = page.getByRole('group', { name: 'Not saved' });
 	await expect(note).toBeVisible();
+	expect(await endOfInput()).toEqual(end);
+	const mark = await page.locator('[data-cell-value] > svg').boundingBox();
+	expect((mark?.x ?? 0) + (mark?.width ?? 0)).toBeLessThan(before?.left ?? 0);
 	const lines = await edgesOf(note.locator('p'));
 	expect(lines.length).toBe(2);
 	expect(new Set(lines.map(({ left }) => Math.round(left))).size).toBe(1);
