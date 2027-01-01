@@ -191,6 +191,35 @@ test(
 );
 
 test(
+	'numbers for the rows of a file wait for a full table, and the list shows what is there meanwhile',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const serve = yield* openTown;
+				const first = yield* serve();
+				yield* keepThree(first);
+				yield* first.stop;
+				const next = yield* serve({ members: 1 }, 'Member');
+				const membersOf = (asked: object = {}) =>
+					Effect.map(
+						next.ada.MemberTally({
+							search: '',
+							filters: {},
+							by: null,
+							each: { through: 'clubId', ids: ['chess'], ...asked }
+						}),
+						({ each = [] }) => each.map(({ now }) => now)
+					);
+				expect(yield* membersOf()).toEqual([0]);
+				expect(yield* Effect.flip(membersOf({ isWhole: true }))).toBeInstanceOf(ListFilling);
+				yield* next.release;
+				expect(yield* eventually(membersOf({ isWhole: true }), () => true)).toEqual([3]);
+			})
+		),
+	LONG
+);
+
+test(
 	'a new list without records and a server that starts again with the same version export at once',
 	() =>
 		run(

@@ -12,6 +12,7 @@ import {
 	showsArchived,
 	sourceServiceOf,
 	type AnyResource,
+	type Counted,
 	type ExportAsked,
 	type ExportRow,
 	type SourceOf,
@@ -110,6 +111,11 @@ const numberOf = ({ id, title, as }: RowTrend): Written => ({
 	text: ({ value }) => (typeof value === 'boolean' ? yesOrNo(value) : '')
 });
 
+const wholeFor = ({ each, ...counted }: Counted<AnyResource>): Counted<AnyResource> => ({
+	...counted,
+	...(each && { each: { ...each, isWhole: true } })
+});
+
 const counting = (numbers: readonly RowTrend[]) =>
 	Effect.map(
 		Effect.zip(
@@ -128,15 +134,14 @@ const counting = (numbers: readonly RowTrend[]) =>
 				const found = yield* Effect.forEach(
 					asked,
 					Effect.fnUntraced(function* ({ id, metric, through, as, source }) {
-						const tally = source.tally?.(countedForEach(metric, through, ids));
+						const tally = source.tally?.(wholeFor(countedForEach(metric, through, ids)));
 						const answer =
 							tally &&
 							(yield* whileSignedIn(patiently(tally)).pipe(
-								Effect.mapError((failure) =>
-									['Denied', 'Rejected'].includes(failure._tag)
-										? stopped('field', id)
-										: stopped('unanswered')
-								)
+								Effect.mapError((failure) => {
+									const stop = whyOf(failure);
+									return ['unanswered', 'filling'].includes(stop.why) ? stop : stopped('field', id);
+								})
 							));
 						if (!answer?.each) return yield* Effect.fail(stopped('unanswered'));
 						const numberIn = new Map(answer.each.map((row) => [row.id, row.now]));
