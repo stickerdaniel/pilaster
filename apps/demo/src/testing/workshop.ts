@@ -180,8 +180,8 @@ class TripRecord extends Records.Aggregate('Trip', {
 		...Named,
 		kindId: toKind,
 		hours: whole,
-		start: Schema.NullOr(time),
-		end: Schema.NullOr(time),
+		start: time,
+		end: time,
 		price: whole
 	}),
 	right
@@ -194,8 +194,8 @@ class Trips extends Records.Resource('Trips', {
 	suggests: {
 		price: 'kindId.price',
 		hours: ({ start, end }) =>
-			start == null || end == null ? undefined : (end - start) / 3_600_000,
-		end: ({ start }) => (start == null ? undefined : start + 3_600_000)
+			start === undefined || end === undefined ? undefined : (end - start) / 3_600_000,
+		end: ({ start }) => (start === undefined ? undefined : start + 3_600_000)
 	}
 }) {}
 
