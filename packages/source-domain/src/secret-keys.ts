@@ -18,6 +18,8 @@ import { PRODUCT_NAME, refuse } from '#repo/core/internal';
 import { SecretKeys, type KeysNote } from './secret-service.ts';
 import { openKeysNote, type RecordStore } from './store.ts';
 
+export { layerSecretsMemory } from './secret-memory.ts';
+
 type Secret = Redacted.Redacted<string>;
 type Asking<A> = Effect.Effect<A, Domain.VaultError>;
 

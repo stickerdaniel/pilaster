@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf } from '#repo/ui';
+import { Accounts } from '../accounts/Accounts.ts';
 import { CurrentPerson, holds, MayOpenRooms } from '../acting.ts';
 import { Bookings } from '../bookings/Bookings.ts';
 import { Checklists } from '../checklists/Checklists.ts';
@@ -208,7 +209,7 @@ class Places extends Records.Resource('Locations', {
 }) {}
 class PlacesAdmin extends Admin.Panel('PlacesAdmin', {
 	serves: DemoApi,
-	resources: [Bookings, Rooms, Repairs, Parts, Checklists, Firms, Quotes, Places],
+	resources: [Bookings, Rooms, Repairs, Parts, Accounts, Checklists, Firms, Quotes, Places],
 	cards: [{ inRowsOf: Rooms, through: 'roomId', metrics: [Held] }]
 }) {}
 const placesPages = pagesOf(PlacesAdmin, {

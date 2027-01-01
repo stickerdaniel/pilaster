@@ -251,12 +251,25 @@ interface Quote {
 	readonly day: string;
 }
 
+interface Account {
+	readonly id: string;
+	readonly name: string;
+	readonly username: string;
+	readonly website: string | null;
+	readonly password: string | null;
+	readonly recovery: string | null;
+	readonly note: string | null;
+	readonly createdAt: number;
+	readonly changedAt: number | null;
+}
+
 export interface FixtureSet {
 	readonly rooms: readonly Room[];
 	readonly repairs: readonly Repair[];
 	readonly parts: readonly Part[];
 	readonly formerParts: readonly Part[];
 	readonly locations: readonly Location[];
+	readonly accounts: readonly Account[];
 	readonly checklists: readonly Checklist[];
 	readonly firms: readonly Firm[];
 	readonly quotes: readonly Quote[];
@@ -324,6 +337,36 @@ const locations: readonly Location[] = PLACES.flatMap((place) =>
 	revision: 1,
 	archived: false
 }));
+
+const ACCOUNTS = [
+	['Booking mailbox', 'bookings', 'mail', 'Lantern-27-gravel-Fig', '4821 7730', 'Opens at 8:00.'],
+	['Parcel lockers', 'parcels', 'lockers', 'Copper-63-meadow-Jib', null, null],
+	['Wi-Fi controller', 'network', 'wifi', 'Quartz-18-saddle-Elm', '9054 1186', null],
+	[
+		'Coffee supplier',
+		'kitchen',
+		'coffee',
+		'Pebble-45-orchard-Yew',
+		null,
+		'Orders go out on Friday.'
+	],
+	['Printer portal', 'print', 'print', 'Walnut-72-harbor-Ivy', null, null],
+	['Window cleaners', 'facade', null, null, null, 'They call before they come.'],
+	['Door displays', 'displays', 'signs', 'Tide-91-bramble-Oar', null, 'Shows the next booking.']
+] as const;
+
+const accountsAt = (reference: number): readonly Account[] =>
+	ACCOUNTS.map(([name, username, site, password, recovery, note], index) => ({
+		id: String(index + 1),
+		name,
+		username: `${username}@northwharf.example`,
+		website: site && `https://${site}.northwharf.example`,
+		password,
+		recovery,
+		note,
+		createdAt: reference - (32 + index) * DAY,
+		changedAt: index % 2 === 0 ? reference - (6 + index) * DAY : null
+	}));
 
 const QUESTIONS: Readonly<
 	Record<string, ReadonlyArray<readonly [text: string, kind: string, isLeftOpen?: true]>>
@@ -679,6 +722,7 @@ export const generateFixtures = Effect.fn(function* (reference: number, bookingC
 		parts,
 		formerParts,
 		locations,
+		accounts: accountsAt(reference),
 		checklists,
 		firms,
 		quotes: repairs.flatMap(({ id }, index) => quotesAt(reference, id, index)),
