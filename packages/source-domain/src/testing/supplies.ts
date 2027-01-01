@@ -11,6 +11,7 @@ import * as Schema from 'effect/Schema';
 import { WorkflowEngine } from 'effect/workflow';
 import * as Admin from '#repo/core/internal';
 import { connect, recordsOf, RecordStore } from '../index.ts';
+import { Hosted } from './hosted.ts';
 import { writingTo } from './log.ts';
 
 const Someone = Schema.Struct({
@@ -219,7 +220,7 @@ export const openSupplying = Effect.fn(function* ({
 			Layer.provide(clock ? Layer.succeed(Clock.Clock, clock) : Layer.empty),
 			Layer.provide(onRunner ? layerRunner : Layer.empty)
 		)
-	);
+	).pipe(Effect.provideService(Hosted, ShopApi.model));
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
 	const carry = (id: PersonId) =>
 		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>

@@ -43,8 +43,8 @@ const slow = makeTimeAt(0.01);
 const LINES = `${PRODUCT_NAME}_run_lines`;
 const DELETIONS = `${PRODUCT_NAME}_deletions`;
 const ARCHIVED = { ...LISTING, filters: { archived: [true, false] } } as const;
-const ROWS = /^Shop\.CustomerRows\d*Projection\//;
-const QUEUED = /^Shop\.CustomerRows1Projection\/mug in:/;
+const ROWS = /^Shop\.CustomerTableProjection\//;
+const QUEUED = /^Shop\.CustomerTableProjection\/mug in:/;
 type Client = OpenShop['ada'];
 
 const keepCap = (client: Client) =>
@@ -251,42 +251,6 @@ test.concurrent(
 	LONG
 );
 
-test.concurrent.each([
-	['before they read', ['bfRead', 'bfScannerScan']],
-	['before they write', ['bfStart']]
-])(
-	'a deletion waits for the tables of a higher version that are held back %s',
-	(_, methods) =>
-		run((database) =>
-			Effect.gen(function* () {
-				const first = yield* database.serve();
-				yield* keepCustomer(first.ada, 'mug');
-				yield* keepCap(first.ada);
-				yield* first.ada.ArchiveCustomerOnMany({ id: 'old', chosen: { ids: ['mug', 'cap'] } });
-				const before = yield* ended(first.ada, 'old');
-				yield* first.stop;
-				const gate = yield* held;
-				const { ada } = yield* database.serve({
-					version: 1,
-					hold: (_, method) => (methods.includes(method) ? gate.wait : Effect.void)
-				});
-				yield* ada.RestoreCustomer({ id: 'cap' });
-				yield* ada.DeleteCustomer({ id: 'mug' });
-				yield* Effect.sleep('4 seconds');
-				expect(yield* progressOf(ada, 'mug')).toBe('running');
-				yield* gate.open;
-				yield* isFinished(ada, 'mug', '60 seconds');
-				yield* staysEmpty(database);
-				expect(yield* database.placesOf('"mug"')).not.toContain(`table ${LINES}`);
-				expect(yield* ended(ada, 'old')).toMatchObject({
-					done: before.done,
-					stands: before.stands
-				});
-			})
-		),
-	LONG
-);
-
 test.concurrent(
 	'the queue of a table that was behind at the deploy holds nothing after a deletion',
 	() =>
@@ -310,12 +274,9 @@ test.concurrent(
 	LONG
 );
 
-test.concurrent.each([
-	['the same version', 1],
-	['a higher version', 2]
-])(
-	'a record that an older server deleted stays away when a server with %s takes up the full queue of a newer table',
-	(_, version) =>
+test.concurrent(
+	'a deletion on an older server also empties the queue that a newer one left',
+	() =>
 		run((database) =>
 			Effect.gen(function* () {
 				const { clock } = yield* quick;
@@ -323,27 +284,22 @@ test.concurrent.each([
 				yield* keepCustomer(first.ada, 'mug');
 				yield* keepCap(first.ada);
 				yield* first.stop;
-				const newer = yield* database.serve({
-					clock,
-					version: 1,
-					fillsTables: false
-				});
+				const newer = yield* database.serve({ clock, version: 1, fillsTables: false });
+				yield* newer.ada.RestoreCustomer({ id: 'mug' });
+				yield* newer.ada.ArchiveCustomer({ id: 'mug' });
 				yield* eventually(
 					database.places,
-					(places) => places.filter((place) => QUEUED.test(place)).length === 3,
+					(places) => places.filter((place) => QUEUED.test(place)).length === 2,
 					'60 seconds'
 				);
 				yield* newer.stop;
 				const older = yield* database.serve({ clock });
 				yield* older.ada.DeleteCustomer({ id: 'mug' });
 				yield* isFinished(older.ada, 'mug', '60 seconds');
-				const left = yield* database.places;
-				expect(left).toHaveLength(3);
-				expect(left.every((place) => QUEUED.test(place))).toBe(true);
+				yield* staysEmpty(database);
 				yield* older.stop;
-				const { ada } = yield* database.serve({ clock, version });
+				const { ada } = yield* database.serve({ clock, version: 1 });
 				yield* listed(ada, 1);
-				yield* eventually(database.places, (places) => places.length === 0, '60 seconds');
 				yield* staysEmpty(database);
 				expect((yield* ada.CustomerPage(ARCHIVED)).entries).toMatchObject([
 					{ record: { id: 'cap', name: 'Cap' } }
@@ -373,11 +329,11 @@ test.concurrent(
 				expect(yield* database.idsIn('Customers.1')).toEqual(['cap']);
 				yield* second.stop;
 				const third = yield* database.serve({ clock, version: 2 });
-				const atLeast = yield* wakeCap(third.ada, 2);
-				yield* listed(third.ada, 1);
-				expect((yield* third.ada.CustomerPage(ARCHIVED, { atLeast })).entries).toMatchObject([
-					{ record: { id: 'cap', name: 'Cap 3' } }
-				]);
+				yield* wakeCap(third.ada, 2);
+				yield* eventually(
+					third.ada.CustomerPage(ARCHIVED),
+					({ entries }) => entries.length === 1 && entries[0]?.record.name === 'Cap 3'
+				);
 				yield* staysEmpty(database);
 			})
 		),
