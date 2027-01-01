@@ -4,7 +4,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Tooltip, TooltipContent } from './shadcn/tooltip.ts';
+import { LateTip } from './shadcn/late-tip.ts';
 
 const SELECTOR = '[data-slot=clipped-text]';
 
@@ -131,18 +131,11 @@ export const RevealClippedText = Html.component({
 			)
 			.children(
 				reached &&
-					Tooltip(h, {
+					LateTip(h, {
 						key: reached.id,
-						props: { open: true, anchor: reached.id, sideOffset: 4 },
-						onEmit: {
-							RequestedOpen: () => undefined,
-							RequestedClose: () => ClippedTextMessage.RequestedClose()
-						},
-						view: (tooltip) =>
-							TooltipContent(h, tooltip)
-								.class('[body:has([data-slot=preview-card-content])_&]:hidden')
-								.attr('aria-hidden', 'true')
-								.children(reached.text)
+						props: { anchor: reached.id, text: reached.text, sideOffset: 4, yields: true },
+						onEmit: { Closed: () => ClippedTextMessage.RequestedClose() },
+						fallback: () => h.el('template')
 					})
 			)
 });

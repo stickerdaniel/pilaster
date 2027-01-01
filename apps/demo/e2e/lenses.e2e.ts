@@ -100,8 +100,8 @@ for (const viewport of [
 	}) => {
 		await page.setViewportSize({ ...viewport, height: 420 });
 		const tasks = await holdTasks(page, undefined, { framesRun: true });
-		await open(page, await start(set), { path: '/overdue?internal=false' });
-		await expect(titles(page).first()).toBeVisible();
+		const { settled } = await open(page, await start(set), { path: '/overdue?internal=false' });
+		await settled();
 		const last = titles(page).last();
 		const name = (await last.textContent()) ?? '';
 		await last.click();
