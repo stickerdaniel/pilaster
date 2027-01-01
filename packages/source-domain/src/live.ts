@@ -26,14 +26,13 @@ export interface Declarations {
 	readonly Changes: unknown;
 	readonly Rows: unknown;
 	readonly reads: { readonly [read in keyof AnyResource['reads']]-?: unknown };
-	readonly former: readonly unknown[];
 	readonly exported: unknown;
 }
 
 type Served<N extends string> =
 	| ValidatorKey<`${N}Log`>
 	| ValidatorKey<`${N}Changes`>
-	| ProjectionKey<`${N}Rows`>
+	| ProjectionKey<`${N}Table`>
 	| QueryKey<`${N}Page`>
 	| QueryKey<`${N}Count`>
 	| QueryKey<`${N}Tally`>
@@ -49,12 +48,11 @@ const implement = (declared: unknown, build: Effect.Effect<unknown, never, unkno
 	(declared as Declared).toLayer(build);
 
 const nothing = () => Effect.void;
-const DRAINED = Effect.succeed({ write: nothing, rewrite: nothing });
 
 export const liveOf = <N extends string>(
 	{ person: asking, holds }: Setup<never, never>,
 	listed: Listed,
-	{ Log, Changes, Rows, reads, former, exported }: Declarations
+	{ Log, Changes, Rows, reads, exported }: Declarations
 ) => {
 	const { deletion, empties } = listed.origin;
 	const person = asking as unknown as Effect.Effect<Person>;
@@ -104,7 +102,6 @@ export const liveOf = <N extends string>(
 					Effect.map(pastWriterOf(listed), (write) => ({ write, rewrite: nothing }))
 				)
 			: Layer.empty,
-		...former.map((each) => implement(each, DRAINED)),
 		implement(reads.list, answer('page')),
 		implement(reads.total, answer('count')),
 		implement(reads.tally, answer('tally')),

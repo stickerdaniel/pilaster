@@ -7,6 +7,8 @@ import * as Schema from 'effect/Schema';
 import type * as Scope from 'effect/Scope';
 import { expect, test } from 'vitest';
 import { RecordMissing, RecordStore, snapshotOf } from './index.ts';
+import { layerPostgres } from './postgres.ts';
+import { oneProcessWith } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { receiptsOf } from './testing/receipts.ts';
 import {
@@ -214,10 +216,15 @@ test(
 	() =>
 		run(
 			Effect.gen(function* () {
-				const { store } = yield* Effect.flatMap(startPostgres, (server) => server.emptyDatabase);
-				const base = Layer.succeedContext(yield* Layer.build(Layer.merge(store, Domain.InMemory)));
+				const { client } = yield* Effect.flatMap(startPostgres, (server) => server.emptyDatabase);
+				const database: typeof client = Layer.succeedContext(yield* Layer.build(client));
+				const baseOf = (model: Domain.Model.Any) =>
+					Layer.merge(
+						layerPostgres(database, { model }),
+						oneProcessWith({}).pipe(Layer.provide(database))
+					).pipe(Layer.orDie) as unknown as Parameters<typeof openHall>[0];
 				yield* Effect.gen(function* () {
-					const context = yield* Layer.build(formerLive.pipe(Layer.provide(base)));
+					const context = yield* Layer.build(formerLive.pipe(Layer.provide(baseOf(FormerHall)!)));
 					const early = yield* FormerHallApi.clientInProcess.pipe(
 						Effect.provide(carry('bo')),
 						Effect.provideContext(context)
@@ -227,7 +234,7 @@ test(
 					const { commits: atLeast } = yield* early.StainPoster({ id: 'fair' });
 					yield* early.PosterCount({ search: '', filters: {} }, { atLeast });
 				}).pipe(Effect.scoped);
-				const { ada } = yield* openHall(base);
+				const { ada } = yield* openHall(baseOf(Hall));
 				const schedule = Schedule.spaced('20 millis');
 				const { entries } = yield* ada
 					.PosterPage(sortedBy('archivedAt'))

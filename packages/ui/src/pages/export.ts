@@ -71,6 +71,7 @@ type Stopped = Extract<ExportStands, { readonly _tag: 'Stopped' }>;
 const stopped = (why: Stopped['why'], field?: string): Stopped => ({ _tag: 'Stopped', why, field });
 
 const ANSWERED_WITHIN = '30 seconds';
+const UNTIL_LISTED = { times: 6, schedule: Schedule.spaced('1 second') };
 const Refusal = Schema.Struct({
 	rejection: Schema.Struct({ _tag: Schema.String, field: Schema.optionalKey(Schema.String) })
 });
@@ -89,8 +90,9 @@ const patiently = <A>(call: Effect.Effect<A, { readonly _tag: string }>) =>
 			duration: ANSWERED_WITHIN,
 			orElse: () => Effect.fail({ _tag: 'Unknown' })
 		}),
+		Effect.retry({ while: ({ _tag }) => _tag === 'TimedOut', ...UNTIL_LISTED }),
 		Effect.retry({
-			while: ({ _tag }) => _tag === 'Unknown' || _tag === 'TimedOut',
+			while: ({ _tag }) => _tag === 'Unknown',
 			times: 3,
 			schedule: Schedule.exponential('1 second')
 		})

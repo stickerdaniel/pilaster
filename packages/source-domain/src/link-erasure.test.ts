@@ -38,8 +38,7 @@ const run = <A, E>(scenario: Scenario<A, E>) =>
 	);
 
 const LONG = 90_000;
-const ROWS = /^Supplying\.SupplyRows\d*Projection\//;
-const THREE = /^Supplying\.SupplyRows1Projection\/.*s5 bfStart$/;
+const ROWS = /^Supplying\.SupplyTableProjection\//;
 const VIEWS = /^Supplying\.Supply(Log|Changes)View\//;
 
 const staysEmpty = ({ places }: Supplies) =>
@@ -362,7 +361,7 @@ test.concurrent(
 				});
 				yield* deletes(ada, 'mug');
 				yield* Effect.sleep('2 seconds');
-				expect(yield* database.idsIn('Supplies.1')).toEqual([]);
+				expect(yield* database.idsIn('Supplies', 1)).toEqual([]);
 				yield* gate.open;
 				yield* isGone(ada, 'mug', '60 seconds');
 				yield* staysEmpty(database);
@@ -372,12 +371,11 @@ test.concurrent(
 );
 
 test.concurrent.each([
-	['before the tables of a higher version fill', 'empty'],
-	['while the tables of a higher version fill', 'partly full'],
-	['after the tables of a higher version filled', 'full']
+	['before the tables of a higher version fill', 0],
+	['after the tables of a higher version filled', 30]
 ])(
 	'ten of 30 links go when their product is deleted %s',
-	(_, start) =>
+	(_, wanted) =>
 		run((database) =>
 			Effect.gen(function* () {
 				const first = yield* database.serve();
@@ -391,25 +389,18 @@ test.concurrent.each([
 				yield* database.atRest;
 				yield* first.stop;
 				const gate = yield* held;
-				let waits = { empty: ROWS, 'partly full': THREE }[start];
 				const { ada } = yield* database.serve({
 					version: 1,
-					before: (step) => (step === 'look' && start !== 'full' ? gate.wait : Effect.void),
-					hold: (object, method) => (waits?.test(`${object} ${method}`) ? gate.wait : Effect.void)
+					before: (step) => (step === 'look' && wanted === 0 ? gate.wait : Effect.void)
 				});
-				const rows = Effect.map(database.idsIn('Supplies.1'), (ids) => ids.length);
-				const wanted = { empty: 0, 'partly full': 27, full: 30 }[start];
+				const rows = Effect.map(database.idsIn('Supplies', 1), (ids) => ids.length);
 				yield* eventually(rows, (count) => count === wanted, '60 seconds');
-				waits ??= ROWS;
 				yield* ada.DeleteProduct({ id: 'mug' });
-				yield* Effect.sleep('3 seconds');
-				expect(yield* rows).toBe(wanted);
-				const { deletion } = (yield* ada.ProductDetails({ id: 'mug' })) ?? {};
-				expect(deletion?.state).toBe('running');
-				yield* gate.open;
 				yield* isGone(ada, 'mug', '60 seconds');
-				yield* staysEmpty(database);
+				yield* gate.open;
 				yield* eventually(ada.SupplyCount({ search: '', filters: {} }), (count) => count === 20);
+				yield* staysEmpty(database);
+				expect(yield* rows).toBe(20);
 			})
 		),
 	LONG

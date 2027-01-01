@@ -93,7 +93,7 @@ test.concurrent(
 	() =>
 		run((database) =>
 			Effect.gen(function* () {
-				const rowsIn = (table: string) => database.idsIn(table);
+				const rowsIn = database.idsIn;
 				const first = yield* database.serve();
 				yield* fill(first.ada);
 				yield* add(first.ada, 'mug', 'acme', 'brio');
@@ -107,7 +107,7 @@ test.concurrent(
 					changes: { note: `${NOTE} again` }
 				});
 				yield* add(ada, 'cap', 'acme');
-				yield* eventually(rowsIn('SupplyPast.1'), (ids) => ids.length === 7);
+				yield* eventually(rowsIn('SupplyPast', 1), (ids) => ids.length === 7);
 				expect(yield* pastOf(ada, 'Suppliers', 'acme')).toEqual([
 					['Ada', 'added', 'Cap', 'cap:acme'],
 					['Ada', 'updated', 'Mug', 'mug:acme'],
@@ -119,7 +119,7 @@ test.concurrent(
 				const ends = yield* database.sql<{ readonly object: string }>`SELECT DISTINCT object
 					FROM ${database.sql(TABLE)} WHERE object LIKE ${'%mug:acme:%'}`;
 				expect(ends).toEqual([]);
-				expect(yield* rowsIn('SupplyPast.1')).toEqual([
+				expect(yield* rowsIn('SupplyPast', 1)).toEqual([
 					'cap:acme',
 					'cap:acme:000000001',
 					'mug:acme:000000003',

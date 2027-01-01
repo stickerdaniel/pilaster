@@ -1,5 +1,6 @@
 import * as Clock from 'effect/Clock';
 import * as Context from 'effect/Context';
+import * as Duration from 'effect/Duration';
 import * as SecureRandom from 'effect/crypto/SecureRandom';
 import * as Effect from 'effect/Effect';
 import * as Base64Url from 'effect/encoding/Base64Url';
@@ -82,8 +83,12 @@ const fresh = { staleTime: 0, refetchInterval: untilReachable } as const;
 
 export interface Timed {
 	readonly readAgainIn?: number | undefined;
+	readonly behindSince?: number | undefined;
 }
-export const Timed = { readAgainIn: Schema.optional(Schema.Number) };
+export const Timed = {
+	readAgainIn: Schema.optional(Schema.Number),
+	behindSince: Schema.optional(Schema.Number)
+};
 
 export const timed = {
 	staleTime: 0,
@@ -94,7 +99,7 @@ export const timed = {
 	) => (AsyncResult.isSuccess(result) ? result.value?.readAgainIn : untilReachable(result))
 } as const;
 
-type Tallied = Pick<Admin.TallyWithEach, 'figure' | 'each'>;
+type Tallied = Pick<Admin.TallyWithEach, 'figure' | 'each'> & Timed;
 
 const live = {
 	staleTime: 0,
@@ -104,6 +109,7 @@ const live = {
 			| AsyncResult.Failure<Tallied, { readonly _tag: string }>
 	) => {
 		if (refusalIn(result)) return undefined;
+		if (AsyncResult.isSuccess(result) && result.value.readAgainIn) return result.value.readAgainIn;
 		const isTrend =
 			AsyncResult.isSuccess(result) && (result.value.figure?.steps.length || result.value.each);
 		return isTrend ? '1 minute' : '5 seconds';
@@ -119,6 +125,21 @@ export const timeOf = (rows: ReadonlyArray<{ readonly available: object }>, late
 		const next = Admin.nextChangeIn(rows.map(({ available }) => available));
 		if (next === undefined) return latest === DAY ? {} : { readAgainIn: latest };
 		return { readAgainIn: Math.min(Math.max(next - now, SECOND), latest) };
+	});
+
+export const readTimed = <A, E, R>(
+	read: Effect.Effect<A, E, R>,
+	timeFor: (answer: A) => Effect.Effect<Timed> = () => Effect.succeed({})
+) =>
+	Effect.gen(function* () {
+		let behindSince = Infinity;
+		const answer = yield* Effect.provideService(read, Admin.Behind, (since) => {
+			behindSince = Math.min(behindSince, since);
+		});
+		const time = yield* timeFor(answer);
+		if (behindSince === Infinity) return { answer, time };
+		const readAgainIn = Math.min(time.readAgainIn ?? Infinity, Duration.toMillis(RETRY));
+		return { answer, time: { readAgainIn, behindSince } };
 	});
 
 export const failureSchema = <R extends Admin.AnyResource, Read extends keyof Reads>(
@@ -337,14 +358,14 @@ const buildQueries = <R extends Admin.AnyResource>(
 
 	const FindLastPage = Query.Service<Asks<R, 'FindLastPage'>>()(`${name}/FindLastPage`, {
 		args: { listing },
-		success: Cursor,
+		success: Schema.Struct({ cursor: Cursor, ...Timed }),
 		error: failureSchema(resource, 'lastPage'),
-		...fresh
+		...timed
 	});
 
 	const TallyRecords = Query.Service<Asks<R, 'TallyRecords'>>()(`${name}/TallyRecords`, {
 		args: { counted },
-		success: Schema.Struct({ ...Admin.TallyWithEach.fields, counted }),
+		success: Schema.Struct({ ...Admin.TallyWithEach.fields, counted, ...Timed }),
 		error: failureSchema(resource, 'tally'),
 		...live
 	});
@@ -500,7 +521,7 @@ const buildQueries = <R extends Admin.AnyResource>(
 				Layer.succeed(Follow, { record: follow, others }),
 				Layer.succeed(Holds, Effect.succeed({ source, whileSignedIn })),
 				ReadPage.toLayer(({ listing, cursor }) => {
-					const read = whileSignedIn(
+					const page = whileSignedIn(
 						source.listAt && cursor !== null && typeof cursor !== 'string'
 							? source.listAt(listing, cursor)
 							: source.list(listing, cursor as string | null)
@@ -510,14 +531,11 @@ const buildQueries = <R extends Admin.AnyResource>(
 							return ignored === undefined
 								? Effect.void
 								: Effect.die(new Error(`The source of ${name} ignores the filter ${ignored}`));
-						}),
-						Effect.flatMap((read) =>
-							Effect.map(timeOf(read.entries, latestFor(listing)), (time) => ({
-								...read,
-								places: source.listAt !== undefined,
-								...time
-							}))
-						)
+						})
+					);
+					const read = Effect.map(
+						readTimed(page, ({ entries }) => timeOf(entries, latestFor(listing))),
+						({ answer, time }) => ({ ...answer, places: source.listAt !== undefined, ...time })
 					);
 					const shown = Effect.provideService(
 						ReadPage.peek({ listing, cursor }),
@@ -528,27 +546,44 @@ const buildQueries = <R extends Admin.AnyResource>(
 				}),
 				CountRecords.toLayer((asked) => {
 					const { filtered, except } = asked;
-					const read = Effect.flatMap(
-						whileSignedIn(source.total(except ? { ...filtered, except } : filtered)),
-						(count) => Effect.map(timeOf([], latestFor(filtered)), (time) => ({ count, ...time }))
+					const read = Effect.map(
+						readTimed(
+							whileSignedIn(source.total(except ? { ...filtered, except } : filtered)),
+							() => timeOf([], latestFor(filtered))
+						),
+						({ answer, time }) => ({ count: answer, ...time })
 					);
 					const shown = Effect.provideService(CountRecords.peek(asked), Query.Cache, cache);
 					return isLens(filtered) ? heldStill(shown, read, opened) : read;
 				}),
-				FindLastPage.toLayer(({ listing }) => whileSignedIn(source.lastPage(listing))),
+				FindLastPage.toLayer(({ listing }) =>
+					Effect.map(readTimed(whileSignedIn(source.lastPage(listing))), ({ answer, time }) => ({
+						cursor: answer,
+						...time
+					}))
+				),
 				TallyRecords.toLayer(({ counted }) =>
 					source.tally
-						? Effect.map(whileSignedIn(source.tally(counted)), (tally) => ({ ...tally, counted }))
+						? Effect.map(readTimed(whileSignedIn(source.tally(counted))), ({ answer, time }) => ({
+								...answer,
+								counted,
+								...time
+							}))
 						: Effect.die(new Error(`The source of ${name} has no tally`))
 				),
 				ReadRecord.toLayer(({ id }) =>
 					Effect.flatMap(
-						read(id),
-						Option.match({
-							onNone: () => Effect.succeed(null),
-							onSome: (found) =>
-								Effect.map(timeOf(found.removed ? [] : [found]), (time) => ({ ...found, ...time }))
-						})
+						readTimed(read(id), (found) =>
+							timeOf(Option.toArray(found).filter(({ removed }) => !removed))
+						),
+						({ answer, time }) =>
+							Option.match(answer, {
+								onNone: () =>
+									time.behindSince === undefined
+										? Effect.succeed(null)
+										: Effect.fail({ _tag: 'TimedOut' as const }),
+								onSome: (found) => Effect.succeed({ ...found, ...time })
+							})
 					)
 				),
 				ReadEarlier.toLayer(({ id, past }) =>

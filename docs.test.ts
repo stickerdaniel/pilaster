@@ -7,7 +7,7 @@ const inside = (...path: readonly string[]) => join(import.meta.dirname, ...path
 const read = (...path: readonly string[]) => readFileSync(inside(...path), 'utf8');
 
 const BLOCK = /^```(\S*)(?: (\S+))?\n(.*?)^```$/gms;
-const WITHOUT_TYPES = ['sh', 'css', 'json', 'http'];
+const WITHOUT_TYPES = ['sh', 'sql', 'css', 'json', 'http'];
 
 const idsIn = (text: string) => {
 	const times = new Map<string, number>();

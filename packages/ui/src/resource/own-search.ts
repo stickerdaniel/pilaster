@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import {
+	Behind,
 	folded,
 	hitOf,
 	labelIn,
@@ -51,6 +52,7 @@ export const findIn = Effect.fnUntraced(function* (resource: AnyResource) {
 			{ concurrency: 2 }
 		);
 		return whileSignedIn(asked).pipe(
+			Effect.provideService(Behind, () => {}),
 			Effect.timeout(only === null ? '1 second' : '5 seconds'),
 			Effect.map(([{ entries }, count]): SearchAnswer => {
 				const hits = entries.map((row) => hitOf(resource, titleOf(resource, row), row));
