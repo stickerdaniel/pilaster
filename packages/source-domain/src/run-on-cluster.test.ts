@@ -70,3 +70,17 @@ test('a run leaves a record alone that its person may not see', () =>
 			expect(closed).toMatchObject({ record: { state: 'draft' }, history: [{ title: 'Created' }] });
 		})
 	));
+
+test('a run brings back the records that another run archived', () =>
+	onCluster(({ ada, stock, ended }) =>
+		Effect.gen(function* () {
+			const ids = ['one', 'two', 'three'];
+			yield* stock(ids.map((id) => ({ id })));
+			yield* ada.ArchiveProductOnMany({ id: 'away', chosen: { ids } });
+			expect(yield* ended('away')).toMatchObject({ done: 3, leftOut: [] });
+			yield* ada.RestoreProductOnMany({ id: 'back', chosen: { ids } });
+			expect(yield* ended('back')).toMatchObject({ done: 3, leftOut: [] });
+			const found = yield* Effect.forEach(ids, (id) => ada.ProductDetails({ id }));
+			expect(found.map((details) => details?.record.archived)).toEqual([false, false, false]);
+		})
+	));
