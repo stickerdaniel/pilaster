@@ -8,8 +8,8 @@ test(
 	'a work on a cluster gives a clerk a file without the values that are hidden from them, and a deletion removes it',
 	() =>
 		Effect.gen(function* () {
-			const { url, emptyDatabase } = yield* startPostgres;
-			const { store } = yield* emptyDatabase;
+			const { emptyDatabase } = yield* startPostgres;
+			const { url, store } = yield* emptyDatabase;
 			const { host, join } = makeRunner(url);
 			const storage = makeStorage();
 			const { as, ended, isErased, remove, stock } = yield* openReports({ store, host, storage });

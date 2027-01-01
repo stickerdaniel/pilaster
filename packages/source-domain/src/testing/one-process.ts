@@ -33,12 +33,13 @@ import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { WorkflowEngine } from 'effect/workflow';
 
-const RUNTIME = {
-	Type: 'OneProcess',
-	id: 'one-process',
-	env: {},
-	get: () => Effect.undefined
-} as unknown as RuntimeContext['Service'];
+export const newRuntime = () =>
+	({
+		Type: 'OneProcess',
+		id: 'one-process',
+		env: {},
+		get: () => Effect.undefined
+	}) as unknown as RuntimeContext['Service'];
 
 type Method = (...args: readonly unknown[]) => Effect.Effect<unknown, unknown>;
 const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value ?? null));
@@ -72,6 +73,7 @@ const layerPlatform = ({ host, storageOf, hold, isOff }: Seams) =>
 					Effect.flatMap(Fiber.join)
 				);
 			const spaces = new Map<string, Namespace>();
+			const runtime = newRuntime();
 			const start = Effect.fn(function* (object: string, impl: ObjectImpl) {
 				const gate = yield* makeInputGate;
 				const plain = objectStorage(sql, object, gate);
@@ -100,7 +102,7 @@ const layerPlatform = ({ host, storageOf, hold, isOff }: Seams) =>
 						waitUntil: (effect) => Effect.asVoid(Effect.forkIn(apart(effect as never), scope))
 					} as ObjectState['Service']),
 					Effect.provide(callbacks.callbacks),
-					Effect.provideService(RuntimeContext, RUNTIME),
+					Effect.provideService(RuntimeContext, runtime),
 					Effect.provideService(Scope.Scope, scope)
 				)) as Readonly<Record<string, Method>>;
 				const kept = yield* plain.get<number>('~alarm');
