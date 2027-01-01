@@ -611,7 +611,6 @@ export const recordFormOf = (
 		const former = viewOf(before);
 		const filledAfter = (
 			model: FormModel,
-			moved: readonly string[],
 			filled: readonly string[],
 			rounds: number
 		): FormModel => {
@@ -622,34 +621,34 @@ export const recordFormOf = (
 			);
 			const [came = [], brought] =
 				rule?.filledIn(kit, action, former.open, open, free, before.carried, model) ?? [];
-			const suggested = {
-				...brought,
-				...suggestedIn(
-					action,
-					free,
-					open,
-					[...came, ...filled],
-					{ drafts: before.drafts, copies: former.used?.copies },
-					{ drafts: { ...model.drafts, ...brought }, copies: used?.copies }
-				)
-			};
-			const fresh = Object.keys(suggested).filter((id) => suggested[id] !== model.drafts[id]);
-			const followers = [...moved, ...fresh].flatMap((id) => followersOf(kit.inputs(action), id));
+			const drafts = suggestedIn(
+				action,
+				free,
+				open,
+				[...came, ...filled],
+				{ ...former.used, drafts: before.drafts },
+				{ ...used, drafts: { ...model.drafts, ...brought } }
+			);
+			const fresh = Object.keys(drafts).filter((id) => drafts[id] !== model.drafts[id]);
+			const all = [...filled, ...fresh];
 			const next = {
 				...model,
-				drafts: { ...model.drafts, ...suggested },
-				suggested: [...new Set([...model.suggested, ...fresh])],
-				offered: [...new Set([...model.offered, ...fresh])],
+				drafts,
+				suggested: [...new Set([...model.suggested, ...fresh])]
+			};
+			if (fresh.length > 0 && rounds > 0) return filledAfter(next, all, rounds - 1);
+			const moved = [...changed, ...all];
+			const followers = moved.flatMap((id) => followersOf(kit.inputs(action), id));
+			return {
+				...next,
+				offered: [...new Set([...model.offered, ...all])],
 				waiting: [...new Set([...model.waiting, ...followers])],
 				problems: model.problems.filter((problem) =>
-					stillTold(problem, open, [...moved, ...fresh, ...followers], before.drafts, model.drafts)
+					stillTold(problem, open, [...moved, ...followers], before.drafts, drafts)
 				)
 			};
-			return fresh.length === 0 || rounds === 0
-				? next
-				: filledAfter(next, [], [...filled, ...fresh], rounds - 1);
 		};
-		return filledAfter(typed, changed, [], Object.keys(typed.drafts).length);
+		return filledAfter(typed, [], Object.keys(typed.drafts).length);
 	};
 
 	const carry = (model: FormModel, results: ReadSoFar): FormModel => {

@@ -392,7 +392,7 @@ const allParsed = (entries: readonly Entry[], drafts: Drafts): Values =>
 
 interface Counting {
 	readonly drafts: Drafts;
-	readonly copies: Values | undefined;
+	readonly copies?: Values;
 }
 
 export const suggestedIn = (
@@ -410,14 +410,14 @@ export const suggestedIn = (
 		const value = valueIn({ [owner]: suggestedFor(action, owner, values, field) }, field);
 		return value === undefined || value === null ? '' : field.draft(value as never);
 	};
-	return free.reduce<Drafts>((filled, entry) => {
+	return free.reduce((drafts, entry) => {
 		const { id } = entry.field;
-		if (typeof action.suggests[ownerOf(entry)] === 'string') return filled;
-		const draft = suggestedFrom(entry, { ...now, drafts: { ...now.drafts, ...filled } });
+		if (typeof action.suggests[ownerOf(entry)] === 'string') return drafts;
+		const draft = suggestedFrom(entry, { ...now, drafts });
 		return draft === suggestedFrom(entry, before) && !anew.includes(id)
-			? filled
-			: { ...filled, [id]: draft };
-	}, {});
+			? drafts
+			: { ...drafts, [id]: draft };
+	}, now.drafts);
 };
 
 export const ownProblemsIn = (open: readonly Entry[], drafts: Drafts): readonly Problem[] =>
