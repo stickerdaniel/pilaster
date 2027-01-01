@@ -1,45 +1,51 @@
 import * as Effect from 'effect/Effect';
-import { Component, Mount } from 'effect/ui';
+import { Mount } from 'effect/ui';
 
-const isIn = ({ left, right, top, bottom }: DOMRect, { clientX: x, clientY: y }: MouseEvent) =>
-	x >= left && x <= right && y >= top && y <= bottom;
+const PRESSED = 'button, a, label';
+const HAND = 10;
+const PUSHED = 2;
 
-const buttonAt = ({ target }: Event) => target instanceof Element && target.closest('button');
+type Point = { readonly x: number; readonly y: number };
 
-export const HoldPress = Mount.make('HoldPress', {}, (around: HTMLElement) =>
-	Effect.as(
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const controller = new AbortController();
-				const { signal } = controller;
-				let pressed: DOMRect | undefined;
-				around.addEventListener(
-					'pointerdown',
-					(event) => {
-						const button = buttonAt(event);
-						if (!button) return;
-						pressed = button.getBoundingClientRect();
-						button.setPointerCapture(event.pointerId);
-					},
-					{ signal }
-				);
-				around.ownerDocument.addEventListener(
-					'click',
-					(event) => {
-						if (!pressed || event.detail === 0) return;
-						const box = pressed;
-						pressed = undefined;
-						const button = buttonAt(event);
-						if (!button || !around.contains(button)) return;
-						const isKept = isIn(box, event) || isIn(button.getBoundingClientRect(), event);
-						if (!isKept) event.stopPropagation();
-					},
-					{ capture: true, signal }
-				);
-				return controller;
-			}),
-			(controller) => Effect.sync(() => controller.abort())
-		),
-		Component.noop
-	)
+const placeOf = (part: HTMLElement): Point => {
+	const { left, top } = part.getBoundingClientRect();
+	return { x: left, y: top };
+};
+const between = (one: Point, other: Point) => Math.hypot(one.x - other.x, one.y - other.y);
+
+let press: { readonly part: HTMLElement; readonly place: Point; readonly at: Point } | undefined;
+
+const holdPress = (around: HTMLElement) =>
+	Effect.callback<never>(() => {
+		const controller = new AbortController();
+		const { signal } = controller;
+		around.addEventListener(
+			'pointerdown',
+			({ target, clientX, clientY }) => {
+				const part = target instanceof Element && target.closest<HTMLElement>(PRESSED);
+				press = part ? { part, place: placeOf(part), at: { x: clientX, y: clientY } } : undefined;
+			},
+			{ signal }
+		);
+		around.ownerDocument.addEventListener(
+			'click',
+			(event) => {
+				if (!press || event.detail === 0) return;
+				const { part, place, at } = press;
+				press = undefined;
+				if (event.composedPath().includes(part) || !part.checkVisibility()) return;
+				const isStill = between(at, { x: event.clientX, y: event.clientY }) < HAND;
+				const slid = between(place, placeOf(part)) > PUSHED;
+				if (!isStill || !slid) return;
+				(part instanceof HTMLLabelElement ? part.control : part)?.click();
+			},
+			{ capture: true, signal }
+		);
+		return Effect.sync(() => controller.abort());
+	});
+
+export const HoldPress = Mount.make('HoldPress', {}, holdPress);
+
+export const HoldPressBeside = Mount.make('HoldPressBeside', {}, (marker: HTMLElement) =>
+	holdPress(marker.parentElement ?? marker)
 );
