@@ -96,16 +96,15 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					const after = yield* serve({ version: 1, isEarly: true });
 					yield* reported(after);
 					expect(yield* Effect.flip(after.ada.CreateMember(next))).toEqual(FILLING);
-					yield* jump('45 seconds');
-					expect(yield* Effect.flip(after.ada.CreateMember(next))).toEqual(FILLING);
-					yield* jump('20 seconds');
+					yield* jump('50 seconds');
 					yield* after.ada.MemberCount({ search: '', filters: {} }).pipe(
 						Effect.repeat({
 							until: (count) => count === 1,
 							schedule: Schedule.spaced('20 millis')
 						})
 					);
-					yield* jump('30 seconds');
+					expect(yield* Effect.flip(after.ada.CreateMember(next))).toEqual(FILLING);
+					yield* jump('41 seconds');
 					expect(yield* refusedOnceFull(after, next)).toEqual(taken);
 					expect(yield* after.holdersOf(X, ['old', 'next'])).toEqual(['old']);
 				})
