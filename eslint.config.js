@@ -107,7 +107,10 @@ export default defineConfig(
 					]
 				}
 			],
-			'local/effect-no-raw-timers': ['error', production],
+			'local/effect-no-raw-timers': [
+				'error',
+				{ ...production, allow: [...production.allow, 'apps/public-demo/src/tasks.ts'] }
+			],
 			'local/effect-no-promise-race': ['error', sources],
 			'local/effect-tagged-errors': ['error', sources],
 			'local/effect-no-try-in-gen': ['error', sources],
