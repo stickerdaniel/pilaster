@@ -24,6 +24,7 @@ const ShopClient = Layer.unwrap(
 
 const pages = pagesOf(ShopAdmin, {
 	title: 'Shop',
+	base: import.meta.env.BASE_URL,
 	logo: store,
 	fieldTypes,
 	views,

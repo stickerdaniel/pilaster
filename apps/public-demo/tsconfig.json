@@ -1,0 +1,16 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"types": ["node", "vite/client"],
+		"declaration": false,
+		"paths": {
+			"pilaster": ["../../packages/core/src/index.ts"],
+			"pilaster/shadcn": ["../../packages/components/src/index.ts"],
+			"pilaster/domain": ["../../packages/source-domain/src/index.ts"],
+			"pilaster/*": ["../../packages/*/src/index.ts"],
+			"@alchemy.run/domain": ["./node_modules/@alchemy.run/domain/lib/index.d.ts"],
+			"effect/*": ["./node_modules/effect/dist/*"]
+		}
+	},
+	"include": ["*.ts", "src"]
+}
