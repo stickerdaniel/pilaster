@@ -53,22 +53,26 @@ export const isFilled = Effect.fnUntraced(function* ({ rows }: Listed) {
 	return true;
 });
 
-const refuseWhileFilling = (lists: readonly Listed[], begins: boolean) =>
-	Effect.forEach(
-		new Set(lists),
-		Effect.fnUntraced(function* (listed) {
-			const { look } = yield* lookOf(listed);
-			if (begins && isWhole(look) && look.again) yield* look.alone.withPermits(1)(look.again);
-			if (isWhole(look)) return;
-			const journal = yield* journalFor(listed);
-			if (journal || !(yield* isFilled(listed))) return yield* new ListFilling();
-		}),
-		{ concurrency: 'unbounded', discard: true }
-	);
+type Refusal = (lists: readonly Listed[], begins: boolean) => Effect.Effect<void, ListFilling>;
+
+const refuseUnlessWhole = Effect.fnUntraced(function* (
+	listed: Listed,
+	begins: boolean
+): Effect.fn.Return<void, ListFilling, RecordStore> {
+	const { look } = yield* lookOf(listed);
+	if (begins && isWhole(look) && look.again) yield* look.alone.withPermits(1)(look.again);
+	if (isWhole(look)) return;
+	const journal = yield* journalFor(listed);
+	if (journal || !(yield* isFilled(listed))) return yield* new ListFilling();
+});
 
 export const openRefusal = Effect.map(
 	Effect.context<RecordStore>(),
-	(store) =>
-		(...asked: Parameters<typeof refuseWhileFilling>) =>
-			Effect.provideContext(refuseWhileFilling(...asked), store)
+	(store): Refusal =>
+		(lists, begins) =>
+			Effect.forEach(
+				new Set(lists),
+				(listed) => Effect.provideContext(refuseUnlessWhole(listed, begins), store),
+				{ concurrency: 'unbounded', discard: true }
+			)
 );

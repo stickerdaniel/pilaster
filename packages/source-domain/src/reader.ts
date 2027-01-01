@@ -1066,7 +1066,7 @@ export const readerOf = <N extends string>(
 			sum: string | undefined
 		) {
 			const { through, ids, isWhole } = each;
-			if (isWhole) yield* refuseWhileFilling([listed, ...listedByConditions(listed)]);
+			if (isWhole) yield* refuseWhileFilling([listed, ...listedByConditions(listed)], true);
 			const now = yield* Clock.currentTimeMillis;
 			const asked = filtered.filters[through];
 			const among = asked ? ids.filter((id) => asked.includes(id)) : ids;
