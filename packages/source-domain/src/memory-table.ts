@@ -1,12 +1,15 @@
 import { matches } from '@alchemy.run/domain/Filter';
 import * as Effect from 'effect/Effect';
-import { folded, type RecordSchema } from '#repo/core/internal';
+import type { RecordSchema } from '#repo/core/internal';
 import type { NamedLinks } from './deletion-rows.ts';
 import { cellOf, positionOf } from './paging.ts';
 import { deletedWith, LINK, SEQ_LENGTH } from './past-rows.ts';
 import { bySize, pagesIn, searchedIn, sortKindOf, sortedIn, termsIn } from './rows-in-order.ts';
 import {
+	asText,
 	exact,
+	relatedBy,
+	wordsOf,
 	type Amount,
 	type AnyRow,
 	type Asked,
@@ -47,20 +50,29 @@ type TextsIn = (field: string) => (row: AnyRow) => readonly string[];
 
 export type RowsOf = (related: Related & Pick<Selection<AnyRow>, 'within'>) => readonly AnyRow[];
 
-const meantBy = (rowsOf: RowsOf, refers: Sought['refers']) =>
+const meantBy = (rowsOf: RowsOf, refers: Record<string, readonly string[] | Related>) =>
 	Object.entries(refers).map(
 		([field, related]) =>
 			[field, new Set('table' in related ? rowsOf(related).map(({ id }) => id) : related)] as const
 	);
 
-const finds = (textsIn: TextsIn, rowsOf: RowsOf, { term, fields, refers, begins }: Sought) => {
-	const sought = folded(term);
-	const isFound = (text: string) => (begins ? text.startsWith(sought) : text.includes(sought));
-	const texts = fields.map(textsIn);
-	const meant = meantBy(rowsOf, refers);
-	return (row: AnyRow) =>
-		texts.some((textsOf) => textsOf(row).some(isFound)) ||
-		meant.some(([field, ids]) => [cellOf(row, field)].flat().some((held) => ids.has(String(held))));
+const finds = (textsIn: TextsIn, rowsOf: RowsOf, search: Sought) => {
+	const { as, refers } = search;
+	const texts = search.fields.map(textsIn);
+	const words = wordsOf(search).map((word) => {
+		const isFound = (text: string) =>
+			as === 'start' ? text.startsWith(word) : text.includes(word);
+		const related = Object.entries(refers).map(
+			([field, each]) => [field, 'table' in each ? relatedBy(each, word, as) : each] as const
+		);
+		const meant = meantBy(rowsOf, Object.fromEntries(related));
+		return (row: AnyRow) =>
+			texts.some((textsOf) => textsOf(row).some(isFound)) ||
+			meant.some(([field, ids]) =>
+				[cellOf(row, field)].flat().some((held) => ids.has(String(held)))
+			);
+	});
+	return (row: AnyRow) => words.every((holdsWord) => holdsWord(row));
 };
 
 const holdsAsked = <Row extends AnyRow>(rowsOf: RowsOf, { where, has }: Asked<Row>) => {
@@ -161,11 +173,11 @@ export const memoryTable = <Row extends AnyRow>(
 				const rows = rowsIn(selection);
 				const inOrder = (among: readonly Row[]) =>
 					pagesIn(among, placesBy(by), false, sortKindOf(fields, by)).all;
-				const isFirst = beginning ? finds(textsIn, rowsOf, beginning) : () => false;
-				const sorted = [
-					...inOrder(rows.filter(isFirst)),
-					...inOrder(rows.filter((row) => !isFirst(row)))
-				];
+				const ranks = [beginning, asText(selection.search)].map((search) =>
+					search ? finds(textsIn, rowsOf, search) : () => false
+				);
+				const ranked = Map.groupBy(rows, (row) => ranks.findIndex((isIn) => isIn(row)));
+				const sorted = [0, 1, -1].flatMap((rank) => inOrder(ranked.get(rank) ?? []));
 				return { entries: sorted.slice(0, take), count: rows.length };
 			}),
 		tally: (selection, by, most, measure) =>

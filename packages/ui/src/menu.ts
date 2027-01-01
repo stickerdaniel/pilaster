@@ -7,12 +7,11 @@ import {
 	ChevronRightIcon,
 	cn,
 	Destination,
-	Icon,
-	ServerCogIcon
+	Icon
 } from '#repo/components/internal';
 import { AskedForRun, Bell, NoticesBell } from './bell.ts';
 import { ShowWholeFocus } from './focus.ts';
-import { Logo } from './logo.ts';
+import { Logo, LogoSource } from './logo.ts';
 import {
 	Changed,
 	gapIn,
@@ -24,6 +23,7 @@ import {
 	RING,
 	rowsOf
 } from './menu-rows.ts';
+import { RevealTips } from './menu-tips.ts';
 import { popupFallback } from './pages/fallbacks.ts';
 import { FOLDED_GROUPS, Kept } from './pages/person-store.ts';
 import { IN_ROW, waitingIn, waitingMark } from './pages/waiting.ts';
@@ -39,7 +39,7 @@ const Account = Schema.Struct({
 
 export const MenuProps = Schema.Struct({
 	title: Schema.String,
-	logo: Schema.UndefinedOr(Schema.String),
+	logo: Schema.UndefinedOr(LogoSource),
 	home: Schema.String,
 	links: Schema.Array(MenuLink),
 	person: Schema.String,
@@ -55,9 +55,7 @@ const MenuMessage = UiSchema.TaggedEnum({
 	Left: {},
 	AskedForKeys: {},
 	AskedForRun,
-	...Changed,
-	Named: { name: Schema.String },
-	Unnamed: { name: Schema.String }
+	...Changed
 });
 const MenuEvents = UiSchema.TaggedEnum({
 	Left: {},
@@ -80,27 +78,26 @@ export const Menu = Html.component({
 		...MenuProps.fields,
 		shape: MenuShape
 	}),
-	model: Schema.Struct({ named: Schema.NullOr(Schema.String) }),
+	model: Schema.Null,
 	message: MenuMessage,
 	events: MenuEvents,
 	restore: false
 }).make({
-	init: () => ({ named: null }),
+	init: () => null,
 	update: {
 		Left: ($, left) => $.emit(left),
 		AskedForKeys: ($, asked) => $.emit(asked),
 		AskedForRun: ($, asked) => $.emit(asked),
-		Chose: ($, chosen) => $.emit(chosen),
-		Named: ($, { name }) => $.evolve({ named: () => name }),
-		Unnamed: ($, { name }) => $.evolve({ named: (named) => (named === name ? null : named) })
+		Chose: ($, chosen) => $.emit(chosen)
 	},
-	view: (h, { named }) => {
+	view: (h) => {
 		const { title, logo, home, links, person, stored, keepsViews, asks, bell, footer, shape } =
 			h.props;
 		const { name, detail, initials, signOut } = h.props.account;
 		const isNarrow = shape === 'narrow';
 		const isSheet = shape === 'sheet';
-		const { row } = rowsOf(h, { shape, named, to: MenuMessage });
+		const hasHome = !isNarrow || logo !== undefined;
+		const { row } = rowsOf(h, { shape, to: MenuMessage });
 
 		const folded = stored[FOLDED_GROUPS];
 		const groups = Map.groupBy(links, ({ group }) => group);
@@ -143,27 +140,30 @@ export const Menu = Html.component({
 		};
 
 		return h.div.class(cn('flex min-h-0 flex-1 flex-col', isNarrow ? 'w-8' : 'w-68')).children(
-			h.div.class(cn('flex', isNarrow ? 'my-2 flex-col gap-1' : 'm-2 items-center')).children(
-				h.a
-					.class(
-						cn(
-							'flex h-9 min-w-0 items-center gap-2 text-base font-semibold',
-							RING,
-							isNarrow ? 'justify-center' : 'flex-1 px-1.75'
-						)
-					)
-					.attr('href', home)
-					.children(
-						logo === undefined ? Icon(h, ServerCogIcon, 'size-5') : Logo(h, logo, 'size-5'),
-						isNarrow ? h.span.class('sr-only').children(title) : title
-					),
-				bell &&
-					NoticesBell(h, {
-						key: 'bell',
-						props: { ...bell, person, shape },
-						onEmit: (event) => event
-					})
-			),
+			(hasHome || bell) &&
+				h.div.class(cn('flex', isNarrow ? 'my-2 flex-col gap-1' : 'm-2 items-center')).children(
+					hasHome &&
+						h.a
+							.class(
+								cn(
+									'flex h-9 min-w-0 items-center gap-1.5 text-base font-semibold',
+									RING,
+									isNarrow ? 'justify-center' : 'flex-1',
+									!isNarrow && (logo === undefined ? 'px-2' : 'px-1.5')
+								)
+							)
+							.attr('href', home)
+							.children(
+								logo !== undefined && Logo(h, logo, 'size-5'),
+								isNarrow ? h.span.class('sr-only').children(title) : title
+							),
+					bell &&
+						NoticesBell(h, {
+							key: 'bell',
+							props: { ...bell, person, shape },
+							onEmit: (event) => event
+						})
+				),
 			h.nav
 				.class(
 					cn(
@@ -181,7 +181,8 @@ export const Menu = Html.component({
 								onEmit: (event) => event,
 								fallback: ({ _tag }) => popupFallback(h, 'The menu', _tag === 'Failure')
 							})
-						: [...groups].map(groupOf)
+						: [...groups].map(groupOf),
+					RevealTips(h, { key: `tips ${shape}` })
 				),
 			AccountMenu(h, {
 				key: 'account',

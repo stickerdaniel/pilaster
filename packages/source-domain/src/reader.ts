@@ -117,6 +117,7 @@ import {
 	termIn,
 	type Order,
 	RecordStore,
+	type Referred,
 	type Related,
 	type Selection,
 	type Sought,
@@ -192,8 +193,12 @@ const heldIn = (record: AnyRecord, reference: Reference) => [
 	...new Set(referredIn(reference, record[reference.input]).map(({ id }) => id))
 ];
 
-const byTitle = (title: string, term: string): Pick<Selection<AnyRecord>, 'search'> =>
-	term === '' ? {} : { search: { term, fields: [title], refers: {} } };
+const byTitle = (
+	title: string,
+	term: string,
+	as: Sought['as'] = 'words'
+): Pick<Selection<AnyRecord>, 'search'> =>
+	term === '' ? {} : { search: { term, fields: [title], refers: {}, as } };
 
 export const openRows = ({ shape }: Listed) =>
 	openTable(shape) as unknown as Effect.Effect<Rows, never, RecordStore>;
@@ -561,16 +566,16 @@ export const readerOf = <N extends string>(
 			};
 		};
 
-		const refersTo = (person: Person, term: string, fields: readonly string[], begins = false) =>
+		const refersTo = (person: Person, fields: readonly string[]) =>
 			Object.fromEntries(
 				references
 					.filter(({ field, target }) => fields.includes(field) && isNamed(target, person))
-					.map(({ field, target }): readonly [string, Related] => [
+					.map(({ field, target }): readonly [string, Referred] => [
 						field,
 						{
 							table: target.shape.name,
-							where: rowsFor(target.origin.sighted, person) as Related['where'],
-							search: { term, fields: [target.title], begins }
+							where: rowsFor(target.origin.sighted, person) as Referred['where'],
+							fields: [target.title]
 						}
 					])
 			);
@@ -691,7 +696,7 @@ export const readerOf = <N extends string>(
 			const kin = { where, contains, asked: conditions.asked, ...within(person) };
 			if (term === '') return kin;
 			const searched = resource.search.filter((id) => !mayHide(resource, person)(id));
-			const refers = refersTo(person, term, searched);
+			const refers = refersTo(person, searched);
 			return { ...kin, search: { term, fields: ownFields(searched), refers } };
 		});
 
@@ -932,8 +937,8 @@ export const readerOf = <N extends string>(
 
 		const beginningWith = (person: Person, term: string): Sought => {
 			const fields = [listed.title];
-			const refers = refersTo(person, term, fields, true);
-			return { term, fields: ownFields(fields), refers, begins: true };
+			const refers = refersTo(person, fields);
+			return { term, fields: ownFields(fields), refers, as: 'start' };
 		};
 
 		const hitsIn = Effect.fn(function* (person: Person, records: readonly AnyRecord[]) {
@@ -1403,18 +1408,26 @@ export const readerOf = <N extends string>(
 			const detailOn = detailFor(target, asker);
 			const isSendable = maySend(viewer, field) && !staysClosed(resource, asker, owner);
 			const bringsOn = chosen !== undefined && isSendable ? bringsFor(field, asker) : () => ({});
-			const { entries, next } = yield* Effect.orDie(
-				table.page(
-					{
-						where: { AND: among },
-						...(fitting && { asked: [askedWith(viewer, fitting.where, fitting.has, own)] }),
-						...byTitle(named ? target.title : 'id', term)
-					},
-					{ by: named ? target.title : 'id', descending: false },
-					null,
-					FIRST_CHOICES
-				)
-			);
+			const title = named ? target.title : 'id';
+			const read = (as?: Sought['as']) =>
+				Effect.orDie(
+					table.page(
+						{
+							where: { AND: among },
+							...(fitting && { asked: [askedWith(viewer, fitting.where, fitting.has, own)] }),
+							...byTitle(title, term, as)
+						},
+						{ by: title, descending: false },
+						null,
+						FIRST_CHOICES
+					)
+				);
+			const { entries: found, next } = yield* read();
+			const begun = term === '' || next === null ? [] : (yield* read('start')).entries;
+			const entries = [
+				...found,
+				...begun.filter(({ id }) => !found.some((record) => record.id === id))
+			];
 			const taken = yield* takenAmong(
 				asker,
 				field,
@@ -1437,7 +1450,8 @@ export const readerOf = <N extends string>(
 						...bringsOn(record),
 						...(taken.has(record.id) && { taken: true })
 					}))
-					.sort(wholeFirst(search)),
+					.sort(wholeFirst(search))
+					.slice(0, FIRST_CHOICES),
 				complete: term === '' && next === null
 			};
 		});

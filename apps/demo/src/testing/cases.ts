@@ -196,6 +196,8 @@ const sourcesOver = Effect.fn(function* (
 ) {
 	const caller = Layer.succeed(Caller, {
 		token: Effect.succeed(tokenOf(person, 'cases')),
+		person: Effect.succeed(JSON.stringify(personWith(person))),
+		learning: (call) => call,
 		isStored: Effect.succeed(true),
 		whileSignedIn: (call) => call,
 		followSignedIn: (changes) => changes

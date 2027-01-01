@@ -383,7 +383,8 @@ test('a panel arranges the desk and reads it through its source', () =>
 			expect(yield* pulse({ desk: desk?.revision ?? null })).toEqual({
 				runs: [],
 				desk: null,
-				notices: { unread: 0 }
+				notices: { unread: 0 },
+				person: expect.objectContaining({ id: 'ada' })
 			});
 			expect(yield* told(arrange('bo', [pin('Products')], 'other'))).toMatchObject({
 				_tag: 'Rejected',

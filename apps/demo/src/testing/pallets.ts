@@ -7,9 +7,8 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { connect, RecordStore } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
-import { carry, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import { carry, CurrentPerson, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { besideThePage } from './beside-the-page.ts';
@@ -113,7 +112,7 @@ export const openDock = Effect.gen(function* () {
 		title: 'Dock',
 		fieldTypes,
 		sources: dock.sources(Pallets, Depots).pipe(Layer.provide(dock.layer), Layer.provide(asCaller)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Dock' })
 	});

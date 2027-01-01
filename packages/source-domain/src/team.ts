@@ -1,10 +1,9 @@
 import * as Domain from '@alchemy.run/domain';
 import type { DecisionClass } from '@alchemy.run/domain/Decision';
-import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { SavedView, TeamView, type Right, type ViewPlace } from '#repo/core/internal';
-import type { Setup } from './aggregate.ts';
+import type { AskerKey, Setup } from './aggregate.ts';
 import { eventsOf, KeptView, Name, storeOf } from './desk.ts';
 import { Actor } from './flat.ts';
 import { FOR_TOOLS } from './for-tools.ts';
@@ -129,7 +128,7 @@ export const sharingOf = <Session extends Right, Person extends Actor>({
 	);
 	return (readings: ReadonlyMap<string, Reading>) => {
 		const share = Effect.map(deciding, (sharingWith) =>
-			sharingWith({ asking: asker as Context.Key<never, Actor>, holds: holds as never }, readings)
+			sharingWith({ asking: asker as AskerKey<never, Actor>, holds: holds as never }, readings)
 		);
 		return Domain.Decision(
 			Share as unknown as Domain.Command.Any,

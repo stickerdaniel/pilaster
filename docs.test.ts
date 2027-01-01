@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -6,7 +7,7 @@ const inside = (...path: readonly string[]) => join(import.meta.dirname, ...path
 const read = (...path: readonly string[]) => readFileSync(inside(...path), 'utf8');
 
 const BLOCK = /^```(\S*)(?: (\S+))?\n(.*?)^```$/gms;
-const WITHOUT_TYPES = ['sh', 'css', 'json'];
+const WITHOUT_TYPES = ['sh', 'css', 'json', 'http'];
 
 const idsIn = (text: string) => {
 	const times = new Map<string, number>();
@@ -56,6 +57,20 @@ test('every other block names its file, so the test of the package checks its ty
 test('each block of JSON can be read', () => {
 	for (const { code } of blocks.filter(({ language }) => language === 'json'))
 		expect(() => JSON.parse(code)).not.toThrow();
+});
+
+test('each start page has the script that the policy of the docs allows', () => {
+	const [policy = ''] = blocks
+		.filter(({ language }) => language === 'http')
+		.map(({ code }) => code);
+	const allowed = [...policy.matchAll(/'(sha256-[^']+)'/g)].map(([, hash]) => hash);
+	for (const start of ['apps/demo', 'examples/sales', 'examples/shop']) {
+		const own = [...read(start, 'index.html').matchAll(/<script>(.*?)<\/script>/gs)];
+		const hashes = own.map(
+			([, code = '']) => `sha256-${createHash('sha256').update(code).digest('base64')}`
+		);
+		expect(hashes, start).toEqual(allowed);
+	}
 });
 
 test('a heading has the id that GitHub gives it', () => {

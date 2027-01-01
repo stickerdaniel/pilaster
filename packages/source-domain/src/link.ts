@@ -4,7 +4,6 @@ import type {
 	AnyDefinition,
 	Key as AggregateKey
 } from '@alchemy.run/domain/Aggregate';
-import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
@@ -36,7 +35,7 @@ import {
 	type ReferenceOf,
 	type Right
 } from '#repo/core/internal';
-import { readFor, ruleMistake, type DecisionFor, type Setup } from './aggregate.ts';
+import { readFor, ruleMistake, type DecisionFor, type AskerKey, type Setup } from './aggregate.ts';
 import type { Read } from './deciding.ts';
 import {
 	Actor,
@@ -492,7 +491,7 @@ const buildLink = <
 				guarded: { schema: record, sees, access: access ?? {} } as never,
 				checks,
 				edits: Struct.omit(schema.fields, ['id'] as never),
-				asking: asker as Context.Key<never, Person>,
+				asking: asker as AskerKey<never, Person>,
 				holds: holds as Holds,
 				ChangedMeanwhile: ChangedMeanwhile as never,
 				rejects: Update.rejects

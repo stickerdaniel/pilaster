@@ -22,7 +22,7 @@ import {
 } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
-import { holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import { CurrentPerson, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { readsWith, sourceOf } from './street.ts';
 
@@ -244,7 +244,7 @@ export const houseWith = (
 		title: 'Pilaster admin',
 		fieldTypes,
 		sources: Layer.mergeAll(first, ...others),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }: { readonly name: string }) => ({ name, detail: 'Northwharf' }),
 		views: {

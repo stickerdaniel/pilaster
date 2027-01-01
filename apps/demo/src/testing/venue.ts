@@ -17,9 +17,16 @@ import {
 } from '#repo/source-domain';
 import { FileStore, type FileHead } from '#repo/source-domain/files';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
-import { acting, ActingPerson, carry, holds, MayCreate, MayOpenRooms } from '../acting.ts';
+import {
+	acting,
+	ActingPerson,
+	carry,
+	CurrentPerson,
+	holds,
+	MayCreate,
+	MayOpenRooms
+} from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { besideThePage } from './beside-the-page.ts';
@@ -310,7 +317,7 @@ export const openVenue = Effect.gen(function* () {
 		title: 'Venue',
 		fieldTypes,
 		sources: gated.pipe(Layer.provideMerge(sources)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Venue' })
 	});

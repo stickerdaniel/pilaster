@@ -11,13 +11,16 @@ import {
 	type Right,
 	type SourceOf
 } from '#repo/core/internal';
+import { loadTip } from '#repo/components/internal';
 import { bindFields, type DrawsAll, type FieldTypes } from '#repo/fields/internal';
 import { loadInList } from '../cells/late-list.ts';
+import type { LogoSource } from '../logo.ts';
 import { once } from '../on-demand.ts';
 import { panelQueries } from '../resource/panel-queries.ts';
 import { servicesOf } from '../resource/resource-queries.ts';
 import { ownWaiting } from '../resource/waiting.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
+import { idIn, peopleOf, type PersonKey, type Someone } from '../session/person.ts';
 import { Caller } from '../session/sessions.ts';
 import { KeepSidebar } from '../shell.ts';
 import { appOf, type Account } from './app.ts';
@@ -37,16 +40,16 @@ import { routesOf, routeTo, type AnyRoutes } from './routes.ts';
 import { shownWhenReady } from './shown-when-ready.ts';
 import type { PageViews, ResourceViews, ViewsOf } from './views.ts';
 
-interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person, RIn> {
+interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person extends Someone, RIn> {
 	readonly title: string;
-	readonly logo?: string;
+	readonly logo?: LogoSource;
 	readonly fieldTypes: T & DrawsAll<P, T>;
 	readonly sources: Layer.Layer<
 		SourceOf<P['resources'][number]['resourceName'] | OwnLensIn<P['resources'][number]>>,
 		never,
 		RIn
 	>;
-	readonly person: (id: string) => Person;
+	readonly person: PersonKey<Person>;
 	readonly holds: (person: Person) => (right: Right) => boolean;
 	readonly account: (person: Person) => Account;
 	readonly footer?: string;
@@ -58,7 +61,7 @@ type Views<P extends AnyPanel> = [P['pages'][number]] extends [never]
 
 const listInPlace = (page: unknown) => ({ ListPage: page, ListAhead: page }) as Partial<Pages>;
 
-export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
+export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person extends Someone, RIn>(
 	panel: P,
 	{
 		title,
@@ -72,6 +75,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		views
 	}: PagesOptions<P, T, Person, RIn> & Views<P>
 ) => {
+	const { personOf } = peopleOf(person);
 	const routes = routesOf(panel);
 	const anyRoutes = routes as unknown as AnyRoutes;
 	const viewsOf = new Map(Object.entries<ResourceViews<AnyResource> | undefined>({ ...views }));
@@ -80,8 +84,8 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		fieldTypes,
 		bound: bindFields<AnyPanel, FieldTypes>(panel, fieldTypes),
 		routes: anyRoutes,
-		personOf: person,
-		holds: (id) => holds(person(id)),
+		personOf,
+		holds: (text) => holds(personOf(text)),
 		cellsOf: (name) => (viewsOf.get(name)?.cells ?? {}) as ReturnType<Setup['cellsOf']>,
 		pagesOf: (name) => desks.get(name)?.pages()
 	};
@@ -103,7 +107,8 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 					await Promise.all([
 						late.preloadForms(),
 						!own?.record && !hasRecord && late.RecordPage.preload(),
-						looks
+						looks,
+						loadTip()
 					]);
 				}
 			};
@@ -148,7 +153,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 	const isDeclared = (entry: string) =>
 		!outOfMenu.has(entry.split('/')[0] ?? '') &&
 		(entry in anyRoutes.routes || routeTo(entry, 'list')._tag in anyRoutes.routes);
-	const servicesFor = (id: string, kept: Kept) =>
+	const servicesFor = (person: string, kept: Kept) =>
 		Layer.mergeAll(
 			findsPlaces(places).pipe(
 				Layer.provideMerge(
@@ -167,14 +172,14 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 				)
 			),
 			choicesFrom(setup),
-			ownWaiting(panel.resources, () => viewerOf(setup, id)),
+			ownWaiting(panel.resources, (person) => viewerOf(setup, person)),
 			SignOut.layer.pipe(Layer.provideMerge(panelQueries(lists, isDeclared, places))),
 			KeepSidebar.layer,
 			KeepFolded.layer,
 			Keep.layer
 		).pipe(
 			Layer.provideMerge(sources as unknown as Layer.Layer<SourceOf<string>, never, RIn>),
-			Layer.provideMerge(Caller.layer(id))
+			Layer.provideMerge(Caller.layer(idIn(person)))
 		);
 	const boards = panel.dashboards.map((dashboard) => boardOf(setup, dashboard));
 	const ownViews = views as unknown as Readonly<Record<string, PageViews>>;
@@ -189,7 +194,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 			{
 				title,
 				logo,
-				account: (id) => account(person(id)),
+				account: (text) => account(personOf(text)),
 				footer,
 				showsWhoIsHere: panel.showsWhoIsHere
 			},
@@ -207,6 +212,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person, RIn>(
 		routes,
 		home: '/',
 		logo,
+		person,
 		layer: SignedInApp.toLayer(App),
 		printShapes: printShapeLines(panel, fieldTypes)
 	};

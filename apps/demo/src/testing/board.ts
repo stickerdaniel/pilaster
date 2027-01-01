@@ -16,9 +16,8 @@ import {
 	snapshotOf
 } from '#repo/source-domain';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
-import { ActingPerson, carry, holds, MayOpenRooms } from '../acting.ts';
+import { ActingPerson, carry, CurrentPerson, holds, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import type { Person } from '../directory.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
@@ -647,7 +646,7 @@ export const buildBoard = Effect.gen(function* () {
 				}))
 			)
 		).pipe(Layer.provide(board.layer), Layer.provide(asCaller)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({
 			name,

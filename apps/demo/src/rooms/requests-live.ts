@@ -10,7 +10,7 @@ const chosen = Effect.fn(function* (
 	{ search, filters }: (typeof RequestCount)['~input']
 ) {
 	const asker = yield* CurrentPerson;
-	return yield* matching(tables, asker, { search, status: ['requested'], ...filters });
+	return yield* matching(asker, { search, status: ['requested'], ...filters });
 });
 
 export const RequestsLive = Layer.mergeAll(
