@@ -61,6 +61,7 @@ const serve = Effect.gen(function* () {
 		yield* reports.ada.StockText({ id, of }, { commandId: `start/${id}` });
 	}
 	if (of === 'stopped') yield* Deferred.await(begun);
+	if (command === 'stop') yield* Effect.sleep('2 seconds');
 	if (command === 'stop' || of === 'stopped') yield* reports.ada.PilasterCancelRun({ id });
 	if (of === 'stopped') yield* killed;
 	yield* say('serves');
