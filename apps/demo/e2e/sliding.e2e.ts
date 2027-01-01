@@ -119,11 +119,17 @@ test.describe('a notice', () => {
 		return page.getByRole('dialog', { name: /^Notices/ });
 	};
 
-	test('opens when its link slides under the press', async ({ page }) => {
+	test('opens once when its link slides under the press', async ({ page }) => {
 		const panel = await openNotices(page);
 		const link = panel.getByRole('link');
+		await link.evaluate((element) => {
+			const presses: string[] = [];
+			Object.assign(window, { presses });
+			element.addEventListener('click', ({ type }) => presses.push(type));
+		});
 		expect(await pressAsItSlides(page, link, { heightsLeft: 3 })).toBe(true);
 		await expect(page).toHaveURL(/\/repairs\/1$/);
+		expect(await page.evaluate(() => Reflect.get(window, 'presses'))).toEqual(['click']);
 	});
 
 	test('stays closed when the press leaves its sliding link', async ({ page }) => {

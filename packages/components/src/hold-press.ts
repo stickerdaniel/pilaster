@@ -9,18 +9,14 @@ const placeOf = (part: HTMLElement) => {
 	return `${left} ${top}`;
 };
 
+let press:
+	| { readonly part: HTMLElement; readonly place: string; readonly x: number; readonly y: number }
+	| undefined;
+
 export const HoldPress = Mount.make('HoldPress', {}, (around: HTMLElement) =>
 	Effect.callback<never>(() => {
 		const controller = new AbortController();
 		const { signal } = controller;
-		let press:
-			| {
-					readonly part: HTMLElement;
-					readonly place: string;
-					readonly x: number;
-					readonly y: number;
-			  }
-			| undefined;
 		around.addEventListener(
 			'pointerdown',
 			({ target, clientX: x, clientY: y }) => {
@@ -37,7 +33,8 @@ export const HoldPress = Mount.make('HoldPress', {}, (around: HTMLElement) =>
 				press = undefined;
 				if (event.composedPath().includes(part)) return;
 				const isStill = Math.hypot(event.clientX - x, event.clientY - y) < STILL;
-				if (isStill && placeOf(part) !== place) part.click();
+				if (!isStill || placeOf(part) === place) return;
+				(part instanceof HTMLLabelElement ? part.control : part)?.click();
 			},
 			{ capture: true, signal }
 		);
