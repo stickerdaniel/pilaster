@@ -177,6 +177,13 @@ test('an own action changes the texts of the languages it names, and suggests a 
 		yield* session.expect(input('Teaser (German, optional)')).toHaveValue('Sie hing am Hafen.');
 		yield* to(session, 'French');
 		yield* session.expect(input('Teaser (French, optional)')).toHaveValue('Nous en montrons 1.');
+		yield* session.type(within(HtmlLocator.label('Pieces')), '');
+		yield* session.expect(input('Teaser (French, optional)')).toHaveValue('');
+		yield* to(session, 'English');
+		yield* session.expect(input('Teaser (English, optional)')).toHaveValue('We show one.');
+		yield* session.type(within(HtmlLocator.label('Pieces')), '1');
+		yield* to(session, 'French');
+		yield* session.expect(input('Teaser (French, optional)')).toHaveValue('Nous en montrons 1.');
 		yield* session.submit('Lend exhibit');
 		expect(yield* stored).toMatchObject({
 			pieces: 1,

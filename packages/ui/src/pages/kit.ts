@@ -114,9 +114,17 @@ export interface NumberCard {
 	readonly as?: 'boolean';
 }
 
+export interface Carried {
+	readonly brought: Readonly<Record<string, Values>>;
+	readonly awaited: readonly string[];
+}
+
 export interface TypedAhead {
 	readonly drafts: Readonly<Record<string, string>>;
 	readonly labels: Readonly<Record<string, string>>;
+	readonly suggested?: readonly string[];
+	readonly carried?: Carried;
+	readonly counted?: Pick<Carried, 'brought'> & { readonly values: Values };
 }
 export const TypedAhead = AnyRow as unknown as Schema.Codec<TypedAhead, unknown>;
 

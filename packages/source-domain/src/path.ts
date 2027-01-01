@@ -33,13 +33,37 @@ export type PathFits<S extends RecordSchema, F, Path> = Path extends `${infer R}
 		: never
 	: never;
 
+type Suggesting<S extends RecordSchema, F> = {
+	suggest(typed: Partial<S['Type']>): S['Type'][F & keyof S['Type']] | undefined;
+}['suggest'];
+
+type FittingIn<Target extends RecordSchema, Value> = {
+	[Other in keyof Target['Type'] & string]-?: [Target['Type'][Other]] extends [Value]
+		? Other
+		: never;
+}[keyof Target['Type'] & string];
+
+type PathsTo<S extends RecordSchema, F> = {
+	[R in FieldOf<S>]: [Extract<TargetOf<S['fields'][R]>, RecordSchema>] extends [
+		infer Target extends RecordSchema
+	]
+		? [Target] extends [never]
+			? never
+			: `${R}.${RecordSchema extends Target ? string : FittingIn<Target, S['Type'][F & keyof S['Type']]>}`
+		: never;
+}[FieldOf<S>];
+
+export type Suggestable<S extends RecordSchema> = {
+	readonly [F in Exclude<FieldOf<S>, 'id'>]?: PathsTo<S, F> | Suggesting<S, F>;
+};
+
 export interface Target {
 	readonly name: string;
 	readonly schema: RecordSchema;
 }
 
 export const referenceIn = (path: string) => path.split('.')[0] ?? '';
-const otherIn = (path: string) => path.slice(path.indexOf('.') + 1);
+export const otherIn = (path: string) => path.slice(path.indexOf('.') + 1);
 
 const isUncopied = (schema: Schema.Constraint) =>
 	relationOf(schema) !== undefined || fileIn(schema) !== undefined || partsIn(schema) !== undefined;
@@ -57,25 +81,24 @@ export const checkReference = (at: string, { fields }: RecordSchema, path: strin
 };
 
 export const checkOpen = (
-	name: string,
-	field: string,
+	at: string,
 	path: string,
 	access: { readonly [field in string]?: { readonly hidden?: unknown } } = {}
 ) => {
 	if (ownIn(access, otherIn(path))?.hidden)
 		refuse(
-			`derives of ${name} has ${field} from ${path}, and ${path} has the rule hidden. The copy would tell its value, so leave one of the two out`
+			`${at}, and ${path} has the rule hidden. The copy would tell its value, so leave one of the two out`
 		);
 };
 
 export const checkPath = (
+	at: string,
 	{ name, schema }: Target,
 	field: string,
 	path: string,
 	target: Target
 ) => {
 	const other = otherIn(path);
-	const at = `derives of ${name} has ${field} from ${path}`;
 	const [from, to] = [ownIn(target.schema.fields, other), ownIn(schema.fields, field)];
 	if (!from) return refuse(`${at}, and ${target.name} has no field ${other}`);
 	if (secretIn(from))

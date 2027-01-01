@@ -1,31 +1,34 @@
 import * as Schema from 'effect/Schema';
 import { Command, UiSchema, type Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Button, ChevronLeftIcon, ChevronRightIcon, cn, Icon } from '#repo/components/internal';
-import { daysAfter, monthsAfter, weekdayOf } from '#repo/core/internal';
+import {
+	Button,
+	ChevronLeftIcon,
+	ChevronRightIcon,
+	cn,
+	Icon,
+	monthOn
+} from '#repo/components/internal';
+import { daysAfter, daysDuring, monthsAfter } from '#repo/core/internal';
 import { daySpan } from '#repo/fields/internal';
 import { Focus } from '../focus.ts';
 
 const WEEK = 7;
 const WEEKS = 6;
-const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+
+const weekStart = (day: string) => daysDuring('this week', day).from;
 
 const MOVES: Readonly<Record<string, (day: string) => string>> = {
 	ArrowLeft: (day) => daysAfter(day, -1),
 	ArrowRight: (day) => daysAfter(day, 1),
 	ArrowUp: (day) => daysAfter(day, -WEEK),
 	ArrowDown: (day) => daysAfter(day, WEEK),
-	Home: (day) => daysAfter(day, -weekdayOf(day)),
-	End: (day) => daysAfter(day, WEEK - 1 - weekdayOf(day)),
+	Home: weekStart,
+	End: (day) => daysAfter(weekStart(day), WEEK - 1),
 	PageUp: (day) => monthsAfter(day, -1),
 	PageDown: (day) => monthsAfter(day, 1)
 };
-
-const monthName = new Intl.DateTimeFormat('en', {
-	month: 'long',
-	year: 'numeric',
-	timeZone: 'UTC'
-});
 
 const CalendarMessage = UiSchema.TaggedEnum({
 	PressedKey: { key: Schema.String, day: Schema.String },
@@ -89,8 +92,8 @@ export const FilterCalendar = Html.component({
 		const [first, last] = start ? [start, start] : [from ?? to, to ?? from];
 		const day = at ?? first ?? today;
 		const month = day.slice(0, 7);
-		const title = monthName.format(new Date(`${month}-01`));
-		const begin = daysAfter(`${month}-01`, -weekdayOf(`${month}-01`));
+		const title = monthOn(`${month}-01`);
+		const begin = weekStart(`${month}-01`);
 		const isChosen = (each: string) =>
 			first !== null && last !== null && first <= each && each <= last;
 		const turn = (label: string, by: number) =>

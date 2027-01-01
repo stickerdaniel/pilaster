@@ -31,7 +31,7 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 			loadFiles(holdsFile(detail.map(kit.field))),
 			kit.numbers.record.length > 0 ? import('./numbers.ts') : undefined,
 			linkKinds.length > 0 ? import('./linked-history.ts') : undefined,
-			loadUseFor(resource.schema),
+			loadUseFor({ schema: resource.schema }),
 			...linkKinds.map((link) => kit.setup.bound.load(link))
 		]).then(([{ recordPageOf }, held, numbers, linked]) =>
 			recordPageOf(
@@ -60,7 +60,7 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 				leaving && import('./hanging.ts').then(({ hangingOf }) => hangingOf(kit, leaving)),
 				loadLinks(),
 				copies ? import('./copied.ts') : undefined,
-				loadUseFor(resource.schema),
+				loadUseFor(resource),
 				loadLanguages?.(),
 				loadDrawerHere()
 			]).then(([{ recordFormOf }, lines, held, rows, hangs, links, copied]) => {

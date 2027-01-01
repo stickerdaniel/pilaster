@@ -69,7 +69,7 @@ for (const { locale, sign } of [
 			await visit(page, '/archived-by-me');
 			const shown = await page
 				.locator('tbody')
-				.getByText(/ [AP]M$/)
+				.getByText(/, \d{1,2}:\d{2}(\s[AP]M)?$/)
 				.last()
 				.innerText();
 			const kept = await fileAfter(page, () => button(page, 'Export 1 repair').click());

@@ -16,7 +16,6 @@ What version 0.1 does not have, and what to do instead.
 | an export of more than 100,000 rows                                                              | a [work](actions.md#work-that-takes-minutes) that writes a file                                             |
 | a button that shows or copies a [secret](fields.md#a-secret)                                     | the query of the record from code of yours                                                                  |
 | words of the admin in another language than English                                              | none, only the titles and texts of your fields                                                              |
-| a first value from a chosen record, such as the price of a bike in a new rental                  | a person types it                                                                                           |
 | a field in use only while another record with this link exists                                   | a check in an action of your own                                                                            |
 | a field that the server adds up, such as the total of a booking                                  | a [cell of your own](resources.md#change-a-cell-or-a-page) that adds up the parts of the record             |
 | a call to an address of yours when a record changes                                              | a [program that listens](another-program.md#hear-of-a-change), or a policy of yours that sends the call     |
