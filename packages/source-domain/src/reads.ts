@@ -48,7 +48,7 @@ import { FILE_PASTS } from './attaching.ts';
 import { except } from './chosen-ids.ts';
 import { KEPT, kindOf, partOf } from './flat.ts';
 import { FOR_TOOLS } from './for-tools.ts';
-import { CursorRefused, FieldUnseen, LensMissing, RecordHidden } from './refusals.ts';
+import { CursorRefused, FieldUnseen, LensMissing, ListFilling, RecordHidden } from './refusals.ts';
 import { onlyThese, StrictQuery } from './strict.ts';
 import type { AnyEvent, Listed, Origin } from './origin.ts';
 
@@ -413,7 +413,7 @@ export const queriesOf = <
 						...figuresOf(numbers, times, throughs)
 					},
 					success: TallyWithEach,
-					rejects: [FieldUnseen, LensMissing] as const
+					rejects: [FieldUnseen, LensMissing, ListFilling] as const
 				},
 				listWaits
 			),
