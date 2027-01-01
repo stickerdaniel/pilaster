@@ -7,6 +7,7 @@ import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
+import * as Tracer from 'effect/Tracer';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { layerPostgres } from '../postgres.ts';
 import { RecordStore } from '../store.ts';
@@ -19,6 +20,25 @@ export const rowsAt = (sql: SqlClient, resource: string, version = 0) =>
 	sql<{ readonly id: string; readonly row: string | null; readonly seen: string }>`
 		SELECT id, "row"::text AS "row", seen::text AS seen
 		FROM ${sql.literal(`"${version === 0 ? resource : `${resource}.${version}`}"`)} ORDER BY id`;
+
+export const watchStatements = () => {
+	const spans: Tracer.NativeSpan[] = [];
+	const tracer = Tracer.make({
+		span: (options) => {
+			const span = new Tracer.NativeSpan(options);
+			spans.push(span);
+			return span;
+		}
+	});
+	return {
+		layer: Layer.succeed(Tracer.Tracer, tracer),
+		readingOf: (table: string) =>
+			spans
+				.splice(0)
+				.map(({ attributes }) => String(attributes.get('db.query.text')))
+				.filter((text) => text.includes(`"${table}"`))
+	};
+};
 
 const besideMemory = Layer.effect(
 	RecordStore,

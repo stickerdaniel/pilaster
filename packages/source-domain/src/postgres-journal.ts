@@ -23,13 +23,20 @@ type Statements = {
 	readonly of: (aggregate: Domain.Aggregate.Any) => Effect.Effect<Journal | undefined, SqlError>;
 };
 
-const classOf = (model: string, aggregate: string) =>
-	`${model}.${aggregate}Aggregate`.replace(/[^A-Za-z0-9_.]/g, '_');
+const nameOf = (name: string) => name.replace(/[^A-Za-z0-9_.]/g, '_');
+
+const hostsIn = (kinds: readonly string[], model: string) =>
+	new Set(
+		kinds
+			.filter((kind) => kind.slice(kind.lastIndexOf('/') + 1, kind.lastIndexOf('.')) === model)
+			.map((kind) => kind.slice(0, kind.lastIndexOf('/') + 1))
+	);
 
 export const openJournals = (sql: SqlClient, model: Domain.Model.Any): Statements => {
 	const objects = sql(NAME);
 	const known = new Map<Domain.Aggregate.Any, Journal>();
 	const told = new Set<string>();
+	let onlyHost: string | undefined;
 	let missingSince: number | undefined;
 
 	const kinds = Effect.map(
@@ -117,8 +124,23 @@ export const openJournals = (sql: SqlClient, model: Domain.Model.Any): Statement
 				return yield* leave(
 					`layerPostgres has the model ${model.modelName}, and ${aggregateName} is not in it. Give each model a layerPostgres of its own`
 				);
-			const own = classOf(model.modelName, aggregateName);
+			const own = nameOf(`${model.modelName}.${aggregateName}Aggregate`);
+			const keep = (kind: string) => {
+				const journal = journalIn(kind);
+				known.set(aggregate, journal);
+				return journal;
+			};
+			if (onlyHost !== undefined) return keep(`${onlyHost}${own}`);
 			const all = yield* kinds;
+			const isClear = all.every((each) => each.isClear);
+			const [host, ...otherHosts] = hostsIn(
+				all.map(({ kind }) => kind),
+				nameOf(model.modelName)
+			);
+			if (isClear && host !== undefined && otherHosts.length === 0) {
+				onlyHost = host;
+				return keep(`${host}${own}`);
+			}
 			const [kind, ...others] = all
 				.map(({ kind }) => kind)
 				.filter((each) => each === own || each.endsWith(`/${own}`));
@@ -127,14 +149,12 @@ export const openJournals = (sql: SqlClient, model: Domain.Model.Any): Statement
 					`${NAME} holds the events of ${aggregateName} under several names: ${[kind, ...others].join(', ')}. The server cannot tell which are its own`
 				);
 			if (kind === undefined)
-				return all.every(({ isClear }) => isClear)
+				return isClear
 					? empty
 					: yield* leave(
 							`${NAME} has a host with a name like a class of Domain, so nobody can tell where the events of ${aggregateName} are`
 						);
-			const journal = journalIn(kind);
-			known.set(aggregate, journal);
-			return journal;
+			return keep(kind);
 		})
 	};
 };
