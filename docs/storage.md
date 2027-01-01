@@ -567,6 +567,15 @@ The server makes the table `Tools.1` and fills it from the events of each record
 
 Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds or renames a column needs step 2 alone. `archivedAt`, `archivedBy`, `createdAt` and `changedAt` are such columns: raise `version` of each resource over a `Records.Aggregate` or a `Records.Link`, and the new table has them for the earlier records too.
 
+A list over `Records.ByHand` needs a pause when its number changes, upwards and on the way back. Let nobody save in it. Wait until the running release has delivered each save, stop all its servers, and then start the other release. This query answers 0 once the saves of the aggregate `Part` are delivered:
+
+```sql
+SELECT count(*) FROM alchemy_domain_objects
+WHERE object LIKE '%.PartAggregate/%' AND key LIKE 'outbox:%';
+```
+
+The other release cannot deliver a save that is left. The page of its record, the list and the exports then stay as they were, also after later changes of this record.
+
 ### After a rollback
 
 An older release writes its changes into the older table alone. When the newer release starts again, its server compares each table with the events and writes the rows that are missing or old. It does the same after a deploy with several runners, where an older one served beside a newer one. Afterwards it looks for records that were saved in between: each second in the first five minutes after its start, then every 30 seconds, and at the start of each export. During a deploy, a save can reach the list with such a look, so it can take 30 seconds on a server that has run for longer.
@@ -575,7 +584,7 @@ A record can have an event that the older release does not know, for example of 
 
 An event like this can still wait in the queue of its record when the newer release goes back. This happens with and without a raised `version`. A change of this record on the older release then reaches the list with the next look. On the page of the person who made it, the next list fails after ten seconds and loads again by itself. An export takes these ten seconds longer. All other records, lists and exports work. A record with such an event that somebody deletes for good leaves the lists and the exports. Its values stay in the events until the newer release runs again and ends the deletion.
 
-The server finds the events when they stand in the same database as the tables, as in the shop above. A list over `Records.ByHand` is left out, because its pages read a log that Domain fills. Raise `version` of such a resource by one after each way back, and after a deploy where an older runner served beside a newer one.
+The server finds the events when they stand in the same database as the tables, as in the shop above. A list over `Records.ByHand` is left out, because its pages read a log that Domain fills. Raise `version` of such a resource by one after each way back, with the [pause](#change-a-schema) that it needs.
 
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
 

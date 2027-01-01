@@ -529,7 +529,7 @@ test.concurrent.each([0, 1])(
 	LONG
 );
 
-test.each([0, 1])(
+test.concurrent.each([0, 1])(
 	'after the way back from version %i, a record deleted for good leaves the list and the files',
 	(version) =>
 		run(
@@ -539,7 +539,9 @@ test.each([0, 1])(
 				yield* older.ada.ArchiveGuest({ id: 'ann' });
 				yield* eventually(seenIn(older), (found) => found.some((guest) => guest.archivedBy));
 				yield* older.ada.DeleteGuest({ id: 'ann' });
-				yield* eventually(seenIn(older), (found) => found.length === 1);
+				yield* eventually(seenIn(older), (found) => found.length === 1).pipe(
+					Effect.timeout('10 seconds')
+				);
 				expect(yield* older.exported).toEqual(['ben']);
 				expect(yield* inn.consumers('in:')).toEqual(['Inn.GuestTableProjection']);
 			})
