@@ -631,12 +631,14 @@ export class Mailboxes extends Records.Resource('Mailboxes', {
 
 The server needs the [layer with the keys](storage.md#the-keys-of-secrets) beside the store.
 
-- The form has an empty password input. An empty input keeps the value, and with `Schema.NullOr` a button removes it. A save that changes a secret has no ["Undo"](actions.md#take-back-a-change): the server gives the former value to nobody.
+- The form has an empty password input with "Set" or "Empty" at its label. An empty input keeps the value, and with `Schema.NullOr` the button "Remove" empties it. A save that changes a secret has no ["Undo"](actions.md#take-back-a-change): the server gives the former value to nobody.
 - The page has a mark in place of each secret, such as `sealed.` with 16 characters. A form, a script and an import refuse a text of this shape as a new secret, so a record that is sent back as it was read loses no password.
 - An empty text or nothing but spaces is refused. Send `null` to remove a value.
 - [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use) can ask for a secret or empty it, as for each other field. The emptied value stays encrypted in the events until somebody chooses ["Delete for good"](storage.md#delete-a-record-for-good). The other secrets of the record still open. The start refuses a secret as the field that decides, and an `else` for a secret, because a fixed value would stand in the code.
 - `reveals` names the right to read a value. It brings the query `MailboxSecret({ id, field })`, which answers a `Redacted` text or `null`, and each answer leaves an entry in the history of the record. Without `reveals` nobody reads a value through the admin.
-- The page has no button for this query yet. Call it from code of yours.
+- A person with this right has "Show" and "Copy" beside "Set" on the page of the record. "Show" puts the value in its row for 30 seconds. "Hide", another page, a new value and the end of the session close it earlier. "Copy" puts the value in the clipboard without showing it.
+- The history says "Password: Opened" for each "Show" and each "Copy". "Copy" beside an open value adds no entry. "Updated" stays at the last change.
+- A value leaves the browser when its row closes. The address, the stored state of the page and the way back never have it. A copied value stays in the clipboard until the person copies something else.
 - The start refuses a secret as a title, in `search`, `filters`, `sorts` and `offersUsed`, inside a [part](#parts-of-a-record) and with a default other than `null`.
 - A condition of a [lens](lenses.md) or a [filter of your own](resources.md#a-filter-with-a-condition-of-your-own) on a secret, such as `{ password: { not: null } }`, tells only whether one is set. It is closed to a person from whom the field is hidden.
 - A script writes a value as `Domain.Sealed(Schema.String).plain('Mailbox/7', text)` in the input of `UpdateMailbox`. Give each new password a new `commandId`. Domain compares a repeated command without its secrets, so it answers "accepted" and keeps the first password. A row for `MailboxRecord.bring` has the text itself.

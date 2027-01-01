@@ -50,6 +50,8 @@ test('a person sorts the locations by floor, creates one and moves it to another
 		yield* session.click(button('Create location'));
 		yield* session.answered;
 		yield* session.expect(surface).toBeAbsent();
+		yield* Effect.sync(() => session.history.go(-1));
+		yield* session.answered;
 		expect(cells(session)[0]).toBe(`${L4.name}acorn-kitchen${L4.floor}-`);
 
 		yield* session.follow(`/locations/${L5.locationId}/edit`);

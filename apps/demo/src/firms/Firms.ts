@@ -6,6 +6,7 @@ import { Quotes } from './Quotes.ts';
 export class Firms extends Records.Resource('Firms', {
 	from: FirmRecord,
 	right: MayOpenRooms,
+	inMenu: false,
 	title: 'name',
 	subtitle: 'city',
 	search: ['name', 'city'],

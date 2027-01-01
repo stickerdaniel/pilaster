@@ -5,12 +5,14 @@ import {
 	BriefcaseIcon,
 	CalendarDaysIcon,
 	DoorOpenIcon,
+	KeyIcon,
 	ListIcon,
 	ListOrderedIcon,
 	MapPinIcon,
 	WrenchIcon
 } from '#repo/components';
 import { pagesOf, Sessions, type ViewsOf } from '#repo/ui';
+import { Accounts } from './accounts/Accounts.ts';
 import { CurrentPerson, holds, SessionEnded } from './acting.ts';
 import { DemoAdmin } from './admin.ts';
 import { BookingSource } from './bookings/reads.ts';
@@ -26,7 +28,7 @@ import { Rooms } from './rooms/Rooms.ts';
 
 export const DemoSources = Layer.mergeAll(
 	BookingSource,
-	demo.sources(Rooms, Repairs, Parts, Locations, Checklists, Firms, Quotes)
+	demo.sources(Rooms, Repairs, Parts, Locations, Accounts, Checklists, Firms, Quotes)
 ).pipe(Layer.provide(demo.layer), Layer.provide(DemoClient));
 
 const HouseRulesPage = Component.lazy('HouseRulesPage', () =>
@@ -54,6 +56,7 @@ const views = {
 	Repairs: { icon: WrenchIcon },
 	Parts: { icon: ListIcon },
 	Locations: { icon: MapPinIcon },
+	Accounts: { icon: KeyIcon },
 	Checklists: { icon: ListOrderedIcon },
 	Firms: { icon: BriefcaseIcon }
 };
@@ -66,5 +69,7 @@ export const { routes: AppRoute, home: HOME } = pages;
 export const DemoSessions = Sessions.layer({
 	ended: SessionEnded,
 	home: HOME,
+	title: pages.title,
+	logo: pages.logo,
 	person: CurrentPerson
 });

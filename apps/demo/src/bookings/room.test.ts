@@ -24,6 +24,7 @@ import { generateRecords } from '../testing/records.ts';
 import { BookingList, BookingRecord, type BookingDetails } from '../queries.ts';
 import { RoomAdded, RoomRecord } from '../room.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
+import { MemorySecrets } from '../vault.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { toInput } from './format.ts';
@@ -197,7 +198,7 @@ test('events of the old room that come last change nothing', () => {
 	const story = Story.make(Demo, {
 		layer: DemoHandlers.pipe(
 			Layer.provide(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, FilesLive)),
-			Layer.provide(RecordStore.layerMemory)
+			Layer.provide([RecordStore.layerMemory, MemorySecrets])
 		)
 	});
 	const entry = (event: Entry['event'], changes: Entry['changes'] = []): Entry => ({

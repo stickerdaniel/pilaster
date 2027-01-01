@@ -89,10 +89,9 @@ for (const width of [1440, 390]) {
 		await tabTo(button(page, 'Create part'));
 		await page.keyboard.press('Enter');
 		await expect(country).toHaveCount(0);
-		const row = page.getByRole('row').filter({ hasText: 'Latch' });
-		await expect(row).toContainText('€1,234.56');
-		await row.getByText('Latch', { exact: true }).click();
-		await expect(page.getByRole('definition').filter({ hasText: 'Germany' })).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Latch');
+		for (const value of ['€1,234.56', 'Germany'])
+			await expect(page.getByRole('definition').filter({ hasText: value })).toBeVisible();
 	});
 }
 

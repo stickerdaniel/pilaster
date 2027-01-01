@@ -73,7 +73,10 @@ const isStream = (request: Request) => /"tag":"\w+\.watch"/.test(request.postDat
 
 const RECORD_CODE = /\/assets\/record-[^/]+\.js$/;
 
-const settles = (page: Page) => {
+const asksFor = (body: string, tags: readonly string[]) =>
+	tags.some((tag) => body.includes(`"tag":"${tag}"`));
+
+const settles = (page: Page, held: readonly string[]) => {
 	const loading = new Set<Request>();
 	let changed = Date.now();
 	const loaded: string[] = [];
@@ -81,7 +84,7 @@ const settles = (page: Page) => {
 		if (loading.delete(request)) changed = Date.now();
 	};
 	page.on('request', (request) => {
-		if (isStream(request)) return;
+		if (isStream(request) || asksFor(request.postData() ?? '', held)) return;
 		if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loading.clear();
 		loading.add(request);
 		changed = Date.now();
@@ -122,7 +125,7 @@ export const open = async (
 	if (held)
 		await page.route(`${url}/api/`, async (route) => {
 			const body = route.request().postData() ?? '';
-			if (held === true || held.some((tag) => body.includes(`"tag":"${tag}"`))) await gate.promise;
+			if (held === true || asksFor(body, held)) await gate.promise;
 			return route.continue();
 		});
 	if (editor)
@@ -137,7 +140,7 @@ export const open = async (
 			(address) => address.origin === url && !/^\/(api|assets)\//.test(address.pathname),
 			(route) => route.fulfill({ path: join(DIST, file) })
 		);
-	const settled = settles(page);
+	const settled = settles(page, typeof held === 'boolean' ? [] : held);
 	await page.goto(`${url}${path}`);
 	return { answer: () => gate.resolve(), settled };
 };

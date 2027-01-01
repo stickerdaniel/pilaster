@@ -70,7 +70,7 @@ for (const [width, height] of [
 		await page.getByRole('checkbox', { name: 'Create another' }).click();
 		await page.getByLabel('Name').fill('Washer');
 		await button(page, 'Create part').click();
-		await expect(message(page)).toHaveText('Washer created');
+		await expect(message(page)).toContainText('Washer created');
 		await expect(page.getByLabel('Name')).toBeFocused();
 		for (const name of ['Cancel', 'Create part'])
 			expect(await isApart(message(page), button(page, name))).toBe(true);

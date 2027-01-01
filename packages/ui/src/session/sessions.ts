@@ -40,18 +40,28 @@ interface Known {
 	readonly token: string;
 }
 
-const Text = Schema.Struct({ title: Schema.String, text: Schema.String });
+const Text = Schema.Struct({ title: Schema.String, text: Schema.optionalKey(Schema.String) });
 
 export const SignInTexts = Schema.Struct({ first: Text, ended: Text });
 export type SignInTexts = typeof SignInTexts.Type;
 
-const USUAL_TEXTS: SignInTexts = {
-	first: { title: 'Sign in', text: 'Sign in to open the admin.' },
+const textsOf = ({
+	title,
+	logo,
+	texts
+}: Pick<SessionOptions, 'title' | 'logo' | 'texts'>): SignInTexts => ({
+	first: {
+		...(logo === undefined
+			? { title: `Sign in to ${title}` }
+			: { title: 'Sign in', text: 'Sign in to open the admin.' }),
+		...texts?.first
+	},
 	ended: {
 		title: 'Your session has ended',
-		text: 'Sign in again to go on where you left off. If somebody else signs in, what you typed will be discarded.'
+		text: 'Sign in again to go on where you left off. If somebody else signs in, what you typed will be discarded.',
+		...texts?.ended
 	}
-};
+});
 
 interface SessionState {
 	readonly session: Known | null;
@@ -63,6 +73,7 @@ export interface SessionOptions {
 	readonly person: PersonKey<Someone>;
 	readonly ended: Schema.Constraint;
 	readonly home: string;
+	readonly title: string;
 	readonly logo?: LogoSource | undefined;
 	readonly texts?: Partial<SignInTexts>;
 	readonly signOut?: (token: string) => Effect.Effect<unknown, unknown>;
@@ -190,7 +201,7 @@ export class Sessions extends Context.Service<
 				return {
 					state,
 					isEnded,
-					texts: { ...USUAL_TEXTS, ...options.texts },
+					texts: textsOf(options),
 					logo: options.logo,
 					signIn: ({ person, token }) =>
 						Effect.flatMap(

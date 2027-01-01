@@ -100,6 +100,7 @@ const RunsPage = Html.component({
 export const runsWith = <Needs>(sources: Layer.Layer<PanelSource, never, Needs>) => ({
 	routes: AppRoute,
 	home: HOME,
+	title: 'Runs',
 	person: CurrentPerson,
 	layer: SignedInApp.toLayer(
 		RunsPage.pipe(

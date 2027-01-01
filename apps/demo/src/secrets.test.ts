@@ -12,7 +12,7 @@ import { holds } from './acting.ts';
 import { personWith } from './ChoosePerson.ts';
 import { button, surface } from './testing/app.ts';
 import { alert, input, picker, within } from './testing/forms.ts';
-import { CODE, FIRST, Mailboxes, openPost, PostAdmin } from './testing/mailboxes.ts';
+import { CODE, FIRST, Mailboxes, openPost, PostAdmin, RECEPTION } from './testing/mailboxes.ts';
 import { linesSaved, savedFiles } from './testing/saved.ts';
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
@@ -25,7 +25,8 @@ const history = (session: Session) =>
 	textsOf(session, HtmlLocator.role('region', { name: /^History/ })).join(' ');
 const remove = within(HtmlLocator.role('button', { name: 'Remove the recovery code' }));
 const NEW = ' a second word ';
-const CLOSED = 'The server cannot open or save it now.';
+const LOCKED = 'The server lacks its key, so nobody can open this.';
+const CLOSED = 'The server lacks its key, so nobody can change this. The other fields will save.';
 const saved = savedFiles();
 
 const LASTS = 'Its former value cannot come back.';
@@ -142,14 +143,21 @@ test('a person sees whether a secret is set, types a new one, and removes one th
 		Effect.gen(function* () {
 			const { open, read } = yield* openPost();
 			const session = yield* open('/mailboxes/info');
-			expect(facts(session).filter((text) => text === 'Set')).toHaveLength(2);
+			expect(facts(session).filter((text) => text.startsWith('Set'))).toHaveLength(2);
 
 			yield* session.pressButton('Edit');
 			const password = input('Password');
 			yield* session.expect(password).toHaveAttribute('type', 'password');
 			yield* session.expect(password).toHaveAttribute('autocomplete', 'new-password');
-			yield* session.expect(password).toHaveAttribute('placeholder', 'Leave empty to keep it');
+			yield* session.expect(password).toHaveAttribute('placeholder', false);
+			yield* session.expect(remove).toExist();
+			yield* session.expect(within(button('Remove the password'))).toBeAbsent();
 			yield* session.expect(password).toHaveValue('');
+			expect(
+				textsOf(session, surface)
+					.join()
+					.match(/Leave empty to keep it\./g)
+			).toHaveLength(2);
 			yield* session.type(input('Name (optional)'), 'Post');
 			yield* session.submit('Save');
 			expect(yield* read('password')).toBe(FIRST);
@@ -159,7 +167,9 @@ test('a person sees whether a secret is set, types a new one, and removes one th
 			yield* session.type(password, NEW);
 			yield* session.press(remove);
 			const asked = textsOf(session, surface).join();
-			expect(asked.match(/Was (set|empty)/g)).toEqual(['Was set', 'Was set']);
+			expect(asked).toContain('Will replace the old one when you save.');
+			expect(asked).toContain('Will be removed when you save.');
+			expect(asked).not.toContain('Leave empty');
 			yield* session.submit('Save');
 			yield* session.expect(surface).toBeAbsent();
 			expect(yield* read('password')).toBe(NEW);
@@ -169,11 +179,31 @@ test('a person sees whether a secret is set, types a new one, and removes one th
 			const told = history(page);
 			expect(told).toContain('Password: Changed');
 			expect(told).toContain('Recovery code: Removed');
-			expect(told).toContain('Password shown');
+			expect(told).toContain('Password: Opened');
 			expect(told).not.toContain('Quagmire');
 			yield* page.pressButton('Edit');
+			expect(textsOf(page, surface).join()).toContain('Empty');
+			yield* page.expect(remove).toBeAbsent();
 			yield* page.type(input('Recovery code (optional)'), NEW);
-			expect(textsOf(page, surface).join()).toContain('Was empty');
+			expect(textsOf(page, surface).join()).not.toContain('Will replace');
+		})
+	));
+
+test('each reading stands in the history, without the name of a field that a person may not see', () =>
+	run(
+		Effect.gen(function* () {
+			const { open, read } = yield* withDoorCode();
+			expect(yield* read('doorCode')).toBe(CODE);
+			expect(yield* read('password')).toBe(FIRST);
+			const office = history(yield* open('/mailboxes/info'));
+			expect(office).toContain('Door code: Opened');
+			expect(office).toContain('Password: Opened');
+			const session = yield* open('/mailboxes/info', RECEPTION);
+			expect(facts(session).filter((text) => text.startsWith('Set'))).toEqual(['Set', 'Set']);
+			const told = history(session);
+			expect(told).toContain('Opened a field that you cannot see');
+			expect(told).toContain('Password: Opened');
+			expect(told).not.toContain('Door code');
 		})
 	));
 
@@ -183,7 +213,9 @@ test('a person who changes their mind keeps the secret', () =>
 			const { open, read } = yield* openPost();
 			const session = yield* open('/mailboxes/info/edit');
 			yield* session.press(remove);
-			yield* session.press(within(HtmlLocator.role('button', { name: 'Keep the recovery code' })));
+			yield* session.press(
+				within(HtmlLocator.role('button', { name: 'Undo the removal of the recovery code' }))
+			);
 			yield* session.type(input('Password'), NEW);
 			yield* session.type(input('Password'), '');
 			yield* session.type(input('Name (optional)'), 'Post');
@@ -229,7 +261,7 @@ test('page and form close a secret that the server cannot open, and say why', ()
 		Effect.gen(function* () {
 			const { client, open } = yield* openPost({ closed: true });
 			const session = yield* open('/mailboxes/info');
-			expect(facts(session).filter((text) => text.includes(CLOSED))).toHaveLength(2);
+			expect(facts(session).filter((text) => text === `Set${LOCKED}`)).toHaveLength(2);
 			yield* session.pressButton('Edit');
 			for (const title of ['Password', 'Recovery code']) {
 				yield* session.expect(input(title)).toHaveAttribute('readonly', '');

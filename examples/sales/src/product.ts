@@ -12,7 +12,7 @@ const Product = Schema.Struct({
 	stock: Schema.Int.annotate({ title: 'In stock' }),
 	supplier: Schema.String,
 	weight: Schema.Int.annotate({ title: 'Weight in g' }),
-	description: Schema.String.annotate({ admin: { kind: 'longText' } }),
+	description: Schema.String.annotate({ admin: { kind: 'markdown' } }),
 	state: Admin.Choice({ draft: 'Draft', onSale: 'On sale', soldOut: 'Sold out' }).annotate({
 		admin: {
 			as: 'badge',

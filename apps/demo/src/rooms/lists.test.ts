@@ -399,6 +399,8 @@ test('a booking made from the room has the room chosen and stands in its list af
 			expect(idsIn(session, 'Bookings')).toHaveLength(2);
 			expect(rowsIn(session, 'Bookings')[1]).toContain('BK-9');
 			yield* session.expect(within('Bookings', shown('2'))).toExist();
+			yield* press(session, button('Open'));
+			yield* session.expect(heading).toHaveText('BK-9');
 		})
 	));
 

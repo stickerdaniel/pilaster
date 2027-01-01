@@ -15,6 +15,7 @@ const drawn = <Msg>(h: Html.H<Msg>) => h.span.children(SET);
 
 export const secret: FieldType<string> = {
 	size: 'short',
+	wholeRow: true,
 	width: 100,
 	skeleton: TextSkeleton,
 	cell: drawn,
