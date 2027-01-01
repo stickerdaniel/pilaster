@@ -175,7 +175,7 @@ export const withIcon = { title: 'Shop', logo: store };
 export const withPicture = { title: 'Shop', logo: '/logo.svg' };
 ```
 
-An icon has the color of the title. Its shapes stand on a field of 24 by 24, as those of [Lucide](https://lucide.dev) do. A picture is 20 pixels wide and high in the menu and 32 at the sign-in, so take a square one. An SVG with a style for `prefers-color-scheme: dark` follows the colors of the panel.
+An icon has the color of the title. Its shapes stand on a field of 24 by 24, as those of [Lucide](https://lucide.dev) do. A picture is 20 pixels wide and high in the menu and 32 at the sign-in, so take a square one. An SVG with a style for `prefers-color-scheme: dark` follows the [theme](getting-started.md#light-dark-or-system) of the panel in Chrome and Firefox. In Safari it follows the device.
 
 Without a `logo`, the menu shows the title alone, and the narrow menu shows nothing in its place. The sign-in then names the panel in its own title, such as "Sign in to Shop".
 
@@ -210,7 +210,7 @@ export class Products extends Records.Resource('Products', {
 
 ## Links under the name, and a line at the foot
 
-`account` of `pagesOf` says what stands beside the initials of the signed-in person. The name opens a menu with "Keys", the list of all keys, and "Sign out". `links` puts your own links above them. `footer` is a line of text under the name, such as the version.
+`account` of `pagesOf` says what stands beside the initials of the signed-in person. The name opens a menu with "Keys", the list of all keys, the [theme](getting-started.md#light-dark-or-system), and "Sign out". `links` puts your own links above them. `footer` is a line of text under the name, such as the version.
 
 ```ts account.ts
 export const account = ({ name }: { readonly name: string }) => ({

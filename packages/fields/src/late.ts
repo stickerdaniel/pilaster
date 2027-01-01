@@ -3,6 +3,7 @@ import type { Html } from 'effect/ui/html';
 import type { ReadChoices } from './choices.ts';
 import type * as Inputs from './late-inputs.ts';
 import type * as Looks from './looks.ts';
+import { followFocus } from './stand-in.ts';
 import type { Entered, FieldType } from './type.ts';
 
 type Look = keyof typeof Looks;
@@ -19,12 +20,14 @@ type Place = <Msg>(
 	h: Html.H<Msg>,
 	options: {
 		readonly key: string;
+		readonly props: { readonly id: string };
 		readonly slots: { readonly input: View.Content<Msg, ReadChoices> | undefined };
 		readonly fallback: (result: Component.Lazy.Result) => View.Content<Msg, ReadChoices>;
 	}
 ) => View.Content<Msg, ReadChoices>;
 
 const LateInput = Component.lazy('LateInput', async () => {
+	followFocus();
 	await load();
 	const late = await import('./late-inputs.ts');
 	inputs = late;
@@ -48,6 +51,7 @@ export const late = <Value>(name: Late, early: FieldType<Value>): FieldType<Valu
 			let input: View.Content<Msg, ReadChoices> | undefined;
 			return placeInput(h, {
 				key: entered.field.id + entered.form,
+				props: { id: entered.id },
 				slots: {
 					get input() {
 						return (input ??= inputs?.[name](h, entered));

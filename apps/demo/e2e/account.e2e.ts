@@ -25,6 +25,10 @@ test.describe('at 1440 px', () => {
 		await expect(item(page, 'Museum shop')).toHaveAttribute('target', '_blank');
 		await page.keyboard.press('ArrowDown');
 		await expect(item(page, 'Keys')).toBeFocused();
+		for (const theme of ['Light', 'Dark', 'System']) {
+			await page.keyboard.press('ArrowDown');
+			await expect(page.getByRole('menuitemradio', { name: theme })).toBeFocused();
+		}
 		await page.keyboard.press('ArrowDown');
 		await expect(item(page, 'Sign out')).toBeFocused();
 		await page.keyboard.press('Escape');
