@@ -242,6 +242,7 @@ test('the bar takes the theme of the shop at once and keeps it', async ({ page, 
 	await page.locator('#sidebar').getByRole('button', { name: 'Ada' }).click();
 	await page.getByRole('menuitemradio', { name: 'Dark' }).click();
 	await expect.poll(shades).toEqual(dark);
+	await expect(shop(page).getByText('€48,253.50').first()).toBeVisible();
 	await page.route('**/assets/*.js', (route) => route.abort());
 	await page.reload();
 	await expect(page.getByText('This page did not arrive.')).toBeVisible();
@@ -308,12 +309,17 @@ test('a visitor who signs out finds the way back, and Grace too', async ({ page,
 test('"Code" and "Only in the docs" name files of the repository', async ({ page, address }) => {
 	const lines = (path: string) =>
 		readFileSync(join(ROOT, path), 'utf8').trimEnd().split('\n').length;
-	for (const [path, title, names] of [
-		['', 'Sales', ['sales.ts', 'orders.ts']],
-		['customers', 'Customers', ['customer.ts', 'customers.ts']],
-		['products/desk-lamp', 'Desk lamp', ['product.ts', 'products.ts']]
+	await open(page, address);
+	for (const [title, names] of [
+		['Sales', ['sales.ts', 'orders.ts']],
+		['Customers', ['customer.ts', 'customers.ts']],
+		['Desk lamp', ['product.ts', 'products.ts']]
 	] as const) {
-		await page.goto(`${address}${path}`);
+		if (title === 'Customers') await inMenu(page, title).click();
+		if (title === 'Desk lamp') {
+			await inMenu(page, 'Products').click();
+			await rows(page).getByRole('link', { name: title }).click();
+		}
 		await expect(heading(page, title)).toBeVisible();
 		const code = await openInBar(page, 'Code');
 		const files = code.getByRole('link');
