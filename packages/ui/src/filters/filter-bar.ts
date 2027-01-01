@@ -165,11 +165,13 @@ export const filterBar = <Msg>(
 		.class(
 			cn(
 				'flex items-center gap-2',
-				hasButton ? '-m-1 w-full overflow-x-auto p-1 [scrollbar-width:none]' : 'flex-wrap',
+				hasButton
+					? '-m-1 w-full overflow-x-auto p-1 [scrollbar-width:none] outline-hidden'
+					: 'flex-wrap',
 				unfolded && 'md:flex-wrap'
 			)
 		)
-		.attrs({ role: 'group', 'aria-label': 'Filters' })
+		.attrs({ role: 'group', 'aria-label': 'Filters', tabindex: '-1' })
 		.children(
 			hasButton &&
 				FilterButton(h, {

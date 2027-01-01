@@ -18,6 +18,8 @@ import {
 	ListChecksIcon,
 	Popover,
 	PopoverContent,
+	SCROLL_RING,
+	ScrollStop,
 	ToastProvider,
 	XIcon,
 	type IconData
@@ -609,25 +611,28 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 				h.div
 					.class('flex shrink-0 items-center border-b py-2.5 pr-2.5 pl-4')
 					.children(title, close),
-				h.div.class('min-h-0 flex-auto overflow-y-auto overscroll-contain').children(
-					exporting &&
-						ExportRow(h, {
-							key: 'export',
-							props: { exporting },
-							onEmit: {
-								Canceled: () => ToolMessage.CanceledExport(),
-								Closed: () => ToolMessage.ClosedExport()
-							},
-							fallback: () => h.div.class('h-29')
-						}),
-					recent.length > 0 && listOf(recent),
-					recent.length > 0 &&
-						earlier.length > 0 &&
-						h.h3
-							.class('border-t px-4 pt-3 text-xs font-medium text-muted-foreground')
-							.children('Earlier'),
-					earlier.length > 0 && listOf(earlier)
-				),
+				h.div
+					.class(cn('min-h-0 flex-auto overflow-y-auto overscroll-contain', SCROLL_RING))
+					.onMount(ScrollStop({ name: TITLE }))
+					.children(
+						exporting &&
+							ExportRow(h, {
+								key: 'export',
+								props: { exporting },
+								onEmit: {
+									Canceled: () => ToolMessage.CanceledExport(),
+									Closed: () => ToolMessage.ClosedExport()
+								},
+								fallback: () => h.div.class('h-29')
+							}),
+						recent.length > 0 && listOf(recent),
+						recent.length > 0 &&
+							earlier.length > 0 &&
+							h.h3
+								.class('border-t px-4 pt-3 text-xs font-medium text-muted-foreground')
+								.children('Earlier'),
+						earlier.length > 0 && listOf(earlier)
+					),
 				runs.length > 0 &&
 					h.p
 						.class('shrink-0 border-t bg-muted/50 px-4 py-2.5 text-xs text-muted-foreground')

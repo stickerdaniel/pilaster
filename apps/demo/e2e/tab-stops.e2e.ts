@@ -1,0 +1,104 @@
+import { expect, type Page } from '@playwright/test';
+import { open, set, tabTo, test } from './demo.ts';
+
+const VALVE = set.parts.find(({ name }) => name === 'Radiator valve')?.id ?? '';
+const PAGES = ['/bookings', `/parts/${VALVE}`, '/overview', '/bookings/calendar', '/house-rules'];
+const MOST = 200;
+
+const isNewStop = (page: Page) =>
+	page.evaluate(() => {
+		const seen: Set<Element | null> = ((window as { seen?: Set<Element | null> }).seen ??= new Set([
+			null,
+			document.body
+		]));
+		const { activeElement } = document;
+		return seen.size !== seen.add(activeElement).size;
+	});
+
+const walk = async (page: Page) => {
+	let stops = 0;
+	for (let press = 0; press < MOST; press += 1) {
+		await page.keyboard.press('Tab');
+		if (await isNewStop(page)) {
+			stops += 1;
+			const stop = page.locator(':focus:not([data-slot=clipped-text])');
+			if ((await stop.count()) === 0) continue;
+			const tag = await stop.evaluate((node) => (node.cloneNode() as Element).outerHTML);
+			await expect(stop, tag).toHaveAccessibleName(/\S/, { timeout: 5000 });
+		} else if (stops > 0 && (await page.locator(':focus').count()) > 0) return stops;
+	}
+	throw new Error(`The Tab key has not come round after ${MOST} presses`);
+};
+
+for (const width of [1440, 390])
+	for (const path of PAGES)
+		test(`each stop of the Tab key on ${path} has a name at ${width} px`, async ({
+			page,
+			full
+		}) => {
+			await page.setViewportSize({ width, height: 600 });
+			const { settled } = await open(page, full, { path });
+			await settled(/./);
+			expect(await walk(page)).toBeGreaterThan(1);
+		});
+
+test('a person scrolls a page of text with the keyboard alone', async ({ page, full }) => {
+	await page.setViewportSize({ width: 1440, height: 300 });
+	await open(page, full, { path: '/overview' });
+	await page
+		.getByRole('navigation', { name: 'Menu' })
+		.getByRole('link', { name: 'House rules' })
+		.click();
+	const rules = page.getByRole('region', { name: 'House rules', exact: true });
+	await tabTo(rules);
+	await page.keyboard.press('End');
+	await expect(page.getByText('The last person checks the front door')).toBeInViewport();
+});
+
+for (const [name, path, box] of [
+	['the list of bookings', '/bookings', '[data-slot=table-container]'],
+	['the dashboard', '/overview', '[data-slot=content]'],
+	['the menu', '/overview', 'nav[aria-label=Menu]']
+] as const)
+	test(`a person scrolls ${name} from a link, and Tab passes over the box`, async ({
+		page,
+		full
+	}) => {
+		await page.setViewportSize({ width: 1440, height: 400 });
+		const { settled } = await open(page, full, { path });
+		await settled(/./);
+		const scrolled = page.locator(box).first();
+		const first = scrolled.locator('a[href], button').filter({ visible: true }).first();
+		await tabTo(first);
+		await page.keyboard.press('Shift+Tab');
+		await expect(scrolled).not.toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(first).toBeFocused();
+		await tabTo(scrolled.getByRole('link').first());
+		await page.keyboard.press('End');
+		await expect
+			.poll(() =>
+				scrolled.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop)
+			)
+			.toBeLessThan(2);
+	});
+
+test('a person who clicks beside the text and presses a key sees no frame', async ({
+	page,
+	full
+}) => {
+	await page.setViewportSize({ width: 1440, height: 600 });
+	const { settled } = await open(page, full, { path: '/overview' });
+	await settled(/./);
+	const content = page.locator('[data-slot=content]');
+	const frame = () =>
+		content.evaluate((node) => {
+			const { boxShadow, outlineStyle } = getComputedStyle(node);
+			return { boxShadow, outlineStyle };
+		});
+	const before = await frame();
+	await content.click({ position: { x: 5, y: 5 } });
+	await page.keyboard.press('ArrowDown');
+	await expect.poll(() => content.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+	expect(await frame()).toEqual(before);
+});

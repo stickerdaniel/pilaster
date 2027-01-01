@@ -402,20 +402,23 @@ export const NoticesPanel = Html.component({
 				answer && rows.length === 0 && h.p.class(text).children('You have no notices.'),
 				answer &&
 					rows.length > 0 &&
-					h.div.class('min-h-0 flex-auto overflow-y-auto overscroll-contain').children(
-						h.ul
-							.attr('aria-label', TITLE)
-							.children(rows.slice(0, shown).map((row) => rowOf(row, answer.asked))),
-						rows.length > shown &&
-							h.div.class('border-t px-1.25 py-1').children(
-								Button(h, {
-									variant: 'ghost',
-									size: 'sm',
-									class: act,
-									onPress: Message.AskedForMore()
-								}).children(`Show ${Math.min(FIRST_ROWS, rows.length - shown)} more`)
-							)
-					),
+					h.div
+						.class('min-h-0 flex-auto overflow-y-auto overscroll-contain outline-hidden')
+						.attr('tabindex', '-1')
+						.children(
+							h.ul
+								.attr('aria-label', TITLE)
+								.children(rows.slice(0, shown).map((row) => rowOf(row, answer.asked))),
+							rows.length > shown &&
+								h.div.class('border-t px-1.25 py-1').children(
+									Button(h, {
+										variant: 'ghost',
+										size: 'sm',
+										class: act,
+										onPress: Message.AskedForMore()
+									}).children(`Show ${Math.min(FIRST_ROWS, rows.length - shown)} more`)
+								)
+						),
 				read.length > 0 &&
 					h.div
 						.class('shrink-0 border-t px-1.25 py-1')
