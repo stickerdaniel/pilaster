@@ -6,7 +6,7 @@ import * as Layer from 'effect/Layer';
 import * as Result from 'effect/Result';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
-import { isFilled, isWhole, journalFor, lookOf } from './filled.ts';
+import { isFilled, isFilledByDomain, isWhole, journalFor, lookOf } from './filled.ts';
 import { isOnRunner } from './on-runner.ts';
 import type { AnyEvent, Listed } from './origin.ts';
 import { pastRowsOf } from './past-live.ts';
@@ -31,14 +31,22 @@ import {
 } from './store.ts';
 
 const LOOKS_EVERY = '30 seconds';
-const ASKS_EVERY = '1 second';
+const LOOKS_AT_FIRST_EVERY = '1 second';
+const AT_FIRST = '5 minutes';
 const NEWER_WITHIN = '100 millis';
 const CLOCKS_DIFFER = 120_000;
 const COMPARED_AT_ONCE = 1000;
 const READ_AT_ONCE = 100;
 const WRITTEN_AT_ONCE = 4;
 const NAMED_AT_MOST = 5;
-const LOOK_AGAIN = Schedule.min([Schedule.exponential('1 second'), Schedule.spaced(LOOKS_EVERY)]);
+const AFTER_A_FAILURE = Schedule.min([
+	Schedule.exponential('1 second'),
+	Schedule.spaced(LOOKS_EVERY)
+]);
+const LOOKS = Schedule.spaced(LOOKS_AT_FIRST_EVERY).pipe(
+	Schedule.upTo({ duration: AT_FIRST }),
+	Schedule.concat(Schedule.spaced(LOOKS_EVERY))
+);
 
 interface Target {
 	readonly table: Table<AnyRecord>;
@@ -290,33 +298,31 @@ export const whole = Effect.fnUntraced(function* (
 	const { look } = yield* lookOf(listed);
 	const once = Effect.gen(function* () {
 		if (isWhole(look)) return true;
-		if (!(yield* journalFor(listed))) return yield* isFilled(listed);
+		if (yield* isFilledByDomain(listed)) return yield* isFilled(listed);
 		yield* lookAgain(listed);
 		return isWhole(look);
 	});
-	while (!(yield* look.alone.withPermits(1)(once))) yield* Effect.sleep(ASKS_EVERY);
+	while (!(yield* look.alone.withPermits(1)(once))) yield* Effect.sleep(LOOKS_AT_FIRST_EVERY);
 });
 
 export const wholeLive = (listed: Listed) =>
 	Layer.effectDiscard(
 		Effect.gen(function* () {
-			if (listed.origin.begins === undefined || (yield* isOnRunner)) return;
+			if ((yield* isFilledByDomain(listed)) || (yield* isOnRunner)) return;
 			const { look } = yield* lookOf(listed);
-			yield* Effect.repeat(journalFor(listed), {
-				until: (journal) => journal !== undefined,
-				schedule: LOOK_AGAIN
-			}).pipe(
-				Effect.andThen(look.alone.withPermits(1)(lookAgain(listed))),
-				Effect.sandbox,
-				Effect.tapError((cause) =>
-					Effect.logWarning(
-						`Nobody could look for records that ${listed.resourceName} lacks`,
-						cause
-					)
-				),
-				Effect.retry(LOOK_AGAIN),
-				Effect.repeat(Schedule.spaced(LOOKS_EVERY)),
-				Effect.forkScoped
-			);
+			yield* look.alone
+				.withPermits(1)(lookAgain(listed))
+				.pipe(
+					Effect.sandbox,
+					Effect.tapError((cause) =>
+						Effect.logWarning(
+							`Nobody could look for records that ${listed.resourceName} lacks`,
+							cause
+						)
+					),
+					Effect.retry(AFTER_A_FAILURE),
+					Effect.repeat(LOOKS),
+					Effect.forkScoped
+				);
 		})
 	);

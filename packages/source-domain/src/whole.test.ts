@@ -277,30 +277,24 @@ const fillTheInn = Effect.fnUntraced(function* ({ ada, guests }: Inn) {
 const TABLES = ['Guests', 'Stays', 'StayPast'];
 
 test(
-	'the server writes the same rows as a fill by Domain, for records, links and their history',
+	'the server writes the same rows as Domain with each save, for records, links and their history',
 	() =>
 		run(
 			Effect.gen(function* () {
 				const { serve, rowsIn } = yield* openInn;
-				const first = yield* serve();
+				const first = yield* serve({ change: () => ({ journalOf: () => Effect.undefined }) });
 				yield* fillTheInn(first);
 				yield* eventually(rowsIn('StayPast'), (rows) =>
 					rows.some(({ row }) => row.includes('"ended"'))
 				);
 				yield* eventually(rowsIn('Guests'), (rows) => rows.length === 5);
 				yield* first.stop;
-				const filled = yield* serve({
-					version: 1,
-					change: () => ({ journalOf: () => Effect.undefined })
-				});
-				yield* filled.full;
-				yield* filled.stop;
-				const written = yield* serve({ version: 2, stalled: FILL_BY_DOMAIN });
+				const written = yield* serve({ version: 1 });
 				yield* written.full;
 				for (const table of TABLES) {
-					const rows = yield* rowsIn(`${table}.2`);
+					const rows = yield* rowsIn(`${table}.1`);
 					expect(rows.length).toBeGreaterThan(0);
-					expect(rows).toEqual(yield* rowsIn(`${table}.1`));
+					expect(rows).toEqual(yield* rowsIn(table));
 				}
 				expect(yield* seenIn(written)).toHaveLength(5);
 			})
