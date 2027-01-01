@@ -498,12 +498,14 @@ const { Source: QuoteSource } = queriesOf(Quotes);
 const quotesFilling = quotedFrom(
 	Layer.effect(
 		QuoteSource,
-		Effect.map(QuoteSource, (source) => ({
+		Effect.map(QuoteSource, ({ tally, ...source }) => ({
 			...source,
-			tally: (counted: Parameters<typeof source.tally>[0]) =>
-				counted.each?.isWhole
-					? Effect.fail({ _tag: 'Rejected', rejection: { _tag: 'ListFilling' } } as never)
-					: source.tally(counted)
+			...(tally && {
+				tally: (counted: Admin.Counted<typeof Quotes>) =>
+					counted.each?.isWhole
+						? Effect.fail({ _tag: 'Rejected', rejection: { _tag: 'ListFilling' } } as never)
+						: tally(counted)
+			})
 		}))
 	).pipe(Layer.provideMerge(DemoSources)) as typeof DemoSources
 );
