@@ -1,8 +1,8 @@
 import { matches } from '@alchemy.run/domain/Filter';
 import * as Effect from 'effect/Effect';
-import type { RecordSchema } from '#repo/core/internal';
+import { folded, type RecordSchema } from '#repo/core/internal';
 import type { NamedLinks } from './deletion-rows.ts';
-import { cellOf } from './paging.ts';
+import { cellOf, positionOf } from './paging.ts';
 import { deletedWith, LINK, SEQ_LENGTH } from './past-rows.ts';
 import { bySize, pagesIn, searchedIn, sortKindOf, sortedIn, termsIn } from './rows-in-order.ts';
 import {
@@ -18,18 +18,32 @@ import {
 	type Table
 } from './store.ts';
 
-type Fields = RecordSchema['fields'];
-
 const wordsIn = (row: AnyRow, field: string) => {
 	const held: unknown = cellOf(row, field);
 	return Array.isArray(held) ? held.map(String) : [];
 };
 
-const beginsWith = (fields: Fields, row: AnyRow, field: string, term: string) =>
-	Object.values(searchedIn(fields, row, field)).some((text) => text.startsWith(term));
+const onceForRows = <A>(read: (row: AnyRow) => A) => {
+	const kept = new WeakMap<AnyRow, A>();
+	return (row: AnyRow) => {
+		const held = kept.get(row);
+		if (held !== undefined) return held;
+		const value = read(row);
+		kept.set(row, value);
+		return value;
+	};
+};
 
-const holdsTerm = (fields: Fields, row: AnyRow, field: string, term: string) =>
-	Object.values(searchedIn(fields, row, field)).some((text) => text.includes(term));
+const onceForFields = <A>(read: (row: AnyRow, field: string) => A) => {
+	const kept = new Map<string, (row: AnyRow) => A>();
+	return (field: string) => {
+		const ofField = kept.get(field) ?? onceForRows((row) => read(row, field));
+		kept.set(field, ofField);
+		return ofField;
+	};
+};
+
+type TextsIn = (field: string) => (row: AnyRow) => readonly string[];
 
 export type RowsOf = (related: Related & Pick<Selection<AnyRow>, 'within'>) => readonly AnyRow[];
 
@@ -39,11 +53,13 @@ const meantBy = (rowsOf: RowsOf, refers: Sought['refers']) =>
 			[field, new Set('table' in related ? rowsOf(related).map(({ id }) => id) : related)] as const
 	);
 
-const finds = (schema: Fields, rowsOf: RowsOf, { term, fields, refers, begins }: Sought) => {
-	const matches = begins ? beginsWith : holdsTerm;
+const finds = (textsIn: TextsIn, rowsOf: RowsOf, { term, fields, refers, begins }: Sought) => {
+	const sought = folded(term);
+	const isFound = (text: string) => (begins ? text.startsWith(sought) : text.includes(sought));
+	const texts = fields.map(textsIn);
 	const meant = meantBy(rowsOf, refers);
 	return (row: AnyRow) =>
-		fields.some((field) => matches(schema, row, field, term)) ||
+		texts.some((textsOf) => textsOf(row).some(isFound)) ||
 		meant.some(([field, ids]) => [cellOf(row, field)].flat().some((held) => ids.has(String(held))));
 };
 
@@ -58,9 +74,9 @@ const holdsAsked = <Row extends AnyRow>(rowsOf: RowsOf, { where, has }: Asked<Ro
 	};
 };
 
-const holdsTerms = (fields: Fields, row: AnyRow, selection: Pick<Selection<never>, 'contains'>) =>
+const holdsTerms = (textsIn: TextsIn, row: AnyRow, selection: Pick<Selection<never>, 'contains'>) =>
 	termsIn(selection).every(({ field, terms }) => {
-		const texts = Object.values(searchedIn(fields, row, field));
+		const texts = textsIn(field)(row);
 		return terms.some((term) => {
 			if (typeof term === 'string') return texts.some((text) => text.includes(term));
 			const isEmpty = texts.every((text) => text === '');
@@ -99,6 +115,8 @@ export const memoryTable = <Row extends AnyRow>(
 	isDeleted: (id: string) => boolean
 ) => {
 	const kept = new Map<string, { row: Row | null; readonly seen: Map<string, number> }>();
+	const textsIn = onceForFields((row, field) => Object.values(searchedIn(fields, row, field)));
+	const placesBy = onceForFields((row, by) => positionOf(sortedIn(fields, row, by), row.id));
 	const isIn = ({ where, within = {} }: Pick<Selection<Row>, 'where' | 'within'>) => {
 		const among = meantBy(rowsOf, within);
 		return (row: Row) =>
@@ -108,25 +126,20 @@ export const memoryTable = <Row extends AnyRow>(
 		const isChosen = isIn(chosen);
 		const branches = either?.map(isIn);
 		const conditions = asked?.map((each) => holdsAsked(rowsOf, each)) ?? [];
-		const isFound = search && finds(fields, rowsOf, search);
+		const isFound = search && finds(textsIn, rowsOf, search);
 		return [...kept.values()].flatMap(({ row }) =>
 			row &&
 			isChosen(row) &&
 			(branches?.some((isInBranch) => isInBranch(row)) ?? true) &&
 			conditions.every((isHeld) => isHeld(row)) &&
 			(!isFound || isFound(row)) &&
-			holdsTerms(fields, row, { contains })
+			holdsTerms(textsIn, row, { contains })
 				? [row]
 				: []
 		);
 	};
 	const pages = (selection: Selection<Row>, { by, descending }: Order) =>
-		pagesIn(
-			rowsIn(selection),
-			(row) => sortedIn(fields, row, by),
-			descending,
-			sortKindOf(fields, by)
-		);
+		pagesIn(rowsIn(selection), placesBy(by), descending, sortKindOf(fields, by));
 	const table: Table<Row> = {
 		write: (writes) =>
 			Effect.sync(() => {
@@ -147,8 +160,8 @@ export const memoryTable = <Row extends AnyRow>(
 			Effect.sync(() => {
 				const rows = rowsIn(selection);
 				const inOrder = (among: readonly Row[]) =>
-					pagesIn(among, (row) => sortedIn(fields, row, by), false, sortKindOf(fields, by)).all;
-				const isFirst = beginning ? finds(fields, rowsOf, beginning) : () => false;
+					pagesIn(among, placesBy(by), false, sortKindOf(fields, by)).all;
+				const isFirst = beginning ? finds(textsIn, rowsOf, beginning) : () => false;
 				const sorted = [
 					...inOrder(rows.filter(isFirst)),
 					...inOrder(rows.filter((row) => !isFirst(row)))

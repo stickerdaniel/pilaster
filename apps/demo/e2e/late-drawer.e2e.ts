@@ -2,10 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
-import { firstFocus, open, openBoard, test, three, visit } from './demo.ts';
+import { firstFocus, open, openBoard, set, test, three, visit } from './demo.ts';
 
 const [booking] = three.bookings as [(typeof three.bookings)[number]];
 const RECORD = `/bookings/${booking.id}`;
+const requested = set.bookings.find(({ status }) => status === 'requested');
 const WIDE = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const SWITCH = '**/assets/language-switch-*.js';
@@ -135,4 +136,111 @@ test('a person on a phone who goes back before the drawer is there sees no other
 	release();
 	await firstFocus(page);
 	await expect(drawer(page)).toBeVisible();
+});
+
+const surface = (page: Page, name: string) =>
+	page.getByRole('dialog', { name: `${name} BK-${requested?.id}` });
+const turnTo = async (page: Page, viewport: typeof WIDE) => {
+	await page.setViewportSize(viewport);
+	await expect(drawer(page)).toHaveCount(viewport === PHONE ? 1 : 0);
+};
+const escape = async (page: Page, name: string) => {
+	await expect(surface(page, name).locator(':focus')).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(surface(page, name)).toHaveCount(0);
+};
+
+test('a person gets back to their button when the drawer comes after they pressed it', async ({
+	page,
+	full
+}) => {
+	await page.setViewportSize(WIDE);
+	const { asked, release } = await holdDrawer(page);
+	const { settled } = await open(page, full, { path: `/bookings/${requested?.id}` });
+	await settled();
+	const confirm = button(page, 'Confirm');
+	await page.setViewportSize(PHONE);
+	await expect.poll(() => asked.length).toBe(1);
+	await confirm.click();
+	await expect(surface(page, 'Confirm').locator(':focus')).toHaveCount(1);
+	await expect(drawer(page)).toHaveCount(0);
+	release();
+	await expect(drawer(page)).toBeVisible();
+	await escape(page, 'Confirm');
+	await expect(confirm).toBeFocused();
+});
+
+for (const { change, from, to } of [
+	{ change: 'narrow', from: WIDE, to: PHONE },
+	{ change: 'wide', from: PHONE, to: WIDE }
+]) {
+	test(`a person whose window becomes ${change} gets back to the button of each dialog`, async ({
+		page,
+		full
+	}) => {
+		await page.setViewportSize(from);
+		await open(page, full, { path: `/bookings/${requested?.id}` });
+		await button(page, 'Confirm').click();
+		await firstFocus(page);
+		await turnTo(page, to);
+		await escape(page, 'Confirm');
+		await expect(button(page, 'Confirm')).toBeFocused();
+
+		await button(page, 'Decline').click();
+		await escape(page, 'Decline');
+		await expect(button(page, 'Decline')).toBeFocused();
+
+		await button(page, 'Decline').click();
+		await page.getByLabel('Reason').fill('Choir');
+		await button(page, 'Cancel').click();
+		const question = page.getByRole('alertdialog');
+		await expect(question.locator(':focus')).toHaveCount(1);
+		await turnTo(page, from);
+		await question.getByRole('button', { name: 'Keep editing' }).click();
+		await expect(question).toHaveCount(0);
+		await expect(surface(page, 'Decline').and(page.locator(':focus, :has(:focus)'))).toHaveCount(1);
+		await button(page, 'Cancel').click();
+		await question.getByRole('button', { name: 'Discard' }).click();
+		await expect(surface(page, 'Decline')).toHaveCount(0);
+		await expect(button(page, 'Decline')).toBeFocused();
+	});
+
+	test(`a person whose window becomes ${change} and turns back gets back to the menu of the row`, async ({
+		page,
+		full
+	}) => {
+		await page.setViewportSize(from);
+		await open(page, full, { path: '/bookings' });
+		const menu = button(page, `Actions for BK-${requested?.id}`);
+		await menu.click();
+		await page.getByRole('menuitem', { name: 'Confirm' }).click();
+		await firstFocus(page);
+		await turnTo(page, to);
+		await turnTo(page, from);
+		await escape(page, 'Confirm');
+		await expect(menu).toBeFocused();
+	});
+}
+
+test('a person who opens the search by its key gets back to where they were, not to its button', async ({
+	page,
+	full
+}) => {
+	const search = page.getByRole('dialog', { name: 'Search' });
+	await page.setViewportSize(WIDE);
+	await open(page, full, { path: `/bookings/${requested?.id}` });
+	await button(page, 'Search everything').click();
+	await expect(search.locator(':focus')).toHaveCount(1);
+	await turnTo(page, PHONE);
+	await expect(search.locator(':focus')).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(search).toHaveCount(0);
+	await expect(button(page, 'Search everything')).toBeFocused();
+
+	await button(page, 'Decline').focus();
+	await page.keyboard.press('ControlOrMeta+k');
+	await expect(search.locator(':focus')).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(search).toHaveCount(0);
+	await expect(button(page, 'Decline')).toBeFocused();
 });

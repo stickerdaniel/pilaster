@@ -20,6 +20,7 @@ import {
 import { changeIn } from './already-view.ts';
 import { targetsOf } from './columns.ts';
 import { saveCorrected, saveWrong } from './import-file.ts';
+import { isRowWith } from './rows-view.ts';
 import type { Takes } from './takes.ts';
 
 const Supplier = Schema.Struct({ id: Schema.String, name: Schema.String });
@@ -156,6 +157,21 @@ test('a start has its own ID, and each new row the ID that its file and line giv
 	expect(startOf(first).id).not.toBe(startOf(second).id);
 	expect(sentIn(first)[0]?.[0]?.id).toBe('file-2');
 	expect(sentIn(second)[0]?.[0]?.id).toBe('file-2');
+});
+
+test.each([
+	['gross', [2]],
+	['GRÖSSE', [2]],
+	['o', [2, 3]],
+	['3', [3]],
+	['holm', []]
+])('a person who types %j finds the rows of the lines %j', async (typed, lines) => {
+	const book = await bookWith([
+		['Größe S', 'M-1', '4', 'Holm'],
+		['Fjord', 'Öl-2', '5', 'Holm']
+	]);
+	const found = book.rows.filter(isRowWith(book, 'name', typed));
+	expect(found.map(({ line }) => line)).toEqual(lines);
 });
 
 test('a wrong row leaves with its cells and its reason, and with no value to write', async () => {

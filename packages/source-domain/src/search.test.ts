@@ -101,6 +101,28 @@ describe.each([
 			})
 		));
 
+	test('a picker offers the record first whose whole name a person typed', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* open;
+				yield* settled(ada, [
+					yield* ada.CreateMaker(maker('m1', 'Müller Nook')),
+					yield* ada.CreateMaker(maker('m2', 'Muller Nook')),
+					yield* ada.CreateMaker(maker('m3', 'Abbey Muller Nook')),
+					yield* ada.CreateDeal({ id: 'd1', makerId: 'm1', note: '' })
+				]);
+				for (const [search, first] of [
+					['Muller Nook', 'm2'],
+					[' muller nook ', 'm2'],
+					['Müller Nook', 'm1'],
+					['MÜLLER NOOK', 'm1']
+				] as const) {
+					const { entries } = yield* ada.DealChoices({ field: 'makerId', search });
+					expect(entries.map(({ id }) => id)).toEqual([first, 'm3', first === 'm1' ? 'm2' : 'm1']);
+				}
+			})
+		));
+
 	test('a resource with a lens is one group, with the records inside and outside of the lens', () =>
 		run(
 			Effect.gen(function* () {

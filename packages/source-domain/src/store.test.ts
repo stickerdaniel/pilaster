@@ -6,7 +6,7 @@ import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { refersTo, type After, type RecordSchema } from '#repo/core/internal';
+import { folded, refersTo, type After, type RecordSchema } from '#repo/core/internal';
 import type { Settled, TakenLine } from './run-rows.ts';
 import { RecordStore, type Selection, type TableShape } from './store.ts';
 import { startPostgres } from './testing/postgres.ts';
@@ -270,6 +270,109 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		}
 	);
 
+	const NAMES = [
+		'Angst',
+		'Ångström',
+		'Anna',
+		'Arzt',
+		'Ärzte',
+		'Bracket 10',
+		'Bracket 2',
+		'Muller',
+		'Müller',
+		'Ostern',
+		'Österreich',
+		'Strasse',
+		'Straße',
+		'Zebra',
+		'zoo'
+	];
+	const named = NAMES.map((name, at) => part(`p${String(at).padStart(2, '0')}`, name, at));
+
+	test.each([false, true])(
+		'names with marks stand beside the same letters without them, descending %s, on each page and behind any row',
+		async (descending) => {
+			const expected = (descending ? named.toReversed() : named).map(({ id }) => id);
+			const shuffled = [...named.slice(8), ...named.slice(0, 8)];
+			for (const take of [1, 2, 4]) {
+				const { pages, read, last } = await walk(shuffled, 'name', descending, take);
+				expect(idsIn(pages)).toEqual(expected);
+				expect(pages.at(-1)).toEqual(await read(last));
+				for (const [index, { previous }] of pages.entries())
+					if (index > 0) expect((await read(previous)).entries).toEqual(pages[index - 1]?.entries);
+			}
+			const table = await tableWith(shuffled);
+			for (const at of [1, 4, 8, 11]) {
+				const order = { by: 'name', descending };
+				const page = await run(table.page(everything, order, at, 3));
+				expect(idsIn([page])).toEqual(expected.slice(at, at + 3));
+				const above = { before: page.before ?? '' };
+				expect(idsIn([await run(table.page(everything, order, above, 3))])).toEqual(
+					expected.slice(Math.max(at - 3, 0), at)
+				);
+			}
+		}
+	);
+
+	test('a row that gets another name after a person read the list moves to its new place', async () => {
+		const table = await tableWith([part('a', 'Arzt', 1), part('b', 'Müller', 2)]);
+		const inOrder = () => run(table.page(everything, { by: 'name', descending: false }, null, 5));
+		const foundBy = (term: string) =>
+			run(table.all({ where: {}, search: { term, fields: ['name'], refers: {} } }));
+		expect(idsIn([await inOrder()])).toEqual(['a', 'b']);
+		expect(await foundBy('arzt')).toHaveLength(1);
+		await run(
+			table.write([{ id: 'a', row: part('a', 'Österreich', 1), stream: 'Part/a', seq: 2 }])
+		);
+		expect(idsIn([await inOrder()])).toEqual(['b', 'a']);
+		expect(await foundBy('arzt')).toEqual([]);
+		expect(await foundBy('osterr')).toHaveLength(1);
+	});
+
+	test('a name of marks alone stands with the empty ones, and its cursor leads on', async () => {
+		const parts = [
+			part('a', 'axle', 1),
+			part('b', '\u0308', 2),
+			part('c', '', 3),
+			part('d', 'x', 4)
+		];
+		expect(idsIn((await walk(parts, 'name', false, 1)).pages)).toEqual(['a', 'd', 'b', 'c']);
+	});
+
+	test('an address with a name as it was written leads to the place of this name', async () => {
+		const table = await tableWith(named);
+		const order = { by: 'name', descending: false };
+		const page = await run(table.page(everything, order, 'ärzte:p04', 2));
+		expect(page.entries.map(({ name }) => name)).toEqual(['Bracket 10', 'Bracket 2']);
+	});
+
+	test.each([
+		['muller', ['Muller', 'Müller']],
+		['müller', ['Muller', 'Müller']],
+		['MÜLL', ['Muller', 'Müller']],
+		['strasse', ['Strasse', 'Straße']],
+		['straß', ['Strasse', 'Straße']],
+		['arzt', ['Arzt', 'Ärzte']],
+		['mueller', []]
+	])('the search for %s finds %j, and so does a filter by a text', async (term, expected) => {
+		const table = await tableWith(named);
+		const namesIn = async (selection: Selection<Part>) =>
+			(await run(table.all(selection))).map(({ name }) => name);
+		for (const begins of [false, true])
+			expect(
+				await namesIn({ where: {}, search: { term, fields: ['name'], refers: {}, begins } })
+			).toEqual(expected);
+		expect(await namesIn({ where: {}, contains: { name: [{ contains: term }] } })).toEqual(
+			expected
+		);
+	});
+
+	test('a filter by a whole value finds the exact text alone', async () => {
+		const table = await tableWith(named);
+		for (const name of ['Muller', 'Müller', 'Strasse', 'Straße'])
+			expect((await run(table.all({ where: { name } }))).map(({ name }) => name)).toEqual([name]);
+	});
+
 	test.each([1, 2, 5, 6, 7])(
 		'the last page of %i rows is the last one that holds a row',
 		async (count) => {
@@ -453,7 +556,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		['s', [], []]
 	])('the search for %s in %j finds text in any letter case', async (term, fields, expected) => {
 		const table = await openTable(tools, TOOLS);
-		const search = { term: term.toLowerCase(), fields, refers: {} };
+		const search = { term, fields, refers: {} };
 		expect(idsIn([{ entries: await run(table.all({ where: {}, search })) }])).toEqual(expected);
 	});
 
@@ -508,7 +611,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		const table = await tableWith(rows);
 		const read = async (descending: boolean, after: string | null) =>
 			run(table.page(everything, { by: 'name', descending }, after, 5));
-		const order = ['e', 'x', 'z', 'ä', 'é', '\u{1F4CF}', '\uE001', 'ｗ'];
+		const order = ['a', 'e', 'w', 'x', 'z', '\u{1F4CF}', '\uE001'];
 		for (const descending of [false, true]) {
 			const pages = [await read(descending, null)];
 			for (let next = pages[0]?.next; next; next = pages.at(-1)?.next)
@@ -516,7 +619,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 			const entries = pages.flatMap((page) => page.entries);
 			expect(entries).toHaveLength(rows.length);
 			const firsts = entries.map(({ name }) =>
-				String.fromCodePoint(name.toLowerCase().codePointAt(0) ?? 0)
+				String.fromCodePoint(folded(name).codePointAt(0) ?? 0)
 			);
 			expect([...new Set(firsts)]).toEqual(descending ? order.toReversed() : order);
 			const ids = entries.filter(({ name }) => name === 'Z').map(({ id }) => id);

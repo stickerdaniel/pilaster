@@ -16,6 +16,7 @@ import {
 	fileFieldsOf,
 	fileNameIn,
 	filesIn,
+	folded,
 	hitOf,
 	holdsReferences,
 	holdsSeveral,
@@ -50,6 +51,7 @@ import {
 	tellsWaiting,
 	textsOf,
 	whereOf,
+	wholeFirst,
 	ROWS_AT_ONCE,
 	wordsOf,
 	type After,
@@ -1306,7 +1308,7 @@ export const readerOf = <N extends string>(
 		const tags = Effect.fn(function* (asker: Person, field: string, term: string) {
 			if (!holds(asker as never)(resource.right.list)) return { entries: [], complete: false };
 			const inUse = yield* own.words(yield* select(asker, { search: '', filters: {} }), field);
-			const found = inUse.filter((word) => word.toLowerCase().includes(term)).sort(inOrder);
+			const found = inUse.filter((word) => folded(word).includes(term)).sort(inOrder);
 			return {
 				entries: found.slice(0, FIRST_CHOICES).map((word) => ({ id: word, label: word })),
 				complete: term === '' && found.length <= FIRST_CHOICES
@@ -1426,14 +1428,16 @@ export const readerOf = <N extends string>(
 				);
 			const offered = isInside ? entries.filter(({ id }) => id !== other) : entries;
 			return {
-				entries: offered.map((record) => ({
-					id: record.id,
-					label: (named && titleIn(target, record)) || record.id,
-					...noteOn(record),
-					...detailOn(record),
-					...bringsOn(record),
-					...(taken.has(record.id) && { taken: true })
-				})),
+				entries: offered
+					.map((record) => ({
+						id: record.id,
+						label: (named && titleIn(target, record)) || record.id,
+						...noteOn(record),
+						...detailOn(record),
+						...bringsOn(record),
+						...(taken.has(record.id) && { taken: true })
+					}))
+					.sort(wholeFirst(search)),
 				complete: term === '' && next === null
 			};
 		});

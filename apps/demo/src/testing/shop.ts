@@ -167,6 +167,33 @@ class ShopAdmin extends Admin.Panel('ShopAdmin', {
 	]
 }) {}
 
+const sold = { of: Products, period: 'soldAt', better: 'more' } as const;
+class Income extends Admin.Metric('Income', { ...sold, sum: 'price', goal: 1_300_000 }) {}
+class Sold extends Admin.Metric('Sold', { ...sold, title: 'Products sold' }) {}
+class MeanPrice extends Admin.Metric('MeanPrice', {
+	...sold,
+	title: 'Average price',
+	average: 'price'
+}) {}
+class IncomePerDay extends Admin.Metric('IncomePerDay', {
+	...sold,
+	title: 'Income over time',
+	sum: 'price',
+	trend: true
+}) {}
+const metrics = [Income, Sold, MeanPrice, IncomePerDay] as const;
+
+class SalesAdmin extends Admin.Panel('SalesAdmin', {
+	serves: ShopApi,
+	resources: [Products, Suppliers, Labels, Pots],
+	leftOut: [SupplierRecord.Update],
+	dashboards: [class extends Admin.Dashboard('Sales', { metrics, startsWith: 'last 30 days' }) {}],
+	cards: [
+		{ besideListOf: Products, metrics },
+		{ onRecordsOf: Suppliers, through: 'supplierId', metrics }
+	]
+}) {}
+
 const shop = connect(ShopApi);
 
 const server = resources.guards.pipe(
@@ -226,7 +253,7 @@ export const openShop = Effect.gen(function* () {
 	const sources = shop
 		.sources(Products, Suppliers, Labels, Pots)
 		.pipe(Layer.provide(shop.layer), Layer.provide(asCaller));
-	const views = pagesOf(ShopAdmin, {
+	const about = {
 		title: 'Shop',
 		logo: ArchiveIcon,
 		fieldTypes,
@@ -235,7 +262,14 @@ export const openShop = Effect.gen(function* () {
 		),
 		person: personWith,
 		holds,
-		account: ({ name }) => ({ name, detail: 'Shop' })
-	});
-	return { client, views, rank, line, gates };
+		account: ({ name }: { readonly name: string }) => ({ name, detail: 'Shop' })
+	};
+	return {
+		client,
+		views: pagesOf(ShopAdmin, about),
+		sales: pagesOf(SalesAdmin, about),
+		rank,
+		line,
+		gates
+	};
 });

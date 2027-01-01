@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { RevealClippedText } from '#repo/components/internal';
-import { Choices as Several, fieldOf, isDecimal, Markup, Tags } from '#repo/core/internal';
+import { Choices as Several, fieldOf, folded, isDecimal, Markup, Tags } from '#repo/core/internal';
 import { bindField } from '../bind.ts';
 import { ChoicesUnread, fitted, followersOf, ReadChoices, type Choices } from '../choices.ts';
 import { fieldTypes } from '../registry.ts';
@@ -43,9 +43,9 @@ const Book = {
 		fantasy: 'Fantasy',
 		history: 'History',
 		poetry: 'Poetry',
-		romance: 'Romance',
 		science: 'Science',
-		travel: 'Travel'
+		travel: 'Travel',
+		street: 'Große Straßen'
 	}),
 	tags: Tags({ most: 4 }),
 	dueAt: Time,
@@ -84,7 +84,10 @@ const AWARDS = ['Silver pen', 'Golden pen', 'First page'].map((label, index) => 
 	id: String(index + 1),
 	label
 }));
-const WORDS = ['Harbour', 'Night watch', 'Slow'].map((word) => ({ id: word, label: word }));
+const WORDS = ['Harbour', 'Night watch', 'Slow', 'Ärger'].map((word) => ({
+	id: word,
+	label: word
+}));
 const SHOWN_FIRST = 20;
 
 const SERIES: Readonly<Record<string, readonly string[]>> = {
@@ -108,7 +111,7 @@ const choicesIn = (
 			tags: WORDS,
 			seriesId: series.map((label) => ({ id: label, label }))
 		}[field] ?? [];
-	const found = all.filter(({ label }) => label.toLowerCase().includes(search.toLowerCase()));
+	const found = all.filter(({ label }) => folded(label).includes(folded(search)));
 	return { entries: found.slice(0, SHOWN_FIRST), complete: found.length <= SHOWN_FIRST };
 };
 
@@ -118,6 +121,7 @@ export const bookChoices = (
 		readonly fails?: () => boolean;
 		readonly slow?: boolean;
 		readonly refused?: boolean;
+		readonly entries?: Choices['entries'];
 	} = {}
 ) =>
 	ReadChoices.toLayer(({ field, follows, search }) =>
@@ -126,6 +130,7 @@ export const bookChoices = (
 			if (options.slow) yield* Effect.sleep('1 second');
 			const { refused = false, fails = () => refused } = options;
 			if (fails()) return yield* new ChoicesUnread({ refused });
+			if (options.entries) return { entries: options.entries, complete: true };
 			return choicesIn(field, follows ?? {}, search);
 		})
 	);

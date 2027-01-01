@@ -25,7 +25,8 @@ HttpRouter.serve(Layer.mergeAll(OpenSession, CloseSession, Api, Layer.effectDisc
 	Layer.provide(
 		NodeHttpServer.layer(createServer, {
 			host: '127.0.0.1',
-			port: Number(process.env['PORT'] ?? 3000)
+			port: Number(process.env['PORT'] ?? 3000),
+			gracefulShutdownTimeout: '2 seconds'
 		})
 	),
 	Layer.launch,
