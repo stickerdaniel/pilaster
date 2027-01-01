@@ -34,6 +34,26 @@ test('a folded text stays as it is when it is folded again, for every letter', (
 });
 
 test.each([
+	['Latin', 'a', '\u0315', '\u0300'],
+	['Hebrew', 'א', '\u05c1', '\u05b0']
+])('a text of 120,000 marks in %s takes no longer than a long text', (_, letter, high, low) => {
+	const text = letter + high.repeat(60_000) + low.repeat(60_000);
+	const started = performance.now();
+	expect(folded(text)).toContain(folded(letter));
+	expect(performance.now() - started).toBeLessThan(2000);
+});
+
+test.each(['\u0f73', '\u0f81', '\u3099', '\u05b0', '\u0315'])(
+	'a letter with many marks of %j folds to the same text again',
+	(mark) => {
+		for (const count of [29, 30, 31, 100]) {
+			const text = folded(`か${mark.repeat(count)}`);
+			expect(folded(text)).toBe(text);
+		}
+	}
+);
+
+test.each([
 	['strasse', 'Große Straße', true],
 	['grosse strasse', 'Große Straße', true],
 	['Straße', 'Strasse 5', true],

@@ -12,11 +12,15 @@ const LETTERS: Readonly<Record<string, string>> = {
 	ς: 'σ'
 };
 
+const withFewMarks = (text: string) => text.replace(/(\p{M}{30})\p{M}+/gu, '$1');
+
 export const folded = (text: string) =>
 	/\P{ASCII}/u.test(text)
-		? text
-				.normalize('NFKD')
-				.replace(/[\u0300-\u036f]/g, '')
+		? withFewMarks(
+				withFewMarks(text.replace(/[\u0300-\u036f]+/g, ''))
+					.normalize('NFKD')
+					.replace(/[\u0300-\u036f]/g, '')
+			)
 				.toLowerCase()
 				.replace(/[ßæœøłđðþħıς]/g, (letter) => LETTERS[letter] ?? letter)
 				.normalize('NFC')
