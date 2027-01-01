@@ -42,11 +42,10 @@ for (const { what, path, name, person, opens, look } of [
 		look: 32
 	}
 ])
-	test(`a finger that lands beside the icon opens ${what}`, async ({ browser, start }) => {
+	test(`a press beside the icon on a touch screen opens ${what}`, async ({ browser, start }) => {
 		const context = await browser.newContext({
 			viewport: { width: 390, height: 844 },
-			hasTouch: true,
-			isMobile: true
+			hasTouch: true
 		});
 		const page = await context.newPage();
 		await open(page, await start(few), { path, person });
@@ -72,3 +71,36 @@ for (const { what, path, name, person, opens, look } of [
 		await page.unrouteAll({ behavior: 'ignoreErrors' });
 		await context.close();
 	});
+
+test('a menu stays open when a person holds the mouse beside its icon', async ({
+	browser,
+	start
+}) => {
+	const context = await browser.newContext({
+		viewport: { width: 390, height: 844 },
+		hasTouch: true
+	});
+	const page = await context.newPage();
+	await open(page, await start(few), { path: '/rooms', person: '1' });
+	const actions = button(page, 'Actions');
+	await actions.click();
+	await expect(menu(page)).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(menu(page)).toHaveCount(0);
+	const box = await actions.boundingBox();
+	if (!box) throw new Error('nothing is shown there');
+	const beside = [box.x + box.width / 2 - FROM_THE_MIDDLE, box.y + box.height / 2] as const;
+	await page.mouse.move(...beside);
+	await page.mouse.down();
+	await expect(menu(page)).toBeVisible();
+	await expect
+		.poll(() =>
+			page.evaluate(([x, y]) => !document.elementFromPoint(x, y)?.closest('button'), beside)
+		)
+		.toBe(true);
+	await page.mouse.up();
+	await menu(page).getByRole('menuitem', { name: 'Calendar link' }).click();
+	await expect(page.getByRole('dialog', { name: 'Calendar link' })).toBeVisible();
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+	await context.close();
+});
