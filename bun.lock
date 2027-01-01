@@ -42,6 +42,23 @@
         "vite": "8.4.4",
       },
     },
+    "apps/public-demo": {
+      "name": "@pilaster/public-demo",
+      "dependencies": {
+        "@alchemy.run/domain": "2.0.0-beta.88",
+        "@pilaster/components": "workspace:*",
+        "@pilaster/core": "workspace:*",
+        "@pilaster/fields": "workspace:*",
+        "@pilaster/source-domain": "workspace:*",
+        "@pilaster/ui": "workspace:*",
+        "effect": "4.2.1",
+      },
+      "devDependencies": {
+        "@tailwindcss/vite": "4.3.5",
+        "tailwindcss": "4.3.5",
+        "vite": "8.4.4",
+      },
+    },
     "packages/components": {
       "name": "@pilaster/components",
       "dependencies": {
@@ -301,6 +318,8 @@
     "@pilaster/fields": ["@pilaster/fields@workspace:packages/fields"],
 
     "@pilaster/harness": ["@pilaster/harness@workspace:packages/harness"],
+
+    "@pilaster/public-demo": ["@pilaster/public-demo@workspace:apps/public-demo"],
 
     "@pilaster/source-domain": ["@pilaster/source-domain@workspace:packages/source-domain"],
 
