@@ -21,6 +21,7 @@ import {
 	holdsSeveral,
 	inOrder,
 	copiedFrom,
+	staysClosed,
 	useIn,
 	inputOutlinesOf,
 	isPresent,
@@ -306,6 +307,24 @@ export const readerOf = <N extends string>(
 			const value = seenPartOf(sightedOf(target), person, record)[subtitle] ?? '';
 			return value === '' ? {} : { detail: encodedIn(resource, subtitle, value) };
 		};
+	};
+	const bringsFor = (reference: string, person: Person) => {
+		const { schema } = sighted;
+		const mayHideFrom = mayHide(resource, person);
+		const copies = Object.keys(useIn(schema).derives).flatMap((copy) => {
+			const [from, other = ''] = copiedFrom(schema, copy) ?? [];
+			return from === reference && !mayHideFrom(copy) ? [[copy, other] as const] : [];
+		});
+		if (copies.length === 0) return () => ({});
+		return (record: AnyRecord) => ({
+			brings: Object.fromEntries(
+				copies.flatMap(([copy, other]) => {
+					const value = (record as Readonly<Record<string, unknown>>)[other];
+					const takes = Schema.is(Schema.toType(schema.fields[copy] ?? Schema.Never));
+					return takes(value) ? [[copy, encodedIn(resource, copy, value)]] : [];
+				})
+			)
+		});
 	};
 	const withRight =
 		<Input, A, E, R>(
@@ -1299,19 +1318,19 @@ export const readerOf = <N extends string>(
 					(lens) => lens.filters.includes(field) && mayUse(resource, lens, viewer)
 				));
 
-		const mayChoose = (viewer: Viewer, field: string, target: Listed) => {
-			const { holds: holdsIt } = viewer;
-			const { fields } = sighted.schema;
-			return (
-				holdsIt(target.resource().right.list) ||
-				mayFilterBy(field, viewer) ||
-				actionsOf(resource).some(
-					(action) =>
-						holdsIt(action.right) &&
-						inputOutlinesOf(action, sighted.schema).some(({ id }) => id === ownerOf(fields, field))
-				)
+		const maySend = (viewer: Viewer, field: string) =>
+			actionsOf(resource).some(
+				(action) =>
+					viewer.holds(action.right) &&
+					inputOutlinesOf(action, sighted.schema).some(
+						({ id }) => id === ownerOf(sighted.schema.fields, field)
+					)
 			);
-		};
+
+		const mayChoose = (viewer: Viewer, field: string, target: Listed) =>
+			viewer.holds(target.resource().right.list) ||
+			mayFilterBy(field, viewer) ||
+			maySend(viewer, field);
 
 		const takenAmong = Effect.fn(function* (
 			asker: Person,
@@ -1376,6 +1395,8 @@ export const readerOf = <N extends string>(
 			const named = isNamed(target, asker);
 			const noteOn = noteFor(target, asker);
 			const detailOn = detailFor(target, asker);
+			const isSendable = maySend(viewer, field) && !staysClosed(resource, asker, owner);
+			const bringsOn = chosen !== undefined && isSendable ? bringsFor(field, asker) : () => ({});
 			const { entries, next } = yield* Effect.orDie(
 				table.page(
 					{
@@ -1406,6 +1427,7 @@ export const readerOf = <N extends string>(
 					label: (named && titleIn(target, record)) || record.id,
 					...noteOn(record),
 					...detailOn(record),
+					...bringsOn(record),
 					...(taken.has(record.id) && { taken: true })
 				})),
 				complete: term === '' && next === null

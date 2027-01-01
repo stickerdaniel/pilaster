@@ -1,12 +1,13 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
+import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { connect, RecordStore } from '#repo/source-domain';
-import { Caller, pagesOf } from '#repo/ui';
+import { Caller, pagesOf, queriesOf } from '#repo/ui';
 import { carry, holds, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
@@ -17,6 +18,8 @@ import { withRows } from './rows.ts';
 import { PEOPLE } from './stall.ts';
 
 const right = MayOpenRooms;
+const time = Schema.Int.annotate({ admin: { kind: 'dateTime' } });
+const NOON = Date.UTC(2026, 11, 28, 11);
 const Named = { id: Schema.String, name: Schema.String };
 const Drive = Admin.Choice({ electric: 'Electric', fuel: 'Fuel' });
 
@@ -41,26 +44,69 @@ class Packs extends Records.Resource('Packs', { from: PackRecord, right, title: 
 class JobRecord extends Records.Aggregate('Job', {
 	schema: Schema.Struct({
 		...Named,
-		machineId: toMachine,
-		drive: Drive,
-		hourly: Schema.Int,
+		machineId: Schema.NullOr(toMachine),
+		drive: Schema.NullOr(Drive),
+		hourly: Schema.NullOr(Schema.Int),
 		battery: Schema.NullOr(Admin.Choice({ full: 'Full', half: 'Half full' })),
 		packId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => PackRecord.schema)))
 	}),
 	right,
-	offers: { packId: { follows: ['drive'], where: ({ record }) => ({ drive: record.drive }) } },
-	when: { battery: { while: { drive: ['electric'] } } },
+	offers: {
+		packId: {
+			follows: ['drive'],
+			where: ({ record }) => (record.drive ? { drive: record.drive } : {})
+		}
+	},
+	when: { battery: { while: { drive: ['electric'] }, needed: true } },
 	derives: { drive: 'machineId.drive', hourly: 'machineId.hourly' }
 }) {}
 class Jobs extends Records.Resource('Jobs', { from: JobRecord, right, title: 'name' }) {}
 
+class TurnRecord extends Records.Aggregate('Turn', {
+	schema: Schema.Struct({
+		...Named,
+		machineId: toMachine,
+		hourly: Schema.Int,
+		start: time,
+		end: time
+	}),
+	right,
+	derives: { hourly: 'machineId.hourly' }
+}) {}
+class Turns extends Records.Resource('Turns', {
+	from: TurnRecord,
+	right,
+	title: 'name',
+	calendar: { start: 'start', end: 'end', beside: 'machineId' }
+}) {}
+
 class ShopRecord extends Records.Aggregate('Shop', { schema: Schema.Struct(Named), right }) {}
 class Shops extends Records.Resource('Shops', { from: ShopRecord, right, title: 'name' }) {}
+const toShop = Schema.String.pipe(Admin.refersTo(() => ShopRecord.schema));
+
+class DisplayRecord extends Records.Aggregate('Display', {
+	schema: Schema.Struct({ ...Named, machineId: toMachine, drive: Drive, shopId: toShop }),
+	right,
+	derives: { drive: 'machineId.drive' },
+	offers: {
+		shopId: {
+			follows: ['drive'],
+			has: { taken: { through: 'shopId', where: ({ record }) => ({ drive: record.drive }) } },
+			where: () => ({ taken: false })
+		}
+	}
+}) {}
+class Displays extends Records.Resource('Displays', {
+	from: DisplayRecord,
+	right,
+	title: 'name',
+	inMenu: false
+}) {}
 
 class LoanRecord extends Records.Link('Loan', {
 	schema: Schema.Struct({
 		machine: toMachine,
-		shop: Schema.String.pipe(Admin.refersTo(() => ShopRecord.schema)),
+		shop: toShop,
 		hourly: Schema.Int
 	}),
 	between: ['machine', 'shop'],
@@ -69,7 +115,7 @@ class LoanRecord extends Records.Link('Loan', {
 }) {}
 class Loans extends Records.Resource('Loans', { from: LoanRecord, right }) {}
 
-const made = [Jobs, Packs, Machines, Shops, Loans] as const;
+const made = [Jobs, Packs, Machines, Turns, Shops, Loans, Displays] as const;
 const resources = Records.all(...made);
 class Workshop extends Domain.Model('Workshop', resources) {}
 class WorkshopApi extends Domain.Api('WorkshopApi', { model: Workshop }) {}
@@ -108,10 +154,35 @@ export const openWorkshop = Effect.gen(function* () {
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);
+	const answers = Latch.makeUnsafe(true);
+	const line = { isDown: false };
+	const sent: unknown[] = [];
+	const gate = <R extends Admin.AnyResource>(resource: R) => {
+		const { Source } = queriesOf(resource);
+		return Layer.effect(
+			Source,
+			Effect.map(Source, (source) => ({
+				...source,
+				choices: ((...given) => {
+					if (given[1].chosen === undefined) return source.choices(...given);
+					if (line.isDown) return Effect.fail({ _tag: 'Unknown' });
+					return Effect.andThen(Latch.await(answers), source.choices(...given));
+				}) as typeof source.choices,
+				run: ((...given) => {
+					sent.push(given[1]);
+					return source.run(...given);
+				}) as typeof source.run
+			}))
+		);
+	};
+	const sources = workshop
+		.sources(...made)
+		.pipe(Layer.provide(workshop.layer), Layer.provide(asCaller));
+	const gated = Layer.merge(gate(Jobs), gate(Turns));
 	const views = pagesOf(WorkshopAdmin, {
 		title: 'Workshop',
 		fieldTypes,
-		sources: workshop.sources(...made).pipe(Layer.provide(workshop.layer), Layer.provide(asCaller)),
+		sources: gated.pipe(Layer.provideMerge(sources)),
 		person: personWith,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Workshop' })
@@ -123,8 +194,25 @@ export const openWorkshop = Effect.gen(function* () {
 	] as const;
 	yield* Effect.forEach(machines, (machine) => client.CreateMachine(machine));
 	yield* client.CreatePack({ id: 'cell', name: 'Cell', drive: 'electric' });
+	yield* client.CreatePack({ id: 'big', name: 'Big cell', drive: 'electric' });
 	yield* client.CreatePack({ id: 'can', name: 'Can', drive: 'fuel' });
+	yield* client.CreatePack({ id: 'drum', name: 'Drum', drive: 'fuel' });
+	yield* client.CreateTurn({
+		id: 'cut',
+		name: 'First cut',
+		machineId: 'saw',
+		start: NOON,
+		end: NOON + 3_600_000
+	});
 	yield* client.CreateShop({ id: 'north', name: 'North shop' });
+	yield* client.CreateShop({ id: 'south', name: 'South shop' });
+	yield* client.CreateShop({ id: 'west', name: 'West shop' });
+	yield* client.CreateDisplay({
+		id: 'window',
+		name: 'Window',
+		machineId: 'saw',
+		shopId: 'north'
+	});
 	yield* client.AddLoan({ machine: ['saw'], shop: ['north'] });
 	yield* client.CreateJob({
 		id: 'belt',
@@ -135,7 +223,9 @@ export const openWorkshop = Effect.gen(function* () {
 	});
 	yield* client.JobDetails({ id: 'belt' });
 	const changeJob = Effect.fn(function* (changes: {
-		readonly machineId?: string;
+		readonly machineId?: string | null;
+		readonly battery?: 'full' | 'half' | null;
+		readonly packId?: string | null;
 		readonly name?: string;
 	}) {
 		const found = yield* client.JobDetails({ id: 'belt' });
@@ -143,6 +233,7 @@ export const openWorkshop = Effect.gen(function* () {
 		yield* client.UpdateJob({ id: 'belt', revision, changes });
 		yield* client.JobDetails({ id: 'belt' });
 	});
+	const storedJob = Effect.map(client.JobDetails({ id: 'belt' }), (found) => found?.record);
 	const archiveMachine = (id: string) => client.ArchiveMachine({ id });
-	return { views, changeJob, archiveMachine };
+	return { views, changeJob, storedJob, archiveMachine, answers, line, sent };
 });

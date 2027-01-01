@@ -442,3 +442,16 @@ test('an agent reads where the drive comes from', () => {
 	])
 		expect(said.filter((each) => each.includes(line))).toHaveLength(2);
 });
+
+test('an agent reads that the server copies what a chosen record brings', () => {
+	const { tools } = toToolkit(PlanningApi, {
+		expose: ['LoanChoices', 'ShopChoices']
+	}).toolkit;
+	const said = Object.values(tools).map(({ description }) => description ?? '');
+	expect(said).toHaveLength(2);
+	expect(said.filter((each) => each.includes('brings'))).toEqual([
+		expect.stringContaining(
+			' For a chosen record, brings has its values for hourly and area. The server copies them at the save, and nobody sends them.'
+		)
+	]);
+});

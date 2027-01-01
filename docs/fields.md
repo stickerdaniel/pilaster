@@ -530,7 +530,7 @@ export class BookingRecord extends Records.Aggregate('Booking', {
 - `where` answers with a filter on the other record, as a [lens](lenses.md) has it. `record` has the `id` and the fields of `follows`, and the `id` of a new record is `''`.
 - Without `follows`, the condition is the same for each record. The key `'visits.roomId'` stands for the field of a [part](#parts-of-a-record), and `record` is the part then. A [link](resources.md#link-two-records) takes `offers` too.
 - The condition narrows. A person is offered the records that they may see and that fit.
-- A person fills in the followed field first, also when it may be empty. Until then, an empty room reads "Choose a building first". A room that was chosen before stays there without a building, and the person can empty it.
+- A person fills in the followed field first, also when it may be empty. Until then, an empty room reads "Choose a building first". A room leaves the field with the building that a person takes away, and it comes back with it. A record that has a room and no building keeps the room until a person empties it.
 - The form asks the server about the chosen room when the building changes, and the room leaves the field when it does not fit. The only room that fits is filled in. The room that the person chose comes back as soon as it fits again, also in place of the filled-in one. In a part, the room stays in the field, and the server checks it at the save.
 - The server asks the same condition at each save. A form, an [import](import.md), an [agent](agents.md) and a run on many records are refused with `ReferenceRefused`, and the field says "Aula does not fit the building. Choose a room of this building."
 - A room that a booking has already stays, also after it closed. A new choice has to fit.
@@ -580,7 +580,7 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 - A person who may not list and open the rentals is offered nothing.
 - "Restore" does not ask the condition, because a refusal would leave an archived rental that nobody can change or bring back.
 - An [import](import.md#what-the-check-says) gives a locker to the first of its rows, and one "Add" of a [link](resources.md#link-two-records) gives a record to one pair alone.
-- An offer can follow a field from [`derives`](#copy-a-field-of-a-chosen-record). The server copies the value at the save. The form of a new record, or of one whose reference changes, offers every locker until then, and the save refuses a taken one.
+- An offer can follow a field from [`derives`](#copy-a-field-of-a-chosen-record). The form reads the value as soon as the record is chosen, and offers the lockers that are free for it. A form that cannot read the value offers every locker, and the save refuses a taken one.
 - A command of your own cannot take a field with `has` or a field that it follows, and its `decide` cannot change such a field. Leave both to the form.
 - The server needs `resources.guards` beside the layer of the model. Without it, the start stops and says so.
 - While servers of the release before `has` still run, a save with such a field is refused, and nothing is lost.
@@ -678,9 +678,11 @@ export class RepairRecord extends Records.Aggregate('Repair', {
 - The server copies the value when a record is made and when its reference changes. A machine that gets another drive later changes no repair.
 - The copy is no input. `CreateRepair` and `UpdateRepair` lack it, so a form, an [import](import.md), an [agent](agents.md) and a script cannot send it. The page shows it, and the list filters and sorts by it.
 - An empty reference has an empty copy. The start asks for `Schema.NullOr(...)` when the reference can be empty.
-- The form learns the drive at the save. An electric machine without a battery is refused then, and the battery says "Choose a battery."
+- The form shows the drive of the chosen machine as a locked field with "Follows from Machine.", and an electric machine brings the battery into the form. The copy itself is made at the save, with the drive that the machine has then.
+- A list that [follows](#offer-only-the-records-that-fit) the drive offers what fits the chosen machine. It waits until a machine is chosen and the form knows its drive.
+- A form that cannot read the drive shows the battery and offers the whole list. The server decides at the save.
 - The new repair is refused at the machine when the schema of the repair does not take the value: "Longest does not take the value of this Machine. Choose another one."
-- A change of the machine has no "Undo", because the former machine can have another drive by now. ["Go back to this"](resources.md#go-back-to-an-earlier-state) brings the former machine back with its drive of today, and says so.
+- A change of the machine, such as a move in the [calendar](calendars.md), has no "Undo", because the former machine can have another drive by now. ["Go back to this"](resources.md#go-back-to-an-earlier-state) brings the former machine back with its drive of today, and says so.
 - A command of your own that changes the machine takes `machineId` as an input, and its `decide` leaves the drive as it is. It needs `RecordUnfit` in `rejects`. The server stops any other one with an error for you. A command that empties the reference needs no input for it.
 - A [link](resources.md#link-two-records) takes `derives` too, over each of its two ends.
 
