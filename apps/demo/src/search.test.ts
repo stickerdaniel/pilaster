@@ -10,8 +10,7 @@ import * as Admin from '#repo/core';
 import { PanelSource, type SearchAnswer } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
-import { holds, MayOpenRooms } from './acting.ts';
-import { personWith } from './ChoosePerson.ts';
+import { CurrentPerson, holds, MayOpenRooms } from './acting.ts';
 import { generateFixtures } from './fixtures.ts';
 import { DemoSources, pagesWith } from './pages.ts';
 import { persons } from './persons.ts';
@@ -392,7 +391,7 @@ describe('what a person finds', () => {
 								next: null
 							})
 					}),
-					person: personWith,
+					person: CurrentPerson,
 					holds,
 					account: ({ name }) => ({ name, detail: '' })
 				});

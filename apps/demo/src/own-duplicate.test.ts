@@ -8,8 +8,7 @@ import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
-import { holds, MayOpenRooms } from './acting.ts';
-import { personWith } from './ChoosePerson.ts';
+import { CurrentPerson, holds, MayOpenRooms } from './acting.ts';
 import { button, surface, visit } from './testing/app.ts';
 import { input } from './testing/forms.ts';
 import { readsWith, sourceOf } from './testing/street.ts';
@@ -97,7 +96,7 @@ const open = Effect.fn(function* (url: string) {
 				available: Effect.succeed({ Create: Open })
 			})
 		),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: '' })
 	});

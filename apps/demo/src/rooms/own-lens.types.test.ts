@@ -55,8 +55,7 @@ test(
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf } from '#repo/ui';
-import { holds, MayOpenRooms } from './acting.ts';
-import { personWith } from './ChoosePerson.ts';
+import { CurrentPerson, holds, MayOpenRooms } from './acting.ts';
 import { Records } from './records.ts';
 import { RepairRecord } from './repairs/repair.ts';
 import { Rooms } from './rooms/Rooms.ts';
@@ -67,14 +66,14 @@ import type { SourceOf } from '#repo/core/internal';
 		) => `${head}declare const DemoAdmin: Admin.PanelClass<'One', readonly [typeof Rooms]>;
 declare const rooms: Layer.Layer<SourceOf<'Rooms'>>;
 declare const requests: Layer.Layer<SourceOf<'Requests'>>;
-export const views = pagesOf(DemoAdmin, { title: '', fieldTypes, sources: ${sources}, person: personWith, holds, account: ({ name }) => ({ name, detail: '' }) });
+export const views = pagesOf(DemoAdmin, { title: '', fieldTypes, sources: ${sources}, person: CurrentPerson, holds, account: ({ name }) => ({ name, detail: '' }) });
 export const all = [MayOpenRooms, Records, RepairRecord, requests, rooms];
 `;
 		const found = compile({
 			both: views('Layer.merge(rooms, requests)'),
 			one: views('rooms'),
 			stranger: `${head}export class Others extends Records.Resource('Others', { from: RepairRecord, right: MayOpenRooms, title: 'title', lenses: Rooms.lenses }) {}
-export const all = [Admin, Layer, fieldTypes, pagesOf, holds, personWith];
+export const all = [Admin, Layer, fieldTypes, pagesOf, holds, CurrentPerson];
 export type Known = SourceOf<'Rooms'>;
 `
 		});

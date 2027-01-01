@@ -14,9 +14,15 @@ import {
 	snapshotOf
 } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
-import { ActingPerson, carry, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import {
+	ActingPerson,
+	carry,
+	CurrentPerson,
+	holds,
+	MayChangeRooms,
+	MayOpenRooms
+} from '../acting.ts';
 import { GuardsLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { besideThePage } from './beside-the-page.ts';
@@ -354,7 +360,7 @@ export const openYard = Effect.gen(function* () {
 		sources: yard
 			.sources(Crates, Drivers, Trucks, Pallets, Ramps, Passes, Tours, Barrels)
 			.pipe(Layer.provide(yard.layer), Layer.provide(asCaller)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }: { readonly name: string }) => ({ name, detail: 'Yard' })
 	};

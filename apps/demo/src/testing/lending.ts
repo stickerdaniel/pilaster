@@ -7,9 +7,8 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { connect, RecordStore } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
-import { carry, holds, MayListBookings } from '../acting.ts';
+import { carry, CurrentPerson, holds, MayListBookings } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { visit } from './app.ts';
@@ -145,7 +144,7 @@ export const openLending = Effect.gen(function* () {
 		title: 'Lending',
 		fieldTypes,
 		sources: lending.sources(Loans).pipe(Layer.provide(lending.layer), Layer.provide(asCaller)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Lending' })
 	});

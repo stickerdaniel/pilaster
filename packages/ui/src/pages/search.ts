@@ -30,6 +30,7 @@ import { menuOf } from './menu.ts';
 import type { Navigation } from './navigation.ts';
 import { NOT_FOUND, type AnyRoutes } from './routes.ts';
 import { recentIn } from './own-store.ts';
+import { idIn } from '../session/person.ts';
 import { Kept, keptBy } from './person-store.ts';
 import { Here } from './search-here.ts';
 import { modKey, SEARCH_FIELD } from './search-keys.ts';
@@ -274,7 +275,7 @@ export const searchOf = (
 					isLong(linksFor(NOT_FOUND, person)) &&
 					Subscription.make('recent', person, () =>
 						Stream.fromEffect(
-							Effect.map(keptBy(person), (kept) => {
+							Effect.map(keptBy(idIn(person)), (kept) => {
 								const known = new Set(entriesOf(linksFor(NOT_FOUND, person)));
 								return SearchMessage.ReadRecent({
 									recent: recentIn(kept, (entry) => known.has(entry))
@@ -479,8 +480,9 @@ export const searchOf = (
 			}
 		})
 		.pipe(
-			Component.provide(({ person }: typeof SearchProps.Type) =>
-				searchQueries(searchableFor(person), load)
-			)
+			Component.provide({
+				key: ({ person }: typeof SearchProps.Type) => person,
+				layer: (person) => searchQueries(searchableFor(person), load)
+			})
 		);
 };
