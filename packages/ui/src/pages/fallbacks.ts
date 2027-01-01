@@ -1,5 +1,6 @@
 import type { Html } from 'effect/ui/html';
 import { Skeleton } from '#repo/components/internal';
+import { LATE } from '../focus.ts';
 import type { Kit } from './kit.ts';
 import { HEADING, PAGE } from './parts.ts';
 
@@ -28,18 +29,22 @@ export const pageNotArrived = <Msg>(h: Html.H<Msg>) =>
 	notArrived(h, 'This page').class('text-muted-foreground');
 
 export const pageFallback = <Msg>(h: Html.H<Msg>, title: string, hasFailed: boolean) =>
-	h.div
-		.class(PAGE)
-		.children(
-			h.h1.class(`${HEADING} flex min-h-9 items-center`).attr('tabindex', '-1').children(title),
-			hasFailed && pageNotArrived(h)
-		);
+	h.div.class(PAGE).children(
+		h.h1
+			.class(`${HEADING} flex min-h-9 items-center`)
+			.attrs({ tabindex: '-1', [LATE]: hasFailed ? undefined : '' })
+			.children(title),
+		hasFailed && pageNotArrived(h)
+	);
 
 export const recordFallback = <Msg>(h: Html.H<Msg>, { one, noun }: Kit, hasFailed: boolean) =>
 	hasFailed
 		? pageFallback(h, one, true)
 		: h.div.class(PAGE).children(
-				h.div.class('sr-only').attr('role', 'status').children(`Loading ${noun.one}...`),
+				h.div
+					.class('sr-only')
+					.attrs({ role: 'status', [LATE]: '' })
+					.children(`Loading ${noun.one}...`),
 				h.div.class('flex h-8 items-center').children(Skeleton(h, { class: 'h-6 w-28' })),
 				h.div
 					.class('flex max-w-xl flex-col gap-6')

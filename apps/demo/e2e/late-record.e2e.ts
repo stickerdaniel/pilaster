@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { firstFocus, open, set, tabTo, test, three } from './demo.ts';
+import { drawn, firstFocus, holdBack, open, openBoard, set, tabTo, test, three } from './demo.ts';
 
 const [booking] = three.bookings as [(typeof three.bookings)[number]];
 const [room] = set.rooms as [(typeof set.rooms)[number]];
@@ -33,6 +33,85 @@ test('a skeleton stands in the place of a record until its code has arrived', as
 	await expect(page.getByRole('heading', { level: 1, name: booking.code })).toBeVisible();
 	await expect(page.getByText('Loading booking...')).toHaveCount(0);
 });
+
+const heading = (page: Page) => page.getByRole('heading', { level: 1 });
+
+test('a person who opens a record before its code has arrived gets to its title', async ({
+	page,
+	few
+}) => {
+	const release = await hold(page);
+	await open(page, few);
+	await page.getByRole('link', { name: booking.code }).press('Enter');
+	await expect(page.getByText('Loading booking...')).toBeAttached();
+	await drawn(page);
+	await drawn(page);
+	release();
+	await expect(heading(page)).toHaveText(booking.code);
+	await expect(heading(page)).toBeFocused();
+});
+
+test('a person who goes forward to a record that is not read yet gets to its title', async ({
+	page,
+	few
+}) => {
+	await open(page, few);
+	await page.getByRole('link', { name: booking.code }).press('Enter');
+	await expect(heading(page)).toHaveText(booking.code);
+	await page.goBack();
+	await expect(heading(page)).toHaveText('Bookings');
+	await page.reload();
+	await expect(page.getByRole('link', { name: booking.code })).toBeVisible();
+	const { release } = await holdBack(page, 'BookingDetails');
+	await page.goForward();
+	await expect(page.getByText('Loading booking...')).toBeAttached();
+	await drawn(page);
+	await drawn(page);
+	release();
+	await expect(heading(page)).toHaveText(booking.code);
+	await expect(heading(page)).toBeFocused();
+});
+
+for (const { what, from, file, href, title, first } of [
+	{
+		what: 'the calendar',
+		from: '/repairs',
+		href: '/bookings/calendar',
+		title: 'Bookings',
+		first: 'Today'
+	},
+	{
+		what: 'an import',
+		from: '/products',
+		file: 'e2e/shop.html',
+		href: '/products/import',
+		title: 'Import products',
+		first: 'Choose file'
+	}
+])
+	test(`a person who opens ${what} before its code has arrived gets to its title`, async ({
+		page,
+		few
+	}) => {
+		if (file) await openBoard(page, from, file);
+		else await (await open(page, few, { path: from })).settled();
+		const link = page.locator(`a[href="${href}"]`).first();
+		await expect(link).toBeVisible();
+		const { promise, resolve } = Promise.withResolvers<void>();
+		await page.route('**/assets/*.js', async (route) => {
+			await promise;
+			await route.fallback();
+		});
+		await link.press('Enter');
+		await expect(page).toHaveURL(new RegExp(`${href}$`));
+		await expect(heading(page)).toHaveText(title);
+		await drawn(page);
+		await drawn(page);
+		await expect(button(page, first)).toHaveCount(0);
+		resolve();
+		await expect(button(page, first)).toBeVisible();
+		await expect(heading(page)).toBeFocused();
+	});
 
 test('a form that a person asks for early opens with its code, and closes to its button', async ({
 	page,
