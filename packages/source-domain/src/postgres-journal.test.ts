@@ -1,6 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import { multiplexedName } from '@alchemy.run/domain/DurableObjects';
 import { migrate } from '@alchemy.run/effect-cluster/ObjectHost';
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
@@ -13,6 +14,7 @@ import { openJournals } from './postgres-journal.ts';
 import type { Journal } from './store.ts';
 import { writingTo } from './testing/log.ts';
 import { startPostgres } from './testing/postgres.ts';
+import { makeTime } from './testing/time.ts';
 
 const scope = Scope.makeUnsafe();
 const run = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
@@ -135,5 +137,24 @@ test('an aggregate that the model does not hold has no journal, and the log name
 			expect(yield* toolsIn(Shelf)).toBeUndefined();
 			expect(yield* toolsIn(Shelf)).toBeUndefined();
 			expect(told).toEqual([expect.stringMatching(/My-Shop.*Shelf/)]);
+		})
+	));
+
+test('tables in a database without events have no journal, and the log says so after a minute', () =>
+	run(
+		Effect.gen(function* () {
+			const { toolsIn, told, migrated } = yield* openPlace;
+			const { clock, jump } = yield* makeTime;
+			const found = Effect.provideService(toolsIn(), Clock.Clock, clock);
+			expect(yield* found).toBeUndefined();
+			yield* jump('50 seconds');
+			expect(yield* found).toBeUndefined();
+			expect(told).toEqual([]);
+			yield* jump('20 seconds');
+			expect(yield* found).toBeUndefined();
+			expect(yield* found).toBeUndefined();
+			expect(told).toEqual([expect.stringContaining('has no table alchemy_domain_objects')]);
+			yield* migrated;
+			expect(yield* idsIn(yield* found)!).toEqual([]);
 		})
 	));

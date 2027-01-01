@@ -192,7 +192,7 @@ Within the first 24 hours a save can name the file again, so two people who chan
 [Deleting a record for good](storage.md#delete-a-record-for-good) removes its whole folder: files that nobody saved, files of an import, and files under a field that the schema no longer has. An address that somebody got before the deletion may still take a file. So the server empties the folder once more, 70 minutes after the last announcement, and the page says "still being removed" until then. The clocks of your servers may differ by 3 minutes.
 
 - The history keeps the name of a removed file until the record is deleted for good.
-- Keep one file field in the schema as long as there are records with announced files. A release without any cannot read the announcements: with a higher `version`, its list stays empty, and a deletion for good does not end. Hide the field with [`access`](rights.md) when nobody shall see it.
+- Keep one file field in the schema as long as there are records with announced files. A release without any cannot read the announcements: its list leaves them out, and a deletion for good does not end. Hide the field with [`access`](rights.md) when nobody shall see it.
 - A release without the field `manual` leaves its files there until the record is deleted for good. When the field comes back, a file that no record names goes a day after the next save.
 - Nobody counts how many files one person announces. Each one is gone after a day.
 

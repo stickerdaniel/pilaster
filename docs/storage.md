@@ -27,7 +27,7 @@ This is the shop on Docker Swarm, with the events and the tables in one Postgres
 bun add @alchemy.run/effect-cluster@2.0.0-beta.88 @alchemy.run/docker@2.0.0-beta.88 alchemy@2.0.0-beta.88 @effect/sql-pg@4.2.1 @effect/platform-bun@4.2.1
 ```
 
-`store.ts` has the tables. The host sets `CLUSTER_DATABASE_URL`, and the server makes the tables and their indexes at the first request. With `model`, the server finds the events of the shop in the same database and adds the records that a table lacks. A second model needs a database of its own for its events and tables, and a `StoreLive` of its own.
+`store.ts` has the tables. The host sets `CLUSTER_DATABASE_URL`, and the server makes the tables and their indexes at the first request. The tables stand in the database of the events: with `model`, the server finds the events of the shop there and adds the records that a table lacks. Without the events it cannot tell whether a table is full, so nobody can [export](resources.md#export-a-list) a list, and the log says so after a minute. A second model needs a database of its own for its events and tables, and a `StoreLive` of its own.
 
 ```ts store.ts
 import { PgClient } from '@effect/sql-pg';
@@ -515,28 +515,27 @@ To fill such a table again, give the projection a new name, such as `Arrivals1`,
 
 ### Copies that live longer
 
-| Copy                                                                                                    | How long it stays                                          | What to do                                                                                          |
-| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| the reply of a command of your own, in its receipt                                                      | 30 days on Effect Cluster                                  | reply with IDs. The generated commands do                                                           |
-| the key of a [file](files.md), which has the ID of the record, in the receipt of its announcement       | 30 days on Effect Cluster                                  | nothing, the file itself is gone. Make IDs without personal data                                    |
-| an event in the queue of a policy of your own                                                           | until this policy succeeds                                 | repair a policy that keeps failing                                                                  |
-| the input of a saga of your own, and the answers of its steps                                           | for good                                                   | start it with IDs alone, and let each step answer with IDs                                          |
-| the search and the filters of a saved view                                                              | until its person removes it                                | ask this person to remove the view, it may hold a name                                              |
-| the search and the filters of a [shared view](resources.md#views-that-a-team-shares)                    | until somebody removes it                                  | remove it with `Records.Team.forget`, it may hold a name                                            |
-| the search, the filters and the typed input of a run                                                    | 7 days after its end                                       | wait, each may hold a value                                                                         |
-| the inputs of a [work](actions.md#work-that-takes-minutes)                                              | 7 days after its end                                       | wait, each may hold a value                                                                         |
-| the text, the file and the answers of steps of a work, over records of another resource                 | 7 days after its end                                       | copy no value of one resource into the report over another                                          |
-| a file of a work that a person has saved                                                                | until this person removes it                               | ask them                                                                                            |
-| a value in the [refusal](actions.md#run-it-on-many-records) of a run over records of another resource   | 7 days after its end                                       | give your rejections IDs and no values                                                              |
-| a table or a view of your own with a `version` of Domain, or with a key made from a value               | until you remove it                                        | a new name in place of the `version`, with the former one still in the model, and the ID as the key |
-| an event in the queue of a table whose newer release [went back](#after-a-rollback) before the deletion | until that release starts again                            | start it again, or raise `version` above its number                                                 |
-| the dead rows, the log and the backups of Postgres                                                      | until the next vacuum, and as long as you keep the backups | keep backups for a limited time                                                                     |
+| Copy                                                                                                  | How long it stays                                          | What to do                                                                                          |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| the reply of a command of your own, in its receipt                                                    | 30 days on Effect Cluster                                  | reply with IDs. The generated commands do                                                           |
+| the key of a [file](files.md), which has the ID of the record, in the receipt of its announcement     | 30 days on Effect Cluster                                  | nothing, the file itself is gone. Make IDs without personal data                                    |
+| an event in the queue of a policy of your own                                                         | until this policy succeeds                                 | repair a policy that keeps failing                                                                  |
+| the input of a saga of your own, and the answers of its steps                                         | for good                                                   | start it with IDs alone, and let each step answer with IDs                                          |
+| the search and the filters of a saved view                                                            | until its person removes it                                | ask this person to remove the view, it may hold a name                                              |
+| the search and the filters of a [shared view](resources.md#views-that-a-team-shares)                  | until somebody removes it                                  | remove it with `Records.Team.forget`, it may hold a name                                            |
+| the search, the filters and the typed input of a run                                                  | 7 days after its end                                       | wait, each may hold a value                                                                         |
+| the inputs of a [work](actions.md#work-that-takes-minutes)                                            | 7 days after its end                                       | wait, each may hold a value                                                                         |
+| the text, the file and the answers of steps of a work, over records of another resource               | 7 days after its end                                       | copy no value of one resource into the report over another                                          |
+| a file of a work that a person has saved                                                              | until this person removes it                               | ask them                                                                                            |
+| a value in the [refusal](actions.md#run-it-on-many-records) of a run over records of another resource | 7 days after its end                                       | give your rejections IDs and no values                                                              |
+| a table or a view of your own with a `version` of Domain, or with a key made from a value             | until you remove it                                        | a new name in place of the `version`, with the former one still in the model, and the ID as the key |
+| the dead rows, the log and the backups of Postgres                                                    | until the next vacuum, and as long as you keep the backups | keep backups for a limited time                                                                     |
 
 ## Change a schema
 
 A table has a column for each field. After a change of the schema, the old table does not fit, and the server says so in its log with `TableUnfit`. The list fails, and so does each list with a relation to it. Two steps bring them back:
 
-1. Give a new field a first value, because the old events do not have it. Without one, the list lacks the records from before, and the log repeats `backfill run-pass` for this resource. A healthy start logs it too, for each table and view once with `discover` and once with `ready`, both with `done=true`.
+1. Give a new field a first value, because the old events do not have it. Without one, the list lacks the records from before, and the log names each of them.
 2. Raise `version` of the resource by one.
 
 ```ts tools.ts
@@ -564,15 +563,17 @@ export class Tools extends Records.Resource('Tools', {
 }) {}
 ```
 
-The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records, and nobody can [export](resources.md#export-a-list) it. The server logs each record that the new schema cannot read. The list lacks this record, and nobody can export the list, until each new field has a first value. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
+The server makes the table `Tools.1` and fills it from the events of each record. Until it is full, the list has fewer records, and nobody can [export](resources.md#export-a-list) it. The server logs each record that the new schema cannot read. The list lacks this record, and nobody can export the list, until each new field has a first value. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
 
 Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds or renames a column needs step 2 alone. `archivedAt`, `archivedBy`, `createdAt` and `changedAt` are such columns: raise `version` of each resource over a `Records.Aggregate` or a `Records.Link`, and the new table has them for the earlier records too.
 
 ### After a rollback
 
-An older release writes its changes into the older table alone. When the newer release starts again, its server compares each table with the events and writes the rows that are missing or old. It does the same after a deploy with several runners, where an older one served beside a newer one. Afterwards it looks every 30 seconds, and at the start of each export, for records that were saved in between. Until you raise `version` by one more, a later change of such a record can take that long to reach the list.
+An older release writes its changes into the older table alone. When the newer release starts again, its server compares each table with the events and writes the rows that are missing or old. It does the same after a deploy with several runners, where an older one served beside a newer one. Afterwards it looks for records that were saved in between: each second in the first five minutes after its start, then every 30 seconds, and at the start of each export. During a deploy, a save can reach the list with such a look, so it can take 30 seconds on a server that has run for longer.
 
 A record can have an event that the older release does not know, for example of a new action. The older release leaves this event out. Its list and its exports have the record with what the other events say, and the log names it once. When such an action hides a record from somebody, they can see it in the list of the older release. The newer release completes the row when it starts again.
+
+An event like this can still wait in the queue of its record when the newer release goes back. A change of this record on the older release then reaches the list with the next look. The person who made it waits for the list for ten seconds and reads an error, until they load the page again.
 
 The server finds the events when they stand in the same database as the tables, as in the shop above. A list over `Records.ByHand` is left out, because its pages read a log that Domain fills. Raise `version` of such a resource by one after each way back, and after a deploy where an older runner served beside a newer one.
 
@@ -595,5 +596,3 @@ A release without [notices](notices.md) deletes a record for good and leaves its
 A release without [shared views](#where-shared-views-stand) leaves the name of a person on them when you call `Records.Desk.forget`. Once the newer release runs again, call it again for each person who left in between.
 
 Bring a [secret](fields.md#a-secret) in two releases. The first closes the field for everybody with `readOnly: () => true` in `access`, and the second opens it and adds `reveals`. One release back then keeps each password and reads the history. On a release without the field, a change writes the record without its password, the page of a record whose secret somebody has read answers "Internal server error", and its deletion ends only once the newer release runs again.
-
-A newer release that started and went back may leave events in the queue of its table. When the older release then deletes one of these records, the page says that its values are gone, and the queue still holds them until the newer release starts again. That release empties the queue and leaves the record out of its table. When you never go back to it, raise `version` above the number it had, in the release that you keep. The server then empties the queues of all lower numbers.
