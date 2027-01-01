@@ -4,14 +4,15 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Booking } from '../booking.ts';
-import { generateFixtures, type TeamBooking } from '../fixtures.ts';
+import type { TeamBooking } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { button, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { momentOf } from './format.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set } = Effect.runSync(generateRecords());
 beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => void vi.useRealTimers());
 
@@ -22,7 +23,6 @@ const { id: bookingId, roomId, code, start } = confirmed;
 const end = start + HOUR;
 const few = {
 	...set,
-	quotes: [],
 	bookings: seeded.map((booking) => (booking === confirmed ? { ...booking, end } : booking))
 };
 const place = { bookingId, roomId };

@@ -6,7 +6,7 @@ import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { partsChange } from '#repo/core';
 import { entriesChange } from '#repo/core/internal';
-import { generateFixtures } from './fixtures.ts';
+import { generateRecords } from './testing/records.ts';
 import { button, surface, visit } from './testing/app.ts';
 import { picker, within } from './testing/forms.ts';
 import { openHall } from './testing/machines.ts';
@@ -637,10 +637,10 @@ test('an entry that a person opens again after a while has the values of now', (
 		})
 	));
 
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set } = Effect.runSync(generateRecords());
 
 const openLocation = Effect.gen(function* () {
-	const demo = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8), quotes: [] });
+	const demo = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8) });
 	const stored = Effect.map(demo.client.LocationDetails({ id: '2' }), (found) => found?.record);
 	const before = yield* stored;
 	const { commits } = yield* demo.client.UpdateLocation({
@@ -662,8 +662,7 @@ const DESK = { key: 'Desk', value: '12' };
 const openDetails = Effect.gen(function* () {
 	const { url, client } = yield* startDemo({
 		...set,
-		bookings: set.bookings.slice(0, 8),
-		quotes: []
+		bookings: set.bookings.slice(0, 8)
 	});
 	const stored = Effect.map(client.LocationDetails({ id: '1' }), (found) => found?.record);
 	const old = (yield* stored)?.details ?? [];

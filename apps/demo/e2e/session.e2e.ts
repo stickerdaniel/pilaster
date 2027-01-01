@@ -9,7 +9,7 @@ const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
 const DESKTOP = { width: 1440, height: 900 };
 
-const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const target = few.bookings[0] as Booking;
 const nameOf = (id: string) => set.persons.find((person) => person.id === id)?.name ?? '';
 
@@ -140,7 +140,7 @@ test('a role withdrawn meanwhile leaves the typed input in the form after a retu
 	await expect(button(page, 'New booking')).toHaveCount(0);
 });
 
-const some = { ...set, bookings: set.bookings.slice(0, 200), quotes: [] };
+const some = { ...set, bookings: set.bookings.slice(0, 200) };
 const own = some.bookings.find(
 	({ personId, status }) => Number(personId) % 3 === 0 && status === 'requested'
 ) as Booking;

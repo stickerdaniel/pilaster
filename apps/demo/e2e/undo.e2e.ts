@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { holdBack, open, set, test, type Demo } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [target] = set.repairs.filter(({ archived }) => !archived) as [(typeof set.repairs)[number]];
 const PAGE = `/repairs/${target.id}`;
 const [, OTHER] = set.persons.filter(({ role }) => role === 'office');

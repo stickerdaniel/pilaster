@@ -4,14 +4,14 @@ import { Locator } from 'effect/ui/testing';
 import { afterEach, expect, test } from 'vitest';
 import type { Booking } from '../booking.ts';
 import type { Person } from '../directory.ts';
-import { generateFixtures } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { Bookings, Edit } from './Bookings.ts';
 import { period, toInput } from './format.ts';
 
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
+const { set } = Effect.runSync(generateRecords());
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
 
 const { access } = Bookings;
 const changedMeanwhile: { readonly current?: unknown } = Edit.refusals['ChangedMeanwhile'] ?? {};

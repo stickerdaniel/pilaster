@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, set, standsStill, test, type Demo } from './demo.ts';
+import { open, quotedSet, set, standsStill, test, type Demo } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...quotedSet, bookings: set.bookings.slice(0, 8) };
 const [repair] = set.repairs.filter(({ archived }) => !archived) as [(typeof set.repairs)[number]];
 const nameOf = (id: string) => set.persons.find((person) => person.id === id)?.name ?? '';
 const [ADA, BEN] = ['1', '2'];

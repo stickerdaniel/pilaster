@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import type { Booking } from '../src/booking.ts';
 import { open, set, tabTo, test } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const nameOf = (id: string) => set.persons.find((person) => person.id === id)?.name ?? '';
 const requested = few.bookings.find(({ status }) => status === 'requested') as Booking;
 

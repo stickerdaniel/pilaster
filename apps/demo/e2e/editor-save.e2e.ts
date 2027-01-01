@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { firstFocus, open, set, test } from './demo.ts';
 
-const few = { ...set, bookings: [], repairs: [], quotes: [] };
+const few = { ...set, bookings: [], repairs: [] };
 const [studio] = set.rooms;
 if (!studio) throw new Error('no room');
 

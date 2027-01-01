@@ -5,7 +5,8 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import { tokenOf } from '../src/acting.ts';
-import { generateFixtures, threeBookings, type FixtureSet } from '../src/fixtures.ts';
+import { threeBookings, type FixtureSet } from '../src/fixtures.ts';
+import { generateRecords } from '../src/testing/records.ts';
 import { startDemo } from '../src/testing/server.ts';
 import { DIST } from '../src/testing/dist.ts';
 import { test as base } from './day.ts';
@@ -14,8 +15,8 @@ import { stall } from './stall.ts';
 const ORIGIN = 'http://localhost';
 const LATE = Number(process.env['STALL'] ?? 0);
 
-export const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-export const three = { ...threeBookings(set), quotes: [] };
+export const { set, quotedSet, manifest } = Effect.runSync(generateRecords());
+export const three = threeBookings(set);
 
 export type Demo = Effect.Success<ReturnType<typeof startDemo>>;
 
@@ -397,7 +398,7 @@ export const test = base.extend<{ few: Demo; start: Start }, { full: Demo }>({
 		void page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
 	},
 	full: [
-		({ browser }, use) => serve(browser, async (start) => use(await start(set))),
+		({ browser }, use) => serve(browser, async (start) => use(await start(quotedSet))),
 		{ scope: 'worker', timeout: 60_000 }
 	],
 	few: ({ browser }, use) => serve(browser, async (start) => use(await start(three))),

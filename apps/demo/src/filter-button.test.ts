@@ -3,17 +3,16 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { afterEach, expect, test, vi } from 'vitest';
-import { generateFixtures } from './fixtures.ts';
+import { generateRecords } from './testing/records.ts';
 import { Rooms } from './rooms/Rooms.ts';
 import { button, searchField, visit } from './testing/app.ts';
 import { openForms } from './testing/forms.ts';
 import { startDemo } from './testing/server.ts';
 
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set } = Effect.runSync(generateRecords());
 const reasons = ['50 % off', '50 off'];
 const few = {
 	...set,
-	quotes: [],
 	bookings: set.bookings
 		.slice(0, 40)
 		.map((booking, index) => ({ ...booking, reason: reasons[index] ?? booking.reason }))

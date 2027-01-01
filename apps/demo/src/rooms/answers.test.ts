@@ -13,15 +13,15 @@ import { CurrentPerson } from '../acting.ts';
 import { CalendarLinkMade, CalendarLinks, LinkRoom, linksOfRoom } from '../calendar-link.ts';
 import { Demo, DemoHandlers } from '../demo.ts';
 import { FilesLive } from '../files.ts';
-import { generateFixtures } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { RoomAdded, RoomRecord } from '../room.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';
 
-const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
+const { set, manifest } = Effect.runSync(generateRecords());
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const room = few.rooms.find(({ id }) => id === manifest.R6.roomId) as (typeof few.rooms)[number];
 const PAGE = `/rooms/${room.id}`;
 const CARETAKER = '26';

@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { firstFocus, holdBack, open, set, tabTo, test, write } from './demo.ts';
+import { firstFocus, holdBack, open, quotedSet, set, tabTo, test, write } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...quotedSet, bookings: set.bookings.slice(0, 8) };
 const [target] = set.repairs as [(typeof set.repairs)[number]];
 const FORM = `/repairs/${target.id}/edit`;
 

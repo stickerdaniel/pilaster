@@ -8,7 +8,6 @@ const [unused, used] = set.locations as [
 const HERE = 5;
 const few = {
 	...set,
-	quotes: [],
 	bookings: set.bookings.slice(0, 8),
 	rooms: set.rooms.map((room, index) => ({
 		...room,

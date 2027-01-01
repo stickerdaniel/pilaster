@@ -5,14 +5,15 @@ import * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { generateFixtures, threeBookings } from '../fixtures.ts';
+import { threeBookings } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { button, searchField, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { bookings } from './reads.ts';
 
-const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set, manifest } = Effect.runSync(generateRecords());
 const three = threeBookings(set);
-const sevenPages = { ...set, bookings: set.bookings.slice(0, 175), quotes: [] };
+const sevenPages = { ...set, bookings: set.bookings.slice(0, 175) };
 
 const everything = { search: '', sortBy: 'start', descending: false } as const;
 const ofPage = (page: number, size = 25) => set.bookings.slice((page - 1) * size, page * size);

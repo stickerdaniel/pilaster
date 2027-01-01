@@ -6,7 +6,6 @@ const [first] = set.parts as [(typeof set.parts)[number]];
 const NAMES = ['Anchor', 'Bracket', 'Clamp', 'Dowel'];
 const four = {
 	...set,
-	quotes: [],
 	bookings: set.bookings.slice(0, 8),
 	repairs: [],
 	parts: NAMES.map((name, index) => ({

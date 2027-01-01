@@ -4,15 +4,15 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { afterEach, expect, test } from 'vitest';
 import { ActingPerson, MayOpenRooms } from '../acting.ts';
-import { generateFixtures } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { persons } from '../persons.ts';
 import { badge, button, surface, visit } from '../testing/app.ts';
 import type { Room } from '../room.ts';
 import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';
 
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
+const { set } = Effect.runSync(generateRecords());
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));

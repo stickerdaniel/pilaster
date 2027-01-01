@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
-import { firstFocus, open, set, tabTo, test, write } from './demo.ts';
+import { firstFocus, open, quotedSet, set, tabTo, test, write } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...quotedSet, bookings: set.bookings.slice(0, 8) };
 const LINES = Array.from({ length: 500 }, (_, index) => `\t"${index + 1}": 0,`);
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -178,7 +178,7 @@ test('the copy button stands beside the end of an address and an id of any lengt
 		contact: 'reservations@northwharf-harbor-rooms.example'
 	};
 	await page.setViewportSize({ width: 390, height: 844 });
-	await open(page, await start({ ...set, firms: [...set.firms, long] }), {
+	await open(page, await start({ ...quotedSet, firms: [...set.firms, long] }), {
 		path: `/firms/${long.id}`
 	});
 	for (const name of ['Copy Contact', 'Copy ID']) {

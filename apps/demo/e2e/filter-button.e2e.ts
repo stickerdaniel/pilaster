@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { holdTasks, open, set, test } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 60), quotes: [] };
+const few = { ...set, bookings: set.bookings.slice(0, 60) };
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const filter = (page: Page) => button(page, 'Filter');
 const editor = (page: Page, name: string) => page.getByRole('dialog', { name });

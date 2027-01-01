@@ -4,14 +4,14 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import type { Booking } from '../booking.ts';
-import { generateFixtures } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { heading, toast } from '../testing/orders.ts';
 import { startDemo } from '../testing/server.ts';
 
 const HOUR = 3_600_000;
 const WEEK = 7 * 24 * HOUR;
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set } = Effect.runSync(generateRecords());
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
@@ -29,7 +29,7 @@ const booking = bookingAt(0, START);
 const place = { bookingId: booking.id, roomId: booking.roomId };
 const repeat = { ...place, copyId: 'copy', every: 'week', times: 3, leaveOut: false } as const;
 
-const demoWith = (...bookings: readonly Booking[]) => startDemo({ ...set, bookings, quotes: [] });
+const demoWith = (...bookings: readonly Booking[]) => startDemo({ ...set, bookings });
 type Demo = Effect.Success<ReturnType<typeof startDemo>>;
 
 const listed = ({ client }: Demo) =>

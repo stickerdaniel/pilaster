@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { account, open, set, test, write } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [first, second] = few.bookings;
 const [room] = set.rooms;
 

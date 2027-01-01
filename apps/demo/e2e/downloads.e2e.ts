@@ -8,7 +8,7 @@ import { DIST } from '../src/testing/dist.ts';
 import { open, set, test as withDemo, type Demo } from './demo.ts';
 
 const requested = set.bookings.filter(({ status }) => status === 'requested').slice(0, 2);
-const bookings = { ...set, bookings: requested, repairs: [], quotes: [] };
+const bookings = { ...set, bookings: requested, repairs: [] };
 const [{ id = '' } = {}] = requested;
 const NAME = 'booking.ics';
 const FILE = 'BEGIN:VCALENDAR';

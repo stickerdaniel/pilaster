@@ -2,11 +2,11 @@ import * as Effect from 'effect/Effect';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
-import { generateFixtures } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 
-const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set, manifest } = Effect.runSync(generateRecords());
 const { L1, L2, L3, L4, L5 } = manifest;
 
 type Session = Effect.Success<ReturnType<typeof visit>>;
@@ -81,7 +81,7 @@ test('a person sees the floor that they saved while the list still waits for its
 		expect(cells(session)[0]).toBe(rowOf(id, 'Attic'));
 	}).pipe(Effect.scoped, Effect.runPromise));
 
-const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const RECEPTION = '10';
 const slug = HtmlLocator.label('Slug (optional)');
 const contact = HtmlLocator.label('Contact (optional)');

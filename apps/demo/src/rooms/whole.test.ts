@@ -7,14 +7,14 @@ import * as Admin from '#repo/core';
 import { ActingPerson, MayChangeRooms } from '../acting.ts';
 import { Booking, ChangeBooking } from '../booking.ts';
 import { Bookings, Edit } from '../bookings/Bookings.ts';
-import { generateFixtures } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { AddRoom, ChangeRoom, CloseRoom, Room } from '../room.ts';
 import type * as App from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';
 
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
-const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
+const { set } = Effect.runSync(generateRecords());
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
 
 const Whole = Admin.Action('Edit', {
 	command: AddRoom,

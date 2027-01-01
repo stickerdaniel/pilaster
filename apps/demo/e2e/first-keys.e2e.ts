@@ -11,7 +11,7 @@ const repairs = set.repairs
 	.filter(({ archived, cost }) => !archived && cost !== null)
 	.slice(0, 30)
 	.map((repair) => ({ ...repair, internal: false }));
-const few = { ...set, bookings: [requested, confirmed], repairs, quotes: [] };
+const few = { ...set, bookings: [requested, confirmed], repairs };
 
 const button = (page: Page, name: string | RegExp) =>
 	page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
