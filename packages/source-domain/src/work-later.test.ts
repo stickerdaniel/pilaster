@@ -39,7 +39,10 @@ const TYPED = 'Hartwell';
 const OLD_COST = 900_001;
 const SHELF = [0, 1, 2].map((index) => ({ id: `p-${index}`, cost: 900_000 + index }));
 
-const writingAfter = <R>(turn: Effect.Effect<void>, store: Layer.Layer<RecordStore, never, R>) =>
+const heldBack = <R>(
+	{ write, read }: Readonly<Record<'write' | 'read', Effect.Effect<void>>>,
+	store: Layer.Layer<RecordStore, never, R>
+) =>
 	Layer.effect(
 		RecordStore,
 		Effect.map(RecordStore, (rows) =>
@@ -48,7 +51,8 @@ const writingAfter = <R>(turn: Effect.Effect<void>, store: Layer.Layer<RecordSto
 				table: (shape) =>
 					Effect.map(rows.table(shape), (opened) => ({
 						...opened,
-						write: (...given) => Effect.andThen(turn, opened.write(...given))
+						write: (...given) => Effect.andThen(write, opened.write(...given)),
+						page: (...given) => Effect.tap(opened.page(...given), () => read)
 					}))
 			})
 		)
@@ -341,12 +345,21 @@ test(
 				const { database, placesOf } = yield* openPlaces(postgres);
 				const storage = makeStorage();
 				const table = yield* held;
+				const reading = yield* held;
 				const work = yield* held;
 				let isHeld = false;
+				let isRead: boolean | undefined;
 				const { ada, ended, isErased, remove, rows, settled, stock } = yield* openReports({
 					storage,
-					store: writingAfter(
-						Effect.suspend(() => (isHeld ? table.wait : Effect.void)),
+					store: heldBack(
+						{
+							write: Effect.suspend(() => (isHeld ? table.wait : Effect.void)),
+							read: Effect.suspend(() => {
+								if (isRead === undefined) return Effect.void;
+								isRead = true;
+								return reading.wait;
+							})
+						},
 						tablesIn(database)
 					),
 					host: oneProcessWith({}).pipe(Layer.provide(database), Layer.orDie),
@@ -365,13 +378,19 @@ test(
 					...storage.texts().filter((text) => text.includes(String(OLD_COST)))
 				]);
 				yield* stock(SHELF);
-				isHeld = true;
-				yield* remove('p-1');
-				yield* Effect.sleep('2 seconds');
 				yield* ada.StockText({ id: 'text', of: 'all' });
 				yield* ada.StockFile({ id: 'file', of: 'all' });
 				for (const id of ['text', 'file']) expect(yield* ended(id)).toMatchObject({ how: 'done' });
+				isRead = false;
 				yield* ada.StockFile({ id: 'open', of: 'slow' });
+				yield* settled(
+					Effect.sync(() => isRead),
+					(is) => is === true
+				);
+				isHeld = true;
+				yield* remove('p-1');
+				yield* Effect.sleep('2 seconds');
+				yield* reading.open;
 				yield* settled(rows.answer('open', 'counted'), (answer) => answer !== null);
 				expect(yield* ada.PilasterResult({ id: 'text' })).toMatchObject({
 					text: expect.stringContaining(String(OLD_COST))

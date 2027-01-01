@@ -268,14 +268,16 @@ const openInn = Effect.gen(function* () {
 	});
 	const rowsIn = (resource: string, version?: number) =>
 		Effect.map(rowsAt(sql, resource, version), (rows) => rows.filter(({ row }) => row !== null));
-	const consumers = (key: string) =>
+	const queues = (key: string) =>
 		Effect.map(
-			sql<{ readonly name: string }>`
-				SELECT DISTINCT split_part(object, '/', 1) AS name FROM alchemy_domain_objects
-				WHERE object LIKE '%.Guest%Projection/%' AND starts_with(key, ${key})`,
-			(found) => found.map(({ name }) => name)
+			sql<{ readonly object: string }>`
+				SELECT DISTINCT object FROM alchemy_domain_objects
+				WHERE object LIKE '%.Guest%Projection/%' AND starts_with(key, ${key}) ORDER BY object`,
+			(found) => found.map(({ object }) => object)
 		);
-	return { serve, rowsIn, consumers };
+	const consumers = (key: string) =>
+		Effect.map(queues(key), (found) => [...new Set(found.map((object) => object.split('/')[0]))]);
+	return { serve, rowsIn, queues, consumers };
 });
 
 type Inn = Effect.Success<ReturnType<Effect.Success<typeof openInn>['serve']>>;
@@ -484,7 +486,7 @@ test(
 );
 
 const goBackFrom = Effect.fnUntraced(function* (
-	{ serve, rowsIn, consumers }: Effect.Success<typeof openInn>,
+	{ serve, queues }: Effect.Success<typeof openInn>,
 	version: number
 ) {
 	let isStuck = false;
@@ -500,11 +502,13 @@ const goBackFrom = Effect.fnUntraced(function* (
 		})
 	});
 	for (const id of ['ann', 'ben']) yield* newer.ada.CreateGuest({ id, name: id });
-	yield* eventually(rowsIn('Guests', version), (rows) => rows.length === 2);
-	yield* eventually(consumers('in:'), (waiting) => waiting.length === 0);
+	yield* eventually(queues('ckpt:'), (delivered) =>
+		['ann', 'ben'].every((id) => delivered.includes(`Inn.GuestTableProjection/${id}`))
+	);
+	yield* eventually(queues('drain-lease'), (held) => held.length === 0);
 	isStuck = true;
 	yield* (newer.ada as unknown as Anything)['GreetGuest']!({ id: 'ann' });
-	yield* eventually(consumers('in:'), (waiting) => waiting.length === 1);
+	yield* eventually(queues('in:'), (waiting) => waiting.length === 1);
 	yield* newer.stop;
 	const older = yield* serve();
 	yield* older.full;
@@ -543,7 +547,7 @@ test.concurrent.each([0, 1])(
 					Effect.timeout('10 seconds')
 				);
 				expect(yield* older.exported).toEqual(['ben']);
-				expect(yield* inn.consumers('in:')).toEqual(['Inn.GuestTableProjection']);
+				expect(yield* inn.queues('in:')).toEqual(['Inn.GuestTableProjection/ann']);
 			})
 		),
 	LONG
@@ -555,11 +559,11 @@ test(
 		run(
 			Effect.gen(function* () {
 				const inn = yield* openInn;
-				const { serve, consumers } = inn;
+				const { serve, queues } = inn;
 				const older = yield* goBackFrom(inn, 1);
 				yield* older.ada.UpdateGuest({ id: 'ann', revision: 2, changes: { name: 'Anna' } });
 				yield* eventually(older.guests, ([ann]) => ann?.name === 'Anna');
-				expect(yield* consumers('in:')).toEqual(['Inn.GuestTableProjection']);
+				expect(yield* queues('in:')).toEqual(['Inn.GuestTableProjection/ann']);
 				expect(yield* eventually(older.exported, () => true)).toEqual(['Anna', 'ben']);
 				yield* older.stop;
 				const again = yield* serve({ version: 1, greets: true });
@@ -586,7 +590,10 @@ test(
 				yield* eventually(two.guests, (found) => found.length === 3);
 				yield* two.ada.ReorderGuest({ id: 'cem', after: null, before: 'ann' });
 				yield* two.ada.ArchiveGuest({ id: 'cem' });
-				const before = yield* eventually(seenIn(two), ([first]) => first?.archivedBy !== undefined);
+				const before = yield* eventually(
+					seenIn(two),
+					(found) => found[0]?.archivedBy !== undefined && found.some(({ name }) => name === 'Anna')
+				);
 				expect(before.map(({ id, name }) => `${id} ${name}`)).toEqual([
 					'cem cem',
 					'ann Anna',
