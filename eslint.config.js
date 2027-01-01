@@ -36,6 +36,12 @@ const NAMES_ITS_NEEDS = {
 	message:
 		'Name the services as well: View.Children<Msg, never>. With one argument they are any, and the whole page loses the type of its services.'
 };
+const SCHEMA_BEFORE_CLASS = {
+	selector:
+		':matches(ClassDeclaration, ClassExpression) > CallExpression.superClass[callee.property.name=/^(Aggregate|Link)$/] > ObjectExpression > Property[key.name="schema"] > .value ObjectExpression',
+	message:
+		'Write the schema before the class: const Product = Schema.Struct({ ... }). Inside the class line the types of this record need twice the memory.'
+};
 const NEEDS_HTTPS = {
 	property: 'randomUUID',
 	message:
@@ -82,7 +88,8 @@ export default defineConfig(
 					'ImportExpression[source.value="effect/ui/kit"]',
 					'ExportAllDeclaration[source.value="effect/ui/kit"]'
 				].map((selector) => ({ ...WHOLE_KIT, selector })),
-				NAMES_ITS_NEEDS
+				NAMES_ITS_NEEDS,
+				SCHEMA_BEFORE_CLASS
 			],
 			'no-empty-pattern': ['error', { allowObjectPatternsAsParameters: true }],
 			'@typescript-eslint/no-namespace': ['error', { allowDeclarations: true }],
