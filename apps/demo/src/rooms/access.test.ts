@@ -26,14 +26,10 @@ type Seen = {
 const OFFICE = '4';
 const RECEPTION = '10';
 const { access, right, search } = Rooms;
-const roles = persons.map(({ role }) => role);
 const define = (changes: object) => Object.assign(Object.getPrototypeOf(Rooms), changes);
-const giveRole = (id: string, role: string) =>
-	Object.assign(persons.find((person) => person.id === id) ?? {}, { role });
 
 afterEach(() => {
 	define({ access, right, search });
-	persons.forEach((person, index) => Object.assign(person, { role: roles[index] }));
 });
 
 const nameOf = (id: string) => persons.find((person) => person.id === id)?.name ?? '';
@@ -266,26 +262,15 @@ test('a hidden name gives way to the id', () =>
 		})
 	));
 
-test('a new role gives the person its columns at the next sign-in', () =>
+test('a new role gives the person its columns while the page is open', () =>
 	run(
 		Effect.gen(function* () {
-			const { url } = yield* startDemo({
-				...few,
-				persons: set.persons.map((person) =>
-					person.id === RECEPTION ? { ...person, role: 'office' as const } : person
-				)
-			});
+			const { url, changePerson } = yield* startDemo(few);
 			const session = yield* visit(url, { person: RECEPTION, url: '/rooms' });
 			yield* session.answered;
 			expect(headers(session)).not.toContain('Coins per hour');
-			giveRole(RECEPTION, 'office');
-			yield* session.follow('/sign-out');
-			yield* session.settled;
-			yield* session.click(HtmlLocator.role('combobox', { name: 'Person' }));
-			yield* session.click(HtmlLocator.role('option', { name: nameOf(RECEPTION) }));
-			yield* session.click(signIn(RECEPTION));
-			yield* session.answered;
-			yield* session.follow('/rooms');
+			yield* changePerson(RECEPTION, { role: 'office' });
+			yield* session.wait('30 seconds');
 			yield* session.answered;
 			expect(headers(session)).toContain('Coins per hour');
 			yield* session.expect(button('Coins per hour')).toExist();
@@ -295,11 +280,11 @@ test('a new role gives the person its columns at the next sign-in', () =>
 test('typed input whose right is gone stays with a message and is never taken as saved', () =>
 	run(
 		Effect.gen(function* () {
-			const { url, endSessionsOf } = yield* startDemo(few);
+			const { url, changePerson, endSessionsOf } = yield* startDemo(few);
 			const session = yield* visit(url, { person: OFFICE, url: '/rooms/2/edit' });
 			yield* session.answered;
 			yield* session.type(rate, '7');
-			giveRole(OFFICE, 'reception');
+			yield* changePerson(OFFICE, { role: 'reception' });
 			yield* endSessionsOf(OFFICE);
 			yield* session.setVisible(false);
 			yield* session.setVisible(true);

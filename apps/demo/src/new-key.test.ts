@@ -8,8 +8,7 @@ import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
-import { holds, MayOpenRooms } from './acting.ts';
-import { personWith } from './ChoosePerson.ts';
+import { CurrentPerson, holds, MayOpenRooms } from './acting.ts';
 import { generateFixtures } from './fixtures.ts';
 import { button, surface, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
@@ -94,7 +93,7 @@ test.each([
 					...sourceOf('Crates', [{ id: 'oak', name: 'Oak' }], []),
 					available: Effect.succeed({ Create: create })
 				} as never),
-				person: personWith,
+				person: CurrentPerson,
 				holds,
 				account: ({ name }) => ({ name, detail: '' })
 			});

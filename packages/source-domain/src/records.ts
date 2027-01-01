@@ -1,7 +1,6 @@
-import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import type { Right } from '#repo/core/internal';
-import { aggregateWith, type Setup } from './aggregate.ts';
+import { aggregateWith, type AskerKey, type Setup } from './aggregate.ts';
 import { allWith } from './all.ts';
 import { deskOf } from './desk.ts';
 import type { Actor } from './flat.ts';
@@ -25,7 +24,7 @@ import { forgetInTeam, forgetViews, sharingOf } from './team.ts';
 import { workWith } from './work.ts';
 
 export const recordsOf = <Session extends Right, Person extends Actor, Id>(
-	setup: Setup<Session, Person> & { readonly person: Context.Key<Id, Person> }
+	setup: Setup<Session, Person> & { readonly person: AskerKey<Id, Person> }
 ) => {
 	const runs = runsOf<Session, Person>(setup);
 	const imports = importsOf<Session, Person>(setup, runs);

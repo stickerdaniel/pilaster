@@ -4,8 +4,7 @@ import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
-import { holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
-import { personWith } from '../ChoosePerson.ts';
+import { CurrentPerson, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import type { Person } from '../directory.ts';
 import { visit } from './app.ts';
 import { readsWith, sourceOf } from './street.ts';
@@ -75,7 +74,7 @@ export const openStreet = (
 				Layer.succeed(queriesOf(Trees).Source, sourceOf('Trees', on('Oak', streetOfOak), asked)),
 				Layer.succeed(queriesOf(Lamps).Source, sourceOf('Lamps', on('Lantern'), asked))
 			),
-			person: personWith,
+			person: CurrentPerson,
 			holds,
 			account,
 			...(footer !== undefined && { footer })
