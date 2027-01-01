@@ -208,7 +208,7 @@ const refusalsFor = ({ one, other }: Admin.Noun, fields: Schema.Struct.Fields): 
 		text: ({ field, reason }: Taken) => {
 			const title = Admin.wordsOf(field).toLowerCase();
 			if (reason === 'filling')
-				return `The list of ${other} is still being filled. Try again in a moment.`;
+				return `The list of ${other} is still being filled. Try again in a few minutes.`;
 			return reason === 'archived'
 				? `An archived ${one} has this ${title}.`
 				: `This ${title} is taken.`;

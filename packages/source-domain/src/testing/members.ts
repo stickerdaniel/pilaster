@@ -1,6 +1,4 @@
 import * as Domain from '@alchemy.run/domain';
-import type { Progress } from '@alchemy.run/domain/Projection';
-import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
@@ -20,6 +18,7 @@ import {
 } from '../index.ts';
 import { listedFor } from '../origin.ts';
 import { layerPostgres } from '../postgres.ts';
+import { isFull } from '../table-full.ts';
 import { PilasterTaken, placeOf } from '../taken.ts';
 import type { Ending } from './ending.ts';
 import { openPlaces } from './erasing.ts';
@@ -127,7 +126,7 @@ export const openMembers = Effect.fn(function* ({
 	readonly store?: Layer.Layer<RecordStore, unknown>;
 	readonly host?: Layer.Layer<never>;
 } = {}) {
-	const { name = 'Member' } = release;
+	const { name = 'Member', isUnique = true } = release;
 	const { ClubApi, live, MemberRecord, Members, MoveMember } = membersAt(release);
 	const context = yield* Layer.build(
 		live.pipe(Layer.provide(host as typeof Domain.InMemory), Layer.provideMerge(store))
@@ -159,15 +158,12 @@ export const openMembers = Effect.fn(function* ({
 		Effect.map(Effect.forEach(ids, recordOf), (records) =>
 			records.flatMap((record) => (record?.email === email ? [record.id] : []))
 		);
-	const rows = listedFor(MemberRecord.schema)?.rows.Progress as Context.Key<never, Progress>;
-	const filled = here(Effect.flatMap(rows, ({ history }) => history)).pipe(
-		Effect.repeat({
-			until: ({ complete }) => complete,
-			schedule: Schedule.spaced('10 millis')
-		}),
-		Effect.timeout('50 seconds')
-	);
-	if (!isEarly) yield* filled;
+	const listed = listedFor(MemberRecord.schema);
+	if (listed && isUnique && !isEarly)
+		yield* here(isFull(listed)).pipe(
+			Effect.repeat({ until: (isDone) => isDone, schedule: Schedule.spaced('10 millis') }),
+			Effect.timeout('50 seconds')
+		);
 	const ended = (id: string) =>
 		ada.PilasterRunAnswer({ id }).pipe(
 			Effect.repeat({

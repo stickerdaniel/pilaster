@@ -205,6 +205,22 @@ test('the name of an archived location is refused, and only who may see it reads
 		}
 	}).pipe(Effect.scoped, Effect.runPromise));
 
+test('a name that nobody can look up yet keeps the form, and the next press saves it', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Harbour');
+		yield* Latch.close(page.gates.full);
+		yield* page.press(create);
+		yield* page
+			.expect(inside(LOCATION, alert))
+			.toHaveText('The list of locations is still being filled. Try again in a few minutes.');
+		yield* page.expect(name).toHaveValue('Harbour');
+		yield* Latch.open(page.gates.full);
+		yield* page.press(create);
+		yield* page.expect(dialog(LOCATION)).toBeAbsent();
+		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Harbour');
+	}).pipe(Effect.scoped, Effect.runPromise));
+
 test('a copy of a location leaves the name to the person, and the page names a taken one', () =>
 	Effect.gen(function* () {
 		const has = [['vault', 'Vault Nine', true]] as const;

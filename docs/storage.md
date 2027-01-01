@@ -516,11 +516,15 @@ export class Tools extends Records.Resource('Tools', {
 
 The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
 
+On a runner of GitHub the server needed 19 seconds for 1,000 records, so 100,000 records take about half an hour. People create, change and archive records meanwhile. Only a new value in a [`unique`](fields.md#one-value-one-record) field has to wait, until 90 seconds after the last row. The form keeps what a person typed and asks them to try again in a few minutes. So raise `version` of such a resource at a quiet time, also when an update of the admin asks for it.
+
 Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds a column needs step 2 alone. `archivedAt`, `archivedBy`, `createdAt` and `changedAt` are such columns: raise `version` of each resource over a `Records.Aggregate` or a `Records.Link`, and the new table has them for the earlier records too.
 
 ### After a rollback
 
 An older release writes its changes into the older table alone. After the way back, the newer table lacks them. Raise `version` by one more, and the new table fills from all events. The same step helps when a row stays old after a deploy with several runners, because an older one served beside a newer one.
+
+With [`deletes`](#delete-a-record-for-good), an older table that was still filling when the newer release started stays without some records after the way back. Nobody can save a new value in a `unique` field of such a resource, and the log names the table. Raise `version` above the number of the newer release.
 
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
 

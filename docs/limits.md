@@ -63,6 +63,7 @@ What version 0.1 does not have, and what to do instead.
 
 - Two fields that are unique together, such as a number within one team, need an [aggregate by hand](actions.md#a-rule-over-other-records).
 - The form says that a value is taken after the save, and asks nothing while the person types.
+- After a higher `version`, nobody can save a new value until the server has [filled the table again](storage.md#change-a-schema).
 - The rule holds for all records, the archived ones too, and a text counts in lower case.
 - A value in a part, in a list or in a text in [several languages](fields.md#texts-in-several-languages) cannot be unique.
 - `Records.ByHand` and `Records.Link` do not take it. Two records have one link between them in any case.

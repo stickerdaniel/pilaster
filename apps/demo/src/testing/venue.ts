@@ -11,6 +11,7 @@ import {
 	connect,
 	RecordMissing,
 	RecordStore,
+	RecordTaken,
 	ReferenceRefused,
 	snapshotOf
 } from '#repo/source-domain';
@@ -183,6 +184,8 @@ const files = Layer.sync(FileStore, () => {
 	};
 });
 
+const FILLING = new RecordTaken({ field: 'name', id: '', reason: 'filling' });
+
 const server = resources.guards.pipe(
 	Layer.provideMerge(Venue.layer(resources.layer)),
 	Layer.provide(Domain.InMemory),
@@ -219,7 +222,11 @@ export const openVenue = Effect.gen(function* () {
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);
-	const gates = { creates: Latch.makeUnsafe(true), choices: Latch.makeUnsafe(true) };
+	const gates = {
+		creates: Latch.makeUnsafe(true),
+		choices: Latch.makeUnsafe(true),
+		full: Latch.makeUnsafe(true)
+	};
 	const sent: Array<{ readonly name: string; readonly input: unknown }> = [];
 	const { Source } = queriesOf(Locations);
 	const { Source: RoomSource } = queriesOf(Rooms);
@@ -231,7 +238,14 @@ export const openVenue = Effect.gen(function* () {
 				...source,
 				run: ((...asked) => {
 					sent.push({ name: asked[0].actionName, input: asked[1] });
-					return Effect.andThen(Latch.await(gates.creates), source.run(...asked));
+					return Effect.andThen(
+						Latch.await(gates.creates),
+						Effect.suspend(() =>
+							Latch.isOpen(gates.full)
+								? source.run(...asked)
+								: (Effect.fail({ _tag: 'Rejected', rejection: FILLING }) as never)
+						)
+					);
 				}) as typeof source.run
 			}))
 		),

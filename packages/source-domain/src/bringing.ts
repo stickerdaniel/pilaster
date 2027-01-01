@@ -168,7 +168,7 @@ const HELD_FOR = 3_600_000;
 const MOST_PLACES = DIGITS.length ** TIME;
 const TIMES = ['createdAt', 'changedAt', 'archivedAt'] as const;
 const LATE = 'This time lies ahead of the clock of the server.';
-const FILLING = 'The list is still being filled. Start the script again in a moment.';
+const FILLING = 'The list is still being filled. Start the script again in a few minutes.';
 
 const thrownIn = (defect: unknown) =>
 	defect instanceof Error && Cause.isCause(defect.cause) ? Cause.squash(defect.cause) : defect;

@@ -1,7 +1,5 @@
 import type * as Domain from '@alchemy.run/domain';
-import type { Progress } from '@alchemy.run/domain/Projection';
 import * as Clock from 'effect/Clock';
-import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import { deletedIn } from './deletion.ts';
 import { listedFor } from './origin.ts';
@@ -10,6 +8,7 @@ import { isShownTo } from './references.ts';
 import { withheldFrom, type AnyRecord } from './sight.ts';
 import { hostOf, NOTHING } from './standing-of.ts';
 import type { Input, StandingFor, TakenSeen, Taking } from './standing.ts';
+import { isFull } from './table-full.ts';
 import {
 	PilasterTaken,
 	placeOf,
@@ -34,26 +33,6 @@ export interface Holder {
 	readonly state: unknown;
 	readonly record: Stored;
 }
-
-const PATIENCE = 3_000;
-
-const full = new WeakSet<Progress>();
-const patientUntil = new WeakMap<Progress, number>();
-
-const isFull = (progress: Progress): Effect.Effect<boolean> =>
-	Effect.gen(function* () {
-		if (full.has(progress)) return true;
-		if ((yield* progress.history).complete) {
-			full.add(progress);
-			return true;
-		}
-		const now = yield* Clock.currentTimeMillis;
-		const until = patientUntil.get(progress) ?? now + PATIENCE;
-		patientUntil.set(progress, until);
-		if (now >= until) return false;
-		yield* Effect.sleep('50 millis');
-		return yield* isFull(progress);
-	});
 
 const recordIn = (state: unknown) =>
 	deletedIn(state)
@@ -104,8 +83,7 @@ export const seenBy = Effect.fnUntraced(function* ({
 	const listed = listedFor(shown);
 	if (holder || coming !== undefined || !listed) return { ...seen, holder };
 
-	const progress = yield* listed.rows.Progress as Context.Key<never, Progress>;
-	if (!(yield* isFull(progress))) return { ...seen, holder, isFilling: true };
+	if (!(yield* isFull(listed))) return { ...seen, holder, isFilling: true };
 	const rows = yield* openPlaces(listed);
 	const alike = yield* rows.all({
 		where: {},

@@ -271,6 +271,12 @@ export const allWith =
 				({ noticesLive }) => noticesLive(setup.session, readings)
 			)
 		);
+		const tables = Layer.unwrap(
+			Effect.map(
+				Effect.promise(() => import('./server.ts')),
+				({ tablesLive }) => tablesLive(searched.map(({ listed }) => listed))
+			)
+		);
 		const layer = Layer.unwrap(
 			Effect.map(
 				Effect.promise(() => import('./server.ts')),
@@ -370,7 +376,7 @@ export const allWith =
 				Effect.promise(() => import('./server.ts')),
 				({ sealedIn }) => sealedIn(withSecrets)
 			),
-			guards: Layer.mergeAll(guardsWith(setup.person), ServerOnlyLive, notices),
+			guards: Layer.mergeAll(guardsWith(setup.person), ServerOnlyLive, notices, tables),
 			layer: resources
 				.reduce<AnyLayer>((merged, { layer }) => Layer.merge(merged, layer), layer)
 				.pipe(Layer.provide(linked))
