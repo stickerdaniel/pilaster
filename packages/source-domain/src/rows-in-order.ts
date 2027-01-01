@@ -2,6 +2,7 @@ import * as Effect from 'effect/Effect';
 import {
 	fileIn,
 	fileNameIn,
+	folded,
 	isPresent,
 	orderOf,
 	refuse,
@@ -41,7 +42,7 @@ export const searchedIn = (fields: Fields, row: AnyRow, field: string) => {
 	const read = fileIn(fields[field]) ? fileNameIn(cell) : cell;
 	const texts = spread(fields, { [field]: read });
 	return Object.fromEntries(
-		searchedPathsOf(field, fields[field]).map((path) => [path, textIn(texts[path]).toLowerCase()])
+		searchedPathsOf(field, fields[field]).map((path) => [path, folded(textIn(texts[path]))])
 	);
 };
 

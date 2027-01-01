@@ -7,10 +7,14 @@
 		".": "./src/index.ts",
 		"./internal": "./src/internal.ts"
 	},
+	"imports": {
+		"#repo/*": "@pilaster/*"
+	},
 	"scripts": {
 		"types": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
+		"@pilaster/core": "workspace:*",
 		"clsx": "2.1.1",
 		"effect": "4.2.1",
 		"tailwind-merge": "3.7.3"

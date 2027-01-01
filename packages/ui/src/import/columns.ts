@@ -1,4 +1,4 @@
-import { inLanguage, withMark, type Field, type Language } from '#repo/core/internal';
+import { folded, inLanguage, withMark, type Field, type Language } from '#repo/core/internal';
 
 export interface Target {
 	readonly field: Field;
@@ -37,11 +37,7 @@ export const targetsOf = (fields: readonly Field[]): readonly Target[] =>
 		];
 	});
 
-export const lettersOf = (name: string) =>
-	name
-		.toLowerCase()
-		.normalize('NFKD')
-		.replace(/[^\p{L}\p{N}]/gu, '');
+export const lettersOf = (name: string) => folded(name).replace(/[^\p{L}\p{N}]/gu, '');
 
 export const isNamedIn = (head: string, targets: readonly Target[]) => {
 	const plain = lettersOf(head);

@@ -9,7 +9,7 @@ import {
 	Input,
 	Select
 } from '#repo/components/internal';
-import { labelOf, unguarded } from '#repo/core/internal';
+import { folded, labelOf, unguarded } from '#repo/core/internal';
 import { Picker, type ReadChoices } from '#repo/fields/internal';
 import type { Kit } from '../pages/kit.ts';
 import {
@@ -56,7 +56,7 @@ export const textsIn = (book: Book, kit: Kit) => {
 	const leaders = leadersIn(book, kit);
 	return ({ line, cells }: Row) => [
 		String(line),
-		...leaders.map(({ at }) => (cells[at] ?? '').toLowerCase())
+		...leaders.map(({ at }) => folded(cells[at] ?? ''))
 	];
 };
 

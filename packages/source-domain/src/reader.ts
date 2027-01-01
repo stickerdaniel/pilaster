@@ -16,6 +16,7 @@ import {
 	fileFieldsOf,
 	fileNameIn,
 	filesIn,
+	folded,
 	hitOf,
 	holdsReferences,
 	holdsSeveral,
@@ -1306,7 +1307,7 @@ export const readerOf = <N extends string>(
 		const tags = Effect.fn(function* (asker: Person, field: string, term: string) {
 			if (!holds(asker as never)(resource.right.list)) return { entries: [], complete: false };
 			const inUse = yield* own.words(yield* select(asker, { search: '', filters: {} }), field);
-			const found = inUse.filter((word) => word.toLowerCase().includes(term)).sort(inOrder);
+			const found = inUse.filter((word) => folded(word).includes(term)).sort(inOrder);
 			return {
 				entries: found.slice(0, FIRST_CHOICES).map((word) => ({ id: word, label: word })),
 				complete: term === '' && found.length <= FIRST_CHOICES

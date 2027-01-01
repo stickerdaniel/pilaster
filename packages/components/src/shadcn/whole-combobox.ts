@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
+import { isFoundBy } from '#repo/core/internal';
 import { Avatar } from './avatar.ts';
 import {
 	comboboxFace,
@@ -89,15 +90,18 @@ export const WholeCombobox = Html.component({
 		const { id, label, items, chosen, invalid, describedBy, searchable } = h.props;
 		const avatar = (initials: string | undefined) =>
 			initials !== undefined && Avatar(h, { fallback: initials, class: '-my-0.5 size-6' });
+		const isFound = isFoundBy(text);
+		const offered = items.map(({ value, label, disabled }) => ({
+			value,
+			label,
+			disabled
+		}));
 		return ComboboxPrimitive(h, {
 			props: {
 				id,
 				open,
-				items: items.map(({ value, label, disabled }) => ({
-					value,
-					label,
-					disabled
-				})),
+				items: offered,
+				filteredItems: h.props.filtered ? undefined : offered.filter(({ label }) => isFound(label)),
 				value: chosen?.value ?? null,
 				inputValue: text,
 				inputInPopup: true,

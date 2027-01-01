@@ -13,6 +13,7 @@ import {
 } from '#repo/components/internal';
 import {
 	COPY_OF,
+	folded,
 	lineOf,
 	namingOf,
 	valueIn,
@@ -76,12 +77,12 @@ export interface Results {
 	readonly hint: { readonly title: string; readonly text: string } | null;
 }
 
-const wordsIn = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
+const wordsIn = (text: string) => folded(text).split(/\s+/).filter(Boolean);
 
 const fits = (typed: string) => {
 	const words = wordsIn(typed);
 	return ({ title, alias = '' }: Row) => {
-		const names = `${title} ${alias}`.toLowerCase();
+		const names = folded(`${title} ${alias}`);
 		return words.every((word) => names.includes(word));
 	};
 };
@@ -289,7 +290,8 @@ export const searchRowsOf = (
 
 	const lineIn = (kit: Kit, hit: Hit, term: string) => {
 		const { line, searched } = lineOf(kit.resource);
-		const holds = (text: string) => text.toLowerCase().includes(term.toLowerCase());
+		const sought = folded(term);
+		const holds = (text: string) => folded(text).includes(sought);
 		const textAt = (id: string) => textIn(kit, id, valueIn(kit.resource, hit, id), hit.labels[id]);
 		const shown = line.flatMap(textAt);
 		const isTold = [hit.title ?? '', ...shown].some(holds);

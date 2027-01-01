@@ -23,7 +23,7 @@ import {
 	UploadIcon,
 	type FileDropParts
 } from '#repo/components/internal';
-import { IMPORT } from '#repo/core/internal';
+import { folded, IMPORT } from '#repo/core/internal';
 import type { ReadChoices } from '#repo/fields/internal';
 import { blockLeaving } from '../action/block-leaving.ts';
 import { untilAnswered } from '../action/run.ts';
@@ -826,7 +826,7 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 				const groups = groupsIn(book);
 				const hasWrong = groups.length > 0;
 				const tab = hasWrong ? model.tab : 'good';
-				const sought = model.sought.trim().toLowerCase();
+				const sought = folded(model.sought).trim();
 				const textsOf = textsIn(book, kit);
 				const isSought = (row: Row) => textsOf(row).some((text) => text.includes(sought));
 				const found =

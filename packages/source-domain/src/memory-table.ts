@@ -1,6 +1,6 @@
 import { matches } from '@alchemy.run/domain/Filter';
 import * as Effect from 'effect/Effect';
-import type { RecordSchema } from '#repo/core/internal';
+import { folded, type RecordSchema } from '#repo/core/internal';
 import type { NamedLinks } from './deletion-rows.ts';
 import { cellOf } from './paging.ts';
 import { deletedWith, LINK, SEQ_LENGTH } from './past-rows.ts';
@@ -41,9 +41,10 @@ const meantBy = (rowsOf: RowsOf, refers: Sought['refers']) =>
 
 const finds = (schema: Fields, rowsOf: RowsOf, { term, fields, refers, begins }: Sought) => {
 	const matches = begins ? beginsWith : holdsTerm;
+	const sought = folded(term);
 	const meant = meantBy(rowsOf, refers);
 	return (row: AnyRow) =>
-		fields.some((field) => matches(schema, row, field, term)) ||
+		fields.some((field) => matches(schema, row, field, sought)) ||
 		meant.some(([field, ids]) => [cellOf(row, field)].flat().some((held) => ids.has(String(held))));
 };
 

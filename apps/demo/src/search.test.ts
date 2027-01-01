@@ -237,6 +237,50 @@ describe('what a person types', () => {
 			})
 		));
 
+	test('a list whose title begins with the text stands first, with and without its marks', () =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* openWith(() =>
+					Effect.succeed({
+						groups: [
+							...found('Rooms', 'Alte Straße').groups,
+							...found('Repairs', 'Straßenlampe').groups
+						],
+						unanswered: []
+					})
+				);
+				yield* search(session, 'strasse');
+				expect(options(session)).toEqual(['Straßenlampe', 'Alte Straße']);
+			})
+		));
+
+	test('the line of a record marks the letters that a person found, also when they typed others', () =>
+		run(
+			Effect.gen(function* () {
+				const rooms = set.rooms.map((room) =>
+					room.id === first.roomId ? { ...room, name: 'Große Straße 5' } : room
+				);
+				const { session } = yield* openDemo('office', '/house-rules', { ...few, rooms });
+				for (const typed of ['strasse', 'STRASSE', 'Straße']) {
+					yield* search(session, typed);
+					const marked = Locator.inside(
+						HtmlLocator.role('group', { name: 'Repairs' }),
+						Locator.attr('class', 'font-medium text-foreground')
+					);
+					expect(session.root.all(marked).map(text)).toContain('Straße');
+				}
+			})
+		));
+
+	test('a page is found by its letters, whatever marks a person types', () =>
+		run(
+			Effect.gen(function* () {
+				const { session } = yield* openDemo('office');
+				yield* search(session, 'höuse rulés');
+				expect(options(session)[0]).toMatch(/^House rules/);
+			})
+		));
+
 	test('a text without a match says so and names the text', () =>
 		run(
 			Effect.gen(function* () {

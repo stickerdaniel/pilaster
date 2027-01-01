@@ -413,7 +413,11 @@ test('a country is chosen by its name in the language of the page', () =>
 			const list = yield* visit('/stands');
 			expect(list.rows()).toHaveLength(2);
 			yield* list.pressButton('All countries');
-			yield* list.type(HtmlLocator.role('combobox', { name: 'Country' }), 'japan');
+			const typed = HtmlLocator.role('combobox', { name: 'Country' });
+			yield* list.type(typed, 'turkiye');
+			yield* list.expect(option('Türkiye')).toExist();
+			yield* list.expect(option('Japan')).toBeAbsent();
+			yield* list.type(typed, 'japan');
 			yield* press(list, option('Japan'));
 			expect(addressOf(list)).toBe('/stands?country=JP');
 			expect(list.rows()).toHaveLength(1);
