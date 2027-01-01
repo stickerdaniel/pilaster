@@ -221,12 +221,18 @@ const checkServed = (
 	{
 		reads,
 		exports
-	}: { readonly reads: AnyResource['reads'] | LensReads; readonly exports?: AnyResource['exports'] }
+	}: {
+		readonly reads: AnyResource['reads'] | LensReads;
+		readonly exports?: AnyResource['exports'];
+	},
+	secret?: Query
 ) => {
 	const served: readonly unknown[] = serves;
-	const unserved = Object.values<Query | undefined>({ ...reads, exports: exports?.query }).flatMap(
-		(query) => (query && !served.includes(query) ? [query] : [])
-	);
+	const unserved = Object.values<Query | undefined>({
+		...reads,
+		exports: exports?.query,
+		secret
+	}).flatMap((query) => (query && !served.includes(query) ? [query] : []));
 	if (unserved.length > 0)
 		refuse(unserved.map(({ queryName }) => `${apiName} does not serve ${queryName}`).join('\n'));
 };
@@ -401,7 +407,7 @@ export const connect = <A extends Domain.Api.Any>(api: A) => {
 		A['Client']['Identifier']
 	>;
 	const read = <R extends AnyResource>(resource: R, mapping: MappingOf<R>) => {
-		if (CHECKED) checkServed(api, resource);
+		if (CHECKED) checkServed(api, resource, mapping.secret);
 		return Effect.map(Connected, (connection) => sourceOf<R>(connection, resource, mapping));
 	};
 	const lensesOf = <R extends AnyResource>({ lenses }: R) =>

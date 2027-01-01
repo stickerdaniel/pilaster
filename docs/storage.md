@@ -242,7 +242,8 @@ Make the root key once with `openssl rand -base64 32`, and give it a name of let
 - A copy of the records beside an empty key database is closed for the same reason. Begin its table with [`restartSecrets`](#begin-the-keys-again).
 - After a restore of the events alone, the record is back and its password is gone. Type a new one.
 - A record whose key lies under a root key that the server does not have is closed too, and the other records stay open. The log names the record. Put the missing root key into `former`.
-- Without the root key or its database the server starts, and all other fields save. The page and the form say that the server cannot open or save the secret now, and the log names the setting that is missing.
+- Without the root key or its database the server starts, and all other fields save. The page and the form say that the server lacks its key, and the log names the setting that is missing.
+- `layerSecretsMemory(Redacted.make('a root key'))` from the same path keeps the keys in memory, for tests and a demo. They are gone when the server stops.
 - Keys in another place, such as `HostKeyStore` of Domain, do not work with `Admin.Secret` yet.
 
 A new root key changes no record and no history:

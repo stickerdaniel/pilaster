@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf } from '#repo/ui';
+import { Accounts } from './accounts/Accounts.ts';
 import { CurrentPerson, holds } from './acting.ts';
 import { Bookings } from './bookings/Bookings.ts';
 import { DemoApi } from './demo.ts';
@@ -87,7 +88,7 @@ const panelWith = (...dashboards: readonly Admin.AnyDashboard[]) =>
 	pagesOf(
 		class extends Admin.Panel('TestAdmin', {
 			serves: DemoApi,
-			resources: [Bookings, Rooms, Repairs, Parts, Locations, Checklists, Firms, Quotes],
+			resources: [Bookings, Rooms, Repairs, Parts, Locations, Accounts, Checklists, Firms, Quotes],
 			dashboards
 		}) {},
 		{
@@ -167,8 +168,8 @@ test('the dashboard is the first page after the sign-in and the first entry of t
 				'Archived by me',
 				'Parts',
 				'Locations',
+				'Accounts',
 				'Checklists',
-				'Firms',
 				'House rules'
 			]);
 		})
@@ -452,8 +453,8 @@ test('without a metric for a person, the dashboard is in no menu and the first l
 				'Repairs',
 				'Parts',
 				'Locations',
-				'Checklists',
-				'Firms'
+				'Accounts',
+				'Checklists'
 			]);
 			const linked = yield* opens(url, { person, views, url: '/overview' });
 			expect(linked.history.current().url).toBe('/rooms');

@@ -26,6 +26,7 @@ import {
 	MayOpenRooms
 } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
+import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { button, visit } from './app.ts';
@@ -34,6 +35,7 @@ import { within } from './forms.ts';
 import { withRows } from './rows.ts';
 
 const OFFICE = '1';
+export const RECEPTION = '10';
 
 const Mailbox = Schema.Struct({
 	id: Schema.String,
@@ -61,6 +63,7 @@ class MailboxRecord extends Records.Aggregate('Mailbox', {
 	right: MayOpenRooms,
 	reveals: MayChangeRooms,
 	when: { doorCode: { while: { door: ['code'] }, needed: true } },
+	access: { doorCode: { hidden: ({ person }) => person.role !== 'office' } },
 	commands: [SetPassword],
 	decide: { SetPassword: (_, { password }) => ({ password }) }
 }) {}
@@ -119,14 +122,9 @@ export const openPost = Effect.fn(function* ({ closed = false } = {}) {
 		)
 	);
 	const { persons } = yield* Effect.provide(Tables, services);
-	yield* persons.write([
-		{
-			id: OFFICE,
-			row: { id: OFFICE, name: 'Arlo Ashdown', role: 'office', teamIds: [] },
-			stream: 'script',
-			seq: 1
-		}
-	]);
+	yield* persons.write(
+		[OFFICE, RECEPTION].map((id) => ({ id, row: personWith(id), stream: 'script', seq: 1 }))
+	);
 	const client = withRows(
 		yield* Effect.provide(
 			PostApi.clientInProcess,
@@ -154,8 +152,8 @@ export const openPost = Effect.fn(function* ({ closed = false } = {}) {
 		holds,
 		account: ({ name }) => ({ name, detail: 'Post' })
 	});
-	const open = Effect.fn(function* (url: string) {
-		const session = yield* visit('', { url, person: OFFICE, views, measured: true });
+	const open = Effect.fn(function* (url: string, person = OFFICE) {
+		const session = yield* visit('', { url, person, views, measured: true });
 		yield* session.answered;
 		const press = (at: Parameters<typeof session.click>[0]) =>
 			Effect.andThen(session.click(at), session.answered);
