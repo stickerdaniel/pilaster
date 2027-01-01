@@ -147,3 +147,17 @@ test('the keys of a page work after a click beside the text', async ({ page, ful
 	await page.keyboard.press('d');
 	await expect(page).toHaveURL(/view=day/);
 });
+
+test('Tab passes over a table that stood behind a form', async ({ page, full }) => {
+	await page.setViewportSize({ width: 390, height: 600 });
+	const { settled } = await open(page, full, { path: `/rooms/${set.rooms[0]?.id}/edit` });
+	await settled(/./);
+	await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+	const table = page.locator('[data-slot=table-container]').first();
+	const first = table.locator('a[href], button').filter({ visible: true }).first();
+	await tabTo(first);
+	await page.keyboard.press('Shift+Tab');
+	await expect(table).not.toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(first).toBeFocused();
+});

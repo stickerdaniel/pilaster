@@ -10,9 +10,7 @@ export const SCROLL_RING =
 	'outline-hidden [&[role=region]:focus-visible]:ring-3 [&[role=region]:focus-visible]:ring-ring/50 [&[role=region]:focus-visible]:ring-inset';
 
 const isStop = (element: HTMLElement) =>
-	element.tabIndex >= 0 &&
-	!element.matches(':disabled') &&
-	element.checkVisibility({ visibilityProperty: true });
+	element.tabIndex >= 0 && !element.matches(':disabled') && element.checkVisibility();
 
 const isLarger = (box: HTMLElement) =>
 	box.scrollHeight > box.clientHeight || box.scrollWidth > box.clientWidth;
