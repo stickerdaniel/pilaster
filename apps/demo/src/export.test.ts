@@ -574,7 +574,7 @@ const setup = {
 	panel: QuotedAdmin,
 	fieldTypes,
 	bound: bindFields(QuotedAdmin, fieldTypes),
-	routes: {},
+	routes: { base: () => '' },
 	personOf: personWith,
 	holds: (id: string) => holds(personWith(id)),
 	cellsOf: () => ({})
