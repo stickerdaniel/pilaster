@@ -11,8 +11,7 @@ import * as Admin from '#repo/core';
 import { PanelSource } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
-import { holds, MayChangeRooms, MayListBookings, MayOpenRooms } from '../acting.ts';
-import { personWith } from '../ChoosePerson.ts';
+import { CurrentPerson, holds, MayChangeRooms, MayListBookings, MayOpenRooms } from '../acting.ts';
 import { button, visit } from '../testing/app.ts';
 import { readsWith, sourceOf } from '../testing/street.ts';
 
@@ -103,7 +102,7 @@ const setup = {
 	title: 'Shelves',
 	fieldTypes,
 	sources,
-	person: personWith,
+	person: CurrentPerson,
 	holds,
 	account: ({ name }: { readonly name: string }) => ({ name, detail: '' })
 };
@@ -483,7 +482,7 @@ test('a panel names the lens that has no source', async () => {
 		title: 'Shelves',
 		fieldTypes,
 		sources: Layer.succeed(queriesOf(Shelves).Source, shelves as never) as typeof sources,
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: '' })
 	});

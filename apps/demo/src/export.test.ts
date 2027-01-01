@@ -13,7 +13,7 @@ import { pagesOf } from '#repo/ui';
 import { entryOf, kitOf } from '#repo/ui/internal';
 import { bookOf } from '../../../packages/ui/src/import/book.ts';
 import { takesOf } from '../../../packages/ui/src/import/takes.ts';
-import { holds } from './acting.ts';
+import { CurrentPerson, holds } from './acting.ts';
 import { Bookings } from './bookings/Bookings.ts';
 import { Checklists } from './checklists/Checklists.ts';
 import { personWith } from './ChoosePerson.ts';
@@ -483,7 +483,7 @@ const quoted = pagesOf(QuotedAdmin, {
 	title: 'Quoted',
 	fieldTypes,
 	sources: DemoSources,
-	person: personWith,
+	person: CurrentPerson,
 	holds,
 	account: ({ name }) => ({ name, detail: '' })
 });

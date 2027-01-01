@@ -17,9 +17,15 @@ import {
 } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
 import { SecretKeys } from '../../../../packages/source-domain/src/secret-service.ts';
-import { ActingPerson, carry, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import {
+	ActingPerson,
+	carry,
+	CurrentPerson,
+	holds,
+	MayChangeRooms,
+	MayOpenRooms
+} from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { button, visit } from './app.ts';
@@ -144,7 +150,7 @@ export const openPost = Effect.fn(function* ({ closed = false } = {}) {
 		title: 'Post',
 		fieldTypes,
 		sources: post.sources(Mailboxes).pipe(Layer.provide(post.layer), Layer.provide(asCaller)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Post' })
 	});

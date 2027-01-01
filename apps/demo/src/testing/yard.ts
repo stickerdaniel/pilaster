@@ -4,13 +4,21 @@ import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
+import * as Struct from 'effect/Struct';
 import * as Admin from '#repo/core';
+import { PanelSource } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import { connect, RecordStore } from '#repo/source-domain';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
-import { carry, holds, MayChangeRooms, MayListBookings, MayOpenRooms } from '../acting.ts';
+import {
+	carry,
+	CurrentPerson,
+	holds,
+	MayChangeRooms,
+	MayListBookings,
+	MayOpenRooms
+} from '../acting.ts';
 import { GuardsLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { besideThePage } from './beside-the-page.ts';
@@ -173,6 +181,19 @@ export const openYard = Effect.gen(function* () {
 		)
 	);
 	const gates = { reads: Latch.makeUnsafe(true), writes: Latch.makeUnsafe(true) };
+	const pulses = { tellWho: true };
+	const telling = Layer.effect(
+		PanelSource,
+		Effect.map(PanelSource, ({ pulse, ...panel }) => ({
+			...panel,
+			...(pulse && {
+				pulse: (asked: Parameters<typeof pulse>[0]) =>
+					Effect.map(pulse(asked), (answer) =>
+						pulses.tellWho ? answer : Struct.omit(answer, ['person'])
+					)
+			})
+		}))
+	);
 	const gated = Layer.effect(
 		Source,
 		Effect.map(Source, (source) => ({
@@ -186,10 +207,12 @@ export const openYard = Effect.gen(function* () {
 	const views = pagesOf(YardAdmin, {
 		title: 'Yard',
 		fieldTypes,
-		sources: gated.pipe(Layer.provideMerge(sources.pipe(Layer.provide(asCaller)))),
-		person: personWith,
+		sources: Layer.merge(gated, telling).pipe(
+			Layer.provideMerge(sources.pipe(Layer.provide(asCaller)))
+		),
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Yard' })
 	});
-	return { client, sourcesFor, views, rank, line, gates };
+	return { client, sourcesFor, views, rank, line, gates, pulses };
 });

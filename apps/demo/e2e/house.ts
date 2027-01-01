@@ -31,7 +31,7 @@ const freed = (what: 'steps' | 'receipts' | 'answers') =>
 		until: () => sessionStorage.getItem('house-holds') !== what
 	});
 const personNow = (): string =>
-	JSON.parse(localStorage.getItem('admin/session') ?? '{}').person ?? '1';
+	JSON.parse(localStorage.getItem('admin/session') ?? '{}').person?.id ?? '1';
 let questions = 0;
 Object.assign(window, { questions: () => questions });
 

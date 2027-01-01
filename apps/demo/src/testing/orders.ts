@@ -9,8 +9,7 @@ import { Locator } from 'effect/ui/testing';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
-import { holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
-import { personWith } from '../ChoosePerson.ts';
+import { CurrentPerson, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
 import { button, surface, visit } from './app.ts';
 import { readsWith, sourceOf } from './street.ts';
 
@@ -259,7 +258,7 @@ export const openOrders = Effect.fn(function* (
 				sourceOf('Vaults', [{ id: 'gold', name: 'Gold' }], []) as never
 			)
 		),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: '' }),
 		views: { Rules: { page: Text }, Safety: { page: Text } }

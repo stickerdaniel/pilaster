@@ -189,7 +189,8 @@ export const Pulse = Schema.Struct({
 	),
 	here: Schema.optionalKey(WhoIsHere),
 	notices: Schema.optionalKey(Notices),
-	waiting: Schema.optionalKey(Schema.Array(Waiting))
+	waiting: Schema.optionalKey(Schema.Array(Waiting)),
+	person: Schema.optionalKey(Schema.Json)
 });
 export type Pulse = typeof Pulse.Type;
 
