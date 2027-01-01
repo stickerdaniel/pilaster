@@ -30,9 +30,7 @@ const takeOpener = (marker: HTMLElement) => {
 	document.querySelector(`[${FINAL_FOCUS}="${CSS.escape(id)}"]`)?.removeAttribute(FINAL_FOCUS);
 	const { activeElement, body } = document;
 	if (activeElement && activeElement !== body) return activeElement;
-	const opener = openersLeft.find(
-		(element) => element.isConnected && surrounding(element) === surrounding(marker)
-	);
+	const opener = openersLeft.find((element) => surrounding(element) === surrounding(marker));
 	opener?.setAttribute(FINAL_FOCUS, id);
 	return opener;
 };

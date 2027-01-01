@@ -196,6 +196,10 @@ for (const { change, from, to } of [
 		const question = page.getByRole('alertdialog');
 		await expect(question.locator(':focus')).toHaveCount(1);
 		await turnTo(page, from);
+		await question.getByRole('button', { name: 'Keep editing' }).click();
+		await expect(question).toHaveCount(0);
+		await expect(surface(page, 'Decline').and(page.locator(':focus, :has(:focus)'))).toHaveCount(1);
+		await button(page, 'Cancel').click();
 		await question.getByRole('button', { name: 'Discard' }).click();
 		await expect(surface(page, 'Decline')).toHaveCount(0);
 		await expect(button(page, 'Decline')).toBeFocused();
@@ -217,3 +221,26 @@ for (const { change, from, to } of [
 		await expect(menu).toBeFocused();
 	});
 }
+
+test('a person who opens the search by its key gets back to where they were, not to its button', async ({
+	page,
+	full
+}) => {
+	const search = page.getByRole('dialog', { name: 'Search' });
+	await page.setViewportSize(WIDE);
+	await open(page, full, { path: `/bookings/${requested?.id}` });
+	await button(page, 'Search everything').click();
+	await expect(search.locator(':focus')).toHaveCount(1);
+	await turnTo(page, PHONE);
+	await expect(search.locator(':focus')).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(search).toHaveCount(0);
+	await expect(button(page, 'Search everything')).toBeFocused();
+
+	await button(page, 'Decline').focus();
+	await page.keyboard.press('ControlOrMeta+k');
+	await expect(search.locator(':focus')).toHaveCount(1);
+	await page.keyboard.press('Escape');
+	await expect(search).toHaveCount(0);
+	await expect(button(page, 'Decline')).toBeFocused();
+});
