@@ -134,11 +134,17 @@ test('the application sets its own text for the sign-in and keeps the usual one 
 		const { url, endSessionsOf } = yield* startDemo(few);
 		const first = { title: 'Who are you?', text: 'Pick your name to open the front desk.' };
 		const dialog = HtmlLocator.role('alertdialog');
-		const session = yield* visit(url, { person: null, texts: { first } });
+		const session = yield* visit(url, {
+			person: null,
+			atSignIn: { title: 'Acme admin', texts: { first } }
+		});
 		yield* session.expect(Locator.inside(dialog, Locator.text(first.title))).toExist();
 		yield* session.expect(Locator.inside(dialog, Locator.text(first.text))).toExist();
 
-		const later = yield* visit(url, { person: '4', texts: { first } });
+		const later = yield* visit(url, {
+			person: '4',
+			atSignIn: { title: 'Acme admin', texts: { first } }
+		});
 		yield* later.answered;
 		yield* endSessionsOf('4');
 		yield* later.setVisible(false);

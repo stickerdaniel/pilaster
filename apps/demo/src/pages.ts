@@ -66,5 +66,7 @@ export const { routes: AppRoute, home: HOME } = pages;
 export const DemoSessions = Sessions.layer({
 	ended: SessionEnded,
 	home: HOME,
+	title: pages.title,
+	logo: pages.logo,
 	person: CurrentPerson
 });

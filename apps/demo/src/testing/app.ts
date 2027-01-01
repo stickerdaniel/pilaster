@@ -22,7 +22,7 @@ import {
 	Sessions,
 	SignIn,
 	TabEvents,
-	type SignInTexts
+	type SessionOptions
 } from '#repo/ui/internal';
 import { CurrentPerson, SessionEnded } from '../acting.ts';
 import { ChoosePerson } from '../ChoosePerson.ts';
@@ -128,7 +128,7 @@ export const visit = Effect.fn(function* (
 			readonly routes: Route.AnyUnion;
 		};
 		readonly signIn?: Component.Mountable<typeof SignIn.props.Type, never, Sessions>;
-		readonly texts?: Partial<SignInTexts>;
+		readonly atSignIn?: Pick<SessionOptions, 'title' | 'logo' | 'texts'>;
 		readonly measured?: boolean;
 		readonly wide?: boolean;
 	} = {}
@@ -184,12 +184,12 @@ export const visit = Effect.fn(function* (
 		Layer.merge((options.views ?? pages).layer, SignIn.toLayer(options.signIn ?? ChoosePerson))
 			.pipe(
 				Layer.provideMerge(
-					(options.texts
+					(options.atSignIn
 						? Sessions.layer({
 								ended: SessionEnded,
 								home: HOME,
 								person: CurrentPerson,
-								texts: options.texts
+								...options.atSignIn
 							})
 						: DemoSessions
 					).pipe(Layer.provide(KeyValueStore.layerStorage(() => storageOver(signedIn))))

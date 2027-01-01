@@ -209,6 +209,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person extends
 	return {
 		routes,
 		home: '/',
+		title,
 		logo,
 		person,
 		layer: SignedInApp.toLayer(App),

@@ -6,7 +6,7 @@ import { Locator } from 'effect/ui/testing';
 import { expect, test, vi } from 'vitest';
 import { emailSignIn, SignInRefused } from '#repo/ui';
 import { tokenOf } from './acting.ts';
-import { personWith } from './ChoosePerson.ts';
+import { ChoosePerson, personWith } from './ChoosePerson.ts';
 import { generateFixtures, threeBookings } from './fixtures.ts';
 import { button, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
@@ -147,3 +147,23 @@ test('a person who does not fit the class opens nothing, and no line of the log 
 	expect(lines.join()).toContain('role');
 	expect(lines.join()).not.toContain(token);
 });
+
+const heading = HtmlLocator.role('heading', { level: 2 });
+const byEmail = emailSignIn(() => ada);
+
+for (const { kind, signIn } of [
+	{ kind: 'an email', signIn: byEmail },
+	{ kind: 'the own page of a project', signIn: ChoosePerson }
+])
+	test(`the sign-in with ${kind} names a panel without a logo, and leaves the rest to a logo`, () =>
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(threeBookings(set));
+			for (const { logo, says } of [
+				{ logo: undefined, says: 'Sign in to Acme admin' },
+				{ logo: '/logo.svg', says: 'Sign in' }
+			]) {
+				const atSignIn = { title: 'Acme admin', logo };
+				const session = yield* visit(url, { person: null, signIn, atSignIn });
+				yield* session.expect(heading).toHaveText(says);
+			}
+		}).pipe(Effect.scoped, Effect.runPromise));
