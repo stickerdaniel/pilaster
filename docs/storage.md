@@ -7,7 +7,7 @@ The admin has two stores:
 
 ## In memory
 
-`Domain.InMemory` and `RecordStore.layerMemory` keep both in the server's memory. They fit tests and a first look. Everything is gone after a restart.
+`Domain.InMemory` and `RecordStore.layerMemory` keep both in the server's memory. They fit tests and a first look. Everything is gone after a restart. When you restart such a server while a person exports a list, they can get a file without the last rows, and the page calls it saved.
 
 ```ts src/server.ts
 const ShopLive = resources.guards.pipe(
