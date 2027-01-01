@@ -11,15 +11,17 @@ import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
-import { ListFilling, RecordStore } from './index.ts';
+import { FileStore } from './files/index.ts';
+import { ListFilling, RecordMissing, RecordStore, snapshotOf } from './index.ts';
 import { listedFor } from './origin.ts';
 import { DELETIONS_NAME } from './postgres-deletions.ts';
 import { layerPostgres } from './postgres.ts';
 import type { Journal } from './store.ts';
 import { oneProcessWith } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
-import { openAccounts, plain } from './testing/accounts.ts';
-import { carry, guardsLive, MaySeeShelves, Records } from './testing/workshop.ts';
+import { openAccounts, plain, plainVault } from './testing/accounts.ts';
+import { makeBucket, PDF } from './testing/tools.ts';
+import { carry, guardsLive, MaySeeShelves, Records, SignedIn } from './testing/workshop.ts';
 import { whole } from './whole-live.ts';
 
 const LONG = 90_000;
@@ -40,21 +42,44 @@ const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
 const NEW_FIELDS = {
 	none: {},
 	needed: { level: Schema.Int },
-	withFirstValue: { level: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))) }
+	withFirstValue: { level: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1))) },
+	file: {
+		paper: Schema.NullOr(Admin.Attachment({ most: '1 MB' })).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null))
+		)
+	},
+	secret: {
+		code: Schema.NullOr(Admin.Secret(Schema.String)).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null))
+		)
+	}
 };
 
 interface Release {
 	readonly version?: number;
 	readonly adds?: keyof typeof NEW_FIELDS;
+	readonly ordered?: boolean;
+	readonly greets?: boolean;
 }
 
-const innAt = ({ version = 0, adds = 'none' }: Release) => {
+const innAt = ({ version = 0, adds = 'none', ordered = true, greets = false }: Release) => {
 	const Guest = Schema.Struct({ ...Named.fields, ...NEW_FIELDS[adds] }) as unknown as typeof Named;
+	class GuestGreeted extends Domain.Event('GuestGreeted', snapshotOf(Guest)) {}
+	class GreetGuest extends Domain.Command('GreetGuest', {
+		middleware: [SignedIn, MaySeeShelves],
+		input: { id: Schema.String },
+		events: [GuestGreeted],
+		rejects: [RecordMissing]
+	}) {}
 	class GuestRecord extends Records.Aggregate('Guest', {
 		schema: Guest,
 		right: MaySeeShelves,
 		deletes: MaySeeShelves,
-		ordered: true
+		ordered: ordered as true,
+		...((adds === 'secret' ? { reveals: MaySeeShelves } : {}) as object),
+		...((greets
+			? { commands: [GreetGuest], decide: { GreetGuest: () => ({ name: 'Greeted' }) } }
+			: {}) as object)
 	}) {}
 	class RoomRecord extends Records.Aggregate('Room', { schema: Named, right: MaySeeShelves }) {}
 	const Stay = Schema.Struct({
@@ -72,6 +97,7 @@ const innAt = ({ version = 0, adds = 'none' }: Release) => {
 		...shown,
 		from: GuestRecord,
 		title: 'name',
+		sorts: ['name'],
 		exports: MaySeeShelves
 	}) {}
 	class Rooms extends Records.Resource('Rooms', { ...shown, from: RoomRecord, title: 'name' }) {}
@@ -155,6 +181,8 @@ const openInn = Effect.gen(function* () {
 					}).pipe(Layer.provide(database), Layer.orDie)
 				),
 				Layer.provideMerge(storeWith(layerPostgres(database), change)),
+				Layer.provideMerge(Layer.succeed(FileStore, makeBucket().store)),
+				Layer.provideMerge(plainVault),
 				Layer.provideMerge(
 					Logger.layer([Logger.make(({ message }) => void told.push(String(message)))])
 				)
@@ -167,8 +195,13 @@ const openInn = Effect.gen(function* () {
 		const guests = Effect.map(ada.GuestPage({ ...everyGuest, take: 25 }), ({ entries }) =>
 			entries.map(({ record }) => record)
 		);
-		const exported = Effect.map(ada.GuestExport({ ...everyGuest, fields: ['name'] }), ({ rows }) =>
-			rows.map(({ record }) => record.name)
+		const exported = Effect.map(
+			ada.GuestExport({
+				...everyGuest,
+				...(release.ordered === false && { sort: { by: 'name', descending: false } }),
+				fields: ['name']
+			}),
+			({ rows }) => rows.map(({ record }) => record.name)
 		);
 		const full = Effect.forEach(
 			schemas,
@@ -493,6 +526,143 @@ test(
 				expect((yield* eventually(held, (found) => found?.seq === 2))?.row).toBe(before?.row);
 				yield* here(whole(listedFor(schema) ?? expect.fail('no list shows accounts')));
 				expect(yield* held).toEqual({ ...before, seq: 2 });
+			})
+		),
+	LONG
+);
+
+interface Newer {
+	readonly does: string;
+	readonly older: Release;
+	readonly newer: Release;
+	readonly event: string;
+	readonly act: (client: Anything, id: string) => Effect.Effect<unknown, unknown>;
+}
+type Anything = Readonly<Record<string, (input: object) => Effect.Effect<unknown, unknown>>>;
+
+const NEWER: readonly Newer[] = [
+	{
+		does: 'an order',
+		older: { ordered: false },
+		newer: { ordered: true },
+		event: 'GuestReordered',
+		act: ({ ReorderGuest }, id) => ReorderGuest!({ id, after: null, before: 'ann' })
+	},
+	{
+		does: 'an action with an event of its own',
+		older: {},
+		newer: { greets: true },
+		event: 'GuestGreeted',
+		act: ({ GreetGuest }, id) => GreetGuest!({ id })
+	},
+	{
+		does: 'a file field',
+		older: {},
+		newer: { adds: 'file' },
+		event: 'GuestFileRequested',
+		act: ({ RequestGuestFile }, id) => RequestGuestFile!({ id, field: 'paper', ...PDF })
+	},
+	{
+		does: 'a secret',
+		older: {},
+		newer: { adds: 'secret' },
+		event: 'GuestSecretShown',
+		act: ({ GuestSecret }, id) => GuestSecret!({ id, field: 'code' })
+	}
+];
+
+test.each(NEWER)(
+	'after the way back from a release with $does, the file has each record',
+	({ older, newer, event, act }) =>
+		run(
+			Effect.gen(function* () {
+				const { serve } = yield* openInn;
+				const first = yield* serve(older);
+				for (const id of ['ann', 'ben']) yield* first.ada.CreateGuest({ id, name: id });
+				yield* first.full;
+				yield* first.stop;
+				const next = yield* serve({ version: 1, ...newer });
+				const client = next.ada as unknown as Anything;
+				const code = (id: string) =>
+					newer.adds === 'secret' && {
+						code: { subject: `Guest/${id}`, box: 'plain."open sesame"' }
+					};
+				yield* client['CreateGuest']!({ id: 'dan', name: 'dan', ...code('dan') });
+				yield* client['CreateGuest']!({ id: 'eve', name: 'eve', ...code('eve') });
+				yield* client['UpdateGuest']!({
+					id: 'ben',
+					revision: 1,
+					changes: { name: 'ben', ...code('ben') }
+				});
+				for (const id of ['ben', 'dan', 'eve']) yield* act(client, id);
+				yield* client['UpdateGuest']!({
+					id: 'dan',
+					revision: newer.greets ? 2 : 1,
+					changes: { name: 'dora' }
+				});
+				yield* next.stop;
+				let writes = 0;
+				const back = yield* serve({
+					...older,
+					change: ({ table }) => ({
+						table: (shape) =>
+							Effect.map(table(shape), (opened) => ({
+								...opened,
+								write: (rows) =>
+									Effect.andThen(
+										Effect.sync(() => (writes += 1)),
+										opened.write(rows)
+									)
+							}))
+					})
+				});
+				expect((yield* eventually(back.exported, () => true)).toSorted()).toEqual([
+					'ann',
+					'ben',
+					'dora',
+					'eve'
+				]);
+				const before = writes;
+				yield* back.exported;
+				expect(writes).toBe(before);
+				expect(back.told.filter((line) => line.includes(event))).toEqual([
+					expect.stringContaining('Guests shows 3 records')
+				]);
+			})
+		),
+	LONG
+);
+
+test(
+	'a row that an older release wrote without an event is right once the newer one is back',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { serve, rowsIn } = yield* openInn;
+				const newer = yield* serve({ greets: true });
+				const greet = (id: string) =>
+					(newer.ada as unknown as Anything)['GreetGuest']!({ id }) as Effect.Effect<unknown>;
+				for (const id of ['ann', 'ben']) {
+					yield* newer.ada.CreateGuest({ id, name: id });
+					yield* greet(id);
+				}
+				yield* newer.ada.ArchiveGuest({ id: 'ben' });
+				const right = yield* eventually(
+					rowsIn('Guests'),
+					(rows) =>
+						rows.length === 2 && rows.every(({ seen }, nth) => seen.includes(`: ${nth + 2}`))
+				);
+				yield* newer.stop;
+				const older = yield* serve({ version: 1, stalled: FILL_BY_DOMAIN });
+				yield* older.full;
+				expect((yield* rowsIn('Guests.1')).map(({ seen }) => seen)).toEqual([
+					expect.stringContaining('1'),
+					expect.stringContaining('lacks past')
+				]);
+				yield* older.stop;
+				const again = yield* serve({ version: 1, greets: true, stalled: FILL_BY_DOMAIN });
+				yield* again.full;
+				expect(yield* rowsIn('Guests.1')).toEqual(right);
 			})
 		),
 	LONG

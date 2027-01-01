@@ -570,6 +570,8 @@ Never lower the number. The same steps apply after a new language in `Admin.Lang
 
 An older release writes its changes into the older table alone. When the newer release starts again, its server compares each table with the events and writes the rows that are missing or old. It does the same after a deploy with several runners, where an older one served beside a newer one. Afterwards it looks every 30 seconds, and at the start of each export, for records that were saved in between. Until you raise `version` by one more, a later change of such a record can take that long to reach the list.
 
+A record can have an event that the older release does not know, for example of a new action. The older release leaves this event out. Its list and its exports have the record with what the other events say, and the log names it once. The newer release completes the row when it starts again.
+
 The server finds the events when they stand in the same database as the tables, as in the shop above. A list over `Records.ByHand` is left out, because its pages read a log that Domain fills. Raise `version` of such a resource by one after each way back, and after a deploy where an older runner served beside a newer one.
 
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.

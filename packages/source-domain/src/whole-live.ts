@@ -37,12 +37,19 @@ const CLOCKS_DIFFER = 120_000;
 const COMPARED_AT_ONCE = 1000;
 const READ_AT_ONCE = 100;
 const WRITTEN_AT_ONCE = 4;
+const NAMED_AT_MOST = 5;
 const LOOK_AGAIN = Schedule.min([Schedule.exponential('1 second'), Schedule.spaced(LOOKS_EVERY)]);
 
 interface Target {
 	readonly table: Table<AnyRecord>;
 	readonly rows: RowsFrom;
 	readonly isPast: boolean;
+	readonly left: Map<string, number>;
+}
+
+interface Written extends Kept {
+	readonly reaches: number;
+	readonly unknown: readonly string[];
 }
 
 const readerFor = ({ origin: { aggregate } }: Listed) => {
@@ -52,23 +59,40 @@ const readerFor = ({ origin: { aggregate } }: Listed) => {
 			Schema.decodeUnknownEffect(Schema.toCodecJson(event as unknown as Schema.Codec<AnyEvent>))
 		])
 	);
-	const decoded = (event: KeptEvent['event']): Effect.Effect<AnyEvent, unknown> =>
-		codecs.get(event._tag)?.(event) ?? Effect.fail(`The event ${event._tag} is unknown`);
-	return ({ event, envelope }: KeptEvent) =>
-		Effect.map(decoded(event), (read): Heard => ({
-			event: read,
-			envelope: {
-				...envelope,
-				at: DateTime.makeUnsafe(envelope.at),
-				correlationId: envelope.correlationId ?? envelope.commandId
-			}
-		}));
+	return (events: readonly KeptEvent[]) => {
+		const [known, unknown] = Arr.partition(events, ({ event, envelope }) => {
+			const decoded = codecs.get(event._tag)?.(event);
+			return decoded ? Result.succeed({ decoded, envelope }) : Result.fail(event._tag);
+		});
+		const heard = Effect.forEach(known, ({ decoded, envelope }) =>
+			Effect.map(decoded, (event): Heard => ({
+				event,
+				envelope: {
+					...envelope,
+					at: DateTime.makeUnsafe(envelope.at),
+					correlationId: envelope.correlationId ?? envelope.commandId
+				}
+			}))
+		);
+		return { unknown, heard };
+	};
 };
 
 const targetsOf = Effect.fnUntraced(function* (listed: Listed) {
-	const rows: Target = { table: yield* openRows(listed), rows: rowsOf(listed), isPast: false };
+	const rows: Target = {
+		table: yield* openRows(listed),
+		rows: rowsOf(listed),
+		isPast: false,
+		left: new Map()
+	};
 	if (!listed.past) return [rows];
-	return [rows, { table: yield* openPast(listed), rows: pastRowsOf(listed), isPast: true }];
+	const past: Target = {
+		table: yield* openPast(listed),
+		rows: pastRowsOf(listed),
+		isPast: true,
+		left: new Map()
+	};
+	return [rows, past];
 });
 
 const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
@@ -78,13 +102,41 @@ const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
 	const targets = yield* targetsOf(listed);
 	const read = readerFor(listed);
 
-	const lackingIn = ({ table }: Target, among: readonly Kept[]) =>
-		Effect.map(table.seen(among.map(({ id }) => id)), (standing) =>
-			among.filter(({ id, version }) => {
-				const seen = standing.get(id);
-				return !seen || seen.lacksPast || seen.seqIn(`${aggregateName}/${id}`) < version;
-			})
+	const standingIn = ({ table }: Target, among: readonly Kept[]) =>
+		Effect.map(table.seen(among.map(({ id }) => id)), (standing) => ({ id, version }: Kept) => {
+			const seen = standing.get(id);
+			const seq = seen?.seqIn(`${aggregateName}/${id}`) ?? 0;
+			return {
+				seq,
+				lacksPast: seen?.lacksPast,
+				isLacking: !seen || seen.lacksPast || seq < version
+			};
+		});
+
+	const lackingIn = (target: Target, among: readonly Kept[]) =>
+		Effect.map(standingIn(target, among), (standing) =>
+			among.filter(
+				(kept) => (target.left.get(kept.id) ?? 0) < kept.version && standing(kept).isLacking
+			)
 		);
+
+	const leave = Effect.fnUntraced(function* (
+		{ left, isPast }: Target,
+		incomplete: readonly Written[]
+	) {
+		const fresh = incomplete.filter(({ id }) => !left.has(id));
+		for (const { id, version } of incomplete) left.set(id, version);
+		if (isPast || fresh.length === 0) return;
+		const unknown = [...new Set(fresh.flatMap(({ unknown }) => unknown))];
+		const some = fresh.slice(0, NAMED_AT_MOST).map(({ id }) => id);
+		const reason =
+			unknown.length > 0
+				? `This release does not know ${unknown.join(', ')}`
+				: 'Some of their events are gone';
+		yield* Effect.logWarning(
+			`The list ${listed.resourceName} shows ${fresh.length} ${fresh.length === 1 ? 'record' : 'records'} only as far as it can read the events: ${some.join(', ')}${fresh.length > some.length ? ' and others' : ''}. ${reason}`
+		);
+	});
 
 	const withoutEnd = Effect.fnUntraced(function* (
 		{ table, isPast }: Target,
@@ -97,10 +149,11 @@ const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
 	});
 
 	const readAll = Effect.fnUntraced(function* (kept: Kept, events: readonly KeptEvent[]) {
-		const heard = yield* Effect.result(Effect.forEach(events, read));
+		const { heard: decoded, unknown } = read(events);
+		const heard = yield* Effect.result(decoded);
 		if (Result.isSuccess(heard)) {
 			look.unread.delete(kept.id);
-			return heard.success;
+			return { heard: heard.success, unknown };
 		}
 		if (!look.unread.has(kept.id))
 			yield* Effect.logError(
@@ -108,7 +161,7 @@ const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
 				heard.failure
 			);
 		look.unread.set(kept.id, kept);
-		return [];
+		return { heard: [], unknown };
 	});
 
 	const write = Effect.fnUntraced(function* (
@@ -121,7 +174,8 @@ const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
 		const written = yield* Effect.forEach(
 			lacking,
 			Effect.fnUntraced(function* (kept) {
-				const heard = yield* readAll(kept, events.get(kept.id) ?? []);
+				const own = events.get(kept.id) ?? [];
+				const { heard, unknown } = yield* readAll(kept, own);
 				const rows = new Map<string, RowWrite>();
 				for (const row of target.rows.rowsFrom(heard, NOTHING_HELD)) rows.set(row.id, row);
 				const left = [...rows.values()].filter(
@@ -129,7 +183,15 @@ const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
 				);
 				if (left.length === 0) return [];
 				yield* target.table.write(left);
-				return gone.has(kept.id) ? [] : [kept];
+				if (gone.has(kept.id)) return [];
+				return [
+					{
+						id: kept.id,
+						version: own.at(-1)?.envelope.seq ?? kept.version,
+						reaches: rows.get(kept.id)?.seq ?? 0,
+						unknown
+					} satisfies Written
+				];
 			}),
 			{ concurrency: WRITTEN_AT_ONCE }
 		);
@@ -156,8 +218,16 @@ const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
 			const written = (yield* Effect.forEach(Arr.chunksOf(due, READ_AT_ONCE), (part) =>
 				write(journal, target, part, gone)
 			)).flat();
-			mended = Math.max(mended, written.length);
-			lacking = yield* lackingIn(target, written);
+			const standing = yield* standingIn(target, written);
+			const [moving, settled] = Arr.partition(written, (each) => {
+				const { seq, lacksPast } = standing(each);
+				const isMoving = seq < each.reaches || (lacksPast && seq > each.version);
+				return isMoving ? Result.succeed(each) : Result.fail(each);
+			});
+			const incomplete = settled.filter((each) => standing(each).isLacking);
+			yield* leave(target, incomplete);
+			mended = Math.max(mended, written.length - incomplete.length);
+			lacking = moving;
 			if (lacking.length > 0) yield* Effect.sleep(NEWER_WITHIN);
 		}
 		return mended;
