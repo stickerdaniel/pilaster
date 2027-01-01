@@ -793,10 +793,13 @@ export class MemberRecord extends Records.Aggregate('Member', {
 - The server checks a value when it changes, in the form, in an import, in a [run over many records](actions.md#run-it-on-many-records) and from a script. Of two people who save the same email at the same moment, the second one reads "This email is taken." at the field.
 - A text counts without the spaces around it and in lower case, so "Ada@club.test " is taken by "ada@club.test". The record keeps what the person typed. "Müller" and "Muller" are two values.
 - An empty field takes nothing. Any number of members can have no number.
+- A value from a default counts like a typed one. `Effect.sync` can make one for each record, such as a code. A fixed default fits one record alone.
 - An archived member keeps its value, so a restore always passes. A person who may see the member reads "An archived member has this email." Deleting it [for good](storage.md#delete-a-record-for-good) frees the value at once.
 - A text, a number, a choice and a reference can be unique. The server stops at the start, and says why, for a date, a time, a length, a list, parts, a file, a [secret](#a-secret), the `id`, a [copy](#copy-a-field-of-a-chosen-record), and a field with `else` in [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use).
 
 A [command of your own](actions.md) that changes the field takes it as an input and names `RecordTaken` from `pilaster/domain` in its `rejects`. The server says so at the start. A command that works the value out by itself saves nothing, and the log of the server names the command and the field.
+
+A [`Domain.Decision` of your own](actions.md#a-rule-over-other-records) that records `MemberRecord.Created` or `MemberRecord.Updated` passes `unique` by, and the server starts with it. Two members can then have the same email. Let `CreateMember`, `UpdateMember` or a command in `commands` of the aggregate write such a field.
 
 ### Switch it on later
 

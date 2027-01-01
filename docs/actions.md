@@ -307,6 +307,8 @@ export class BikeBooking extends Domain.Decision(BookBike, {
 
 The model names the two classes that stand beside the generated ones, with `aggregates: [...resources.aggregates, BikeDays]` and `decisions: [...resources.decisions, BikeBooking]`. `BikeDays` hears only of the days that a command of yours gives it. The generated commands pass it by, so a change in the form of a booking can still take days that are gone. For a value that one record alone may have, such as a name, the aggregate takes [`unique`](fields.md#one-value-one-record).
 
+`BikeBooking` records `BookingRecord.Created` itself, so it passes `unique` of `BookingRecord` by. Let `CreateBooking` or a command in `commands` of the aggregate write a field that is unique.
+
 ## Run it on the click
 
 `ask: false` leaves the dialog out. A click runs the action, and a message says "Blue mug is on sale":
