@@ -94,7 +94,8 @@ const settles = (page: Page) => {
 		expect
 			.poll(
 				() =>
-					loaded.some((url) => code.test(url)) && loading.size === 0 && Date.now() - changed >= 500
+					loaded.some((url) => code.test(url)) && loading.size === 0 && Date.now() - changed >= 500,
+				{ intervals: [50] }
 			)
 			.toBe(true);
 };
