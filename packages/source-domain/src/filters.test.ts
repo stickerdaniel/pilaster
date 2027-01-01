@@ -112,12 +112,12 @@ const CASES = [
 	['an underscore', { code: [{ contains: '50 _' }] }, '3'],
 	['a backslash', { code: [{ contains: 'K\\S' }] }, '7'],
 	['upper and lower case', { code: [{ contains: ' off ' }] }, '8321'],
-	['a sharp s', { code: [{ contains: 'STRAßE' }] }, '5'],
+	['a sharp s', { code: [{ contains: 'STRAßE' }] }, '54'],
 	['no text', { code: [null] }, '6'],
 	[
 		'one of two texts, or none',
 		{ code: [{ contains: '%50' }, null, { contains: 'straß' }] },
-		'865'
+		'8654'
 	],
 	['no text of two', { code: [] }, ''],
 	['a number and no text', { offer: [PRESENT], code: [null] }, '6'],
@@ -176,7 +176,7 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 					});
 				}
 				const searched = yield* ada.PlanCount({ search: 'STRAßE', filters: {} });
-				expect(searched).toBe(1);
+				expect(searched).toBe(2);
 
 				const most = { search: '', filters: { budget: [{ from: 20 }] } } as const;
 				const listing = { ...most, sort: { by: 'budget', descending: false }, take: 5 } as const;

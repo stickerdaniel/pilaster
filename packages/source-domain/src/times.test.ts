@@ -187,7 +187,7 @@ test('a record that was deleted for good leaves no time in its table', () =>
 			const sql = yield* Effect.provide(SqlClient, yield* Layer.build(client));
 			const rows = yield* sql`SELECT "id" FROM "Customers"
 				WHERE "value.createdAt" IS NOT NULL OR "value.changedAt" IS NOT NULL
-					OR "sort.createdAt" IS NOT NULL OR "sort.changedAt" IS NOT NULL`;
+					OR "order.createdAt" IS NOT NULL OR "order.changedAt" IS NOT NULL`;
 			expect(rows).toEqual([{ id: 'cap' }]);
 			const found = yield* ada.CustomerDetails({ id: 'mug' }, { atLeast });
 			expect(found?.record).toEqual({ id: 'mug' });

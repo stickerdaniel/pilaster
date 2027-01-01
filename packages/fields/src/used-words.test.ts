@@ -8,7 +8,7 @@ import { Html } from 'effect/ui/html';
 import { HtmlLocator, HtmlPlay } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { beforeAll, expect, test } from 'vitest';
-import { fieldOf } from '#repo/core/internal';
+import { fieldOf, folded } from '#repo/core/internal';
 import { bindField } from './bind.ts';
 import { ChoicesUnread, ReadChoices } from './choices.ts';
 import { fieldTypes } from './registry.ts';
@@ -79,7 +79,7 @@ const fill = Effect.fn(function* (
 			asked.push(search);
 			if (takes) yield* Effect.sleep(takes);
 			if (refused) return yield* new ChoicesUnread({ refused });
-			const found = cities.filter((each) => each.toLowerCase().includes(search.toLowerCase()));
+			const found = cities.filter((each) => folded(each).includes(folded(search)));
 			return { entries: found.map((label) => ({ id: label, label })), complete: false };
 		})
 	);
@@ -324,5 +324,19 @@ test('a field that is locked offers nothing', () =>
 			const form = yield* fill({ draft: 'Bern', readOnly: true });
 			expect(form.root.all(HtmlLocator.role('combobox'))).toEqual([]);
 			yield* form.expect(HtmlLocator.label('City')).toHaveValue('Bern');
+		})
+	));
+
+test('a person who types a name without its marks is offered the one with them', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill({ cities: ['Köln', 'Koblenz', 'Gießen'] });
+			yield* form.focus(input);
+			yield* form.type(input, 'koln');
+			yield* form.wait('300 millis');
+			expect(form.offered()).toEqual(['Köln']);
+			yield* form.type(input, 'giess');
+			yield* form.wait('300 millis');
+			expect(form.offered()).toEqual(['Gießen']);
 		})
 	));

@@ -292,11 +292,7 @@ The number is too low while the table of a resource [fills](#change-a-schema), s
 
 An [action on many records](actions.md#run-it-on-many-records) keeps its records in `pilaster_runs` and `pilaster_run_lines`, beside the tables of your resources. The server makes both at the first request. The start and the cancel of a run are events of `PilasterRun`.
 
-A runner that stops works for up to 15 seconds more and then gives its records back. Docker kills it after 10. This gives the runners of the example 20 seconds. Run it once after the first deploy. Their name has the stack, the stage and the pool, and `docker service ls` shows it. Without `--stage`, the stage is `live_` and your user name, so this is the command for the user `ada`:
-
-```sh
-docker service update --stop-grace-period 20s shop-live-ada-runners
-```
+A later deploy stops each runner, and Docker kills it 10 seconds later. Its records then stand for up to 45 seconds, until another runner takes them over. In a deploy of the whole shop, the longest wait was 51 seconds. A save waits for that long, and every saved change stays. A run goes on by itself after the pause.
 
 A [work](actions.md#work-that-takes-minutes) has a row in `pilaster_runs` too, with its progress, and with its text or the name of its file. `pilaster_run_steps` has the answers of its steps, and the [storage of your files](files.md#files-of-a-work) has the file.
 
@@ -520,7 +516,7 @@ export class Tools extends Records.Resource('Tools', {
 
 The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
 
-Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds a column needs step 2 alone. `archivedAt`, `archivedBy`, `createdAt` and `changedAt` are such columns: raise `version` of each resource over a `Records.Aggregate` or a `Records.Link`, and the new table has them for the earlier records too.
+Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds or renames a column needs step 2 alone. `archivedAt`, `archivedBy`, `createdAt` and `changedAt` are such columns: raise `version` of each resource over a `Records.Aggregate` or a `Records.Link`, and the new table has them for the earlier records too.
 
 ### After a rollback
 

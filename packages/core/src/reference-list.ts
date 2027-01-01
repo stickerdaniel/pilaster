@@ -1,6 +1,7 @@
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { present } from './ast.ts';
+import { folded } from './folded.ts';
 
 type AnySchema = Schema.Constraint;
 
@@ -64,7 +65,7 @@ export const changedList = (stored: unknown, { added, removed }: ListChange): un
 };
 
 export const inOrder = (a: string, b: string) => {
-	const [first, second] = [a.toLowerCase(), b.toLowerCase()];
+	const [first, second] = [folded(a), folded(b)];
 	if (first === second) return a < b ? -1 : 1;
 	return first < second ? -1 : 1;
 };
