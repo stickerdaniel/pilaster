@@ -620,6 +620,7 @@ test.each(NEWER)(
 				let writes = 0;
 				const back = yield* serve({
 					...older,
+					stalled: GUEST_ROWS,
 					change: ({ table }) => ({
 						table: (shape) =>
 							Effect.map(table(shape), (opened) => ({

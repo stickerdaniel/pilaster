@@ -31,40 +31,46 @@
 			}
 		</script>
 		<title>Shop</title>
+		<link rel="icon" href="../demo/src/brand/favicon.svg" type="image/svg+xml" />
+		<link rel="stylesheet" href="../../examples/sales/src/app.css" />
 	</head>
-	<body>
-		<div id="app"></div>
-		<p
-			id="not-loaded"
-			role="alert"
-			style="
-				position: fixed;
-				inset: 0;
-				margin: 0;
-				padding: 1rem;
-				color-scheme: light dark;
-				background: Canvas;
-				color: CanvasText;
-				font: 1rem / 1.5 system-ui;
-			"
-			hidden
-		>
-			This page did not arrive.
-			<button
-				type="button"
+	<body class="flex h-svh flex-col">
+		<!--bar-->
+		<div class="group/shop relative min-h-0 flex-1">
+			<div id="app" class="h-full **:[.h-svh]:h-full"></div>
+			<!--outline-->
+			<p
+				id="not-loaded"
+				role="alert"
 				style="
-					min-height: 2.75rem;
-					padding: 0 0.75rem;
-					border: 1px solid;
-					border-radius: 0.5rem;
-					background: none;
-					color: inherit;
-					font: inherit;
+					position: absolute;
+					inset: 0;
+					margin: 0;
+					padding: 1rem;
+					color-scheme: light dark;
+					background: Canvas;
+					color: CanvasText;
+					font: 1rem / 1.5 system-ui;
 				"
+				hidden
 			>
-				Load it again
-			</button>
-		</p>
-		<script type="module" src="/src/shop.ts"></script>
+				This page did not arrive.
+				<button
+					type="button"
+					style="
+						min-height: 2.75rem;
+						padding: 0 0.75rem;
+						border: 1px solid;
+						border-radius: 0.5rem;
+						background: none;
+						color: inherit;
+						font: inherit;
+					"
+				>
+					Load it again
+				</button>
+			</p>
+		</div>
+		<script type="module" src="/src/start.ts"></script>
 	</body>
 </html>

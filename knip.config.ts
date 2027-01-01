@@ -8,7 +8,10 @@ const scripts = pages.map((page) => page.replace(/html$/, 'ts'));
 export default {
 	workspaces: {
 		'apps/demo': { entry: [...scripts, 'alchemy.run.ts'] },
-		'apps/public-demo': { ignoreDependencies: ['@alchemy.run/domain', 'tailwindcss'] }
+		'apps/public-demo': {
+			entry: ['src/ui.ts'],
+			ignoreDependencies: ['@alchemy.run/domain', 'tailwindcss']
+		}
 	},
 	ignore: ['examples/**'],
 	ignoreExportsUsedInFile: { interface: true, type: true },
