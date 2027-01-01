@@ -11,6 +11,7 @@ import * as Stream from 'effect/Stream';
 import * as Struct from 'effect/Struct';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Query, QueryPersistence, Router } from 'effect/ui';
+import type { LogoSource } from '../logo.ts';
 import { layerWithoutNarrowedCounts } from './kept-counts.ts';
 import { idIn, peopleOf, type PersonId, type PersonKey, type Someone } from './person.ts';
 
@@ -62,7 +63,7 @@ export interface SessionOptions {
 	readonly person: PersonKey<Someone>;
 	readonly ended: Schema.Constraint;
 	readonly home: string;
-	readonly logo?: string | undefined;
+	readonly logo?: LogoSource | undefined;
 	readonly texts?: Partial<SignInTexts>;
 	readonly signOut?: (token: string) => Effect.Effect<unknown, unknown>;
 }
@@ -78,7 +79,7 @@ export class Sessions extends Context.Service<
 		readonly followStore: Effect.Effect<void>;
 		readonly isStored: Effect.Effect<boolean>;
 		readonly texts: SignInTexts;
-		readonly logo: string | undefined;
+		readonly logo: LogoSource | undefined;
 	}
 >()('ui/Sessions') {
 	static readonly layer = (options: SessionOptions) =>

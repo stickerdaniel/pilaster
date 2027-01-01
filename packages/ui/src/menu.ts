@@ -7,12 +7,11 @@ import {
 	ChevronRightIcon,
 	cn,
 	Destination,
-	Icon,
-	ServerCogIcon
+	Icon
 } from '#repo/components/internal';
 import { AskedForRun, Bell, NoticesBell } from './bell.ts';
 import { ShowWholeFocus } from './focus.ts';
-import { Logo } from './logo.ts';
+import { Logo, LogoSource } from './logo.ts';
 import {
 	Changed,
 	gapIn,
@@ -39,7 +38,7 @@ const Account = Schema.Struct({
 
 export const MenuProps = Schema.Struct({
 	title: Schema.String,
-	logo: Schema.UndefinedOr(Schema.String),
+	logo: Schema.UndefinedOr(LogoSource),
 	home: Schema.String,
 	links: Schema.Array(MenuLink),
 	person: Schema.String,
@@ -100,6 +99,7 @@ export const Menu = Html.component({
 		const { name, detail, initials, signOut } = h.props.account;
 		const isNarrow = shape === 'narrow';
 		const isSheet = shape === 'sheet';
+		const hasHome = !isNarrow || logo !== undefined;
 		const { row } = rowsOf(h, { shape, named, to: MenuMessage });
 
 		const folded = stored[FOLDED_GROUPS];
@@ -143,27 +143,30 @@ export const Menu = Html.component({
 		};
 
 		return h.div.class(cn('flex min-h-0 flex-1 flex-col', isNarrow ? 'w-8' : 'w-68')).children(
-			h.div.class(cn('flex', isNarrow ? 'my-2 flex-col gap-1' : 'm-2 items-center')).children(
-				h.a
-					.class(
-						cn(
-							'flex h-9 min-w-0 items-center gap-2 text-base font-semibold',
-							RING,
-							isNarrow ? 'justify-center' : 'flex-1 px-1.75'
-						)
-					)
-					.attr('href', home)
-					.children(
-						logo === undefined ? Icon(h, ServerCogIcon, 'size-5') : Logo(h, logo, 'size-5'),
-						isNarrow ? h.span.class('sr-only').children(title) : title
-					),
-				bell &&
-					NoticesBell(h, {
-						key: 'bell',
-						props: { ...bell, person, shape },
-						onEmit: (event) => event
-					})
-			),
+			(hasHome || bell) &&
+				h.div.class(cn('flex', isNarrow ? 'my-2 flex-col gap-1' : 'm-2 items-center')).children(
+					hasHome &&
+						h.a
+							.class(
+								cn(
+									'flex h-9 min-w-0 items-center gap-1.5 text-base font-semibold',
+									RING,
+									isNarrow ? 'justify-center' : 'flex-1',
+									!isNarrow && (logo === undefined ? 'px-2' : 'px-1.5')
+								)
+							)
+							.attr('href', home)
+							.children(
+								logo !== undefined && Logo(h, logo, 'size-5'),
+								isNarrow ? h.span.class('sr-only').children(title) : title
+							),
+					bell &&
+						NoticesBell(h, {
+							key: 'bell',
+							props: { ...bell, person, shape },
+							onEmit: (event) => event
+						})
+				),
 			h.nav
 				.class(
 					cn(
