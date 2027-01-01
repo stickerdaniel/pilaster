@@ -34,8 +34,8 @@ test.concurrent.each([
 	'a server ends while it removes the links of a product, and the next one, with %s, leaves nothing',
 	(_, version) =>
 		leavesNothing(
+			Effect.suspend(() => openSupplies(postgres)),
 			{
-				open: Effect.suspend(() => openSupplies(postgres)),
 				prepare: (shop) =>
 					Effect.gen(function* () {
 						const { ada } = shop;
