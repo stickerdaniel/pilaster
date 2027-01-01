@@ -335,7 +335,8 @@ test('the selection survives another page and order, and a new search or filter 
 			yield* session.type(HtmlLocator.label('Search active repairs'), names[0] ?? '');
 			yield* session.wait('300 millis');
 			yield* session.answered;
-			expect(session.rows()).toHaveLength(1);
+			expect(namesIn(session)).toContain(names[0]);
+			expect(namesIn(session)).not.toContain(names[1]);
 			expect(tickedIn(session)).toEqual([]);
 			yield* tick(session, names.slice(0, 1));
 			yield* session.follow('/repairs?internal=false');

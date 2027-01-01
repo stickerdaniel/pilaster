@@ -1,6 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
 import type { DecisionClass } from '@alchemy.run/domain/Decision';
-import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import {
@@ -12,7 +11,7 @@ import {
 	type Right,
 	type RightPair
 } from '#repo/core/internal';
-import type { Setup } from './aggregate.ts';
+import type { AskerKey, Setup } from './aggregate.ts';
 import type { Actor } from './flat.ts';
 import { FOR_TOOLS } from './for-tools.ts';
 import { late } from './late.ts';
@@ -181,7 +180,7 @@ export const importsOf = <Session extends Right, Person extends Actor>(
 	{ session, person: asker, holds }: Setup<Session, Person>,
 	{ PilasterRun }: { readonly PilasterRun: Domain.Aggregate.Any }
 ) => {
-	const asking = asker as Context.Key<never, Person>;
+	const asking = asker as AskerKey<never, Person>;
 	const rules = Effect.map(deciding, (decidingWith) =>
 		decidingWith({ asking, holds: holds as never })
 	);

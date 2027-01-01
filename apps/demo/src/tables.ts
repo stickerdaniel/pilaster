@@ -12,6 +12,12 @@ import { Room } from './room.ts';
 const named = <S extends RecordSchema>(name: string, schema: S) =>
 	openTable({ name, schema, search: ['name'], filters: [], sorts: [] });
 
+export const DIRECTORY = {
+	rooms: 'DirectoryRooms',
+	persons: 'DirectoryPersons',
+	teams: 'DirectoryTeams'
+} as const;
+
 const openTables = Effect.all({
 	bookings: openTable({
 		name: 'BookingIndex',
@@ -20,9 +26,9 @@ const openTables = Effect.all({
 		filters: ['status', 'personId'],
 		sorts: ['start', 'end']
 	}),
-	rooms: named('DirectoryRooms', Room),
-	persons: named('DirectoryPersons', Person),
-	teams: named('DirectoryTeams', Team)
+	rooms: named(DIRECTORY.rooms, Room),
+	persons: named(DIRECTORY.persons, Person),
+	teams: named(DIRECTORY.teams, Team)
 });
 
 export class Tables extends Context.Service<Tables, Effect.Success<typeof openTables>>()(

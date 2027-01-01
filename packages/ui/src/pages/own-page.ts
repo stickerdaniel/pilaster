@@ -3,6 +3,7 @@ import { Head, type Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { FileTextIcon } from '#repo/components/internal';
 import type { AnyPage } from '#repo/core/internal';
+import { idIn } from '../session/person.ts';
 import { pageNotArrived } from './fallbacks.ts';
 import type { Setup } from './kit.ts';
 import { HEADING, PAGE } from './parts.ts';
@@ -31,7 +32,7 @@ const framed = (title: string, view: OwnView) =>
 			h.div.class(PAGE).children(
 				h.h1.class(HEADING).attr('tabindex', '-1').children(title),
 				view(h, {
-					props: h.props,
+					props: { person: idIn(h.props.person) },
 					fallback: ({ _tag }) => (_tag === 'Failure' ? pageNotArrived(h) : h.el('template'))
 				})
 			)
