@@ -30,6 +30,7 @@ import { AskedForRun } from '../bell.ts';
 import { Focus } from '../focus.ts';
 import { MenuShape } from '../menu-rows.ts';
 import { LateCalls, PanelUnread, ReadPulse, type Places } from '../resource/panel-queries.ts';
+import { idIn } from '../session/person.ts';
 import { placeNamed } from './opening.ts';
 
 const AT_ONCE = 1000;
@@ -120,7 +121,7 @@ const marking = ({ person, as, keys }: typeof Marks.Type) =>
 			(part) =>
 				notices
 					? whileSignedIn(
-							untilAnswered(notices.mark(person, as, part, SecureRandom.uuidV4Unsafe()))
+							untilAnswered(notices.mark(idIn(person), as, part, SecureRandom.uuidV4Unsafe()))
 						)
 					: Effect.void,
 			{ discard: true }

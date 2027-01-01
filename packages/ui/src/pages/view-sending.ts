@@ -9,6 +9,7 @@ import { Command, type Query, UiSchema } from 'effect/ui';
 import { LONGEST_VIEW, SavedView, type DeskChange } from '#repo/core/internal';
 import { untilAnswered } from '../action/run.ts';
 import { LateCalls, ReadPulse } from '../resource/panel-queries.ts';
+import { idIn } from '../session/person.ts';
 
 const Stands = { list: Schema.Array(SavedView), at: Schema.Number };
 
@@ -53,7 +54,7 @@ export const arranging = (
 		if ('over' in step) return step.over;
 		if (arrange)
 			yield* whileSignedIn(
-				untilAnswered(arrange(person, [step.change], SecureRandom.uuidV4Unsafe()))
+				untilAnswered(arrange(idIn(person), [step.change], SecureRandom.uuidV4Unsafe()))
 			);
 		return Sent.Done({ list: step.list, at: yield* Clock.currentTimeMillis });
 	}).pipe(

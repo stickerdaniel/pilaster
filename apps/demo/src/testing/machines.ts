@@ -15,9 +15,15 @@ import {
 } from '#repo/source-domain';
 import { FolderFiles } from '#repo/source-domain/files';
 import { Caller, pagesOf } from '#repo/ui';
-import { ActingPerson, carry, holds, MayChangeRooms, MayOpenRooms } from '../acting.ts';
+import {
+	ActingPerson,
+	carry,
+	CurrentPerson,
+	holds,
+	MayChangeRooms,
+	MayOpenRooms
+} from '../acting.ts';
 import { endSessionsOf, GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { FilesLive } from '../files.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
@@ -148,7 +154,7 @@ export const openHall = Effect.gen(function* () {
 		title: 'Hall',
 		fieldTypes,
 		sources: hall.sources(Machines).pipe(Layer.provide(hall.layer), Layer.provide(asCaller)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Hall' })
 	});

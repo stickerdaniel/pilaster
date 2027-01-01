@@ -23,7 +23,7 @@ export class SignedIn extends RpcMiddleware.Service<SignedIn, { provides: Curren
 ) {}
 
 export const Credentials = Schema.Struct({ email: Schema.String, password: Schema.String });
-export const Session = Schema.Struct({ person: Schema.String, token: Schema.String });
+export const Session = Schema.Struct({ person: Person, token: Schema.String });
 
 export const withToken = (token: Effect.Effect<string>) =>
 	RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>

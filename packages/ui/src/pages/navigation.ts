@@ -179,6 +179,9 @@ export const navigationOf = (
 		return page && (showsRowsOf(page, spot.resource, person) || samePage(page, own)) ? page : own;
 	};
 
+	const pageNow = ({ place, page, lists }: Trail, person: string) =>
+		pageFor(place.route, { page: pageFor(page, { page, lists }, person), lists }, person);
+
 	const listsWith = (lists: Trail['lists'], page: RouteValue): Trail['lists'] => {
 		const resource = resourceIn(page);
 		return resource !== undefined && isList(page) ? { ...lists, [resource]: page } : lists;
@@ -242,6 +245,7 @@ export const navigationOf = (
 		dashboardTitle,
 		homeHref,
 		visible,
+		pageNow,
 		parentOf,
 		start,
 		arrive,

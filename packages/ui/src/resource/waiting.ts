@@ -13,7 +13,7 @@ import {
 	type SourceOf,
 	type Viewer
 } from '#repo/core/internal';
-import type { Caller } from '../session/sessions.ts';
+import { Caller } from '../session/sessions.ts';
 import { countOwn, ownIn } from './own-waiting.ts';
 
 const EACH_ROUND = 30_000;
@@ -67,7 +67,10 @@ export class ReadOwnWaiting extends Query.Service<ReadOwnWaiting>()('ui/ReadOwnW
 
 export class RefreshWaiting extends Command.Service<RefreshWaiting>()('ui/RefreshWaiting', {}) {}
 
-export const ownWaiting = (resources: readonly AnyResource[], viewer: () => Viewer) =>
+export const ownWaiting = (
+	resources: readonly AnyResource[],
+	viewerFor: (person: string) => Viewer
+) =>
 	ReadOwnWaiting.toLayer(
 		Effect.gen(function* () {
 			const { counted = [] } = Option.getOrElse(
@@ -79,8 +82,9 @@ export const ownWaiting = (resources: readonly AnyResource[], viewer: () => View
 				ownIn(resource, counted.includes(resource.resourceName))
 			);
 			if (own.length === 0) return () => Effect.succeed({ asks: false, waiting: [] });
+			const { person } = yield* Caller;
 			return () =>
-				countOwn(own, viewer()).pipe(
+				Effect.flatMap(person, (now) => countOwn(own, viewerFor(now))).pipe(
 					Effect.provideContext(context),
 					Effect.map((waiting) => ({ asks: true, waiting }))
 				);

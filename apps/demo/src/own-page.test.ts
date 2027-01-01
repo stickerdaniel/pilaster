@@ -13,7 +13,7 @@ import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf, type ViewsOf } from '#repo/ui';
-import { holds, MayChangeRooms, MayOpenRooms } from './acting.ts';
+import { CurrentPerson, holds, MayChangeRooms, MayOpenRooms } from './acting.ts';
 import { personWith } from './ChoosePerson.ts';
 import { visit } from './testing/app.ts';
 import { readsWith, sourceOf } from './testing/street.ts';
@@ -88,7 +88,7 @@ const viewsWith = (views: ViewsOf<typeof TownAdmin>) =>
 				sourceOf('Benches', [{ id: 'oak', name: 'Oak bench', streetId: 'long' }], [])
 			)
 		),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: '' }),
 		views
@@ -236,10 +236,37 @@ test('a page without a component, and one with the address of a resource, are re
 			title: 'Twin',
 			fieldTypes,
 			sources: Layer.succeed(queriesOf(Streets).Source, sourceOf('Streets', [], [])),
-			person: personWith,
+			person: CurrentPerson,
 			holds,
 			account: ({ name }) => ({ name, detail: '' }),
 			views: { Streets: { page: Rules } }
 		})
 	).toThrow('The resource Streets and the page Streets have the address /streets. Rename one.');
 });
+
+test('a page of the project closes with the role that opened it, and comes back with it', () =>
+	run(
+		Effect.gen(function* () {
+			const signedIn = new Map<string, string>();
+			const session = yield* visit('', {
+				url: '/keys',
+				person: OFFICE,
+				signedIn,
+				views: viewsWith(both)
+			});
+			yield* session.answered;
+			const before = signedIn.get('session') ?? '';
+			const give = Effect.fn(function* (stored: string) {
+				signedIn.set('session', stored);
+				yield* session.setVisible(false);
+				yield* session.setVisible(true);
+				yield* session.answered;
+			});
+			yield* session.expect(heading).toHaveText('Keys and locks');
+			yield* give(before.replace('"role":"office"', '"role":"reception"'));
+			expect(pageOf(session)).toEqual([expect.stringContaining('This page does not exist.')]);
+			expect(inMenu(session)).toEqual(['House rules']);
+			yield* give(before);
+			yield* session.expect(heading).toHaveText('Keys and locks');
+		})
+	));
