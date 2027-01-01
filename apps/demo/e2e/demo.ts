@@ -283,13 +283,15 @@ export const firstFocus = (page: Page) =>
 
 export const standsStill = async (page: Page) => {
 	await expect(page.locator('[role=dialog][data-starting-style]')).toHaveCount(0);
-	await page.evaluate(() =>
-		Promise.all(
-			[...document.querySelectorAll('[role=dialog]')]
-				.flatMap((dialog) => dialog.getAnimations({ subtree: true }))
-				.map(({ finished }) => finished)
-		)
-	);
+	await expect(() =>
+		page.evaluate(async () => {
+			await Promise.all(
+				[...document.querySelectorAll('[role=dialog]')]
+					.flatMap((dialog) => dialog.getAnimations({ subtree: true }))
+					.map(({ finished }) => finished)
+			);
+		})
+	).toPass();
 };
 
 export const holdTasks = async (page: Page, from?: string, { framesRun = false } = {}) => {
