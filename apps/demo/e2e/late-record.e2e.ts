@@ -10,6 +10,7 @@ const part = set.parts.find(
 const CODE = '**/assets/record-*.js';
 const READER = '**/assets/reader-*.js';
 const LINES = '**/assets/part-lines-*.js';
+const HISTORY = '**/assets/linked-history-*.js';
 
 const hold = async (page: Page) => {
 	const { promise, resolve } = Promise.withResolvers<void>();
@@ -209,19 +210,73 @@ for (const { what, path, ask, askAgain } of [
 		await firstFocus(page);
 	});
 
-test('a person who closes a form finds the record whose code was lost before', async ({
+for (const { what, path, name } of [
+	{ what: 'beside its record', path: `/bookings/${booking.id}/edit`, name: booking.code },
+	{ what: 'in place of its record', path: `/rooms/${room.id}/edit`, name: room.name }
+])
+	for (const width of [1440, 390])
+		test(`a form ${what} leaves the message of a lost record in sight at ${width} px`, async ({
+			page,
+			few
+		}) => {
+			await page.setViewportSize({ width, height: 844 });
+			const find = await lose(page);
+			const { answer, settled } = await open(page, few, { path, held: true });
+			const message = page.getByRole('alert');
+			await expect(message).toHaveText('This page did not arrive. Load it again');
+			await find();
+			answer();
+			await settled(ANY_CODE);
+			await expect(button(page, 'Cancel')).toHaveCount(0);
+			await expect(message).toHaveText('This page did not arrive. Load it again');
+			await message.getByRole('link').click();
+			await firstFocus(page);
+			await button(page, 'Cancel').click();
+			await expect(button(page, 'Cancel')).toHaveCount(0);
+			await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+			await expect(message).toHaveCount(0);
+		});
+
+test('a form opens over a list after a person went back from a lost record', async ({
 	page,
 	few
 }) => {
-	const find = await lose(page);
-	const { answer } = await open(page, few, { path: `/rooms/${room.id}/edit`, held: true });
+	await page.route(HISTORY, (route) => route.abort());
+	await open(page, few, { path: '/repairs' });
+	const row = page.getByRole('row').nth(1);
+	await row.getByRole('link').first().click();
 	await expect(page.getByRole('alert')).toHaveText('This page did not arrive. Load it again');
-	await find();
-	answer();
+	await page.goBack();
+	await row.getByRole('button', { name: /^Actions for/ }).click();
+	await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
 	await firstFocus(page);
+});
+
+test('a form keeps its text when its record is lost later, and closes to the record', async ({
+	page,
+	few
+}) => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	await page.route(HISTORY, async (route) => {
+		await promise;
+		await route.abort();
+	});
+	const { settled } = await open(page, few, { path: `/repairs/${repair.id}/edit` });
+	await firstFocus(page);
+	const title = page.getByLabel('Title', { exact: true });
+	await title.fill('Choir');
+	const lost = page.waitForEvent('requestfailed', (request) =>
+		request.url().includes('linked-history')
+	);
+	resolve();
+	await lost;
+	await settled();
+	await expect(title).toHaveValue('Choir');
+	await title.fill(repair.title);
+	await page.unroute(HISTORY);
 	await button(page, 'Cancel').click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
-	await expect(page.getByRole('heading', { level: 1, name: room.name })).toBeVisible();
+	await expect(button(page, 'Cancel')).toHaveCount(0);
+	await expect(page.getByRole('heading', { level: 1, name: repair.title })).toBeVisible();
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
