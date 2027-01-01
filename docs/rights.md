@@ -318,6 +318,14 @@ A field with [`offersUsed`](fields.md#offer-the-texts-in-use) offers the texts o
 - A record outside of `sees` and an archived record count for nothing, also in the order of the offers.
 - A person for whom a rule `hidden` may hide the field, in all records or in some, gets no offers. The server refuses each question with `FieldUnseen`, whatever was typed, as it does for tags.
 
+## What a unique value tells
+
+The server refuses a value of a [`unique`](fields.md#one-value-one-record) field that another record has. So a person who may set the field can learn that a value is taken, also by a record that they may not see.
+
+- For a record outside of `sees`, or with the field hidden, the refusal names the field alone. It says "This email is taken.", and the browser gets no ID.
+- For a record that the person sees, the refusal has its ID.
+- A person who may not set the field is refused before the server looks for the value.
+
 ## Who a run works for
 
 An [action on many records](actions.md#run-it-on-many-records) goes on after its caller has left. `Records.People` tells the server who this person is now.

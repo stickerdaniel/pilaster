@@ -572,7 +572,7 @@ const buildAggregate = <
 	const schema: S = options.schema;
 	if (CHECKED) checkNames(name, schema.fields);
 	const record = recordOf<S>(options.schema);
-	const shown = keepUse(keepOffers(stampedOf<S>(name, record), offers), use);
+	const shown = keepUse(keepOffers(stampedOf<S>(name, record), offers), { ...use, unique: kept });
 	if (CHECKED) {
 		checkOffers(name, shown);
 		checkUse(name, schema, use, options.access as never);

@@ -48,8 +48,8 @@ What version 0.1 does not have, and what to do instead.
 - One value for all rows, such as "new" for each status, needs a column in the file.
 - The page forgets which field a person chose for a column. Name the words of your files in [`headings`](import.md#other-headings).
 - Nothing imports a file again by itself. Let a job of yours call the [script](import.md#import-from-a-script).
-- A record that is hidden from the person leaves no sign, so a row with its SKU makes a second record.
-- Two people who import files with the same new SKU at the same moment can make two records with it.
+- A record that is hidden from the person leaves no sign, so a row with its SKU makes a second record. With [`unique`](fields.md#one-value-one-record) on the SKU the row stays out.
+- Two people who import files with the same new SKU at the same moment can make two records with it. With `unique` on the SKU one record goes in.
 - Rows that name one [record that is still free](fields.md#offer-the-records-that-are-still-free) go in one after the other. On a server with 4 processors, 1,000 rows for one locker take 10 seconds, and 1,000 other rows 3 to 4.
 - A file is known again by its bytes. A file that was sorted or saved again is another one, and rows without a SKU or an ID in it go in once more.
 
@@ -57,6 +57,17 @@ What version 0.1 does not have, and what to do instead.
 
 - One attempt of a [work](actions.md#work-that-takes-minutes) has an hour. Split a longer one into works over parts of the records.
 - One work runs at a time, so a work without an end holds back the others for that hour.
+
+## One value, one record
+
+[`unique`](fields.md#one-value-one-record) has these limits:
+
+- Two fields that are unique together, such as a number within one team, need an [aggregate by hand](actions.md#a-rule-over-other-records).
+- The form says that a value is taken after the save, and asks nothing while the person types.
+- The rule holds for all records, the archived ones too, and a text counts in lower case.
+- A value in a part, in a list or in a text in [several languages](fields.md#texts-in-several-languages) cannot be unique.
+- `Records.ByHand` and `Records.Link` do not take it. Two records have one link between them in any case.
+- Nothing lists the doubles from before. [Export the list](resources.md#export-a-list) and sort the column.
 
 ## Links
 

@@ -343,6 +343,25 @@ test('the keyboard reaches "Use …" after somebody else was faster', async ({ p
 	await expect(field(room(page))).toBeFocused();
 });
 
+for (const [holder, id, secret, person, text] of [
+	['an archived location', 'port', false, undefined, 'An archived location has this name.'],
+	['a location that the person may not see', 'port', true, '10', 'This name is taken.'],
+	['an archived one that the person may not see', 'port', true, '10', 'This name is taken.']
+] as const)
+	test(`the name of ${holder} is refused without a way to it`, async ({ page }) => {
+		await openAt(page, '/rooms/new', person);
+		await ask(page, field(room(page)), 'Harbour');
+		await page.evaluate(([id, secret]) => window.venue.add(id, 'Harbour', secret), [
+			id,
+			secret
+		] as const);
+		if (holder.includes('archived')) await page.evaluate((id) => window.venue.archive(id), id);
+		await page.keyboard.press('Enter');
+		await expect(location(page).getByRole('alert')).toHaveText(text);
+		await expect(location(page).getByLabel('Name')).toHaveAttribute('aria-invalid', 'true');
+		await expect(page.getByRole('button', { name: /^Use / })).toHaveCount(0);
+	});
+
 test('a taken name is as red as a missing one, and its way out is not', async ({ page }) => {
 	await openAt(page, '/rooms/new');
 	await ask(page, field(room(page)), 'Harbour');

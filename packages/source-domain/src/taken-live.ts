@@ -26,8 +26,7 @@ type Stored = AnyRecord & { readonly revision: number; readonly archived?: boole
 interface Asked extends Pick<Taking, 'aggregate' | 'shown'> {
 	readonly unique: SoleField;
 	readonly print: string;
-	readonly values: Values;
-	readonly own: string;
+	readonly record: Values & { readonly id: string };
 }
 
 export interface Holder {
@@ -66,9 +65,9 @@ export const seenBy = Effect.fnUntraced(function* ({
 	shown,
 	unique,
 	print,
-	values,
-	own
+	record
 }: Asked) {
+	const { id: own, [unique.field]: value } = record;
 	const { aggregateName } = aggregate();
 	const place = placeOf(aggregateName, unique, print);
 	const claim = (yield* (yield* hostOf(PilasterTaken)).get(place)) as Taken;
@@ -100,19 +99,17 @@ export const seenBy = Effect.fnUntraced(function* ({
 			? [id]
 			: [];
 	});
-	const seen = { place, turn: claim.turn, beside, coming, isFilling: false };
+	const seen = { unique, place, turn: claim.turn, beside, coming, isFilling: false };
 	const holder = holders.find(({ record }) => isHeldBy(record));
 	const listed = listedFor(shown);
 	if (holder || coming !== undefined || !listed) return { ...seen, holder };
 
-	if (!(yield* isFull(yield* listed.rows.Progress as Context.Key<never, Progress>))) {
-		const record = recordIn((yield* read(own)).state);
-		return { ...seen, holder, isFilling: !(record && isHeldBy(record)) };
-	}
+	const progress = yield* listed.rows.Progress as Context.Key<never, Progress>;
+	if (!(yield* isFull(progress))) return { ...seen, holder, isFilling: true };
 	const rows = yield* openPlaces(listed);
 	const alike = yield* rows.all({
 		where: {},
-		alike: { [unique.field]: values[unique.field] as never }
+		alike: { [unique.field]: value as never }
 	});
 	for (const row of alike.filter((row) => row.id !== own && isHeldBy(row))) {
 		const { id, state } = yield* read(row.id);
@@ -145,7 +142,7 @@ export const takenOf =
 				printsIn(unique, values),
 				({ unique: each, print }) =>
 					Effect.map(
-						seenBy({ ...asked, unique: each, print, values, own: input.id }),
+						seenBy({ ...asked, unique: each, print, record: { ...values, id: input.id } }),
 						(seen): TakenSeen => ({
 							place: seen.place,
 							turn: seen.turn,

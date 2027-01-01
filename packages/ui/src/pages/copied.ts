@@ -1,3 +1,4 @@
+import { useIn } from '#repo/core/internal';
 import {
 	accepts,
 	accessIn,
@@ -13,10 +14,12 @@ import { labelsOf, type AnyRow, type Kit } from './kit.ts';
 export const copiedFrom = (kit: Kit, entries: readonly Entry[], from: AnyRow, person: string) => {
 	const { record } = from;
 	const mayHide = kit.mayHide(person);
+	const { unique = [] } = useIn(kit.resource.schema);
 	const taken = entries.filter(
 		(entry) =>
 			entry.asked &&
 			!staysOut(entry.field) &&
+			!unique.includes(ownerOf(entry)) &&
 			!(entry.field.relation && mayHide(ownerOf(entry))) &&
 			accepts(entry, valueIn(record, entry.field))
 	);

@@ -247,7 +247,65 @@ export class Bikes extends Records.Resource('Bikes', {
 - When two people book the same days at the same moment, the server takes the first booking and refuses the second.
 - A bike holds at most 200 bookings, so take the old ones out. Nobody can search or filter the bookings of all bikes in one list.
 
-When a booking has to be a [record of its own](resources.md#when-a-part-is-a-record-of-its-own), the generated commands cannot compare it with the others. Write an aggregate by hand that keeps the days of each bike, as `FactoryName` keeps the names of new factories in [Fields](fields.md#create-a-missing-record). It hears only of the days that a command of yours gives it. The generated commands pass it by, so a change in the form of a booking can still take days that are gone.
+When a booking has to be a [record of its own](resources.md#when-a-part-is-a-record-of-its-own), the generated commands cannot compare it with the others. Write an aggregate by hand that keeps the days of each bike, and a command that writes both:
+
+```ts bike-days.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { CurrentPerson, SignedIn } from './session.ts';
+
+const day = { admin: { kind: 'date' } } as const;
+const Booking = Schema.Struct({
+	id: Schema.String,
+	bikeId: Schema.String,
+	customer: Schema.String.check(Schema.isNonEmpty()),
+	from: Schema.String.annotate(day),
+	until: Schema.String.annotate(day)
+});
+export class BookingRecord extends Records.Aggregate('Booking', {
+	schema: Booking,
+	right: SignedIn
+}) {}
+
+const { from, until } = Booking.fields;
+class DaysTaken extends Domain.Event('DaysTaken', { from, until }) {}
+class DaysGone extends Domain.Rejection('DaysGone') {}
+
+export class BikeDays extends Domain.Aggregate('BikeDays', {
+	id: Schema.String,
+	state: Schema.Array(Schema.Struct({ from, until })),
+	initial: [],
+	events: [DaysTaken],
+	evolve: { DaysTaken: (taken, { from, until }) => [...taken, { from, until }] }
+}) {}
+
+class BookBike extends Domain.Command('BookBike', {
+	middleware: [SignedIn],
+	input: Booking.fields,
+	events: [BookingRecord.Created, DaysTaken],
+	rejects: [DaysGone]
+}) {}
+
+export class BikeBooking extends Domain.Decision(BookBike, {
+	reads: { booking: BookingRecord, days: BikeDays },
+	keyOf: ({ id, bikeId }) => ({ booking: id, days: bikeId }),
+	decide: Effect.fn(function* ({ booking, days }, input) {
+		const { from, until } = input;
+		if (days.state.some((taken) => taken.from <= until && from <= taken.until))
+			return yield* new DaysGone();
+		const { id, name } = yield* CurrentPerson;
+		const record = { ...input, revision: 1, archived: false };
+		return [
+			booking.record(new BookingRecord.Created({ record, by: { id, name } })),
+			days.record(new DaysTaken({ from, until }))
+		];
+	})
+}) {}
+```
+
+The model names the two classes that stand beside the generated ones, with `aggregates: [...resources.aggregates, BikeDays]` and `decisions: [...resources.decisions, BikeBooking]`. `BikeDays` hears only of the days that a command of yours gives it. The generated commands pass it by, so a change in the form of a booking can still take days that are gone. For a value that one record alone may have, such as a name, the aggregate takes [`unique`](fields.md#one-value-one-record).
 
 ## Run it on the click
 

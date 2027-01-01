@@ -407,39 +407,33 @@ export const bringWith = ({
 
 	const takenText = (id: string) => `${name} ${id} has this value, and no two may have the same.`;
 
-	const claim = (
-		{ unique: each, print }: ReturnType<typeof printsIn>[number],
-		record: Recorded,
-		commandId: string
-	): Effect.Effect<Problem | null> =>
+	const claim = (record: Recorded, commandId: string): Effect.Effect<Problem | undefined> =>
 		Effect.gen(function* () {
+			const prints = printsIn(unique, record);
+			if (prints.length === 0) return undefined;
 			const { seenBy } = yield* Effect.promise(() => import('./taken-live.ts'));
-			const { place, turn, beside, holder, coming, isFilling } = yield* seenBy({
-				aggregate: () => aggregate as never,
-				shown,
-				unique: each,
-				print,
-				values: record,
-				own: record.id
+			const seen = yield* Effect.forEach(prints, (each) =>
+				seenBy({ ...each, aggregate: () => aggregate as never, shown, record })
+			);
+			const problems = seen.flatMap(({ unique: { field }, holder, coming, isFilling }) => {
+				const other = holder?.id ?? coming;
+				if (other !== undefined) return [at(field, takenText(other))];
+				return isFilling ? [at(field, FILLING)] : [];
 			});
-			const other = holder?.id ?? coming;
-			if (other !== undefined) return at(each.field, takenText(other));
-			if (isFilling) return at(each.field, FILLING);
-			const now = yield* Clock.currentTimeMillis;
+			if (problems.length > 0) return problems[0];
+			const until = (yield* Clock.currentTimeMillis) + HELD_FOR;
 			const taken = (yield* hostOf(PilasterTaken)) as unknown as Hosted;
-			const event = new PilasterValueTaken({
-				by: [...beside, record.id],
-				revision: record.revision,
-				until: now + HELD_FOR
-			});
-			yield* taken.import(place, [event], {
-				commandId: `${commandId}/${record.id}/${turn}`,
-				expectedVersion: turn
-			});
-			return null;
+			const { id, revision } = record;
+			for (const { place, turn, beside } of seen)
+				yield* taken.import(
+					place,
+					[new PilasterValueTaken({ by: [...beside, id], revision, until })],
+					{ commandId: `${commandId}/${id}/${turn}`, expectedVersion: turn }
+				);
+			return undefined;
 		}).pipe(
 			Effect.catchTags({
-				UnexpectedVersion: () => claim({ unique: each, print }, record, commandId),
+				UnexpectedVersion: () => claim(record, commandId),
 				ImportOutOfOrder: Effect.die
 			})
 		);
@@ -449,10 +443,8 @@ export const bringWith = ({
 			Effect.gen(function* () {
 				const state = yield* host.get(record.id);
 				if (deletedIn(state) || isHeld(state)) return 'there' as const;
-				for (const each of printsIn(unique, record)) {
-					const problem = yield* claim(each, record, commandId);
-					if (problem) return problem;
-				}
+				const problem = yield* claim(record, commandId);
+				if (problem) return problem;
 				yield* host.import(record.id, eventsOf(row, yield* sealed(row, record), by), {
 					commandId: `${commandId}/${record.id}`,
 					expectedVersion: version
