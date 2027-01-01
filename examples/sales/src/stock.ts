@@ -56,7 +56,7 @@ const LAMP = `A lamp with a brass arm and a linen cable. The dimmer sits in the 
 Wipe the brass with a dry cloth. We keep [spare parts](https://example.com/parts) for ten years.`;
 
 const POPULAR = [0, 0, 0, 0, 1, 1, 1, 4, 4, 4, 2, 2, 2, 8, 8, 10, 6];
-const ORDERS = 402;
+export const ORDERS = 402;
 const RECENT = 238;
 
 const slug = (name: string) =>
@@ -144,8 +144,8 @@ export const stock = Effect.gen(function* () {
 	const now = yield* Clock.currentTimeMillis;
 	yield* Effect.forEach(ordersBefore(now), (order) => ada.CreateOrder(order), inTurns);
 	const lamp = 'desk-lamp';
-	yield* ada.UpdateProduct({ id: lamp, revision: 1, changes: { stock: 46 } });
-	yield* grace.UpdateProduct({ id: lamp, revision: 2, changes: { price: 129 } });
+	yield* grace.UpdateProduct({ id: lamp, revision: 1, changes: { stock: 46 } });
+	yield* ada.UpdateProduct({ id: lamp, revision: 2, changes: { price: 129 } });
 	yield* ada.UpdateProduct({ id: lamp, revision: 3, changes: { price: 119 } });
-	yield* ada.UpdateProduct({ id: lamp, revision: 4, changes: { stock: 21 } });
+	yield* grace.UpdateProduct({ id: lamp, revision: 4, changes: { stock: 21 } });
 });

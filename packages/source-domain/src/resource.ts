@@ -780,7 +780,6 @@ export const resourceWith =
 			projections: [
 				views.Rows,
 				...(views.Past ? [views.Past] : []),
-				...views.former,
 				...(erasure ? [erasure.Deletions] : [])
 			] as unknown as readonly [typeof views.Rows, ...Erasing<O, 'Deletions'>],
 			policies: [

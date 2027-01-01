@@ -24,6 +24,7 @@ const ShopClient = Layer.unwrap(
 
 const pages = pagesOf(ShopAdmin, {
 	title: 'Shop',
+	base: import.meta.env.BASE_URL,
 	logo: store,
 	fieldTypes,
 	views,
@@ -32,7 +33,7 @@ const pages = pagesOf(ShopAdmin, {
 		.pipe(Layer.provide(ShopClient)),
 	person: CurrentPerson,
 	holds,
-	account: ({ name }) => ({ name, detail: 'Shop' })
+	account: ({ name, role }) => ({ name, detail: role === 'office' ? 'Office' : 'Warehouse' })
 });
 
 const signIn = emailSignIn(({ email, password }) =>

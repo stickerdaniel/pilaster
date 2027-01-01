@@ -2,11 +2,10 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
-import * as Tracer from 'effect/Tracer';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { RecordStore } from './store.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, watchStatements } from './testing/postgres.ts';
 import { openReports, type OpenReports } from './testing/reports.ts';
 
 const scope = Scope.makeUnsafe();
@@ -28,25 +27,6 @@ const waitingFor = (client: Client) =>
 	);
 const some = (count: number, stock: number) =>
 	Array.from({ length: count }, (_, index) => ({ id: `${stock}-${index}`, stock }));
-
-const watchStatements = () => {
-	const spans: Tracer.NativeSpan[] = [];
-	const tracer = Tracer.make({
-		span: (options) => {
-			const span = new Tracer.NativeSpan(options);
-			spans.push(span);
-			return span;
-		}
-	});
-	return {
-		layer: Layer.succeed(Tracer.Tracer, tracer),
-		readingOf: (table: string) =>
-			spans
-				.splice(0)
-				.map(({ attributes }) => String(attributes.get('db.query.text')))
-				.filter((text) => text.includes(`"${table}"`))
-	};
-};
 
 describe.each([
 	['memory', Effect.succeed(RecordStore.layerMemory)],

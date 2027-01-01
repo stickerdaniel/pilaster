@@ -20,6 +20,7 @@ import {
 	type AnyResource
 } from '#repo/core/internal';
 import { once, onDemand } from '../on-demand.ts';
+import { under } from '../under.ts';
 
 type ListRoutes<Rs extends readonly AnyResource[]> = {
 	readonly [R in Rs[number] as R['resourceName']]: Route.Route<
@@ -47,6 +48,9 @@ const tagOf = (resourceName: string, screen: Screen, lens?: string) => {
 
 export const pathOf = (resourceName: string) =>
 	`/${resourceName.replace(/(?<=[a-z\d])(?=[A-Z])/g, '-').toLowerCase()}`;
+
+export const addressOf = (routes: Pick<AnyRoutes, 'base'>, resourceName: string) =>
+	under(routes.base(), pathOf(resourceName));
 
 type Search = RouteValue['search'];
 
@@ -156,6 +160,7 @@ export const isForm = (spot: Spot | undefined) => FORMS.some((form) => form === 
 
 export const HOME = '/home';
 export const SIGN_OUT = '/sign-out';
+export const homeOf = (routes: AnyRoutes) => routes.print({ _tag: HOME, params: {}, search: {} });
 export const NOT_FOUND: RouteValue = { _tag: '/not-found', params: {}, search: {} };
 
 export const dashboardTo = (

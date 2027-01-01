@@ -10,6 +10,7 @@ const HOLDERS = [
 	'CHANGELOG.md',
 	'.github/workflows/release.yml',
 	'{apps,packages}/*/package.json',
+	'apps/public-demo/tsconfig.json',
 	'docs/**',
 	'examples/**',
 	'release/package.json',

@@ -223,7 +223,7 @@ test(
 				const first = yield* serve();
 				yield* keepThree(first);
 				yield* first.stop;
-				const next = yield* serve({ members: 1 }, /^Member$|Member.* bfStart$/);
+				const next = yield* serve({ members: 1 }, /^Member$/);
 				const membersOf = (asked: object = {}) =>
 					Effect.map(
 						next.ada.MemberTally({
@@ -283,7 +283,7 @@ test(
 					yield* eventually(labelsIn(first), ([label]) => label === ringId);
 				}
 				yield* first.stop;
-				const next = yield* serve({ keys: 1 }, /KeyRows1.*front bf(Start|ScannerScan)$/);
+				const next = yield* serve({ keys: 1 }, /KeyTable1.*front bf(Start|ScannerScan)$/);
 				yield* Effect.sleep('1 second');
 				expect(yield* Effect.flip(labelsIn(next))).toBeInstanceOf(ListFilling);
 				yield* next.release;

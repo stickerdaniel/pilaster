@@ -14,6 +14,7 @@ import {
 import type { AnyMetric, AnyResource, Figure, TallyWithFigure } from '#repo/core';
 import { isFigure, measuredBy } from '#repo/core/internal';
 import type { Amounts } from '#repo/fields/internal';
+import { behindSince } from '../action/changes.ts';
 import { refusalIn, type queriesOf } from '../resource/resource-queries.ts';
 import { Change, GoalBadge, GoalBar, shareOf, trendOver } from './figures.ts';
 import { TrendChart } from './trend-chart.ts';
@@ -61,7 +62,8 @@ const STRETCHED =
 	'after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50';
 
 const failureOf = (result: TallyResult) => {
-	if (!AsyncResult.isFailure(result)) return undefined;
+	if (!AsyncResult.isFailure(result))
+		return behindSince(result) === undefined ? undefined : 'Trying again';
 	return refusalIn(result) ? 'The server refuses it' : 'Trying again';
 };
 

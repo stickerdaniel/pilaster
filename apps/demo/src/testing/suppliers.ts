@@ -118,10 +118,19 @@ class ProductRecord extends Records.Aggregate('Product', {
 		state: { hidden: ({ person }) => person.role === 'reception' }
 	}
 }) {}
+class OnOrder extends Records.Lens('OnOrder', {
+	from: ProductRecord,
+	title: 'On order',
+	right: MayOpenRooms,
+	where: () => ({ state: 'ordered' }),
+	list: ['name']
+}) {}
 class Products extends Records.Resource('Products', {
 	from: ProductRecord,
 	right: MayOpenRooms,
 	title: 'name',
+	lenses: [OnOrder],
+	exports: MayOpenRooms,
 	filters: ['state'],
 	open: { state: ['stocked', 'ordered'] }
 }) {}
@@ -338,19 +347,38 @@ class Trade extends Domain.Model('Trade', resources) {}
 class TradeApi extends Domain.Api('TradeApi', { model: Trade }) {}
 class TradeAdmin extends Admin.Panel('TradeAdmin', {
 	serves: TradeApi,
-	resources: [...made, Shipments, Crossings]
+	resources: [...made, Shipments, Crossings],
+	dashboards: [class extends Admin.Dashboard('Desk', { metrics: [], lists: [OnOrder] }) {}]
 }) {}
 
 const trade = connect(TradeApi);
 
-const server = resources.guards.pipe(
-	Layer.provideMerge(Trade.layer(resources.layer)),
-	Layer.provide(Domain.InMemory),
-	Layer.provideMerge(GuardsLive),
-	Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
-	Layer.provideMerge(RecordStore.layerMemory),
-	Layer.provideMerge(Layer.succeed(Records.People, { now: (id) => Effect.succeed(personWith(id)) }))
-);
+const storeBehind = (rows: Latch.Latch) =>
+	Layer.effect(
+		RecordStore,
+		Effect.map(RecordStore, (kept) =>
+			RecordStore.of({
+				...kept,
+				table: (shape) =>
+					Effect.map(kept.table(shape), (table) => ({
+						...table,
+						write: (written) => Effect.andThen(Latch.await(rows), table.write(written))
+					}))
+			})
+		)
+	).pipe(Layer.provide(RecordStore.layerMemory));
+
+const serverBehind = (rows: Latch.Latch) =>
+	resources.guards.pipe(
+		Layer.provideMerge(Trade.layer(resources.layer)),
+		Layer.provide(Domain.InMemory),
+		Layer.provideMerge(GuardsLive),
+		Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
+		Layer.provideMerge(storeBehind(rows)),
+		Layer.provideMerge(
+			Layer.succeed(Records.People, { now: (id) => Effect.succeed(personWith(id)) })
+		)
+	);
 
 interface Heard {
 	readonly resource: string;
@@ -358,7 +386,8 @@ interface Heard {
 }
 
 export const openTrade = Effect.gen(function* () {
-	const services = yield* Layer.build(server).pipe(
+	const rows = Latch.makeUnsafe(true);
+	const services = yield* Layer.build(serverBehind(rows)).pipe(
 		Effect.provideService(References.MinimumLogLevel, 'Warn')
 	);
 	const { persons } = yield* Effect.provide(Tables, services);
@@ -454,8 +483,8 @@ export const openTrade = Effect.gen(function* () {
 		holds,
 		account: ({ name }) => ({ name, detail: 'Trade' })
 	});
-	const open = Effect.fn(function* (url: string, role: Role = 'office') {
-		const session = yield* visit('', { url, person: PEOPLE[role].id, views, store });
+	const open = Effect.fn(function* (url: string, role: Role = 'office', measured = false) {
+		const session = yield* visit('', { url, person: PEOPLE[role].id, views, store, measured });
 		const answered = Effect.gen(function* () {
 			for (let quiet = 0; quiet < 3; quiet = running === 0 ? quiet + 1 : 0) {
 				yield* Effect.sleep('2 millis');
@@ -466,5 +495,5 @@ export const openTrade = Effect.gen(function* () {
 		heard.length = 0;
 		return { ...session, answered };
 	});
-	return { client, open, heard, answers, shipments, store };
+	return { client, open, heard, answers, rows, shipments, store };
 });

@@ -44,7 +44,7 @@ import {
 	type Filtered
 } from '#repo/core/internal';
 import { entriesIn } from '#repo/fields/internal';
-import { changesAfter } from '../action/changes.ts';
+import { behindSince, changesAfter } from '../action/changes.ts';
 import { ON_A_PHONE, TypedCells } from '../cells/cells.ts';
 import { AnyAct, editorsIn, isEditedInList, KeptEdits, pencilsIn } from '../cells/late-list.ts';
 import {
@@ -104,7 +104,7 @@ import { popupFallback } from './fallbacks.ts';
 import { KeptOrder, loadOrder, orderIn, OrderStep, withoutRefusal } from './late-order.ts';
 import { lateViews } from './late-views.ts';
 import { emptyLens, listIntro } from './list-intro.ts';
-import { BLOCKED, COLUMNS_POPUP, itemOf, message, noticeOn, twoLines } from './parts.ts';
+import { BLOCKED, COLUMNS_POPUP, itemOf, lacksSave, message, noticeOn, twoLines } from './parts.ts';
 import { Columns, columnsIn, columnsOf, Kept, numbersKeyOf, pageSizeOf } from './person-store.ts';
 import {
 	isDenied,
@@ -1204,6 +1204,9 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			const listed = listedIn(drawn, queries);
 			const editors = editorsFor(person)?.view(h, edits, listed, h.reads.cells, edited);
 			const page = pageAfter(queries.page, saved);
+			const isBehindInTrends = trendsIn(drawn)
+				.flatMap((trend) => trendResults(trend, h.queries as object as Results))
+				.some((result) => behindSince(result) !== undefined);
 			const order = orderFor(h.props);
 			const movable =
 				model.order &&
@@ -1435,7 +1438,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						defaultSort: startIn(h.props),
 						total,
 						expectedTotal: countIn(h.queries.expectedTotal),
-						lastCursor: AsyncResult.value(h.queries.lastPage),
+						lastCursor: Option.map(AsyncResult.value(h.queries.lastPage), ({ cursor }) => cursor),
 						note: viewed?.notice(h),
 						filters:
 							(drawsFilters || viewed) &&
@@ -1489,7 +1492,11 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						searches,
 						empty: emptyLens(h, kit, unfound) ?? `No ${unfound}.`,
 						narrowed: search !== '' || Object.keys(chosen).length > 0,
-						notice: model.order?.refused || noticeOn('The list', h.queries.page, saved),
+						notice:
+							model.order?.refused ||
+							(isBehindInTrends
+								? lacksSave('The list')
+								: noticeOn('The list', h.queries.page, saved)),
 						failure:
 							refusal &&
 							(refusal === 'Denied'

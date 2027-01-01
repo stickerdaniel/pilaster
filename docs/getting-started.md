@@ -204,6 +204,12 @@ A person chooses the theme in the menu under their name. "System" follows the de
 
 `.dark` in a style of yours follows the choice. `prefers-color-scheme` follows the device, so leave it out of your styles.
 
+### Below a path
+
+The admin takes a whole host, such as `admin.example.com`. To open it at `example.com/admin` instead, set `base: '/admin/'` in `vite.config.ts` and give the same path to the pages, with `base: import.meta.env.BASE_URL` in `pagesOf`. Your web server answers every address below `/admin` with `index.html`, except for the files that Vite built.
+
+An address that you write yourself starts with the path too, such as `/admin/products` in the [links under the name](pages.md#links-under-the-name-and-a-line-at-the-foot) or in what an action [opens](actions.md#open-a-page-after-the-command).
+
 ## Run it
 
 ```sh

@@ -1,7 +1,6 @@
 import * as Schema from 'effect/Schema';
 import * as Admin from 'pilaster';
-import { Records } from './records.ts';
-import { SignedIn } from './session.ts';
+import { Office, Records } from './records.ts';
 
 const Coupon = Schema.Struct({
 	id: Schema.String,
@@ -14,11 +13,11 @@ const Coupon = Schema.Struct({
 
 export class CouponRecord extends Records.Aggregate('Coupon', {
 	schema: Coupon,
-	right: SignedIn
+	right: Office
 }) {}
 export class Coupons extends Records.Resource('Coupons', {
 	from: CouponRecord,
-	right: SignedIn,
+	right: Office,
 	title: 'code',
 	search: ['code'],
 	filters: ['state'],

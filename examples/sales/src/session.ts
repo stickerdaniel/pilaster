@@ -4,10 +4,14 @@ import * as Headers from 'effect/http/Headers';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
 
-const Person = Schema.Struct({ id: Schema.String, name: Schema.String });
+const Person = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	role: Schema.Literals(['office', 'warehouse'])
+});
 export const PEOPLE: ReadonlyArray<typeof Person.Type> = [
-	{ id: 'ada', name: 'Ada' },
-	{ id: 'grace', name: 'Grace' }
+	{ id: 'ada', name: 'Ada', role: 'office' },
+	{ id: 'grace', name: 'Grace', role: 'warehouse' }
 ];
 
 export class CurrentPerson extends Domain.RequestContext<CurrentPerson>()(

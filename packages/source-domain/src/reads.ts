@@ -122,22 +122,14 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 	const keyed = (begins === undefined ? { key: Schema.String, keyOf } : { key: aggregate }) as {
 		readonly key: typeof aggregate;
 	};
-	const hearing = <const Named extends string>(
-		named: Named,
-		release: string,
-		on: readonly Domain.Event.Any[] = events
-	) => Domain.Projection(`${named}${release}` as Named, { from, ...keyed, on });
-	const [rows, past] = [`${name}Rows` as `${N}Rows`, `${name}Past`];
-	const Rows = hearing(rows, release);
-	const Past = link && hearing(past, release);
-	const former = empties
-		? Array.from({ length: version }, (_, at) =>
-				(link ? [rows, past] : [rows]).map((named) =>
-					hearing(named, at === 0 ? '' : String(at), [empties.Deleted, empties.Emptied])
-				)
-			).flat()
-		: [];
-	return { Log, Changes, Rows, Past, former };
+	const filledByDomain = begins === undefined ? release : '';
+	const Rows = Domain.Projection(`${name}Table${filledByDomain}` as `${N}Table`, {
+		from,
+		...keyed,
+		on: events
+	});
+	const Past = link && Domain.Projection(`${name}PastTable`, { from, ...keyed, on: events });
+	return { Log, Changes, Rows, Past };
 };
 
 const rowOf = ({ sighted: { schema } }: Origin, actions: readonly AnyAction[]) => ({
