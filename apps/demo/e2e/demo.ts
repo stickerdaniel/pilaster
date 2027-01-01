@@ -81,6 +81,7 @@ const settles = (page: Page) => {
 	};
 	page.on('request', (request) => {
 		if (isStream(request)) return;
+		if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loading.clear();
 		loading.add(request);
 		changed = Date.now();
 	});
