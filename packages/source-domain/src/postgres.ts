@@ -1,3 +1,4 @@
+import type * as Domain from '@alchemy.run/domain';
 import * as Context from 'effect/Context';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -727,7 +728,10 @@ const indexName = (table: string, by: string) => `"${wholeName(table, by).replac
 const onceDone = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	Effect.cachedWithTTL(effect, (exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0));
 
-export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
+export const layerPostgres = <E, R>(
+	client: Layer.Layer<SqlClient, E, R>,
+	{ model }: { readonly model: Domain.Model.Any }
+) =>
 	Layer.effect(
 		RecordStore,
 		Effect.gen(function* () {
@@ -813,7 +817,9 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 					Effect.flatMap(withDeletions, ({ sql }) => openNotices(sql))
 				),
 				secretKeys: yield* rowsIn<KeysNote>(Effect.flatMap(connected, openKeysNote)),
-				journalOf: (yield* rowsIn<Journals>(Effect.map(connected, openJournals))).of,
+				journalOf: (yield* rowsIn<Journals>(
+					Effect.map(connected, (sql) => openJournals(sql, model))
+				)).of,
 				counts: Effect.fnUntraced(function* (asked, most) {
 					if (asked.length === 0) return [];
 					const { sql } = yield* withDeletions;

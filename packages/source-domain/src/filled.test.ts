@@ -93,7 +93,8 @@ const writingLate = (waits: (aggregate: string) => Effect.Effect<void>) =>
 						(journal) =>
 							journal && {
 								...journal,
-								page: (...asked) => Effect.andThen(waits(aggregate), journal.page(...asked))
+								page: (...asked) =>
+									Effect.andThen(waits(aggregate.aggregateName), journal.page(...asked))
 							}
 					),
 				table: (shape) =>
@@ -129,7 +130,9 @@ const openTown = Effect.gen(function* () {
 						hold: (object, method) => waits(`${object} ${method}`)
 					}).pipe(Layer.provide(database), Layer.orDie)
 				),
-				Layer.provide(Layer.provide(writingLate(waits), layerPostgres(database)))
+				Layer.provide(
+					Layer.provide(writingLate(waits), layerPostgres(database, { model: TownApi.model }))
+				)
 			)
 		).pipe(Scope.provide(server));
 		const ada = yield* TownApi.clientInProcess.pipe(

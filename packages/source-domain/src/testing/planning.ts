@@ -3,11 +3,10 @@ import * as Layer from 'effect/Layer';
 import * as Random from 'effect/Random';
 import type * as Scope from 'effect/Scope';
 import type { ImportRow } from '#repo/core/internal';
-import { layerPostgres } from '../postgres.ts';
 import { openPlaces } from './erasing.ts';
 import { openEvents } from './events.ts';
 import { layerOneProcess } from './one-process.ts';
-import type { startPostgres } from './postgres.ts';
+import { type startPostgres, tablesIn } from './postgres.ts';
 
 export type Planning = Effect.Success<ReturnType<typeof openEvents>>;
 export type Client = Planning['ada'];
@@ -25,7 +24,7 @@ export const plannedOnPostgres = <A, E>(
 		Effect.gen(function* () {
 			const { database } = yield* openPlaces(postgres);
 			const host = layerOneProcess.pipe(Layer.provide(database), Layer.orDie);
-			return yield* scenario(yield* openEvents({ store: layerPostgres(database), host }));
+			return yield* scenario(yield* openEvents({ store: tablesIn(database), host }));
 		})
 	);
 

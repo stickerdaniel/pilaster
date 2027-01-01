@@ -22,6 +22,7 @@ import {
 } from '../index.ts';
 import { RunPace } from '../run-live.ts';
 import { makeTime } from './time.ts';
+import { Hosted } from './hosted.ts';
 
 const Someone = Schema.Struct({
 	id: Schema.String,
@@ -329,7 +330,10 @@ export const openFiles = Effect.fn(function* ({
 			Layer.provideMerge(store),
 			Layer.provideMerge(guards)
 		)
-	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
+	).pipe(
+		Effect.provideService(Hosted, Files),
+		Effect.provideService(References.MinimumLogLevel, 'Warn')
+	);
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
 	const carry = (id: string) =>
 		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>

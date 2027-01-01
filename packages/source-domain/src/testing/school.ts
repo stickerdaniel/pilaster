@@ -6,6 +6,7 @@ import * as Schema from 'effect/Schema';
 import * as Admin from '#repo/core/internal';
 import { RecordStore } from '../index.ts';
 import { carry, guardsLive, MayBorrow, MaySeeShelves, Records, type PersonId } from './workshop.ts';
+import { Hosted } from './hosted.ts';
 
 const Building = Schema.Struct({ id: Schema.String, name: Schema.String });
 class BuildingRecord extends Records.Aggregate('Building', {
@@ -102,7 +103,10 @@ export const openSchool = Effect.fn(function* ({
 	const { SchoolApi, live, TaskRecord, Tasks, Courses } = schoolAt(release);
 	const context = yield* Layer.build(
 		live.pipe(Layer.provide(host), Layer.provideMerge(store))
-	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
+	).pipe(
+		Effect.provideService(Hosted, SchoolApi.model),
+		Effect.provideService(References.MinimumLogLevel, 'Warn')
+	);
 	const as = (person: PersonId) =>
 		SchoolApi.clientInProcess.pipe(Effect.provide(carry(person)), Effect.provideContext(context));
 	const [ada, bo, gil, pia] = yield* Effect.all([as('ada'), as('bo'), as('gil'), as('pia')]);

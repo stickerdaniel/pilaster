@@ -41,7 +41,7 @@ export const isWhole = ({ lookedAt, unread }: Look) => lookedAt !== undefined &&
 export const journalFor = ({ origin }: Listed) =>
 	origin.begins === undefined
 		? Effect.undefined
-		: Effect.flatMap(openJournals, (journalOf) => journalOf(origin.aggregate.aggregateName));
+		: Effect.flatMap(openJournals, (journalOf) => journalOf(origin.aggregate));
 
 export const isFilled = Effect.fnUntraced(function* ({ rows }: Listed) {
 	const progress = yield* rows.Progress as Context.Key<never, Progress>;

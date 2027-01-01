@@ -9,11 +9,10 @@ import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { expect } from 'vitest';
-import { layerPostgres } from '../postgres.ts';
 import { RecordStore } from '../store.ts';
 import type { Ending } from './ending.ts';
 import { oneProcessWith, type Seams } from './one-process.ts';
-import type { startPostgres } from './postgres.ts';
+import { type startPostgres, tablesIn } from './postgres.ts';
 import { openShop, SECRET, type OpenShop, type Release } from './shop.ts';
 
 type Step = 'look' | 'begin' | 'dropNotices' | 'forgetRows' | 'emptyLines';
@@ -146,7 +145,7 @@ export const databaseOf = <Options extends object, Shop, E>(
 		) {
 			const scope = yield* Scope.make();
 			yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
-			const plain = layerPostgres(database);
+			const plain = tablesIn(database);
 			const stepped = Layer.provide(steppedBy(before, fillsTables), plain);
 			const shop = yield* open({
 				...(release as unknown as Options),

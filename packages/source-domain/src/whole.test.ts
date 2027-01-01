@@ -18,7 +18,7 @@ import { DELETIONS_NAME } from './postgres-deletions.ts';
 import { layerPostgres } from './postgres.ts';
 import type { Journal } from './store.ts';
 import { oneProcessWith } from './testing/one-process.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 import { openAccounts, plain, plainVault } from './testing/accounts.ts';
 import { makeBucket, PDF } from './testing/tools.ts';
 import { carry, guardsLive, MaySeeShelves, Records, SignedIn } from './testing/workshop.ts';
@@ -60,9 +60,18 @@ interface Release {
 	readonly adds?: keyof typeof NEW_FIELDS;
 	readonly ordered?: boolean;
 	readonly greets?: boolean;
+	readonly model?: string;
+	readonly lists?: string;
 }
 
-const innAt = ({ version = 0, adds = 'none', ordered = true, greets = false }: Release) => {
+const innAt = ({
+	version = 0,
+	adds = 'none',
+	ordered = true,
+	greets = false,
+	model = 'Inn',
+	lists = ''
+}: Release) => {
 	const Guest = Schema.Struct({ ...Named.fields, ...NEW_FIELDS[adds] }) as unknown as typeof Named;
 	class GuestGreeted extends Domain.Event('GuestGreeted', snapshotOf(Guest)) {}
 	class GreetGuest extends Domain.Command('GreetGuest', {
@@ -93,17 +102,21 @@ const innAt = ({ version = 0, adds = 'none', ordered = true, greets = false }: R
 		right: MaySeeShelves
 	}) {}
 	const shown = { version, right: MaySeeShelves };
-	class Guests extends Records.Resource('Guests', {
+	class Guests extends Records.Resource(`${lists}Guests`, {
 		...shown,
 		from: GuestRecord,
 		title: 'name',
 		sorts: ['name'],
 		exports: MaySeeShelves
 	}) {}
-	class Rooms extends Records.Resource('Rooms', { ...shown, from: RoomRecord, title: 'name' }) {}
-	class Stays extends Records.Resource('Stays', { ...shown, from: StayRecord }) {}
+	class Rooms extends Records.Resource(`${lists}Rooms`, {
+		...shown,
+		from: RoomRecord,
+		title: 'name'
+	}) {}
+	class Stays extends Records.Resource(`${lists}Stays`, { ...shown, from: StayRecord }) {}
 	const resources = Records.all(Guests, Rooms, Stays);
-	class Inn extends Domain.Model('Inn', resources) {}
+	class Inn extends Domain.Model(model, resources) {}
 	class InnApi extends Domain.Api('InnApi', { model: Inn }) {}
 	return {
 		InnApi,
@@ -134,7 +147,7 @@ const storeWith = (
 const journalWith =
 	(change: (journal: Journal) => Partial<Journal>) =>
 	({ journalOf }: RecordStore['Service']) => ({
-		journalOf: (aggregate: string) =>
+		journalOf: (aggregate: Domain.Aggregate.Any) =>
 			Effect.map(journalOf(aggregate), (journal) => journal && { ...journal, ...change(journal) })
 	});
 
@@ -163,8 +176,10 @@ const openInn = Effect.gen(function* () {
 	const serve = Effect.fnUntraced(function* ({
 		stalled = /^$/,
 		change = () => ({}),
+		host = '',
 		...release
 	}: Release & {
+		readonly host?: string;
 		readonly stalled?: RegExp;
 		readonly change?: Parameters<typeof storeWith>[1];
 	} = {}) {
@@ -176,11 +191,12 @@ const openInn = Effect.gen(function* () {
 			live.pipe(
 				Layer.provide(
 					oneProcessWith({
+						host,
 						hold: (object, method) =>
 							stalled.test(`${object} ${method}`) ? Effect.never : Effect.void
 					}).pipe(Layer.provide(database), Layer.orDie)
 				),
-				Layer.provideMerge(storeWith(layerPostgres(database), change)),
+				Layer.provideMerge(storeWith(layerPostgres(database, { model: InnApi.model }), change)),
 				Layer.provideMerge(Layer.succeed(FileStore, makeBucket().store)),
 				Layer.provideMerge(plainVault),
 				Layer.provideMerge(
@@ -509,7 +525,7 @@ test(
 				const sql = yield* Effect.provide(SqlClient, context);
 				const { ada, schema, here } = yield* Effect.map(
 					openAccounts({
-						store: layerPostgres(database),
+						store: tablesIn(database),
 						host: oneProcessWith({}).pipe(Layer.provide(database), Layer.orDie) as never
 					}),
 					({ ada, here, AccountRecord: { schema } }) => ({ ada, here, schema })
@@ -663,6 +679,45 @@ test(
 				const again = yield* serve({ version: 1, greets: true, stalled: FILL_BY_DOMAIN });
 				yield* again.full;
 				expect(yield* rowsIn('Guests.1')).toEqual(right);
+			})
+		),
+	LONG
+);
+
+test(
+	'a list has only the records of its own model, also beside another model with the same names',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { serve } = yield* openInn;
+				const inn = yield* serve();
+				for (const id of ['ann', 'ben'])
+					yield* inn.ada.CreateGuest({ id, name: `${id} of the inn` });
+				yield* inn.full;
+				const ship = yield* serve({ model: 'Ship', lists: 'Ship' });
+				yield* ship.full;
+				expect(yield* ship.exported).toEqual([]);
+				yield* ship.ada.CreateGuest({ id: 'zoe', name: 'zoe of the ship' });
+				expect(yield* ship.exported).toEqual(['zoe of the ship']);
+				expect(yield* inn.exported).toEqual(['ann of the inn', 'ben of the inn']);
+				expect(yield* ship.guests).toHaveLength(1);
+			})
+		),
+	LONG
+);
+
+test(
+	'on a host with a dot in its name, the first file after a deploy has each record',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { serve } = yield* openInn;
+				const host = 'acme.market/';
+				const first = yield* serve({ host });
+				for (const id of ['ann', 'ben', 'cem']) yield* first.ada.CreateGuest({ id, name: id });
+				yield* first.stop;
+				const next = yield* serve({ host, version: 1, stalled: FILL_BY_DOMAIN });
+				expect(yield* eventually(next.exported, () => true)).toEqual(['ann', 'ben', 'cem']);
 			})
 		),
 	LONG

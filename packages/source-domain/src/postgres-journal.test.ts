@@ -1,11 +1,17 @@
+import * as Domain from '@alchemy.run/domain';
+import { multiplexedName } from '@alchemy.run/domain/DurableObjects';
 import { migrate } from '@alchemy.run/effect-cluster/ObjectHost';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
+import * as Logger from 'effect/Logger';
+import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { openJournals } from './postgres-journal.ts';
+import type { Journal } from './store.ts';
+import { writingTo } from './testing/log.ts';
 import { startPostgres } from './testing/postgres.ts';
 
 const scope = Scope.makeUnsafe();
@@ -18,6 +24,25 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => run(Scope.close(scope, Exit.void)));
 
+class Made extends Domain.Event('Made', { id: Schema.String }) {}
+class Make extends Domain.Command('Make', { input: { id: Schema.String }, events: [Made] }) {}
+const aggregateOf = <const Name extends string>(name: Name) =>
+	class extends Domain.Aggregate(name, {
+		id: Schema.String,
+		state: Schema.Struct({}),
+		initial: {},
+		commands: [Make],
+		keyOf: ({ id }) => id,
+		decide: { Make: (_, { id }) => Effect.succeed([new Made({ id })]) },
+		evolve: { Made: () => ({}) }
+	}) {};
+const Tool = aggregateOf('Tool');
+const Shelf = aggregateOf('Shelf');
+class Shop extends Domain.Model('My-Shop', { aggregates: [Tool] }) {}
+
+const objectIn = (host: string, model: string, kind: string, id: string) =>
+	`${host}${multiplexedName(model, kind, id)}`;
+
 const openPlace = Effect.gen(function* () {
 	const { client } = yield* postgres.emptyDatabase;
 	const sql = yield* Effect.provide(SqlClient, yield* Layer.build(client));
@@ -27,51 +52,88 @@ const openPlace = Effect.gen(function* () {
 			(${object}, 'event:000000000001', ${JSON.stringify({ event: { _tag: 'Made' }, envelope: { seq: 1 } })}, ${at}),
 			(${object}, 'event:000000000002', ${JSON.stringify({ event: { _tag: 'Changed' }, envelope: { seq: 2 } })}, ${at}),
 			(${object}, 'routed', '{}', ${at})`;
-	return { journals: openJournals(sql), keep, migrated: migrate(sql) };
+	const told: string[] = [];
+	const { of } = openJournals(sql, Shop);
+	const toolsIn = (aggregate: Domain.Aggregate.Any = Tool) =>
+		of(aggregate).pipe(Effect.provide(Logger.layer([writingTo(told)])));
+	return { toolsIn, told, keep, migrated: migrate(sql) };
 });
 
-test('the events of an aggregate are found under the name of its host, with the ids as people gave them', () =>
+const idsIn = (journal: Journal | undefined) =>
+	journal && Effect.map(journal.page(), (kept) => kept.map(({ id }) => id).toSorted());
+
+test.each(['', 'Market/', 'acme.market/', 'acme/eu.west/market/'])(
+	'the events of an aggregate are found on the host "%s", with the ids as people gave them',
+	(host) =>
+		run(
+			Effect.gen(function* () {
+				const { toolsIn, keep, migrated } = yield* openPlace;
+				expect(yield* toolsIn()).toBeUndefined();
+				yield* migrated;
+				for (const [kind, id] of [
+					['BigToolAggregate', 'a'],
+					['ToolRowsProjection', 'a'],
+					['ToolRowsProjectionV2Run', 'a'],
+					['DomainDirectory', 'a/b'],
+					['ZooAggregate', 'a/My_Shop.ToolAggregate/b']
+				] as const)
+					yield* keep(objectIn(host, 'My-Shop', kind, id));
+				yield* keep(objectIn(host, 'Depot', 'ToolAggregate', 'of another model'));
+				yield* keep('Basket/a.b');
+				const before = yield* toolsIn();
+				expect(yield* idsIn(before)!).toEqual([]);
+				const ids = ['a', 'a.b/ToolAggregate/c', 'ü ä:%23', '~run', 'zzz'];
+				for (const [nth, id] of ids.entries())
+					yield* keep(objectIn(host, 'My-Shop', 'ToolAggregate', id), nth * 1000);
+				const journal = (yield* toolsIn())!;
+				expect(yield* idsIn(journal)!).toEqual(ids.toSorted());
+				const [first, ...others] = yield* journal.page();
+				expect(first?.version).toBe(2);
+				expect(yield* journal.page(first?.id)).toEqual(others);
+				expect((yield* journal.since(2500)).map(({ id }) => id).toSorted()).toEqual(
+					['zzz', '~run'].toSorted()
+				);
+				const events = yield* journal.events(['zzz', 'nobody']);
+				expect(events.map(({ id, event }) => `${id} ${event._tag}`)).toEqual([
+					'zzz Made',
+					'zzz Changed'
+				]);
+			})
+		)
+);
+
+test("events of one model on two hosts are nobody's, and the log says so once", () =>
 	run(
 		Effect.gen(function* () {
-			const { journals, keep, migrated } = yield* openPlace;
-			expect(yield* journals.of('Tool')).toBeUndefined();
+			const { toolsIn, told, keep, migrated } = yield* openPlace;
 			yield* migrated;
-			const before = yield* journals.of('Tool');
-			expect(yield* before!.page()).toEqual([]);
-			const ids = ['a', 'a.b/ToolAggregate/c', 'ü ä:%23', '~run', 'zzz'];
-			for (const [nth, id] of ids.entries())
-				yield* keep(`Market/Shop.ToolAggregate/${id}`, nth * 1000);
-			for (const other of ['BigToolAggregate/a', 'ToolRowsProjection/a', 'ZooAggregate/a'])
-				yield* keep(`Market/Shop.${other}`);
-			const journal = (yield* journals.of('Tool'))!;
-			const kept = ids.map((id) => ({ id, version: 2 }));
-			expect(
-				(yield* journal.page()).toSorted(
-					(one, other) => ids.indexOf(one.id) - ids.indexOf(other.id)
-				)
-			).toEqual(kept);
-			const [first, ...others] = yield* journal.page();
-			expect(yield* journal.page(first?.id)).toEqual(others);
-			expect((yield* journal.since(2500)).map(({ id }) => id).toSorted()).toEqual(
-				['zzz', '~run'].toSorted()
-			);
-			const events = yield* journal.events(['zzz', 'nobody']);
-			expect(events.map(({ id, event }) => `${id} ${event._tag}`)).toEqual([
-				'zzz Made',
-				'zzz Changed'
-			]);
+			yield* keep(objectIn('Market/', 'My-Shop', 'ToolAggregate', 'a'));
+			yield* keep(objectIn('Old.Market/', 'My-Shop', 'ToolAggregate', 'a'));
+			expect(yield* toolsIn()).toBeUndefined();
+			expect(yield* toolsIn()).toBeUndefined();
+			expect(told).toEqual([expect.stringContaining('Old.Market/My_Shop.ToolAggregate')]);
 		})
 	));
 
-test("events of one aggregate under two names are nobody's", () =>
+test('a host named like a class of Domain is no proof that there are no records', () =>
 	run(
 		Effect.gen(function* () {
-			const { journals, keep, migrated } = yield* openPlace;
+			const { toolsIn, told, keep, migrated } = yield* openPlace;
 			yield* migrated;
-			yield* keep('Market/Shop.ToolAggregate/a');
-			yield* keep('Market/Depot.ToolAggregate/a');
-			expect(yield* journals.of('Tool')).toBeUndefined();
-			yield* keep('Market/Shop.ShelfAggregate/a');
-			expect(yield* journals.of('Shelf')).toBeDefined();
+			yield* keep(objectIn('acme.MarketAggregate/', 'My-Shop', 'ToolAggregate', 'a'));
+			expect(yield* toolsIn()).toBeUndefined();
+			expect(told).toHaveLength(1);
+		})
+	));
+
+test('an aggregate that the model does not hold has no journal, and the log names both once', () =>
+	run(
+		Effect.gen(function* () {
+			const { toolsIn, told, keep, migrated } = yield* openPlace;
+			yield* migrated;
+			yield* keep(objectIn('Market/', 'Depot', 'ShelfAggregate', 'a'));
+			expect(yield* toolsIn(Shelf)).toBeUndefined();
+			expect(yield* toolsIn(Shelf)).toBeUndefined();
+			expect(told).toEqual([expect.stringMatching(/My-Shop.*Shelf/)]);
 		})
 	));

@@ -3,11 +3,10 @@ import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { ImportAsked, ImportChecked } from '#repo/core/internal';
-import { layerPostgres } from './postgres.ts';
 import { openPlaces } from './testing/erasing.ts';
 import { askedOf, openFiles, rowOf } from './testing/files.ts';
 import { layerOneProcess } from './testing/one-process.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 import * as Layer from 'effect/Layer';
 
 const scope = Scope.makeUnsafe();
@@ -308,7 +307,7 @@ test('a check writes no row into any table', () =>
 		Effect.gen(function* () {
 			const { sql, database, tables } = yield* openPlaces(postgres);
 			const { check } = yield* openChecking({
-				store: layerPostgres(database),
+				store: tablesIn(database),
 				host: layerOneProcess.pipe(Layer.provide(database), Layer.orDie)
 			});
 			const counts = Effect.flatMap(tables, (names) =>

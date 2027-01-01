@@ -7,10 +7,9 @@ import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { layerPostgres } from '../postgres.ts';
 import { eventually, LISTING, openDatabase } from '../testing/erasing.ts';
 import { oneProcessWith } from '../testing/one-process.ts';
-import { startPostgres } from '../testing/postgres.ts';
+import { startPostgres, tablesIn } from '../testing/postgres.ts';
 import { makeTime } from '../testing/time.ts';
 import {
 	EMPTY,
@@ -41,7 +40,7 @@ const begin = Effect.gen(function* () {
 		yield* Effect.addFinalizer(() => Scope.close(own, Exit.void));
 		const tools = yield* openTools({
 			files: store,
-			store: layerPostgres(database),
+			store: tablesIn(database),
 			host: oneProcessWith({}).pipe(Layer.provide(database), Layer.orDie),
 			clock,
 			...release

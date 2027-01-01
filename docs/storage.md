@@ -27,15 +27,17 @@ This is the shop on Docker Swarm, with the events and the tables in one Postgres
 bun add @alchemy.run/effect-cluster@2.0.0-beta.88 @alchemy.run/docker@2.0.0-beta.88 alchemy@2.0.0-beta.88 @effect/sql-pg@4.2.1 @effect/platform-bun@4.2.1
 ```
 
-`store.ts` has the tables. The host sets `CLUSTER_DATABASE_URL`, and the server makes the tables and their indexes at the first request.
+`store.ts` has the tables. The host sets `CLUSTER_DATABASE_URL`, and the server makes the tables and their indexes at the first request. With `model`, the server finds the events of the shop in the same database and adds the records that a table lacks. Two models in one server take one `StoreLive` each.
 
 ```ts store.ts
 import { PgClient } from '@effect/sql-pg';
 import * as Config from 'effect/Config';
 import { layerPostgres } from 'pilaster/domain/postgres';
+import { Shop } from './shop.ts';
 
 export const StoreLive = layerPostgres(
-	PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') })
+	PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') }),
+	{ model: Shop }
 );
 ```
 

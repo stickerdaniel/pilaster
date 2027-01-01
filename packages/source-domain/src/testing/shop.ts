@@ -13,6 +13,7 @@ import { WorkflowEngine } from 'effect/workflow';
 import * as Admin from '#repo/core/internal';
 import { connect, recordsOf, RecordStore } from '../index.ts';
 import { writingTo } from './log.ts';
+import { Hosted } from './hosted.ts';
 
 export const SECRET = 'Zanzibar';
 
@@ -217,7 +218,10 @@ export const openShop = Effect.fn(function* ({
 			Layer.provide(clock ? Layer.succeed(Clock.Clock, clock) : Layer.empty),
 			Layer.provide(onRunner ? layerRunner : Layer.empty)
 		)
-	).pipe(Effect.provideService(References.MinimumLogLevel, 'Info'));
+	).pipe(
+		Effect.provideService(Hosted, ShopApi.model),
+		Effect.provideService(References.MinimumLogLevel, 'Info')
+	);
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
 	const carry = (id: PersonId) =>
 		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>

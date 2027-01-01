@@ -4,12 +4,11 @@ import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { layerPostgres } from './postgres.ts';
 import { endingBefore, type Ending } from './testing/ending.ts';
 import { openPlaces } from './testing/erasing.ts';
 import { openFiles, rowOf } from './testing/files.ts';
 import { durableProcessWith } from './testing/one-process.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
 
 const [PART, PARTS] = (process.env['CRASHES'] ?? '').replace('all', '1/1').split('/').map(Number);
@@ -54,7 +53,7 @@ const crashedBefore = Effect.fnUntraced(function* (write: number) {
 		if (!ending) yield* jump(LEASE_OVER);
 		const server = yield* Scope.make();
 		yield* Effect.addFinalizer(() => Scope.close(server, Exit.void));
-		const plain = layerPostgres(database);
+		const plain = tablesIn(database);
 		const files = yield* openFiles({
 			clock,
 			store: ending ? Layer.provide(ending.layerStore, plain) : plain,

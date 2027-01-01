@@ -283,7 +283,7 @@ export class RecordStore extends Context.Service<
 		readonly here: HereRows;
 		readonly notices: NoticeRows;
 		readonly secretKeys: KeysNote;
-		readonly journalOf: (aggregate: string) => Effect.Effect<Journal | undefined>;
+		readonly journalOf: (aggregate: Domain.Aggregate.Any) => Effect.Effect<Journal | undefined>;
 	}
 >()('source-domain/RecordStore') {
 	static readonly layerMemory = Layer.effect(

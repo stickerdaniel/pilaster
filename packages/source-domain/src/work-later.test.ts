@@ -7,11 +7,10 @@ import * as Stream from 'effect/Stream';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import { PilasterResultClosed } from './index.ts';
-import { layerPostgres } from './postgres.ts';
 import { RecordStore } from './store.ts';
 import { held, openPlaces } from './testing/erasing.ts';
 import { durableProcessWith, oneProcessWith } from './testing/one-process.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 import {
 	csvOf,
 	lineOf,
@@ -80,7 +79,7 @@ const openWeeks = Effect.gen(function* () {
 		const reports = yield* openReports({
 			clock: time.clock,
 			storage: files,
-			store: layerPostgres(database),
+			store: tablesIn(database),
 			host: durableProcessWith({ isOff: () => false }).pipe(Layer.provide(database), Layer.orDie),
 			does,
 			release
@@ -348,7 +347,7 @@ test(
 					storage,
 					store: writingAfter(
 						Effect.suspend(() => (isHeld ? table.wait : Effect.void)),
-						layerPostgres(database)
+						tablesIn(database)
 					),
 					host: oneProcessWith({}).pipe(Layer.provide(database), Layer.orDie),
 					does: {
