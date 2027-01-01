@@ -70,6 +70,7 @@ import {
 	type ShareViews,
 	type sharingOf
 } from './team.ts';
+import { PilasterTaken } from './taken.ts';
 import type { NeededBy } from './work.ts';
 
 type AnyLayer = Layer.Layer<never, unknown, unknown>;
@@ -184,6 +185,7 @@ export interface All<
 		typeof PilasterImports,
 		typeof PilasterImportPart,
 		typeof PilasterTeam,
+		typeof PilasterTaken,
 		...Array<{ [I in keyof Rs]: EndsIn<Rs[I]>[number] }[number]>
 	];
 	readonly decisions: [ListedTwice<Rs>] extends [never]
@@ -324,6 +326,7 @@ export const allWith =
 				PilasterImports,
 				PilasterImportPart,
 				PilasterTeam,
+				PilasterTaken,
 				...resources.flatMap(({ from }) =>
 					'End' in from ? [from.End as Domain.Aggregate.Any] : []
 				)

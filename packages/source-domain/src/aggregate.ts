@@ -105,6 +105,7 @@ import {
 	RecordMissing,
 	RecordNotArchived,
 	RecordOutOfSight,
+	RecordTaken,
 	RecordUnfit,
 	ReferenceRefused,
 	Touch,
@@ -120,10 +121,20 @@ import {
 	needsStanding,
 	standingFor,
 	Standings,
+	takenFor,
 	together
 } from './standing.ts';
 import { secretPartsOf, type SecretParts, type SecretPartsOf } from './secret-parts.ts';
 import { checkSecretsOf, onlyThese, StrictCommand } from './strict.ts';
+import {
+	checkUnique,
+	PilasterTaken,
+	PilasterValueTaken,
+	placesAsked,
+	takesValues,
+	uniqueRulesOf,
+	type Unique
+} from './taken.ts';
 import { toldBy } from './told.ts';
 import {
 	checkHiddenUse,
@@ -305,6 +316,7 @@ export interface Options<
 	readonly reveals?: Right;
 	readonly when?: WhenOn<S>;
 	readonly derives?: DerivesOn<S, De>;
+	readonly unique?: Unique<Exclude<keyof S['fields'], 'id'> & string>;
 	readonly commands?: Cs & EachFits<N, S, Session, W, Cs, Archives, Restores, Deletes, Orders>;
 	readonly decide?: Decide<S, Cs>;
 }
@@ -516,6 +528,7 @@ const OPTIONS: Record<
 	reveals: true,
 	derives: true,
 	when: true,
+	unique: true,
 	commands: true,
 	decide: true
 };
@@ -551,6 +564,7 @@ const buildAggregate = <
 		deletes,
 		ordered,
 		offers = {},
+		unique = [],
 		reveals
 	} = options;
 	const use = useOf(options);
@@ -563,6 +577,8 @@ const buildAggregate = <
 		checkOffers(name, shown);
 		checkUse(name, schema, use, options.access as never);
 	}
+	const uniqueRules = uniqueRulesOf(schema, unique);
+	if (CHECKED) checkUnique(name, schema, uniqueRules, use);
 	checkHiddenUse(name, use, options.access as never);
 	const access = withHiddenUse(options.access ?? {}, use) as typeof options.access;
 	checkTold(name, shown, access);
@@ -611,16 +627,20 @@ const buildAggregate = <
 	};
 	const asksOthers = Object.values(offers).some(({ has }) => has);
 	const offering = { ...asked, shown };
-	const creating = asksOthers ? [...middleware, Standings] : middleware;
+	const isUnique = uniqueRules.length > 0;
+	const taking = { ...asked, shown, rules: uniqueRules };
+	const claimed = (isUnique ? [PilasterValueTaken] : []) as unknown as readonly [];
+	const creating = asksOthers || isUnique ? [...middleware, Standings] : middleware;
 	const Creating = StrictCommand(
 		`Create${name}` as `Create${N}`,
 		{
 			middleware: creating as unknown as readonly [Session, W],
 			input: { id: Schema.String, ...inputsOf<S, keyof De>(name, schema, use) },
-			events: [Created],
+			events: [Created, ...claimed],
 			rejects: [
 				RecordIdRefused,
 				RecordExists,
+				RecordTaken,
 				FieldClosed,
 				RecordOutOfSight,
 				ReferenceRefused,
@@ -635,10 +655,16 @@ const buildAggregate = <
 				: ''
 		}
 	);
-	const Create = asksOthers ? needsStanding(Creating, heldFor(offering)) : Creating;
+	const beforeCreate = [
+		...(asksOthers ? [heldFor(offering)] : []),
+		...(isUnique ? [takenFor(taking)] : [])
+	];
+	const Create =
+		beforeCreate.length > 0 ? needsStanding(Creating, together(...beforeCreate)) : Creating;
 	const reads = [
 		...(Object.values(schema.fields).some(holdsReferences) ? [goneFor(asked)] : []),
-		...(asksOthers ? [heldFor(offering)] : [])
+		...(asksOthers ? [heldFor(offering)] : []),
+		...(isUnique ? [takenFor(taking)] : [])
 	];
 	const listing = reads.length > 0 ? [...middleware, Standings] : middleware;
 	const Updating = StrictCommand(
@@ -650,9 +676,10 @@ const buildAggregate = <
 				revision: Schema.Int,
 				changes: onlyThese(changes)
 			},
-			events: [Updated],
+			events: [Updated, ...claimed],
 			rejects: [
 				RecordMissing,
+				RecordTaken,
 				RecordArchived,
 				ChangedMeanwhile,
 				FieldClosed,
@@ -744,6 +771,7 @@ const buildAggregate = <
 	const recording = ordering ? withPlace(ordering, evolveWith(edits)) : evolveWith(edits);
 	const evolve = files ? withFiles(schema, recording) : recording;
 	const events = commands.flatMap(({ events }) => events);
+	for (const command of commands) takesValues(command, uniqueRules, takenFor(taking, command));
 	const held = Schema.Struct({
 		record,
 		touched: Schema.Array(Touch),
@@ -866,6 +894,7 @@ const buildAggregate = <
 				ordering,
 				readings: readings as SecretParts | undefined,
 				name,
+				unique: uniqueRules,
 				rejects: { update: Update.rejects, archive: Archive.rejects, restore: Restore.rejects },
 				restoring: Restore.tag
 			})
@@ -890,6 +919,7 @@ const buildAggregate = <
 	const decisionOn = (self: Domain.Aggregate.Any, command: Domain.Command.Any, step: Step) =>
 		Domain.Decision(command, () => {
 			const asked = command as unknown as Command;
+			const claims = command.events.includes(PilasterValueTaken as never);
 			const relations = (
 				step === 'request' || step === 'show' ? [] : relationsIn(asked, schema)
 			).map((relation) => ({
@@ -900,6 +930,7 @@ const buildAggregate = <
 			return {
 				reads: {
 					record: self,
+					...(claims && { taken: PilasterTaken }),
 					...Object.fromEntries(
 						relations.map(({ name, target }) => [name, target.origin.aggregate])
 					)
@@ -908,6 +939,7 @@ const buildAggregate = <
 					const values = new Map(inputValuesOf(asked, input));
 					return {
 						record: input.id,
+						...(claims && { taken: placesAsked(name, uniqueRules, Object.fromEntries(values)) }),
 						...Object.fromEntries(
 							relations.map((relation) => [
 								relation.name,
@@ -916,13 +948,19 @@ const buildAggregate = <
 						)
 					};
 				},
-				decide: ({ record, ...reads }: { readonly record: Read }, input: object) =>
-					deciding.pipe(
-						Effect.flatMap(({ decide }) =>
-							decide(command, step, { held: record.state, input, relations, reads })
-						),
-						Effect.map((events) => events.map(record.record))
-					),
+				decide: (
+					{ record, taken, ...reads }: { readonly record: Read; readonly taken?: readonly Read[] },
+					input: object
+				) =>
+					Effect.gen(function* () {
+						const { decide, take } = yield* deciding;
+						const held = record.state;
+						const events = yield* decide(command, step, { held, input, relations, reads });
+						return [
+							...events.map(record.record),
+							...(yield* take(command.tag, step, { id: record.id, held, events, taken }))
+						];
+					}),
 				...(command.reply && {
 					reply: (
 						{ record }: { readonly record: Held | null },
@@ -958,6 +996,7 @@ const buildAggregate = <
 			Object.getOwnPropertyDescriptors(access ?? {})
 		) as { readonly archivedBy: Pick<Required<Rule<Person, never>>, 'hidden'> } & Ac,
 		checks,
+		uniqueRules,
 		writes: right,
 		editable,
 		Created,

@@ -62,6 +62,7 @@ import {
 	RecordMissing,
 	RecordNotArchived,
 	RecordOutOfSight,
+	RecordTaken,
 	RecordUnfit,
 	ReferenceRefused,
 	type ChangedMeanwhile,
@@ -77,6 +78,7 @@ import {
 	type AnySighted
 } from './sight.ts';
 import { Standing, type Gone, type Lost } from './standing.ts';
+import { PilasterValueTaken, placeOf, printOf, type Taken, type UniqueRule } from './taken.ts';
 import { tell } from './told.ts';
 import { usesWith, type Sources } from './using.ts';
 
@@ -147,6 +149,13 @@ export interface Sent {
 	readonly reads: Reads;
 }
 
+interface Taking {
+	readonly id: string;
+	readonly held: unknown;
+	readonly events: readonly unknown[];
+	readonly taken: readonly Read[] | undefined;
+}
+
 type EventClass = new (snapshot: Snapshot) => object;
 
 export interface Rules {
@@ -165,6 +174,7 @@ export interface Rules {
 	readonly ordering?: Ordering | undefined;
 	readonly readings?: SecretParts | undefined;
 	readonly name: string;
+	readonly unique?: readonly UniqueRule[];
 	readonly rejects: Readonly<Record<'update' | 'archive' | 'restore', readonly unknown[]>>;
 	readonly restoring: string;
 }
@@ -211,6 +221,15 @@ const heldNow = Effect.map(Effect.serviceOption(Standing), (standing) =>
 	standing._tag === 'None' ? undefined : (standing.value.held ?? [])
 );
 
+const takenNow = (tag: string) =>
+	Effect.map(Effect.serviceOption(Standing), (standing) =>
+		standing._tag === 'None'
+			? refuse(
+					`${tag} came without the records that may have its value. Provide Standings, or send it through the Api of the model`
+				)
+			: (standing.value.taken ?? [])
+	);
+
 const goneNow = Effect.map(Effect.serviceOption(Standing), (standing): readonly Gone[] =>
 	standing._tag === 'None' ? [] : standing.value.gone
 );
@@ -231,6 +250,7 @@ export const decidingWith = ({
 	ordering,
 	readings,
 	name,
+	unique = [],
 	rejects,
 	restoring
 }: Rules) => {
@@ -797,5 +817,53 @@ export const decidingWith = ({
 		);
 	};
 
-	return { decide: decideStep, begin, checkValues, checkLength, choicesIn, broughtFrom, guarded };
+	const unsent = (tag: string, step: Step, fields: readonly string[]) => {
+		const text = `Send ${fields.join(' and ')}, because no two records may have the same.`;
+		return step === 'own'
+			? refuse(
+					`${tag} changes ${fields.join(' or ')} of ${name}, which is unique. Take ${fields.join(' and ')} as an input of the command, with the value that it saves`
+				)
+			: new RecordUnfit({ problems: [{ fields, text }] });
+	};
+
+	const take = Effect.fnUntraced(function* (
+		tag: string,
+		step: Step,
+		{ id, held, events, taken = [] }: Taking
+	) {
+		const [changed] = events as ReadonlyArray<Partial<Snapshot>>;
+		const stored = (held as Partial<Held> | null)?.record;
+		const claims: unknown[] = [];
+		for (const rule of changed?.record ? unique : []) {
+			const print = printOf(rule, changed?.record as Values);
+			if (print === undefined || (stored && printOf(rule, stored) === print)) continue;
+			const place = placeOf(name, rule, print);
+			const read = taken.find((each) => each.id === place);
+			if (!read) return yield* unsent(tag, step, rule.fields);
+			const seen = (yield* takenNow(tag)).find((each) => each.place === place);
+			if (!seen) return yield* Effect.die(new Error(`${tag} came without ${place}`));
+			const { turn, by } = read.state as Taken;
+			const isOvertaken = turn !== seen.turn && !by.includes(id);
+			const isKept = seen.until !== null && seen.until > (yield* Clock.currentTimeMillis);
+			if (seen.holder || isOvertaken || isKept)
+				return yield* new RecordTaken({
+					field: rule.fields[0],
+					id: seen.holder?.id ?? '',
+					...(seen.holder?.archived && { archived: true })
+				});
+			claims.push(read.record(new PilasterValueTaken({ by: [...seen.beside, id] })));
+		}
+		return claims;
+	});
+
+	return {
+		take,
+		decide: decideStep,
+		begin,
+		checkValues,
+		checkLength,
+		choicesIn,
+		broughtFrom,
+		guarded
+	};
 };

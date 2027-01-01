@@ -11,6 +11,8 @@ import { late } from './late.ts';
 import type { Holds } from './named.ts';
 import type { Ordering } from './ordering.ts';
 import type * as StandingOf from './standing-of.ts';
+import type { UniqueRule } from './taken.ts';
+import type * as TakenLive from './taken-live.ts';
 
 const Lost = Schema.Struct({
 	field: Schema.String,
@@ -39,6 +41,15 @@ const Held = Schema.Struct({
 });
 export type Held = typeof Held.Type;
 
+const TakenSeen = Schema.Struct({
+	place: Schema.String,
+	turn: Schema.Int,
+	beside: Schema.Array(Schema.String),
+	holder: Schema.NullOr(Schema.Struct({ id: Schema.String, archived: Schema.Boolean })),
+	until: Schema.NullOr(Schema.Number)
+});
+export type TakenSeen = typeof TakenSeen.Type;
+
 export class Standing extends Domain.RequestContext<Standing>()(
 	'source-domain/Standing',
 	Schema.Struct({
@@ -46,7 +57,8 @@ export class Standing extends Domain.RequestContext<Standing>()(
 		lost: Schema.Array(Lost),
 		gone: Schema.Array(Gone),
 		gap: Schema.optionalKey(Schema.NullOr(Gap)),
-		held: Schema.optionalKey(Schema.Array(Held))
+		held: Schema.optionalKey(Schema.Array(Held)),
+		taken: Schema.optionalKey(Schema.Array(TakenSeen))
 	})
 ) {}
 
@@ -66,6 +78,11 @@ export interface Placing extends Asked {
 	readonly ordering: Ordering;
 }
 
+export interface Taking extends Asked {
+	readonly shown: RecordSchema;
+	readonly rules: readonly UniqueRule[];
+}
+
 export type Input = { readonly id: string } & { readonly [input in string]?: unknown };
 
 export type StandingFor = (person: unknown, input: Input) => Effect.Effect<typeof Standing.Service>;
@@ -83,12 +100,15 @@ const readLate = <Module>(
 const standingModule = (): Promise<typeof StandingOf> => import('./standing-of.ts');
 const heldModule = (): Promise<typeof HeldLive> => import('./held-live.ts');
 const gapModule = (): Promise<typeof GapLive> => import('./gap-live.ts');
+const takenModule = (): Promise<typeof TakenLive> => import('./taken-live.ts');
 
 export const standingFor = (asked: Asked) =>
 	readLate(standingModule, ({ standingOf }) => standingOf(asked));
 export const goneFor = (asked: Asked) => readLate(standingModule, ({ goneOf }) => goneOf(asked));
 export const heldFor = (offering: Offering) =>
 	readLate(heldModule, ({ heldOf }) => heldOf(offering));
+export const takenFor = (taking: Taking, command?: Domain.Command.Any) =>
+	readLate(takenModule, ({ takenOf }) => takenOf(taking, command));
 export const gapFor = (placing: Placing) => readLate(gapModule, ({ gapOf }) => gapOf(placing));
 
 export class Standings extends RpcMiddleware.Service<Standings, { provides: Standing }>()(
@@ -131,7 +151,8 @@ export const together =
 				revision: null,
 				lost: [],
 				gone: found.flatMap(({ gone }) => gone),
-				held: found.flatMap(({ held = [] }) => held)
+				held: found.flatMap(({ held = [] }) => held),
+				taken: found.flatMap(({ taken = [] }) => taken)
 			})
 		);
 

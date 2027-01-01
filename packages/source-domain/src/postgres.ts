@@ -192,7 +192,17 @@ type Alias = 'related' | 'far';
 
 const openTable = Effect.fnUntraced(function* (
 	sql: SqlClient,
-	{ name, schema, sorts, of, by: key, placedWithin, ends = ['', ''], asks = false }: TableShape,
+	{
+		name,
+		schema,
+		sorts,
+		of,
+		by: key,
+		placedWithin,
+		ends = ['', ''],
+		asks = false,
+		unique = []
+	}: TableShape,
 	among: (related: Related | Held, alias: Alias) => Fragment
 ) {
 	const raw = (text: string) => sql.literal(text);
@@ -262,6 +272,12 @@ const openTable = Effect.fnUntraced(function* (
 		if (key !== undefined)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${key} exactly`))}
 				ON ${table} USING hash (${named(`value.${key}`)}) WHERE ${row} IS NOT NULL`;
+		for (const fields of unique.filter(
+			([first = '', ...others]) => others.length > 0 || !sorts.includes(first)
+		))
+			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${fields.join(' ')} unique`))}
+				ON ${table} (${sql.csv(fields.map((field) => named(sortNameOf(schema, field))))})
+				WHERE ${row} IS NOT NULL`;
 		const kept = orders.map((order) => order.name);
 		const besides = [[], ['id'], ...references.map((field) => [field])].flatMap((last) => [
 			last,
@@ -362,13 +378,16 @@ const openTable = Effect.fnUntraced(function* (
 	};
 
 	const chosen = (
-		{ where, within, either, asked = [], search, contains }: Selection<AnyRow>,
+		{ where, within, either, asked = [], search, contains, same = {} }: Selection<AnyRow>,
 		alias?: Alias
 	) =>
 		sql.and([
 			sql`${row} IS NOT NULL`,
 			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
 			matching(where),
+			...Object.entries(same).map(
+				([field, value]) => sql`${named(sortNameOf(schema, field))} = ${sortable(value)}`
+			),
 			...allWithin(within, alias),
 			...asked.map(({ where, has }) =>
 				matching(
@@ -676,7 +695,8 @@ const openTable = Effect.fnUntraced(function* (
 		words,
 		all: (selection: Selection<AnyRow>) =>
 			rowsOf(
-				sql`SELECT ${row}::text AS "row" FROM ${table} WHERE ${chosen(selection)} ORDER BY ${id}`
+				sql`SELECT ${row}::text AS "row" FROM ${table} WHERE ${chosen(selection)} ORDER BY ${id}
+					${selection.most === undefined ? sql`` : sql`LIMIT ${selection.most}`}`
 			)
 	};
 });

@@ -117,6 +117,7 @@ import type { DeclaredImport, ImportOf, ImportParts } from './import.ts';
 import type { Runs, StartsOf } from './run.ts';
 import type { Searched } from './search.ts';
 import type { MappingOf } from './source.ts';
+import type { UniqueRule } from './taken.ts';
 import { isWork } from './work.ts';
 
 const filteredOf = ({ search, filters, lens }: Filtered<AnyResource>) => ({
@@ -568,6 +569,9 @@ export const resourceWith =
 				...(ordering?.within != null && { placedWithin: ordering.within }),
 				...(link && { ends: link.between }),
 				asks: othersOf({ lenses, ownFilters }).length > 0,
+				...('uniqueRules' in from && {
+					unique: (from.uniqueRules as readonly UniqueRule[]).map(({ fields }) => fields)
+				}),
 				...(declared?.by !== undefined && { by: declared.by })
 			},
 			rows: views.Rows as unknown as Domain.Projection.Any,

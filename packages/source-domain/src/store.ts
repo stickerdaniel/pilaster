@@ -29,6 +29,7 @@ export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly placedWithin?: string;
 	readonly ends?: readonly [string, string];
 	readonly asks?: boolean;
+	readonly unique?: ReadonlyArray<readonly string[]>;
 }
 
 interface Text {
@@ -70,6 +71,8 @@ export interface Selection<Row> {
 	readonly asked?: ReadonlyArray<Asked<Row>>;
 	readonly search?: Sought;
 	readonly contains?: { readonly [field in string]?: ReadonlyArray<Contains | null | Present> };
+	readonly same?: { readonly [field in string]: Cell };
+	readonly most?: number;
 }
 
 export interface Order {
