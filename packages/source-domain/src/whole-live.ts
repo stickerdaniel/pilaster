@@ -5,7 +5,7 @@ import * as Layer from 'effect/Layer';
 import * as Result from 'effect/Result';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
-import { isFilled, isWhole, journalFor, lookOf, type Look } from './filled.ts';
+import { isFilled, isWhole, journalFor, lookOf } from './filled.ts';
 import { isOnRunner } from './on-runner.ts';
 import type { AnyEvent, Listed } from './origin.ts';
 import { pastRowsOf } from './past-live.ts';
@@ -36,8 +36,6 @@ const CLOCKS_DIFFER = 120_000;
 const READ_AT_ONCE = 100;
 const WRITTEN_AT_ONCE = 4;
 const LOOK_AGAIN = Schedule.min([Schedule.exponential('1 second'), Schedule.spaced(LOOKS_EVERY)]);
-
-type Looker = (journal: Journal) => Effect.Effect<void>;
 
 interface Target {
 	readonly table: Table<AnyRecord>;
@@ -176,7 +174,7 @@ const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
 					)
 				);
 
-	return Effect.fnUntraced(function* (journal: Journal) {
+	const lookWith = Effect.fnUntraced(function* (journal: Journal) {
 		const began = yield* Clock.currentTimeMillis;
 		const since = look.lookedAt === undefined ? undefined : look.lookedAt - CLOCKS_DIFFER;
 		let mended = yield* mendAll(journal, [...look.unread.values()]);
@@ -191,15 +189,18 @@ const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
 			);
 		look.lookedAt = began;
 	});
+
+	return journalFor(listed).pipe(
+		Effect.flatMap((journal) => (journal ? lookWith(journal) : Effect.void)),
+		Effect.provideContext(yield* Effect.context<RecordStore>())
+	);
 });
 
-const lookers = new WeakMap<Look, Looker>();
-
-const lookOnce = Effect.fnUntraced(function* (listed: Listed, journal: Journal) {
+const lookAgain = Effect.fnUntraced(function* (listed: Listed) {
 	const { look } = yield* lookOf(listed);
-	const looker = lookers.get(look) ?? (yield* lookerOf(listed));
-	lookers.set(look, looker);
-	yield* looker(journal);
+	const again: Effect.Effect<void> = look.again ?? (yield* lookerOf(listed));
+	look.again = again;
+	yield* again;
 });
 
 export const whole = Effect.fnUntraced(function* (
@@ -208,9 +209,8 @@ export const whole = Effect.fnUntraced(function* (
 	const { look } = yield* lookOf(listed);
 	const once = Effect.gen(function* () {
 		if (isWhole(look)) return true;
-		const journal = yield* journalFor(listed);
-		if (!journal) return yield* isFilled(listed);
-		yield* lookOnce(listed, journal);
+		if (!(yield* journalFor(listed))) return yield* isFilled(listed);
+		yield* lookAgain(listed);
 		return isWhole(look);
 	});
 	while (!(yield* look.alone.withPermits(1)(once))) yield* Effect.sleep(ASKS_EVERY);
@@ -221,14 +221,11 @@ export const wholeLive = (listed: Listed) =>
 		Effect.gen(function* () {
 			if (listed.origin.begins === undefined || (yield* isOnRunner)) return;
 			const { look } = yield* lookOf(listed);
-			const found = Effect.repeat(journalFor(listed), {
+			yield* Effect.repeat(journalFor(listed), {
 				until: (journal) => journal !== undefined,
 				schedule: LOOK_AGAIN
-			});
-			const once = Effect.flatMap(found, (journal) =>
-				journal ? look.alone.withPermits(1)(lookOnce(listed, journal)) : Effect.void
-			);
-			yield* once.pipe(
+			}).pipe(
+				Effect.andThen(look.alone.withPermits(1)(lookAgain(listed))),
 				Effect.sandbox,
 				Effect.tapError((cause) =>
 					Effect.logWarning(

@@ -24,6 +24,7 @@ import { whole } from './whole-live.ts';
 
 const LONG = 90_000;
 const FILL_BY_DOMAIN = / bf\w+$/;
+const GUEST_ROWS = /^Inn\.GuestRows\d*Projection\//;
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -294,6 +295,25 @@ test(
 				expect(yield* Effect.flip(next.exported)).toBeInstanceOf(ListFilling);
 				yield* gate.open;
 				expect(yield* eventually(next.exported, () => true)).toEqual(['ann', 'ben', 'cem']);
+			})
+		),
+	LONG
+);
+
+test(
+	'a file has each record saved before the question, also one that Domain has not delivered',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const { serve } = yield* openInn;
+				const { ada, guests, exported, full } = yield* serve({ stalled: GUEST_ROWS });
+				yield* ada.CreateGuest({ id: 'ann', name: 'ann' });
+				yield* full;
+				expect(yield* exported).toEqual(['ann']);
+				yield* ada.CreateGuest({ id: 'ben', name: 'ben' });
+				yield* ada.UpdateGuest({ id: 'ann', revision: 1, changes: { name: 'Anna' } });
+				expect((yield* guests).map(({ name }) => name)).toEqual(['ann']);
+				expect(yield* exported).toEqual(['Anna', 'ben']);
 			})
 		),
 	LONG

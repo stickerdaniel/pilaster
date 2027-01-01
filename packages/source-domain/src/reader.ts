@@ -855,11 +855,10 @@ export const readerOf = <N extends string>(
 			const closed = fields.find((field) => secrets.has(field) || !mayShow(resource, asker)(field));
 			if (closed !== undefined) return yield* new FieldUnseen({ field: closed });
 			const among = references.filter(({ input }) => fields.includes(input));
-			yield* refuseWhileFilling([
-				listed,
-				...[...among, ...ends].map(({ target }) => target),
-				...listedByConditions(listed)
-			]);
+			yield* refuseWhileFilling(
+				[listed, ...[...among, ...ends].map(({ target }) => target), ...listedByConditions(listed)],
+				id === null
+			);
 			const { entries, next } = yield* byIdAfter(
 				yield* select(asker, filtered, { sort }),
 				id,

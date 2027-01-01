@@ -11,6 +11,7 @@ const LAST_ROWS_WITHIN = '1 second';
 export interface Look {
 	readonly alone: Semaphore.Semaphore;
 	readonly unread: Map<string, Kept>;
+	again?: Effect.Effect<void>;
 	lookedAt?: number;
 }
 
@@ -52,11 +53,12 @@ export const isFilled = Effect.fnUntraced(function* ({ rows }: Listed) {
 	return true;
 });
 
-const refuseWhileFilling = (lists: readonly Listed[]) =>
+const refuseWhileFilling = (lists: readonly Listed[], begins: boolean) =>
 	Effect.forEach(
 		new Set(lists),
 		Effect.fnUntraced(function* (listed) {
 			const { look } = yield* lookOf(listed);
+			if (begins && isWhole(look) && look.again) yield* look.alone.withPermits(1)(look.again);
 			if (isWhole(look)) return;
 			const journal = yield* journalFor(listed);
 			if (journal || !(yield* isFilled(listed))) return yield* new ListFilling();
@@ -66,5 +68,7 @@ const refuseWhileFilling = (lists: readonly Listed[]) =>
 
 export const openRefusal = Effect.map(
 	Effect.context<RecordStore>(),
-	(store) => (lists: readonly Listed[]) => Effect.provideContext(refuseWhileFilling(lists), store)
+	(store) =>
+		(...asked: Parameters<typeof refuseWhileFilling>) =>
+			Effect.provideContext(refuseWhileFilling(...asked), store)
 );
