@@ -70,6 +70,8 @@ const STAY_OUT: readonly string[] = ['slug', 'file'];
 export const staysOut = ({ id, kind, madeOnSave, schema }: AnyBoundField) =>
 	id === 'id' || STAY_OUT.includes(kind) || madeOnSave || isMadeAtEachCall(schema);
 
+const isSecret = ({ field: { kind } }: Entry) => kind === 'secret';
+
 export const valueIn = (record: object, { id, within }: AnyBoundField) => {
 	const values = valuesOf(record);
 	return within ? valuesOf(values[within.of] ?? {})[within.code] : values[id];
@@ -425,7 +427,10 @@ export const ownProblemsIn = (open: readonly Entry[], drafts: Drafts): readonly 
 			isLine(field) &&
 			field.nullable &&
 			open.every((other) => ownerOf(other) !== ownerOf(entry) || isEmpty(other, drafts));
-		return optional || waits || isLeftOut ? [] : [{ inputs: [id], message: missingIn(field) }];
+		const isKept = isSecret(entry) && entry.mayBeLeftOut;
+		return optional || waits || isLeftOut || isKept
+			? []
+			: [{ inputs: [id], message: missingIn(field) }];
 	});
 
 export const problemsIn = (

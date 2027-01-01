@@ -25,6 +25,7 @@ export type Kind =
 	| 'address'
 	| 'entries'
 	| 'file'
+	| 'secret'
 	| (string & {});
 
 export const PLAIN: readonly Kind[] = ['text', 'number', 'money', 'choice', 'date'];

@@ -266,6 +266,14 @@ A field that is [in use only for some values](resources.md#fill-in-a-field-only-
 
 A field that is [copied from another record](fields.md#copy-a-field-of-a-chosen-record) is hidden wherever its reference is hidden. The start asks for the rule `hidden` on both, and it refuses a copy of a field that has this rule in the other record. A machine that `sees` hides from the person is refused like one that does not exist, and no answer tells its drive.
 
+## Who reads a secret
+
+A [secret](fields.md#a-secret) reaches nobody with a page, a list or a file. `reveals` of the aggregate names the right to read one, beside the rights of the session and of the record. A field with a rule `hidden` and a record outside `sees` stay closed to a person with this right too.
+
+- Each reading leaves an entry with the name of the person and the time. The history shows it to everybody who reads the record. A person from whom the field is hidden reads "Secret shown" without its name.
+- The answer waits for the entry. When the entry cannot be saved, the person gets no value.
+- A person who may change the field and lacks `reveals` can replace a password that they cannot read.
+
 ## What an earlier state tells
 
 Each entry in the history of a `Records.Aggregate` has its `revision`, and `opens` says whether the person can go back to that state. The query of the page answers its values, such as `VoucherDetails({ id, past: 4 })`. A state opens for a person who may change the record now, while the record is active. The rules of today decide over the old values too:

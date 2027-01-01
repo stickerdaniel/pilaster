@@ -2,7 +2,6 @@ import type * as Domain from '@alchemy.run/domain';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as Schedule from 'effect/Schedule';
 import {
 	languagesOf,
 	type After,
@@ -17,6 +16,7 @@ import type { CursorRefused } from './refusals.ts';
 import type { HereRows } from './here-rows.ts';
 import type { NoticeRows } from './notice-rows.ts';
 import type { RunRows } from './run-rows.ts';
+import type { KeysNote } from './secret-service.ts';
 
 export interface TableShape<S extends RecordSchema = RecordSchema> {
 	readonly name: string;
@@ -229,6 +229,7 @@ export class RecordStore extends Context.Service<
 		readonly deletions: DeletionRows;
 		readonly here: HereRows;
 		readonly notices: NoticeRows;
+		readonly secretKeys: KeysNote;
 	}
 >()('source-domain/RecordStore') {
 	static readonly layerMemory = Layer.effect(
@@ -244,27 +245,13 @@ export const openRunRows = Effect.map(RecordStore, ({ runs }) => runs);
 export const openDeletions = Effect.map(RecordStore, ({ deletions }) => deletions);
 export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
 export const openCounts = Effect.map(RecordStore, ({ counts }) => counts);
+export const openKeysNote = Effect.map(RecordStore, ({ secretKeys }) => secretKeys);
 export const openNoticeRows = Effect.map(RecordStore, ({ notices }) => notices);
 
-const WRITE_AGAIN = {
-	schedule: Schedule.min([Schedule.exponential('100 millis'), Schedule.spaced('2 seconds')]).pipe(
-		Schedule.upTo({ duration: '30 seconds' })
-	)
-};
-
-export const openTable = <S extends RecordSchema>(shape: TableShape<S>) =>
-	Effect.map(
-		Effect.flatMap(RecordStore, (store) => store.table(shape)),
-		(table): Table<S['Type']> => ({
-			...table,
-			write: (writes) =>
-				table.write(writes).pipe(
-					Effect.tapCause((cause) =>
-						Effect.logWarning(`The table ${shape.name} took no write`, cause)
-					),
-					Effect.sandbox,
-					Effect.retry(WRITE_AGAIN),
-					Effect.catch(Effect.failCause)
-				)
-		})
-	);
+export const openTable = Effect.fnUntraced(function* <S extends RecordSchema>(
+	shape: TableShape<S>
+) {
+	const { table } = yield* RecordStore;
+	const { guardedTable } = yield* Effect.promise(() => import('./guarded-table.ts'));
+	return guardedTable(shape, yield* table(shape));
+});

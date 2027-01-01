@@ -17,7 +17,8 @@ export {
 	RecordNotArchived,
 	RecordTaken,
 	RecordUnfit,
-	ReferenceRefused
+	ReferenceRefused,
+	SecretClosed
 } from './refusals.ts';
 export type { MappingOf } from './source.ts';
 export type { Moved } from './bringing.ts';

@@ -1,4 +1,4 @@
-import type * as Domain from '@alchemy.run/domain';
+import * as Domain from '@alchemy.run/domain';
 import type { Receipt } from '@alchemy.run/domain/Rewrite';
 import * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
@@ -17,6 +17,7 @@ import { unlinkingOf } from './link-erasure.ts';
 import { decisionOn, type Listed } from './origin.ts';
 import type { Log as LogOf } from './reader.ts';
 import type { Runs } from './run.ts';
+import { secretKeysOf } from './secret-service.ts';
 import { openDeletions, type RecordStore } from './store.ts';
 
 interface Records extends Imports {
@@ -138,6 +139,30 @@ export const erasureLive = (
 		const records = yield* recordsOf;
 		const sending = yield* decisionOn(aggregate, Delete) as unknown as Context.Key<never, Sender>;
 		const rows = yield* openDeletions;
+		const keys = yield* secretKeysOf(origin.sighted.schema);
+		const removeKeys = keys
+			? Effect.gen(function* () {
+					const vault = yield* Domain.Vault as unknown as Effect.Effect<Domain.Vault['Service']>;
+					const entered = yield* rows.among(aggregateName);
+					const subjectOf = (id: string) => `${aggregateName}/${id}`;
+					const left = new Set(yield* keys.among(entered.map(({ id }) => subjectOf(id))));
+					yield* Effect.forEach(
+						entered.filter(({ id }) => left.has(subjectOf(id))),
+						({ id }) =>
+							Effect.gen(function* () {
+								if (deletedIn(yield* records.get(id))) yield* vault.shred(subjectOf(id));
+							}),
+						{ concurrency: 4, discard: true }
+					);
+				}).pipe(
+					Effect.catchCause((cause) =>
+						Effect.logWarning(
+							`The keys of deleted records of ${resourceName} may still be there`,
+							cause
+						)
+					)
+				)
+			: Effect.void;
 		const lookAt = (before?: number) =>
 			Effect.gen(function* () {
 				const due = yield* rows.due(aggregateName, before);
@@ -164,7 +189,8 @@ export const erasureLive = (
 					Effect.logWarning(`Nobody could look for deleted records of ${resourceName}`, cause)
 				),
 				Effect.retry(LOOK_AGAIN),
-				Effect.orDie
+				Effect.orDie,
+				Effect.andThen(removeKeys)
 			);
 		const hourly = Effect.gen(function* () {
 			yield* Effect.sleep(HOUR);

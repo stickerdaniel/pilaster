@@ -170,7 +170,11 @@ const columnsIn = (
 		kit.mayShow(person)(ARCHIVED_BY);
 	return shown
 		.toSpliced(2, 0, ...(isStamped ? [ARCHIVED_BY] : []))
-		.filter((id) => id in kit.resource.schema.fields || numbersIn(kit, [id]).length > 0);
+		.filter((id) =>
+			id in kit.resource.schema.fields
+				? kit.field(id).kind !== 'secret'
+				: numbersIn(kit, [id]).length > 0
+		);
 };
 
 export const exportedFrom = (

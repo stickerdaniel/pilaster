@@ -96,6 +96,7 @@ import {
 	stillTold,
 	suggestedIn,
 	typedIn,
+	valueIn,
 	wholeTitleOf,
 	withoutRefused,
 	type Drafts,
@@ -110,6 +111,7 @@ import {
 	Before,
 	doneWith,
 	labelsOf,
+	SECRETS_CLOSED,
 	surfaceTitle,
 	TypedAhead,
 	valuesOf,
@@ -240,8 +242,8 @@ const knownLabels = (labels: Labels) =>
 
 const isSame = (one: AnyRow, other: AnyRow | null) =>
 	Equal.equals(
-		[one.record, one.withheld, one.locked, one.seenAt],
-		[other?.record, other?.withheld, other?.locked, other?.seenAt]
+		[one.record, one.withheld, one.locked, one.seenAt, one.secrets],
+		[other?.record, other?.withheld, other?.locked, other?.seenAt, other?.secrets]
 	);
 
 const missedIn = (rejection: unknown, inputs: readonly string[]) =>
@@ -268,7 +270,7 @@ const NotInUse = <Msg>(h: Html.H<Msg>, text: string, used: boolean) =>
 			h.p.attr('role', 'status').children(!used && text)
 		);
 
-const WITHOUT_SHORT_TEXT: readonly string[] = ['markdown', 'code', 'file', 'relations'];
+const WITHOUT_SHORT_TEXT: readonly string[] = ['markdown', 'code', 'file', 'relations', 'secret'];
 
 const copyLabel = (label: string) => `Copy ${label.toLowerCase()}`;
 
@@ -419,6 +421,11 @@ export const recordFormOf = (
 
 	const actionIn = ({ seen }: Pick<FormModel, 'seen'>): AnyAction | undefined =>
 		(seen.action === null ? undefined : kit.actionNamed(seen.action)) ?? fallback;
+	const asksForSecret = (model: FormModel) => {
+		const action = actionIn(model);
+		const inputs = model.open && action ? Object.values(kit.inputs(action)) : [];
+		return inputs.some(({ kind }) => kind === 'secret');
+	};
 	const isForm = (action: AnyAction | undefined) => action === kit.create || action === kit.update;
 	const linking = (model: Pick<FormModel, 'seen'>) =>
 		links?.adds(actionIn(model)) ? links : undefined;
@@ -561,8 +568,9 @@ export const recordFormOf = (
 		if (model.row && actionIn(model) === kit.update && isEdited) {
 			const owner = ownerOf(entry);
 			const lasting = kit.lastingIn([owner]);
+			const isSet = field.kind === 'secret' && valueIn(model.row.record, field) != null;
 			return [
-				`Was ${textOf(before, model.base.labels[id]) || 'empty'}`,
+				`Was ${isSet ? 'set' : textOf(before, model.base.labels[id]) || 'empty'}`,
 				...(lasting === '' ? [] : [lasting])
 			].join('. ');
 		}
@@ -1299,6 +1307,17 @@ export const recordFormOf = (
 				queryMany: ReadChoices,
 				args: ({ model }) => (model.open ? choicesAsked(model) : []),
 				onChange: () => FormMessage.LoadedChoices()
+			},
+			available: {
+				query: queries.ReadAvailable,
+				args: ({ model }) => (asksForSecret(model) && !model.row ? {} : undefined)
+			},
+			found: {
+				query: queries.ReadRecord,
+				args: ({ model }) =>
+					asksForSecret(model) && model.row && !model.row.secrets
+						? { id: model.row.record.id }
+						: undefined
 			}
 		}
 	}).make({
@@ -1450,6 +1469,13 @@ export const recordFormOf = (
 			const view = viewOf(model);
 			const { action, entries, absent, found, access, open: openEntries, changed, lost } = view;
 			const problems: readonly Problem[] = [...view.losses, ...model.problems];
+			const alone = valuesOf(Option.getOrUndefined(AsyncResult.value(h.queries.available)) ?? {});
+			const { secrets } =
+				[
+					newest,
+					Option.getOrUndefined(AsyncResult.value(h.queries.found)),
+					alone[action?.actionName ?? ''] as Pick<AnyRow, 'secrets'> | undefined
+				].find((each) => each?.secrets) ?? {};
 			const run = runOf(model);
 			const busy = run._tag !== 'Idle' && run._tag !== 'Lacking';
 			const framed = isForm(action);
@@ -1612,7 +1638,8 @@ export const recordFormOf = (
 				const { field, optional } = entry;
 				const { id, language, size } = field;
 				const isLost = lost.includes(id);
-				const isLocked = access.get(id) !== 'open' || isUnused(entry, section);
+				const isShut = field.kind === 'secret' && secrets?.closed === true;
+				const isLocked = access.get(id) !== 'open' || isUnused(entry, section) || isShut;
 				const lines = linesOf(entry, isAlone, isLocked);
 				if (lines) return h.div.key(id).class('grid min-w-0 xl:col-span-full').children(lines);
 				const problem = isLost
@@ -1626,7 +1653,7 @@ export const recordFormOf = (
 					optional,
 					busy,
 					autofocus: !paged && entry === first,
-					help: isLost ? undefined : help[id],
+					help: isLost ? undefined : isShut ? SECRETS_CLOSED : help[id],
 					reserved: isLost ? undefined : notes[id],
 					error: clash ? undefined : problem?.message,
 					repeats: noted !== id,
@@ -1653,6 +1680,7 @@ export const recordFormOf = (
 								label: labels[id],
 								missing: lacking.includes(field),
 								readOnly: isLocked,
+								keeps: entry.mayBeLeftOut,
 								invalid: problem !== undefined && !clash,
 								told: toldIn(id),
 								onKept: keptAt(id),

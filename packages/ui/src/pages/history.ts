@@ -197,8 +197,11 @@ export const ownEntriesOf = (kit: Kit) => {
 		{ viewer, opened, onToggle, onBack, waitsFor }: OwnPast<Msg>
 	): ReadonlyArray<ToldEntry<Msg>> => {
 		const mayHide = kit.mayHide(viewer);
+		const titleOf = ({ title, shown }: HistoryEntry) =>
+			shown == null || mayHide(shown) ? title : `${kit.field(shown).title} shown`;
 		return history.map((each, index) => {
-			const { title, revision, person, message, at } = each;
+			const { revision, person, message, at } = each;
+			const title = titleOf(each);
 			const key = String(history.length - index);
 			const lines = each.changes
 				.filter(({ field }) => !mayHide(ownerOf(fields, field)))

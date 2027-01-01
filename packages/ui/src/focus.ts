@@ -231,6 +231,20 @@ export const KeepFocusInSight = Mount.make('KeepFocusInSight', {}, (element: HTM
 	})
 );
 
+export const ShowWholeFocus = Mount.make('ShowWholeFocus', {}, (area: HTMLElement) =>
+	Effect.map(listening, ({ signal }) => {
+		area.addEventListener(
+			'focusin',
+			({ target }) => {
+				if (target instanceof Element && target.matches(':focus-visible'))
+					target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+			},
+			{ signal }
+		);
+		return Component.noop;
+	})
+);
+
 export const FocusInput = Command.make(
 	'FocusInput',
 	{ args: { ref: Renderer.Ref, id: Schema.String } },

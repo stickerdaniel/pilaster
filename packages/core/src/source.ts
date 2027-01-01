@@ -40,14 +40,15 @@ export const HistoryEntry = Schema.Struct({
 	),
 	at: Schema.Number,
 	revision: Schema.optionalKey(Schema.Int),
-	opens: Schema.optionalKey(Schema.Boolean)
+	opens: Schema.optionalKey(Schema.Boolean),
+	shown: Schema.optionalKey(Schema.NullOr(Schema.String))
 });
 export type HistoryEntry = typeof HistoryEntry.Type;
 
 export const Stay = Schema.Struct({
 	field: Schema.String,
 	part: Schema.optionalKey(Past),
-	why: Schema.Literals(['closed', 'gone', 'action', 'copied']),
+	why: Schema.Literals(['closed', 'gone', 'action', 'secret', 'copied']),
 	name: Schema.optionalKey(Schema.String),
 	now: Schema.optionalKey(Schema.Literals(['archived', 'deleted']))
 });
@@ -69,6 +70,7 @@ export interface Found<R extends AnyResource> extends Row<R> {
 	readonly removed: boolean;
 	readonly archivedReferences?: { readonly [field in string]?: readonly string[] };
 	readonly deletion?: Deletion;
+	readonly secrets?: { readonly closed: boolean };
 	readonly history: readonly HistoryEntry[];
 	readonly past?: EarlierState<R> | null;
 }

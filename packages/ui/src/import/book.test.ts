@@ -17,6 +17,7 @@ import {
 	treat,
 	type Book
 } from './book.ts';
+import { changeIn } from './already-view.ts';
 import { targetsOf } from './columns.ts';
 import { saveCorrected, saveWrong } from './import-file.ts';
 import type { Takes } from './takes.ts';
@@ -42,6 +43,7 @@ const takes: Takes = {
 		...targetsOf(Object.entries(FIELDS).map(([name, schema]) => Admin.fieldOf(name, schema)))
 	],
 	closed: [],
+	secrets: [],
 	counted: [],
 	required: [],
 	field,
@@ -50,9 +52,13 @@ const takes: Takes = {
 };
 
 const HEADS = ['Name', 'SKU', 'Price', 'Supplier'];
-const bookWith = (rows: ReadonlyArray<readonly string[]>, heads: readonly string[] = HEADS) =>
+const bookWith = (
+	rows: ReadonlyArray<readonly string[]>,
+	heads: readonly string[] = HEADS,
+	asked = takes
+) =>
 	Effect.runPromise(
-		bookOf({ name: 'goods.csv', size: 1, key: 'file', text: '', signs: [','] }, takes, {
+		bookOf({ name: 'goods.csv', size: 1, key: 'file', text: '', signs: [','] }, asked, {
 			heads,
 			rows: rows.map((cells, at) => ({ line: at + 2, cells }))
 		})
@@ -215,6 +221,32 @@ test('a value that a row sends along unchanged is no change that a person can un
 	expect(sentIn(book).flat()).toEqual([]);
 });
 
+test('a secret that goes out of use is told as set and emptied, without its mark', async () => {
+	const fields = {
+		door: Admin.Choice({ key: 'Key', code: 'Code' }),
+		doorCode: Schema.NullOr(Admin.Secret(Schema.String))
+	};
+	const field = await boundIn(fields);
+	const schema = Admin.keepUse(Schema.Struct({ id: Schema.String, ...fields }), {
+		when: { doorCode: { while: { door: ['code'] } } },
+		derives: {}
+	});
+	const targets = targetsOf([Admin.fieldOf('door', fields.door)]);
+	const book = await bookWith([['Key']], ['Door'], { ...takes, schema, targets, field, by: 'id' });
+	answers(book, () => ({
+		id: 'r1',
+		revision: 4,
+		how: 'key',
+		record: { door: 'code', doorCode: 'sealed.mark' },
+		followed: { doorCode: null }
+	}));
+	treat(book, 'change');
+	const { following } = summaryOf(book).already;
+	expect(following.map((change) => [change.field, ...changeIn(book, change)])).toEqual([
+		['doorCode', 'Set', '']
+	]);
+});
+
 test('a row that its SKU finds stays with its record when another cell cannot be read', async () => {
 	const book = await bookWith([['Mug 1', 'M-1', 'x', '']]);
 	const met = ({ values }: Asked): Partial<Answer> =>
@@ -366,4 +398,52 @@ test('another field for a column forgets what was corrected by hand in the old o
 	matchWith(book, 3, undefined);
 	matchWith(book, 0, supplier);
 	expect(answers(book)[0]?.names).toEqual({ supplierId: 'Mug 1' });
+});
+
+test('nothing of a secret leaves the browser, also in a row that is left out or from a column that is let go', async () => {
+	const PASSWORD = 'Quagmire';
+	const password = Admin.fieldOf('password', Admin.Secret(Schema.String));
+	const closing: Takes = {
+		...takes,
+		closed: targetsOf([password]).map((target) => ({ ...target, why: 'It holds a secret.' })),
+		secrets: targetsOf([password])
+	};
+	const book = await bookWith(
+		[
+			['Mug 1', 'M-1', '1', PASSWORD],
+			['Mug 2', 'M-2', 'much', PASSWORD]
+		],
+		['Name', 'SKU', 'Price', 'Password'],
+		closing
+	);
+	const sentNow = () => {
+		answers(book);
+		expect(summaryOf(book).counts).toMatchObject({ new: 1, wrong: 1 });
+		return JSON.stringify(sentIn(book));
+	};
+	const sent = sentNow();
+	expect(sent).toContain('Mug 2');
+	expect(sent).not.toContain(PASSWORD);
+	expect((await savedBy(saveWrong(book))).join()).not.toContain(PASSWORD);
+	matchWith(book, 3, undefined);
+	expect(sentNow()).not.toContain(PASSWORD);
+});
+
+test.each([
+	['two columns with the name of a secret', ['Password', 'password'], true],
+	['a secret that is hidden from the person', ['PASSWORD', 'Colour'], false]
+])('nothing leaves the browser from %s', async (_, heads, isShown) => {
+	const PASSWORD = 'Quagmire';
+	const secrets = targetsOf([Admin.fieldOf('password', Admin.Secret(Schema.String))]);
+	const closed = isShown ? secrets.map((target) => ({ ...target, why: 'It holds a secret.' })) : [];
+	const book = await bookWith(
+		[['Mug 1', 'M-1', '1', PASSWORD, heads[1] === 'Colour' ? 'green' : PASSWORD]],
+		['Name', 'SKU', 'Price', ...heads],
+		{ ...takes, closed, secrets }
+	);
+	answers(book);
+	const sent = JSON.stringify(sentIn(book));
+	expect(sent).toContain('Mug 1');
+	expect(sent).not.toContain(PASSWORD);
+	expect(sent.includes('green')).toBe(!isShown);
 });

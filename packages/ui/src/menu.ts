@@ -11,6 +11,7 @@ import {
 	ServerCogIcon
 } from '#repo/components/internal';
 import { AskedForRun, Bell, NoticesBell } from './bell.ts';
+import { ShowWholeFocus } from './focus.ts';
 import { Logo } from './logo.ts';
 import {
 	Changed,
@@ -171,6 +172,7 @@ export const Menu = Html.component({
 					)
 				)
 				.attr('aria-label', 'Menu')
+				.onMount(ShowWholeFocus())
 				.children(
 					isLong(links)
 						? LongMenu(h, {
