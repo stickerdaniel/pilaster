@@ -519,7 +519,7 @@ The server makes the table `Tools.1` and fills it from all events. Until it is f
 
 On a runner of GitHub the server needed 24 seconds for 1,000 records, measured with 10,000, so 100,000 records take 40 minutes or more. Most rows come at the end: of the 10,000, fewer than 2,000 stood in the list after three minutes. People create, change and archive records meanwhile. Only a new value in a [`unique`](fields.md#one-value-one-record) field has to wait, until 90 seconds after the last row. The form keeps what a person typed and asks them to try again in a few minutes. So raise `version` of such a resource at a quiet time, also when an update of the admin asks for it.
 
-Never lower the number. The same steps apply after a new name of the resource, whose table stays empty without them and takes no new value in a `unique` field, after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds or renames a column needs step 2 alone. `archivedAt`, `archivedBy`, `createdAt` and `changedAt` are such columns: raise `version` of each resource over a `Records.Aggregate` or a `Records.Link`, and the new table has them for the earlier records too.
+Never lower the number. The same steps apply after a new name of the resource, whose table stays empty without them, after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds or renames a column needs step 2 alone. `archivedAt`, `archivedBy`, `createdAt` and `changedAt` are such columns: raise `version` of each resource over a `Records.Aggregate` or a `Records.Link`, and the new table has them for the earlier records too.
 
 ### After a rollback
 

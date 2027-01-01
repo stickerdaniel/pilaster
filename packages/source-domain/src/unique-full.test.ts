@@ -225,18 +225,46 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 				)
 		);
 
-		test('a new name of the list without a higher version frees no value, until version goes up', () =>
+		test('a new name of the list without a higher version leaves each value with its member', () =>
 			timed((jump) =>
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
-					const renamed = { listName: 'People' };
-					yield* neverFull(yield* logged(serve, renamed), jump, 'People');
-
-					const raised = yield* serve({ ...renamed, version: 1, isEarly: true });
-					yield* reported(raised);
-					expect(yield* refusedOnceFull(raised, next, jump('91 seconds'))).toEqual(taken);
+					const renamed = yield* logged(serve, { listName: 'People' });
+					yield* reported(renamed);
+					expect(yield* Effect.flip(renamed.ada.CreateMember(next))).toEqual(FILLING);
+					expect(yield* refusedOnceFull(renamed, next, jump('91 seconds'))).toEqual(taken);
+					yield* renamed.ada.CreateMember({ ...next, email: 'free@club.test' });
+					expect(renamed.lines.join()).toContain('The table People stays without 1 of the records');
 				})
 			));
+
+		test.each([
+			['without the option', false],
+			['with the option', true]
+		])('a member that an older server %s saves during the fill keeps its value', (_, isUnique) =>
+			timed((jump) =>
+				Effect.gen(function* () {
+					const serve = yield* filledBefore();
+					if (isUnique) yield* (yield* serve()).stop;
+					const newer = yield* serve({ version: 1, isEarly: true });
+					yield* reported(newer);
+					yield* newer.stop;
+					const older = yield* serve({ isUnique });
+					const late = { id: 'late', name: 'Late', email: 'late@club.test' };
+					const { commits } = yield* older.ada.CreateMember(late);
+					yield* older.ada.MemberCount({ search: '', filters: {} }, { atLeast: commits });
+					yield* older.stop;
+
+					const again = yield* serve({ version: 1, isEarly: true });
+					const same = { ...late, id: 'next' };
+					yield* refusedOnceFull(again, next, jump('91 seconds'));
+					expect(yield* Effect.flip(again.ada.CreateMember(same))).toEqual(
+						expect.objectContaining({ _tag: 'RecordTaken', field: 'email', id: 'late' })
+					);
+					yield* again.ada.CreateMember({ ...next, email: 'free@club.test' });
+				})
+			)
+		);
 
 		test('the full table of a version counts for no higher one', () =>
 			timed((jump) =>

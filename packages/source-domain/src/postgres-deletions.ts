@@ -147,16 +147,19 @@ export const openDeletions = Effect.fnUntraced(function* (sql: SqlClient) {
 				}
 				return [...ids];
 			}).pipe(Effect.orDie),
-		lacksRecords: (aggregate, own) =>
+		lackedBy: (own, aggregate, most) =>
 			Effect.gen(function* () {
+				const ids = new Set<string>();
 				for (const name of yield* standingOf(aggregate)) {
 					if (name === own || !(yield* lacksColumn(sql, quoted(name), `value.${LINK}`))) continue;
 					const [other, table] = [name, own].map((each) => sql.literal(quoted(each)));
-					const lacking = yield* sql`SELECT 1 FROM ${other!} AS other WHERE other.row IS NOT NULL
-						AND NOT EXISTS (SELECT 1 FROM ${table!} AS own WHERE own.id = other.id) LIMIT 1`;
-					if (lacking.length > 0) return true;
+					const found = yield* sql<{ readonly id: string }>`SELECT id FROM ${other!} AS other
+						WHERE other.row IS NOT NULL
+						AND NOT EXISTS (SELECT 1 FROM ${table!} AS own WHERE own.id = other.id)
+						${most === undefined ? sql`` : sql`LIMIT ${most}`}`;
+					for (const { id } of found) ids.add(disordered(id));
 				}
-				return false;
+				return [...ids];
 			}).pipe(Effect.orDie)
 	};
 	return rows;
