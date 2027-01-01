@@ -43,6 +43,18 @@ const SUPPLIERS = {
 	kitchen: 'Kiln & Co'
 };
 
+const LAMP = `A lamp with a brass arm and a linen cable. The dimmer sits in the base and remembers the last light.
+
+## In the box
+
+- The lamp with a cable of 2 m
+- A bulb with 8 W and warm light
+- A key for the screws of the arm
+
+## Care
+
+Wipe the brass with a dry cloth. We keep [spare parts](https://example.com/parts) for ten years.`;
+
 const POPULAR = [0, 0, 0, 0, 1, 1, 1, 4, 4, 4, 2, 2, 2, 8, 8, 10, 6];
 const ORDERS = 402;
 const RECENT = 238;
@@ -111,7 +123,7 @@ export const stock = Effect.gen(function* () {
 				state,
 				supplier: SUPPLIERS[category],
 				weight: 40 + nth * 65,
-				description: `${name}, made in small numbers.`
+				description: name === 'Desk lamp' ? LAMP : `${name}, made in small numbers.`
 			}),
 		inTurns
 	);

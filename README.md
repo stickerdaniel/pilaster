@@ -74,7 +74,7 @@ The page of a product has its fields, who changed what, and its orders.
 
 <picture>
 	<source media="(prefers-color-scheme: dark)" srcset=".github/pictures/record-dark.png">
-	<img alt="The page of a desk lamp with its fields, the history of its price and its stock, and its orders" src=".github/pictures/record-light.png">
+	<img alt="The page of a desk lamp with its fields and its description, its income of each day, and the history of its price and its stock" src=".github/pictures/record-light.png">
 </picture>
 
 ## Start
