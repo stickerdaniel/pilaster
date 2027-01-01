@@ -188,7 +188,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 				})
 			));
 
-		test('a person who may not set the field reads so at once, whoever has the value', () =>
+		test('a person who may not set the field reads so at once while the list fills', () =>
 			timed(() =>
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
@@ -199,13 +199,13 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					});
 					yield* ada.CreateMember({ id: 'plain', name: 'Plain' });
 					yield* ada.UpdateMember({ id: 'plain', revision: 1, changes: { name: 'Plainer' } });
+					const refusalOf = <A, E>(sent: Effect.Effect<A, E>) =>
+						Effect.timeout(Effect.flip(sent), '3 seconds');
 					const closed = expect.objectContaining({ _tag: 'FieldClosed', field: 'number' });
-					const sent = { id: 'plain', revision: 2, changes: { number: 7 } };
-					for (const end of [
-						gil.CreateMember({ id: 'gil', name: 'Gil', number: 7 }),
-						gil.UpdateMember(sent)
-					])
-						expect(yield* Effect.timeout(Effect.flip(end), '3 seconds')).toEqual(closed);
+					const created = gil.CreateMember({ id: 'gil', name: 'Gil', number: 7 });
+					expect(yield* refusalOf(created)).toEqual(closed);
+					const changed = gil.UpdateMember({ id: 'plain', revision: 2, changes: { number: 7 } });
+					expect(yield* refusalOf(changed)).toEqual(closed);
 				})
 			));
 
