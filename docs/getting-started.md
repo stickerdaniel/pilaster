@@ -119,6 +119,7 @@ const ShopLive = resources.guards.pipe(
 ```ts src/main.ts
 const pages = pagesOf(ShopAdmin, {
 	title: 'Shop',
+	logo: store,
 	fieldTypes,
 	sources: connect(ShopApi).sources(Products).pipe(Layer.provide(ShopClient)),
 	person: CurrentPerson,
@@ -126,6 +127,8 @@ const pages = pagesOf(ShopAdmin, {
 	account: ({ name }) => ({ name, detail: 'Shop' })
 });
 ```
+
+`store` is the icon beside the title, from `src/logo.ts`. [A logo](pages.md#a-logo-and-a-menu-that-a-person-narrows) can be a picture too.
 
 `person` is the class from `src/session.ts`. The admin asks the server who the person is on each load and while the page is open, so a new name or [role](rights.md#when-a-role-changes) is there without a new sign-in. The names in a history come from the server too.
 
