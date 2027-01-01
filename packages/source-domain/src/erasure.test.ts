@@ -41,7 +41,6 @@ const LONG = 90_000;
 const quick = makeTimeAt(5);
 const slow = makeTimeAt(0.01);
 const LINES = `${PRODUCT_NAME}_run_lines`;
-const DELETIONS = `${PRODUCT_NAME}_deletions`;
 const ARCHIVED = { ...LISTING, filters: { archived: [true, false] } } as const;
 const ROWS = /^Shop\.CustomerTableProjection\//;
 const QUEUED = /^Shop\.CustomerTableProjection\/mug in:/;
@@ -212,7 +211,7 @@ test.concurrent(
 					before: (step) => {
 						if (step === 'begin') return Effect.sleep('1 second');
 						if (step !== 'emptyLines') return Effect.void;
-						return Effect.map(database.idsIn(DELETIONS), (ids) => void stood.push([...ids]));
+						return Effect.map(database.deletedIds, (ids) => void stood.push([...ids]));
 					}
 				});
 				yield* keepCustomer(ada, 'mug');
@@ -326,7 +325,7 @@ test.concurrent(
 				yield* second.ada.DeleteCustomer({ id: 'mug' });
 				yield* isFinished(second.ada, 'mug');
 				expect(yield* database.idsIn('Customers')).toEqual(['cap']);
-				expect(yield* database.idsIn('Customers.1')).toEqual(['cap']);
+				expect(yield* database.idsIn('Customers', 1)).toEqual(['cap']);
 				yield* second.stop;
 				const third = yield* database.serve({ clock, version: 2 });
 				yield* wakeCap(third.ada, 2);
@@ -402,7 +401,7 @@ test.concurrent(
 				});
 				yield* keepCustomer(older.ada, 'mug');
 				yield* older.ada.DeleteCustomer({ id: 'mug' });
-				yield* eventually(database.idsIn(DELETIONS), (ids) => ids.length === 1);
+				yield* eventually(database.deletedIds, (ids) => ids.length === 1);
 				yield* older.stop;
 				yield* Effect.sleep('2 seconds');
 				expect(yield* database.places).not.toEqual([]);
@@ -432,7 +431,7 @@ test.concurrent(
 				const older = yield* database.serve({ clock });
 				yield* older.ada.DeleteCustomer({ id: 'mug' });
 				yield* isFinished(older.ada, 'mug', '60 seconds');
-				expect(yield* database.idsIn('Customers.1')).toEqual(['cap', 'cup']);
+				expect(yield* database.idsIn('Customers', 1)).toEqual(['cap', 'cup']);
 				yield* older.stop;
 				const stuck = yield* database.serve({ clock, before: () => Effect.never });
 				yield* stuck.ada.DeleteCustomer({ id: 'cup' });
@@ -627,7 +626,7 @@ test.concurrent(
 		run((database) =>
 			Effect.gen(function* () {
 				yield* leaveUnfinished(database, 'mug');
-				expect(yield* database.idsIn(DELETIONS)).toEqual(['mug']);
+				expect(yield* database.deletedIds).toEqual(['mug']);
 				const runner = yield* database.serve({ onRunner: true });
 				yield* Effect.sleep('4 seconds');
 				expect(yield* progressOf(runner.ada, 'mug')).toBe('running');

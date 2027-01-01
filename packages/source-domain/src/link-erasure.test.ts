@@ -361,7 +361,7 @@ test.concurrent(
 				});
 				yield* deletes(ada, 'mug');
 				yield* Effect.sleep('2 seconds');
-				expect(yield* database.idsIn('Supplies.1')).toEqual([]);
+				expect(yield* database.idsIn('Supplies', 1)).toEqual([]);
 				yield* gate.open;
 				yield* isGone(ada, 'mug', '60 seconds');
 				yield* staysEmpty(database);
@@ -393,7 +393,7 @@ test.concurrent.each([
 					version: 1,
 					before: (step) => (step === 'look' && wanted === 0 ? gate.wait : Effect.void)
 				});
-				const rows = Effect.map(database.idsIn('Supplies.1'), (ids) => ids.length);
+				const rows = Effect.map(database.idsIn('Supplies', 1), (ids) => ids.length);
 				yield* eventually(rows, (count) => count === wanted, '60 seconds');
 				yield* ada.DeleteProduct({ id: 'mug' });
 				yield* isGone(ada, 'mug', '60 seconds');

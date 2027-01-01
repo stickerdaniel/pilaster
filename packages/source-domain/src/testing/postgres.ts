@@ -15,6 +15,11 @@ import { Hosted } from './hosted.ts';
 export const tablesIn = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 	Layer.unwrap(Effect.map(Hosted, (model) => layerPostgres(client, { model })));
 
+export const rowsAt = (sql: SqlClient, resource: string, version = 0) =>
+	sql<{ readonly id: string; readonly row: string | null; readonly seen: string }>`
+		SELECT id, "row"::text AS "row", seen::text AS seen
+		FROM ${sql.literal(`"${version === 0 ? resource : `${resource}.${version}`}"`)} ORDER BY id`;
+
 const besideMemory = Layer.effect(
 	RecordStore,
 	Effect.map(RecordStore, (store) => RecordStore.of({ ...store, eventsInMemory: true }))

@@ -18,7 +18,7 @@ import { DELETIONS_NAME } from './postgres-deletions.ts';
 import { layerPostgres } from './postgres.ts';
 import type { Journal } from './store.ts';
 import { oneProcessWith } from './testing/one-process.ts';
-import { startPostgres, tablesIn } from './testing/postgres.ts';
+import { rowsAt, startPostgres, tablesIn } from './testing/postgres.ts';
 import { openAccounts, plain, plainVault } from './testing/accounts.ts';
 import { makeBucket, PDF } from './testing/tools.ts';
 import { carry, guardsLive, MaySeeShelves, Records, SignedIn } from './testing/workshop.ts';
@@ -230,10 +230,8 @@ const openInn = Effect.gen(function* () {
 			);
 		return { ada, guests, exported, full, erased, told, stop: Scope.close(server, Exit.void) };
 	});
-	const rowsIn = (table: string) =>
-		sql<{ readonly id: string; readonly row: string; readonly seen: string }>`
-			SELECT id, "row"::text AS "row", seen::text AS seen FROM ${sql.literal(`"${table}"`)}
-			WHERE "row" IS NOT NULL ORDER BY id`;
+	const rowsIn = (resource: string, version?: number) =>
+		Effect.map(rowsAt(sql, resource, version), (rows) => rows.filter(({ row }) => row !== null));
 	const consumers = (key: string) =>
 		Effect.map(
 			sql<{ readonly name: string }>`
@@ -291,14 +289,14 @@ test(
 				const first = yield* serve({ change: () => ({ journalOf: () => Effect.undefined }) });
 				yield* fillTheInn(first);
 				yield* eventually(rowsIn('StayPast'), (rows) =>
-					rows.some(({ row }) => row.includes('"ended"'))
+					rows.some(({ row }) => row?.includes('"ended"') === true)
 				);
 				yield* eventually(rowsIn('Guests'), (rows) => rows.length === 5);
 				yield* first.stop;
 				const written = yield* serve({ version: 1 });
 				yield* written.full;
 				for (const table of TABLES) {
-					const rows = yield* rowsIn(`${table}.1`);
+					const rows = yield* rowsIn(table, 1);
 					expect(rows.length).toBeGreaterThan(0);
 					expect(rows).toEqual(yield* rowsIn(table));
 				}
@@ -437,8 +435,8 @@ test(
 					yield* inn.stop;
 				}
 				expect(yield* consumers('meta')).toEqual(['Inn.GuestTableProjection']);
-				const names = yield* Effect.forEach(['Guests', 'Guests.1'], (table) =>
-					Effect.map(rowsIn(table), (rows) => rows.map(({ id }) => id))
+				const names = yield* Effect.forEach([0, 1], (version) =>
+					Effect.map(rowsIn('Guests', version), (rows) => rows.map(({ id }) => id))
 				);
 				expect(names).toEqual([
 					['guest 0', 'guest 1', 'guest 2'],
@@ -468,7 +466,7 @@ test(
 					})
 				});
 				yield* newer.ada.CreateGuest({ id: 'ann', name: 'ann' });
-				yield* eventually(rowsIn('Guests.1'), (rows) => rows.length === 1);
+				yield* eventually(rowsIn('Guests', 1), (rows) => rows.length === 1);
 				yield* eventually(consumers('in:'), (waiting) => waiting.length === 0);
 				isStuck = true;
 				yield* (newer.ada as unknown as Anything)['GreetGuest']!({ id: 'ann' });
@@ -558,7 +556,7 @@ test(
 				yield* eventually(next.erased('ann'), (isErased) => isErased);
 				yield* gate.open;
 				yield* next.full;
-				expect((yield* rowsIn('Guests.1')).map(({ id }) => id)).toEqual(['ben']);
+				expect((yield* rowsIn('Guests', 1)).map(({ id }) => id)).toEqual(['ben']);
 				expect(yield* next.exported).toEqual(['ben']);
 			})
 		),
@@ -628,7 +626,7 @@ test(
 				yield* next.stop;
 				const fresh = yield* serve({ version: 2 });
 				yield* fresh.full;
-				expect(yield* rowsIn('Guests.1')).toEqual(yield* rowsIn('Guests.2'));
+				expect(yield* rowsIn('Guests', 1)).toEqual(yield* rowsIn('Guests', 2));
 			})
 		),
 	LONG
@@ -651,9 +649,8 @@ test(
 					({ ada, here, AccountRecord: { schema } }) => ({ ada, here, schema })
 				);
 				const held = Effect.map(
-					sql<{ readonly row: string; readonly seq: number }>`
-						SELECT "row"::text AS "row", (seen ->> 'Account/mail')::int AS seq FROM "Accounts"`,
-					([found]) => found
+					rowsAt(sql, 'Accounts'),
+					([found]) => found && { row: found.row, seq: JSON.parse(found.seen)['Account/mail'] }
 				);
 				const password = plain('mail', 'password-1');
 				yield* ada.CreateAccount({ id: 'mail', name: 'Mail', password } as never);
@@ -791,14 +788,14 @@ test(
 				yield* newer.stop;
 				const older = yield* serve({ version: 1 });
 				yield* older.full;
-				expect((yield* rowsIn('Guests.1')).map(({ seen }) => seen)).toEqual([
+				expect((yield* rowsIn('Guests', 1)).map(({ seen }) => seen)).toEqual([
 					expect.stringContaining('1'),
 					expect.stringContaining('lacks past')
 				]);
 				yield* older.stop;
 				const again = yield* serve({ version: 1, greets: true });
 				yield* again.full;
-				expect(yield* rowsIn('Guests.1')).toEqual(right);
+				expect(yield* rowsIn('Guests', 1)).toEqual(right);
 			})
 		),
 	LONG
