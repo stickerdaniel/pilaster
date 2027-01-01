@@ -4,14 +4,13 @@ import { DropdownMenu } from '#repo/components/internal';
 import { waitingText, type Waiting } from '#repo/core/internal';
 import type { Kit } from './kit.ts';
 import { HEADING, linkItemOf } from './parts.ts';
-import { pathOf } from './routes.ts';
 
-const wayToAll = <Msg>(h: Html.H<Msg>, { whole }: Kit) =>
+const wayToAll = <Msg>(h: Html.H<Msg>, { whole, wholeHref }: Kit) =>
 	h.a
 		.class(
 			'rounded-sm font-medium text-foreground underline decoration-foreground/25 underline-offset-4 outline-hidden hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring/50'
 		)
-		.attr('href', pathOf(whole.resourceName))
+		.attr('href', wholeHref)
 		.children(`Show all ${whole.noun.other}`);
 
 export const emptyLens = <Msg>(

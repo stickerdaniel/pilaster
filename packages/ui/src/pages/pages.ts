@@ -1,6 +1,7 @@
 import * as Layer from 'effect/Layer';
 import { Component } from 'effect/ui';
 import {
+	CHECKED,
 	narrowedOf,
 	ownListsOf,
 	printShapeLines,
@@ -36,7 +37,7 @@ import { ownPageOf } from './own-page.ts';
 import { columnsIn, Keep, type Kept } from './person-store.ts';
 import { KeepFolded } from './record-lists.ts';
 import { loadTrends } from './row-trends.ts';
-import { routesOf, routeTo, type AnyRoutes } from './routes.ts';
+import { homeOf, routesOf, routeTo, type AnyRoutes } from './routes.ts';
 import { shownWhenReady } from './shown-when-ready.ts';
 import type { PageViews, ResourceViews, ViewsOf } from './views.ts';
 
@@ -53,6 +54,7 @@ interface PagesOptions<P extends AnyPanel, T extends FieldTypes, Person extends 
 	readonly holds: (person: Person) => (right: Right) => boolean;
 	readonly account: (person: Person) => Account;
 	readonly footer?: string;
+	readonly base?: string;
 }
 
 type Views<P extends AnyPanel> = [P['pages'][number]] extends [never]
@@ -72,11 +74,15 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person extends
 		holds,
 		account,
 		footer,
+		base = '/',
 		views
 	}: PagesOptions<P, T, Person, RIn> & Views<P>
 ) => {
 	const { personOf } = peopleOf(person);
+	if (CHECKED && !base.startsWith('/'))
+		refuse(`The base ${base} has to start with a slash, such as /admin`);
 	const routes = routesOf(panel);
+	routes.setBase(base);
 	const anyRoutes = routes as unknown as AnyRoutes;
 	const viewsOf = new Map(Object.entries<ResourceViews<AnyResource> | undefined>({ ...views }));
 	const setup: Setup = {
@@ -210,7 +216,7 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person extends
 	);
 	return {
 		routes,
-		home: '/',
+		home: homeOf(anyRoutes),
 		title,
 		logo,
 		person,
