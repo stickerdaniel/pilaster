@@ -663,7 +663,7 @@ const buildAggregate = <
 	);
 	const beforeCreate = [
 		...(asksOthers ? [heldFor(offering)] : []),
-		...(isUnique ? [takenFor(taking)] : [])
+		...(isUnique ? [takenFor(taking, 'create')] : [])
 	];
 	const Create =
 		beforeCreate.length > 0
@@ -672,7 +672,7 @@ const buildAggregate = <
 	const reads = [
 		...(Object.values(schema.fields).some(holdsReferences) ? [goneFor(asked)] : []),
 		...(asksOthers ? [heldFor(offering)] : []),
-		...(isUnique ? [takenFor(taking)] : [])
+		...(isUnique ? [takenFor(taking, 'update')] : [])
 	];
 	const listing = reads.length > 0 ? [...middleware, Standings] : middleware;
 	const Updating = StrictCommand(

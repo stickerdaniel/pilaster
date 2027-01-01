@@ -1,13 +1,14 @@
-import type * as Domain from '@alchemy.run/domain';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
+import { hasDefault, initialOf, isMadeAtEachCall } from '#repo/core/internal';
 import { deletedIn } from './deletion.ts';
 import { listedFor } from './origin.ts';
 import { openPlaces, sightedOf } from './reader.ts';
 import { isShownTo } from './references.ts';
 import { withheldFrom, type AnyRecord } from './sight.ts';
-import { hostOf, NOTHING } from './standing-of.ts';
-import type { Input, StandingFor, TakenSeen, Taking } from './standing.ts';
+import { hostOf, NOTHING, recordOf } from './standing-of.ts';
+import type { Input, Sending, StandingFor, TakenSeen, Taking } from './standing.ts';
+import { commandWith } from './strict.ts';
 import { isFull } from './tables-live.ts';
 import {
 	PilasterTaken,
@@ -97,11 +98,35 @@ export const seenBy = Effect.fnUntraced(function* ({
 	return { ...seen, holder };
 });
 
+const madeFor = Effect.fnUntraced(function* ({ aggregate, schema, unique }: Taking, input: Input) {
+	const lacking = unique.flatMap(({ field }) => {
+		const held = schema.fields[field];
+		return held && hasDefault(held) && input[field] === undefined ? [[field, held] as const] : [];
+	});
+	const isChanging = lacking.some(([, held]) => isMadeAtEachCall(held));
+	const record: Values | undefined = isChanging
+		? yield* recordOf(aggregate(), input.id)
+		: undefined;
+	return Object.fromEntries(
+		lacking.map(([field, held]) => [
+			field,
+			(isMadeAtEachCall(held) ? record?.[field] : undefined) ?? initialOf(held)
+		])
+	);
+});
+
+const sentWith = (sending: Sending, input: Input): Values => {
+	if (sending === 'create') return input;
+	return sending === 'update' ? (input['changes'] as Values) : valuesSent(sending, input);
+};
+
 export const takenOf =
-	({ unique, ...asked }: Taking, command?: Domain.Command.Any): StandingFor =>
+	({ unique, ...asked }: Taking, sending: Sending): StandingFor =>
 	(person, input: Input) =>
 		Effect.gen(function* () {
-			const values = command ? valuesSent(command, input) : ((input['changes'] ?? input) as Values);
+			const made = sending === 'create' ? yield* madeFor({ ...asked, unique }, input) : {};
+			Object.assign(commandWith(input), made);
+			const values = { ...sentWith(sending, input), ...made };
 			const listed = listedFor(asked.shown);
 			const isSeen = ({ state, record }: Holder, { field }: SoleField) =>
 				listed !== undefined &&
@@ -130,5 +155,5 @@ export const takenOf =
 					),
 				{ concurrency: 4 }
 			);
-			return { ...NOTHING, taken };
+			return { ...NOTHING, taken, made: Object.keys(made) };
 		});

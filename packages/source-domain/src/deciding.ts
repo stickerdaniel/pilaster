@@ -230,6 +230,12 @@ const takenNow = (tag: string) =>
 			: (standing.value.taken ?? [])
 	);
 
+const madeNow = Effect.map(
+	Effect.serviceOption(Standing),
+	(standing): readonly string[] =>
+		(standing._tag === 'Some' ? standing.value.made : undefined) ?? []
+);
+
 const goneNow = Effect.map(Effect.serviceOption(Standing), (standing): readonly Gone[] =>
 	standing._tag === 'None' ? [] : standing.value.gone
 );
@@ -381,9 +387,11 @@ export const decidingWith = ({
 		brought: Sources['brought']
 	) {
 		const untouched = initialsOf(schema);
-		const sent = editable.filter((field) => input[field] !== undefined);
+		const made = yield* madeNow;
+		const sent = editable.filter((field) => input[field] !== undefined && !made.includes(field));
 		const asked = {
 			...unsentIn(schema, useIn(shown).when),
+			...Struct.pick(input, made),
 			...settled(untouched, Struct.pick(input, sent)),
 			id: input.id,
 			...kept

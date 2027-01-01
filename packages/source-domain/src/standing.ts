@@ -58,7 +58,8 @@ export class Standing extends Domain.RequestContext<Standing>()(
 		gone: Schema.Array(Gone),
 		gap: Schema.optionalKey(Schema.NullOr(Gap)),
 		held: Schema.optionalKey(Schema.Array(Held)),
-		taken: Schema.optionalKey(Schema.Array(TakenSeen))
+		taken: Schema.optionalKey(Schema.Array(TakenSeen)),
+		made: Schema.optionalKey(Schema.Array(Schema.String))
 	})
 ) {}
 
@@ -82,6 +83,8 @@ export interface Taking extends Asked {
 	readonly shown: RecordSchema;
 	readonly unique: readonly SoleField[];
 }
+
+export type Sending = 'create' | 'update' | Domain.Command.Any;
 
 export type Input = { readonly id: string } & { readonly [input in string]?: unknown };
 
@@ -107,8 +110,8 @@ export const standingFor = (asked: Asked) =>
 export const goneFor = (asked: Asked) => readLate(standingModule, ({ goneOf }) => goneOf(asked));
 export const heldFor = (offering: Offering) =>
 	readLate(heldModule, ({ heldOf }) => heldOf(offering));
-export const takenFor = (taking: Taking, command?: Domain.Command.Any) =>
-	readLate(takenModule, ({ takenOf }) => takenOf(taking, command));
+export const takenFor = (taking: Taking, sending: Sending) =>
+	readLate(takenModule, ({ takenOf }) => takenOf(taking, sending));
 export const gapFor = (placing: Placing) => readLate(gapModule, ({ gapOf }) => gapOf(placing));
 
 export class Standings extends RpcMiddleware.Service<Standings, { provides: Standing }>()(
@@ -152,7 +155,8 @@ export const together =
 				lost: [],
 				gone: found.flatMap(({ gone }) => gone),
 				held: found.flatMap(({ held = [] }) => held),
-				taken: found.flatMap(({ taken = [] }) => taken)
+				taken: found.flatMap(({ taken = [] }) => taken),
+				made: found.flatMap(({ made = [] }) => made)
 			})
 		);
 

@@ -44,6 +44,9 @@ const explaining = (payload: Payload) =>
 		}
 	};
 
+const instances = new WeakMap<object, object>();
+export const commandWith = (input: object) => instances.get(input) ?? input;
+
 const strict = (call: unknown, takes?: Command) => {
 	const Declared = call as Call;
 	let served: Served | undefined;
@@ -59,6 +62,10 @@ const strict = (call: unknown, takes?: Command) => {
 		return Declared.rpc.setPayload(explaining(payload as unknown as Payload)) as unknown as Served;
 	};
 	return class extends Declared {
+		constructor(...given: readonly unknown[]) {
+			super(...given);
+			if (given[0] instanceof Object) instances.set(given[0], this);
+		}
 		static override get rpc() {
 			return (served ??= refusing());
 		}
