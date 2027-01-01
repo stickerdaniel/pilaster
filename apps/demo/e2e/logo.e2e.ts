@@ -102,6 +102,31 @@ test('the narrow menu without a logo and without the bell starts with its first 
 	expect((await boxOf(page.getByRole('navigation', { name: 'Menu' }))).y).toBe(8);
 });
 
+for (const { kind, path, file, first, top, bells } of [
+	{ kind: 'a logo', path: '/products', file: 'shop', first: 'Products', top: 96, bells: 1 },
+	{ kind: 'no logo', path: '/guests', file: 'lodge', first: 'Guests', top: 56, bells: 1 },
+	{ kind: 'no logo and no bell', path: '/rooms', file: 'house', first: 'Rooms', top: 8, bells: 0 }
+]) {
+	test(`the narrow menu of a panel with ${kind} stands still while the page opens`, async ({
+		page
+	}) => {
+		await page.addInitScript(() => {
+			localStorage.setItem('admin/sidebar', 'collapsed');
+			const tops = new Set<number>();
+			new MutationObserver(() => {
+				const menu = document.querySelector('#sidebar nav');
+				if (menu) tops.add(menu.getBoundingClientRect().y);
+			}).observe(document, { subtree: true, childList: true });
+			Object.assign(window, { topsOfMenu: () => [...tops] });
+		});
+		await openBoard(page, path, `e2e/${file}.html`);
+		await expect(rows(sidebar(page)).first()).toContainText(first);
+		await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+		await expect(bell(page)).toHaveCount(bells);
+		expect(await page.evaluate(() => Reflect.get(window, 'topsOfMenu')())).toEqual([top]);
+	});
+}
+
 test.describe('on the phone', () => {
 	test.use({ viewport: { width: 390, height: 844 } });
 
