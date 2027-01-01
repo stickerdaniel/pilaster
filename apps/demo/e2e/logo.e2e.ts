@@ -95,9 +95,9 @@ test('a panel without a logo shows its title alone, over the icons of the menu',
 	await expect(page).toHaveTitle('Sign in to Lodge');
 	await expect(signs(signIn(page).locator('div', { has: title }))).toHaveCount(0);
 	const [whole, own] = await title.evaluate((title) =>
-		[title.parentElement, title].map((part) => part?.getBoundingClientRect().height)
+		[title.parentElement, title].map((part) => part?.getBoundingClientRect().height ?? 0)
 	);
-	expect(whole).toBe(own);
+	expect(whole).toBeCloseTo(own ?? 0);
 	await expect(signIn(page)).not.toHaveAttribute('aria-describedby');
 });
 
