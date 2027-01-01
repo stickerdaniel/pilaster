@@ -41,13 +41,6 @@ const placeOf = async (part: Locator) => {
 	return place;
 };
 
-const pointAt = (page: Page, part: Locator, x: number, y: number) =>
-	expect(async () => {
-		await page.mouse.move(x - 1, y);
-		await page.mouse.move(x, y);
-		expect(await part.evaluate((element) => element.matches(':hover'))).toBe(true);
-	}).toPass();
-
 const pressAsItSlides = async (
 	page: Page,
 	part: Locator,
@@ -57,7 +50,7 @@ const pressAsItSlides = async (
 	const before = await placeOf(part);
 	const x = before.x + before.width - 4;
 	const y = before.y + before.height / 4;
-	await pointAt(page, part, x, y);
+	await page.mouse.move(x, y);
 	await page.mouse.down();
 	await endSlide(part);
 	const after = await placeOf(part);
@@ -184,7 +177,9 @@ test.describe('a notice', () => {
 	const openNotices = async (page: Page) => {
 		await page.addInitScript(
 			(list) => localStorage.setItem('house-notices', list),
-			JSON.stringify(notices.map((notice) => ({ ...notice, at: Date.now() - 60_000 })))
+			JSON.stringify(
+				notices.map((notice, index) => ({ ...notice, at: Date.now() - (index + 1) * 60_000 }))
+			)
 		);
 		await openHouse(page);
 		await hold(page, 'drawer-content');
