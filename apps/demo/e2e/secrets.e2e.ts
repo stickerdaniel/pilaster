@@ -350,8 +350,11 @@ test.describe('an account', () => {
 		await expect(row(page)).toContainText('Set');
 		await expect(openings(page)).toHaveCount(1);
 
-		await Effect.runPromise(demo.endSessionsOf('1'));
+		const { held, release } = await holdBack(page, 'AccountSecret');
 		await show(page).click();
+		await expect.poll(() => held.length).toBe(1);
+		await Effect.runPromise(demo.endSessionsOf('1'));
+		release();
 		await expect(ended).toBeVisible();
 		await expect(row(page)).not.toContainText(VALUE);
 		await signInAgain();
