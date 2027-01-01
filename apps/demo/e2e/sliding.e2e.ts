@@ -60,6 +60,15 @@ const pressAsItSlides = async (
 	return x > after.x + after.width || y > after.y + after.height;
 };
 
+const openAtRest = async (page: Page) => {
+	await hold(page, 'dialog-content');
+	await button(page, 'New booking').click();
+	const cancel = button(page, 'Cancel');
+	await expect.poll(() => slideTo(cancel, 0)).toBeGreaterThan(0);
+	await endSlide(cancel);
+	return cancel;
+};
+
 const countPresses = (part: Locator) =>
 	part.evaluate((element) => {
 		const presses: string[] = [];
@@ -116,9 +125,7 @@ test('a press that leaves a button at rest by a few pixels does nothing', async 
 }) => {
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await open(page, await start(few), { path: '/bookings' });
-	await button(page, 'New booking').click();
-	const cancel = button(page, 'Cancel');
-	await cancel.hover();
+	const cancel = await openAtRest(page);
 	const { x, y, width, height } = await placeOf(cancel);
 	await page.mouse.move(x + width - 2, y + height / 2);
 	await page.mouse.down();
@@ -148,8 +155,7 @@ for (const gone of ['a hidden button', 'a closed panel'])
 	test(`a press on ${gone} does nothing, also at the next press`, async ({ page, start }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await open(page, await start(few), { path: '/bookings' });
-		await button(page, 'New booking').click();
-		const cancel = button(page, 'Cancel');
+		const cancel = await openAtRest(page);
 		await cancel.hover();
 		const { x, y, width, height } = await placeOf(cancel);
 		await countPresses(cancel);
