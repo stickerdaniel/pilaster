@@ -48,3 +48,26 @@ test('typed text stays while the role is away, and is saved once the role is bac
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByText('Attic saved')).toBeVisible();
 });
+
+test('a save that was refused without the role goes through once the role is back', async ({
+	page,
+	start
+}) => {
+	const demo = await start(few);
+	await open(page, demo, { path: `/rooms/${room?.id}/edit`, person: '4' });
+	await expect(page.getByText('No unsaved changes')).toBeVisible();
+	await write(named(page), 'Attic');
+	await Effect.runPromise(demo.makeMember('4'));
+	const save = page.getByRole('button', { name: 'Save', exact: true });
+	const refusal = page.getByText('You do not have the right to do this.');
+	await save.click();
+	await expect(account(page, 'Delphine Ashdown')).toContainText('Member');
+	await expect(refusal).toBeVisible();
+	await expect(save).toHaveCount(0);
+	await Effect.runPromise(demo.changePerson('4', { role: 'office' }));
+	await returnToTab(page);
+	await expect(refusal).toHaveCount(0);
+	await expect(named(page)).toHaveValue('Attic');
+	await save.click();
+	await expect(page.getByText('Attic saved')).toBeVisible();
+});
