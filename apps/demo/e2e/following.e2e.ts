@@ -93,6 +93,23 @@ test('a save waits for the drive of the chosen machine', async ({ page }) => {
 	expect(await lastSent(page)).toBeUndefined();
 });
 
+test('a save waits for the price of the chosen machine when no list follows it', async ({
+	page
+}) => {
+	await openWorkshop(page, '/turns/cut/edit');
+	await expect(inForm(page, /^Machine/)).toHaveText('Table saw');
+	await page.evaluate(() => window.workshop.hold());
+	await pick(page, /^Machine/, 'Drill');
+	await button(page, 'Save').click();
+	await form(page).getByLabel('Name').fill('Second cut');
+	await page.evaluate(() => window.workshop.answer());
+	await button(page, 'Save').click();
+	await expect(toast(page)).toContainText('Second cut saved');
+	expect(await page.evaluate(() => window.workshop.sent())).toEqual([
+		expect.objectContaining({ changes: { name: 'Second cut', machineId: 'drill' } })
+	]);
+});
+
 test('an answer that fails shows the battery, and the server decides', async ({ page }) => {
 	await edit(page);
 	await page.evaluate(() => window.workshop.lose());

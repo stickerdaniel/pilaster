@@ -211,11 +211,8 @@ export const openWorkshop = Effect.gen(function* () {
 	const line = { isDown: false };
 	const sent: unknown[] = [];
 	const asked: string[] = [];
-	const sources = workshop
-		.sources(...made)
-		.pipe(Layer.provide(workshop.layer), Layer.provide(asCaller));
-	const gatedOf = <R extends typeof Jobs | typeof Rentals>(resource: R) => {
-		const { Source } = queriesOf(resource as typeof Jobs);
+	const gate = <R extends Admin.AnyResource>(resource: R) => {
+		const { Source } = queriesOf(resource);
 		return Layer.effect(
 			Source,
 			Effect.map(Source, (source) => ({
@@ -234,7 +231,10 @@ export const openWorkshop = Effect.gen(function* () {
 			}))
 		);
 	};
-	const gated = Layer.merge(gatedOf(Jobs), gatedOf(Rentals));
+	const sources = workshop
+		.sources(...made)
+		.pipe(Layer.provide(workshop.layer), Layer.provide(asCaller));
+	const gated = Layer.mergeAll(gate(Jobs), gate(Turns), gate(Rentals));
 	const views = pagesOf(WorkshopAdmin, {
 		title: 'Workshop',
 		fieldTypes,
