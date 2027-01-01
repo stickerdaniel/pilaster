@@ -44,7 +44,7 @@ import {
 	inputsOf,
 	linkedAtOf,
 	linkedOf,
-	reservedMistake,
+	type reservedMistake,
 	type Flat,
 	type Inputs,
 	type Linked
@@ -56,6 +56,7 @@ import { endIdOf, isTwice, linkIdOf, pairIn, type Between, type Pair } from './l
 import { nameOfRead, type Holds } from './named.ts';
 import { checkOffers, checkTold, type HeldOn, type OffersOn } from './offers.ts';
 import { chosenFrom } from './origin.ts';
+import { checkEndNames, checkNames, refuseNames, type FreeInEvents } from './own-names.ts';
 import {
 	changedMeanwhileOf,
 	FieldClosed,
@@ -118,7 +119,7 @@ const ruledEndMistake = (name: string, field: string) =>
 
 type TwoEnds<B extends Between> = B[0] extends B[1]
 	? Mistake<ReturnType<typeof twiceMistake<B[0]>>>
-	: unknown;
+	: FreeInEvents<B>;
 type WithoutId<F extends Fields> = 'id' extends keyof F
 	? Mistake<typeof ID_MISTAKE>
 	: typeof SIDE extends keyof F
@@ -256,7 +257,8 @@ const replyTo = (state: unknown, happened: readonly unknown[]) => {
 
 const checkOwn = (name: string, own: Fields) => {
 	if ('id' in own) refuse(ID_MISTAKE);
-	if (SIDE in own) refuse(reservedMistake(SIDE));
+	refuseNames(name, own, [SIDE]);
+	checkNames(name, own);
 	const [file] = fileFieldsOf(own);
 	if (file) refuse(fileMistake(name, file[0]));
 	const [secret] = secretsIn(own);
@@ -265,6 +267,7 @@ const checkOwn = (name: string, own: Fields) => {
 
 const checkEnds = (name: string, { fields }: RecordSchema, between: Between) => {
 	if (isTwice(between)) refuse(twiceMistake(between[0]));
+	checkEndNames(name, between);
 	for (const field of between) {
 		const schema = fields[field] ?? Schema.Never;
 		if (!relationOf(schema) || holdsReferences(schema) || acceptsNull(schema))

@@ -13,6 +13,7 @@ import {
 	NewId,
 	type AnyAction
 } from './action.ts';
+import { checkAddressNames, type AddressPart } from './address-names.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { acceptsNull } from './ast.ts';
 import {
@@ -62,18 +63,11 @@ import {
 	type RightsOf
 } from './right.ts';
 
-export const SAVED_VIEW = 'saved_view';
-export const ADDRESS_PARTS = ['search', 'sort', 'page', 'page_size', 'cursor', SAVED_VIEW] as const;
-type AddressPart = (typeof ADDRESS_PARTS)[number];
-
-const filterMistake = <F extends string>(field: F) =>
-	`The filter ${field} has the name of a part of the address, so give the field another name` as const;
-
 type FreeInAddress<F extends string> = [Extract<F, AddressPart>] extends [never]
 	? unknown
 	: string extends F
 		? unknown
-		: Mistake<ReturnType<typeof filterMistake<Extract<F, AddressPart>>>>;
+		: Mistake<`The filter ${Extract<F, AddressPart>} has the name of a part of the address, so give the field another name`>;
 
 const strayMistake = <F extends string>(field: F) =>
 	`The field ${field} has values to filter by and is no filter, so add it to filters` as const;
@@ -537,8 +531,7 @@ export const checkAsked = (name: string, resource: AnyResource) => {
 		refuse(
 			`Every sort of ${name} has an access rule, so a person may be left without an order. Add a sort that everybody may see, such as id.`
 		);
-	const taken = filters.find((field) => ADDRESS_PARTS.some((part) => part === field));
-	if (taken) refuse(filterMistake(taken));
+	checkAddressNames(name, resource);
 	const dotted = filters.find((field) => {
 		const chosen = chosenFrom(resource, field);
 		const isOptional = acceptsNull(filterValueOf(resource, field));

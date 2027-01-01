@@ -56,6 +56,8 @@ Each record also has these fields. The start stops when a field of your own has 
 | `archivedAt`, `archivedBy` | [when it was archived and by whom](actions.md#restore-an-archived-record)      |
 | `createdAt`, `changedAt`   | [when it was created and last changed](#when-a-record-was-created-and-changed) |
 
+The start also stops, and names the field, when another name is taken: `listPlace` in an [`ordered`](#an-order-that-people-make) aggregate, `record`, `by` or `wasLinked` for one of the two records of a link, and a part of the address, such as `page` or `sort`, for a filter or a reference.
+
 ## When a record was created and changed
 
 The page of a record shows "Created" and "Updated". A person adds both to a list with the button "Columns", and sorts by them. You declare nothing for it. In a [lens](lenses.md), the times sort when its `list` or its `sort` names them. A list of tickets that opens with the newest on top and shows its time from the start is `tickets.ts`:

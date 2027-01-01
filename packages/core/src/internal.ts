@@ -344,8 +344,6 @@ export {
 	mayShareViews,
 	narrowingIn,
 	ownFilterIn,
-	SAVED_VIEW,
-	ADDRESS_PARTS,
 	ARCHIVED_AT,
 	LIST_PLACE,
 	marksArchived,
@@ -375,3 +373,4 @@ export {
 } from './use.ts';
 export { countriesIn, countryIn, isEmailAddress, isWebAddress } from './texts.ts';
 export { isPlural, nounOf, pluralOf, withArticle, wordsOf } from './words.ts';
+export { ADDRESS_PARTS, COPY_OF, SAVED_VIEW } from './address-names.ts';
