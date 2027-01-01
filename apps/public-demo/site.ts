@@ -19,8 +19,7 @@ export const policyOf = (page: string) =>
 		'style-src-attr': ["'unsafe-inline'"],
 		'img-src': ["'self'", 'blob:', 'data:'],
 		'worker-src': ["'self'"],
-		'frame-src': ["'self'"],
-		'frame-ancestors': ["'self'"],
+		'frame-ancestors': ["'none'"],
 		'base-uri': ["'none'"],
 		'form-action': ["'none'"]
 	})

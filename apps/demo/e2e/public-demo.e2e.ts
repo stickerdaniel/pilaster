@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { build, preview } from 'vite';
+import { policyOf } from '../../public-demo/site.ts';
 import { test as onTestDay } from './day.ts';
 import { signOut } from './demo.ts';
 import { catchPickers } from './picker.ts';
@@ -17,7 +18,12 @@ const test = onTestDay.extend<object, { address: string }>({
 			const outDir = await mkdtemp(join(tmpdir(), 'public-demo-'));
 			const options = { root: APP, logLevel: 'warn', build: { outDir } } as const;
 			await build(options);
-			const server = await preview({ ...options, preview: { host: '127.0.0.1', port: 0 } });
+			const policy = policyOf(await readFile(join(outDir, 'index.html'), 'utf8'));
+			const headers = { 'content-security-policy': policy };
+			const server = await preview({
+				...options,
+				preview: { host: '127.0.0.1', port: 0, headers }
+			});
 			await use(server.resolvedUrls?.local[0] ?? '');
 			await server.close();
 			await rm(outDir, { recursive: true });
@@ -40,6 +46,9 @@ const open = async (page: Page, address: string, path = '') => {
 		const { href, protocol } = new URL(request.url());
 		if (protocol === 'data:' || href.startsWith(`${address}assets/`)) return;
 		if (!request.isNavigationRequest()) asked.push(href);
+	});
+	page.on('console', (message) => {
+		if (/content.security.policy/i.test(message.text())) asked.push(message.text());
 	});
 	await page.goto(`${address}${path}`);
 	return asked;
@@ -96,6 +105,22 @@ test('a visitor saves, exports and imports a product, and no request leaves the 
 	await page.reload();
 	await expect(rows(page).filter({ hasText: 'Desk lamp' })).toContainText('€119.00');
 	expect(asked).toEqual([]);
+});
+
+test('the browser refuses each request that the page or its worker sends', async ({
+	page,
+	address
+}) => {
+	await open(page, address);
+	await expect(page.getByText('€48,253.50').first()).toBeVisible();
+	const send = (url: string) =>
+		fetch(url).then(
+			() => 'sent',
+			() => 'refused'
+		);
+	expect(await page.evaluate(send, address)).toBe('refused');
+	const [worker] = page.workers();
+	expect(await worker?.evaluate(send, address)).toBe('refused');
 });
 
 test('a visitor signs in as the second person, in every tab', async ({
