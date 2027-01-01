@@ -1,29 +1,29 @@
 import { join } from 'node:path';
-import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
+import type * as Layer from 'effect/Layer';
 import type * as Scope from 'effect/Scope';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { AnyMetric } from '#repo/core';
 import { countedBy } from '#repo/core/internal';
-import { RecordStore } from '#repo/source-domain';
 
 const EXAMPLE = join(import.meta.dirname, '../../../examples/sales/src');
 const ORDERS = 402;
 
 type Live = Layer.Layer<never>;
-interface Ada {
+type Sent = (input: object) => Effect.Effect<unknown, { readonly _tag: string }>;
+interface Client {
+	readonly CreateProduct: Sent;
+	readonly UpdateProduct: Sent;
+	readonly CreateCoupon: Sent;
+	readonly CouponCount: Sent;
 	readonly OrderCount: (asked: object) => Effect.Effect<number>;
 	readonly OrderTally: (
 		asked: object
 	) => Effect.Effect<{ readonly figure?: { readonly now: number | null } }>;
 }
 interface Example {
-	readonly resources: { readonly guards: Live; readonly layer: Live };
-	readonly Shop: { readonly layer: (rows: Live) => Live };
-	readonly ShopApi: { readonly clientInProcess: Effect.Effect<Ada, never, Scope.Scope> };
-	readonly PeopleLive: Live;
-	readonly SignedInLive: Live;
+	readonly ShopLive: Live;
+	readonly ShopApi: { readonly clientInProcess: Effect.Effect<Client, never, Scope.Scope> };
 	readonly openSession: (person: string) => string;
 	readonly withToken: (token: Effect.Effect<string>) => Live;
 	readonly stock: Effect.Effect<void, never, Scope.Scope>;
@@ -32,12 +32,15 @@ interface Example {
 }
 
 const loadExample = async (): Promise<Example> => {
-	const files = ['shop.ts', 'people.ts', 'sign-in.ts', 'session.ts', 'stock.ts', 'sales.ts'];
+	const files = ['routes.ts', 'shop.ts', 'sign-in.ts', 'session.ts', 'stock.ts', 'sales.ts'];
 	return Object.assign(
 		{},
 		...(await Promise.all(files.map((file) => import(join(EXAMPLE, file)))))
 	);
 };
+
+const clientOf = ({ ShopApi, openSession, withToken }: Example, person: string) =>
+	ShopApi.clientInProcess.pipe(Effect.provide(withToken(Effect.succeed(openSession(person)))));
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -46,17 +49,11 @@ afterEach(() => {
 
 test('the two cards of the income say the same sum at any hour', async () => {
 	vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 31, 23, 30) });
-	const { resources, Shop, ShopApi, Income, IncomePerDay, ...example } = await loadExample();
-	const live = resources.guards.pipe(
-		Layer.provideMerge(Shop.layer(resources.layer)),
-		Layer.provide([Domain.InMemory, RecordStore.layerMemory]),
-		Layer.provide(example.PeopleLive),
-		Layer.provideMerge(example.SignedInLive)
-	);
+	const example = await loadExample();
+	const { Income, IncomePerDay } = example;
 	const said = Effect.gen(function* () {
 		yield* example.stock;
-		const token = Effect.succeed(example.openSession('ada'));
-		const ada = yield* ShopApi.clientInProcess.pipe(Effect.provide(example.withToken(token)));
+		const ada = yield* clientOf(example, 'ada');
 		yield* ada
 			.OrderCount({ search: '', filters: {} })
 			.pipe(Effect.delay('10 millis'), Effect.repeat({ until: (count) => count === ORDERS }));
@@ -76,9 +73,50 @@ test('the two cards of the income say the same sum at any hour', async () => {
 			})
 		);
 	});
-	expect(await Effect.runPromise(said.pipe(Effect.provide(live), Effect.scoped))).toEqual([
+	expect(
+		await Effect.runPromise(said.pipe(Effect.provide(example.ShopLive), Effect.scoped))
+	).toEqual([
 		['00:30', 48_253.5, 48_253.5],
 		['09:00', 48_253.5, 48_253.5],
 		['23:30', 48_253.5, 48_253.5]
 	]);
+});
+
+test('the office changes a price and the coupons, the warehouse the stock', async () => {
+	const example = await loadExample();
+	const lamp = {
+		id: 'lamp',
+		name: 'Lamp',
+		sku: 'DE-1',
+		category: 'desk',
+		price: 129,
+		stock: 4,
+		supplier: 'Oak & Oak',
+		weight: 900,
+		description: '',
+		state: 'draft'
+	};
+	const coupon = { id: 'spring', code: 'SPRING', percent: 5, state: 'active' };
+	const said = Effect.gen(function* () {
+		const ada = yield* clientOf(example, 'ada');
+		const grace = yield* clientOf(example, 'grace');
+		const answerOf = (sent: ReturnType<Sent>) =>
+			Effect.match(sent, { onSuccess: () => 'done', onFailure: ({ _tag }) => _tag });
+		const change = (revision: number, changes: object) => ({ id: 'lamp', revision, changes });
+		return yield* Effect.forEach(
+			[
+				grace.CreateProduct(lamp),
+				grace.UpdateProduct(change(1, { stock: 3 })),
+				grace.UpdateProduct(change(2, { price: 99 })),
+				ada.UpdateProduct(change(2, { price: 99 })),
+				grace.CreateCoupon(coupon),
+				grace.CouponCount({ search: '', filters: {} }),
+				ada.CreateCoupon(coupon)
+			],
+			answerOf
+		);
+	});
+	expect(
+		await Effect.runPromise(said.pipe(Effect.provide(example.ShopLive), Effect.scoped))
+	).toEqual(['done', 'done', 'FieldClosed', 'done', 'NotAllowed', 'NotAllowed', 'done']);
 });

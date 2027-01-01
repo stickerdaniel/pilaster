@@ -1,6 +1,6 @@
 import { Orders } from './orders.ts';
 import { ProductRecord } from './product.ts';
-import { Records } from './records.ts';
+import { Office, Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
 export class Products extends Records.Resource('Products', {
@@ -13,5 +13,7 @@ export class Products extends Records.Resource('Products', {
 	list: ['name', 'category', 'price', 'stock', 'state'],
 	editInList: ['price', 'stock'],
 	detail: ['sku', 'category', 'price', 'stock', 'supplier', 'weight', 'description'],
+	exports: SignedIn,
+	imports: { right: Office, by: 'sku' },
 	lists: [{ of: () => Orders, through: 'productId' }]
 }) {}
