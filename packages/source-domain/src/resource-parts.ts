@@ -1,9 +1,9 @@
 import type * as Domain from '@alchemy.run/domain';
 import type { AggregateClass, AnyDefinition as AnyAggregate } from '@alchemy.run/domain/Aggregate';
-import type { CommandClass } from '@alchemy.run/domain/Command';
 import type { DecisionClass } from '@alchemy.run/domain/Decision';
 import type { AnyDefinition as AnyQuery, QueryClass } from '@alchemy.run/domain/Query';
 import type { ViewClass } from '@alchemy.run/domain/View';
+import type { Common } from './generated.ts';
 
 export interface Parted {
 	readonly from: object;
@@ -43,17 +43,27 @@ type Decided<R extends Parted> = R['from'] extends {
 	: R['starts'];
 type DecisionAt<R extends Parted, I> = Extract<At<Decided<R>, I>, Domain.Decision.Any>;
 type CommandAt<R extends Parted, I> = DecisionAt<R, I>['command'];
-type FieldsOf<C> = C extends { readonly fields: infer Fields } ? Omit<Fields, '_tag'> : never;
-export interface CommandIn<R extends Parted, I> extends CommandClass<
-	CommandAt<R, I>['tag'],
-	FieldsOf<CommandAt<R, I>>,
-	CommandAt<R, I>['events'],
-	CommandAt<R, I>['rejects'],
-	CommandAt<R, I>['reply'],
-	CommandAt<R, I>['middleware'],
-	CommandAt<R, I>['rpc']
-> {
+type FieldsOf<C> = C extends { readonly fields: infer Fields } ? Fields : never;
+type Given<C> = C extends new (...given: infer Input) => unknown ? Input : never;
+export interface CommandIn<R extends Parted, I> extends Common {
+	new (...given: Given<CommandAt<R, I>>): CommandAt<R, I>['Type'] & { readonly _tag: string };
+	make: CommandAt<R, I>['make'];
+	makeOption: CommandAt<R, I>['makeOption'];
+	makeEffect: CommandAt<R, I>['makeEffect'];
 	readonly kind: 'Command';
+	readonly tag: CommandAt<R, I>['tag'];
+	readonly fields: FieldsOf<CommandAt<R, I>>;
+	readonly Type: CommandAt<R, I>['Type'];
+	readonly Encoded: CommandAt<R, I>['Encoded'];
+	readonly DecodingServices: CommandAt<R, I>['DecodingServices'];
+	readonly EncodingServices: CommandAt<R, I>['EncodingServices'];
+	readonly '~type.make.in': CommandAt<R, I>['~type.make.in'];
+	readonly '~type.make': CommandAt<R, I>['~type.make'];
+	readonly events: CommandAt<R, I>['events'];
+	readonly rejects: CommandAt<R, I>['rejects'];
+	readonly reply: CommandAt<R, I>['reply'];
+	readonly middleware: CommandAt<R, I>['middleware'];
+	readonly rpc: CommandAt<R, I>['rpc'];
 }
 export interface PanelCommandIn<R extends Parted, I> extends CommandIn<R, I> {
 	readonly servesPanel: true;

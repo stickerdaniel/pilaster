@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import { withArticle, wordsOf, type Right } from '#repo/core/internal';
 import { Actor } from './flat.ts';
 import { FOR_TOOLS } from './for-tools.ts';
+import { eventOf } from './generated.ts';
 import { RecordMissing, RecordNotArchived } from './refusals.ts';
 import { StrictCommand } from './strict.ts';
 
@@ -27,14 +28,14 @@ export const deletionOf = <const N extends string, Session extends Right, D exte
 	session: Session,
 	deletes: D
 ) => {
-	const Deleted = Domain.Event(`${name}Deleted` as `${N}Deleted`, {
+	const Deleted = eventOf(`${name}Deleted` as `${N}Deleted`, {
 		...gone,
 		by: Actor,
 		lastUploadAt: Schema.optionalKey(Schema.Int)
 	});
-	const ErasureDue = Domain.Event(`${name}ErasureDue` as `${N}ErasureDue`, gone);
-	const Emptied = Domain.Event(`${name}Emptied` as `${N}Emptied`, gone);
-	const Erased = Domain.Event(`${name}Erased` as `${N}Erased`, gone);
+	const ErasureDue = eventOf(`${name}ErasureDue` as `${N}ErasureDue`, gone);
+	const Emptied = eventOf(`${name}Emptied` as `${N}Emptied`, gone);
+	const Erased = eventOf(`${name}Erased` as `${N}Erased`, gone);
 	const one = withArticle(wordsOf(name).toLowerCase());
 	const Delete = StrictCommand(
 		`Delete${name}` as `Delete${N}`,
