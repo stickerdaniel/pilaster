@@ -74,14 +74,14 @@ import type { NeededBy } from './work.ts';
 
 type AnyLayer = Layer.Layer<never, unknown, unknown>;
 
-type KeysOf<C> = C extends { readonly tag: infer Tag extends string } ? DecisionKey<Tag> : never;
-interface EachDecision<C extends Domain.Command.Any, Reads extends string> extends Context.Key<
-	KeysOf<C>,
+type KeysOf<Tag> = Tag extends string ? DecisionKey<Tag> : never;
+interface EachDecision<C, Reads extends string> extends Context.Key<
+	KeysOf<C['tag' & keyof C]>,
 	unknown
 > {
 	readonly kind: 'Decision';
 	readonly annotations: Domain.Decision.Any['annotations'];
-	readonly decisionName: C['tag'];
+	readonly decisionName: C['tag' & keyof C];
 	readonly command: C;
 	readonly reads: {
 		readonly [Name in Reads]: Domain.Aggregate.Any & { readonly aggregateName: Name };
