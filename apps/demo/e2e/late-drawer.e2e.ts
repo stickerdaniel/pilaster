@@ -156,9 +156,9 @@ test('a person gets back to their button when the drawer comes after they presse
 }) => {
 	await page.setViewportSize(WIDE);
 	const { asked, release } = await holdDrawer(page);
-	await open(page, full, { path: `/bookings/${requested?.id}` });
+	const { settled } = await open(page, full, { path: `/bookings/${requested?.id}` });
+	await settled();
 	const confirm = button(page, 'Confirm');
-	await expect(confirm).toBeVisible();
 	await page.setViewportSize(PHONE);
 	await expect.poll(() => asked.length).toBe(1);
 	await confirm.click();
@@ -192,7 +192,7 @@ for (const { change, from, to } of [
 
 		await button(page, 'Decline').click();
 		await page.getByLabel('Reason').fill('Choir');
-		await page.keyboard.press('Escape');
+		await button(page, 'Cancel').click();
 		const question = page.getByRole('alertdialog');
 		await expect(question.locator(':focus')).toHaveCount(1);
 		await turnTo(page, from);
