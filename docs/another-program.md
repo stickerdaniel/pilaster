@@ -136,7 +136,8 @@ export const Site = Layer.unwrap(
 The key of the website opens nothing under `/api`, and the session of a person opens nothing under `/site`.
 
 ```sh
-WEBSITE_KEY=$(openssl rand -hex 32) node src/server.ts
+export WEBSITE_KEY=$(openssl rand -hex 32)
+node src/server.ts
 ```
 
 On [Docker Swarm](storage.md#in-postgres), the feed goes into `host.ts` and `Site` into `service.ts`. There, `const key = yield* Config.Redacted('WEBSITE_KEY')` reads the key of your terminal, and `WEBSITE_KEY: key` in `environment` gives it to the server.
@@ -267,6 +268,12 @@ keepUp.pipe(
 	Effect.provide(SiteClient),
 	NodeRuntime.runMain
 );
+```
+
+Start it with the key that the server has:
+
+```sh
+SHOP_URL=http://127.0.0.1:3000 node src/website.ts
 ```
 
 - The website asks for the last entry first and reads the catalog after it. A change during the reading comes as an entry.
