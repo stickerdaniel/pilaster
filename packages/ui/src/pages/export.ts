@@ -70,13 +70,16 @@ type Stopped = Extract<ExportStands, { readonly _tag: 'Stopped' }>;
 const stopped = (why: Stopped['why'], field?: string): Stopped => ({ _tag: 'Stopped', why, field });
 
 const ANSWERED_WITHIN = '30 seconds';
-const Refusal = Schema.Struct({ rejection: Schema.Struct({ field: Schema.String }) });
+const Refusal = Schema.Struct({
+	rejection: Schema.Struct({ _tag: Schema.String, field: Schema.optionalKey(Schema.String) })
+});
 
 const whyOf = (failure: { readonly _tag: string }) => {
 	if (failure._tag === 'Denied') return stopped('right');
 	if (failure._tag !== 'Rejected') return stopped('unanswered');
-	const refusal = Option.getOrUndefined(Schema.decodeUnknownOption(Refusal)(failure));
-	return refusal ? stopped('field', refusal.rejection.field) : stopped('lens');
+	const refusal = Option.getOrUndefined(Schema.decodeUnknownOption(Refusal)(failure))?.rejection;
+	if (refusal?._tag === 'ListFilling') return stopped('filling');
+	return refusal?.field === undefined ? stopped('lens') : stopped('field', refusal.field);
 };
 
 const patiently = <A>(call: Effect.Effect<A, { readonly _tag: string }>) =>

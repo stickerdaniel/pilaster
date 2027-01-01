@@ -13,7 +13,7 @@ export type ExportStands =
 	| { readonly _tag: 'Working' | 'Saved' | 'Canceled' }
 	| {
 			readonly _tag: 'Stopped';
-			readonly why: 'right' | 'field' | 'lens' | 'most' | 'unanswered' | 'unmade';
+			readonly why: 'right' | 'field' | 'lens' | 'filling' | 'most' | 'unanswered' | 'unmade';
 			readonly field?: string | undefined;
 	  };
 
