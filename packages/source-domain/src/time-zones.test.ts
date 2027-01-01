@@ -131,7 +131,7 @@ test.each([
 
 test.each([
 	{
-		day: 'the clock goes forward',
+		day: 'has the clock go forward',
 		now: '2026-03-29T10:00:00Z',
 		hours: [24, 24, 24, 24, 24, 24, 11],
 		returns: {
@@ -146,7 +146,7 @@ test.each([
 		}
 	},
 	{
-		day: 'the clock goes back',
+		day: 'has the clock go back',
 		now: '2026-10-25T11:00:00Z',
 		hours: [24, 24, 24, 24, 24, 24, 13],
 		returns: {
@@ -159,9 +159,24 @@ test.each([
 			now: '2026-10-25T11:00:00Z',
 			'in an hour': '2026-10-25T12:00:00Z'
 		}
+	},
+	{
+		day: 'is two days after the clock goes forward',
+		now: '2026-03-31T10:00:00Z',
+		hours: [24, 24, 24, 24, 23, 24, 12],
+		returns: {
+			'a minute before the days before': '2026-03-17T22:59:00Z',
+			'the days before begin': '2026-03-17T23:00:00Z',
+			'the days before end': '2026-03-24T11:00:00Z',
+			'a minute after the days before': '2026-03-24T11:01:00Z',
+			'the days begin': '2026-03-24T23:00:00Z',
+			'this morning': '2026-03-31T06:00:00Z',
+			now: '2026-03-31T10:00:00Z',
+			'in an hour': '2026-03-31T11:00:00Z'
+		}
 	}
 ])(
-	'on the day that $day, a trend ends now, its days before at the same time of day, and an hour later it has the next one',
+	'on a day that $day, a trend ends now, its days before at the same time of day, and an hour later it has the next one',
 	({ now, hours, returns }) =>
 		run(
 			Effect.gen(function* () {

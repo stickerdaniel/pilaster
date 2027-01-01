@@ -177,9 +177,9 @@ The number of the card is the sum of its bars, the average over all of its recor
 - A step without records is a zero in a count or a sum, and a gap in an average or a last value.
 - A finger, a pointer or an arrow key on a bar shows its days and its value. The chart is one stop for Tab.
 
-A trend ends now, as a number does, so the bar of today has the records up to this moment. It begins at a midnight, and each bar before today is a whole day. At 14:00, "last 30 days" without a trend begins 30 days ago at 14:00, and with a trend at the midnight after that. An order from 15:00 of that day is in the first number and not in the second.
+A trend ends where its period ends, so the bar of today has the records up to this moment. On a dashboard it begins at a midnight. At 14:00, "last 30 days" without a trend begins 30 days ago at 14:00, and with a trend at the midnight after that. An order from 15:00 of that day is in the first number and not in the second.
 
-Each card leads to the list with as many records as it counted. The list behind a trend over the last 30 days has the filter "today and the 29 days before", so a link that a person shares moves on with the days. The days before it end at this time of day too.
+Each card leads to the list with as many records as it counted. The list behind a trend over the last 30 days has the filter "today and the 29 days before", so a link that a person shares moves on with the days. The days that it is compared with end at this time of day too.
 
 A trend needs a time of the record in `filters`, and `filterAs` leaves this filter as it is.
 
