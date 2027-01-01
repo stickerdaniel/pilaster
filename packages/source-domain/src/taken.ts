@@ -66,9 +66,19 @@ export const checkUnique = (
 	name: string,
 	schema: RecordSchema,
 	rules: readonly UniqueRule[],
-	{ when, derives }: Use
+	{ when, derives }: Use,
+	access: Readonly<Record<string, { readonly hidden?: unknown }>> = {}
 ) => {
 	const wrong = (field: string, why: string) => refuse(`unique of ${name} has ${field}, ${why}`);
+	const unseen = rules
+		.filter(({ fields }) => fields.length > 1)
+		.flatMap(({ fields }) => fields)
+		.find((field) => ownIn(access, field)?.hidden);
+	if (unseen !== undefined)
+		wrong(
+			unseen,
+			'which access can hide. A person who changes the other field could not send this one along'
+		);
 	for (const field of rules.flatMap(({ fields }) => fields)) {
 		const held = ownIn(schema.fields, field);
 		if (!held) wrong(field, 'which is no field of the record');

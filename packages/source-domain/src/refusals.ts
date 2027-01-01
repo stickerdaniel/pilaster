@@ -8,7 +8,8 @@ export class RecordExists extends Domain.Rejection('RecordExists') {}
 export class RecordTaken extends Domain.Rejection('RecordTaken', {
 	field: Schema.String,
 	id: Schema.String,
-	archived: Schema.optionalKey(Schema.Boolean)
+	archived: Schema.optionalKey(Schema.Boolean),
+	within: Schema.optionalKey(Schema.Array(Schema.String))
 }) {}
 export class RecordIdRefused extends Domain.Rejection('RecordIdRefused', {
 	reason: Schema.String

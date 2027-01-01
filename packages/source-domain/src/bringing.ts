@@ -39,6 +39,8 @@ import { chosenFrom, type Listed } from './origin.ts';
 import { DIGITS, placeAt, TIME } from './places.ts';
 import type { RecordUnfit } from './refusals.ts';
 import { withTexts } from './secrets.ts';
+import { hostOf } from './standing-of.ts';
+import { PilasterTaken, PilasterValueTaken, printOf, type UniqueRule } from './taken.ts';
 
 export interface Problem {
 	readonly fields: readonly string[];
@@ -157,10 +159,12 @@ interface Rules {
 	readonly checkLength: (record: Values) => Effect.Effect<void, RecordUnfit>;
 	readonly archives: boolean;
 	readonly ordering: Ordering | undefined;
+	readonly unique: readonly UniqueRule[];
 	readonly events: Readonly<Record<'Created' | 'Updated' | 'Archived', unknown>>;
 }
 
 const AT_ONCE = { concurrency: 8 } as const;
+const HELD_FOR = 60_000;
 const MOST_PLACES = DIGITS.length ** TIME;
 const TIMES = ['createdAt', 'changedAt', 'archivedAt'] as const;
 const LATE = 'This time lies ahead of the clock of the server.';
@@ -201,6 +205,7 @@ export const bringWith = ({
 	checkLength,
 	archives,
 	ordering,
+	unique,
 	events: { Created, Updated, Archived }
 }: Rules) => {
 	const inputs = Schema.Struct({
@@ -399,11 +404,53 @@ export const bringWith = ({
 	const isHeld = (state: unknown): state is Held =>
 		typeof state === 'object' && state !== null && 'record' in state;
 
+	const takenText = (id: string) => `${name} ${id} has this value, and no two may have the same.`;
+
+	const claim = (
+		rule: UniqueRule,
+		record: Recorded,
+		commandId: string
+	): Effect.Effect<Problem | null> =>
+		Effect.gen(function* () {
+			const print = printOf(rule, record);
+			if (print === undefined) return null;
+			const asked = { aggregate: () => aggregate as never, shown, rule };
+			const { seenBy } = yield* Effect.promise(() => import('./taken-live.ts'));
+			const { place, turn, beside, holder, coming } = yield* seenBy(
+				asked,
+				print,
+				record,
+				record.id
+			);
+			const [other = holder?.id] = coming;
+			if (other !== undefined) return at(rule.fields[0], takenText(other));
+			const now = yield* Clock.currentTimeMillis;
+			const taken = (yield* hostOf(PilasterTaken)) as unknown as Hosted;
+			const event = new PilasterValueTaken({
+				by: [...beside, record.id],
+				until: now + HELD_FOR
+			});
+			yield* taken.import(place, [{ event, at: DateTime.makeUnsafe(now) }], {
+				commandId: `${commandId}/${record.id}/${turn}`,
+				expectedVersion: turn
+			});
+			return null;
+		}).pipe(
+			Effect.catchTags({
+				UnexpectedVersion: () => claim(rule, record, commandId),
+				ImportOutOfOrder: () => claim(rule, record, commandId)
+			})
+		);
+
 	const writeTo = (host: Hosted, row: Row, record: Recorded, by: Actor, commandId: string) => {
 		const from = (version: number): Waiting['write'] =>
 			Effect.gen(function* () {
 				const state = yield* host.get(record.id);
 				if (deletedIn(state) || isHeld(state)) return 'there' as const;
+				for (const rule of unique) {
+					const problem = yield* claim(rule, record, commandId);
+					if (problem) return problem;
+				}
 				yield* host.import(record.id, eventsOf(row, yield* sealed(row, record), by), {
 					commandId: `${commandId}/${record.id}`,
 					expectedVersion: version
@@ -479,6 +526,7 @@ export const bringWith = ({
 				if (fields.length > 0) differs.push({ of: name, id, fields });
 			};
 			const { refused: refusedBefore, waiting } = Moved.partsOf(before);
+			const alike = new Map<string, string>();
 			const former = new Map(waiting.map((each) => [keyOf(each.of, each.id), each]));
 			for (const { id, row, record, problems = [], held, isDeleted } of judged) {
 				if (isDeleted) {
@@ -496,7 +544,17 @@ export const bringWith = ({
 				if (problems.length > 0 || !record) leave(id, problems);
 				else if (first)
 					compare(id, first.record, isGiven(first.row.archivedAt), row, record, first.row);
-				else fresh.set(id, { row, record });
+				else {
+					const same = unique.flatMap((rule) => {
+						const print = printOf(rule, record);
+						const key = JSON.stringify([rule.fields, print]);
+						const other = print === undefined ? undefined : alike.get(key);
+						if (print !== undefined && other === undefined) alike.set(key, id);
+						return other === undefined ? [] : [at(rule.fields[0], takenText(other))];
+					});
+					if (same.length > 0) leave(id, same);
+					else fresh.set(id, { row, record });
+				}
 			}
 
 			const wanted = new Map([...fresh].map(([id, { record }]) => [id, wantedBy(record)]));

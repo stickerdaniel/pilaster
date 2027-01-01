@@ -71,7 +71,7 @@ export interface Selection<Row> {
 	readonly asked?: ReadonlyArray<Asked<Row>>;
 	readonly search?: Sought;
 	readonly contains?: { readonly [field in string]?: ReadonlyArray<Contains | null | Present> };
-	readonly same?: { readonly [field in string]: Cell };
+	readonly alike?: { readonly [field in string]: Cell };
 	readonly most?: number;
 }
 

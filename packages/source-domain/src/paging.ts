@@ -15,6 +15,11 @@ const emptied = (value: Cell) => {
 	return value === '' ? null : value.toLowerCase().slice(0, SORTED_LENGTH);
 };
 
+export const foldedOf = (value: Cell) => {
+	const text = typeof value === 'string' ? value.normalize('NFC').trim() : value;
+	return emptied(text);
+};
+
 export const positionOf = (value: Cell, id: string): Position => ({ value: emptied(value), id });
 
 export const cursorIn = (after: After) =>

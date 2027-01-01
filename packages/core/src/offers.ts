@@ -62,10 +62,33 @@ const heldBeside = (offers: OffersIn, at: string, typed: Values, stored: Values)
 		})
 	);
 
-export const withHeld = (record: RecordSchema, typed: Values, stored: Values): Values => ({
-	...typed,
-	...heldBeside(offersIn(record), '', typed, stored)
-});
+const together = new WeakMap<RecordSchema, ReadonlyArray<readonly string[]>>();
+
+export const keepTogether = <S extends RecordSchema>(
+	record: S,
+	groups: ReadonlyArray<readonly string[]>
+): S => {
+	together.set(record, groups);
+	return record;
+};
+
+export const besideIn = (record: RecordSchema, moved: readonly string[]) =>
+	(together.get(record) ?? [])
+		.filter((fields) => fields.some((field) => moved.includes(field)))
+		.flat();
+
+export const withHeld = (record: RecordSchema, typed: Values, stored: Values): Values => {
+	const moved = Object.keys(typed).filter((id) => !Equal.equals(typed[id], stored[id]));
+	return {
+		...Object.fromEntries(
+			besideIn(record, moved).flatMap((field) =>
+				stored[field] === undefined ? [] : [[field, stored[field]]]
+			)
+		),
+		...typed,
+		...heldBeside(offersIn(record), '', typed, stored)
+	};
+};
 
 export const withHeldInParts = (
 	record: RecordSchema,

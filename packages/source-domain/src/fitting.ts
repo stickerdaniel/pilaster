@@ -4,6 +4,7 @@ import * as Equal from 'effect/Equal';
 import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import {
+	besideIn,
 	conditionOf,
 	fieldsOfPart,
 	idsIn,
@@ -113,7 +114,8 @@ export const sentAlong = (
 		),
 		...Object.keys(useIn(shown).when).filter(
 			(field) => isAlong(field) && leadingTo(shown, field, moved).length > 0
-		)
+		),
+		...besideIn(shown, moved).filter(isAlong)
 	];
 };
 

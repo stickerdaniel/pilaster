@@ -842,14 +842,13 @@ export const decidingWith = ({
 			if (!read) return yield* unsent(tag, step, rule.fields);
 			const seen = (yield* takenNow(tag)).find((each) => each.place === place);
 			if (!seen) return yield* Effect.die(new Error(`${tag} came without ${place}`));
-			const { turn, by } = read.state as Taken;
-			const isOvertaken = turn !== seen.turn && !by.includes(id);
-			const isKept = seen.until !== null && seen.until > (yield* Clock.currentTimeMillis);
-			if (seen.holder || isOvertaken || isKept)
+			const isOvertaken = (read.state as Taken).turn !== seen.turn;
+			if (seen.holder || seen.isComing || isOvertaken)
 				return yield* new RecordTaken({
 					field: rule.fields[0],
 					id: seen.holder?.id ?? '',
-					...(seen.holder?.archived && { archived: true })
+					...(seen.holder?.archived && { archived: true }),
+					...(rule.fields.length > 1 && { within: rule.fields.slice(1) })
 				});
 			claims.push(read.record(new PilasterValueTaken({ by: [...seen.beside, id] })));
 		}

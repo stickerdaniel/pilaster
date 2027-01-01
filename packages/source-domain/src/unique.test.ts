@@ -1,6 +1,8 @@
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import type * as Scope from 'effect/Scope';
+import * as Result from 'effect/Result';
+import * as Admin from '#repo/core/internal';
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import { oneProcessWith } from './testing/one-process.ts';
 import { openMembers } from './testing/members.ts';
@@ -144,6 +146,36 @@ describe.each([
 					field: 'email',
 					id: ''
 				});
+			})
+		));
+
+	test('a number is taken within its team, whichever of the two a person changes', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, Members } = yield* open as typeof inMemory;
+				yield* ada.CreateMember({ id: 'a', name: 'A', number: 7, team: 'red' });
+				yield* ada.CreateMember({ id: 'b', name: 'B', number: 7, team: 'blue' });
+				yield* ada.CreateMember({ id: 'c', name: 'C', number: 7 });
+				yield* ada.CreateMember({ id: 'd', name: 'D', number: 7 });
+				const alone = ada.UpdateMember({ id: 'b', revision: 1, changes: { team: 'red' } });
+				expect(yield* Effect.flip(alone)).toMatchObject({
+					_tag: 'RecordUnfit',
+					problems: [{ fields: ['number', 'team'] }]
+				});
+				const record = { id: 'b', revision: 1, name: 'B', number: 7, team: 'blue' };
+				const action = Members.update as unknown as Admin.AnyAction;
+				const sent = Admin.inputOf(action, {
+					record: record as never,
+					typed: { team: 'red' } as never,
+					newId: ''
+				});
+				const input = Result.getOrThrow(sent) as Parameters<typeof ada.UpdateMember>[0];
+				expect(input).toEqual({ id: 'b', revision: 1, changes: { number: 7, team: 'red' } });
+				const refused = yield* Effect.flip(ada.UpdateMember(input));
+				expect(refused).toMatchObject({ _tag: 'RecordTaken', field: 'number', within: ['team'] });
+				expect(Admin.refusalText(action, refused as never).text).toBe(
+					'This number is taken in this team.'
+				);
 			})
 		));
 

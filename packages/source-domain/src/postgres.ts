@@ -22,7 +22,16 @@ import {
 } from '#repo/core/internal';
 import type { DeletionRows } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
-import { cellOf, cursorIn, parse, positionOf, print, type Cell, type Position } from './paging.ts';
+import {
+	cellOf,
+	cursorIn,
+	foldedOf,
+	parse,
+	positionOf,
+	print,
+	type Cell,
+	type Position
+} from './paging.ts';
 import { deletedWith } from './past-rows.ts';
 import { CursorRefused } from './refusals.ts';
 import { asksOthers } from './held.ts';
@@ -163,6 +172,7 @@ const columnsOf = (record: RecordSchema): readonly Column[] => {
 	});
 };
 
+const EDGES = "U&' \\0009\\000A\\000B\\000C\\000D\\00A0\\FEFF'";
 const UNCOMPRESSED_BYTES = 8160;
 const LONGEST_HOLD = '1s';
 
@@ -216,6 +226,13 @@ const openTable = Effect.fnUntraced(function* (
 	const encode = Schema.encodeSync(codec, unchecked);
 	const decode = Schema.decodeSync(codec, unchecked);
 	const typeIn = (type: string) => raw(type === 'text' ? 'text COLLATE "C"' : type);
+
+	const foldedAt = (field: string) => {
+		const key = named(sortNameOf(schema, field));
+		return kindIn(schema.fields, field) === 'string'
+			? sql`btrim(normalize(${key}, NFC), ${raw(EDGES)})`
+			: key;
+	};
 
 	const prepare = Effect.gen(function* () {
 		yield* sql`SELECT pg_advisory_xact_lock(hashtextextended(${quoted(name)}, 0))`;
@@ -272,11 +289,9 @@ const openTable = Effect.fnUntraced(function* (
 		if (key !== undefined)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${key} exactly`))}
 				ON ${table} USING hash (${named(`value.${key}`)}) WHERE ${row} IS NOT NULL`;
-		for (const fields of unique.filter(
-			([first = '', ...others]) => others.length > 0 || !sorts.includes(first)
-		))
+		for (const fields of unique)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${fields.join(' ')} unique`))}
-				ON ${table} (${sql.csv(fields.map((field) => named(sortNameOf(schema, field))))})
+				ON ${table} (${sql.csv(fields.map((field) => sql`(${foldedAt(field)})`))})
 				WHERE ${row} IS NOT NULL`;
 		const kept = orders.map((order) => order.name);
 		const besides = [[], ['id'], ...references.map((field) => [field])].flatMap((last) => [
@@ -378,15 +393,15 @@ const openTable = Effect.fnUntraced(function* (
 	};
 
 	const chosen = (
-		{ where, within, either, asked = [], search, contains, same = {} }: Selection<AnyRow>,
+		{ where, within, either, asked = [], search, contains, alike = {} }: Selection<AnyRow>,
 		alias?: Alias
 	) =>
 		sql.and([
 			sql`${row} IS NOT NULL`,
 			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
 			matching(where),
-			...Object.entries(same).map(
-				([field, value]) => sql`${named(sortNameOf(schema, field))} = ${sortable(value)}`
+			...Object.entries(alike).map(
+				([field, value]) => sql`${foldedAt(field)} = ${sortable(foldedOf(value))}`
 			),
 			...allWithin(within, alias),
 			...asked.map(({ where, has }) =>

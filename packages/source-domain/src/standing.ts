@@ -46,7 +46,7 @@ const TakenSeen = Schema.Struct({
 	turn: Schema.Int,
 	beside: Schema.Array(Schema.String),
 	holder: Schema.NullOr(Schema.Struct({ id: Schema.String, archived: Schema.Boolean })),
-	until: Schema.NullOr(Schema.Number)
+	isComing: Schema.Boolean
 });
 export type TakenSeen = typeof TakenSeen.Type;
 

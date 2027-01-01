@@ -18,6 +18,7 @@ import {
 	inputNamesOf,
 	inputValuesOf,
 	keepOffers,
+	keepTogether,
 	keepUse,
 	MOST_PARTS,
 	MOST_REFERENCES,
@@ -578,7 +579,11 @@ const buildAggregate = <
 		checkUse(name, schema, use, options.access as never);
 	}
 	const uniqueRules = uniqueRulesOf(schema, unique);
-	if (CHECKED) checkUnique(name, schema, uniqueRules, use);
+	if (CHECKED) checkUnique(name, schema, uniqueRules, use, options.access as never);
+	keepTogether(
+		shown,
+		uniqueRules.map(({ fields }) => fields).filter(({ length }) => length > 1)
+	);
 	checkHiddenUse(name, use, options.access as never);
 	const access = withHiddenUse(options.access ?? {}, use) as typeof options.access;
 	checkTold(name, shown, access);
@@ -912,6 +917,7 @@ const buildAggregate = <
 				checkLength: (values) => Effect.flatMap(deciding, ({ checkLength }) => checkLength(values)),
 				archives,
 				ordering: ordering || undefined,
+				unique: uniqueRules,
 				events: { Created, Updated, Archived }
 			})
 	);

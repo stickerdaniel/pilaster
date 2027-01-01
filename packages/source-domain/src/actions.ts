@@ -142,6 +142,12 @@ interface Conflict {
 	readonly changes: ReadonlyArray<{ readonly field: string; readonly by?: string }>;
 }
 
+interface Taken {
+	readonly field: string;
+	readonly archived?: boolean;
+	readonly within?: readonly string[];
+}
+
 const SOMEBODY = 'Somebody';
 const UNSEEN = 'This does not fit with a value that you may not see.';
 const LONG = 80;
@@ -200,9 +206,12 @@ const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusal
 	},
 	RecordTaken: {
 		at: ({ field }: { readonly field: string }) => [field],
-		text: ({ field, archived }: { readonly field: string; readonly archived?: boolean }) => {
-			const title = Admin.wordsOf(field).toLowerCase();
-			return archived ? `An archived ${one} has this ${title}.` : `This ${title} is taken.`;
+		text: ({ field, archived, within = [] }: Taken) => {
+			const [title, ...others] = [field, ...within].map((id) => Admin.wordsOf(id).toLowerCase());
+			const place = others.length > 0 ? ` in this ${others.join(' and ')}` : '';
+			return archived
+				? `An archived ${one} has this ${title}${place}.`
+				: `This ${title} is taken${place}.`;
 		}
 	},
 	RecordIdRefused: {

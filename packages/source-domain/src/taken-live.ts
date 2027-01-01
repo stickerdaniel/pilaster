@@ -1,8 +1,8 @@
 import type * as Domain from '@alchemy.run/domain';
+import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import { deletedIn } from './deletion.ts';
 import { listedFor } from './origin.ts';
-import { positionOf } from './paging.ts';
 import { openPlaces, sightedOf } from './reader.ts';
 import { isShownTo } from './references.ts';
 import { withheldFrom, type AnyRecord } from './sight.ts';
@@ -24,7 +24,7 @@ interface Held {
 const MOST_ALIKE = 50;
 
 export const seenBy = Effect.fnUntraced(function* (
-	{ aggregate, shown, rule }: Omit<Taking, 'rules'> & { readonly rule: UniqueRule },
+	{ aggregate, shown, rule }: Pick<Taking, 'aggregate' | 'shown'> & { readonly rule: UniqueRule },
 	print: string,
 	values: Readonly<Record<string, unknown>>,
 	own: string
@@ -34,16 +34,18 @@ export const seenBy = Effect.fnUntraced(function* (
 	const { turn, by, until } = (yield* (yield* hostOf(PilasterTaken)).get(place)) as Taken;
 	const host = yield* hostOf(aggregate());
 	const listed = listedFor(shown);
-	const rows = listed
-		? yield* (yield* openPlaces(listed)).all({
-				where: {},
-				same: Object.fromEntries(
-					rule.fields.map((field) => [field, positionOf(values[field] as never, '').value])
-				),
-				most: MOST_ALIKE
-			})
-		: [];
-	const ids = [...new Set([...by, ...rows.map(({ id }) => id)])].filter((id) => id !== own);
+	const rows = listed ? yield* openPlaces(listed) : undefined;
+	const alike = Object.fromEntries(rule.fields.map((field) => [field, values[field] as never]));
+	const among = (most: object) =>
+		rows
+			? Effect.map(rows.all({ where: {}, alike, ...most }), (found) => ({
+					count: found.length,
+					same: found.filter((row) => row.id !== own && printOf(rule, row) === print)
+				}))
+			: Effect.succeed({ count: 0, same: [] });
+	const first = yield* among({ most: MOST_ALIKE });
+	const found = first.count === MOST_ALIKE && first.same.length === 0 ? yield* among({}) : first;
+	const ids = [...new Set([...by, ...found.same.map(({ id }) => id)])].filter((id) => id !== own);
 	const states = yield* Effect.forEach(
 		ids,
 		(id) => Effect.map(host.get(id), (state) => ({ id, state })),
@@ -62,7 +64,10 @@ export const seenBy = Effect.fnUntraced(function* (
 		turn,
 		beside: held.flatMap(({ id, isSame }) => (isSame ? [] : [id])),
 		holder,
-		until: until !== undefined && !by.includes(own) ? until : null
+		coming:
+			until !== undefined && until > (yield* Clock.currentTimeMillis)
+				? states.flatMap(({ id, state }) => (state === null && by.includes(id) ? [id] : []))
+				: []
 	};
 });
 
@@ -82,7 +87,7 @@ export const takenOf =
 				({ rule, print }) =>
 					Effect.map(
 						seenBy({ ...asked, rule }, print, values, input.id),
-						({ holder, ...seen }): TakenSeen => {
+						({ holder, coming, ...seen }): TakenSeen => {
 							const isSeen =
 								holder !== undefined &&
 								listed !== undefined &&
@@ -92,6 +97,7 @@ export const takenOf =
 								);
 							return {
 								...seen,
+								isComing: coming.length > 0,
 								holder: holder
 									? {
 											id: isSeen ? holder.id : '',

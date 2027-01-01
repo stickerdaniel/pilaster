@@ -2,7 +2,9 @@ import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as References from 'effect/References';
+import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
+import * as Admin from '#repo/core/internal';
 import {
 	RecordArchived,
 	RecordMissing,
@@ -18,6 +20,8 @@ const Member = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	email: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
+	number: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	team: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
 	hidden: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false)))
 });
 
@@ -46,15 +50,24 @@ const membersAt = ({ isUnique = true }: { readonly isUnique?: boolean }) => {
 			MoveMember: (_, { email }) => ({ email }),
 			GuessMember: ({ name }) => ({ email: `${name}@club.test` })
 		},
-		...(isUnique && { unique: ['email'] })
+		...(isUnique && { unique: ['email', ['number', 'team']] })
 	}) {}
+	const Move = Admin.Action('MoveMember', {
+		command: MoveMember,
+		right: MaySeeShelves,
+		title: 'Move',
+		on: MemberRecord.schema,
+		given: { id: 'id' },
+		many: true
+	});
 	class Members extends Records.Resource('Members', {
 		from: MemberRecord,
 		right: MaySeeShelves,
 		title: 'name',
 		sorts: ['name'],
 		imports: MaySeeShelves,
-		onMany: ['Archive', 'Restore']
+		onMany: ['Archive', 'Restore'],
+		actions: [Move]
 	}) {}
 	const resources = Records.all(Members);
 	class Club extends Domain.Model('Club', resources) {}
@@ -94,6 +107,14 @@ export const openMembers = Effect.fn(function* ({
 				)
 			)
 		);
-	return { ada, bo, gil, here, as, claimed, emailOf, MemberRecord, Members };
+	const ended = (id: string) =>
+		ada.PilasterRunAnswer({ id }).pipe(
+			Effect.repeat({
+				until: ({ stands }) => stands._tag === 'Ended',
+				schedule: Schedule.spaced('20 millis')
+			}),
+			Effect.timeout('30 seconds')
+		);
+	return { ended, ada, bo, gil, here, as, claimed, emailOf, MemberRecord, Members };
 });
 export type OpenMembers = Effect.Success<ReturnType<typeof openMembers>>;

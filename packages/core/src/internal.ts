@@ -238,9 +238,11 @@ export {
 } from './reference-list.ts';
 export { keyHashOf } from './key.ts';
 export {
+	besideIn,
 	conditionOf,
 	equalsIn,
 	keepOffers,
+	keepTogether,
 	offersIn,
 	RECORD_OF_PART,
 	type Offer,
