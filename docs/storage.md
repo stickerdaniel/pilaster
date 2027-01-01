@@ -27,7 +27,7 @@ This is the shop on Docker Swarm, with the events and the tables in one Postgres
 bun add @alchemy.run/effect-cluster@2.0.0-beta.88 @alchemy.run/docker@2.0.0-beta.88 alchemy@2.0.0-beta.88 @effect/sql-pg@4.2.1 @effect/platform-bun@4.2.1
 ```
 
-`store.ts` has the tables. The host sets `CLUSTER_DATABASE_URL`, and the server makes the tables and their indexes at the first request. The tables stand in the database of the events: with `model`, the server finds the events of the shop there and adds the records that a table lacks. Without the events it cannot tell whether a table is full, so nobody can [export](resources.md#export-a-list) a list, and the log says so after a minute. A second model needs a database of its own for its events and tables, and a `StoreLive` of its own.
+`store.ts` has the tables. The host sets `CLUSTER_DATABASE_URL`, and the server makes the tables and their indexes at the first request. The tables stand in the database of the events: with `model`, the server finds the events of the shop there and adds the records that a table lacks. Without the events a table with a [new `version`](#change-a-schema) stays empty, nobody can [export](resources.md#export-a-list) a list, and the log says so after a minute. A second model needs a database of its own for its events and tables, and a `StoreLive` of its own.
 
 ```ts store.ts
 import { PgClient } from '@effect/sql-pg';
