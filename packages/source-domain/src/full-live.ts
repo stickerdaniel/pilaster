@@ -2,7 +2,7 @@ import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
 import * as Schedule from 'effect/Schedule';
-import { isWhole, journalFor, lookOf, type Look } from './filled.ts';
+import { journalFor, lookOf, type Look } from './filled.ts';
 import type { Listed } from './origin.ts';
 import { withStoreOfGuards } from './reader.ts';
 import { STILL_FILLS, WhileFilling } from './standing.ts';
@@ -24,10 +24,7 @@ const waits = new WeakMap<Look, Wait>();
 
 const lookFor = (listed: Listed, look: Look, wait: Wait) => {
 	const { resourceName, shape } = listed;
-	const looks = Effect.map(whole(listed), () => isWhole(look)).pipe(
-		Effect.repeat({ until: (isFull) => isFull, schedule: Schedule.spaced('1 second') }),
-		Effect.andThen(Latch.open(wait.full))
-	);
+	const looks = Effect.andThen(whole(listed), Latch.open(wait.full));
 	const isFilling = Effect.map(
 		journalFor(listed),
 		(journal) => journal !== undefined && look.lookedAt === undefined
