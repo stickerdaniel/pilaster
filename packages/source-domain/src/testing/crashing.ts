@@ -1,13 +1,16 @@
 import { availableParallelism } from 'node:os';
+import type { Clock } from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import type { Scope } from 'effect/Scope';
 import { expect } from 'vitest';
 import { endingBefore, type Ending } from './ending.ts';
 import { eventually } from './erasing.ts';
+import { makeTime } from './time.ts';
 
 const [PART, PARTS] = (process.env['CRASHES'] ?? '').replace('all', '1/1').split('/').map(Number);
 const A_FEW = 5;
+const LEASE_OVER = '70 seconds';
 const AT_ONCE = Math.min(5, availableParallelism());
 
 interface Shop {
@@ -25,6 +28,7 @@ interface Crashing<S extends Shop, Failure> {
 			readonly places: Effect.Effect<readonly string[], Failure>;
 			readonly quiet: (patience: '120 seconds') => Effect.Effect<unknown, Failure>;
 			readonly serve: (options: {
+				readonly clock?: Clock;
 				readonly ending?: Ending;
 				readonly version?: number;
 			}) => Effect.Effect<S, Failure, Scope>;
@@ -73,9 +77,11 @@ const crashedBefore = <S extends Shop, Failure>({
 			return { write, name: 'no end', names, left: yield* leftIn(first), early: false };
 		yield* Effect.forkDetach(first.stop);
 		yield* Effect.sleep('1 second');
-		const next = yield* serve({ version });
+		const { clock, jump } = yield* makeTime;
+		const next = yield* serve({ version, clock });
 		const found = yield* find(next);
 		const early = found?.deletion?.state === 'finished' && (yield* places).length > 0;
+		yield* jump(LEASE_OVER);
 		const isRemoved = Effect.map(find(next), (found) => found?.removed === true);
 		yield* Effect.raceFirst(
 			eventually(isRemoved, (isThere) => isThere, '120 seconds'),
