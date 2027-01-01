@@ -62,7 +62,7 @@ type Own = keyof Kept | keyof Stamps;
 export const isStamp = (field: string) =>
 	Object.hasOwn(KEPT, field) || Object.hasOwn(STAMPS, field);
 
-const RESERVED = ['_tag', 'AND', 'OR', 'NOT'] as const;
+export const RESERVED = ['_tag', 'AND', 'OR', 'NOT'] as const;
 type Reserved = (typeof RESERVED)[number] | keyof ObjectConstructor['prototype'];
 
 const keptMistake = <F extends string>(field: F) =>

@@ -6,10 +6,13 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Button,
+	cn,
 	Drawer,
 	DrawerContent,
 	DrawerHandle,
 	Icon,
+	SCROLL_RING,
+	ScrollStop,
 	XIcon
 } from '#repo/components/internal';
 import { askedIn, countedHere, type CountedHere } from '#repo/core/internal';
@@ -160,7 +163,10 @@ export const numbersOf = (kit: Kit, routes: AnyRoutes, place: 'list' | 'record')
 								.attr('aria-label', 'Close')
 								.children(Icon(h, XIcon))
 						),
-						h.div.class('min-h-0 flex-auto overflow-y-auto px-4 pt-2 pb-6').children(cards())
+						h.div
+							.class(cn('min-h-0 flex-auto overflow-y-auto px-4 pt-2 pb-6', SCROLL_RING))
+							.onMount(ScrollStop({ name: 'Numbers' }))
+							.children(cards())
 					)
 			});
 		}

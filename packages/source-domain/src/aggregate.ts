@@ -90,6 +90,7 @@ import { late } from './late.ts';
 import { checkOffers, checkTold, type HeldOn, type OffersOn } from './offers.ts';
 import { chosenFrom, mayOpenWith } from './origin.ts';
 import { checkWhole, namedIn, nameOfRead, type Holds } from './named.ts';
+import { checkNames } from './own-names.ts';
 import { Place, reorderedOf, withinOf, withPlace, type Ordered } from './ordering.ts';
 import {
 	changedMeanwhileOf,
@@ -554,6 +555,7 @@ const buildAggregate = <
 	const use = useOf(options);
 	const asking = asker as Context.Key<never, Person>;
 	const schema: S = options.schema;
+	if (CHECKED) checkNames(name, schema.fields);
 	const record = recordOf<S>(options.schema);
 	const shown = keepUse(keepOffers(stampedOf<S>(name, record), offers), use);
 	if (CHECKED) {

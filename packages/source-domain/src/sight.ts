@@ -125,7 +125,8 @@ export const closedAmong = (
 
 export const seenPartOf = (sighted: AnySighted, person: unknown, record: AnyRecord): AnyRecord => {
 	const withheld = withheldFrom(sighted, person, record);
+	const closed = LIST_PLACE in sighted.schema.fields ? withheld : [...withheld, LIST_PLACE];
 	return Object.fromEntries(
-		Object.entries(record).filter(([field]) => field !== LIST_PLACE && !withheld.includes(field))
+		Object.entries(record).filter(([field]) => !closed.includes(field))
 	) as AnyRecord;
 };

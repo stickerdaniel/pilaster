@@ -31,10 +31,10 @@ export const LanguageSwitch = <Msg>(
 				group
 					.root(
 						h.div.class(
-							'grid min-w-0 flex-1 auto-cols-[minmax(6rem,1fr)] grid-flow-col overflow-x-auto rounded-lg bg-muted p-0.75'
+							'grid min-w-0 flex-1 auto-cols-[minmax(6rem,1fr)] grid-flow-col overflow-x-auto rounded-lg bg-muted p-0.75 outline-hidden'
 						)
 					)
-					.attr('aria-labelledby', id)
+					.attrs({ 'aria-labelledby': id, tabindex: '-1' })
 					.children(
 						languages.map(({ code, name }) => {
 							const problems = within(refused, code).length;

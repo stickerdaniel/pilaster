@@ -1,11 +1,10 @@
 import * as Equal from 'effect/Equal';
 import * as Struct from 'effect/Struct';
-import { filterableIn } from '#repo/core/internal';
+import { COPY_OF, filterableIn } from '#repo/core/internal';
 import { ARCHIVED } from './archive.ts';
 import { lensOf, type Board, type Entry } from './kit.ts';
 import type { OwnPage } from './own-page.ts';
 import {
-	COPY_OF,
 	HOME,
 	isForm,
 	NOT_FOUND,

@@ -12,6 +12,7 @@ import {
 	type IconData
 } from '#repo/components/internal';
 import {
+	COPY_OF,
 	lineOf,
 	namingOf,
 	valueIn,
@@ -31,7 +32,7 @@ import {
 	type Kit
 } from './kit.ts';
 import type { Navigation } from './navigation.ts';
-import { COPY_OF, routeTo, type AnyRoutes } from './routes.ts';
+import { routeTo, type AnyRoutes } from './routes.ts';
 import type { Here } from './search-here.ts';
 import { listsFor } from './saved-views.ts';
 import { isTeam, keyOf, type AnyView } from './view-store.ts';

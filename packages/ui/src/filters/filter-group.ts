@@ -22,35 +22,38 @@ export const FilterGroup = <Msg>(
 		readonly onPick: (field: string, values: readonly boolean[]) => NoInfer<Msg>;
 	}
 ) =>
-	h.div.class('flex flex-col gap-3 overflow-y-auto p-3 max-md:p-4').children(
-		options.rows.map(({ field, title, values }) =>
-			RadioGroup(h, {
-				key: field,
-				props: { value: answerOf(values), items: ITEMS },
-				onEmit: {
-					Picked: ({ value }) =>
-						options.onPick(field, ANSWERS.find((answer) => answer.value === value)?.values ?? [])
-				},
-				view: (group) =>
-					group
-						.root(h.div.class('flex items-center justify-between gap-3'))
-						.attr('aria-label', title)
-						.children(
-							h.span.class('min-w-0 truncate').children(title),
-							h.div
-								.class('flex shrink-0 rounded-lg bg-muted p-0.5')
-								.children(
-									ANSWERS.map(({ value, label }) =>
-										group
-											.radio({ element: h.button, value })
-											.key(value)
-											.class(
-												'h-8 min-w-12 rounded-md px-2.5 text-sm font-medium text-muted-foreground outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-xs max-md:h-10'
-											)
-											.children(label)
+	h.div
+		.class('flex flex-col gap-3 overflow-y-auto p-3 max-md:p-4 outline-hidden')
+		.attr('tabindex', '-1')
+		.children(
+			options.rows.map(({ field, title, values }) =>
+				RadioGroup(h, {
+					key: field,
+					props: { value: answerOf(values), items: ITEMS },
+					onEmit: {
+						Picked: ({ value }) =>
+							options.onPick(field, ANSWERS.find((answer) => answer.value === value)?.values ?? [])
+					},
+					view: (group) =>
+						group
+							.root(h.div.class('flex items-center justify-between gap-3'))
+							.attr('aria-label', title)
+							.children(
+								h.span.class('min-w-0 truncate').children(title),
+								h.div
+									.class('flex shrink-0 rounded-lg bg-muted p-0.5')
+									.children(
+										ANSWERS.map(({ value, label }) =>
+											group
+												.radio({ element: h.button, value })
+												.key(value)
+												.class(
+													'h-8 min-w-12 rounded-md px-2.5 text-sm font-medium text-muted-foreground outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-background aria-checked:text-foreground aria-checked:shadow-xs max-md:h-10'
+												)
+												.children(label)
+										)
 									)
-								)
-						)
-			})
-		)
-	);
+							)
+				})
+			)
+		);

@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { Mount, UiSchema, type Component } from 'effect/ui';
+import { Command, Mount, UiSchema, type Component } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
 import { BOX, MULTI_INPUT } from './choosing-classes.ts';
 import { LateChoosing } from './late-choosing.ts';
@@ -39,7 +39,8 @@ const WaitingMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String, composing: Schema.Boolean },
 	Dropped: {},
 	Focused: {},
-	Left: {}
+	Left: {},
+	StayedAway: {}
 });
 
 const WaitingEvents = UiSchema.TaggedEnum({
@@ -48,12 +49,17 @@ const WaitingEvents = UiSchema.TaggedEnum({
 	Left: {}
 });
 
-const WaitingModel = Schema.Struct({
+const Pressed = {
 	kept: Kept,
+	held: Schema.Boolean,
+	missed: Schema.Literals(['no', 'unseen', 'seen'])
+};
+
+const WaitingModel = Schema.Struct({
+	...Pressed,
+	left: Schema.NullOr(Schema.Struct(Pressed)),
 	near: Schema.Boolean,
 	here: Schema.Boolean,
-	held: Schema.Boolean,
-	missed: Schema.Literals(['no', 'unseen', 'seen']),
 	tries: Schema.Int
 });
 type WaitingModel = typeof WaitingModel.Type;
@@ -83,6 +89,8 @@ type Step = Component.Update<
 >;
 
 const POPUPS = { select: 'listbox', combobox: 'dialog', chips: 'listbox', menu: 'menu' } as const;
+
+const StayAway = Command.make('StayAway', {}, () => Effect.yieldNow);
 
 const Lost = Mount.make('Lost', {}, () => Effect.void);
 
@@ -121,6 +129,7 @@ export const Waiting = Html.component({
 		here: false,
 		held: false,
 		missed: 'no',
+		left: null,
 		tries: 0
 	}),
 	onPropsChange: ({ subject }, previous) =>
@@ -159,13 +168,22 @@ export const Waiting = Html.component({
 			const next = $.set(withKept($, { opens: false, text: '', keys: [] }));
 			return $.model.kept.text === '' ? next : next.emit(WaitingEvents.Typed({ text: '' }));
 		},
-		Focused: ($) => $.set(withKept($, { focused: true }, { near: true })),
+		Focused: ($) => {
+			const { left } = $.model;
+			const next = { ...$.model, ...left, left: null };
+			return $.set({ ...next, near: true, kept: { ...next.kept, focused: true } });
+		},
 		Left: ($) => {
 			const { look } = $.props;
-			const missed = look === 'menu' && $.model.missed === 'seen' ? 'unseen' : $.model.missed;
-			const next = step($, withKept($, UNTOUCHED, { held: false, missed }));
-			return look === 'chips' ? next.emit(WaitingEvents.Left()) : next;
-		}
+			const { kept, held, missed } = $.model;
+			const isSeen = look === 'menu' && missed === 'seen';
+			const next = withKept($, UNTOUCHED, { held: false, missed: isSeen ? 'unseen' : missed });
+			if (look === 'chips') return step($, next).emit(WaitingEvents.Left());
+			return $.set({ ...next, left: { kept, held, missed } }).run(
+				StayAway.make({}).pipe(Command.map(() => WaitingMessage.StayedAway()))
+			);
+		},
+		StayedAway: ($) => ($.model.left ? step($, { ...$.model, left: null }) : $.model)
 	},
 	view: (h, { kept, near, missed, tries }) => {
 		const { id, look, label, disabled, readonly, invalid, describedBy, autofocus } = h.props;

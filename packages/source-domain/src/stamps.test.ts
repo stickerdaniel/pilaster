@@ -255,6 +255,6 @@ test.each(['archivedAt', 'archivedBy'])('an own field %s stops the start and is 
 			right: MayBorrow
 		} as never)
 	).toThrow(
-		`The aggregate keeps the field ${name} itself, so leave it out of the schema or give yours another name`
+		`Notice keeps the field ${name} itself, so leave it out of the schema or give yours another name`
 	);
 });

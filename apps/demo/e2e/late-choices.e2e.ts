@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
-import { firstFocus, open, test } from './demo.ts';
+import { drawn, firstFocus, holdFrames, leaveAndReturn, open, openBoard, test } from './demo.ts';
 
 const ORIGIN = 'http://localhost';
 
@@ -187,6 +187,51 @@ test('the focus stays in a form while the code arrives, and a press there opens 
 	await expect(page.getByRole('option')).toHaveCount(0);
 	await expect(dialog).toBeVisible();
 	await expect(room).toBeFocused();
+});
+
+test('Enter right after a click opened a dialog opens its first choices', async ({ page }) => {
+	await openBoard(page, '/outings/swim', 'e2e/school.html');
+	const { release } = await holdChoices(page);
+	const frames = await holdFrames(page);
+	await page.getByRole('button', { name: 'Plan again', exact: true }).click();
+	const kind = page.getByRole('combobox', { name: 'Kind' });
+	await expect(kind).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(kind).toHaveAttribute('aria-expanded', 'true');
+	await frames.release();
+	await drawn(page);
+	await expect(kind).toHaveAttribute('aria-expanded', 'true');
+	release();
+	await expect(page.getByRole('option', { name: 'A trip', exact: true })).toBeFocused();
+});
+
+for (const name of ['Shelf', 'Author'])
+	test(`a press on "${name}" stays when the focus comes straight back`, async ({ page }) => {
+		const { chooser, release } = await openGallery(page);
+		await chooser(name).press('Enter');
+		await leaveAndReturn(chooser(name));
+		await drawn(page);
+		await expect(chooser(name)).toHaveAttribute('aria-expanded', 'true');
+		release();
+		await expect(page.getByRole('option').first()).toBeVisible();
+	});
+
+test('a person who goes on with Tab ahead of the code finds the choices closed', async ({
+	page
+}) => {
+	const { chooser, release } = await openGallery(page);
+	const shelf = chooser('Shelf');
+	await shelf.press('Enter');
+	await page.keyboard.press('Tab');
+	await expect(shelf).toHaveAttribute('aria-expanded', 'false');
+	await drawn(page);
+	await page.keyboard.press('Shift+Tab');
+	await expect(shelf).toBeFocused();
+	await expect(shelf).toHaveAttribute('aria-expanded', 'false');
+	release();
+	await arrived(page);
+	await expect(page.getByRole('option')).toHaveCount(0);
+	await expect(shelf).toBeFocused();
 });
 
 test('a person hears that the choices did not arrive and tries again', async ({

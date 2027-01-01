@@ -95,7 +95,7 @@ export const PartsTable = <Msg, R = never>(
 			? besideArchived(h, named)
 			: named;
 	};
-	return Table(h, { container: 'rounded-md border', region: { id, title } }).children(
+	return Table(h, { container: 'rounded-md border', holds: { id, title } }).children(
 		TableHeader(h).children(
 			TableRow(h).children(
 				columns.map((column) =>

@@ -82,24 +82,27 @@ export const columnsPopupOf = (kit: Kit) => {
 				Settled: () => undefined
 			};
 			const contents = (): View.Children<typeof ColumnsMessage.Type, never> => [
-				h.ul.class('min-h-0 flex-auto overflow-y-auto p-1 max-md:px-2').children(
-					[...start, ...Object.keys(fields).filter(isOther(kit, person, start))].map((id) =>
-						h.li
-							.key(id)
-							.class('flex items-center rounded-sm pr-2 hover:bg-accent')
-							.children(
-								Checkbox(h, {
-									label: trends.get(id) ?? kit.field(id).title,
-									class: 'min-h-8 min-w-0 flex-1 px-2 py-1 font-normal max-md:min-h-11',
-									checked: shown.includes(id),
-									readonly: id === always,
-									describedBy: id === always ? ALWAYS : undefined,
-									onToggle: ({ checked }) => ColumnsMessage.Toggled({ field: id, shown: checked })
-								}),
-								id === always && h.span.id(ALWAYS).class(NOTE).children('Always shown')
-							)
-					)
-				),
+				h.ul
+					.class('min-h-0 flex-auto overflow-y-auto p-1 max-md:px-2 outline-hidden')
+					.attr('tabindex', '-1')
+					.children(
+						[...start, ...Object.keys(fields).filter(isOther(kit, person, start))].map((id) =>
+							h.li
+								.key(id)
+								.class('flex items-center rounded-sm pr-2 hover:bg-accent')
+								.children(
+									Checkbox(h, {
+										label: trends.get(id) ?? kit.field(id).title,
+										class: 'min-h-8 min-w-0 flex-1 px-2 py-1 font-normal max-md:min-h-11',
+										checked: shown.includes(id),
+										readonly: id === always,
+										describedBy: id === always ? ALWAYS : undefined,
+										onToggle: ({ checked }) => ColumnsMessage.Toggled({ field: id, shown: checked })
+									}),
+									id === always && h.span.id(ALWAYS).class(NOTE).children('Always shown')
+								)
+						)
+					),
 				h.div
 					.class('flex shrink-0 items-center justify-between border-t py-1 pr-1 pl-3 max-md:p-4')
 					.children(
