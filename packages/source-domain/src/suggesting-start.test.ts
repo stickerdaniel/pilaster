@@ -21,6 +21,7 @@ const Model = Schema.Struct({
 	longest: lasting('minutes'),
 	insured: Schema.Boolean,
 	cost: Schema.Int,
+	pin: Admin.Secret(Schema.String),
 	makerId,
 	makerIds: Schema.Array(makerId),
 	manual: Schema.NullOr(Admin.Attachment({ accept: ['image/png'], most: '1 MB' })),
@@ -50,6 +51,7 @@ const Booking = Schema.Struct({
 	deposit: Schema.NullOr(Admin.Money('EUR')),
 	longest: Schema.NullOr(lasting('hours')),
 	remark: Schema.NullOr(Schema.String),
+	pin: Schema.NullOr(Admin.Secret(Schema.String)),
 	isPaid: Schema.Boolean,
 	drive: Schema.NullOr(Schema.String),
 	makerId: Schema.NullOr(makerId),
@@ -94,6 +96,16 @@ test.each([
 		'a field that the server copies',
 		{ drive: answers },
 		'suggests drive, and the server copies drive from modelId. Take it out of suggests'
+	],
+	[
+		'a secret from a path',
+		{ pin: 'modelId.pin' },
+		'suggests pin, a secret. A form would show a suggested value. Take another field'
+	],
+	[
+		'a secret from a function',
+		{ pin: answers },
+		'suggests pin, a secret. A form would show a suggested value. Take another field'
 	],
 	[
 		'a plain yes or no',
@@ -202,6 +214,12 @@ test.each([
 	['a list of references', 'remark', 'makerIds', `, ${uncopied}`],
 	['a file', 'manual', 'manual', `, ${uncopied}`],
 	['a list of parts', 'parts', 'parts', `, ${uncopied}`],
+	[
+		'a secret',
+		'remark',
+		'pin',
+		', and pin of Model is a secret. A copy would show it outside its record. Take another field'
+	],
 	[
 		'another kind',
 		'size',

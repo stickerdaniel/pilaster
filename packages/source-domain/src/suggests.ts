@@ -4,6 +4,7 @@ import {
 	emptyValueOf,
 	inputNamesOf,
 	refuse,
+	secretIn,
 	useIn,
 	type AnyAction,
 	type RecordSchema
@@ -39,6 +40,8 @@ export const checkSuggests = ({ resourceName, schema, suggests, between, forms }
 	for (const [field, suggest] of Object.entries(suggests)) {
 		const at = `${resourceName} suggests ${field}`;
 		const own = ownFieldAt(at, schema, field, between);
+		if (secretIn(own))
+			refuse(`${at}, a secret. A form would show a suggested value. Take another field`);
 		const copied = ownIn(derives, field);
 		if (copied !== undefined)
 			refuse(
