@@ -71,7 +71,7 @@ export interface Asked {
 
 export interface Offering extends Asked {
 	readonly shown: RecordSchema;
-	readonly made?: (input: Input) => readonly Input[];
+	readonly creates?: (input: Input) => readonly Input[];
 }
 
 export interface Placing extends Asked {

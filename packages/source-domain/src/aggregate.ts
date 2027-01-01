@@ -662,7 +662,7 @@ const buildAggregate = <
 		}
 	);
 	const beforeCreate = [
-		...(asksOthers ? [heldFor(offering)] : []),
+		...(asksOthers ? [heldFor({ ...offering, creates: (input) => [input] })] : []),
 		...(isUnique ? [takenFor(taking, 'create')] : [])
 	];
 	const Create =
