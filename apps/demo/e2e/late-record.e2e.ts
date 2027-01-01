@@ -51,6 +51,43 @@ test('a person who opens a record before its code has arrived gets to its title'
 	await expect(heading(page)).toBeFocused();
 });
 
+for (const { what, goOn } of [
+	{
+		what: 'opens the search',
+		goOn: async (page: Page) => {
+			await page.keyboard.press('ControlOrMeta+k');
+			await firstFocus(page);
+			await page.keyboard.type('a');
+		}
+	},
+	{
+		what: 'opens a menu',
+		goOn: async (page: Page) => {
+			await tabTo(account(page));
+			await page.keyboard.press('Enter');
+			await expect(page.getByRole('menu').locator(':focus')).toHaveCount(1);
+		}
+	},
+	{
+		what: 'goes on to a link',
+		goOn: (page: Page) =>
+			tabTo(page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Rooms' }))
+	}
+])
+	test(`a person who ${what} before a record has arrived stays there`, async ({ page, few }) => {
+		const release = await hold(page);
+		await open(page, few);
+		await page.getByRole('link', { name: booking.code }).press('Enter');
+		await expect(page.getByText('Loading booking...')).toBeAttached();
+		await goOn(page);
+		const place = await page.evaluateHandle(() => document.activeElement);
+		release();
+		await expect(page.getByText('Loading booking...')).toHaveCount(0);
+		await expect(page.locator('main h1')).toHaveText(booking.code);
+		for (let pair = 0; pair < 4; pair += 1) await drawn(page);
+		expect(await place.evaluate((element) => element === document.activeElement)).toBe(true);
+	});
+
 test('a person whose record does not arrive gets to the title over the message', async ({
 	page,
 	few
