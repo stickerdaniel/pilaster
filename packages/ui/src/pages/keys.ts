@@ -118,7 +118,7 @@ export const Keys = Html.component({
 					h.div
 						.class(
 							cn(
-								'-my-1 min-h-0 overflow-y-auto py-1',
+								'-mx-3 -my-1 min-h-0 overflow-y-auto rounded-md px-3 py-1',
 								calendar ? 'gap-10 max-md:space-y-5 md:columns-2' : 'space-y-5',
 								SCROLL_RING
 							)
