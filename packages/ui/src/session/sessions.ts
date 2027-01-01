@@ -19,7 +19,12 @@ export const keptUntilSignOut = (person: PersonId) => `${KEPT}${encodeURICompone
 const LEAVING = '/sign-out';
 
 const Stored = Schema.fromJsonString(
-	Schema.Struct({ person: Schema.Unknown, token: Schema.String })
+	Schema.Struct({
+		person: Schema.StructWithRest(Schema.Struct({ id: Schema.String }), [
+			Schema.Record(Schema.String, Schema.Unknown)
+		]),
+		token: Schema.String
+	})
 );
 
 export interface Session {
@@ -90,13 +95,20 @@ export class Sessions extends Context.Service<
 					id: idIn(person),
 					token
 				});
-				const knownSession = () =>
-					Schema.decodeUnknownOption(Stored)(known).pipe(
-						Option.flatMap(({ person, token }) =>
-							Option.map(textFrom(person), (text) => knownAs(text, token))
-						),
-						Option.getOrNull
+				const stored = () => Option.getOrNull(Schema.decodeUnknownOption(Stored)(known));
+				const knownSession = () => {
+					const found = stored();
+					const text = found && Option.getOrNull(textFrom(found.person));
+					return found && text !== null ? knownAs(text, found.token) : null;
+				};
+				const isOfAnotherRelease = ({ id, token }: Known) => {
+					const found = stored();
+					return (
+						found?.token === token &&
+						found.person.id === id &&
+						Option.isNone(textFrom(found.person))
 					);
+				};
 				const keep = (session: Known | null) => {
 					const text =
 						session && `{"person":${session.person},"token":${JSON.stringify(session.token)}}`;
@@ -143,10 +155,11 @@ export class Sessions extends Context.Service<
 							)
 						: Effect.void;
 				const follow = Effect.gen(function* () {
-					const stored = yield* store.get(STORED);
-					if (stored === known) return;
-					known = stored;
+					const text = yield* store.get(STORED);
+					if (text === known) return;
+					known = text;
 					const { session: before } = yield* SubscriptionRef.get(state);
+					if (before && isOfAnotherRelease(before)) return;
 					const next = knownSession();
 					if (before && before.id !== next?.id) yield* close;
 					if (next) yield* become(next);
@@ -176,7 +189,7 @@ export class Sessions extends Context.Service<
 						Option.match(textFrom(told), {
 							onNone: () => Effect.void,
 							onSome: (person) =>
-								person === before.person
+								person === before.person && !isOfAnotherRelease(before)
 									? Effect.void
 									: toTheEnd(
 											Effect.gen(function* () {

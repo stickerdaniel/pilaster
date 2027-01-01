@@ -7,7 +7,7 @@ export interface Someone {
 }
 
 export interface PersonKey<Person> {
-	readonly schema: Schema.Codec<Person, unknown>;
+	readonly schema: Schema.Codec<Person, Someone>;
 }
 
 export type PersonId = string & Brand.Brand<'PersonId'>;

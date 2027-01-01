@@ -58,7 +58,7 @@ export const pulseLive = (
 	{ rights, readings, works, marks, searched }: Serves
 ) => {
 	const { session, person: asker, holds } = setup;
-	const toldTo = Schema.encodeSync(Schema.toCodecJson(asker.schema));
+	const toldTo = Schema.encodeEffect(Schema.toCodecJson(asker.schema));
 	return PilasterPulse.toLayer(
 		Effect.gen(function* () {
 			const desks = yield* Store;
@@ -135,6 +135,7 @@ export const pulseLive = (
 					],
 					{ concurrency: 'unbounded' }
 				);
+				const told = yield* orLeftOut(toldTo(person));
 				return {
 					...(here && { here }),
 					...(team !== undefined && { team }),
@@ -142,7 +143,7 @@ export const pulseLive = (
 					...(waiting && { waiting }),
 					runs,
 					desk,
-					person: toldTo(person)
+					...(told !== undefined && { person: told })
 				} satisfies Pulse;
 			});
 		}) as never

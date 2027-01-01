@@ -94,7 +94,7 @@ interface Stored<Args, A, E> {
 	readonly peek: (args: Args) => Effect.Effect<AsyncResult.AsyncResult<A, E>, never, Query.Cache>;
 }
 
-const storageOver = (entries: Map<string, string>): Storage => ({
+export const storageOver = (entries: Map<string, string>): Storage => ({
 	get length() {
 		return entries.size;
 	},
