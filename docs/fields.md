@@ -807,10 +807,16 @@ A [`Domain.Decision` of your own](actions.md#a-rule-over-other-records) that rec
 
 Add `unique` to an aggregate that has records already, and leave its `version` as it is. At the start the server makes one index for each unique field, which took 131 ms for 100,000 records.
 
-1. Deploy the release, and wait until no server of the release before runs. Until then two people can still save the same value, and a person can read "Internal server error" after a save. The record may be saved all the same, so they look for it in the list first.
+1. Deploy the release, and wait until 30 seconds after the last server of the release before has stopped. Until then two people can still save the same value, and a person can read "Internal server error" after a save. The record may be saved all the same, so they look for it in the list first.
 2. [Export the list](resources.md#export-a-list), and look for doubles. Two records that share a value from before stay, and a person can change their other fields. Nobody else gets the value while one of them has it.
 
-Give a [change of the schema](storage.md#change-a-schema) a release of its own. When `unique` and a higher `version` come in one release, a value that a server of the release before saves meanwhile can stay out of the new table, and a second person gets it later. After a higher `version` the server fills the table again, which takes [about 24 seconds for 1,000 records](storage.md#change-a-schema). Until 90 seconds after the last row, a person who saves a new value reads "The list of members is still being filled. Try again in a few minutes." at the field. The form keeps what they typed, and every other change is saved.
+### While the list fills
+
+A server lets a person save a new value once it has compared the list with the saved events. It does so at each start, which took 2 seconds for 100,000 records. After a higher [`version`](storage.md#change-a-schema) it also writes every row again, which took 18 to 29 seconds for as many.
+
+A person who saves a new value meanwhile waits for up to 5 seconds. Then they read "The list of members is still being filled. Try again in a few minutes." at the field. The form keeps what they typed, and every other change is saved.
+
+In Postgres the events have to stand in the same database as the tables, as in [the shop](storage.md#in-postgres). Without them nobody can save a new value. The log says so 5 minutes after the first try.
 
 ## A field type of your own
 

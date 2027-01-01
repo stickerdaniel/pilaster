@@ -565,11 +565,9 @@ export class Tools extends Records.Resource('Tools', {
 }) {}
 ```
 
-The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records, and nobody can [export](resources.md#export-a-list) it. The server logs each record that the new schema cannot read. The list lacks this record, and nobody can export the list, until each new field has a first value. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
+The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records, and nobody can [export](resources.md#export-a-list) it or save a new value in a [`unique`](fields.md#one-value-one-record) field. The server logs each record that the new schema cannot read. The list lacks this record, and both stay closed, until each new field has a first value. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
 
-On a runner of GitHub the server needed 24 seconds for 1,000 records, measured with 10,000, so 100,000 records take 40 minutes or more. Most rows come at the end: of the 10,000, fewer than 2,000 stood in the list after three minutes. People create, change and archive records meanwhile. Only a new value in a [`unique`](fields.md#one-value-one-record) field has to wait, until 90 seconds after the last row. The form keeps what a person typed and asks them to try again in a few minutes. So raise `version` of such a resource at a quiet time, also when an update of the admin asks for it.
-
-Never lower the number. The same steps apply after a new name of the resource, whose table stays empty without them, after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds or renames a column needs step 2 alone. `archivedAt`, `archivedBy`, `createdAt` and `changedAt` are such columns: raise `version` of each resource over a `Records.Aggregate` or a `Records.Link`, and the new table has them for the earlier records too.
+Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds or renames a column needs step 2 alone. `archivedAt`, `archivedBy`, `createdAt` and `changedAt` are such columns: raise `version` of each resource over a `Records.Aggregate` or a `Records.Link`, and the new table has them for the earlier records too.
 
 ### After a rollback
 
@@ -578,8 +576,6 @@ An older release writes its changes into the older table alone. When the newer r
 A record can have an event that the older release does not know, for example of a new action. The older release leaves this event out. Its list and its exports have the record with what the other events say, and the log names it once. When such an action hides a record from somebody, they can see it in the list of the older release. The newer release completes the row when it starts again.
 
 The server finds the events when they stand in the same database as the tables, as in the shop above. A list over `Records.ByHand` is left out, because its pages read a log that Domain fills. Raise `version` of such a resource by one after each way back, and after a deploy where an older runner served beside a newer one.
-
-With [`deletes`](#delete-a-record-for-good), an older table that was not full when the newer release started stays without some records after the way back. So does the table of an older release that runs for the first time. Nobody can save a new value in a [`unique`](fields.md#one-value-one-record) field of such a resource, and the log names the table. To get out of this, raise `version` above each number that the resource had, so from 1 to 3 when the newer release had 2. People can save new values again once the server has [filled that table](#change-a-schema).
 
 On a release without `deletes`, the address of a deleted record answers "Internal server error". The lists and all other records work. A deletion that had not ended goes on once a release with `deletes` starts again.
 
