@@ -14,7 +14,14 @@ import { ListFilling, RecordStore } from './index.ts';
 import { layerPostgres } from './postgres.ts';
 import { oneProcessWith } from './testing/one-process.ts';
 import { startPostgres } from './testing/postgres.ts';
-import { carry, guardsLive, MaySeeShelves, Records } from './testing/workshop.ts';
+import {
+	carry,
+	guardsLive,
+	KeyRing,
+	KeyRules,
+	MaySeeShelves,
+	Records
+} from './testing/workshop.ts';
 
 const LONG = 60_000;
 
@@ -30,7 +37,7 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 
 const Club = Schema.Struct({ id: Schema.String, name: Schema.String });
 
-const clubsAt = ({ members = 0, clubs = 0 }) => {
+const clubsAt = ({ members = 0, clubs = 0, keys = 0 }) => {
 	class ClubRecord extends Records.Aggregate('Club', {
 		schema: Club,
 		right: MaySeeShelves
@@ -58,7 +65,14 @@ const clubsAt = ({ members = 0, clubs = 0 }) => {
 		sorts: ['name'],
 		exports: MaySeeShelves
 	}) {}
-	const resources = Records.all(Clubs, Members);
+	class Keys extends Records.Resource('Keys', {
+		from: Records.ByHand({ ...KeyRules, aggregate: KeyRing, record: ({ made }) => made }),
+		version: keys,
+		right: MaySeeShelves,
+		title: 'label',
+		exports: MaySeeShelves
+	}) {}
+	const resources = Records.all(Clubs, Members, Keys);
 	class Town extends Domain.Model('Town', resources) {}
 	class TownApi extends Domain.Api('TownApi', { model: Town }) {}
 	const live = resources.guards.pipe(
@@ -227,6 +241,37 @@ test(
 				expect(yield* Effect.flip(next.namesIn())).toBeInstanceOf(ListFilling);
 				yield* next.release;
 				expect(yield* eventually(next.namesIn(), () => true)).toEqual(['Ann', 'Ben', 'Cem']);
+			})
+		),
+	LONG
+);
+
+test(
+	'a record that moved to another aggregate by hand has its newest values in the new table',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const serve = yield* openTown;
+				const labelsIn = ({ ada }: Town) =>
+					Effect.map(
+						ada.KeyExport({
+							...everyMember,
+							sort: { by: 'id', descending: false },
+							fields: ['label']
+						}),
+						({ rows }) => rows.map(({ record }) => record.label)
+					);
+				const first = yield* serve();
+				for (const ringId of ['front', 'back']) {
+					yield* first.ada.LabelKey({ ringId, id: 'gate', label: ringId });
+					yield* eventually(labelsIn(first), ([label]) => label === ringId);
+				}
+				yield* first.stop;
+				const next = yield* serve({ keys: 1 }, /KeyRows1.*front bf(Start|ScannerScan)$/);
+				yield* Effect.sleep('1 second');
+				expect(yield* Effect.flip(labelsIn(next))).toBeInstanceOf(ListFilling);
+				yield* next.release;
+				expect(yield* eventually(labelsIn(next), () => true)).toEqual(['back']);
 			})
 		),
 	LONG

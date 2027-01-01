@@ -67,6 +67,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		aggregate,
 		archives,
 		attaching,
+		begins,
 		empties,
 		link,
 		readings,
@@ -118,11 +119,14 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		emit: { ...each(() => new RecordTouched()), ...quiet } as never
 	});
 	const { events } = aggregate.definition;
+	const keyed = (begins === undefined ? { key: Schema.String, keyOf } : { key: aggregate }) as {
+		readonly key: typeof aggregate;
+	};
 	const hearing = <const Named extends string>(
 		named: Named,
 		release: string,
 		on: readonly Domain.Event.Any[] = events
-	) => Domain.Projection(`${named}${release}` as Named, { from, key: aggregate, on });
+	) => Domain.Projection(`${named}${release}` as Named, { from, ...keyed, on });
 	const [rows, past] = [`${name}Rows` as `${N}Rows`, `${name}Past`];
 	const Rows = hearing(rows, release);
 	const Past = link && hearing(past, release);
