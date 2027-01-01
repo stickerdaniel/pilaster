@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { open, set, tabTo, test } from './demo.ts';
+import { open, set, tabTo, test, visit } from './demo.ts';
 
 const VALVE = set.parts.find(({ name }) => name === 'Radiator valve')?.id ?? '';
 const PAGES = ['/bookings', `/parts/${VALVE}`, '/overview', '/bookings/calendar', '/house-rules'];
@@ -101,4 +101,49 @@ test('a person who clicks beside the text and presses a key sees no frame', asyn
 	await page.keyboard.press('ArrowDown');
 	await expect.poll(() => content.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
 	expect(await frame()).toEqual(before);
+});
+
+test('the keys of a page work after a click beside the text', async ({ page, full }) => {
+	await open(page, full, { path: '/bookings' });
+	const clickBeside = async () => {
+		await page.locator('[data-slot=content]').click({ position: { x: 5, y: 5 } });
+		await expect(page.locator('[data-slot=content]')).toBeFocused();
+	};
+	const search = page.getByRole('searchbox', { name: 'Search bookings' });
+	await expect(page.getByRole('link', { name: 'BK-1', exact: true })).toBeVisible();
+
+	await clickBeside();
+	await page.keyboard.press('?');
+	const keys = page.getByRole('dialog', { name: 'Keys' });
+	await expect(keys).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(keys).toHaveCount(0);
+
+	await clickBeside();
+	await page.keyboard.press('/');
+	await expect(search).toBeFocused();
+
+	await clickBeside();
+	await page.keyboard.press('ControlOrMeta+k');
+	const everything = page.getByRole('dialog', { name: 'Search' });
+	await expect(everything).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(everything).toHaveCount(0);
+
+	await clickBeside();
+	await page.keyboard.press('f');
+	const filter = page.getByRole('combobox', { name: 'Find a filter' });
+	await expect(filter).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(filter).toHaveCount(0);
+
+	await clickBeside();
+	await page.keyboard.press('c');
+	await expect(page.getByRole('dialog', { name: 'New booking' })).toBeVisible();
+
+	await visit(page, '/bookings/calendar?view=week');
+	await expect(page.getByRole('region', { name: /^Calendar, / })).toBeVisible();
+	await clickBeside();
+	await page.keyboard.press('d');
+	await expect(page).toHaveURL(/view=day/);
 });
