@@ -55,6 +55,7 @@ const NewFormEvents = UiSchema.TaggedEnum({
 });
 
 const TYPED = ['text', 'longText'];
+const CLOSED: Outcome = { closed: true };
 
 const beginningOf = ({ create, resource, inputs }: Kit, text: string) => {
 	const input =
@@ -156,17 +157,19 @@ export const NewForm = Html.component({
 					...model,
 					other: typeof found === 'string' || !taken ? null : { id: found.id, label: found.label }
 				});
-			const next = $.set({ ...model, told: true, open: model.open && model.stays });
-			const { left } = model;
+			const open = model.open && model.stays;
+			const next = $.set({ ...model, told: true, open });
+			const ended = { left: model.left, closed: !open };
 			if (found === 'hidden')
-				return next.emit(NewFormEvents.Ended({ outcome: { isHidden: true, left } }));
+				return next.emit(NewFormEvents.Ended({ outcome: { isHidden: true, ...ended } }));
 			const { id, label } = found === 'unread' ? made : found;
 			return next
 				.emit(NewFormEvents.Chose({ choice: { id, label }, closed: !model.open }))
-				.emit(NewFormEvents.Ended({ outcome: { made: id, left } }));
+				.emit(NewFormEvents.Ended({ outcome: { made: id, ...ended } }));
 		},
 		Saved: ($, { change, stays }) => {
-			if (!change) return $.evolve({ open: () => false });
+			if (!change)
+				return $.set({ ...$.model, open: false }).emit(NewFormEvents.Ended({ outcome: CLOSED }));
 			const { kit } = $.props.layer.pages;
 			const { id, record, labels } = change;
 			const row = { record: { ...record, id }, labels } as unknown as AnyRow;
@@ -180,9 +183,9 @@ export const NewForm = Html.component({
 			const { other } = $.model;
 			if (saved) return $.emit(NewFormEvents.Told({ news }));
 			if (isUsed && other)
-				return $.set({ ...$.model, told: true, open: false }).emit(
-					NewFormEvents.Chose({ choice: other, closed: false })
-				);
+				return $.set({ ...$.model, told: true, open: false })
+					.emit(NewFormEvents.Chose({ choice: other, closed: false }))
+					.emit(NewFormEvents.Ended({ outcome: CLOSED }));
 			const taken = answer?.rejection ? takenBy(answer.rejection, drafts) : null;
 			return $.set({
 				...$.model,
@@ -190,7 +193,8 @@ export const NewForm = Html.component({
 				other: null
 			});
 		},
-		Closed: ($) => $.evolve({ open: () => false }),
+		Closed: ($) =>
+			$.set({ ...$.model, open: false }).emit(NewFormEvents.Ended({ outcome: CLOSED })),
 		Waited: ($, { outcome }) => $.emit(NewFormEvents.Ended({ outcome })),
 		Settled: ($) => {
 			const { made, told } = $.model;

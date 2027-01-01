@@ -19,6 +19,9 @@ import {
 	Destination,
 	cn,
 	CopyButton,
+	endsToast,
+	offersOpen,
+	openToast,
 	successToast,
 	ToastProvider,
 	lastingToast,
@@ -119,6 +122,7 @@ import {
 	type Kit,
 	type Labels
 } from './kit.ts';
+import { FindPlace } from './find-place.ts';
 import { MissingNote, RefusedNote } from './languages.ts';
 import { lateSwitch, needsSwitch } from './late-languages.ts';
 import { loadAdding } from './late-record.ts';
@@ -232,6 +236,7 @@ const FormModel = Schema.Struct({
 	files: FormUploads,
 	answer: Schema.NullOr(Answered),
 	late: Schema.Boolean,
+	lasts: Schema.NullOr(Schema.String),
 	adding: Schema.Unknown as unknown as Schema.Codec<Adding | null | undefined, unknown>,
 	weighed: Schema.NullOr(Held),
 	run: Run
@@ -406,6 +411,7 @@ export const recordFormOf = (
 		AnsweredStart: { answer: StartAnswer },
 		WaitedForAnswer: { late: Schema.Boolean },
 		Weighed: { learned: Held },
+		FoundMade: { toast: Schema.NullOr(Schema.String) },
 		Placed: {},
 		AskedToLeave: {},
 		Closed: { leaving: Schema.Boolean },
@@ -804,6 +810,7 @@ export const recordFormOf = (
 			files: NO_UPLOADS,
 			answer: null,
 			late: false,
+			lasts: null,
 			adding: null,
 			weighed: null,
 			run: Run.Idle()
@@ -1201,8 +1208,15 @@ export const recordFormOf = (
 				const goesOn = (model.keeps || leftOut.length > 0) && reported && current;
 				const stays = model.again && action === kit.create;
 				const isAside = goesOn || stays || model.seen.nested || model.seen.undoes;
-				const opens = isAside ? undefined : action.opens?.(reply as never);
-				const target = opens?.href !== undefined && targetOf(opens.title, opens.href);
+				const made =
+					action === kit.create && id !== undefined && !model.seen.nested && !linking(model)
+						? { resourceName, id }
+						: undefined;
+				const isOnItsPage =
+					!look && kit.shapeOf(action) === 'page' && Record.isEmptyRecord(model.seen.given);
+				const place = isAside ? undefined : action.opens?.(reply as never);
+				const opens = place ?? (isAside || action.opens || !isOnItsPage ? undefined : made);
+				const target = place?.href !== undefined && targetOf(place.title, place.href);
 				const link = target && target.opens !== 'here' ? target : null;
 				const shown = action.answer?.(reply as never, attempt.key as never);
 				if (shown || link)
@@ -1258,29 +1272,42 @@ export const recordFormOf = (
 				}
 				const { tries, turn, person, many, undoes } = model.seen;
 				const isLive = tries > 0 || action.restores || action.undoneBy !== undefined;
-				const live = before ? String(SAVED) : isLive ? String(turn) : `${resourceName} ${id}`;
+				const ofRecord = `${resourceName} ${id}`;
+				const live = before ? String(SAVED) : isLive ? String(turn) : ofRecord;
 				const mayUndo = !undoes && (tries > 0 || action.undoneBy !== undefined);
 				const owners = all.flatMap((entry) =>
 					edited.includes(entry.field.id) ? [ownerOf(entry)] : []
 				);
 				const lasting = before && !names ? kit.lastingIn(owners) : '';
+				const offers = made && !opens && live === ofRecord;
+				const waits = opens && isOnItsPage && live === ofRecord;
+				const toastOf = offers ? lastingToast : waits ? openToast : successToast;
 				const toast =
 					mayUndo && kit.undoOf(action, { row, many }, person)
 						? undoToast(String(turn), told)
 						: lasting !== ''
 							? lastingToast(live, told, lasting)
-							: successToast(live, told, action.tells?.(reply as never));
+							: toastOf(live, told, action.tells?.(reply as never));
 				const next = $.set(
 					stays
 						? settle(
 								{ ...startWith(model.seen, '', model.round + 1), again: true },
 								$.queries.choices
 							)
-						: { ...model, saved: true }
+						: { ...model, saved: true, lasts: waits ? live : null }
 				)
 					.send(ToastProvider, toast)
 					.emit(FormEvents.Saved({ ...event, stays, opens }));
-				return stays ? next.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop)) : next;
+				const offered = offers
+					? next.run(
+							FindPlace.make({ opens: made, person, holds: false }).pipe(
+								Command.map((route) => FormMessage.FoundMade({ toast: route && live }))
+							)
+						)
+					: next;
+				return stays
+					? offered.run(FocusFirstInput.make({ ref: Fields }).pipe(Command.asNoop))
+					: offered;
 			},
 			Refused: ({ rejection, labels }) => {
 				const closed = linking(model)?.closedIn(model.seen, rejection);
@@ -1412,7 +1439,9 @@ export const recordFormOf = (
 		update: {
 			ChangedProps: ($) => {
 				const model = follow($.model, $.props);
-				if (!model.open) return model;
+				const { open, lasts } = $.model;
+				if (!model.open)
+					return open && lasts ? $.set(model).send(ToastProvider, endsToast(lasts)) : model;
 				const next = settle(model, $.queries.choices);
 				const isOver = next.submits && next.waiting.length === 0 && !isUploading(next);
 				return isOver ? submit($, next, true) : next;
@@ -1509,6 +1538,8 @@ export const recordFormOf = (
 				const { stands } = weighed;
 				return $.set({ ...$.model, weighed }).emit(FormEvents.Weighed({ stands }));
 			},
+			FoundMade: ($, { toast }) =>
+				toast === null ? $.model : $.send(ToastProvider, offersOpen(toast)),
 			Placed: ($) => $.emit(FormEvents.Placed()),
 			AskedToLeave: ($) => $.evolve({ submits: () => false }),
 			Closed: ($, { leaving }) =>
@@ -1960,6 +1991,7 @@ export const recordFormOf = (
 							? submitOfMany(action, noun, seen.many.count)
 							: (linked?.submitOf(action, model) ?? submitOf(action)),
 					keeps: paged && action === kit.update && action?.saves !== undefined,
+					creates: action === kit.create && !adding?.covers,
 					dismiss: !action
 						? 'Cancel'
 						: seen.many
@@ -1967,6 +1999,7 @@ export const recordFormOf = (
 							: action.dismiss,
 					danger: action?.danger ?? false,
 					dirty: isDirty(model),
+					saved: model.saved && !nested,
 					late: model.late && !model.saved,
 					waits: model.submits,
 					anchor: h.props.anchor,

@@ -182,7 +182,10 @@ export { Tabs, TabsList, TabsTrigger } from './shadcn/tabs.ts';
 export { Textarea } from './shadcn/textarea.ts';
 export { Tooltip, TooltipContent } from './shadcn/tooltip.ts';
 export {
+	endsToast,
 	failedToast,
+	offersOpen,
+	openToast,
 	successToast,
 	Toaster,
 	ToastProvider,

@@ -53,7 +53,7 @@ const mayStandAt = ({ desks, ownPages }: Places, route: RouteValue, person: stri
 	}[spot.screen]();
 };
 
-export const routeAfter = (places: Places, person: string, opens: Opens) =>
+export const routeAfter = (places: Places, person: string, opens: Opens, holds: boolean) =>
 	Effect.gen(function* () {
 		const href = 'href' in opens ? opens.href : placeNamed(places, opens)?.href;
 		const route = href === undefined ? NOT_FOUND : parseRoute(places.routes, href);
@@ -70,6 +70,6 @@ export const routeAfter = (places: Places, person: string, opens: Opens) =>
 		if (!read || !kit) return route;
 		return yield* kit.queries.ReadRecord.get({ id: read.id }).pipe(
 			Effect.map((found) => found && route),
-			Effect.catch((failure) => Effect.succeed(isFinal(failure) ? null : route))
+			Effect.catch((failure) => Effect.succeed(holds || isFinal(failure) ? null : route))
 		);
 	});
