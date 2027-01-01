@@ -12,7 +12,7 @@ export const monthsAfter = (day: string, count: number) => {
 	return dayAt(Date.UTC(year, month - 1 + count, Math.min(date, last)));
 };
 
-export const weekdayOf = (day: string) => new Date(midnight(day)).getUTCDay();
+const weekdayOf = (day: string) => new Date(midnight(day)).getUTCDay();
 
 const monthsInto = (day: string, unit: number) => (Number(day.slice(5, 7)) - 1) % unit;
 const monthsFrom = (unit: number) => ({

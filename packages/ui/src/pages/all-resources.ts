@@ -14,6 +14,7 @@ import {
 	SearchIcon,
 	XIcon
 } from '#repo/components/internal';
+import { dayOfYear } from '#repo/fields/internal';
 import { listening } from '../focus.ts';
 import { MenuLink, MenuShape } from '../menu-rows.ts';
 import { openedIn } from './own-store.ts';
@@ -95,9 +96,6 @@ const found = (places: readonly Place[], typed: string) => {
 		.map(({ place }) => place);
 };
 
-const dayOf = (at: number) =>
-	new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
-
 export const AllResources = Html.component({
 	name: 'AllResources',
 	props: Schema.Struct({
@@ -177,12 +175,12 @@ export const AllResources = Html.component({
 									isHit &&
 										h.span
 											.class(cn('truncate', MUTED, isSheet && 'text-xs'))
-											.children(group, isSheet && at !== undefined && `, opened ${dayOf(at)}`),
+											.children(group, isSheet && at !== undefined && `, opened ${dayOfYear(at)}`),
 									isHit && !isSheet && at !== undefined && ' ',
 									isHit &&
 										!isSheet &&
 										at !== undefined &&
-										h.span.class(`truncate ${MUTED}`).children(`Opened ${dayOf(at)}`)
+										h.span.class(`truncate ${MUTED}`).children(`Opened ${dayOfYear(at)}`)
 								),
 							!isHit && waitingMark(h, place.waiting ?? 0, IN_ROW)
 						),
