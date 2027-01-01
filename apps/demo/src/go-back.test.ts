@@ -660,10 +660,7 @@ const openLocation = Effect.gen(function* () {
 const DESK = { key: 'Desk', value: '12' };
 
 const openDetails = Effect.gen(function* () {
-	const { url, client } = yield* startDemo({
-		...set,
-		bookings: set.bookings.slice(0, 8)
-	});
+	const { url, client } = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8) });
 	const stored = Effect.map(client.LocationDetails({ id: '1' }), (found) => found?.record);
 	const old = (yield* stored)?.details ?? [];
 	const change = Effect.fn(function* (after: typeof old) {

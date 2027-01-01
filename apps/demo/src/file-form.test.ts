@@ -600,11 +600,7 @@ test.each(['a single field', 'the gallery', 'a row of the gallery'] as const)(
 	(place) =>
 		run(
 			Effect.gen(function* () {
-				const demo = yield* startDemo({
-					...set,
-					bookings: set.bookings.slice(0, 8),
-					repairs: []
-				});
+				const demo = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8), repairs: [] });
 				const uploads = yield* stubUploads(async () => 200);
 				const closer = set.parts.find(({ name }) => name === 'Door closer');
 				const session = yield* visit(demo.url, { url: `/parts/${closer?.id}/edit` });
@@ -629,11 +625,7 @@ test.each(['a single field', 'the gallery', 'a row of the gallery'] as const)(
 test('an upload goes on after the sign-in, however long that took', () =>
 	run(
 		Effect.gen(function* () {
-			const demo = yield* startDemo({
-				...set,
-				bookings: set.bookings.slice(0, 8),
-				repairs: []
-			});
+			const demo = yield* startDemo({ ...set, bookings: set.bookings.slice(0, 8), repairs: [] });
 			const uploads = yield* stubUploads(async () => 200);
 			const hinge = set.parts.find(({ name }) => name === 'Hinge')?.id ?? '';
 			const session = yield* visit(demo.url, { url: `/parts/${hinge}/edit` });
