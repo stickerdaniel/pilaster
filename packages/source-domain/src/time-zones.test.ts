@@ -129,7 +129,12 @@ test.each([
 		)
 );
 
-test.each([
+test.each<{
+	readonly day: string;
+	readonly now: string;
+	readonly hours: readonly number[];
+	readonly returns: Readonly<Record<string, string>>;
+}>([
 	{
 		day: 'has the clock go forward',
 		now: '2026-03-29T10:00:00Z',
