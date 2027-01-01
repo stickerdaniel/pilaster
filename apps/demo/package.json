@@ -13,7 +13,7 @@
 		"dev": "vite",
 		"e2e": "playwright test --project=chromium",
 		"screens": "playwright test --config=screens/playwright.config.ts",
-		"types": "NODE_OPTIONS=--max-old-space-size=6144 tsc -p tsconfig.json"
+		"types": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
 		"@alchemy.run/docker": "2.0.0-beta.88",
