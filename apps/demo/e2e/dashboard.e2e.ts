@@ -136,6 +136,28 @@ const says = (page: Page, day: number) =>
 		new RegExp(`${dayAt(day)}(, \\d{4})?, \\d+ bookings?`)
 	);
 
+test('the page stays in place on a phone when the numbers above are drawn anew', async ({
+	page,
+	full
+}) => {
+	await page.setViewportSize({ width: 390, height: 480 });
+	await open(page, full, { path: '/overview' });
+	await numberOn(page, 'Bookings held');
+	const { before, after } = await page.evaluate(async () => {
+		const frame = () => new Promise((done) => requestAnimationFrame(done));
+		const numbers = document.querySelector('main ul');
+		const chart = document.querySelector('main section h2');
+		const top = () => chart?.getBoundingClientRect().top;
+		document.querySelector('[data-scroll="content"]')?.scrollTo(0, 400);
+		const before = top();
+		numbers?.parentNode?.insertBefore(numbers, numbers.nextSibling);
+		for (let drawn = 0; drawn < 4; drawn++) await frame();
+		return { before, after: top() };
+	});
+	expect(before).toBeDefined();
+	expect(after).toBe(before);
+});
+
 test('the chart is one stop of the keyboard, and a day tells its number to the keys and the mouse', async ({
 	page,
 	start
