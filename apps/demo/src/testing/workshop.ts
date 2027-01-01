@@ -181,6 +181,7 @@ class Rentals extends Records.Resource('Rentals', {
 		limit: 'kindId.longest',
 		paid: 'kindId.paid',
 		deposit: 'kindId.price',
+		discount: ({ name }) => (name === 'Regular' ? 5 : undefined),
 		due: ({ price, deposit, discount }) =>
 			price == null ? undefined : price - (deposit ?? 0) - (discount ?? 0),
 		total: ({ price, hours }) => (price == null || hours == null ? undefined : price * hours),

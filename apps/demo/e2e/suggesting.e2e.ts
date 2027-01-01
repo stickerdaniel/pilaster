@@ -543,12 +543,16 @@ test('a total follows the hours that somebody else saved beside a price that sta
 
 test('typed and emptied values stay when somebody else saves others', async ({ page }) => {
 	await open(page, '/rentals/tour/edit');
-	await inConflict(page, { price: 99, hours: 5 }, { Price: '30', Total: '7', Due: '' });
+	await page.evaluate(() => window.workshop.changeRental({ hours: 2 }));
+	await expectDrafts(page, { Hours: '2' });
+	await input(page, 'Price').fill('30');
+	await expectDrafts(page, { Total: '60', Due: '30' });
+	await inConflict(page, { price: 99, hours: 5 }, { Total: '', Due: '7' });
 	await page.getByRole('button', { name: /^Keep 30/ }).click();
-	await expectDrafts(page, { Price: '30', Hours: '5', Total: '7', Due: '' });
+	await expectDrafts(page, { Price: '30', Hours: '5', Total: '', Due: '7' });
 	await button(page, 'Save').click();
 	await expect(toast(page)).toContainText('saved');
-	expect(await lastSent(page)).toMatchObject({ changes: { price: 30, total: 7 } });
+	expect(await lastSent(page)).toMatchObject({ changes: { price: 30, due: 7 } });
 });
 
 test('a function reads a discount that is read-only', async ({ page }) => {
@@ -556,4 +560,14 @@ test('a function reads a discount that is read-only', async ({ page }) => {
 	await expect(form(page)).toContainText('Discount');
 	await input(page, 'Price').fill('50');
 	await expectDrafts(page, { Due: '40' });
+});
+
+test('a function misses a discount that the form shows empty', async ({ page }) => {
+	await open(page, '/rentals/new');
+	await input(page, 'Name').fill('Regular');
+	await input(page, 'Price').fill('20');
+	await expectDrafts(page, { Discount: '5', Due: '15' });
+	await form(page).getByRole('checkbox', { name: 'Is limited' }).click();
+	await expect(input(page, 'Discount')).not.toBeEditable();
+	await expectDrafts(page, { Discount: '', Due: '20' });
 });
