@@ -213,8 +213,14 @@ test('the start refuses suggests beside two forms of its own, and takes it besid
 });
 
 test('the start refuses a path over an end of a link, and a suggestion for an end', () => {
+	const Fare = Schema.Struct({
+		modelId,
+		makerId,
+		spareId: modelId,
+		load: Schema.NullOr(Schema.Int)
+	});
 	class FareRecord extends Records.Link('Fare', {
-		schema: Schema.Struct({ modelId, makerId, spareId: modelId, load: Schema.NullOr(Schema.Int) }),
+		schema: Fare,
 		between: ['modelId', 'makerId'],
 		right: MayPlan
 	}) {}
@@ -230,13 +236,14 @@ test('the start refuses a path over an end of a link, and a suggestion for an en
 });
 
 test('a function on a link finds no value for its two ends', () => {
+	const Trip = Schema.Struct({
+		modelId,
+		makerId,
+		note: Schema.String,
+		load: Schema.NullOr(Schema.Int)
+	});
 	class TripRecord extends Records.Link('Trip', {
-		schema: Schema.Struct({
-			modelId,
-			makerId,
-			note: Schema.String,
-			load: Schema.NullOr(Schema.Int)
-		}),
+		schema: Trip,
 		between: ['modelId', 'makerId'],
 		right: MayPlan
 	}) {}

@@ -1200,12 +1200,14 @@ import { SignedIn } from './session.ts';
 const HOUR = 3_600_000;
 const Time = Schema.Int.annotate({ admin: { kind: 'dateTime' } });
 
+const Kind = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	price: Schema.Int
+});
+
 export class KindRecord extends Records.Aggregate('Kind', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String.check(Schema.isNonEmpty()),
-		price: Schema.Int
-	}),
+	schema: Kind,
 	right: SignedIn
 }) {}
 
@@ -1215,15 +1217,17 @@ export class Kinds extends Records.Resource('Kinds', {
 	title: 'name'
 }) {}
 
+const Ride = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	kindId: Schema.String.pipe(Admin.refersTo(() => KindRecord.schema)),
+	price: Schema.Int,
+	start: Time,
+	end: Time
+});
+
 export class RideRecord extends Records.Aggregate('Ride', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String.check(Schema.isNonEmpty()),
-		kindId: Schema.String.pipe(Admin.refersTo(() => KindRecord.schema)),
-		price: Schema.Int,
-		start: Time,
-		end: Time
-	}),
+	schema: Ride,
 	right: SignedIn
 }) {}
 

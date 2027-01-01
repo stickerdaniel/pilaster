@@ -122,13 +122,14 @@ class LoanRecord extends Records.Link('Loan', {
 class Loans extends Records.Resource('Loans', { from: LoanRecord, right }) {}
 
 const Paid = Admin.Choice({ now: 'Now', later: 'Later' });
+const Kind = Schema.Struct({
+	...Named,
+	longest: Schema.NullOr(Schema.Int),
+	price: Schema.Int,
+	paid: Paid
+});
 class KindRecord extends Records.Aggregate('Kind', {
-	schema: Schema.Struct({
-		...Named,
-		longest: Schema.NullOr(Schema.Int),
-		price: Schema.Int,
-		paid: Paid
-	}),
+	schema: Kind,
 	right
 }) {}
 class Kinds extends Records.Resource('Kinds', {
@@ -144,21 +145,22 @@ class Kinds extends Records.Resource('Kinds', {
 const toKind = Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => KindRecord.schema)));
 const whole = Schema.NullOr(Schema.Int);
 
+const Rental = Schema.Struct({
+	...Named,
+	kindId: toKind,
+	longest: Schema.NullOr(Schema.Int.check(Schema.isLessThanOrEqualTo(500))),
+	price: Schema.NullOr(Schema.Int),
+	hours: Schema.NullOr(Schema.Int),
+	total: Schema.NullOr(Schema.Int),
+	start: Schema.NullOr(time),
+	end: Schema.NullOr(time),
+	isLimited: Schema.Boolean,
+	limit: Schema.NullOr(Schema.Int),
+	paid: Schema.NullOr(Paid),
+	deposit: Schema.NullOr(Schema.Int)
+});
 class RentalRecord extends Records.Aggregate('Rental', {
-	schema: Schema.Struct({
-		...Named,
-		kindId: toKind,
-		longest: Schema.NullOr(Schema.Int.check(Schema.isLessThanOrEqualTo(500))),
-		price: Schema.NullOr(Schema.Int),
-		hours: Schema.NullOr(Schema.Int),
-		total: Schema.NullOr(Schema.Int),
-		start: Schema.NullOr(time),
-		end: Schema.NullOr(time),
-		isLimited: Schema.Boolean,
-		limit: Schema.NullOr(Schema.Int),
-		paid: Schema.NullOr(Paid),
-		deposit: Schema.NullOr(Schema.Int)
-	}),
+	schema: Rental,
 	right,
 	when: {
 		limit: { while: { isLimited: [true] } },
@@ -181,15 +183,16 @@ class Rentals extends Records.Resource('Rentals', {
 	}
 }) {}
 
+const Trip = Schema.Struct({
+	...Named,
+	kindId: toKind,
+	hours: whole,
+	start: time,
+	end: time,
+	price: whole
+});
 class TripRecord extends Records.Aggregate('Trip', {
-	schema: Schema.Struct({
-		...Named,
-		kindId: toKind,
-		hours: whole,
-		start: time,
-		end: time,
-		price: whole
-	}),
+	schema: Trip,
 	right
 }) {}
 class Trips extends Records.Resource('Trips', {
@@ -205,22 +208,23 @@ class Trips extends Records.Resource('Trips', {
 	}
 }) {}
 
+const Deal = Schema.Struct({
+	...Named,
+	kindId: toKind,
+	paid: Schema.NullOr(Paid),
+	longest: whole,
+	total: whole,
+	hours: whole,
+	price: whole,
+	out: whole,
+	back: whole,
+	more: whole,
+	most: whole,
+	remark: Schema.NullOr(Schema.String),
+	code: Schema.NullOr(Schema.String)
+});
 class DealRecord extends Records.Aggregate('Deal', {
-	schema: Schema.Struct({
-		...Named,
-		kindId: toKind,
-		paid: Schema.NullOr(Paid),
-		longest: whole,
-		total: whole,
-		hours: whole,
-		price: whole,
-		out: whole,
-		back: whole,
-		more: whole,
-		most: whole,
-		remark: Schema.NullOr(Schema.String),
-		code: Schema.NullOr(Schema.String)
-	}),
+	schema: Deal,
 	right,
 	derives: { paid: 'kindId.paid' }
 }) {}
