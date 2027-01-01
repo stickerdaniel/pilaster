@@ -60,7 +60,7 @@ export class ProductRecord extends Records.Aggregate('Product', {
 }) {}
 ```
 
-An aggregate is the word of Domain for one record with its rules. `Records.Aggregate` gives the product its commands to create, update and archive, and their events. `Records.Resource` says how a person finds one.
+An aggregate is the word of Domain for one record with its rules. `Records.Aggregate` gives the product its commands to create, update and archive, and their events. `Records.Resource` says how a person finds one. Write the schema before the class, as above: inside the class line, TypeScript needs about twice the memory for this record.
 
 ```ts src/shop.ts
 export class Products extends Records.Resource('Products', {
