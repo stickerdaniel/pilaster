@@ -238,29 +238,34 @@ describe('in Berlin', () => {
 		expect(Admin.askedBy(Old, 'last 7 days')).toEqual({ createdAt: [days, null] });
 	});
 
-	test('a trend asks for whole days up to the end of today, and its link has the same days', () => {
+	test('a trend asks for today and the days before in the zone of the person, and its link has the same words', () => {
 		vi.stubEnv('TZ', 'Europe/Berlin');
-		const now = Date.parse('2026-04-01T08:00:00Z');
 		const PerDay = Admin.Metric('PerDay', {
 			of: Offers,
 			period: 'createdAt',
 			trend: true,
 			average: 'price'
 		} as { of: typeof Offers });
-		expect(Admin.countedBy(PerDay, 'last 7 days', now)).toEqual({
+		expect(Admin.countedBy(PerDay, 'last 7 days')).toEqual({
 			search: '',
 			filters: {
-				createdAt: [
-					{ from: Date.parse('2026-03-25T23:00:00Z'), to: Date.parse('2026-04-01T22:00:00Z') - 1 }
-				]
+				createdAt: [{ during: 'today and the 6 days before', zone: 'Europe/Berlin' }]
 			},
 			by: null,
 			average: 'price',
 			trend: { by: 'createdAt', zone: 'Europe/Berlin' }
 		});
-		expect(Admin.askedBy(PerDay, 'last 7 days', now)).toEqual({
-			createdAt: [{ from: '2026-03-26', to: '2026-04-01' }]
-		});
+		for (const [period, words] of [
+			['last 7 days', 'today and the 6 days before'],
+			['last 30 days', 'today and the 29 days before'],
+			['last 90 days', 'today and the 89 days before'],
+			['last 12 months', 'today and the 364 days before']
+		] as const) {
+			expect(Admin.askedBy(PerDay, period)).toEqual({ createdAt: [words] });
+			expect(readAddress(Offers, `createdAt=${words.replaceAll(' ', '+')}`).createdAt).toEqual([
+				words
+			]);
+		}
 	});
 });
 

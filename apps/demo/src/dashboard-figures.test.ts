@@ -117,7 +117,7 @@ test('a trend has a bar for each day, its number is their sum, and its list has 
 			const demo = yield* startDemo(few);
 			const session = yield* opens(demo, [Held, HeldPerDay]);
 			expect(cardOf(session, Held)).toBe('5bookings+400% (better)Previous 1');
-			expect(cardOf(session, HeldPerDay)).toMatch(/^\+100% \(better\)4bookingsPrevious 2/);
+			expect(cardOf(session, HeldPerDay)).toMatch(/^\+300% \(better\)4bookingsPrevious 1/);
 			const bars = yield* barsOf(session);
 			expect(bars).toHaveLength(30);
 			expect(bars.filter((bar) => !bar.endsWith(', 0 bookings'))).toEqual([
@@ -145,7 +145,7 @@ test('a booking between now of 30 days ago and the next midnight counts without 
 			});
 			const session = yield* opens(demo, [Held, HeldPerDay]);
 			expect(cardOf(session, Held)).toMatch(/^3bookings/);
-			expect(cardOf(session, HeldPerDay)).toMatch(/^\+100% \(better\)2bookings/);
+			expect(cardOf(session, HeldPerDay)).toMatch(/^2bookingsPrevious 0/);
 			for (const [metric, count] of [
 				[Held, 3],
 				[HeldPerDay, 2]
@@ -154,6 +154,53 @@ test('a booking between now of 30 days ago and the next midnight counts without 
 				yield* list.answered;
 				expect(list.rows()).toHaveLength(count);
 			}
+		})
+	));
+
+test('a booking that ends later today is in no number, no bar and no list of bookings held', () =>
+	run(
+		Effect.gen(function* () {
+			const demo = yield* startDemo({
+				...set,
+				bookings: bookingsOf([ending(-2), ending(0, { hours: -1 }), ending(0, { hours: 2 })])
+			});
+			const session = yield* opens(demo, [Held, HeldPerDay]);
+			expect(cardOf(session, Held)).toMatch(/^2bookings/);
+			expect(cardOf(session, HeldPerDay)).toMatch(/^2bookings/);
+			expect((yield* barsOf(session)).at(-1)).toBe('Jan 5, 2027, 1 booking');
+			for (const metric of [Held, HeldPerDay]) {
+				const list = yield* visit(demo.url, { url: hrefOf(session, metric) });
+				yield* list.answered;
+				expect(list.rows()).toHaveLength(2);
+			}
+		})
+	));
+
+test('a shared list moves on with the days, and a list of two dates keeps its days', () =>
+	run(
+		Effect.gen(function* () {
+			const demo = yield* startDemo({
+				...set,
+				bookings: bookingsOf([ending(-29), ending(-2), ending(0, { hours: 2 })])
+			});
+			const shared = hrefOf(yield* opens(demo, [HeldPerDay]), HeldPerDay);
+			const dates = '/bookings?end=2026-12-07..2027-01-05';
+			for (const [days, moving, kept] of [
+				[0, 2, 3],
+				[1, 2, 3],
+				[28, 1, 3]
+			] as const) {
+				vi.setSystemTime(NOON + days * 24 * HOUR);
+				for (const [url, count] of [
+					[shared, moving],
+					[dates, kept]
+				] as const) {
+					const list = yield* visit(demo.url, { url });
+					yield* list.answered;
+					expect([days, url, list.rows().length]).toEqual([days, url, count]);
+				}
+			}
+			expect(shared).toContain('end=today+and+the+29+days+before');
 		})
 	));
 
@@ -295,7 +342,7 @@ test('a sum or a trend whose figure is missing says so, and asks again at a pres
 			drops = false;
 			yield* session.click(button('Try again'));
 			yield* session.answered;
-			expect(cardOf(session, HeldPerDay)).toMatch(/^\+100% \(better\)4/);
+			expect(cardOf(session, HeldPerDay)).toMatch(/^\+300% \(better\)4/);
 		})
 	));
 

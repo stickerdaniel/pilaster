@@ -20,6 +20,7 @@ import {
 	isNamed,
 	isPresent,
 	isSpan,
+	isWithToday,
 	lengthOf,
 	TimeWord
 } from '#repo/core/internal';
@@ -82,6 +83,11 @@ const daysOf = (when: TimeWord) => {
 	return { from: daysAfter(today, 1 - lengthOf(when) / DAY), to: today };
 };
 
+const spanIn = (value: unknown): { readonly from?: unknown; readonly to?: unknown } | undefined => {
+	if (isWithToday(value)) return daysDuring(value, todayOf());
+	return isSpan(value) ? value : undefined;
+};
+
 const isSame = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
 const Calendar = Component.lazy('Calendar', () =>
@@ -98,9 +104,7 @@ const textsIn = ({ kind, values }: SpanProps, { draft }: AnyBoundField) => {
 			from: value === undefined ? '' : (value as { readonly contains: string }).contains,
 			to: ''
 		};
-	const { from, to }: { readonly from?: unknown; readonly to?: unknown } = isSpan(value)
-		? value
-		: {};
+	const { from, to } = spanIn(value) ?? {};
 	const textOf = (bound: unknown) =>
 		bound === undefined ? '' : kind === 'number' ? draft(bound) : String(bound);
 	return { from: textOf(from), to: textOf(to) };
@@ -273,7 +277,7 @@ export const filterSpanOf = (kit: Kit) => {
 								.children(capital(when), isSet && Icon(h, CheckIcon));
 						})
 					);
-			const [span] = values.filter(isSpan) as ReadonlyArray<{
+			const [span] = values.flatMap((value) => spanIn(value) ?? []) as ReadonlyArray<{
 				readonly from?: string;
 				readonly to?: string;
 			}>;

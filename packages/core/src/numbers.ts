@@ -1,30 +1,27 @@
 import { sentAs } from './address.ts';
 import { isSpan, type Span } from './filter.ts';
 import { measuredBy, type AnyMetric } from './metric.ts';
-import { isPeriod, isRecent, lengthOf, ownTimeZone, type Period } from './period.ts';
+import {
+	isPeriod,
+	isRecent,
+	isWithToday,
+	ownTimeZone,
+	withToday,
+	type Period,
+	type WithToday
+} from './period.ts';
 import { narrowingIn, type AnyResource } from './resource.ts';
 import type { Counted } from './source.ts';
 
 const DAY = 86_400_000;
-const twoDigits = (value: number) => String(value).padStart(2, '0');
-
-const dayBefore = (now: number, days: number) => {
-	const at = new Date(now);
-	at.setDate(at.getDate() - days);
-	return [at.getFullYear(), twoDigits(at.getMonth() + 1), twoDigits(at.getDate())].join('-');
-};
 
 export const askedBy = (
 	{ filters, period, trend }: AnyMetric,
-	chosen: Period,
-	now = Date.now()
-): AnyMetric['filters'] => {
-	if (period === undefined) return filters;
-	if (!trend || !isRecent(chosen)) return { ...filters, [period]: [chosen] };
-	const days = Math.round(lengthOf(chosen) / DAY);
-	const span = { from: dayBefore(now, days - 1), to: dayBefore(now, 0) };
-	return { ...filters, [period]: [span] };
-};
+	chosen: Period
+): AnyMetric['filters'] =>
+	period === undefined
+		? filters
+		: { ...filters, [period]: [trend && isRecent(chosen) ? withToday(chosen) : chosen] };
 
 export const isFigure = (metric: AnyMetric) => metric.trend || measuredBy(metric) !== undefined;
 
@@ -55,9 +52,9 @@ const countedAs = <M extends AnyMetric>(
 	} as unknown as Counted<M['of']>;
 };
 
-export const countedBy = <M extends AnyMetric>(metric: M, chosen: Period, now = Date.now()) =>
+export const countedBy = <M extends AnyMetric>(metric: M, chosen: Period) =>
 	countedAs(metric, {
-		asked: askedBy(metric, chosen, now),
+		asked: askedBy(metric, chosen),
 		trend: metric.trend ? (metric.readings ?? metric.period) : undefined
 	});
 
@@ -68,7 +65,7 @@ export interface CountedHere {
 	readonly counted: Counted<AnyResource>;
 	readonly asked: Asked;
 	readonly missing: Asked;
-	readonly during: Period | Span<string> | undefined;
+	readonly during: Period | WithToday | Span<string> | undefined;
 }
 
 const MOST = 100 * 365 * DAY;
@@ -80,7 +77,7 @@ const isSame = (values: readonly unknown[] | undefined, others: readonly unknown
 
 const spanIn = ([value, ...others]: readonly unknown[] = []) => {
 	if (others.length > 0) return undefined;
-	if (isPeriod(value)) return value;
+	if (isPeriod(value) || isWithToday(value)) return value;
 	if (!isSpan(value)) return undefined;
 	const { from, to }: Span<string> = value;
 	return from !== undefined && to !== undefined && Date.parse(to) - Date.parse(from) < MOST
@@ -107,12 +104,11 @@ export const countedHere = (
 		readonly search?: string;
 		readonly lens?: string | undefined;
 		readonly startsWith?: Period | undefined;
-	},
-	now = Date.now()
+	}
 ): CountedHere => {
 	const { of, period, filters, readings } = metric;
 	const isOwn = period !== undefined && asked[period] === undefined;
-	const own = isOwn ? askedBy(metric, startsWith, now) : filters;
+	const own = isOwn ? askedBy(metric, startsWith) : filters;
 	const missing = Object.fromEntries(
 		Object.entries(own).filter(([field, values]) => !isSame(asked[field], values))
 	);
