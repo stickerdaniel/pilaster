@@ -46,24 +46,25 @@ const LINE = 'w-15 shrink-0 truncate max-md:w-10';
 const CELL = 'min-w-0 flex-1';
 const WIDE = 'hidden lg:block';
 
-const leadersIn = ({ columns, takes: { by } }: Book, kit: Kit) =>
-	[kit.resource.title, by, 'id'].flatMap(
+const leadersIn = ({ columns, takes: { by } }: Book, title: string) =>
+	[title, by, 'id'].flatMap(
 		(id) =>
 			columns.find((column) => isIn(column) && column.target && ownerIn(column.target) === id) ?? []
 	);
 
-export const textsIn = (book: Book, kit: Kit) => {
-	const leaders = leadersIn(book, kit);
-	return ({ line, cells }: Row) => [
-		String(line),
-		...leaders.map(({ at }) => folded(cells[at] ?? ''))
-	];
+export const isRowWith = (book: Book, title: string, typed: string) => {
+	const sought = folded(typed).trim();
+	const leaders = leadersIn(book, title);
+	return ({ line, cells }: Row) =>
+		[String(line), ...leaders.map(({ at }) => folded(cells[at] ?? ''))].some((text) =>
+			text.includes(sought)
+		);
 };
 
 const columnsFor = (seen: RowsSeen, faulty: ReadonlySet<number>) => {
 	const going = seen.book.columns.filter(isIn);
 	const first = new Set([
-		...leadersIn(seen.book, seen.kit).map(({ at }) => at),
+		...leadersIn(seen.book, seen.kit.resource.title).map(({ at }) => at),
 		...faulty,
 		...going.map(({ at }) => at)
 	]);
@@ -121,7 +122,7 @@ const nameCell = <Msg>(
 	{ cells }: Row,
 	without: ReadonlySet<number>
 ) => {
-	const [first] = leadersIn(book, kit).filter(
+	const [first] = leadersIn(book, kit.resource.title).filter(
 		({ at }) => !without.has(at) && (cells[at] ?? '').trim() !== ''
 	);
 	const isTitle = first?.target && ownerIn(first.target) === kit.resource.title;

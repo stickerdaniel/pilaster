@@ -12,7 +12,7 @@ import {
 	type After
 } from '#repo/core/internal';
 import type { Kind } from './flat.ts';
-import { cellOf, cursorIn, parse, positionOf, print, type Cell } from './paging.ts';
+import { cellOf, cursorIn, parse, print, type Cell, type Position } from './paging.ts';
 import { CursorRefused } from './refusals.ts';
 import {
 	amountIn,
@@ -74,14 +74,12 @@ export const bySize = (measure?: Measure) => (a: Group, b: Group) => {
 
 export const pagesIn = <Row extends { readonly id: string }>(
 	rows: readonly Row[],
-	valueOf: (row: Row) => Cell,
+	placeOf: (row: Row) => Position,
 	descending: boolean,
 	kind: Kind
 ) => {
 	const compare = orderOf(descending);
-	const sorted = rows
-		.map((row) => ({ row, at: positionOf(valueOf(row), row.id) }))
-		.sort((a, b) => compare(a.at, b.at));
+	const sorted = rows.map((row) => ({ row, at: placeOf(row) })).sort((a, b) => compare(a.at, b.at));
 	const cursorAt = (index: number) => {
 		const at = sorted[index]?.at;
 		return at ? print(at) : null;
