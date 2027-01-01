@@ -2,16 +2,18 @@ import * as Effect from 'effect/Effect';
 import { Mount } from 'effect/ui';
 
 const PRESSED = 'button, a, label';
-const STILL = 10;
+const HAND = 10;
+const PUSHED = 2;
 
-const placeOf = (part: HTMLElement) => {
+type Point = { readonly x: number; readonly y: number };
+
+const placeOf = (part: HTMLElement): Point => {
 	const { left, top } = part.getBoundingClientRect();
-	return `${left} ${top}`;
+	return { x: left, y: top };
 };
+const between = (one: Point, other: Point) => Math.hypot(one.x - other.x, one.y - other.y);
 
-let press:
-	| { readonly part: HTMLElement; readonly place: string; readonly x: number; readonly y: number }
-	| undefined;
+let press: { readonly part: HTMLElement; readonly place: Point; readonly at: Point } | undefined;
 
 export const HoldPress = Mount.make('HoldPress', {}, (around: HTMLElement) =>
 	Effect.callback<never>(() => {
@@ -19,9 +21,9 @@ export const HoldPress = Mount.make('HoldPress', {}, (around: HTMLElement) =>
 		const { signal } = controller;
 		around.addEventListener(
 			'pointerdown',
-			({ target, clientX: x, clientY: y }) => {
+			({ target, clientX, clientY }) => {
 				const part = target instanceof Element && target.closest<HTMLElement>(PRESSED);
-				press = part ? { part, place: placeOf(part), x, y } : undefined;
+				press = part ? { part, place: placeOf(part), at: { x: clientX, y: clientY } } : undefined;
 			},
 			{ signal }
 		);
@@ -29,11 +31,12 @@ export const HoldPress = Mount.make('HoldPress', {}, (around: HTMLElement) =>
 			'click',
 			(event) => {
 				if (!press || event.detail === 0) return;
-				const { part, place, x, y } = press;
+				const { part, place, at } = press;
 				press = undefined;
 				if (event.composedPath().includes(part)) return;
-				const isStill = Math.hypot(event.clientX - x, event.clientY - y) < STILL;
-				if (!isStill || placeOf(part) === place) return;
+				const isStill = between(at, { x: event.clientX, y: event.clientY }) < HAND;
+				const slid = between(place, placeOf(part)) > PUSHED;
+				if (!isStill || !slid) return;
 				(part instanceof HTMLLabelElement ? part.control : part)?.click();
 			},
 			{ capture: true, signal }

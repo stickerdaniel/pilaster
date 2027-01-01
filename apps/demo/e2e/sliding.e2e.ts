@@ -102,6 +102,25 @@ test('a button in a panel from the side does its work at its edge', async ({ pag
 	await expect(page).toHaveURL(/\/bookings$/);
 });
 
+test('a press that leaves a button at rest by a few pixels does nothing', async ({
+	page,
+	start
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, await start(few), { path: '/bookings' });
+	await button(page, 'New booking').click();
+	const cancel = button(page, 'Cancel');
+	await cancel.hover();
+	const { x, y, width, height } = await placeOf(cancel);
+	await page.mouse.move(x + width - 2, y + height / 2);
+	await page.mouse.down();
+	await page.mouse.move(x + width + 4, y + height / 2);
+	await page.mouse.up();
+	await button(page, 'Create booking').click();
+	await expect(page.getByRole('dialog').locator('[aria-invalid=true]').first()).toBeFocused();
+	await expect(page).toHaveURL(/\/bookings\/new$/);
+});
+
 test.describe('a notice', () => {
 	const notices = [
 		{ key: 'lift', text: 'The lift is out of order.', opens: { resourceName: 'Repairs', id: '1' } },
