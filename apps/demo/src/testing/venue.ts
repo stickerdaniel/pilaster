@@ -61,7 +61,11 @@ const Room = Schema.Struct({
 	lift: Schema.Boolean
 });
 
-class RoomRecord extends Records.Aggregate('Room', { schema: Room, right: MayCreate }) {}
+class RoomRecord extends Records.Aggregate('Room', {
+	schema: Room,
+	right: MayCreate,
+	offers: { locationId: { where: () => ({ secret: false }) } }
+}) {}
 
 class Rooms extends Records.Resource('Rooms', {
 	from: RoomRecord,
