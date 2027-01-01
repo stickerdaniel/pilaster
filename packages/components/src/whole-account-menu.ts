@@ -1,29 +1,36 @@
+import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { Command, UiSchema } from 'effect/ui';
+import * as Stream from 'effect/Stream';
+import * as SubscriptionRef from 'effect/SubscriptionRef';
+import { Command, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 import { AccountEvents, accountMark, AccountProps, accountTrigger } from './account-menu.ts';
 import { Anchor, anchorLabel } from './anchor.ts';
+import { CheckIcon, Icon } from './shadcn/icon.ts';
 import { MENU_ITEM, MENU_POPUP, MENU_POSITIONER, MENU_SEPARATOR } from './shadcn/menu-classes.ts';
 import { PressAgain, TakeOver } from './shadcn/take-over.ts';
 import { cn } from './shadcn/utils.ts';
 import { Kept } from './shadcn/waiting.ts';
+import { ChooseTheme, isTheme, Theme, Themes } from './theme.ts';
 
 const AccountMessage = UiSchema.TaggedEnum({
 	Pressed: { isPressed: Schema.Boolean },
 	RequestedOpen: {},
 	RequestedClose: {},
-	Chose: { value: Schema.String }
+	Chose: { value: Schema.String },
+	Wore: { theme: Theme }
 });
 
-const [KEYS, SIGN_OUT] = ['keys', 'sign out'];
+const [KEYS, SIGN_OUT, THEME] = ['keys', 'sign out', 'theme'];
+const THEME_NAMES: Record<Theme, string> = { light: 'Light', dark: 'Dark', system: 'System' };
 
 const Box = Html.ref('WholeAccountMenuBox', 'div');
 
 export const WholeAccountMenu = Html.component({
 	name: 'WholeAccountMenu',
 	props: Schema.Struct({ ...AccountProps.fields, id: Schema.String, kept: Kept }),
-	model: Schema.Struct({ open: Schema.Boolean }),
+	model: Schema.Struct({ open: Schema.Boolean, theme: Schema.NullOr(Theme) }),
 	message: AccountMessage,
 	events: AccountEvents,
 	slots: ['person'],
@@ -32,8 +39,9 @@ export const WholeAccountMenu = Html.component({
 	init: ($) => {
 		const { id, kept } = $.props;
 		const { opens, pressedBy } = kept;
-		if (!opens || pressedBy === null) return $.set({ open: false });
-		return $.set({ open: false }).run(
+		const closed = { open: false, theme: null };
+		if (!opens || pressedBy === null) return $.set(closed);
+		return $.set(closed).run(
 			PressAgain.make({ ref: Box, id, by: pressedBy }).pipe(
 				Command.map((isPressed) => AccountMessage.Pressed({ isPressed }))
 			)
@@ -43,12 +51,24 @@ export const WholeAccountMenu = Html.component({
 		Pressed: ($, { isPressed }) => (isPressed ? $.model : $.evolve({ open: true })),
 		RequestedOpen: ($) => $.evolve({ open: true }),
 		RequestedClose: ($) => $.evolve({ open: false }),
-		Chose: ($, { value }) =>
-			value === KEYS
+		Chose: ($, { value }) => {
+			if (isTheme(value)) return $.run(ChooseTheme.make({ theme: value }).pipe(Command.asNoop));
+			return value === KEYS
 				? $.emit(AccountEvents.Left(), AccountEvents.AskedForKeys())
-				: $.emit(AccountEvents.Left())
+				: $.emit(AccountEvents.Left());
+		},
+		Wore: ($, { theme }) => $.evolve({ theme: () => theme })
 	},
-	view: (h, { open }) => {
+	subscriptions: () => [
+		Subscription.make('theme', [], () =>
+			Stream.unwrap(
+				Effect.map(Themes, ({ chosen }) =>
+					Stream.map(SubscriptionRef.changes(chosen), (theme) => AccountMessage.Wore({ theme }))
+				)
+			)
+		)
+	],
+	view: (h, { open, theme }) => {
 		const { id, kept, side, narrow, links, signOut } = h.props;
 		const item = cn(MENU_ITEM, side === 'top' && 'min-h-10');
 		return Menu(h, {
@@ -57,6 +77,12 @@ export const WholeAccountMenu = Html.component({
 				items: [
 					...links.map(({ title }) => ({ value: `link ${title}`, label: title })),
 					{ value: KEYS, label: 'Keys' },
+					...Theme.literals.map((each) => ({
+						value: each,
+						label: THEME_NAMES[each],
+						group: THEME,
+						checked: each === theme
+					})),
 					{ value: SIGN_OUT, label: 'Sign out' }
 				],
 				side,
@@ -85,7 +111,11 @@ export const WholeAccountMenu = Html.component({
 							menu
 								.popup(
 									h.div.class(
-										cn(MENU_POPUP, side === 'top' ? 'w-(--anchor-width)' : 'max-w-80 min-w-56')
+										cn(
+											MENU_POPUP,
+											'max-h-(--available-height) overflow-y-auto',
+											side === 'top' ? 'w-(--anchor-width)' : 'max-w-80 min-w-56'
+										)
 									)
 								)
 								.attr('data-slot', 'dropdown-menu-content')
@@ -100,6 +130,25 @@ export const WholeAccountMenu = Html.component({
 											.children(anchorLabel(h, link.title, link))
 									),
 									menu.item({ element: h.div.class(item), value: KEYS }).children('Keys'),
+									menu.separator(h.div.class(MENU_SEPARATOR)),
+									menu.group({ element: h.div, group: THEME }).children(
+										menu
+											.groupLabel({
+												element: h.div.class('px-2 py-1.5 text-xs text-muted-foreground'),
+												group: THEME
+											})
+											.children('Theme'),
+										Theme.literals.map((each) =>
+											menu
+												.radioItem({ element: h.div.class(item), value: each })
+												.children(
+													THEME_NAMES[each],
+													menu
+														.radioItemIndicator({ element: h.span.class('ml-auto'), value: each })
+														?.children(Icon(h, CheckIcon, 'size-4 text-muted-foreground'))
+												)
+										)
+									),
 									menu.separator(h.div.class(MENU_SEPARATOR)),
 									menu
 										.linkItem({

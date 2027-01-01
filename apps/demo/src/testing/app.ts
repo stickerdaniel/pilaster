@@ -14,6 +14,7 @@ import { HtmlMount, type Html } from 'effect/ui/html';
 import { HtmlLocator, HtmlPlay, TestFiles, TestMediaQueries } from 'effect/ui/html/testing';
 import { Locator, TestHost } from 'effect/ui/testing';
 import { vi } from 'vitest';
+import { themesLive } from '#repo/components/internal';
 import {
 	AT_WORK,
 	AtWork,
@@ -194,6 +195,7 @@ export const visit = Effect.fn(function* (
 						: DemoSessions
 					).pipe(Layer.provide(KeyValueStore.layerStorage(() => storageOver(signedIn))))
 				),
+				Layer.provideMerge(themesLive),
 				Layer.provideMerge(
 					Layer.mergeAll(
 						Router.memory({ routes, history, restore: false }),
