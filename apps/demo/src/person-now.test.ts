@@ -505,7 +505,12 @@ const ada = { id: 'ada', name: 'Ada' };
 const startedWith = (person: Schema.Codec<typeof ada, { readonly id: string }>) =>
 	Effect.map(
 		Layer.build(
-			Sessions.layer({ person: { schema: person }, ended: SessionEnded, home: '/overview' }).pipe(
+			Sessions.layer({
+				person: { schema: person },
+				ended: SessionEnded,
+				home: '/overview',
+				title: 'Acme admin'
+			}).pipe(
 				Layer.provide(
 					Router.memory({ routes: AppRoute, history: Router.memoryHistory('/bookings') })
 				)

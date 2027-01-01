@@ -42,6 +42,8 @@ export { ArchivedBadge } from './archived-badge.ts';
 export { ClippedText, RevealClippedText } from './clipped-text.ts';
 export { FileName } from './file-name.ts';
 export { CopyButton } from './copy-button.ts';
+export { COPY_ANSWERS, CopyAnswer, readAnswer } from './copying.ts';
+export { copyArriving } from './copy-arriving.ts';
 export { dressIn } from './dress.ts';
 export { ChangedDot, FilterButton, FilterChip } from './filter-chip.ts';
 export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';
@@ -146,7 +148,7 @@ export {
 } from './shadcn/page-icons.ts';
 export { DownloadIcon } from './shadcn/download-icon.ts';
 export { ArrowLeftIcon, BellIcon, Grid3x3Icon, PinIcon } from './shadcn/menu-icons.ts';
-export { EyeOffIcon } from './shadcn/eye-off-icon.ts';
+export { EyeIcon, EyeOffIcon } from './shadcn/eye-icons.ts';
 export { UploadIcon } from './shadcn/upload-icon.ts';
 export { CameraIcon, CropIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './shadcn/file-icons.ts';
 export { UserIcon, UsersIcon } from './shadcn/people-icons.ts';

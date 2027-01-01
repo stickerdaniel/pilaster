@@ -6,7 +6,7 @@ import { DIST } from '../src/testing/dist.ts';
 import { open, standsStill, tabTo, test, three, type Demo } from './demo.ts';
 import { fingerOn } from './finger.ts';
 import { button, EDIT, line, lines, question, withQuestions } from './questions.ts';
-import { holdShortTimers } from './stall.ts';
+import { holdAnimations, holdShortTimers } from './stall.ts';
 
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
@@ -287,6 +287,29 @@ test.describe('on a phone', () => {
 		await expectSteps(page, order);
 		await expect(title).toBeFocused();
 		expect(await title.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(1);
+		expect(await saved(page, demo)).toEqual(order);
+	});
+
+	test('"Save" saves while the dropped question still slides away from it', async ({
+		page,
+		start,
+		browserName
+	}) => {
+		const demo = await start(withQuestions(40));
+		await open(page, demo, { path: EDIT });
+		await page.getByRole('dialog').evaluate((form) => form.scrollTo({ top: form.scrollHeight }));
+		await standsStill(page);
+		const { x, y } = await middleOf(page, 37);
+		const save = await button(page, 'Save').boundingBox();
+		if (!save) throw new Error('the form has no Save');
+		const to = save.y + save.height / 2;
+		const finger = await fingerOn(page, browserName, x, y);
+		for (const at of [y + 20, (y + to) / 2, to]) await finger.move(at);
+		await expect.poll(async () => Math.abs((await middleOf(page, 37)).y - to)).toBeLessThan(2);
+		await holdAnimations(page);
+		await finger.end();
+		const order = [...Array.from({ length: 36 }, (_, at) => at + 1), 38, 39, 40, 37];
+		await expectSteps(page, order);
 		expect(await saved(page, demo)).toEqual(order);
 	});
 

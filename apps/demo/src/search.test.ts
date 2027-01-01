@@ -100,6 +100,7 @@ const openWith = Effect.fnUntraced(function* (
 				'Repairs',
 				'Parts',
 				'Locations',
+				'Accounts',
 				'Checklists',
 				'Firms',
 				'Quotes'
@@ -549,7 +550,7 @@ describe('pages and actions', () => {
 					const { session } = yield* openDemo(role);
 					const menu = HtmlLocator.role('navigation', { name: 'Menu' });
 					const pages = hrefs(session, HtmlLocator.role('group', { name: 'Pages' }));
-					const inMenu = pages.filter((href) => href !== '/quotes');
+					const inMenu = pages.filter((href) => !['/quotes', '/firms'].includes(href));
 					expect(inMenu.toSorted()).toEqual([...new Set(hrefs(session, menu))].toSorted());
 				}
 				const { session } = yield* openDemo('office');

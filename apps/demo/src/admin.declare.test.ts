@@ -5,6 +5,7 @@ import * as Struct from 'effect/Struct';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { connect } from '#repo/source-domain';
+import { Accounts } from './accounts/Accounts.ts';
 import { ActingPerson, MayCreate } from './acting.ts';
 import { Booking, RemoveBooking, SubmitBooking } from './booking.ts';
 import {
@@ -609,6 +610,13 @@ test.each<[string, () => unknown, string]>([
 		() => connect(yes ? TwoQueries : DemoApi).source(Bookings, {} as never),
 		['BookingCount', 'BookingLastPage', 'BookingActions', 'BookingOptions', 'BookingTally']
 			.map((query) => `TwoQueries does not serve ${query}`)
+			.join('\n')
+	],
+	[
+		'a source whose Api does not serve the query of a secret',
+		() => connect(yes ? TwoQueries : DemoApi).source(Accounts),
+		['Page', 'Count', 'Tally', 'LastPage', 'Details', 'Actions', 'Choices', 'Secret']
+			.map((query) => `TwoQueries does not serve Account${query}`)
 			.join('\n')
 	],
 	[

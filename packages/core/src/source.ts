@@ -1,6 +1,7 @@
 import * as Context from 'effect/Context';
 import type * as Effect from 'effect/Effect';
 import type * as Option from 'effect/Option';
+import type * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
 import type * as Stream from 'effect/Stream';
 import type { AnyAction, InputOf, RejectionOf } from './action.ts';
@@ -223,6 +224,14 @@ interface Sending {
 	readonly headers: Readonly<Record<string, string>>;
 }
 
+export type SecretFailure =
+	| {
+			readonly _tag: 'Rejected';
+			readonly rejection: { readonly _tag: string; readonly text?: string };
+	  }
+	| { readonly _tag: 'Denied'; readonly error?: unknown }
+	| { readonly _tag: 'Unknown' | 'TimedOut' };
+
 export interface FileSource {
 	readonly announce: (
 		file: FileToSend,
@@ -270,6 +279,10 @@ export interface Source<R extends AnyResource> {
 	) => Effect.Effect<Offers, ReadFailure<R, 'choices'>>;
 	readonly tally?: (counted: Counted<R>) => Effect.Effect<TallyWithEach, ReadFailure<R, 'tally'>>;
 	readonly files?: Effect.Effect<FileSource, FileFailure>;
+	readonly secret?: (
+		id: string,
+		field: string
+	) => Effect.Effect<Redacted.Redacted<string> | null, SecretFailure>;
 	readonly run: <A extends ActionOf<R>>(
 		action: A,
 		input: InputOf<A['command']>,

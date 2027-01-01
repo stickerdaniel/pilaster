@@ -3,6 +3,7 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { RecordStore } from '#repo/source-domain';
+import { AccountRecord, Accounts } from './accounts/Accounts.ts';
 import { GuardsLive, PeopleLive, Sessions } from './acting-live.ts';
 import { Demo, DemoApi, resources } from './api.ts';
 import {
@@ -46,6 +47,7 @@ import { BookingDetailLive, QueriesLive } from './queries-live.ts';
 import { BookingIndex, DirectoryIndex } from './indexes.ts';
 import { RequestsLive } from './rooms/requests-live.ts';
 import { BookingIndexGate, BookingIndexLive, DirectoryIndexLive, Tables } from './tables.ts';
+import { MemorySecrets } from './vault.ts';
 
 export { Demo, DemoApi };
 
@@ -218,6 +220,8 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			stream: `Quote/${repair}:${firm}`,
 			version: 1
 		}));
+		yield* AccountRecord.bring(set.accounts, { ...once, by: founder });
+		const entrusted = set.accounts.map(({ id }) => ({ stream: `Account/${id}`, version: 1 }));
 		const numbers = set.bookings.flatMap(({ code }) => numberIn(code) ?? []);
 		yield* counter.import(
 			EVERY_NUMBER,
@@ -248,12 +252,13 @@ export const load = (set: FixtureSet, until = Infinity) =>
 			([roomId, events]) => calendars.import(roomId, events, once),
 			together
 		);
-		return { directory, reported, stored, placed, listed, hired, quoted, booked };
+		return { directory, reported, stored, placed, listed, hired, quoted, entrusted, booked };
 	});
 
-export const seed = (set: FixtureSet) =>
+const seed = (set: FixtureSet) =>
 	Effect.gen(function* () {
-		const { directory, reported, stored, placed, listed, hired, quoted, booked } = yield* load(set);
+		const { directory, reported, stored, placed, listed, hired, quoted, entrusted, booked } =
+			yield* load(set);
 		yield* Effect.forEach(directory, (receipt) => DirectoryIndex.caughtUp(receipt));
 		yield* Effect.forEach(directory, (receipt) => Rooms.projection.caughtUp(receipt));
 		yield* Effect.forEach(reported, (receipt) => Repairs.projection.caughtUp(receipt));
@@ -262,6 +267,7 @@ export const seed = (set: FixtureSet) =>
 		yield* Effect.forEach(listed, (receipt) => Checklists.projection.caughtUp(receipt));
 		yield* Effect.forEach(hired, (receipt) => Firms.projection.caughtUp(receipt));
 		yield* Effect.forEach(quoted, (receipt) => Quotes.projection.caughtUp(receipt));
+		yield* Effect.forEach(entrusted, (receipt) => Accounts.projection.caughtUp(receipt));
 		const details = yield* BookingDetail;
 		yield* Effect.forEach(
 			booked,
@@ -279,9 +285,11 @@ export const seed = (set: FixtureSet) =>
 		);
 	});
 
+type Stores = RecordStore | Layer.Success<typeof MemorySecrets>;
+
 export const hostDemo = <Host, HostError, HostNeeds, StoreError, StoreNeeds>(
 	host: Layer.Layer<Host, HostError, HostNeeds>,
-	store: Layer.Layer<RecordStore, StoreError, StoreNeeds>
+	stores: Layer.Layer<Stores, StoreError, StoreNeeds>
 ) =>
 	resources.guards.pipe(
 		Layer.provideMerge(Demo.layer(DemoHandlers)),
@@ -289,10 +297,13 @@ export const hostDemo = <Host, HostError, HostNeeds, StoreError, StoreNeeds>(
 		Layer.provideMerge(FilesLive),
 		Layer.provideMerge(GuardsLive),
 		Layer.provideMerge(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, Sessions.layer)),
-		Layer.provideMerge(store)
+		Layer.provideMerge(stores)
 	);
 
 export const layerDemo = (
 	set: FixtureSet,
 	store: Layer.Layer<RecordStore> = RecordStore.layerMemory
-) => Layer.effectDiscard(seed(set)).pipe(Layer.provideMerge(hostDemo(Domain.InMemory, store)));
+) =>
+	Layer.effectDiscard(seed(set)).pipe(
+		Layer.provideMerge(hostDemo(Domain.InMemory, Layer.merge(store, MemorySecrets)))
+	);
