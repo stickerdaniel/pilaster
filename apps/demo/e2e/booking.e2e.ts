@@ -1,5 +1,15 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { drawn, holdTasks, manifest, open, set, standsStill, test, visit } from './demo.ts';
+import {
+	drawn,
+	holdTasks,
+	holdTasksFromLink,
+	manifest,
+	open,
+	set,
+	standsStill,
+	test,
+	visit
+} from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const TABLET = { width: 1024, height: 800 };
@@ -67,16 +77,6 @@ const holdTasksFromBack = (page: Page) =>
 			once: true
 		})
 	);
-
-const holdTasksFromLink = (page: Page) =>
-	page.evaluate(() => {
-		const push = history.pushState.bind(history);
-		history.pushState = (...entry) => {
-			history.pushState = push;
-			push(...entry);
-			dispatchEvent(new Event('hold now'));
-		};
-	});
 
 const openDecline = async (page: Page, text = '') => {
 	await expect(heading(page)).toHaveText(CODE);
