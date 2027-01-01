@@ -12,6 +12,7 @@ import * as Struct from 'effect/Struct';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Query, QueryPersistence, Router } from 'effect/ui';
 import type { LogoSource } from '../logo.ts';
+import { under } from '../under.ts';
 import { layerWithoutNarrowedCounts } from './kept-counts.ts';
 import { idIn, peopleOf, type PersonId, type PersonKey, type Someone } from './person.ts';
 
@@ -158,7 +159,7 @@ export class Sessions extends Context.Service<
 					Schema.TaggedStruct('Denied', { error: Schema.toType(options.ended) })
 				);
 				const goHome = router.navigate(options.home, { replace: true });
-				const isLeaving = () => router.location().url === LEAVING;
+				const isLeaving = () => router.location().url === under(options.home, LEAVING);
 				const close = Effect.gen(function* () {
 					yield* become(null);
 					yield* Effect.repeat(Effect.yieldNow, { while: router.blocked }).pipe(
