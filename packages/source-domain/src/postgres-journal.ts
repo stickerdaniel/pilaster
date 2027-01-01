@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import type { SqlClient } from 'effect/sql/SqlClient';
 import type { SqlError } from 'effect/sql/SqlError';
+import type * as Statement from 'effect/sql/Statement';
 import type { Journal, Kept, KeptEvent } from './store.ts';
 
 const NAME = 'alchemy_domain_objects';
@@ -40,18 +41,18 @@ export const openJournals = (sql: SqlClient): Statements => {
 		const begins = `${kind}/`;
 		const end = `${kind}${AFTER_SLASH}`;
 		const idOf = (object: string) => object.slice(begins.length);
-		return {
-			page: (after, since) =>
-				sql<{ readonly object: string; readonly version: number }>`
-					SELECT object, (value::json ->> 'version')::int AS version FROM ${objects}
-					WHERE key = 'meta' AND object < ${end} AND object > ${begins + (after ?? '')}
-						AND ${since === undefined ? sql`TRUE` : sql`at > ${since}`}
-					ORDER BY object LIMIT 1000`.pipe(
-					Effect.map((found) =>
-						found.map(({ object, version }): Kept => ({ id: idOf(object), version }))
-					),
-					Effect.orDie
+		const keptIn = (after: string, rest: Statement.Fragment) =>
+			sql<{ readonly object: string; readonly version: number }>`
+				SELECT object, (value::json ->> 'version')::int AS version FROM ${objects}
+				WHERE key = 'meta' AND object < ${end} AND object > ${begins + after} ${rest}`.pipe(
+				Effect.map((found) =>
+					found.map(({ object, version }): Kept => ({ id: idOf(object), version }))
 				),
+				Effect.orDie
+			);
+		return {
+			page: (after = '') => keptIn(after, sql`ORDER BY object LIMIT 1000`),
+			since: (at) => keptIn('', sql`AND at > ${at}`),
 			events: (ids) =>
 				sql<{ readonly object: string; readonly value: string }>`
 					SELECT object, value FROM ${objects}
@@ -69,7 +70,11 @@ export const openJournals = (sql: SqlClient): Statements => {
 		};
 	};
 
-	const empty: Journal = { page: () => Effect.succeed([]), events: () => Effect.succeed([]) };
+	const empty: Journal = {
+		page: () => Effect.succeed([]),
+		since: () => Effect.succeed([]),
+		events: () => Effect.succeed([])
+	};
 
 	return {
 		of: Effect.fnUntraced(function* (aggregate) {

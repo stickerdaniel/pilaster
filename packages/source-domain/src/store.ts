@@ -119,7 +119,8 @@ export interface KeptEvent {
 }
 
 export interface Journal {
-	readonly page: (after: string | undefined, since?: number) => Effect.Effect<readonly Kept[]>;
+	readonly page: (after?: string) => Effect.Effect<readonly Kept[]>;
+	readonly since: (at: number) => Effect.Effect<readonly Kept[]>;
 	readonly events: (ids: readonly string[]) => Effect.Effect<readonly KeptEvent[]>;
 }
 

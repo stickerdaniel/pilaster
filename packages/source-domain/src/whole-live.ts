@@ -1,3 +1,4 @@
+import * as Arr from 'effect/Array';
 import * as Clock from 'effect/Clock';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
@@ -33,6 +34,7 @@ const LOOKS_EVERY = '30 seconds';
 const ASKS_EVERY = '1 second';
 const NEWER_WITHIN = '100 millis';
 const CLOCKS_DIFFER = 120_000;
+const COMPARED_AT_ONCE = 1000;
 const READ_AT_ONCE = 100;
 const WRITTEN_AT_ONCE = 4;
 const LOOK_AGAIN = Schedule.min([Schedule.exponential('1 second'), Schedule.spaced(LOOKS_EVERY)]);
@@ -151,10 +153,7 @@ const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
 			for (const id of gone) look.unread.delete(id);
 			const endless = new Set(yield* withoutEnd(target, [...gone]));
 			const due = lacking.filter(({ id }) => !gone.has(id) || endless.has(id));
-			const parts = Array.from({ length: Math.ceil(due.length / READ_AT_ONCE) }, (_, part) =>
-				due.slice(part * READ_AT_ONCE, (part + 1) * READ_AT_ONCE)
-			);
-			const written = (yield* Effect.forEach(parts, (part) =>
+			const written = (yield* Effect.forEach(Arr.chunksOf(due, READ_AT_ONCE), (part) =>
 				write(journal, target, part, gone)
 			)).flat();
 			mended = Math.max(mended, written.length);
@@ -174,19 +173,31 @@ const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
 					)
 				);
 
-	const lookWith = Effect.fnUntraced(function* (journal: Journal) {
-		const began = yield* Clock.currentTimeMillis;
-		const since = look.lookedAt === undefined ? undefined : look.lookedAt - CLOCKS_DIFFER;
-		let mended = yield* mendAll(journal, [...look.unread.values()]);
-		let page = yield* journal.page(undefined, since);
+	const lookAtAll = Effect.fnUntraced(function* (journal: Journal) {
+		let mended = 0;
+		let page = yield* journal.page();
 		while (page.length > 0) {
 			mended += yield* mendAll(journal, page);
-			page = yield* journal.page(page.at(-1)?.id, since);
+			page = yield* journal.page(page.at(-1)?.id);
 		}
-		if (since === undefined && mended > 0)
+		if (mended > 0)
 			yield* Effect.logInfo(
 				`The list ${listed.resourceName} lacked ${mended} ${mended === 1 ? 'record' : 'records'}. The server wrote them from their events`
 			);
+	});
+
+	const lookAtLate = Effect.fnUntraced(function* (journal: Journal, since: number) {
+		const late = [...look.unread.values(), ...(yield* journal.since(since))];
+		const among = [...new Map(late.map((kept) => [kept.id, kept])).values()];
+		for (const part of Arr.chunksOf(among, COMPARED_AT_ONCE)) yield* mendAll(journal, part);
+	});
+
+	const lookWith = Effect.fnUntraced(function* (journal: Journal) {
+		const began = yield* Clock.currentTimeMillis;
+		const { lookedAt } = look;
+		yield* lookedAt === undefined
+			? lookAtAll(journal)
+			: lookAtLate(journal, lookedAt - CLOCKS_DIFFER);
 		look.lookedAt = began;
 	});
 

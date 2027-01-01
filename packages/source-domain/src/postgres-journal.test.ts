@@ -37,7 +37,7 @@ test('the events of an aggregate are found under the name of its host, with the 
 			expect(yield* journals.of('Tool')).toBeUndefined();
 			yield* migrated;
 			const before = yield* journals.of('Tool');
-			expect(yield* before!.page(undefined)).toEqual([]);
+			expect(yield* before!.page()).toEqual([]);
 			const ids = ['a', 'a.b/ToolAggregate/c', 'ü ä:%23', '~run', 'zzz'];
 			for (const [nth, id] of ids.entries())
 				yield* keep(`Market/Shop.ToolAggregate/${id}`, nth * 1000);
@@ -46,13 +46,13 @@ test('the events of an aggregate are found under the name of its host, with the 
 			const journal = (yield* journals.of('Tool'))!;
 			const kept = ids.map((id) => ({ id, version: 2 }));
 			expect(
-				(yield* journal.page(undefined)).toSorted(
+				(yield* journal.page()).toSorted(
 					(one, other) => ids.indexOf(one.id) - ids.indexOf(other.id)
 				)
 			).toEqual(kept);
-			const [first, ...others] = yield* journal.page(undefined);
+			const [first, ...others] = yield* journal.page();
 			expect(yield* journal.page(first?.id)).toEqual(others);
-			expect((yield* journal.page(undefined, 2500)).map(({ id }) => id).toSorted()).toEqual(
+			expect((yield* journal.since(2500)).map(({ id }) => id).toSorted()).toEqual(
 				['zzz', '~run'].toSorted()
 			);
 			const events = yield* journal.events(['zzz', 'nobody']);
