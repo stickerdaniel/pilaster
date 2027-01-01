@@ -71,7 +71,7 @@ const ordersBefore = (now: number) => {
 	const next = numbersFrom(11);
 	const pick = <A>(from: readonly A[]) => from[Math.floor(next() * from.length)] as A;
 	return Array.from({ length: ORDERS }, (_, nth) => {
-		const days = nth < RECENT ? next() ** 1.25 * 29.5 : 30.2 + next() * 29;
+		const days = nth < RECENT ? next() ** 1.25 * 29 : 30.2 + next() * 29;
 		const [product, , price] = products[pick(POPULAR)] ?? products[0];
 		const [customer] = pick(customers);
 		const pieces = 1 + Math.floor(next() * 9);
