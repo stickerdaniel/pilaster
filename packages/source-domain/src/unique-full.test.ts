@@ -102,6 +102,22 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 			)
 		);
 
+		test('a list that needs ten minutes for its rows takes new values then', () =>
+			timed((jump) =>
+				Effect.gen(function* () {
+					const serve = yield* filledBefore();
+					const isOpen = yield* Deferred.make<void>();
+					const club = yield* serve({ version: 1, isEarly: true, storeOver: rowsHeld(isOpen) });
+					yield* refused(club, jump);
+					yield* jump('10 minutes');
+					yield* Effect.sleep('200 millis');
+					expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(FILLING);
+					yield* Deferred.succeed(isOpen, undefined);
+					expect(yield* refusedOnceFull(club, next)).toEqual(takenBy('old'));
+					yield* club.ada.CreateMember(free);
+				})
+			));
+
 		test('a server that stops before the last rows leaves the value with its member', () =>
 			timed((jump) =>
 				Effect.gen(function* () {
