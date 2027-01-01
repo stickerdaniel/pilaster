@@ -39,7 +39,7 @@ const run = <A, E>(scenario: Scenario<A, E>) =>
 
 const LONG = 90_000;
 const ROWS = /^Supplying\.SupplyRows\d*Projection\//;
-const HALF = /^Supplying\.SupplyRows1Projection\/.*s[5-9] bfConsumerReady$/;
+const THREE = /^Supplying\.SupplyRows1Projection\/.*s5 bfStart$/;
 const VIEWS = /^Supplying\.Supply(Log|Changes)View\//;
 
 const staysEmpty = ({ places }: Supplies) =>
@@ -390,13 +390,13 @@ test.concurrent.each([
 				yield* database.atRest;
 				yield* first.stop;
 				const gate = yield* held;
-				let waits = { empty: ROWS, 'partly full': HALF }[start];
+				let waits = { empty: ROWS, 'partly full': THREE }[start];
 				const { ada } = yield* database.serve({
 					version: 1,
 					hold: (object, method) => (waits?.test(`${object} ${method}`) ? gate.wait : Effect.void)
 				});
 				const rows = Effect.map(database.idsIn('Supplies.1'), (ids) => ids.length);
-				const wanted = { empty: 0, 'partly full': 15, full: 30 }[start];
+				const wanted = { empty: 0, 'partly full': 27, full: 30 }[start];
 				yield* eventually(rows, (count) => count === wanted, '60 seconds');
 				waits ??= ROWS;
 				yield* ada.DeleteProduct({ id: 'mug' });

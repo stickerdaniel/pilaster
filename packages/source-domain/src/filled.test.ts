@@ -7,6 +7,7 @@ import * as Result from 'effect/Result';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
+import * as Struct from 'effect/Struct';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { ListFilling, RecordStore } from './index.ts';
@@ -92,10 +93,7 @@ const everyMember = {
 const openTown = Effect.gen(function* () {
 	const { client } = yield* postgres.emptyDatabase;
 	const database: typeof client = Layer.succeedContext(yield* Layer.build(client));
-	return Effect.fnUntraced(function* (
-		versions: Parameters<typeof clubsAt>[0] = {},
-		held: string = 'nothing'
-	) {
+	return Effect.fnUntraced(function* (versions: Parameters<typeof clubsAt>[0] = {}, held = /^$/) {
 		const server = yield* Scope.make();
 		yield* Effect.addFinalizer(() => Scope.close(server, Exit.void));
 		const gate = Latch.makeUnsafe();
@@ -104,8 +102,7 @@ const openTown = Effect.gen(function* () {
 			live.pipe(
 				Layer.provide(
 					oneProcessWith({
-						hold: (object, method) =>
-							method === 'bfStart' && object.includes(held) ? gate.await : Effect.void
+						hold: (object, method) => (held.test(`${object} ${method}`) ? gate.await : Effect.void)
 					}).pipe(Layer.provide(database), Layer.orDie)
 				),
 				Layer.provide(Layer.provide(writingLate, layerPostgres(database)))
@@ -152,7 +149,7 @@ test(
 				const first = yield* serve();
 				yield* keepThree(first);
 				yield* first.stop;
-				const next = yield* serve({ members: 1 }, 'Member');
+				const next = yield* serve({ members: 1 }, /Member.* bfStart$/);
 				for (const after of [null, 'ann'])
 					expect(yield* Effect.flip(next.namesIn({ after }))).toBeInstanceOf(ListFilling);
 				yield* next.release;
@@ -171,7 +168,7 @@ test(
 				const first = yield* serve();
 				yield* keepThree(first);
 				yield* first.stop;
-				const next = yield* serve({ clubs: 1 }, 'Club');
+				const next = yield* serve({ clubs: 1 }, /Club.* bfStart$/);
 				const withClub = { fields: ['name', 'clubId'] };
 				expect(yield* Effect.flip(next.namesIn(withClub))).toBeInstanceOf(ListFilling);
 				expect(yield* next.namesIn()).toEqual(['Ann', 'Ben', 'Cem']);
@@ -204,6 +201,32 @@ test(
 				yield* first.stop;
 				const again = yield* serve();
 				expect(yield* again.namesIn()).toEqual(['Ann', 'Ben', 'Cem']);
+			})
+		),
+	LONG
+);
+
+test(
+	'a record that the server cannot read yet keeps no other one out of the new table',
+	() =>
+		run(
+			Effect.gen(function* () {
+				const serve = yield* openTown;
+				const first = yield* serve();
+				yield* keepThree(first);
+				yield* first.stop;
+				const next = yield* serve({ members: 1 }, /ben bf\w+$/);
+				const listed = Effect.map(
+					next.ada.MemberPage({
+						...Struct.pick(everyMember, ['search', 'filters', 'sort', 'after']),
+						take: 25
+					}),
+					({ entries }) => entries.map(({ record }) => record.name)
+				);
+				expect(yield* eventually(listed, (names) => names.length === 2)).toEqual(['Ann', 'Cem']);
+				expect(yield* Effect.flip(next.namesIn())).toBeInstanceOf(ListFilling);
+				yield* next.release;
+				expect(yield* eventually(next.namesIn(), () => true)).toEqual(['Ann', 'Ben', 'Cem']);
 			})
 		),
 	LONG

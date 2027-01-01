@@ -122,7 +122,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		named: Named,
 		release: string,
 		on: readonly Domain.Event.Any[] = events
-	) => Domain.Projection(`${named}${release}` as Named, { from, key: Schema.String, keyOf, on });
+	) => Domain.Projection(`${named}${release}` as Named, { from, key: aggregate, on });
 	const [rows, past] = [`${name}Rows` as `${N}Rows`, `${name}Past`];
 	const Rows = hearing(rows, release);
 	const Past = link && hearing(past, release);
