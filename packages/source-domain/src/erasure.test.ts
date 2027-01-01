@@ -231,11 +231,13 @@ test.concurrent(
 	() =>
 		run((database) =>
 			Effect.gen(function* () {
-				let failures = 0;
-				const { ada, heard } = yield* database.serve({
+				const named = 'Customer mug was deleted and still holds values';
+				const heard: string[] = [];
+				const { ada } = yield* database.serve({
+					heard,
 					before: (step) =>
 						Effect.suspend(() =>
-							step === 'forgetRows' && failures++ === 0
+							step === 'forgetRows' && !heard.join('\n').includes(named)
 								? Effect.die('The table is locked')
 								: Effect.void
 						)
@@ -243,7 +245,7 @@ test.concurrent(
 				yield* keepCustomer(ada, 'mug');
 				yield* ada.DeleteCustomer({ id: 'mug' });
 				yield* isFinished(ada, 'mug');
-				expect(heard.join('\n')).toContain('Customer mug was deleted and still holds values');
+				expect(heard.join('\n')).toContain(named);
 				yield* staysEmpty(database);
 			})
 		),
