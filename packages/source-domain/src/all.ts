@@ -75,7 +75,7 @@ import type { NeededBy } from './work.ts';
 type AnyLayer = Layer.Layer<never, unknown, unknown>;
 
 type KeysOf<Tag> = Tag extends string ? DecisionKey<Tag> : never;
-interface EachDecision<C, Reads extends string> extends Context.Key<
+export interface EachDecision<C, Reads extends string> extends Context.Key<
 	KeysOf<C['tag' & keyof C]>,
 	unknown
 > {
@@ -176,15 +176,16 @@ export interface All<
 	Session extends Right = Right,
 	Person extends Actor = Actor
 > {
-	readonly aggregates: ReadonlyArray<
-		| { [I in keyof Rs]: AggregateIn<Rs[I]> | EndsIn<Rs[I]>[number] }[number]
-		| RunStore<Session>
-		| DeskStore<Session>
-		| MarksStore<Session>
-		| typeof PilasterImports
-		| typeof PilasterImportPart
-		| typeof PilasterTeam
-	>;
+	readonly aggregates: readonly [
+		...{ readonly [I in keyof Rs]: AggregateIn<Rs[I]> },
+		RunStore<Session>,
+		DeskStore<Session>,
+		MarksStore<Session>,
+		typeof PilasterImports,
+		typeof PilasterImportPart,
+		typeof PilasterTeam,
+		...Array<{ [I in keyof Rs]: EndsIn<Rs[I]>[number] }[number]>
+	];
 	readonly decisions: [ListedTwice<Rs>] extends [never]
 		? readonly [
 				EachDecision<
@@ -195,30 +196,30 @@ export interface All<
 		: readonly [Mistake<`Records.all takes ${ListedTwice<Rs>} twice`>];
 	readonly views: ReadonlyArray<{ [I in keyof Rs]: ViewsIn<Rs[I]>[number] }[number]>;
 	readonly projections: ReadonlyArray<Rs[number]['projections'][number]>;
-	readonly queries: ReadonlyArray<
-		| { [I in keyof Rs]: QueriesIn<Rs[I]>[number] }[number]
-		| RunAnswers<Session>
-		| RunResults<Session>
-		| ImportCheck<Session>
-		| ImportLeftOut<Session>
-		| PulseQuery<Session>
-		| SearchQuery<Session>
-		| LinkedPast<Session>
-	>;
-	readonly policies: ReadonlyArray<
-		| RunBegins<Session>
-		| DeskTidy<Session>
-		| typeof PilasterTidyTeam
-		| Rs[number]['policies'][number]
-	>;
+	readonly queries: readonly [
+		...Array<{ [I in keyof Rs]: QueriesIn<Rs[I]>[number] }[number]>,
+		RunAnswers<Session>,
+		RunResults<Session>,
+		ImportCheck<Session>,
+		ImportLeftOut<Session>,
+		PulseQuery<Session>,
+		SearchQuery<Session>,
+		LinkedPast<Session>
+	];
+	readonly policies: readonly [
+		RunBegins<Session>,
+		DeskTidy<Session>,
+		typeof PilasterTidyTeam,
+		...Array<Rs[number]['policies'][number]>
+	];
 	readonly sagas: readonly [typeof PilasterRunWork, typeof PilasterOldNotices];
-	readonly rewrites: ReadonlyArray<
-		| RunForget<Session>
-		| typeof PilasterEmptyPart
-		| DeskForget<Session>
-		| MarksForget<Session>
-		| Rs[number]['rewrites'][number]
-	>;
+	readonly rewrites: readonly [
+		RunForget<Session>,
+		typeof PilasterEmptyPart,
+		DeskForget<Session>,
+		MarksForget<Session>,
+		...Array<Rs[number]['rewrites'][number]>
+	];
 	readonly compactions: readonly [DeskKeep<Session>, MarksKeep<Session>, typeof PilasterKeepTeam];
 	readonly layer: Layer.Layer<
 		Layer.Success<Rs[number]['layer'] | OwnLayer<Rs, Person>>,

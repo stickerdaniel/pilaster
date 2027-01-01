@@ -1,4 +1,4 @@
-export type { All } from './all.ts';
+export type { All, EachDecision } from './all.ts';
 export { connect } from './connect.ts';
 export { snapshotOf } from './flat.ts';
 export { historyOf } from './history.ts';
