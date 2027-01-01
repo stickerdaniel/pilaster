@@ -2,8 +2,10 @@ import { Component } from 'effect/ui';
 import { loadChoosing } from '#repo/components/internal';
 import type { AnyAction } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
+import { loadDrawerHere } from '../action/late-drawer.ts';
 import { loadCells } from '../cells/late-cells.ts';
 import { weighs, type Kit } from './kit.ts';
+import { loadSwitchFor } from './late-languages.ts';
 import { loadUseFor } from './late-use.ts';
 import { linkKindsAt } from './link-kinds.ts';
 import type { AnyRoutes } from './routes.ts';
@@ -46,6 +48,7 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 		files: boolean,
 		several: boolean,
 		copies: boolean,
+		loadLanguages: ReturnType<typeof loadSwitchFor>,
 		leaving?: AnyAction
 	) =>
 		Component.lazy(`${resourceName}Form${kind}`, () =>
@@ -57,7 +60,9 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 				leaving && import('./hanging.ts').then(({ hangingOf }) => hangingOf(kit, leaving)),
 				loadLinks(),
 				copies ? import('./copied.ts') : undefined,
-				loadUseFor(resource.schema)
+				loadUseFor(resource.schema),
+				loadLanguages?.(),
+				loadDrawerHere()
 			]).then(([{ recordFormOf }, lines, held, rows, hangs, links, copied]) => {
 				const files = held?.filesFor(kit);
 				const linesFor = lines?.linesFor(kit, files, rows?.severalFilesOf(kit));
@@ -71,11 +76,12 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 		const files = holdsFile(inputs);
 		const several = inputs.some(isFile);
 		const copies = resource.copies && actions.includes(create);
+		const loadLanguages = loadSwitchFor(kit, inputs);
 		const leaving =
 			actions.length === 1 ? actions.find((action) => action && weighs(action)) : undefined;
 		const held = several ? 'WithSeveralFiles' : files ? 'WithFiles' : '';
-		const kind = `${parts ? 'WithParts' : ''}${held}${copies ? 'WithCopies' : ''}${leaving?.actionName ?? ''}`;
-		return (forms[kind] ??= formWith(kind, parts, files, several, copies, leaving));
+		const kind = `${parts ? 'WithParts' : ''}${held}${copies ? 'WithCopies' : ''}${loadLanguages ? 'WithLanguages' : ''}${leaving?.actionName ?? ''}`;
+		return (forms[kind] ??= formWith(kind, parts, files, several, copies, loadLanguages, leaving));
 	};
 	const Form = formFor();
 	return {
@@ -86,6 +92,7 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 					import('./calendar-page.ts'),
 					loadCells(),
 					loadLinks(),
+					create && loadSwitchFor(kit, Object.values(kit.inputs(create)))?.(),
 					kit.load([...list, title, ...calendar.name, ...Object.keys(calendar.outlined)])
 				]).then(([{ calendarPageOf }, , links]) => calendarPageOf(kit, calendar, routes, links))
 			),
