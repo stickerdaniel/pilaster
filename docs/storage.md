@@ -568,7 +568,7 @@ Never lower the number. The same steps apply after a new language in `Admin.Lang
 
 ### After a rollback
 
-An older release writes its changes into the older table alone. When the newer release starts again, its server compares each table with the events and writes the rows that are missing or old. It does the same after a deploy with several runners, where an older one served beside a newer one. Afterwards it looks every 30 seconds for records that were saved in between. Until you raise `version` by one more, a later change of such a record can take that long to reach the list.
+An older release writes its changes into the older table alone. When the newer release starts again, its server compares each table with the events and writes the rows that are missing or old. It does the same after a deploy with several runners, where an older one served beside a newer one. Afterwards it looks every 30 seconds, and at the start of each export, for records that were saved in between. Until you raise `version` by one more, a later change of such a record can take that long to reach the list.
 
 The server finds the events when they stand in the same database as the tables, as in the shop above. A list over `Records.ByHand` is left out, because its pages read a log that Domain fills. Raise `version` of such a resource by one after each way back, and after a deploy where an older runner served beside a newer one.
 
