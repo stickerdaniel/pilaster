@@ -2,7 +2,7 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
-import { isFoundBy } from '#repo/core/internal';
+import { isFoundBy, wholeFirst } from '#repo/core/internal';
 import { Avatar } from './avatar.ts';
 import {
 	comboboxFace,
@@ -101,7 +101,9 @@ export const WholeCombobox = Html.component({
 				id,
 				open,
 				items: offered,
-				filteredItems: h.props.filtered ? undefined : offered.filter(({ label }) => isFound(label)),
+				filteredItems: h.props.filtered
+					? undefined
+					: offered.filter(({ label }) => isFound(label)).sort(wholeFirst(text)),
 				value: chosen?.value ?? null,
 				inputValue: text,
 				inputInPopup: true,

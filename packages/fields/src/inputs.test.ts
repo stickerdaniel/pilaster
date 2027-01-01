@@ -23,6 +23,7 @@ const fill = Effect.fn(function* (
 		readonly label?: string;
 		readonly look?: 'open' | 'readOnly' | 'busy' | 'help' | 'error' | 'bare';
 		readonly fails?: () => boolean;
+		readonly entries?: ReadonlyArray<{ readonly id: string; readonly label: string }>;
 		readonly slow?: boolean;
 		readonly refused?: boolean;
 	} = {}
@@ -437,6 +438,25 @@ test('a record from the search of the source keeps its name beside the first one
 			]);
 		})
 	));
+
+test.each([
+	['muller', '["plain"]'],
+	['MÜLLER', '["marked"]']
+])('a person who types %s and presses Enter gets the record of this name', (typed, expected) =>
+	run(
+		Effect.gen(function* () {
+			const entries = ['marked Müller', 'plain Muller'].map((each) => {
+				const [id = '', label = ''] = each.split(' ');
+				return { id, label };
+			});
+			const form = yield* fill('editorIds', { entries });
+			yield* form.click(trigger('Editors (optional)'));
+			yield* form.type(trigger('Editors (optional)'), typed);
+			yield* form.press('Enter');
+			expect(form.draft()).toBe(expected);
+		})
+	)
+);
 
 test('a person whom the source refuses the records reads why, and keeps the chosen ones', () =>
 	run(

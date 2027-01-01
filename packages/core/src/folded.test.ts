@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { folded, isFoundBy } from './folded.ts';
+import { folded, isFoundBy, wholeFirst } from './folded.ts';
 import { inOrder } from './reference-list.ts';
 
 test.each([
@@ -52,6 +52,15 @@ test.each(['\u0f73', '\u0f81', '\u3099', '\u05b0', '\u0315'])(
 		}
 	}
 );
+
+test.each([
+	['muller nook', ['Muller Nook', 'Müller Nook', 'Muller Nook 2']],
+	[' MÜLLER NOOK ', ['Müller Nook', 'Muller Nook', 'Muller Nook 2']],
+	['nook', ['Müller Nook', 'Muller Nook', 'Muller Nook 2']]
+])('a person who types %j is offered %j', (typed, expected) => {
+	const offered = ['Müller Nook', 'Muller Nook', 'Muller Nook 2'].map((label) => ({ label }));
+	expect(offered.sort(wholeFirst(typed)).map(({ label }) => label)).toEqual(expected);
+});
 
 test.each([
 	['strasse', 'Große Straße', true],

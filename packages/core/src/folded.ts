@@ -26,6 +26,13 @@ export const folded = (text: string) =>
 				.normalize('NFC')
 		: text.toLowerCase();
 
+export const wholeFirst = (typed: string) => {
+	const sought = typed.trim().toLowerCase();
+	const isWhole = (each: { readonly label: string }) => each.label.toLowerCase() === sought;
+	return (a: { readonly label: string }, b: { readonly label: string }) =>
+		Number(isWhole(b)) - Number(isWhole(a));
+};
+
 const bare = (text: string) => folded(text).replace(/[\p{P}\p{Z}]/gu, '');
 
 export const isFoundBy = (typed: string) => {

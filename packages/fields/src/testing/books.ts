@@ -121,6 +121,7 @@ export const bookChoices = (
 		readonly fails?: () => boolean;
 		readonly slow?: boolean;
 		readonly refused?: boolean;
+		readonly entries?: Choices['entries'];
 	} = {}
 ) =>
 	ReadChoices.toLayer(({ field, follows, search }) =>
@@ -129,6 +130,7 @@ export const bookChoices = (
 			if (options.slow) yield* Effect.sleep('1 second');
 			const { refused = false, fails = () => refused } = options;
 			if (fails()) return yield* new ChoicesUnread({ refused });
+			if (options.entries) return { entries: options.entries, complete: true };
 			return choicesIn(field, follows ?? {}, search);
 		})
 	);

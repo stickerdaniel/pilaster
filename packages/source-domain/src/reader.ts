@@ -51,6 +51,7 @@ import {
 	tellsWaiting,
 	textsOf,
 	whereOf,
+	wholeFirst,
 	ROWS_AT_ONCE,
 	wordsOf,
 	type After,
@@ -1427,14 +1428,16 @@ export const readerOf = <N extends string>(
 				);
 			const offered = isInside ? entries.filter(({ id }) => id !== other) : entries;
 			return {
-				entries: offered.map((record) => ({
-					id: record.id,
-					label: (named && titleIn(target, record)) || record.id,
-					...noteOn(record),
-					...detailOn(record),
-					...bringsOn(record),
-					...(taken.has(record.id) && { taken: true })
-				})),
+				entries: offered
+					.map((record) => ({
+						id: record.id,
+						label: (named && titleIn(target, record)) || record.id,
+						...noteOn(record),
+						...detailOn(record),
+						...bringsOn(record),
+						...(taken.has(record.id) && { taken: true })
+					}))
+					.sort(wholeFirst(search)),
 				complete: term === '' && next === null
 			};
 		});
