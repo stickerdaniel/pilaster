@@ -390,13 +390,15 @@ import { SignedIn } from './session.ts';
 import { ProductRecord } from './shop.ts';
 import { SupplierRecord } from './suppliers.ts';
 
+const Supply = Schema.Struct({
+	productId: Schema.String.pipe(Admin.refersTo(() => ProductRecord.schema)),
+	supplierId: Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)),
+	cost: Schema.Int.check(Schema.isGreaterThan(0)),
+	orderNumber: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('')))
+});
+
 export class SupplyRecord extends Records.Link('Supply', {
-	schema: Schema.Struct({
-		productId: Schema.String.pipe(Admin.refersTo(() => ProductRecord.schema)),
-		supplierId: Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)),
-		cost: Schema.Int.check(Schema.isGreaterThan(0)),
-		orderNumber: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('')))
-	}),
+	schema: Supply,
 	between: ['productId', 'supplierId'],
 	right: SignedIn
 }) {}
@@ -817,18 +819,22 @@ import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
+const Room = Schema.Struct({ id: Schema.String, name: Schema.String });
+
 export class RoomRecord extends Records.Aggregate('Room', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Room,
 	right: SignedIn
 }) {}
 
+const Repair = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)),
+	urgent: Schema.Boolean
+});
+
 export class RepairRecord extends Records.Aggregate('Repair', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		title: Schema.String,
-		roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)),
-		urgent: Schema.Boolean
-	}),
+	schema: Repair,
 	right: SignedIn
 }) {}
 
@@ -876,12 +882,14 @@ import * as Schema from 'effect/Schema';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
+const LostItem = Schema.Struct({
+	id: Schema.String,
+	code: Schema.String,
+	handedOut: Schema.Boolean
+});
+
 export class LostItemRecord extends Records.Aggregate('LostItem', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		code: Schema.String,
-		handedOut: Schema.Boolean
-	}),
+	schema: LostItem,
 	right: SignedIn
 }) {}
 
@@ -1030,8 +1038,10 @@ export class MayCurate extends RpcMiddleware.Service<MayCurate, { requires: Curr
 	{ error: NotAllowed }
 ) {}
 
+const Order = Schema.Struct({ id: Schema.String, number: Schema.String, city: Schema.String });
+
 export class OrderRecord extends Records.Aggregate('Order', {
-	schema: Schema.Struct({ id: Schema.String, number: Schema.String, city: Schema.String }),
+	schema: Order,
 	right: SignedIn
 }) {}
 
