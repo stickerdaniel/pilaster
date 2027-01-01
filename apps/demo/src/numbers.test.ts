@@ -110,7 +110,7 @@ test('a list without its period counts the last 30 days, and a click brings the 
 			const session = yield* opens(yield* startDemo(few), '/bookings');
 			expect(footOf(session)).toBe('10 bookings');
 			expect(cardOf(session, EndedPerDay)).toMatch(
-				/^Bookings ended, last 30 days\+67%.*5bookingsPrevious 3/
+				/^Bookings ended, last 30 days\+150%.*5bookingsPrevious 2/
 			);
 			const [bars] = [yield* barsOf(session)];
 			expect(bars).toHaveLength(30);

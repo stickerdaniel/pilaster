@@ -8,7 +8,7 @@ import {
 	type OrPresent,
 	type Present
 } from './filter.ts';
-import { isNamed, ownTimeZone, type During, type Recent } from './period.ts';
+import { isNamed, isWithToday, ownTimeZone, type During, type Recent } from './period.ts';
 import type { ListedIn, RecordOf, ReferenceOf } from './record.ts';
 import { SAVED_VIEW } from './address-names.ts';
 import {
@@ -165,7 +165,7 @@ export const askedIn = (resource: AnyResource, address: object) => {
 };
 
 const sentTime = (value: unknown) => {
-	if (isNamed(value)) return { during: value, zone: ownTimeZone() };
+	if (isNamed(value) || isWithToday(value)) return { during: value, zone: ownTimeZone() };
 	return isSpan(value) ? momentsOf(value) : value;
 };
 

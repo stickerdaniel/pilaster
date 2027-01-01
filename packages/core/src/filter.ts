@@ -8,7 +8,7 @@ import { holdsReferences, holdsSeveral, kindSetFor, relationOf } from './field.t
 import { fileIn, type IsAttachment } from './file.ts';
 import { midnight } from './day.ts';
 import { textsOf, type TextsOf } from './languages.ts';
-import { During, TimeWord, When, type Named } from './period.ts';
+import { During, TimeWord, When, WithToday, type Named } from './period.ts';
 import type { TargetOf } from './record.ts';
 import type { CountryField } from './texts.ts';
 
@@ -30,7 +30,7 @@ type IsAnyText<Text extends string> =
 	Record<never, never> extends Readonly<Record<Text, 1>> ? true : false;
 type TextFilter = Contains | Span<string> | null | Present;
 
-export type AskedTime = Named | Span<string>;
+export type AskedTime = Named | WithToday | Span<string>;
 
 type Narrowed<Value, Time = During> = Value extends number
 	? When | Span<number> | Time
@@ -150,11 +150,11 @@ const sent = {
 };
 const FORMATS = {
 	sent,
-	asked: { ...sent, time: Schema.Union([TimeWord, Days]) },
+	asked: { ...sent, time: Schema.Union([TimeWord, WithToday, Days]) },
 	written: {
 		number: spanWritten(Numbers, (text) => (text.trim() === '' ? NaN : Number(text))),
 		day: daysWritten,
-		time: Schema.Union([TimeWord, daysWritten]),
+		time: Schema.Union([TimeWord, WithToday, daysWritten]),
 		text: written(
 			Text,
 			(contains) => ({ contains: contains === ` ${PRESENT}` ? PRESENT : contains }),

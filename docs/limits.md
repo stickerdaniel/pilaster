@@ -18,6 +18,8 @@ What version 0.1 does not have, and what to do instead.
 | words of the admin in another language than English                                              | none, only the titles and texts of your fields                                                              |
 | a field in use only while another record with this link exists                                   | a check in an action of your own                                                                            |
 | a field that the server adds up, such as the total of a booking                                  | a [cell of your own](resources.md#change-a-cell-or-a-page) that adds up the parts of the record             |
+| a call to an address of yours when a record changes                                              | a [program that listens](another-program.md#hear-of-a-change), or a policy of yours that sends the call     |
+| a page where a person makes a key for [another program](another-program.md)                      | a key in the environment of the server, with a layer of yours that compares it                              |
 | more than 1,000 moves into one gap of an [order](resources.md#an-order-that-people-make)         | "Move both neighbours first.", which makes the gap wide again                                               |
 | handles in a list with [all rows on one page](resources.md#all-rows-on-one-page)                 | "Move to …" in the menu of the row                                                                          |
 
