@@ -45,14 +45,20 @@ test('a person at a wide window edits a record without the code of a drawer', as
 	expect(asked).toEqual([]);
 });
 
-test('the drawer of a phone is on its way before a press, and the form opens in it', async ({
+test('the drawer of a phone is on its way together with the form, which opens in it', async ({
 	page,
 	few
 }) => {
 	await page.setViewportSize(PHONE);
 	const { asked, release } = await holdDrawer(page);
+	const form = Promise.withResolvers<void>();
+	await page.route('**/assets/record-*.js', async (route) => {
+		await form.promise;
+		await route.fallback();
+	});
 	await open(page, few, { path: RECORD });
 	await expect.poll(() => asked.length).toBe(1);
+	form.resolve();
 	await editOnPhone(page);
 	await expect(page).toHaveURL(/\/edit$/);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
