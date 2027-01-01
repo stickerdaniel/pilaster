@@ -146,6 +146,15 @@ const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
 		);
 	});
 
+	const removeFrom = Effect.fnUntraced(function* (
+		{ table, isPast }: Target,
+		gone: readonly string[]
+	) {
+		if (isPast || gone.length === 0) return;
+		const standing = yield* table.seen(gone);
+		yield* deletions.forget(aggregateName, [...standing.keys()]);
+	});
+
 	const withoutEnd = Effect.fnUntraced(function* (
 		{ table, isPast }: Target,
 		gone: readonly string[]
@@ -221,6 +230,7 @@ const lookerOf = Effect.fnUntraced(function* (listed: Listed) {
 			const ids = lacking.map(({ id }) => id);
 			const gone = new Set((yield* deletions.among(aggregateName, ids)).map(({ id }) => id));
 			for (const id of gone) look.unread.delete(id);
+			yield* removeFrom(target, [...gone]);
 			const endless = new Set(yield* withoutEnd(target, [...gone]));
 			const due = lacking.filter(({ id }) => !gone.has(id) || endless.has(id));
 			const written = (yield* Effect.forEach(Arr.chunksOf(due, READ_AT_ONCE), (part) =>

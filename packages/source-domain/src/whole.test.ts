@@ -11,6 +11,7 @@ import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
+import { connect } from './connect.ts';
 import { FileStore } from './files/index.ts';
 import { ListFilling, RecordMissing, RecordStore, snapshotOf } from './index.ts';
 import { listedFor } from './origin.ts';
@@ -119,6 +120,8 @@ const innAt = ({
 	class InnApi extends Domain.Api('InnApi', { model: Inn }) {}
 	return {
 		InnApi,
+		Guests,
+		GuestRecord,
 		schemas: [GuestRecord.schema, StayRecord.schema],
 		live: resources.guards.pipe(
 			Layer.provideMerge(Inn.layer(resources.layer)),
@@ -184,7 +187,7 @@ const openInn = Effect.gen(function* () {
 	} = {}) {
 		const server = yield* Scope.make();
 		yield* Effect.addFinalizer(() => Scope.close(server, Exit.void));
-		const { InnApi, live, schemas } = innAt(release);
+		const { InnApi, Guests, GuestRecord, live, schemas } = innAt(release);
 		const told: string[] = [];
 		const built = yield* Layer.build(
 			live.pipe(
@@ -228,7 +231,40 @@ const openInn = Effect.gen(function* () {
 				sql`SELECT 1 FROM ${sql(DELETIONS_NAME)} WHERE id = ${id} AND due IS NULL`,
 				(found) => found.length === 1
 			);
-		return { ada, guests, exported, full, erased, told, stop: Scope.close(server, Exit.void) };
+		const openPage = Effect.gen(function* () {
+			const house = connect(InnApi);
+			const { list, run } = yield* Effect.provide(
+				house.source(Guests),
+				yield* Layer.build(
+					house.layer.pipe(
+						Layer.provide(InnApi.layerClientInProcess),
+						Layer.provide([carry('ada'), Layer.succeedContext(built)])
+					)
+				)
+			);
+			const sort = { by: 'name', descending: false } as const;
+			return {
+				list: Effect.map(list({ search: '', filters: {}, sort, take: 25 }, null), ({ entries }) =>
+					entries.map(({ record }) => record.name)
+				),
+				rename: (id: string, revision: number, name: string) =>
+					run(
+						{ command: GuestRecord.Update } as never,
+						{ id, revision, changes: { name } } as never,
+						{ commandId: `${id} ${revision}` }
+					)
+			};
+		});
+		return {
+			ada,
+			guests,
+			openPage,
+			exported,
+			full,
+			erased,
+			told,
+			stop: Scope.close(server, Exit.void)
+		};
 	});
 	const rowsIn = (resource: string, version?: number) =>
 		Effect.map(rowsAt(sql, resource, version), (rows) => rows.filter(({ row }) => row !== null));
@@ -447,40 +483,85 @@ test(
 	LONG
 );
 
+const goBackFrom = Effect.fnUntraced(function* (
+	{ serve, rowsIn, consumers }: Effect.Success<typeof openInn>,
+	version: number
+) {
+	let isStuck = false;
+	const newer = yield* serve({
+		version,
+		greets: true,
+		change: ({ table }) => ({
+			table: (shape) =>
+				Effect.map(table(shape), (opened) => ({
+					...opened,
+					write: (rows) => Effect.suspend(() => (isStuck ? Effect.never : opened.write(rows)))
+				}))
+		})
+	});
+	for (const id of ['ann', 'ben']) yield* newer.ada.CreateGuest({ id, name: id });
+	yield* eventually(rowsIn('Guests', version), (rows) => rows.length === 2);
+	yield* eventually(consumers('in:'), (waiting) => waiting.length === 0);
+	isStuck = true;
+	yield* (newer.ada as unknown as Anything)['GreetGuest']!({ id: 'ann' });
+	yield* eventually(consumers('in:'), (waiting) => waiting.length === 1);
+	yield* newer.stop;
+	const older = yield* serve();
+	yield* older.full;
+	return older;
+});
+
+test.concurrent.each([0, 1])(
+	'after the way back from version %i, a save that the queue holds fails one read of its page',
+	(version) =>
+		run(
+			Effect.gen(function* () {
+				const older = yield* goBackFrom(yield* openInn, version);
+				const { list, rename } = yield* older.openPage;
+				expect(yield* list).toEqual(['ann', 'ben']);
+				yield* rename('ann', 2, 'Anna');
+				expect(yield* Effect.flip(list)).toMatchObject({ _tag: 'TimedOut' });
+				expect(yield* list).toEqual(['Anna', 'ben']);
+				yield* rename('ben', 1, 'Benno');
+				expect(yield* list).toEqual(['Anna', 'Benno']);
+			})
+		),
+	LONG
+);
+
+test.each([0, 1])(
+	'after the way back from version %i, a record deleted for good leaves the list and the files',
+	(version) =>
+		run(
+			Effect.gen(function* () {
+				const inn = yield* openInn;
+				const older = yield* goBackFrom(inn, version);
+				yield* older.ada.ArchiveGuest({ id: 'ann' });
+				yield* eventually(seenIn(older), (found) => found.some((guest) => guest.archivedBy));
+				yield* older.ada.DeleteGuest({ id: 'ann' });
+				yield* eventually(seenIn(older), (found) => found.length === 1);
+				expect(yield* older.exported).toEqual(['ben']);
+				expect(yield* inn.consumers('in:')).toEqual(['Inn.GuestTableProjection']);
+			})
+		),
+	LONG
+);
+
 test(
 	'an event of a newer release in the queue keeps no later save out of the older list',
 	() =>
 		run(
 			Effect.gen(function* () {
-				const { serve, rowsIn, consumers } = yield* openInn;
-				let isStuck = false;
-				const newer = yield* serve({
-					version: 1,
-					greets: true,
-					change: ({ table }) => ({
-						table: (shape) =>
-							Effect.map(table(shape), (opened) => ({
-								...opened,
-								write: (rows) => Effect.suspend(() => (isStuck ? Effect.never : opened.write(rows)))
-							}))
-					})
-				});
-				yield* newer.ada.CreateGuest({ id: 'ann', name: 'ann' });
-				yield* eventually(rowsIn('Guests', 1), (rows) => rows.length === 1);
-				yield* eventually(consumers('in:'), (waiting) => waiting.length === 0);
-				isStuck = true;
-				yield* (newer.ada as unknown as Anything)['GreetGuest']!({ id: 'ann' });
-				yield* eventually(consumers('in:'), (waiting) => waiting.length === 1);
-				yield* newer.stop;
-				const older = yield* serve();
-				yield* older.full;
+				const inn = yield* openInn;
+				const { serve, consumers } = inn;
+				const older = yield* goBackFrom(inn, 1);
 				yield* older.ada.UpdateGuest({ id: 'ann', revision: 2, changes: { name: 'Anna' } });
 				yield* eventually(older.guests, ([ann]) => ann?.name === 'Anna');
 				expect(yield* consumers('in:')).toEqual(['Inn.GuestTableProjection']);
-				expect(yield* eventually(older.exported, () => true)).toEqual(['Anna']);
+				expect(yield* eventually(older.exported, () => true)).toEqual(['Anna', 'ben']);
 				yield* older.stop;
 				const again = yield* serve({ version: 1, greets: true });
-				expect(yield* eventually(again.exported, () => true)).toEqual(['Anna']);
+				expect(yield* eventually(again.exported, () => true)).toEqual(['Anna', 'ben']);
 			})
 		),
 	LONG

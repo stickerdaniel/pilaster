@@ -129,9 +129,15 @@ const open = <A extends Domain.Api.Any>(api: A) =>
 		) => {
 			const { rejects = [], waitsFor = [] } = query.definition;
 			const call = callOf(query.queryName);
-			const asked = Effect.flatMap(Ref.get(held), (own) =>
-				call(input, waitsFor.length > 0 ? { atLeast: newest(own, atLeast) } : {})
-			);
+			const asked = Effect.flatMap(Ref.get(held), (own) => {
+				if (waitsFor.length === 0) return call(input, {});
+				const sent = newest(own, atLeast);
+				return Effect.tapError(call(input, { atLeast: sent }), (error) =>
+					Schema.is(Domain.ConsistencyTimeout)(error)
+						? Ref.update(held, (now) => now.filter((receipt) => !sent.includes(receipt)))
+						: Effect.void
+				);
+			});
 			return named(asked, { rejects, middleware: query.middleware }) as Asked<Q>;
 		};
 
