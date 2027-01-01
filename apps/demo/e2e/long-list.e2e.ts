@@ -135,6 +135,23 @@ test('Home, End and the arrow keys reach the rows, and the way back from a recor
 	expect(await row(page, 704).boundingBox()).toEqual(before);
 });
 
+test('Home and End reach their row when they follow the focus at once', async ({ page, full }) => {
+	await openAll(page, full);
+	for (const [from, key, to] of [
+		[0, 'End', 999],
+		[999, 'Home', 0]
+	] as const) {
+		const link = row(page, from).getByRole('link');
+		await link.evaluate((link, key) => {
+			link.blur();
+			link.focus();
+			link.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+		}, key);
+		await expect(row(page, to).getByRole('link')).toBeFocused();
+		await expect(row(page, to)).toBeInViewport();
+	}
+});
+
 test('the row at the upper edge stays there when somebody takes a row above it out of the list', async ({
 	page,
 	start
