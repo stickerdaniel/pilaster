@@ -106,6 +106,7 @@ export const WholeCombobox = Html.component({
 				placeholder: h.props.placeholder,
 				disabled: h.props.disabled,
 				readOnly: h.props.readonly,
+				side: h.props.side,
 				align: 'start',
 				sideOffset: 4
 			},

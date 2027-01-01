@@ -46,6 +46,7 @@ export interface Note {
 	readonly bare?: boolean | undefined;
 	readonly placeholder?: string | undefined;
 	readonly opens?: boolean | undefined;
+	readonly side?: 'top' | undefined;
 }
 
 export interface Told {

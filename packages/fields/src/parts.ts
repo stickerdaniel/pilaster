@@ -166,7 +166,7 @@ export const SelectInput = <Msg>(
 	entered: Entered<Msg>,
 	items: ReadonlyArray<{ readonly value: string; readonly label: string }>
 ) => {
-	const { field, id, draft, readOnly, busy, opens, onChange } = entered;
+	const { field, id, draft, readOnly, busy, opens, side = 'bottom', onChange } = entered;
 	if (readOnly) return LockedInput(h, entered);
 	const { options, invalid, describedBy } = controlOf(entered);
 	const none = { ...NONE, label: placeholderOf(field) ?? NONE.label };
@@ -184,7 +184,7 @@ export const SelectInput = <Msg>(
 				invalid,
 				describedBy,
 				size: 'default',
-				side: 'bottom',
+				side,
 				loads: 'at once',
 				...(opens && { opens })
 			},

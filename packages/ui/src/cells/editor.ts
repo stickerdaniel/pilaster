@@ -96,6 +96,7 @@ const valueOf = (
 			label: model.label,
 			bare: true,
 			opens: drawer === null,
+			side: drawer ? 'top' : undefined,
 			invalid: told !== null && told.theirs === null,
 			...(told && { help: kit.field(field).title }),
 			onChange: (draft, label = '') => EditorMessage.Typed({ draft, label })
