@@ -30,17 +30,18 @@ const STORES = {
 const orNull = <S extends Schema.Constraint>(schema: S) =>
 	Schema.NullOr(schema).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null)));
 
+const Plan = Schema.Struct({
+	id: Schema.String,
+	stage: Schema.Literals(['draft', 'final']),
+	budget: Schema.Int,
+	cost: Schema.Int,
+	code: Schema.String,
+	offer: orNull(Schema.Number),
+	due: orNull(Schema.String.annotate({ admin: { kind: 'date' } })),
+	came: orNull(Schema.Number.annotate({ admin: { kind: 'dateTime' } }))
+});
 class PlanRecord extends Records.Aggregate('Plan', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		stage: Schema.Literals(['draft', 'final']),
-		budget: Schema.Int,
-		cost: Schema.Int,
-		code: Schema.String,
-		offer: orNull(Schema.Number),
-		due: orNull(Schema.String.annotate({ admin: { kind: 'date' } })),
-		came: orNull(Schema.Number.annotate({ admin: { kind: 'dateTime' } }))
-	}),
+	schema: Plan,
 	right: MayBorrow,
 	access: { budget: { hidden: ({ person }) => person.role === 'guest' } }
 }) {}

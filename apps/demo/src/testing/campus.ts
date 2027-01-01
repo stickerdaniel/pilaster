@@ -27,8 +27,9 @@ import { PEOPLE } from './stall.ts';
 
 const right = MayOpenRooms;
 
+const Building = Schema.Struct({ id: Schema.String, name: Schema.String });
 class BuildingRecord extends Records.Aggregate('Building', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Building,
 	right
 }) {}
 class Buildings extends Records.Resource('Buildings', {
@@ -38,13 +39,14 @@ class Buildings extends Records.Resource('Buildings', {
 }) {}
 const buildingId = Schema.String.pipe(Admin.refersTo(() => BuildingRecord.schema));
 
+const Room = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	buildingId,
+	state: Admin.Choice({ closed: 'Closed', open: 'Open' })
+});
 class RoomRecord extends Records.Aggregate('Room', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		buildingId,
-		state: Admin.Choice({ closed: 'Closed', open: 'Open' })
-	}),
+	schema: Room,
 	right
 }) {}
 class Rooms extends Records.Resource('Rooms', {
@@ -117,8 +119,9 @@ class Courses extends Records.Resource('Courses', {
 	copies: true
 }) {}
 
+const Hall = Schema.Struct({ id: Schema.String, name: Schema.String, seats: Schema.Int });
 class HallRecord extends Records.Aggregate('Hall', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String, seats: Schema.Int }),
+	schema: Hall,
 	right
 }) {}
 class Halls extends Records.Resource('Halls', {
@@ -131,14 +134,15 @@ const hallId = Schema.String.pipe(Admin.refersTo(() => HallRecord.schema));
 const sideId = Schema.String.annotate({ title: 'Side' }).pipe(
 	Admin.refersTo(() => HallRecord.schema)
 );
+const Talk = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	people: Schema.Int,
+	hallId: Schema.NullOr(hallId),
+	sideId: Schema.NullOr(sideId)
+});
 class TalkRecord extends Records.Aggregate('Talk', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		people: Schema.Int,
-		hallId: Schema.NullOr(hallId),
-		sideId: Schema.NullOr(sideId)
-	}),
+	schema: Talk,
 	right,
 	offers: {
 		hallId: { follows: ['people'], where: ({ record }) => ({ seats: { gte: record.people } }) },

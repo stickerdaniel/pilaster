@@ -46,8 +46,9 @@ import { writingTo } from './log.ts';
 import { makeBucket } from './tools.ts';
 
 const Tickets = Admin.Choice({ free: 'Free', sold: 'For sale', invited: 'By invitation' });
+const Maker = Schema.Struct({ ...Named, secret: Schema.Boolean });
 export class MakerRecord extends Records.Aggregate('Maker', {
-	schema: Schema.Struct({ ...Named, secret: Schema.Boolean }),
+	schema: Maker,
 	right: MayPlan,
 	sees: ({ lacks }) => (lacks.includes('secrets') ? { secret: false } : {})
 }) {}
@@ -197,14 +198,15 @@ class Shows extends Records.Resource('Shows', {
 	title: 'name'
 }) {}
 
+const Tour = Schema.Struct({
+	...Named,
+	scope: Admin.Choice({ regional: 'Regional', national: 'National' }),
+	region: Schema.NullOr(Schema.String),
+	guide: Admin.Languages({ en: 'English', de: 'German' }).text(Schema.String),
+	stops: Admin.Parts(Schema.Struct({ ...Named, price: Schema.Int }), { title: 'name' })
+});
 class TourRecord extends Records.Aggregate('Tour', {
-	schema: Schema.Struct({
-		...Named,
-		scope: Admin.Choice({ regional: 'Regional', national: 'National' }),
-		region: Schema.NullOr(Schema.String),
-		guide: Admin.Languages({ en: 'English', de: 'German' }).text(Schema.String),
-		stops: Admin.Parts(Schema.Struct({ ...Named, price: Schema.Int }), { title: 'name' })
-	}),
+	schema: Tour,
 	right: MayPlan,
 	sees: ({ lacks }) => (lacks.includes('everywhere') ? { region: 'north' } : {}),
 	access: { region: seldom('region') },
@@ -220,12 +222,13 @@ class Tours extends Records.Resource('Tours', {
 	title: 'name'
 }) {}
 
+const Film = Schema.Struct({
+	...Named,
+	tickets: Tickets,
+	trailer: Schema.NullOr(Admin.Attachment({ accept: ['video/mp4'], most: '20 MB' }))
+});
 class FilmRecord extends Records.Aggregate('Film', {
-	schema: Schema.Struct({
-		...Named,
-		tickets: Tickets,
-		trailer: Schema.NullOr(Admin.Attachment({ accept: ['video/mp4'], most: '20 MB' }))
-	}),
+	schema: Film,
 	right: MayPlan,
 	access: {
 		trailer: {
@@ -241,14 +244,15 @@ class Films extends Records.Resource('Films', {
 	title: 'name'
 }) {}
 
+const Stand = Schema.Struct({
+	event: Schema.String.pipe(Admin.refersTo(() => EventRecord.schema)),
+	maker: Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema)),
+	paid: Schema.Boolean,
+	fee: Schema.NullOr(Schema.Int),
+	note: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('')))
+});
 class StandRecord extends Records.Link('Stand', {
-	schema: Schema.Struct({
-		event: Schema.String.pipe(Admin.refersTo(() => EventRecord.schema)),
-		maker: Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema)),
-		paid: Schema.Boolean,
-		fee: Schema.NullOr(Schema.Int),
-		note: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('')))
-	}),
+	schema: Stand,
 	between: ['event', 'maker'],
 	right: MayPlan,
 	access: { paid: seldom('paid'), fee: seldom('fee') },
@@ -299,14 +303,15 @@ export class Outings extends Records.Resource('Outings', {
 	imports: { right: MayPlan, by: 'name' }
 }) {}
 
+const Help = Schema.Struct({
+	outing: Schema.String.pipe(Admin.refersTo(() => OutingRecord.schema)),
+	maker: Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema)),
+	paid: Schema.Boolean,
+	pay: Admin.Choice({ none: 'Nothing', half: 'Half', full: 'All of it' }),
+	note: Schema.NullOr(Schema.String)
+});
 class HelpRecord extends Records.Link('Help', {
-	schema: Schema.Struct({
-		outing: Schema.String.pipe(Admin.refersTo(() => OutingRecord.schema)),
-		maker: Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema)),
-		paid: Schema.Boolean,
-		pay: Admin.Choice({ none: 'Nothing', half: 'Half', full: 'All of it' }),
-		note: Schema.NullOr(Schema.String)
-	}),
+	schema: Help,
 	between: ['outing', 'maker'],
 	right: MayPlan,
 	access: { note: { readOnly: ({ values }) => !values.paid } },

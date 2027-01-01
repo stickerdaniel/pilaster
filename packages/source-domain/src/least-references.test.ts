@@ -10,8 +10,9 @@ import { carry, guards, Hang, Records } from './testing/gallery.ts';
 
 const { right } = Hang;
 
+const Guest = Schema.Struct({ id: Schema.String, name: Schema.String, secret: Schema.Boolean });
 class GuestRecord extends Records.Aggregate('Guest', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String, secret: Schema.Boolean }),
+	schema: Guest,
 	right,
 	sees: ({ seesAll }) => (seesAll ? {} : { secret: false })
 }) {}

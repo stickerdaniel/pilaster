@@ -19,8 +19,9 @@ import {
 const Languages = Admin.Languages({ en: 'English', de: 'German' });
 const { fields: Named } = Schema.Struct({ id: Schema.String, name: Schema.String });
 
+const Maker = Schema.Struct({ ...Named, phone: Schema.String, secret: Schema.Boolean });
 class MakerRecord extends Records.Aggregate('Maker', {
-	schema: Schema.Struct({ ...Named, phone: Schema.String, secret: Schema.Boolean }),
+	schema: Maker,
 	right: MayBorrow,
 	sees: ({ role }) => (role === 'staff' ? {} : { secret: false }),
 	access: { phone: { hidden: ({ person }) => person.role !== 'staff' } }
@@ -37,12 +38,13 @@ class Makers extends Records.Resource('Makers', {
 	lenses: [OpenMakers]
 }) {}
 
+const Deal = Schema.Struct({
+	id: Schema.String,
+	makerId: Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema)),
+	note: Schema.String
+});
 class DealRecord extends Records.Aggregate('Deal', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		makerId: Schema.String.pipe(Admin.refersTo(() => MakerRecord.schema)),
-		note: Schema.String
-	}),
+	schema: Deal,
 	right: MayBorrow
 }) {}
 class Deals extends Records.Resource('Deals', {
@@ -52,13 +54,14 @@ class Deals extends Records.Resource('Deals', {
 	search: ['makerId', 'note']
 }) {}
 
+const Letter = Schema.Struct({
+	id: Schema.String,
+	subject: Schema.String,
+	place: Schema.String,
+	sealed: Schema.Boolean
+});
 class LetterRecord extends Records.Aggregate('Letter', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		subject: Schema.String,
-		place: Schema.String,
-		sealed: Schema.Boolean
-	}),
+	schema: Letter,
 	right: MayBorrow,
 	access: {
 		subject: {
@@ -73,11 +76,12 @@ class Letters extends Records.Resource('Letters', {
 	search: ['subject', 'place']
 }) {}
 
+const Reply = Schema.Struct({
+	id: Schema.String,
+	letterId: Schema.String.pipe(Admin.refersTo(() => LetterRecord.schema))
+});
 class ReplyRecord extends Records.Aggregate('Reply', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		letterId: Schema.String.pipe(Admin.refersTo(() => LetterRecord.schema))
-	}),
+	schema: Reply,
 	right: MayBorrow
 }) {}
 class Replies extends Records.Resource('Replies', {
@@ -87,8 +91,9 @@ class Replies extends Records.Resource('Replies', {
 	search: ['letterId']
 }) {}
 
+const Poster = Schema.Struct({ id: Schema.String, title: Languages.text(Schema.String) });
 class PosterRecord extends Records.Aggregate('Poster', {
-	schema: Schema.Struct({ id: Schema.String, title: Languages.text(Schema.String) }),
+	schema: Poster,
 	right: MayBorrow
 }) {}
 class Posters extends Records.Resource('Posters', {
@@ -98,13 +103,14 @@ class Posters extends Records.Resource('Posters', {
 	search: ['title']
 }) {}
 
+const Stall = Schema.Struct({
+	...Named,
+	makerIds: Schema.Array(Schema.String)
+		.annotate({ admin: { as: 'badge' } })
+		.pipe(Admin.refersTo(() => MakerRecord.schema))
+});
 class StallRecord extends Records.Aggregate('Stall', {
-	schema: Schema.Struct({
-		...Named,
-		makerIds: Schema.Array(Schema.String)
-			.annotate({ admin: { as: 'badge' } })
-			.pipe(Admin.refersTo(() => MakerRecord.schema))
-	}),
+	schema: Stall,
 	right: MayBorrow
 }) {}
 class Stalls extends Records.Resource('Stalls', {

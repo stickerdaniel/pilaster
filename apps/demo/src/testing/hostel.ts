@@ -16,17 +16,19 @@ import { besideThePage } from './beside-the-page.ts';
 
 const right = MayListBookings;
 
+const Room = Schema.Struct({ id: Schema.String, name: Schema.String });
 class RoomRecord extends Records.Aggregate('Room', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Room,
 	right
 }) {}
 
+const Booking = Schema.Struct({
+	id: Schema.String,
+	guest: Schema.String,
+	roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema))
+});
 class BookingRecord extends Records.Aggregate('Booking', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		guest: Schema.String,
-		roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema))
-	}),
+	schema: Booking,
 	right
 }) {}
 

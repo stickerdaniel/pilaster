@@ -87,6 +87,7 @@ import {
 } from './flat.ts';
 import { FOR_TOOLS } from './for-tools.ts';
 import { late } from './late.ts';
+import { eventOf } from './generated.ts';
 import { checkOffers, checkTold, type HeldOn, type OffersOn } from './offers.ts';
 import { chosenFrom, mayOpenWith } from './origin.ts';
 import { checkWhole, namedIn, nameOfRead, type Holds } from './named.ts';
@@ -587,10 +588,10 @@ const buildAggregate = <
 	if (ruled !== undefined) refuse(ruleMistake(ruled));
 
 	const ChangedMeanwhile: ChangedMeanwhile<S> = changedMeanwhileOf(record);
-	const Created = Domain.Event(`${name}Created` as `${N}Created`, snapshot);
-	const Updated = Domain.Event(`${name}Updated` as `${N}Updated`, snapshot);
-	const Archived = Domain.Event(`${name}Archived` as `${N}Archived`, snapshot);
-	const Restored = Domain.Event(`${name}Restored` as `${N}Restored`, snapshot);
+	const Created = eventOf(`${name}Created` as `${N}Created`, snapshot);
+	const Updated = eventOf(`${name}Updated` as `${N}Updated`, snapshot);
+	const Archived = eventOf(`${name}Archived` as `${N}Archived`, snapshot);
+	const Restored = eventOf(`${name}Restored` as `${N}Restored`, snapshot);
 	const Reordered = reorderedOf<N, S>(name, options.schema);
 	const ordering = ordered && { within: withinOf(name, schema, ordered), Reordered };
 

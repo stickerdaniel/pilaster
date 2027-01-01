@@ -80,19 +80,21 @@ const hiddenAs = (field: string) => ({
 	}
 });
 
+const Supplier = Schema.Struct({ id: Schema.String, name: Schema.String });
 class SupplierRecord extends Records.Aggregate('Supplier', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Supplier,
 	right: MaySell
 }) {}
+const Product = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	serial: Schema.String,
+	cost: Schema.Number,
+	state: Admin.Choice({ draft: 'Draft', onSale: 'On sale' }),
+	supplierId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)))
+});
 class ProductRecord extends Records.Aggregate('Product', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		serial: Schema.String,
-		cost: Schema.Number,
-		state: Admin.Choice({ draft: 'Draft', onSale: 'On sale' }),
-		supplierId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => SupplierRecord.schema)))
-	}),
+	schema: Product,
 	right: MaySell,
 	access: {
 		name: hiddenAs('name'),

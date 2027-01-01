@@ -55,8 +55,9 @@ class Bays extends Records.Resource('Bays', {
 	note: ({ width }) => `${width} m wide`
 }) {}
 
+const Client = Schema.Struct({ id: Schema.String, name: Schema.String });
 class ClientRecord extends Records.Aggregate('Client', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Client,
 	right: MayOpenRooms,
 	deletes: MayChangeRooms
 }) {}

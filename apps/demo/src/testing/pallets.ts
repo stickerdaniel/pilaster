@@ -17,8 +17,9 @@ import { visit } from './app.ts';
 import { withRows } from './rows.ts';
 import { PEOPLE, type Role } from './yard.ts';
 
+const Depot = Schema.Struct({ id: Schema.String, name: Schema.String });
 class DepotRecord extends Records.Aggregate('Depot', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Depot,
 	right: MayOpenRooms
 }) {}
 

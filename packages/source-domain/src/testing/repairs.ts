@@ -36,16 +36,17 @@ export class Shops extends Records.Resource('Shops', {
 	title: 'name'
 }) {}
 
+const Machine = Schema.Struct({
+	...Named,
+	drive: Schema.NullOr(Drive),
+	insured: Schema.Boolean,
+	longest: Schema.NullOr(Schema.Int),
+	hourly: Schema.Int,
+	area: Schema.String,
+	secret: Schema.Boolean
+});
 class MachineRecord extends Records.Aggregate('Machine', {
-	schema: Schema.Struct({
-		...Named,
-		drive: Schema.NullOr(Drive),
-		insured: Schema.Boolean,
-		longest: Schema.NullOr(Schema.Int),
-		hourly: Schema.Int,
-		area: Schema.String,
-		secret: Schema.Boolean
-	}),
+	schema: Machine,
 	right: MayPlan,
 	sees: ({ lacks }) => (lacks.includes('secrets') ? { secret: false } : {})
 }) {}
@@ -152,8 +153,9 @@ export class Repairs extends Records.Resource('Repairs', {
 	imports: { right: MayPlan, by: 'name' }
 }) {}
 
+const Rental = Schema.Struct({ ...Named, machineId, hourly: Schema.Int });
 class RentalRecord extends Records.Aggregate('Rental', {
-	schema: Schema.Struct({ ...Named, machineId, hourly: Schema.Int }),
+	schema: Rental,
 	right: MayPlan,
 	derives: { hourly: 'machineId.hourly' }
 }) {}
@@ -213,14 +215,15 @@ export class Offers extends Records.Resource('Offers', {
 	title: 'name'
 }) {}
 
+const Loan = Schema.Struct({
+	machine: machineId,
+	shop: Schema.String.pipe(Admin.refersTo(() => ShopRecord.schema)),
+	hourly: Schema.NullOr(Schema.Int),
+	area: Schema.NullOr(Schema.String),
+	note: Text
+});
 export class LoanRecord extends Records.Link('Loan', {
-	schema: Schema.Struct({
-		machine: machineId,
-		shop: Schema.String.pipe(Admin.refersTo(() => ShopRecord.schema)),
-		hourly: Schema.NullOr(Schema.Int),
-		area: Schema.NullOr(Schema.String),
-		note: Text
-	}),
+	schema: Loan,
 	between: ['machine', 'shop'],
 	right: MayPlan,
 	sees: inSight,
