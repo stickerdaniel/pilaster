@@ -32,6 +32,7 @@ test('a price appears with "For sale", is needed there, and leaves with "Free"',
 	await expect(page.locator('label', { hasText: 'Seats' })).toContainText('optional');
 	await button(page, 'Save').click();
 	await expect(page.getByRole('alert')).toHaveText(['Enter a price.']);
+	await expect(field(page, 'Price')).toBeFocused();
 	await choose(page, 'Free');
 	await expect(field(page, 'Price')).toHaveCount(0);
 	await expect(page.getByText('Enter a price.')).toHaveCount(0);
@@ -90,6 +91,7 @@ test('a person who may not change the price is told before the save that it woul
 	await expect(page.getByRole('alert')).toHaveText([reason]);
 	await button(page, 'Save').click();
 	await expect(page.getByRole('alert')).toHaveText([reason]);
+	await expect(tickets(page)).toBeFocused();
 	expect(await stored(page, 'lanterns')).toMatchObject({ tickets: 'sold', price: 12 });
 	await choose(page, 'For sale');
 	await expect(page.getByRole('alert')).toHaveCount(0);
@@ -179,6 +181,7 @@ test('a price that somebody typed stays in sight when somebody else frees the ev
 	await expect(page.getByRole('alert')).toHaveText([
 		'Leave this empty. It is only used while Tickets is For sale.'
 	]);
+	await expect(field(page, 'Price')).toBeFocused();
 	await choose(page, 'For sale');
 	await button(page, 'Save').click();
 	await expect(page.getByRole('alert').first()).toContainText('Arlo Ashdown');
