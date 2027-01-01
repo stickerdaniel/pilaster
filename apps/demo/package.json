@@ -12,6 +12,7 @@
 		"cluster:stop": "./cluster.sh stop",
 		"dev": "vite",
 		"e2e": "playwright test --project=chromium",
+		"pictures": "playwright test --config=pictures/playwright.config.ts",
 		"screens": "playwright test --config=screens/playwright.config.ts",
 		"types": "tsc -p tsconfig.json"
 	},

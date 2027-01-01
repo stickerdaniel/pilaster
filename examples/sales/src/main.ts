@@ -32,7 +32,7 @@ const pages = pagesOf(ShopAdmin, {
 		.pipe(Layer.provide(ShopClient)),
 	person: CurrentPerson,
 	holds,
-	account: ({ name }) => ({ name, detail: 'Shop' })
+	account: ({ name, role }) => ({ name, detail: role === 'office' ? 'Office' : 'Warehouse' })
 });
 
 const signIn = emailSignIn(({ email, password }) =>

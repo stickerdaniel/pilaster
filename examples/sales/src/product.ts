@@ -23,5 +23,10 @@ const Product = Schema.Struct({
 
 export class ProductRecord extends Records.Aggregate('Product', {
 	schema: Product,
-	right: SignedIn
+	right: SignedIn,
+	access: {
+		price: {
+			readOnly: ({ person, values }) => person.role !== 'office' && values.price !== undefined
+		}
+	}
 }) {}
