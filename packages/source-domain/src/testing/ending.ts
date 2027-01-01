@@ -69,15 +69,15 @@ export const endingBefore = (
 		RecordStore,
 		Effect.map(
 			RecordStore,
-			({ table, counts, runs, deletions, here, notices, secretKeys, isLasting }) =>
+			({ table, counts, runs, deletions, here, notices, secretKeys, eventsInMemory }) =>
 				RecordStore.of({
 					runs: stepped('runs', runs),
 					deletions: stepped('deletions', deletions),
 					here,
 					secretKeys,
 					counts,
+					eventsInMemory,
 					journalOf: () => Effect.undefined,
-					isLasting,
 					notices: stepped('notices', notices),
 					table: (shape) =>
 						Effect.map(table(shape), (opened) => stepped(`table ${shape.name}`, opened))

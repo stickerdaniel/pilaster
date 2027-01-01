@@ -5,7 +5,7 @@ import * as Schedule from 'effect/Schedule';
 import { isWhole, lookOf, type Look } from './filled.ts';
 import type { Listed } from './origin.ts';
 import { withStoreOfGuards } from './reader.ts';
-import { openLasting } from './store.ts';
+import { openEventsInMemory } from './store.ts';
 import { whole } from './whole-live.ts';
 
 interface Wait {
@@ -43,7 +43,7 @@ const lookFor = (listed: Listed, look: Look, wait: Wait) => {
 };
 
 const isFullWithin = Effect.fnUntraced(function* (listed: Listed, patience: number) {
-	if (!(yield* openLasting)) return true;
+	if (yield* openEventsInMemory) return true;
 	const { look } = yield* lookOf(listed);
 	const now = yield* Clock.currentTimeMillis;
 	const wait = waits.get(look) ?? { since: now, full: Latch.makeUnsafe(), isLooking: false };
