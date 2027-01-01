@@ -54,10 +54,15 @@ const keepsToken = async (response: Response) => {
 	return Response.json({ person, token: person.id });
 };
 
+const opensAgain = (ended: string | null) => {
+	for (const [id, token] of tokens) if (token === ended) tokens.set(id, openSession(id));
+};
+
 const answer = async (request: Request) => {
 	const response = await handler(request, Context.empty() as never);
-	const isSignIn = new URL(request.url).pathname.endsWith('/sign-in');
-	return isSignIn && response.ok ? keepsToken(response) : response;
+	const { pathname } = new URL(request.url);
+	if (pathname.endsWith('/sign-out')) opensAgain(request.headers.get(SESSION));
+	return pathname.endsWith('/sign-in') && response.ok ? keepsToken(response) : response;
 };
 
 const tell = (port: MessagePort, told: Told) => port.postMessage(told);
