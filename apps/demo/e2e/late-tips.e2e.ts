@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { open, set, tabTo, test, three } from './demo.ts';
+import { button, expectPins, field, FIRST, openHouse } from './house-menu.ts';
 
 const LONG_NAME = 'Maximiliane Alexandra Elisabeth von Hohenstein-Lichtenberg zu Waldenburg';
 const TIP = '**/assets/tip-*.js';
@@ -19,6 +20,9 @@ const holdTip = async (page: Page) => {
 	});
 	return { asked, release: resolve };
 };
+
+const longerThanDelay = (page: Page) =>
+	page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
 
 const fold = async (page: Page) => {
 	await toggle(page).click();
@@ -77,5 +81,61 @@ test('the name beside the folded menu follows the mouse, stays under it and goes
 	await expect(tip(page)).toHaveText(['Repairs']);
 	await inMenu(page, 'Repairs').click();
 	await expect(page).toHaveURL(/\/repairs/);
+	await expect(tip(page)).toHaveCount(0);
+});
+
+test('a name that a person closes with Escape stays closed while the mouse or the focus is on its link', async ({
+	page,
+	few
+}) => {
+	await open(page, few);
+	await fold(page);
+	const rooms = inMenu(page, 'Rooms');
+	await rooms.hover();
+	await expect(tip(page)).toHaveText(['Rooms']);
+	await page.keyboard.press('Escape');
+	await expect(tip(page)).toHaveCount(0);
+	await rooms.hover({ position: { x: 3, y: 16 } });
+	await rooms.hover();
+	await longerThanDelay(page);
+	await expect(tip(page)).toHaveCount(0);
+
+	await page.mouse.move(700, 400);
+	await tabTo(rooms);
+	await expect(tip(page)).toHaveText(['Rooms']);
+	await page.keyboard.press('Escape');
+	await expect(tip(page)).toHaveCount(0);
+	await inMenu(page, 'Repairs').hover();
+	await expect(tip(page)).toHaveText(['Repairs']);
+	await page.mouse.move(700, 400);
+	await longerThanDelay(page);
+	await expect(tip(page)).toHaveCount(0);
+	await expect(rooms).toBeFocused();
+});
+
+test('the name of a link goes when a second tab takes the link out from under the mouse', async ({
+	page,
+	context
+}) => {
+	await openHouse(page);
+	await expectPins(page, FIRST);
+	await fold(page);
+	const other = await context.newPage();
+	await openHouse(other);
+	await expectPins(other, FIRST);
+	await button(other, 'All resources').click();
+	const takeOut = async (name: string) => {
+		await field(other).fill(name);
+		await button(other, `Pin ${name}`).click();
+		await expect(inMenu(page, name)).toHaveCount(0);
+	};
+	await inMenu(page, 'Parcels').hover();
+	await expect(tip(page)).toHaveText(['Parcels']);
+	await takeOut('Parcels');
+	await expect(tip(page)).toHaveCount(0);
+	await inMenu(page, 'People').hover();
+	await expect(tip(page)).toHaveText(['People']);
+	await tip(page).hover();
+	await takeOut('People');
 	await expect(tip(page)).toHaveCount(0);
 });

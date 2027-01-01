@@ -42,6 +42,7 @@ const WatchTips = Mount.makeStream('WatchTips', {}, (marker: HTMLElement) =>
 				const listening = new AbortController();
 				const { signal } = listening;
 				let near: HTMLElement | null = null;
+				let dismissed: HTMLElement | null = null;
 				const show = (link: HTMLElement | null) => {
 					if (link === near) return;
 					near = link;
@@ -49,7 +50,8 @@ const WatchTips = Mount.makeStream('WatchTips', {}, (marker: HTMLElement) =>
 				};
 				const focused = () => {
 					const link = linkOf(document.activeElement);
-					return link && node.contains(link) && link.matches(':focus-visible') ? link : null;
+					const isShown = link !== dismissed && link?.matches(':focus-visible');
+					return isShown && node.contains(link) ? link : null;
 				};
 				node.addEventListener(
 					'pointerover',
@@ -65,15 +67,29 @@ const WatchTips = Mount.makeStream('WatchTips', {}, (marker: HTMLElement) =>
 					{ signal }
 				);
 				node.addEventListener('pointerleave', () => show(focused()), { signal });
-				node.addEventListener('focusin', () => show(focused()), { signal });
+				node.addEventListener(
+					'focusin',
+					() => {
+						dismissed = null;
+						show(focused());
+					},
+					{ signal }
+				);
 				node.addEventListener('focusout', () => show(null), { signal });
 				node.addEventListener(
 					'click',
 					({ target }) => {
-						near = linkOf(target);
+						near = dismissed = linkOf(target);
 						Queue.offerUnsafe(queue, { now: null });
 					},
 					{ signal }
+				);
+				document.addEventListener(
+					'keydown',
+					({ key }) => {
+						if (key === 'Escape') dismissed = linkOf(document.activeElement);
+					},
+					{ signal, capture: true }
 				);
 				const changed = new MutationObserver(() => {
 					if (near && !near.isConnected) show(null);
