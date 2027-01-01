@@ -308,6 +308,34 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 				})
 			));
 
+		const givenUp = (lines: readonly string[], jump: Jump) =>
+			Effect.repeat(jump('1 minute'), {
+				until: () => lines.some((line) => line.includes('nobody can save a new value in email')),
+				schedule: Schedule.spaced('100 millis')
+			}).pipe(Effect.timeout('2 hours'));
+
+		test('a list that the server gave up on opens once the saved events are there', () =>
+			timed((jump) =>
+				Effect.gen(function* () {
+					const serve = yield* filledBefore();
+					const lines: string[] = [];
+					let isThere = false;
+					const club = yield* serve({
+						version: 1,
+						isEarly: true,
+						storeOver: storeWith(({ journalOf }) => ({
+							journalOf: (aggregate) =>
+								Effect.suspend(() => (isThere ? journalOf(aggregate) : Effect.undefined))
+						}))
+					}).pipe(Effect.provide(Logger.layer([writingTo(lines)])));
+					yield* refused(club, jump);
+					yield* givenUp(lines, jump);
+					isThere = true;
+					expect(yield* refusedOnceFull(club, next)).toEqual(takenBy('old'));
+					yield* club.ada.CreateMember(free);
+				})
+			));
+
 		test.each([
 			['a server that cannot find the saved events', { storeOver: withoutJournal }],
 			['a record that the schema cannot read', { storeOver: withUnreadable, hold: neverFilled }]
@@ -322,11 +350,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 						...seams
 					}).pipe(Effect.provide(Logger.layer([writingTo(lines)])));
 					yield* refused(club, jump);
-					yield* Effect.repeat(jump('1 minute'), {
-						until: () =>
-							lines.some((line) => line.includes('nobody can save a new value in email')),
-						schedule: Schedule.spaced('100 millis')
-					}).pipe(Effect.timeout('2 hours'));
+					yield* givenUp(lines, jump);
 					expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(FILLING);
 					yield* club.ada.UpdateMember({ id: 'old', revision: 1, changes: { name: 'Older' } });
 				})
