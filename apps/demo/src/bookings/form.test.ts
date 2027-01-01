@@ -618,7 +618,10 @@ test('the person picker finds a person by a part of the name', () =>
 			expect(choices(session).length).toBeGreaterThan(5);
 			yield* session.type(input('Search person'), 'quill');
 			expect(choices(session)).toHaveLength(1);
-			expect(choices(session)[0]).toContain(recordOf(set.persons, '3').name);
+			const { name } = recordOf(set.persons, '3');
+			expect(choices(session)[0]).toContain(name);
+			yield* session.type(input('Search person'), name.split(' ').toReversed().join(' '));
+			expect(choices(session)).toEqual([expect.stringContaining(name)]);
 		})
 	));
 

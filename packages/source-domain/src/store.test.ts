@@ -358,9 +358,9 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		const table = await tableWith(named);
 		const namesIn = async (selection: Selection<Part>) =>
 			(await run(table.all(selection))).map(({ name }) => name);
-		for (const begins of [false, true])
+		for (const as of ['words', 'text', 'start'] as const)
 			expect(
-				await namesIn({ where: {}, search: { term, fields: ['name'], refers: {}, begins } })
+				await namesIn({ where: {}, search: { term, fields: ['name'], refers: {}, as } })
 			).toEqual(expected);
 		expect(await namesIn({ where: {}, contains: { name: [{ contains: term }] } })).toEqual(
 			expected
@@ -586,10 +586,10 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		);
 		const table = await openTable(tools, TOOLS, store);
 		const search = {
-			term: 'drill',
-			fields: ['name'],
+			term: 'tape',
+			fields: ['note'],
 			refers: {
-				id: { table: tools.name, where: {}, search: { term: 'tape', fields: ['name'] } },
+				id: { table: tools.name, where: {}, fields: ['name'] },
 				marks: {
 					table: 'Labels',
 					where: { id: { in: ['old', 'red'] }, spare: true } as Selection<Tool>['where']
@@ -597,9 +597,88 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 			}
 		};
 		expect(idsIn([{ entries: await run(table.all({ where: {}, search })) }])).toEqual([
-			'drill',
 			'saw',
 			'tape'
+		]);
+	});
+
+	test.each([
+		['drill 100%', ['name'], ['drill']],
+		['100% drill', ['name'], ['drill']],
+		['  ILL \n\t dr ', ['name'], ['drill']],
+		['sharp sage', ['name', 'note'], ['saw']],
+		['sage sharp sage', ['note', 'name'], ['saw']],
+		['sharp sage', ['name'], []],
+		['sage drill', ['name', 'note'], []],
+		['"drill"', ['name'], []],
+		['drill -sage', ['name'], []]
+	])('the words of %j in %j stand in any order and field', async (term, fields, expected) => {
+		const table = await openTable(tools, TOOLS);
+		const selection = { where: {}, search: { term, fields, refers: {} } };
+		expect(idsIn([{ entries: await run(table.all(selection)) }])).toEqual(expected);
+		expect(await run(table.count(selection))).toBe(expected.length);
+	});
+
+	test.each([
+		['red drill', {}, ['drill']],
+		['sage red', {}, ['saw']],
+		['old red', {}, ['saw']],
+		['old drill', {}, []],
+		['red drill', { spare: true }, []],
+		['old sage', { spare: true }, ['saw']]
+	])(
+		'the words of %j stand in a row or in the related ones of %j',
+		async (term, where, expected) => {
+			const store = openStore();
+			const Label = Schema.Struct({ id: Schema.String, spare: Schema.Boolean });
+			await openTable(
+				{ ...shape, name: 'Labels', schema: Label, search: ['id'], sorts: [] },
+				[
+					{ id: 'old', spare: true },
+					{ id: 'red', spare: false }
+				],
+				store
+			);
+			const table = await openTable(tools, TOOLS, store);
+			const marks = { table: 'Labels', where: where as Selection<Tool>['where'], fields: ['id'] };
+			const selection = { where: {}, search: { term, fields: ['name'], refers: { marks } } };
+			expect(idsIn([{ entries: await run(table.all(selection)) }])).toEqual(expected);
+		}
+	);
+
+	test('eight words are sought one by one, and a longer text as a whole', async () => {
+		const words = ['a1', 'b2', 'c3', 'd4', 'e5', 'f6', 'g7', 'h8', 'i9'];
+		const table = await tableWith([part('row', words.join(' '), 1)]);
+		const isFound = async (sought: readonly string[]) => {
+			const search = { term: sought.join(' '), fields: ['name'], refers: {} };
+			return (await run(table.count({ where: {}, search }))) === 1;
+		};
+		expect(await isFound(words.slice(0, 8).toReversed())).toBe(true);
+		expect(await isFound([...words.slice(0, 8).toReversed(), 'a1', 'b2'])).toBe(true);
+		expect(await isFound(words)).toBe(true);
+		expect(await isFound(words.toReversed())).toBe(false);
+		expect(await isFound(Array.from({ length: 5000 }, (_, index) => `w${index}`))).toBe(false);
+	});
+
+	test('a title that begins with the text stands first, then the whole text, then its words', async () => {
+		const names = [
+			'Ash Arlo',
+			'Arlo B Ash',
+			'Mr Arlo Ash',
+			'Arlo Ashdown',
+			'Arlo Bo',
+			'A Arlo Ash'
+		];
+		const table = await tableWith(names.map((name, index) => part(`p${index}`, name, 1)));
+		const search = { term: 'arlo ash', fields: ['name'], refers: {} };
+		const beginning = { ...search, as: 'start' } as const;
+		const found = await run(table.find({ where: {}, search }, 'name', 4, beginning));
+		expect(found.count).toBe(5);
+		expect(found.entries.map(({ name }) => name)).toEqual([
+			'Arlo Ashdown',
+			'A Arlo Ash',
+			'Mr Arlo Ash',
+			'Arlo B Ash'
 		]);
 	});
 

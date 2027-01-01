@@ -9,6 +9,7 @@ import { BrowserHost } from 'effect/ui/html';
 import { browserRouter } from './browser-router.ts';
 import { focusHeadings, listening } from './focus.ts';
 import { takeLettersAsTyped } from './letters-as-typed.ts';
+import type { LogoSource } from './logo.ts';
 import { ignoreRestingPointer } from './resting-pointer.ts';
 import { rememberScroll } from './scroll-memory.ts';
 import { SessionGate, sessionNow, SignIn, type SignedInApp } from './session/gate.ts';
@@ -57,7 +58,8 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 	pages: {
 		readonly routes: Route.AnyUnion;
 		readonly home: string;
-		readonly logo?: string | undefined;
+		readonly logo?: LogoSource | undefined;
+		readonly person: SessionOptions['person'];
 		readonly layer: Layer.Layer<SignedInApp, never, PagesNeed>;
 	},
 	{
@@ -65,7 +67,7 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 		signIn,
 		signOut,
 		...session
-	}: Omit<SessionOptions, 'home' | 'logo' | 'signOut'> & {
+	}: Omit<SessionOptions, 'home' | 'logo' | 'person' | 'signOut'> & {
 		readonly root: Element;
 		readonly signOut?: (token: string) => Effect.Effect<unknown, unknown, HttpClient.HttpClient>;
 		readonly signIn: Component.Mountable<typeof SignIn.props.Type, never, SignInNeeds>;
@@ -88,6 +90,7 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 				...session,
 				home: pages.home,
 				logo: pages.logo,
+				person: pages.person,
 				...(signOut && { signOut: (token) => Effect.provide(signOut(token), outlivesTheTab) })
 			})
 		),

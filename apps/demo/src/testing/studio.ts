@@ -18,13 +18,13 @@ import { Caller, pagesOf } from '#repo/ui';
 import {
 	ActingPerson,
 	carry,
+	CurrentPerson,
 	holds,
 	MayChangeRooms,
 	MayListBookings,
 	MayOpenRooms
 } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { besideThePage } from './beside-the-page.ts';
@@ -228,7 +228,7 @@ export const openHouse = Effect.gen(function* () {
 		sources: house
 			.sources(Studios, Corridors, Plates)
 			.pipe(Layer.provide(house.layer), Layer.provide(asCaller)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'House' })
 	});

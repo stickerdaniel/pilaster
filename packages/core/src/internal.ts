@@ -237,7 +237,7 @@ export {
 	MOST_REFERENCES
 } from './reference-list.ts';
 export { keyHashOf } from './key.ts';
-export { folded, isFoundBy, wholeFirst } from './folded.ts';
+export { folded, isFoundBy, soughtIn, wholeFirst } from './folded.ts';
 export {
 	conditionOf,
 	equalsIn,

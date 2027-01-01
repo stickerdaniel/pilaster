@@ -5,8 +5,7 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { Component } from 'effect/ui';
 import { pagesOf } from '#repo/ui';
-import { holds, MayChangeRooms, MayOpenRooms } from '../src/acting.ts';
-import { personWith } from '../src/ChoosePerson.ts';
+import { CurrentPerson, holds, MayChangeRooms, MayOpenRooms } from '../src/acting.ts';
 import { HouseRulesPage } from '../src/house-rules-page.ts';
 import { Records } from '../src/records.ts';
 import { screensOf } from './screens.ts';
@@ -57,7 +56,7 @@ const { routes } = pagesOf(LibraryAdmin, {
 	title: 'Library',
 	fieldTypes,
 	sources: null as never,
-	person: personWith,
+	person: CurrentPerson,
 	holds,
 	account: ({ name }) => ({ name, detail: '' }),
 	views: { OpeningHours: { page: Component.lazy('Hours', async () => HouseRulesPage) } }

@@ -31,6 +31,7 @@ import {
 } from '../menu-rows.ts';
 import { untilAnswered } from '../action/run.ts';
 import { LateCalls, ReadPulse, ReadServed } from '../resource/panel-queries.ts';
+import { idIn } from '../session/person.ts';
 import { popupFallback } from './fallbacks.ts';
 import {
 	HEARD,
@@ -122,7 +123,7 @@ const sending = (
 		const start: readonly DeskChange[] = first ? [{ _tag: 'StartPins', pins: first }] : [];
 		const send = (commandId: string, ...before: readonly DeskChange[]) =>
 			arrange
-				? untilAnswered(arrange(person, [...start, ...before, change], commandId))
+				? untilAnswered(arrange(idIn(person), [...start, ...before, change], commandId))
 				: Effect.void;
 		const gone = list?.find((entry) => !isDeclared(entry));
 		const sent = yield* Effect.result(

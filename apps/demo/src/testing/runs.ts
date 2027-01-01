@@ -9,8 +9,10 @@ import { bindFields } from '#repo/fields/internal';
 import {
 	Caller,
 	entryOf,
+	idIn,
 	kitOf,
 	panelQueries,
+	peopleOf,
 	readAt,
 	ReadPulse,
 	runNewsOf,
@@ -18,18 +20,19 @@ import {
 	SignedInApp
 } from '#repo/ui/internal';
 import { fieldTypes } from '#repo/fields';
-import { holds } from '../acting.ts';
+import { CurrentPerson, holds } from '../acting.ts';
 import { DemoAdmin } from '../admin.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { AppRoute, HOME } from '../pages.ts';
+
+const { personOf } = peopleOf(CurrentPerson);
 
 const setup = {
 	panel: DemoAdmin,
 	fieldTypes,
 	bound: bindFields(DemoAdmin, fieldTypes),
 	routes: AppRoute,
-	personOf: personWith,
-	holds: (id: string) => holds(personWith(id)),
+	personOf,
+	holds: (person: string) => holds(personOf(person)),
 	cellsOf: () => ({})
 } as unknown as Parameters<typeof kitOf>[0];
 
@@ -97,6 +100,7 @@ const RunsPage = Html.component({
 export const runsWith = <Needs>(sources: Layer.Layer<PanelSource, never, Needs>) => ({
 	routes: AppRoute,
 	home: HOME,
+	person: CurrentPerson,
 	layer: SignedInApp.toLayer(
 		RunsPage.pipe(
 			Component.provide(({ person }: typeof SignedInApp.props.Type) =>
@@ -104,7 +108,7 @@ export const runsWith = <Needs>(sources: Layer.Layer<PanelSource, never, Needs>)
 					routes: AppRoute as never,
 					desks: new Map(),
 					ownPages: []
-				}).pipe(Layer.provide(sources), Layer.provideMerge(Caller.layer(person)))
+				}).pipe(Layer.provide(sources), Layer.provideMerge(Caller.layer(idIn(person))))
 			)
 		)
 	)

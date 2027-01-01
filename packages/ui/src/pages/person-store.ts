@@ -5,6 +5,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import * as Struct from 'effect/Struct';
 import { Command, Mount } from 'effect/ui';
+import { idIn, type PersonId } from '../session/person.ts';
 import { keptUntilSignOut } from '../session/sessions.ts';
 import { OF_VIEWS, OPENED_VIEWS } from './late-views.ts';
 
@@ -41,7 +42,7 @@ const isOfViews = (key: string) => OF_VIEWS.some((each) => each === key);
 export const viewsOf = (kept: Kept): Kept =>
 	Object.fromEntries(Object.entries(kept).filter(([key]) => isOfViews(key)));
 
-const storeOf = (person: string) => (all: KeyValueStore.KeyValueStore) => {
+const storeOf = (person: PersonId) => (all: KeyValueStore.KeyValueStore) => {
 	const store = KeyValueStore.prefix(all, `${encodeURIComponent(person)}/`);
 	const passing = KeyValueStore.prefix(all, keptUntilSignOut(person));
 	const at = (key: string) => (isOfViews(key) ? passing : store);
@@ -61,7 +62,7 @@ const readFrom = (store: ReturnType<ReturnType<typeof storeOf>>) =>
 		return kept;
 	}).pipe(Effect.orElseSucceed((): Kept => ({})));
 
-export const keptBy = (person: string) =>
+export const keptBy = (person: PersonId) =>
 	Effect.flatMap(KeyValueStore.KeyValueStore, (all) => readFrom(storeOf(person)(all)));
 
 export const keptAfter = (kept: Kept, key: string, choice: Choice | null): Kept => {
@@ -89,7 +90,7 @@ export const OtherTabs = Mount.makeStream(
 	'OtherTabs',
 	{ args: { person: Schema.String } },
 	(_, { person }) =>
-		Stream.fromEventListener(window, 'storage').pipe(Stream.mapEffect(() => keptBy(person)))
+		Stream.fromEventListener(window, 'storage').pipe(Stream.mapEffect(() => keptBy(idIn(person))))
 );
 
 export class Keep extends Command.Service<Keep>()('ui/Keep', {
@@ -97,7 +98,7 @@ export class Keep extends Command.Service<Keep>()('ui/Keep', {
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(KeyValueStore.KeyValueStore, (all) => ({ person, key, choice }) => {
-			const store = storeOf(person)(all);
+			const store = storeOf(idIn(person))(all);
 			if (isInTab(key)) return Effect.void;
 			if (choice === null) return Effect.ignore(store.remove(key));
 			return readFrom(store).pipe(
