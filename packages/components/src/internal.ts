@@ -126,7 +126,6 @@ export {
 	MinusIcon,
 	PlusIcon,
 	SearchIcon,
-	ServerCogIcon,
 	Table2Icon,
 	UserPenIcon,
 	WrenchIcon,

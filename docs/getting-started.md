@@ -113,6 +113,7 @@ const ShopLive = resources.guards.pipe(
 ```ts src/main.ts
 const pages = pagesOf(ShopAdmin, {
 	title: 'Shop',
+	logo: store,
 	fieldTypes,
 	sources: connect(ShopApi).sources(Products).pipe(Layer.provide(ShopClient)),
 	person: (id) => PEOPLE.find((person) => person.id === id) ?? { id, name: id },
@@ -121,7 +122,7 @@ const pages = pagesOf(ShopAdmin, {
 });
 ```
 
-`person` finds the person behind an id, for the one who signed in and for each one in a history. Give a name for an id that you no longer know, too. A person with a [role](rights.md#rights-by-role) needs one there as well.
+`store` is the icon beside the title, from `src/logo.ts`. [A logo](pages.md#a-logo-and-a-menu-that-a-person-narrows) can be a picture too. `person` finds the person behind an id, for the one who signed in and for each one in a history. Give a name for an id that you no longer know, too. A person with a [role](rights.md#rights-by-role) needs one there as well.
 
 `emailSignIn` is a ready form. You give it one function from an email and a password to a person and a token.
 
