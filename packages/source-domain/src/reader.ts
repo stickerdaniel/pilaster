@@ -96,6 +96,7 @@ import { otherIn, referenceIn } from './path.ts';
 import { orLeftOut } from './pulse-part.ts';
 import { fittingFor, followedFrom } from './fitting.ts';
 import { offeredTo, seesDeletion, shownTo } from './references.ts';
+import { refuseWhileFilling } from './filled.ts';
 import { CursorRefused, FieldUnseen } from './refusals.ts';
 import {
 	closedWhere,
@@ -805,12 +806,17 @@ export const readerOf = <N extends string>(
 		) {
 			const closed = fields.find((field) => secrets.has(field) || !mayShow(resource, asker)(field));
 			if (closed !== undefined) return yield* new FieldUnseen({ field: closed });
+			const among = references.filter(({ input }) => fields.includes(input));
+			yield* refuseWhileFilling([
+				listed,
+				...[...among, ...ends].map(({ target }) => target),
+				...listedByConditions(listed)
+			]);
 			const { entries, next } = yield* byIdAfter(
 				yield* select(asker, filtered, { sort }),
 				id,
 				ROWS_AT_ONCE
 			);
-			const among = references.filter(({ input }) => fields.includes(input));
 			const names = yield* namesFor(asker, entries, among);
 			const isPlaced = sort.by === LIST_PLACE;
 			if (id === null) ranksOf.delete(asker.id);

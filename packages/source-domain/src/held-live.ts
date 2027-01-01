@@ -53,20 +53,20 @@ const broughtTo = Effect.fnUntraced(function* (
 });
 
 const savedBy = Effect.fnUntraced(function* (offering: Offering, person: unknown, input: Input) {
-	const { aggregate, schema, shown, made = (input: Input) => [input] } = offering;
+	const { aggregate, schema, shown, creates } = offering;
 	const copying = copyingWith(shown);
-	const { id, changes } = input as Input & { readonly changes?: Values };
-	const all = changes ? [changes] : made(input);
-	const brought = yield* broughtTo(offering, person, all);
+	const { id, changes } = input as Input & { readonly changes: Values };
+	const created = creates?.(input);
+	const brought = yield* broughtTo(offering, person, created ?? [changes]);
 	const edited = (values: Values, before: Values, sent: Values, stored: AnyRecord | null) => {
 		const asked = { ...values, ...mergedInto(schema.fields, before, sent) } as AnyRecord;
 		const along = stored ? sentAlong(shown, Object.keys(sent), stored, asked) : [];
 		const named = Object.keys(sent).filter((field) => !along.includes(field));
 		return passedIn(shown, asked, stored, copying(stored, { brought, named }).copyOf).finished;
 	};
-	if (!changes) {
+	if (created) {
 		const [unsent, initials] = [unsentIn(schema, useIn(shown).when), initialsOf(schema)];
-		return made(input).map((each): Saved => ({
+		return created.map((each): Saved => ({
 			record: { ...edited(unsent, initials, each, null), id: each.id }
 		}));
 	}

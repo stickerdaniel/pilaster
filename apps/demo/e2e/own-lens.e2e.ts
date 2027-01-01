@@ -338,3 +338,29 @@ for (const width of [1440, 390])
 			await expect(items.first()).toBeInViewport({ ratio: 1 });
 			await expect(reason).toBeInViewport({ ratio: 1 });
 		});
+
+for (const width of [1440, 390])
+	test(`a menu opens below its button when it just fits there at ${width} px`, async ({
+		page,
+		start
+	}) => {
+		await page.setViewportSize({ width, height: 480 });
+		const held = ['RoomDetails'];
+		await open(page, await start(requests), { path: '/requests', held });
+		await expect(names(page)).toHaveCount(25);
+		const button = menuOf(page, 'Room 12');
+		const topOf = async (part: Locator) => (await part.boundingBox())?.y ?? 0;
+		await expect(async () => {
+			await button.evaluate((node) => node.scrollIntoView({ inline: 'end' }));
+			await moveTo(button, 300);
+			expect(Math.abs((await topOf(button)) - 300)).toBeLessThan(2);
+			await expect(button).toBeInViewport({ ratio: 1, timeout: 100 });
+		}).toPass();
+		await button.click();
+		await expect(page.getByRole('menuitem')).toHaveCount(4);
+		await drawn(page);
+		await drawn(page);
+		const [first] = await placesOf(page);
+		expect(Math.abs((await topOf(button)) - 300)).toBeLessThan(2);
+		expect(first?.[2]).toBeGreaterThan(300);
+	});
