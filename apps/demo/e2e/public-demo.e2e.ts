@@ -207,16 +207,6 @@ test('each entry of Features opens a page that does what the entry names', async
 	expect(asked).toEqual([]);
 });
 
-test('an entry scrolls to its part of the record, also from another record', async ({
-	page,
-	address
-}) => {
-	await open(page, address, 'products/brass-pen');
-	await expect(heading(page, 'Brass pen')).toBeVisible();
-	await openFeature(page, 'The history of a record');
-	await does['The history of a record']?.(page);
-});
-
 test('the address follows the shop below /demo', async ({ page, address }) => {
 	await open(page, address, 'products');
 	await rows(page).getByRole('link', { name: 'Desk lamp' }).click();
@@ -318,14 +308,13 @@ test('a visitor who signs out finds the way back, and Grace too', async ({ page,
 test('"Code" and "Only in the docs" name files of the repository', async ({ page, address }) => {
 	const lines = (path: string) =>
 		readFileSync(join(ROOT, path), 'utf8').trimEnd().split('\n').length;
-	await open(page, address);
-	for (const [where, names] of [
-		['Sales', ['sales.ts', 'orders.ts']],
-		['Products', ['product.ts', 'products.ts']],
-		['Customers', ['customer.ts', 'customers.ts']]
+	for (const [path, title, names] of [
+		['', 'Sales', ['sales.ts', 'orders.ts']],
+		['customers', 'Customers', ['customer.ts', 'customers.ts']],
+		['products/desk-lamp', 'Desk lamp', ['product.ts', 'products.ts']]
 	] as const) {
-		await inMenu(page, where).click();
-		await expect(heading(page, where)).toBeVisible();
+		await page.goto(`${address}${path}`);
+		await expect(heading(page, title)).toBeVisible();
 		const code = await openInBar(page, 'Code');
 		const files = code.getByRole('link');
 		await expect(files).toHaveCount(names.length + 1);
@@ -350,6 +339,16 @@ test('"Code" and "Only in the docs" name files of the repository', async ({ page
 
 test.describe('on a phone', () => {
 	test.use({ viewport: { width: 320, height: 640 }, hasTouch: true });
+
+	test('an entry scrolls to its part of the record, also from another record', async ({
+		page,
+		address
+	}) => {
+		await open(page, address, 'products/brass-pen');
+		await expect(heading(page, 'Brass pen')).toBeVisible();
+		await openFeature(page, 'The history of a record');
+		await does['The history of a record']?.(page);
+	});
 
 	test('the bar fits, and its last entry opens', async ({ page, address }) => {
 		await open(page, address, 'orders');
