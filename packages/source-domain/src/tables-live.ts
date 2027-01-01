@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
+import { isOnRunner } from './on-runner.ts';
 import type { Listed } from './origin.ts';
 import { openPlaces, storeOfGuards } from './reader.ts';
 import { hostOf } from './standing-of.ts';
@@ -108,11 +109,14 @@ const watchOver = Effect.fnUntraced(function* <R>(
 
 export const tablesLive = (lists: readonly Listed[]) =>
 	Layer.effectDiscard(
-		Effect.forEach(
-			lists.filter(({ shape: { unique = [] } }) => unique.length > 0),
-			(listed) => watchOver(listed, Effect.forkScoped),
-			{ discard: true }
-		)
+		Effect.gen(function* () {
+			if (yield* isOnRunner) return;
+			yield* Effect.forEach(
+				lists.filter(({ shape: { unique = [] } }) => unique.length > 0),
+				(listed) => watchOver(listed, Effect.forkScoped),
+				{ discard: true }
+			);
+		})
 	);
 
 export const isFull = Effect.fnUntraced(function* (listed: Listed) {
