@@ -3,7 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "vite build",
+		"build": "vite build --outDir dist/demo --emptyOutDir && bun site.ts",
 		"dev": "vite",
 		"types": "tsc -p tsconfig.json"
 	},
