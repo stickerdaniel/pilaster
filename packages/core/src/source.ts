@@ -137,7 +137,8 @@ export const ROWS_AT_ONCE = 1000;
 export const ForEach = Schema.Struct({
 	through: Schema.String,
 	by: Schema.optionalKey(Schema.String),
-	ids: Schema.Array(Schema.String).check(Schema.isMaxLength(ROWS_AT_ONCE))
+	ids: Schema.Array(Schema.String).check(Schema.isMaxLength(ROWS_AT_ONCE)),
+	isWhole: Schema.optionalKey(Schema.Boolean)
 });
 export type ForEach = typeof ForEach.Type;
 

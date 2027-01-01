@@ -932,7 +932,7 @@ The button "Export" stands above the list, above each of its [lenses](lenses.md)
 
 The browser reads 1,000 rows at a time and writes the file. The person goes on in the admin meanwhile, and the header shows how far it is. The export ends without a file when they close the tab. One export runs at a time in a tab, and it has at most 100,000 rows.
 
-After a deploy with a higher [`version`](storage.md#change-a-schema), the new table fills from all events. Until it is full, the server refuses each page with `ListFilling`, and the export ends without a file: "Stopped, because its list is not complete yet after an update. No file was saved." The same holds while the table of a reference fills whose names the file shows. An export that began before the deploy ends the same way.
+After a deploy with a higher [`version`](storage.md#change-a-schema), the new table fills from all events. Until it is full, the server refuses each page with `ListFilling`, and the export ends without a file: "Stopped, because its list is not complete yet after an update. No file was saved." The same holds while the table of a reference fills whose names the file shows, and while the table fills whose records a [number in each row](dashboards.md#show-numbers-in-each-row) counts. An export that began before the deploy ends the same way.
 
 A resource with [`imports`](import.md) also gets the column "ID" in front, which finds each record again when the file comes back.
 

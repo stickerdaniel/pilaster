@@ -112,6 +112,7 @@ jobs:
         env:
           PROJECT: ${{ matrix.project }}
           TESTS: ${{ matrix.part == 'docs' && '/package.e2e' || format('--shard={0}', matrix.part) }}
+          PWTEST_SHARD_WEIGHTS: '35:37:28'
           STALL: ${{ inputs.held-back }}
           HOME: /root
       - if: failure()

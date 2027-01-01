@@ -236,12 +236,16 @@ test('a form whose code comes after its record tells its help before its choices
 	few
 }) => {
 	const release = await hold(page);
+	const choices = page.waitForRequest((request) =>
+		(request.postData() ?? '').includes('"tag":"RoomChoices"')
+	);
 	const { answer } = await open(page, few, {
 		path: `/rooms/${room.id}/edit`,
 		held: ['RoomChoices']
 	});
 	await expect(path(page)).toContainText(room.name);
 	release();
+	await choices;
 	await firstFocus(page);
 	await expect(page.getByLabel('Bookable by members')).toHaveAccessibleDescription(
 		'The office can book every open room.'
