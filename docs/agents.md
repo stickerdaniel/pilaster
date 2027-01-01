@@ -59,6 +59,8 @@ For an aggregate `Product` with a resource, these calls exist:
 
 A [filter with a condition](resources.md#a-filter-with-a-condition-of-your-own) is an input of these calls. Its description has the title of the filter, and the name and the title of each choice.
 
+Expose the query for a [secret](fields.md#a-secret), such as `ProductSecret`, to no agent. The provider of its model would get the password.
+
 An [action on many records](actions.md#run-it-on-many-records) adds its own call with the ending `OnMany`. Expose `PilasterRunAnswer` and `PilasterCancelRun` with it, so the agent can read how the run stands and stop it.
 
 A [work](actions.md#work-that-takes-minutes) such as `StockReport` is a call with its own name. Expose `PilasterRunAnswer` and `PilasterResult` with it. The agent then gets the text, or the address of the file, with the values that its person sees.

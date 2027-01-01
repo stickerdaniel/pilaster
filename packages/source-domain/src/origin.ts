@@ -16,6 +16,7 @@ import {
 	refuse,
 	refuseUnknown,
 	relationsOf,
+	secretsIn,
 	useIn,
 	type AnyResource,
 	type OfferedOther,
@@ -33,6 +34,8 @@ import { late } from './late.ts';
 import type { LinkParts } from './link.ts';
 import type { Holds } from './named.ts';
 import type { Ordering } from './ordering.ts';
+import type { SecretParts } from './secret-parts.ts';
+import { markedBy } from './secret-marks.ts';
 import type { TableShape } from './store.ts';
 import type { Suggests } from './suggests.ts';
 import type { AnyRecord, AnySighted, Checked, Rules, RulesOn, Where } from './sight.ts';
@@ -93,6 +96,11 @@ export const byHandWith =
 			if (file)
 				refuse(
 					`The field ${file[0]} holds a file, and an aggregate by hand keeps no list of its files, so they would stay in the storage for good. Declare it with Records.Aggregate`
+				);
+			const [secret] = secretsIn(origin.schema.fields);
+			if (secret)
+				refuse(
+					`The field ${secret} holds a secret, and an aggregate by hand would show it as it is stored. Declare it with Records.Aggregate`
 				);
 		}
 		return origin as typeof origin & { readonly access?: Ac };
@@ -160,6 +168,7 @@ export interface Origin {
 	readonly link?: LinkParts | undefined;
 	readonly empties?: Pick<Deletion, 'Deleted' | 'Emptied'> | LinkParts | undefined;
 	readonly attaching?: Attaching | undefined;
+	readonly readings?: SecretParts | undefined;
 }
 
 const recordIn = (held: unknown) =>
@@ -201,6 +210,7 @@ export const originOf = (from: From): Origin => {
 	}
 	if ('aggregateName' in from) {
 		const deletion = 'Emptied' in from ? (from as unknown as Deletion) : undefined;
+		const marked = markedBy(from.schema.fields);
 		const attaching = FILE_PASTS.every((past) => past in from)
 			? (from as unknown as Attaching)
 			: undefined;
@@ -215,10 +225,11 @@ export const originOf = (from: From): Origin => {
 			ordering: (from as { readonly ordering?: Ordering }).ordering,
 			empties: deletion,
 			attaching,
+			readings: 'SecretShown' in from ? (from as unknown as SecretParts) : undefined,
 			removedBy: deletion ? DELETION_PASTS.map((past) => deletion[past].tag) : [],
-			recordOf: recordOrEvent,
+			recordOf: (event) => marked(recordOrEvent(event)),
 			messageOf: () => null,
-			storedIn: recordIn
+			storedIn: (state) => marked(recordIn(state))
 		};
 	}
 	const origin = from as unknown as ByHand<Domain.Aggregate.Any, RecordSchema, never>;

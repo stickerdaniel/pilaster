@@ -6,6 +6,7 @@ import * as Stream from 'effect/Stream';
 import { Subscription, UiSchema, type View } from 'effect/ui';
 import { Html, HtmlFiles } from 'effect/ui/html';
 import { type ButtonElement, FileDrop as FileDropPrimitive } from 'effect/ui/kit';
+import { PasteAtFocus } from '../paste-at-focus.ts';
 import { Button } from './button.ts';
 import { labelOf, noteOf } from './field.ts';
 import { sizeText } from './file-size.ts';
@@ -339,6 +340,7 @@ export const FileDrop = <Msg, R = never>(
 							'data-slot': 'file-drop',
 							'data-drag': lit === 'idle' ? undefined : lit
 						})
+						.onMount(PasteAtFocus())
 						.on('paste', (pasted) => (!disabled && hasOwn(pasted) ? choose(pasted) : undefined), {
 							preventDefault: true
 						});

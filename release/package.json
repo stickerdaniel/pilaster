@@ -35,6 +35,7 @@
 		"./domain": "./dist/source-domain/src/index.js",
 		"./domain/files": "./dist/source-domain/src/files/index.js",
 		"./domain/postgres": "./dist/source-domain/src/postgres.js",
+		"./domain/secrets": "./dist/source-domain/src/secret-keys.js",
 		"./internal/*": {
 			"types": "./dist/*.d.ts"
 		}

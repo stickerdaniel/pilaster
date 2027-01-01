@@ -20,6 +20,7 @@ import { number } from './number.ts';
 import { person } from './person.ts';
 import { relation } from './relation.ts';
 import { relations } from './relations.ts';
+import { secret } from './secret.ts';
 import { text } from './text.ts';
 import { time } from './time-of-day.ts';
 
@@ -56,6 +57,7 @@ export const fieldTypes = {
 	url: late('url', text),
 	email: late('email', text),
 	slug: late('slug', text),
+	secret: late('secret', secret),
 	code: late('code', longText),
 	country: late('country', text),
 	entries: late('entries', {

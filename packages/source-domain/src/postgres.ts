@@ -31,6 +31,7 @@ import { orLeftOut } from './pulse-part.ts';
 import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
 import { openNotices } from './postgres-notices.ts';
 import { openRuns } from './postgres-runs.ts';
+import { openKeysNote } from './postgres-secret-keys.ts';
 import {
 	filtersOn,
 	ordered,
@@ -43,6 +44,7 @@ import {
 } from './postgres-where.ts';
 import type { NoticeRows } from './notice-rows.ts';
 import type { RunRows } from './run-rows.ts';
+import type { KeysNote } from './secret-service.ts';
 import { bySize, searchedIn, sortKindOf, sortedIn, termsIn } from './rows-in-order.ts';
 import {
 	exact,
@@ -774,6 +776,7 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 				notices: yield* rowsIn<NoticeRows>(
 					Effect.flatMap(withDeletions, ({ sql }) => openNotices(sql))
 				),
+				secretKeys: yield* rowsIn<KeysNote>(Effect.flatMap(connected, openKeysNote)),
 				counts: Effect.fnUntraced(function* (asked, most) {
 					if (asked.length === 0) return [];
 					const { sql } = yield* withDeletions;

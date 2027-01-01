@@ -71,6 +71,7 @@ const listenOnLoopback = Effect.fn(function* (
 ) {
 	let droppedCommand: string | undefined;
 	let uploadStopsAt = Infinity;
+	let filesAreCut = false;
 	const arriving = async function* (chunks: IncomingMessage) {
 		let bytes = 0;
 		for await (const chunk of chunks) {
@@ -91,6 +92,7 @@ const listenOnLoopback = Effect.fn(function* (
 				Object.entries(incoming.headers).map(([name, value]) => [name, `${value}`])
 			);
 			if (path.startsWith(`${filesAt}?`)) {
+				if (filesAreCut) return void incoming.socket.destroy();
 				const answered = await files(
 					new Request(`http://${LOOPBACK}${path}`, {
 						method: incoming.method,
@@ -164,6 +166,10 @@ const listenOnLoopback = Effect.fn(function* (
 		stopUploadAt: (bytes: number) =>
 			Effect.sync(() => {
 				uploadStopsAt = bytes;
+			}),
+		cutFiles: (areCut: boolean) =>
+			Effect.sync(() => {
+				filesAreCut = areCut;
 			}),
 		dropReplyTo: (command: string) =>
 			Effect.sync(() => {

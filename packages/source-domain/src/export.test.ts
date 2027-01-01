@@ -4,6 +4,7 @@ import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, expectTypeOf, test } from 'vitest';
 import { orderOf, type ExportRow } from '#repo/core/internal';
 import { RecordStore } from './index.ts';
+import { openAccounts, plain } from './testing/accounts.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { held, openBoats, BoatsApi, type Held } from './testing/boats.ts';
 
@@ -239,5 +240,31 @@ test('a right that ends between two pages ends the export at the next page', () 
 					right: lost
 				});
 			}
+		})
+	));
+
+test('a secret has no column, and a request for one is refused', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* openAccounts();
+			const { commits: atLeast } = yield* ada.CreateAccount({
+				id: 'post',
+				name: 'Mail',
+				password: plain('post', 'Quagmire word')
+			} as never);
+			const question = {
+				search: '',
+				filters: {},
+				sort: { by: 'id', descending: false },
+				after: null
+			};
+			const { rows } = yield* ada.AccountExport({ ...question, fields: ['name'] } as never, {
+				atLeast
+			});
+			expect(rows.map(({ record }) => record)).toEqual([{ id: 'post', name: 'Mail' }]);
+			const refused = yield* Effect.flip(
+				ada.AccountExport({ ...question, fields: ['name', 'password'] } as never)
+			);
+			expect(refused).toMatchObject({ _tag: 'FieldUnseen', field: 'password' });
 		})
 	));

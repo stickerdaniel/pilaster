@@ -43,6 +43,12 @@ export const lettersOf = (name: string) =>
 		.normalize('NFKD')
 		.replace(/[^\p{L}\p{N}]/gu, '');
 
+export const isNamedIn = (head: string, targets: readonly Target[]) => {
+	const plain = lettersOf(head);
+	const names = targets.flatMap(({ names }) => names);
+	return names.some((name) => name === head.trim() || (plain !== '' && lettersOf(name) === plain));
+};
+
 export const matched = (
 	heads: readonly string[],
 	targets: readonly Target[]

@@ -14,7 +14,7 @@ const [created, updated] = Object.entries({
 export const valuesIn = ({ record, history }: AnyFound): Values => ({
 	...record,
 	[created.id]: history.at(-1)?.at,
-	[updated.id]: history[0]?.at
+	[updated.id]: history.find(({ shown }) => shown === undefined)?.at
 });
 
 export const recordFieldsOf = (kit: Kit) => {

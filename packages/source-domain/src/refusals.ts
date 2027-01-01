@@ -42,6 +42,7 @@ export class LinkExists extends Domain.Rejection('LinkExists', {
 	)
 }) {}
 export class FieldUnseen extends Domain.Rejection('FieldUnseen', { field: Schema.String }) {}
+export class SecretClosed extends Domain.Rejection('SecretClosed', { text: Schema.String }) {}
 export class LensMissing extends Domain.Rejection('LensMissing', { lens: Schema.String }) {}
 export class OrderChanged extends Domain.Rejection('OrderChanged') {}
 export class GapFull extends Domain.Rejection('GapFull') {}

@@ -25,6 +25,7 @@ import {
 	relationOf,
 	relationsIn,
 	remembered,
+	secretsIn,
 	withArticle,
 	wordsOf,
 	type Command,
@@ -108,6 +109,9 @@ const endMistake = (name: string, field: string) =>
 	`${name} is between ${field}, which does not always refer to one record. Declare it with Schema.String.pipe(Admin.refersTo(...))`;
 const fileMistake = (name: string, field: string) =>
 	`The field ${field} of ${name} holds a file, and a link keeps no list of its files. Put the file in a record, and let ${name} refer to it`;
+
+const secretMistake = (name: string, field: string) =>
+	`The field ${field} of ${name} holds a secret, and a link would show it as it is stored. Put the secret in a record, and let ${name} refer to it`;
 
 const ruledEndMistake = (name: string, field: string) =>
 	`The id of a link names both records, so an access rule on ${field} of ${name} would hide nothing. Hide the whole link with sees`;
@@ -255,6 +259,8 @@ const checkOwn = (name: string, own: Fields) => {
 	if (SIDE in own) refuse(reservedMistake(SIDE));
 	const [file] = fileFieldsOf(own);
 	if (file) refuse(fileMistake(name, file[0]));
+	const [secret] = secretsIn(own);
+	if (secret) refuse(secretMistake(name, secret));
 };
 
 const checkEnds = (name: string, { fields }: RecordSchema, between: Between) => {
@@ -330,7 +336,7 @@ const buildLink = <
 	const rest = Struct.omit(schema.fields, between as never) as unknown as Fields;
 	const editing = Schema.Struct(rest) as unknown as RestWithId<F, B>;
 	const edits = Struct.omit(rest, ['id']);
-	const changes = changesOf<RestWithId<F, B>, keyof De>(editing, use.derives);
+	const changes = changesOf<RestWithId<F, B>, keyof De>(name, editing, use.derives);
 	const editable = Object.keys(changes);
 	for (const field of Object.keys(access ?? {})) {
 		if (between.includes(field)) refuse(ruledEndMistake(name, field));
@@ -369,7 +375,7 @@ const buildLink = <
 				input: {
 					...ends,
 					[SIDE]: Schema.optionalKey(Schema.Literals(between as unknown as readonly [B[0], B[1]])),
-					...inputsOf<RestWithId<F, B>, keyof De>(editing, use)
+					...inputsOf<RestWithId<F, B>, keyof De>(name, editing, use)
 				},
 				events: [Added, Grew],
 				rejects: [FieldClosed, RecordOutOfSight, ReferenceRefused, RecordUnfit, LinkExists],

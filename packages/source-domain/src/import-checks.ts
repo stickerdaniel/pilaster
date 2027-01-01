@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { fieldOf, REASON_TITLE, refuse } from '#repo/core/internal';
+import { fieldOf, REASON_TITLE, refuse, secretIn } from '#repo/core/internal';
 import { kindOf } from './flat.ts';
 import type { Importing } from './import.ts';
 import { IMPORT } from './run.ts';
@@ -28,7 +28,7 @@ export const checkImport = ({ listed, by }: Importing) => {
 	const held = schema.fields[by];
 	const isWhole = held && !Schema.is(Schema.toType(held))(0.5);
 	const kind = held && kindOf(held);
-	if (kind !== 'string' && !(kind === 'number' && isWhole))
+	if (secretIn(held) || (kind !== 'string' && !(kind === 'number' && isWhole)))
 		refuse(
 			`${resourceName} would find the record of a row by ${by}, and this field holds no text and no whole number. Use such a field, or leave by out`
 		);

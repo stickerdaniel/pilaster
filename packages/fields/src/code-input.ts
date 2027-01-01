@@ -14,13 +14,13 @@ export const CodeInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
 		h.div
 			.class(
 				cn(
-					'flex max-h-96 min-h-20 overflow-auto rounded-md border border-input shadow-xs has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50 dark:bg-input/30',
+					'flex max-h-96 min-h-20 overflow-auto rounded-md border border-input shadow-xs outline-hidden has-focus-visible:border-ring has-focus-visible:ring-3 has-focus-visible:ring-ring/50 dark:bg-input/30',
 					invalid && 'border-destructive dark:border-destructive/50',
 					readOnly && LOCKED,
 					busy && 'opacity-50'
 				)
 			)
-			.attr('data-slot', 'text-frame')
+			.attrs({ 'data-slot': 'text-frame', tabindex: '-1' })
 			.children(
 				h.pre
 					.class(cn(LINES, NUMBERS, 'min-h-full text-base/6 md:text-xs/5'))

@@ -10,6 +10,7 @@ import {
 	partsIn,
 	refuse,
 	relationOf,
+	secretIn,
 	type Conditions,
 	type RecordSchema,
 	type Use
@@ -85,12 +86,15 @@ const circleIn = (use: Use): readonly string[] | undefined => {
 		.find((found) => found !== undefined);
 };
 
+const alwaysEmptied = (schema: Schema.Constraint) => {
+	if (secretIn(schema)) return 'a secret';
+	if (relationOf(schema)) return 'a reference';
+	if (fileIn(schema)) return 'a file';
+	return partsIn(schema) ? 'a list of parts' : undefined;
+};
+
 const checkElse = (at: string, schema: Schema.Constraint, value: unknown) => {
-	const kind = relationOf(schema)
-		? 'a reference'
-		: fileIn(schema)
-			? 'a file'
-			: partsIn(schema) && 'a list of parts';
+	const kind = alwaysEmptied(schema);
 	if (kind)
 		refuse(`${at} with else, and it is ${kind}. Leave else out, and it is empty while out of use`);
 	if (!Schema.is(Schema.toType(schema))(value))
@@ -115,7 +119,7 @@ const checkUsed = (at: string, schema: Schema.Constraint, condition: Conditions[
 	if ('else' in condition) checkElse(at, schema, condition.else);
 	else if (!Schema.is(Schema.toType(schema))(empty))
 		refuse(
-			`${at}, and its schema takes no empty value. Make it Schema.NullOr(...) or name a value with else, so that it can be out of use`
+			`${at}, and its schema takes no empty value. Make it Schema.NullOr(...)${alwaysEmptied(schema) ? '' : ' or name a value with else'}, so that it can be out of use`
 		);
 	if (needed && empty === false)
 		refuse(
@@ -157,6 +161,10 @@ const checkWhen = (
 		const deciding = Object.entries(condition.while ?? {});
 		if (deciding.length === 0) refuse(`${at} without a condition. Leave it out`);
 		for (const [other, among] of deciding) {
+			if (secretIn(ownIn(record.fields, other)))
+				refuse(
+					`${at}, which depends on ${other}, a secret. Whether ${field} is in use would tell its value. It can depend on a choice or a yes or no`
+				);
 			const values = everyValueOf(ownIn(record.fields, other));
 			if (!values)
 				return refuse(`${at}, which depends on ${other}. It can depend on a choice or a yes or no`);
@@ -181,6 +189,10 @@ const checkDerives = (
 	for (const [field, path] of Object.entries(derives)) {
 		const at = `derives of ${name} has ${field}`;
 		const schema = ownFieldAt(at, record, field, between);
+		if (secretIn(schema))
+			refuse(
+				`${at}, a secret. A copied value would lie in ${field} without encryption. Take another field`
+			);
 		checkReference(at, record, path);
 		const reference = referenceIn(path);
 		const isEmptied = acceptsNull(record.fields[reference] ?? Schema.Never) || reference in when;

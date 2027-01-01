@@ -19,6 +19,7 @@ import {
 	othersOf,
 	refuse,
 	Resource,
+	type SecretOf,
 	TIMES,
 	type After,
 	type AnyAction,
@@ -68,6 +69,8 @@ import { erasureOf, type ErasureOf } from './deletion.ts';
 import { exportQueryOf, type ExportQuery } from './export.ts';
 import { filePartsOf, type FilePartsOf, type Pictured } from './file-parts.ts';
 import type { FileStore } from './files/store.ts';
+import { revealingOf, type RevealingOf } from './secret-parts.ts';
+import type { SecretKeys } from './secret-service.ts';
 import { isStamp, withListPlace, type Actor } from './flat.ts';
 import { checkLenses } from './lens-checks.ts';
 import type { LensOver } from './lens.ts';
@@ -353,6 +356,23 @@ type FilesNeeded<O extends From> = O extends { readonly FileRequested: unknown }
 	? FileStore
 	: never;
 
+type RevealedBy<O extends From> = O extends { readonly reveals: infer V extends Right } ? V : never;
+type Showing<O extends From, Session extends Right, R extends Right | RightPair> = [
+	RevealedBy<O>
+] extends [never]
+	? readonly []
+	: readonly [
+			RevealingOf<NameIn<O>, Session, Extract<RightsOf<R>, RightPair>['record'], RevealedBy<O>>
+		];
+type SecretKey<O extends From> = [RevealedBy<O>] extends [never]
+	? never
+	: QueryKey<`${NameIn<O>}Secret`>;
+type VaultNeeded<O extends From> = O extends Written
+	? [SecretOf<O['schema']>] extends [never]
+		? never
+		: Domain.Vault | SecretKeys
+	: never;
+
 type Exporting<
 	O extends From,
 	Session extends Right,
@@ -523,6 +543,15 @@ export const resourceWith =
 				listed: rights.list,
 				rows: views.Rows as unknown as Domain.Projection.Any
 			});
+		const reveals = origin.readings?.reveals;
+		const revealing =
+			reveals &&
+			revealingOf(
+				name,
+				schema,
+				{ session: setup.session, reads: rights.record, reveals },
+				views.Log
+			);
 		const pictures = pictureFieldsOf(schema.fields).length > 0 && files;
 		const listed = list({
 			resourceName,
@@ -769,12 +798,13 @@ export const resourceWith =
 					...Filing<O, Session, R, 'Open'>
 				]),
 				...((pictures ? [pictures.Pictures] : []) as unknown as Picturing<O, Session, R>),
-				...((exported ? [exported] : []) as unknown as Exporting<O, Session, R, E>)
+				...((exported ? [exported] : []) as unknown as Exporting<O, Session, R, E>),
+				...((revealing ? [revealing] : []) as unknown as Showing<O, Session, R>)
 			] as const,
 			layer: Layer.unwrap(
 				Effect.map(
 					Effect.promise(() => import('./server.ts')),
-					({ erasureLive, filesLive, liveOf }) => {
+					({ erasureLive, filesLive, liveOf, secretsLive }) => {
 						const live = liveOf<NameIn<O>>(setup as never, listed, { ...views, reads, exported });
 						return Layer.mergeAll(
 							live,
@@ -783,15 +813,17 @@ export const resourceWith =
 								: Layer.empty,
 							files
 								? filesLive(setup as never, listed, files as never, views.Log as never)
-								: Layer.empty
+								: Layer.empty,
+							revealing ? secretsLive(setup as never, listed, revealing as never) : Layer.empty
 						) as unknown as Layer.Layer<
 							| Layer.Success<typeof live>
 							| ErasureKeys<O>
 							| FileKeys<O>
 							| PictureKeys<O>
-							| ExportKeys<O, E>,
+							| ExportKeys<O, E>
+							| SecretKey<O>,
 							Layer.Error<typeof live>,
-							Layer.Services<typeof live> | FilesNeeded<O>
+							Layer.Services<typeof live> | FilesNeeded<O> | VaultNeeded<O>
 						>;
 					}
 				)

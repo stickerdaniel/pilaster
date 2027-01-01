@@ -11,6 +11,7 @@ import {
 	partsIn,
 	pathOf,
 	pathOfPart,
+	secretIn,
 	type Part,
 	type Stay
 } from '#repo/core/internal';
@@ -121,6 +122,8 @@ export const earlierIn = (
 
 	const answer = (field: string): Back & { readonly field: string } => {
 		if (hidden.has(field)) return { field, stays: [{ field, why: 'closed' }] };
+		if (secretIn(fields[field]))
+			return { field, stays: differs(field) ? [{ field, why: 'secret' }] : [] };
 		if (copies.includes(field)) {
 			const reference = referenceOf(field);
 			const names = (then[reference] ?? null) !== null;

@@ -80,6 +80,7 @@ interface Entry<Msg> extends Note {
 	readonly readOnly?: boolean;
 	readonly busy?: boolean;
 	readonly autofocus?: boolean;
+	readonly keeps?: boolean;
 	readonly offer?: Offer | undefined;
 	readonly clash?: Clash<Msg> | undefined;
 	readonly told?: readonly Told[];
@@ -342,6 +343,7 @@ export const bindField = <Value>(
 			return [from, to];
 		},
 		tells: (before, after) => {
+			if (type.told) return type.told(!isEmpty(before), !isEmpty(after));
 			const lists = [before, after].map((value) => (isEmpty(value) ? [] : value));
 			const [from, to] = lists.map(changed);
 			return from && to && lists.every(Array.isArray) ? type.tells?.(from, to) : undefined;
@@ -365,6 +367,7 @@ export const bindField = <Value>(
 				readOnly = false,
 				busy = false,
 				autofocus = false,
+				keeps = false,
 				form = '',
 				list,
 				...entry
@@ -388,7 +391,9 @@ export const bindField = <Value>(
 				label,
 				readOnly,
 				busy,
-				autofocus
+				autofocus,
+				holds: !isEmpty(record?.[field.id]),
+				keeps
 			});
 		},
 		preload: async () => type.preload?.(field),

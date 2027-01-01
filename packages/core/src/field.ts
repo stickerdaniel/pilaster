@@ -32,6 +32,7 @@ import {
 	type PartHeldIn
 } from './part-list.ts';
 import type { RecordSchema, RefersTo, TargetOf } from './record.ts';
+import { secretIn } from './secret.ts';
 import { changeOfList, MOST_REFERENCES, type ChangeOfList } from './reference-list.ts';
 import { pluralOf, wordsOf, type Noun } from './words.ts';
 
@@ -536,7 +537,10 @@ const nameOf = (id: string) =>
 export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): Field => {
 	const outline = outlineOf(id, ...schemas);
 	const { kind, relation, schema } = outline;
-	const annotations = withTexts(schemas).flatMap((schema) => annotationsOf(schema));
+	const secrets = schemas.flatMap((each) => secretIn(each)?.value ?? []);
+	const annotations = withTexts([...schemas, ...secrets]).flatMap((schema) =>
+		annotationsOf(schema)
+	);
 	const [title] = annotations.flatMap((found) =>
 		typeof found?.title === 'string' ? [found.title] : []
 	);
@@ -550,7 +554,9 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 	const holdsMany = isList(schema);
 	const parts = partsIn(schema);
 	const about = { title: title ?? wordsOf(relation ? nameOf(id) : id), help };
-	const limit = limitOf(...schemas) ?? (relation && holdsMany ? MOST_REFERENCES : undefined);
+	const limit =
+		limitOf(...schemas.map((each) => secretIn(each)?.value ?? each)) ??
+		(relation && holdsMany ? MOST_REFERENCES : undefined);
 	const texts = textsOf(schema).map(({ code, name }): Field => {
 		const own = schemas.flatMap(textsOf).filter((text) => text.code === code);
 		const line = linesOf(schema)?.find((line) => line.code === code);
@@ -593,8 +599,8 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		currency,
 		syntax,
 		isStored: false,
-		whenEmpty,
-		lasting,
+		whenEmpty: whenEmpty ?? (kind === 'secret' ? 'Empty' : undefined),
+		lasting: lasting ?? (kind === 'secret' ? 'Its former value cannot come back.' : undefined),
 		initial: schemas
 			.filter((each) => !isMadeAtEachCall(each))
 			.map(defaultOf)

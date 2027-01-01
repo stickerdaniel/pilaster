@@ -8,6 +8,7 @@ import {
 	partsIn,
 	refuse,
 	relationOf,
+	secretIn,
 	withArticle,
 	wordsOf,
 	type FieldOf,
@@ -100,6 +101,10 @@ export const checkPath = (
 	const other = otherIn(path);
 	const [from, to] = [ownIn(target.schema.fields, other), ownIn(schema.fields, field)];
 	if (!from) return refuse(`${at}, and ${target.name} has no field ${other}`);
+	if (secretIn(from))
+		return refuse(
+			`${at}, and ${other} of ${target.name} is a secret. A copy would show it outside its record. Take another field`
+		);
 	if (!to || isUncopied(from) || isUncopied(to))
 		return refuse(
 			`${at}, and a reference, a file or a list of parts cannot be copied. Take a value`

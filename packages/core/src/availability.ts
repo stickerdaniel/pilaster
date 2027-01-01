@@ -5,10 +5,11 @@ import { actionsOf, type AnyResource } from './resource.ts';
 import type { Right } from './right.ts';
 
 const Changes = { changesAt: Schema.optionalKey(Schema.Number) };
+const Secrets = { secrets: Schema.optionalKey(Schema.Struct({ closed: Schema.Boolean })) };
 
 const availability = <Reason extends Schema.Constraint>(reason: Reason) =>
 	Schema.TaggedUnion({
-		Open: Changes,
+		Open: { ...Changes, ...Secrets },
 		Blocked: { ...Changes, reason },
 		Absent: Changes
 	});
@@ -19,7 +20,7 @@ interface MayChange {
 
 export type Availability<Reason = { readonly _tag: string }> = MayChange &
 	(
-		| { readonly _tag: 'Open' }
+		| { readonly _tag: 'Open'; readonly secrets?: { readonly closed: boolean } }
 		| { readonly _tag: 'Blocked'; readonly reason: Reason }
 		| { readonly _tag: 'Absent' }
 	);

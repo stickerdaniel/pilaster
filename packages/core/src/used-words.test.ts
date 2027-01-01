@@ -56,7 +56,18 @@ test.each<[string, Schema.Struct.Fields, string]>([
 		{ city: Schema.String.annotate({ admin: { as: 'person', offersUsed: true } }) },
 		'enters it as person'
 	],
-	['a text in several languages', { city: text(Used) }, 'holds a text in several languages']
+	['a text in several languages', { city: text(Used) }, 'holds a text in several languages'],
+	['a secret', { city: Admin.Secret(Schema.String).annotate(word) }, 'holds a secret'],
+	[
+		'a secret that may be empty',
+		{ city: Schema.NullOr(Admin.Secret(Schema.String).annotate(word)) },
+		'holds a secret'
+	],
+	[
+		'a secret with the look of a text',
+		{ city: Admin.Secret(Schema.String).annotate({ admin: { kind: 'text', offersUsed: true } }) },
+		'holds a secret'
+	]
 ])('%s with offersUsed stops the admin at the start', (_, fields, says) => {
 	expect(() => guestsWith(fields)).toThrow(
 		new RegExp(`The field city of Guests has offersUsed, .*${says}`)

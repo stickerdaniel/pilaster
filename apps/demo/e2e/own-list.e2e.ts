@@ -264,42 +264,46 @@ test.describe('on a phone', () => {
 		await expectPins(page, FIRST);
 	};
 
-	test('a finger drags a pin by its handle, and scrolls the menu beside it', async ({
-		page,
-		browserName
-	}) => {
-		await page.setViewportSize({ width: 390, height: 400 });
-		await openDrawer(page);
-		await button(page, 'Arrange the pins').tap();
-		await expect(handle(page, 'Rooms')).toBeVisible();
-		if (browserName === 'chromium') {
-			const menu = page.getByRole('dialog', { name: 'Sidebar' }).getByRole('navigation');
-			const { x, y } = await middleOf(page, 'Repairs');
-			const finger = await fingerOn(page, browserName, x + 90, y);
-			for (const by of [20, 60, 120]) await finger.move(y - by);
-			await finger.end();
-			await expect.poll(() => menu.evaluate((element) => element.scrollTop)).toBeGreaterThan(40);
-			await expectOrder(page, FIRST);
-			await menu.evaluate((element) => element.scrollTo(0, 0));
-		}
-		const { x, y } = await middleOf(page, 'Rooms');
-		const to = await middleOf(page, 'Bookings');
-		const finger = await fingerOn(page, browserName, x, y);
-		for (const part of [0.1, 0.4, 0.7, 1]) await finger.move(y + (to.y + 4 - y) * part);
-		await finger.end();
-		await expectOrder(page, ['Bookings', 'Rooms', 'Repairs', 'People', 'Parcels']);
-	});
+	test.describe('in a low window', () => {
+		test.use({ viewport: { width: 390, height: 400 } });
 
-	test('the ring of "All resources" is whole after the menu has scrolled', async ({ page }) => {
-		await page.setViewportSize({ width: 390, height: 400 });
-		await openDrawer(page);
-		const menu = page.getByRole('dialog', { name: 'Sidebar' }).getByRole('navigation');
-		await menu.evaluate((element) => element.scrollTo(0, 20));
-		const opener = button(page, 'All resources');
-		await opener.focus();
-		const [ring, edge] = [await opener.boundingBox(), await menu.boundingBox()];
-		expect(await menu.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-		expect((ring?.y ?? 0) - (edge?.y ?? 0)).toBeGreaterThanOrEqual(2);
+		test('a finger drags a pin by its handle, and scrolls the menu beside it', async ({
+			page,
+			browserName
+		}) => {
+			await openDrawer(page);
+			await button(page, 'Arrange the pins').tap();
+			await expect(handle(page, 'Rooms')).toBeVisible();
+			if (browserName === 'chromium') {
+				const menu = page.getByRole('dialog', { name: 'Sidebar' }).getByRole('navigation');
+				const { x, y } = await middleOf(page, 'Repairs');
+				const finger = await fingerOn(page, browserName, x + 90, y);
+				for (const by of [20, 60, 120]) await finger.move(y - by);
+				await finger.end();
+				await expect.poll(() => menu.evaluate((element) => element.scrollTop)).toBeGreaterThan(40);
+				await expectOrder(page, FIRST);
+				await menu.evaluate((element) => element.scrollTo(0, 0));
+			}
+			const { x, y } = await middleOf(page, 'Rooms');
+			const to = await middleOf(page, 'Bookings');
+			const finger = await fingerOn(page, browserName, x, y);
+			for (const part of [0.1, 0.4, 0.7, 1]) await finger.move(y + (to.y + 4 - y) * part);
+			await finger.end();
+			await expectOrder(page, ['Bookings', 'Rooms', 'Repairs', 'People', 'Parcels']);
+		});
+
+		test('the ring of "All resources" is whole after the menu has scrolled', async ({ page }) => {
+			await openDrawer(page);
+			const menu = page.getByRole('dialog', { name: 'Sidebar' }).getByRole('navigation');
+			const opener = button(page, 'All resources');
+			const room = async () =>
+				((await opener.boundingBox())?.y ?? 0) - ((await menu.boundingBox())?.y ?? 0);
+			await button(page, 'Arrange the pins').focus();
+			await menu.evaluate((element) => element.scrollTo(0, 20));
+			expect(await room()).toBeLessThan(0);
+			await tabTo(opener);
+			await expect.poll(room).toBeGreaterThanOrEqual(2);
+		});
 	});
 
 	test('a tap on a handle and a tap on another place move a pin', async ({ page }) => {
