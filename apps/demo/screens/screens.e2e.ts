@@ -37,7 +37,7 @@ const unfinishedOn = (page: Page) =>
 		];
 	});
 
-const draws = (size: Size, { name, path, shows, press, rows }: Screen) =>
+const draws = (size: Size, { name, path, shows, press, clicks, rows }: Screen) =>
 	test(name, async ({ page, demo }, info) => {
 		const [list = path, afterId] = path.split('/:id');
 		const { settled } = await open(page, demo, { path: list });
@@ -55,6 +55,10 @@ const draws = (size: Size, { name, path, shows, press, rows }: Screen) =>
 		if (press) {
 			await ready('h1');
 			await page.keyboard.press(press);
+		}
+		for (const part of clicks?.[size] ?? []) {
+			await ready(part);
+			await page.locator(part).click();
 		}
 		await ready(shows);
 		for (const look of LOOKS) {
