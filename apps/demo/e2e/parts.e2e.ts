@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
-import { firstFocus, open, set, tabTo, test } from './demo.ts';
+import { firstFocus, open, quotedSet, set, tabTo, test } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...quotedSet, bookings: set.bookings.slice(0, 8) };
 const [target] = set.repairs as [(typeof set.repairs)[number]];
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });

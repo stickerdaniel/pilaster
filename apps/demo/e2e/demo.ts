@@ -11,7 +11,8 @@ import {
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
-import { generateFixtures, threeBookings, type FixtureSet } from '../src/fixtures.ts';
+import { threeBookings, type FixtureSet } from '../src/fixtures.ts';
+import { generateRecords } from '../src/testing/records.ts';
 import { startDemo } from '../src/testing/server.ts';
 import { signedInAs, signedInOnBoard } from '../src/testing/signed-in.ts';
 import { DIST } from '../src/testing/dist.ts';
@@ -22,7 +23,7 @@ const ORIGIN = 'http://localhost';
 export const EDITOR = 'ProseMirror';
 const LATE = Number(process.env['STALL'] ?? 0);
 
-export const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+export const { set, quotedSet, manifest } = Effect.runSync(generateRecords());
 export const three = threeBookings(set);
 
 export type Demo = Effect.Success<ReturnType<typeof startDemo>>;
@@ -142,7 +143,10 @@ const isStream = (request: Request) => /"tag":"\w+\.watch"/.test(request.postDat
 
 const RECORD_CODE = /\/assets\/record-[^/]+\.js$/;
 
-const settles = (page: Page) => {
+const asksFor = (body: string, tags: readonly string[]) =>
+	tags.some((tag) => body.includes(`"tag":"${tag}"`));
+
+const settles = (page: Page, held: readonly string[]) => {
 	const loading = new Set<Request>();
 	let changed = Date.now();
 	const loaded: string[] = [];
@@ -150,7 +154,7 @@ const settles = (page: Page) => {
 		if (loading.delete(request)) changed = Date.now();
 	};
 	page.on('request', (request) => {
-		if (isStream(request)) return;
+		if (isStream(request) || asksFor(request.postData() ?? '', held)) return;
 		if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loading.clear();
 		loading.add(request);
 		changed = Date.now();
@@ -164,7 +168,8 @@ const settles = (page: Page) => {
 		expect
 			.poll(
 				() =>
-					loaded.some((url) => code.test(url)) && loading.size === 0 && Date.now() - changed >= 500
+					loaded.some((url) => code.test(url)) && loading.size === 0 && Date.now() - changed >= 500,
+				{ intervals: [50] }
 			)
 			.toBe(true);
 };
@@ -201,7 +206,7 @@ export const open = async (
 			(address) => address.origin === url && !/^\/(api|assets)\//.test(address.pathname),
 			(route) => route.fulfill({ path: join(DIST, file) })
 		);
-	const settled = settles(page);
+	const settled = settles(page, typeof held === 'boolean' ? [] : held);
 	await page.goto(`${url}${path}`);
 	return { answer: () => gates.forEach(({ release }) => release()), settled };
 };
@@ -481,7 +486,7 @@ export const test = base.extend<{ few: Demo; start: Start }, { full: Demo }>({
 		void page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
 	},
 	full: [
-		({ browser }, use) => serve(browser, async (start) => use(await start(set))),
+		({ browser }, use) => serve(browser, async (start) => use(await start(quotedSet))),
 		{ scope: 'worker', timeout: 60_000 }
 	],
 	few: ({ browser }, use) => serve(browser, async (start) => use(await start(three))),

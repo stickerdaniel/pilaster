@@ -5,6 +5,7 @@ import * as Effect from 'effect/Effect';
 import * as Headers from 'effect/http/Headers';
 import * as Layer from 'effect/Layer';
 import * as Logger from 'effect/Logger';
+import * as Redacted from 'effect/Redacted';
 import * as References from 'effect/References';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
@@ -21,7 +22,8 @@ import {
 	RecordUnfit,
 	snapshotOf
 } from '../index.ts';
-import { SecretKeys } from '../secret-service.ts';
+import { layerSecretsMemory } from '../secret-memory.ts';
+import type { SecretKeys } from '../secret-service.ts';
 import { writingTo } from './log.ts';
 
 const Someone = Schema.Struct({
@@ -223,18 +225,7 @@ const watching = () => {
 	};
 };
 
-export const plainVault = Domain.VaultLive.pipe(
-	Layer.provide(Domain.NoKeyWrap),
-	Layer.provide(Domain.MemoryKeyStore),
-	Layer.merge(
-		Layer.succeed(SecretKeys, {
-			closed: () => Effect.succeed(false),
-			remembers: () => Effect.void,
-			hasRoot: Effect.succeed(true),
-			among: () => Effect.succeed([])
-		})
-	)
-);
+export const plainVault = layerSecretsMemory(Redacted.make('the root key of these tests'));
 
 export const openAccounts = Effect.fn(function* ({
 	store = RecordStore.layerMemory,

@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { open, tabTo, test } from './demo.ts';
+import { firstPixel } from './first-pixel.ts';
 
 const SCRIPT = '**/assets/index-*.js';
 
@@ -37,25 +38,48 @@ for (const [what, fail] of [
 	});
 
 test('the sentence follows the light and dark colors of the device', async ({ page, few }) => {
-	const brightness = async () => {
-		const picture = (await page.screenshot()).toString('base64');
-		return page.evaluate(async (picture) => {
-			const image = new Image();
-			image.src = `data:image/png;base64,${picture}`;
-			await image.decode();
-			const canvas = document.createElement('canvas');
-			const pixels = canvas.getContext('2d') as CanvasRenderingContext2D;
-			pixels.drawImage(image, 0, 0);
-			return pixels.getImageData(2, 2, 1, 1).data[0];
-		}, picture);
-	};
 	await page.route(SCRIPT, (route) => route.abort());
 	await page.emulateMedia({ colorScheme: 'dark' });
 	await open(page, few);
 	await expect(sentence(page)).toBeVisible();
-	expect(await brightness()).toBeLessThan(60);
+	expect(await firstPixel(page)).toBeLessThan(60);
 	await page.emulateMedia({ colorScheme: 'light' });
-	expect(await brightness()).toBeGreaterThan(200);
+	expect(await firstPixel(page)).toBeGreaterThan(200);
+});
+
+for (const [where, before] of [
+	['head', '</head>'],
+	['body', '</body>']
+] as const)
+	test(`a person whose browser blocks another script in the ${where} reads nothing once the app has opened`, async ({
+		page,
+		few
+	}) => {
+		const mistakes: string[] = [];
+		page.on('pageerror', ({ message }) => mistakes.push(message));
+		await page.route('**/counter.js', (route) => route.abort());
+		await page.route(`${few.url}/bookings`, async (route) => {
+			const response = await route.fetch();
+			const text = await response.text();
+			const body = text.replace(before, `<script src="/counter.js"></script>${before}`);
+			await route.fulfill({ response, body });
+		});
+		const blocked = page.waitForEvent('requestfailed');
+		await open(page, few);
+		expect((await blocked).url()).toBe(`${few.url}/counter.js`);
+		await expect(heading(page)).toBeVisible();
+		await expect(sentence(page)).toHaveCount(0);
+		expect(mistakes).toEqual([]);
+	});
+
+test('a person who waits for the app reads nothing of styles that do not arrive', async ({
+	page,
+	few
+}) => {
+	await page.route(SCRIPT, (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
+	await page.route('**/assets/*.css', (route) => route.abort());
+	await open(page, few);
+	await expect(sentence(page)).toHaveCount(0);
 });
 
 test('a person whose app has opened reads nothing of a mistake that comes later', async ({

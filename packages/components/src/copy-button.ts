@@ -3,8 +3,9 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Command, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
+import { COPY_ANSWERS, copyText, CopyAnswer, readAnswer } from './copying.ts';
 import { Button } from './shadcn/button.ts';
-import { CheckIcon, CopyIcon, Icon, XIcon } from './shadcn/icon.ts';
+import { CopyIcon, Icon } from './shadcn/icon.ts';
 import { cn } from './shadcn/utils.ts';
 
 const CopyMessage = UiSchema.TaggedEnum({
@@ -15,19 +16,8 @@ const CopyMessage = UiSchema.TaggedEnum({
 });
 
 const CopyText = Command.make('CopyText', { args: { text: Schema.String } }, ({ text }) =>
-	Effect.tryPromise(() => navigator.clipboard.writeText(text)).pipe(
-		Effect.match({
-			onSuccess: () => CopyMessage.Copied(),
-			onFailure: () => CopyMessage.FailedCopy()
-		})
-	)
+	Effect.map(copyText(text), (copied) => (copied ? CopyMessage.Copied() : CopyMessage.FailedCopy()))
 );
-
-const ANSWERS = {
-	none: { icon: CopyIcon, text: '' },
-	copied: { icon: CheckIcon, text: 'Copied' },
-	failed: { icon: XIcon, text: 'Copy failed' }
-};
 
 const LABEL = 'flex items-center justify-center gap-1.5';
 
@@ -40,7 +30,7 @@ export const CopyButton = Html.component({
 		class: Schema.String
 	}),
 	model: Schema.Struct({
-		answer: Schema.Literals(['none', 'copied', 'failed']),
+		answer: CopyAnswer,
 		turn: Schema.Int
 	}),
 	message: CopyMessage,
@@ -57,11 +47,11 @@ export const CopyButton = Html.component({
 	subscriptions: ({ model: { answer, turn } }) => [
 		answer !== 'none' &&
 			Subscription.make('answered', turn, () =>
-				Stream.fromEffect(Effect.as(Effect.sleep('2 seconds'), CopyMessage.ReadAnswer()))
+				Stream.fromEffect(Effect.as(readAnswer, CopyMessage.ReadAnswer()))
 			)
 	],
 	view: (h, { answer }) => {
-		const { icon, text } = ANSWERS[answer];
+		const { icon, text } = COPY_ANSWERS[answer];
 		const { label, named } = h.props;
 		const status = h.span.class('sr-only').attr('role', 'status').children(text);
 		if (named)

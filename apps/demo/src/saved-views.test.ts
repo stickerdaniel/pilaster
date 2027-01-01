@@ -8,11 +8,11 @@ import { Locator } from 'effect/ui/testing';
 import { beforeAll, expect, test } from 'vitest';
 import type { SavedView } from '#repo/core/internal';
 import { OtherTabs } from '#repo/ui/internal';
-import { generateFixtures } from './fixtures.ts';
+import { generateRecords } from './testing/records.ts';
 import { button, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
 
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set } = Effect.runSync(generateRecords());
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [OFFICE, COLLEAGUE, RECEPTION] = ['1', '4', '10'];
 

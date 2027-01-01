@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, set, tabTo, test } from './demo.ts';
+import { open, quotedSet, set, tabTo, test } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...quotedSet, bookings: set.bookings.slice(0, 8) };
 const ARCHIVED = '/repairs?archived=true';
 const [target] = set.repairs.filter(({ archived }) => archived) as [(typeof set.repairs)[number]];
 

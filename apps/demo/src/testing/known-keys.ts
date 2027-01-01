@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
+import { AccountRecord } from '../accounts/Accounts.ts';
 import { Booking } from '../booking.ts';
 import { ChecklistRecord } from '../checklists/Checklists.ts';
 import { Person, Team } from '../directory.ts';
@@ -25,6 +26,15 @@ const LISTS = {
 	parts,
 	formerParts: parts,
 	locations: listOf(LocationRecord.schema),
+	accounts: listOf(
+		Schema.Struct({
+			...Struct.pick(AccountRecord.schema.fields, ['id', 'name', 'username', 'website', 'note']),
+			password: Schema.NullOr(Schema.String),
+			recovery: Schema.NullOr(Schema.String),
+			createdAt: Schema.Finite,
+			changedAt: Schema.NullOr(Schema.Finite)
+		})
+	),
 	checklists: listOf(ChecklistRecord.schema),
 	firms: listOf(FirmRecord.schema),
 	quotes: listOf(

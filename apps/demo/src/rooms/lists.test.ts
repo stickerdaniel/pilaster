@@ -5,14 +5,14 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { afterEach, expect, test } from 'vitest';
 import { toInput } from '../bookings/format.ts';
-import { generateFixtures } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { Repairs } from '../repairs/Repairs.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { openStreet } from '../testing/open-street.ts';
 
 const HOUR = 3_600_000;
-const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set, manifest } = Effect.runSync(generateRecords());
 
 const OFFICE = '1';
 const RECEPTION = '10';
@@ -399,6 +399,8 @@ test('a booking made from the room has the room chosen and stands in its list af
 			expect(idsIn(session, 'Bookings')).toHaveLength(2);
 			expect(rowsIn(session, 'Bookings')[1]).toContain('BK-9');
 			yield* session.expect(within('Bookings', shown('2'))).toExist();
+			yield* press(session, button('Open'));
+			yield* session.expect(heading).toHaveText('BK-9');
 		})
 	));
 

@@ -172,7 +172,7 @@ describe.each([
 				})
 		));
 
-	test.each(['MayOpen', 'MayList', 'MayReport', 'SignedIn'])(
+	test.concurrent.each(['MayOpen', 'MayList', 'MayReport', 'SignedIn'])(
 		'a person without the right %s gets no row, and the work is stopped',
 		(right) => {
 			let read = 0;
@@ -287,7 +287,7 @@ describe.each([
 			)
 	);
 
-	test.each(['MayReport', 'MayOpen', 'MayList'])(
+	test.concurrent.each(['MayReport', 'MayOpen', 'MayList'])(
 		'the right %s ends after the last row, and the work leaves no file',
 		(right) =>
 			run(

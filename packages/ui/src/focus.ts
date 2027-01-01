@@ -266,12 +266,26 @@ export const focusHeading = Effect.andThen(
 	})
 );
 
+export const LATE = 'data-late';
+
+const pageArrived = Effect.callback<void>((resume) => {
+	const look = () => {
+		if (!document.querySelector(`main [${LATE}]`)) resume(Effect.void);
+	};
+	const changes = new MutationObserver(look);
+	changes.observe(document, { childList: true, subtree: true });
+	look();
+	return Effect.sync(() => changes.disconnect());
+});
+
 export const focusHeadings = Layer.effectDiscard(
 	Effect.gen(function* () {
 		const router = yield* Router.Router;
 		yield* router.settled.pipe(
 			Stream.filter(({ quiet }) => !quiet),
-			Stream.runForEach(() => focusHeading),
+			Stream.runForEach(() =>
+				Effect.all([focusHeading, pageArrived, focusHeading], { discard: true })
+			),
 			Effect.forkScoped
 		);
 	})

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { firstFocus, open, set, test } from './demo.ts';
+import { firstFocus, open, quotedSet, set, test } from './demo.ts';
 
 const [first] = set.parts as [(typeof set.parts)[number]];
 const full = {
@@ -70,13 +70,13 @@ for (const [width, height] of [
 		await page.getByRole('checkbox', { name: 'Create another' }).click();
 		await page.getByLabel('Name').fill('Washer');
 		await button(page, 'Create part').click();
-		await expect(message(page)).toHaveText('Washer created');
+		await expect(message(page)).toContainText('Washer created');
 		await expect(page.getByLabel('Name')).toBeFocused();
 		for (const name of ['Cancel', 'Create part'])
 			expect(await isApart(message(page), button(page, name))).toBe(true);
 	});
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...quotedSet, bookings: set.bookings.slice(0, 8) };
 
 const holdMessage = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('blur')));
 

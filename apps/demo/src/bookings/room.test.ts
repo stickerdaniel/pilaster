@@ -19,16 +19,18 @@ import {
 } from '../booking.ts';
 import { Demo, DemoHandlers } from '../demo.ts';
 import { FilesLive } from '../files.ts';
-import { generateFixtures, type TeamBooking } from '../fixtures.ts';
+import type { TeamBooking } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { BookingList, BookingRecord, type BookingDetails } from '../queries.ts';
 import { RoomAdded, RoomRecord } from '../room.ts';
 import { BookingIndexGate, Tables } from '../tables.ts';
+import { MemorySecrets } from '../vault.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { toInput } from './format.ts';
 
 const HOUR = 3_600_000;
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set } = Effect.runSync(generateRecords());
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
@@ -196,7 +198,7 @@ test('events of the old room that come last change nothing', () => {
 	const story = Story.make(Demo, {
 		layer: DemoHandlers.pipe(
 			Layer.provide(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, FilesLive)),
-			Layer.provide(RecordStore.layerMemory)
+			Layer.provide([RecordStore.layerMemory, MemorySecrets])
 		)
 	});
 	const entry = (event: Entry['event'], changes: Entry['changes'] = []): Entry => ({

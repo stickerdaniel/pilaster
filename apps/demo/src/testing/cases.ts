@@ -7,6 +7,7 @@ import * as Schema from 'effect/Schema';
 import type { Source } from '#repo/core';
 import { collect, type SourcesOf } from '#repo/harness';
 import { Caller, queriesOf } from '#repo/ui';
+import { Accounts } from '../accounts/Accounts.ts';
 import { tokenOf } from '../acting.ts';
 import { DemoAdmin } from '../admin.ts';
 import type { Booking, BookingStatus } from '../booking.ts';
@@ -84,6 +85,18 @@ const part = (id: string, internal: boolean): FixtureSet['parts'][number] => ({
 	archived: false
 });
 
+const account = (id: string, password: string | null): FixtureSet['accounts'][number] => ({
+	id,
+	name: `Account ${id}`,
+	username: 'desk',
+	website: null,
+	password,
+	recovery: null,
+	note: null,
+	createdAt: NOON - 40 * 24 * HOUR,
+	changedAt: null
+});
+
 const booking = (id: string, status: BookingStatus, { id: personId, teamIds } = member) => {
 	const start = NOON + Number(id) * 24 * HOUR;
 	return {
@@ -137,6 +150,7 @@ const set: FixtureSet = {
 			archived: false
 		}
 	],
+	accounts: [account('1', 'Quagmire-7-fig'), account('2', null)],
 	checklists: [
 		{
 			id: '1',
@@ -211,6 +225,7 @@ const sourcesOver = Effect.fn(function* (
 		Repairs: Context.get(context, queriesOf(Repairs).Source),
 		Parts: Context.get(context, queriesOf(Parts).Source),
 		Locations: Context.get(context, queriesOf(Locations).Source),
+		Accounts: Context.get(context, queriesOf(Accounts).Source),
 		Checklists: Context.get(context, queriesOf(Checklists).Source),
 		Firms: Context.get(context, queriesOf(Firms).Source),
 		Quotes: Context.get(context, queriesOf(Quotes).Source)
@@ -319,6 +334,23 @@ export const demoCases = ({
 					inputs: {
 						Create: { sent: sent({ name: 'Birch Kitchen', floor: null }) },
 						Edit: { sent: sent({ floor: 'Level 2, wing A' }) },
+						Archive: { sent: sent({}) }
+					}
+				},
+				Accounts: {
+					states: { 'with a password': '1', 'without one': '2' },
+					inputs: {
+						Create: {
+							sent: sent({
+								name: 'Key cabinet',
+								username: 'keys',
+								website: null,
+								password: null,
+								recovery: null,
+								note: null
+							})
+						},
+						Edit: { sent: sent({ note: 'Beside the front desk.' }) },
 						Archive: { sent: sent({}) }
 					}
 				},

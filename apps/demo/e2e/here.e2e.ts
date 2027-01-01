@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, set, standsStill, test, type Demo } from './demo.ts';
+import { open, quotedSet, set, standsStill, test, type Demo } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...quotedSet, bookings: set.bookings.slice(0, 8) };
 const [repair] = set.repairs.filter(({ archived }) => !archived) as [(typeof set.repairs)[number]];
 const nameOf = (id: string) => set.persons.find((person) => person.id === id)?.name ?? '';
 const [ADA, BEN] = ['1', '2'];
@@ -138,7 +138,7 @@ for (const width of [390, 768, 1440])
 		const demo = await start(few);
 		await page.setViewportSize({ width, height: 844 });
 		await edit(demo, editors.slice(0, 1));
-		const { answer } = await open(page, demo, {
+		const { answer, settled } = await open(page, demo, {
 			path: `/repairs/${repair.id}`,
 			person: ADA,
 			held: ['PilasterPulse']
@@ -148,6 +148,7 @@ for (const width of [390, 768, 1440])
 		await expect(line(page, 'editing')).toHaveCount(0);
 		await expect(page.getByRole('button', { name: /^Actions for/ }).first()).toBeVisible();
 		await page.evaluate(() => document.fonts.ready);
+		await settled();
 		const before = await tops(parts);
 		expect(before.length).toBeGreaterThan(5);
 		answer();
@@ -186,7 +187,7 @@ for (const [width, shape] of [
 		});
 		await page.setViewportSize({ width, height: 844 });
 		await edit(demo, [{ id: long }]);
-		const { answer } = await open(page, demo, {
+		const { answer, settled } = await open(page, demo, {
 			path: `/repairs/${repair.id}/edit`,
 			person: ADA,
 			held: ['PilasterPulse'],
@@ -196,6 +197,7 @@ for (const [width, shape] of [
 		const parts = dialog.locator('label, input, textarea');
 		await expect(parts.first()).toBeVisible();
 		await expect(line(page, 'editing')).toHaveCount(0);
+		await settled();
 		await standsStill(page);
 		const before = await tops(parts);
 		answer();

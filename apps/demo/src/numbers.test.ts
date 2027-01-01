@@ -7,7 +7,7 @@ import { Locator } from 'effect/ui/testing';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type * as Admin from '#repo/core';
 import { Bookings } from './bookings/Bookings.ts';
-import { generateFixtures } from './fixtures.ts';
+import { generateRecords } from './testing/records.ts';
 import { Held, HeldPerDay, RepairCost } from './overview.ts';
 import { Repairs } from './repairs/Repairs.ts';
 import { Rooms } from './rooms/Rooms.ts';
@@ -16,7 +16,7 @@ import { AllBookings, CARDS, EndedPerDay, InternalCost, numbersPages } from './t
 import { bookingsAround, NOON } from './testing/overview.ts';
 import { startDemo } from './testing/server.ts';
 
-const { set } = Effect.runSync(generateFixtures(NOON, 1000));
+const { set } = Effect.runSync(generateRecords(NOON));
 const { red, blue, ending, bookingsOf } = bookingsAround(set);
 const { access } = Bookings;
 const caretaker = set.persons.find(({ role }) => role === 'caretaker')?.id ?? '';

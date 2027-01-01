@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { holdBack, open, set, test, type Demo } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const [target] = set.repairs.filter(({ archived }) => !archived) as [(typeof set.repairs)[number]];
 const PAGE = `/repairs/${target.id}`;
 const [, OTHER] = set.persons.filter(({ role }) => role === 'office');
@@ -243,6 +243,10 @@ test.describe('in the cell that opens after a save', () => {
 
 const holdSlide = (page: Page) =>
 	page.addStyleTag({ content: '[data-slot=toast] { transition-duration: 3600s !important; }' });
+const slides = (page: Page) =>
+	expect
+		.poll(() => message(page).evaluate((toast) => toast.getAnimations().length))
+		.toBeGreaterThan(0);
 const endSlide = (page: Page) =>
 	message(page).evaluate((toast) => {
 		for (const slide of toast.getAnimations()) slide.finish();
@@ -258,7 +262,7 @@ test('Undo counts when the message slides away under the press', async ({ page, 
 	await open(page, demo, { path: '/repairs' });
 	await holdSlide(page);
 	const { cell, before } = await typeInList(page);
-	await expect(message(page)).toBeVisible();
+	await slides(page);
 	const pressed = await placeOf(page);
 	await page.mouse.move(pressed.x, pressed.y);
 	await page.mouse.down();
@@ -273,7 +277,7 @@ test('a press that leaves Undo before the release changes nothing', async ({ pag
 	await open(page, demo, { path: '/repairs' });
 	await holdSlide(page);
 	const { cell } = await typeInList(page);
-	await expect(message(page)).toBeVisible();
+	await slides(page);
 	await endSlide(page);
 	const { x, y } = await placeOf(page);
 	await page.mouse.move(x, y);

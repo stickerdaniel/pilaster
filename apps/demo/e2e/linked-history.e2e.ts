@@ -6,7 +6,7 @@ const [repair] = set.repairs.filter(({ archived, internal }) => !archived && !in
 	(typeof set.repairs)[number]
 ];
 const [firm] = set.firms as unknown as [(typeof set.firms)[number]];
-const few = { ...set, bookings: set.bookings.slice(0, 8), quotes: [] };
+const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const LINK = { id: `${repair.id}:${firm.id}` };
 const CHANGES = 28;
 

@@ -40,7 +40,6 @@ test('the browser fills every line with an address that it knows, and a save kee
 	await page.getByRole('textbox', { name: 'Name' }).fill('Harbour corner');
 	await page.getByRole('button', { name: 'Create location' }).click();
 	await expect(address).toHaveCount(0);
-	await page.getByRole('searchbox', { name: 'Search active locations' }).fill('Harbour corner');
-	await page.getByRole('link', { name: 'Harbour corner' }).click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Harbour corner');
 	await expect(page.locator('address')).toHaveText('Hafenstraße 12Gate BHamburg 20457Germany');
 });
