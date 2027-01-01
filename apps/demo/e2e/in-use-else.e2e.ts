@@ -72,6 +72,7 @@ test('a new trip asks for its place, and a new lesson is created without one', a
 	await expect(page.locator('label', { hasText: 'Place' })).not.toContainText('optional');
 	await button(page, 'Create outing').click();
 	await expect(page.getByRole('alert')).toHaveText(['Choose a place.']);
+	await expect(input(page, 'Place')).toBeFocused();
 	await choose(page, 'Kind', 'A lesson');
 	await expect(input(page, 'Place')).toHaveCount(0);
 	await button(page, 'Create outing').click();
@@ -95,6 +96,7 @@ test('a new trip is asked for its place without needed, and keeps a box that sta
 	await expect(page.locator('label', { hasText: 'Place' })).not.toContainText('optional');
 	await button(page, 'Create errand').click();
 	await expect(page.getByRole('alert')).toHaveText(['Choose a place.']);
+	await expect(input(page, 'Place')).toBeFocused();
 	await choose(page, 'Place', 'At the lake');
 	await button(page, 'Create errand').click();
 	await expect(page.getByText('Bread created')).toBeVisible();
