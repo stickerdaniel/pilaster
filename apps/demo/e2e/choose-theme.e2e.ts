@@ -15,6 +15,9 @@ const inSheet = (page: Page) =>
 const expectDark = (page: Page) => expect.poll(() => firstPixel(page)).toBeLessThan(60);
 const expectLight = (page: Page) => expect.poll(() => firstPixel(page)).toBeGreaterThan(200);
 
+const scrollbars = (page: Page) =>
+	page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+
 const choose = async (page: Page, name: 'Light' | 'Dark' | 'System') => {
 	await account(page).click();
 	await choice(page, name).click();
@@ -156,10 +159,13 @@ test('a chosen theme stays when the device changes, and "System" follows the dev
 	await page.emulateMedia({ colorScheme: 'dark' });
 	await drawn(page);
 	expect(await firstPixel(page)).toBeGreaterThan(200);
+	expect(await scrollbars(page)).toBe('light');
 	await choose(page, 'System');
 	await expectDark(page);
+	expect(await scrollbars(page)).toBe('dark');
 	await page.emulateMedia({ colorScheme: 'light' });
 	await expectLight(page);
+	expect(await scrollbars(page)).toBe('light');
 });
 
 test('the sign-in page and the next person at this browser have the chosen theme', async ({
@@ -232,8 +238,9 @@ test('the policy of the docs lets a page have the chosen theme before its app ar
 	await choose(page, 'Dark');
 	await page.route(SCRIPT, (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
 	await page.reload();
-	await expectDark(page);
+	await drawn(page);
 	expect(notAllowed).toEqual([]);
+	await expectDark(page);
 });
 
 test('a page with a chosen theme shows the other one in no frame while it loads', async ({

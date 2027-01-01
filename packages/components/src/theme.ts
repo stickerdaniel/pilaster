@@ -62,9 +62,8 @@ export const followTheme = Effect.gen(function* () {
 	const system = matchMedia('(prefers-color-scheme: dark)');
 	const { classList, style } = document.documentElement;
 	const wear = Effect.map(SubscriptionRef.get(chosen), (theme) => {
-		const isDark = theme === 'system' ? system.matches : theme === 'dark';
-		classList.toggle('dark', isDark);
-		style.colorScheme = isDark ? 'dark' : 'light';
+		classList.toggle('dark', theme === 'system' ? system.matches : theme === 'dark');
+		style.colorScheme = theme === 'system' ? '' : theme;
 	});
 	yield* Stream.fromEventListener(window, 'storage').pipe(
 		Stream.runForEach(() => followStore),

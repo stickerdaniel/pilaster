@@ -20,7 +20,7 @@ Set `"type": "module"` in `package.json`, and copy `index.html`, `vite.config.ts
 A page with a [Content Security Policy](https://developer.mozilla.org/docs/Web/HTTP/Guides/CSP) has to allow this script and the style attributes, which give a menu its place and a column its width. Send this policy with the page that `bunx vite build` makes:
 
 ```http
-Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-octmFfENvY8WiGqkt+zdDqC8xQXdPGd79pTTFLBhUdo='; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:
+Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-ez3qyQdKBw9ZajZcXdv8m6iOHEPdD0Gw1digDqvQu0Q='; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:
 ```
 
 The hash belongs to the script. After a change to the script, Chrome and Firefox name the new hash in their console. A bucket for [files](files.md#a-bucket) needs its origin in `connect-src`, `frame-src` and `img-src`, each beside `'self'`.

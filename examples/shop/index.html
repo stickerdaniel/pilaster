@@ -6,30 +6,29 @@
 		<meta name="color-scheme" content="light dark" />
 		<script>
 			{
-				let theme;
+				let theme = '';
 				try {
-					theme = localStorage.getItem('admin/theme');
+					theme = localStorage.getItem('admin/theme') ?? '';
 				} catch {}
-				const isDark =
-					theme === 'dark' ||
-					(theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-				document.documentElement.classList.toggle('dark', isDark);
-				document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+				const device = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+				document.documentElement.classList.toggle('dark', (theme || device) === 'dark');
+				document.documentElement.style.colorScheme = theme;
+				addEventListener(
+					'error',
+					({ target }) => {
+						const app = document.getElementById('app');
+						const sentence = document.getElementById('not-loaded');
+						if (!sentence || (target instanceof Element && !(target instanceof HTMLScriptElement)))
+							return;
+						if (theme) sentence.style.colorScheme = theme;
+						const follow = () => (sentence.hidden = app.children.length > 0);
+						follow();
+						new MutationObserver(follow).observe(app, { childList: true });
+						sentence.querySelector('button').onclick = () => location.reload();
+					},
+					true
+				);
 			}
-			addEventListener(
-				'error',
-				({ target }) => {
-					const app = document.getElementById('app');
-					const sentence = document.getElementById('not-loaded');
-					if (!sentence || (target instanceof Element && !(target instanceof HTMLScriptElement)))
-						return;
-					const follow = () => (sentence.hidden = app.children.length > 0);
-					follow();
-					new MutationObserver(follow).observe(app, { childList: true });
-					sentence.querySelector('button').onclick = () => location.reload();
-				},
-				true
-			);
 		</script>
 		<title>Shop</title>
 	</head>
@@ -43,6 +42,7 @@
 				inset: 0;
 				margin: 0;
 				padding: 1rem;
+				color-scheme: light dark;
 				background: Canvas;
 				color: CanvasText;
 				font: 1rem / 1.5 system-ui;
