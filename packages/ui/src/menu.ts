@@ -167,11 +167,11 @@ export const Menu = Html.component({
 			h.nav
 				.class(
 					cn(
-						'flex min-h-0 flex-1 scroll-p-1 flex-col gap-2 overflow-y-auto p-2',
+						'flex min-h-0 flex-1 scroll-p-1 flex-col gap-2 overflow-y-auto p-2 outline-hidden',
 						isNarrow && '-mx-2 [scrollbar-width:none]'
 					)
 				)
-				.attr('aria-label', 'Menu')
+				.attrs({ 'aria-label': 'Menu', tabindex: '-1' })
 				.onMount(ShowWholeFocus())
 				.children(
 					isLong(links)

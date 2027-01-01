@@ -20,6 +20,8 @@ import {
 	DrawerHandle,
 	Icon,
 	isInPlace,
+	SCROLL_RING,
+	ScrollStop,
 	XIcon,
 	type DialogParts
 } from '#repo/components/internal';
@@ -397,9 +399,11 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 						: cn(
 								'min-h-0 scroll-pt-14 has-[[role=toolbar]_:focus]:scroll-pt-0 overflow-y-auto overscroll-contain pb-5 pl-4 *:w-[calc(100cqw-2rem)] *:pt-1 peer-not-empty:*:pt-5 empty:hidden',
 								framed && 'pb-6',
-								framed && panel && 'flex-1 *:pt-5'
+								framed && panel && 'flex-1 *:pt-5',
+								SCROLL_RING
 							)
 				)
+				.onMount(ScrollStop({ name: title }))
 				.children(h.slots.body),
 			!inBar && notice,
 			h.div

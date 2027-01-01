@@ -85,9 +85,10 @@ export const calendarSide = <Msg>(h: Html.H<Msg>, side: Side<NoInfer<Msg>>, phon
 						cn(
 							phone
 								? 'grid grid-cols-2 gap-x-4'
-								: '-mx-1 flex min-h-0 flex-col overflow-y-auto px-1'
+								: '-mx-1 flex min-h-0 flex-col overflow-y-auto px-1 outline-hidden'
 						)
 					)
+					.attr('tabindex', '-1')
 					.children(
 						found.map(({ id, name, color }) =>
 							h.li

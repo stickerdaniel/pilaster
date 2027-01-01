@@ -193,8 +193,8 @@ export const dashboardPageOf = (setup: Setup, boards: readonly Board[]) => {
 
 			const tabs = () =>
 				h.nav
-					.class('flex basis-full gap-1 overflow-x-auto border-b')
-					.attr('aria-label', 'Dashboards')
+					.class('flex basis-full gap-1 overflow-x-auto border-b outline-hidden')
+					.attrs({ 'aria-label': 'Dashboards', tabindex: '-1' })
 					.children(shown.map(tab));
 
 			const current = shown.find(({ board }) => isAt(h.props, board));

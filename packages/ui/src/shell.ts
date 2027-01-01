@@ -9,6 +9,8 @@ import {
 	cn,
 	Icon,
 	PanelLeftIcon,
+	SCROLL_RING,
+	ScrollStop,
 	Sheet,
 	SheetContent
 } from '#repo/components/internal';
@@ -217,6 +219,7 @@ export const Shell = Html.component({
 									.class(
 										cn(
 											'relative min-h-0 flex-1 overflow-y-scroll select-text',
+											SCROLL_RING,
 											h.props.covered && 'invisible'
 										)
 									)
@@ -225,6 +228,7 @@ export const Shell = Html.component({
 										'data-scroll': 'content',
 										inert: h.props.covered ? '' : undefined
 									})
+									.onMount(ScrollStop({ name: h.props.page }))
 									.children(h.slots.content),
 								h.slots.panel,
 								h.props.slow &&

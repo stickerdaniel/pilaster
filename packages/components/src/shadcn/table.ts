@@ -1,4 +1,5 @@
 import type { Html } from 'effect/ui/html';
+import { SCROLL_RING, ScrollStop } from '../scroll-stop.ts';
 import { cn } from './utils.ts';
 
 interface ClassOption {
@@ -7,23 +8,28 @@ interface ClassOption {
 
 interface TableOptions extends ClassOption {
 	readonly container: string;
-	readonly region?: { readonly id: string; readonly title: string };
+	readonly holds: string | { readonly id: string; readonly title: string };
 }
 
 const REGION =
 	'outline-hidden focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50';
 
-export const Table = <Msg>(h: Html.H<Msg>, { region, ...options }: TableOptions) =>
+export const Table = <Msg>(h: Html.H<Msg>, { holds, ...options }: TableOptions) =>
 	h.table
 		.class(cn('w-full caption-bottom text-sm', options.class))
 		.attr('data-slot', 'table')
-		.forward((table) =>
-			h.div
-				.class(cn('relative w-full overflow-x-auto', region && REGION, options.container))
-				.attrs({ 'data-slot': 'table-container', 'data-scroll': region?.id ?? 'table' })
-				.attrs(region ? { role: 'region', tabindex: '0', 'aria-label': region.title } : {})
-				.children(table)
-		);
+		.forward((table) => {
+			const isRegion = typeof holds !== 'string';
+			const container = h.div
+				.class(
+					cn('relative w-full overflow-x-auto', isRegion ? REGION : SCROLL_RING, options.container)
+				)
+				.attrs({ 'data-slot': 'table-container', 'data-scroll': isRegion ? holds.id : 'table' })
+				.children(table);
+			return isRegion
+				? container.attrs({ role: 'region', tabindex: '0', 'aria-label': holds.title })
+				: container.onMount(ScrollStop({ name: holds }));
+		});
 
 export const TableHeader = <Msg>(h: Html.H<Msg>, options: ClassOption = {}) =>
 	h.thead.class(cn('[&_tr]:border-b', options.class)).attr('data-slot', 'table-header');
