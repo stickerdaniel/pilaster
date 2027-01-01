@@ -22,7 +22,17 @@ import {
 } from '#repo/core/internal';
 import type { DeletionRows } from './deletion-rows.ts';
 import { kindOf } from './flat.ts';
-import { cellOf, cursorIn, parse, positionOf, print, type Cell, type Position } from './paging.ts';
+import {
+	ALIKE_LENGTH,
+	alikeOf,
+	cellOf,
+	cursorIn,
+	parse,
+	positionOf,
+	print,
+	type Cell,
+	type Position
+} from './paging.ts';
 import { deletedWith } from './past-rows.ts';
 import { CursorRefused } from './refusals.ts';
 import { asksOthers } from './held.ts';
@@ -163,6 +173,8 @@ const columnsOf = (record: RecordSchema): readonly Column[] => {
 	});
 };
 
+const EDGES =
+	"U&' \\0009\\000A\\000B\\000C\\000D\\00A0\\1680\\2000\\2001\\2002\\2003\\2004\\2005\\2006\\2007\\2008\\2009\\200A\\2028\\2029\\202F\\205F\\3000\\FEFF'";
 const UNCOMPRESSED_BYTES = 8160;
 const LONGEST_HOLD = '1s';
 
@@ -192,7 +204,17 @@ type Alias = 'related' | 'far';
 
 const openTable = Effect.fnUntraced(function* (
 	sql: SqlClient,
-	{ name, schema, sorts, of, by: key, placedWithin, ends = ['', ''], asks = false }: TableShape,
+	{
+		name,
+		schema,
+		sorts,
+		of,
+		by: key,
+		placedWithin,
+		ends = ['', ''],
+		asks = false,
+		unique = []
+	}: TableShape,
 	among: (related: Related | Held, alias: Alias) => Fragment
 ) {
 	const raw = (text: string) => sql.literal(text);
@@ -206,6 +228,13 @@ const openTable = Effect.fnUntraced(function* (
 	const encode = Schema.encodeSync(codec, unchecked);
 	const decode = Schema.decodeSync(codec, unchecked);
 	const typeIn = (type: string) => raw(type === 'text' ? 'text COLLATE "C"' : type);
+
+	const alikeAt = (field: string) => {
+		const key = named(sortNameOf(schema, field));
+		return kindIn(schema.fields, field) === 'string'
+			? sql`left(btrim(normalize(${key}, NFC), ${raw(EDGES)}), ${raw(String(ALIKE_LENGTH))})`
+			: key;
+	};
 
 	const prepare = Effect.gen(function* () {
 		yield* sql`SELECT pg_advisory_xact_lock(hashtextextended(${quoted(name)}, 0))`;
@@ -262,6 +291,9 @@ const openTable = Effect.fnUntraced(function* (
 		if (key !== undefined)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${key} exactly`))}
 				ON ${table} USING hash (${named(`value.${key}`)}) WHERE ${row} IS NOT NULL`;
+		for (const field of unique)
+			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${field} unique`))}
+				ON ${table} ((${alikeAt(field)})) WHERE ${row} IS NOT NULL`;
 		const kept = orders.map((order) => order.name);
 		const besides = [[], ['id'], ...references.map((field) => [field])].flatMap((last) => [
 			last,
@@ -362,13 +394,16 @@ const openTable = Effect.fnUntraced(function* (
 	};
 
 	const chosen = (
-		{ where, within, either, asked = [], search, contains }: Selection<AnyRow>,
+		{ where, within, either, asked = [], search, contains, alike = {} }: Selection<AnyRow>,
 		alias?: Alias
 	) =>
 		sql.and([
 			sql`${row} IS NOT NULL`,
 			...(isAmong(where.id) ? [sql`${id} = ANY(${where.id.in.map(ordered)}::text[])`] : []),
 			matching(where),
+			...Object.entries(alike).map(
+				([field, value]) => sql`${alikeAt(field)} = ${sortable(alikeOf(value))}`
+			),
 			...allWithin(within, alias),
 			...asked.map(({ where, has }) =>
 				matching(

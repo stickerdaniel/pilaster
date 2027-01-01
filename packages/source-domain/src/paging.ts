@@ -15,6 +15,15 @@ const emptied = (value: Cell) => {
 	return value === '' ? null : value.toLowerCase().slice(0, SORTED_LENGTH);
 };
 
+export const ALIKE_LENGTH = 120;
+
+export const alikeOf = (value: Cell) => {
+	const key = emptied(typeof value === 'string' ? value.trim() : value);
+	return typeof key === 'string'
+		? [...key.normalize('NFC').trim()].slice(0, ALIKE_LENGTH).join('')
+		: key;
+};
+
 export const positionOf = (value: Cell, id: string): Position => ({ value: emptied(value), id });
 
 export const cursorIn = (after: After) =>

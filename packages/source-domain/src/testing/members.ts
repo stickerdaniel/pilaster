@@ -1,0 +1,223 @@
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import * as References from 'effect/References';
+import * as Schedule from 'effect/Schedule';
+import * as Schema from 'effect/Schema';
+import * as Scope from 'effect/Scope';
+import * as Admin from '#repo/core/internal';
+import {
+	RecordArchived,
+	RecordMissing,
+	RecordStore,
+	RecordTaken,
+	RecordUnfit,
+	ReferenceRefused,
+	snapshotOf
+} from '../index.ts';
+import { layerPostgres } from '../postgres.ts';
+import { PilasterTaken, placeOf } from '../taken.ts';
+import type { Ending } from './ending.ts';
+import { openPlaces } from './erasing.ts';
+import { oneProcessWith, type Seams } from './one-process.ts';
+import { carry, guardsLive, MaySeeShelves, Records, SignedIn, type PersonId } from './workshop.ts';
+
+const Crew = Schema.Struct({ id: Schema.String, name: Schema.String });
+class CrewRecord extends Records.Aggregate('Crew', { schema: Crew, right: MaySeeShelves }) {}
+class Crews extends Records.Resource('Crews', {
+	from: CrewRecord,
+	right: MaySeeShelves,
+	title: 'name'
+}) {}
+
+const none = Effect.succeed(null);
+const Member = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	email: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
+	number: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(none)),
+	crewId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => CrewRecord.schema))).pipe(
+		Schema.withDecodingDefaultKey(none)
+	),
+	hidden: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false)))
+});
+type Member = typeof Member.Type;
+
+interface Release {
+	readonly name?: string;
+	readonly isUnique?: boolean;
+	readonly version?: number;
+}
+
+const membersAt = ({ name = 'Member', isUnique = true, version = 0 }: Release) => {
+	class Moved extends Domain.Event(`${name}Moved` as 'MemberMoved', snapshotOf(Member)) {}
+	const move = `Move${name}` as 'MoveMember';
+	class Move extends Domain.Command(move, {
+		middleware: [SignedIn, MaySeeShelves],
+		input: { id: Schema.String, email: Schema.String },
+		events: [Moved],
+		rejects: [RecordMissing, RecordArchived, RecordUnfit, RecordTaken]
+	}) {}
+	class Guessed extends Domain.Event(`${name}Guessed` as 'MemberGuessed', snapshotOf(Member)) {}
+	const guess = `Guess${name}` as 'GuessMember';
+	class Guess extends Domain.Command(guess, {
+		middleware: [SignedIn, MaySeeShelves],
+		input: { id: Schema.String },
+		events: [Guessed],
+		rejects: [RecordMissing, RecordArchived, RecordUnfit, ReferenceRefused]
+	}) {}
+	class MemberRecord extends Records.Aggregate(name as 'Member', {
+		schema: Member,
+		right: MaySeeShelves,
+		deletes: MaySeeShelves,
+		sees: ({ role }) => (role === 'staff' ? {} : { hidden: false }),
+		access: { number: { readOnly: ({ person }) => person.role === 'guest' } },
+		commands: [Move, Guess],
+		decide: {
+			[move]: (_: Member, { email }: { readonly email: string }) => ({ email }),
+			[guess]: (record: Member) => ({ email: `${record.name}@club.test` })
+		},
+		...(isUnique && { unique: ['email', 'number'] })
+	}) {}
+	class Members extends Records.Resource(`${name}s` as 'Members', {
+		from: MemberRecord,
+		version,
+		right: MaySeeShelves,
+		title: 'name',
+		sorts: ['name'],
+		imports: MaySeeShelves,
+		onMany: ['Archive', 'Restore'],
+		actions: [
+			Admin.Action(move, {
+				command: Move,
+				right: MaySeeShelves,
+				title: 'Move',
+				on: MemberRecord.schema,
+				given: { id: 'id' },
+				many: true
+			})
+		]
+	}) {}
+	const resources = Records.all(Crews, Members);
+	class Club extends Domain.Model('Club', resources) {}
+	class ClubApi extends Domain.Api('ClubApi', { model: Club }) {}
+	const live = resources.guards.pipe(
+		Layer.provideMerge(Club.layer(resources.layer)),
+		Layer.provideMerge(guardsLive)
+	);
+	return { ClubApi, MemberRecord, Members, live };
+};
+
+const calledAs = <Client extends object>(name: string, client: Client): Client =>
+	new Proxy(client, {
+		get: (_, tag) => Reflect.get(client, String(tag).replace('Member', name)) as unknown
+	});
+
+export const openMembers = Effect.fn(function* ({
+	store = RecordStore.layerMemory,
+	host = Domain.InMemory as unknown as Layer.Layer<never>,
+	...release
+}: Release & {
+	readonly store?: Layer.Layer<RecordStore, unknown>;
+	readonly host?: Layer.Layer<never>;
+} = {}) {
+	const { name = 'Member' } = release;
+	const { ClubApi, live, MemberRecord, Members } = membersAt(release);
+	const context = yield* Layer.build(
+		live.pipe(Layer.provide(host as typeof Domain.InMemory), Layer.provideMerge(store))
+	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
+	const as = (person: PersonId) =>
+		ClubApi.clientInProcess.pipe(
+			Effect.provide(carry(person)),
+			Effect.provideContext(context),
+			Effect.map((client) => calledAs(name, client))
+		);
+	const [ada, bo, gil] = yield* Effect.all([as('ada'), as('bo'), as('gil')]);
+	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
+	const claimed = (email: string) =>
+		here(
+			Effect.flatMap(PilasterTaken, (taken) =>
+				taken.get(placeOf(name, { field: 'email', isExact: false }, email))
+			)
+		);
+	const recordOf = (id: string) =>
+		here(
+			Effect.flatMap(MemberRecord, (records) =>
+				Effect.map(
+					records.get(id),
+					(held) => (held as { readonly record?: Member } | null)?.record ?? null
+				)
+			)
+		);
+	const holdersOf = (email: string, ids: readonly string[]) =>
+		Effect.map(Effect.forEach(ids, recordOf), (records) =>
+			records.flatMap((record) => (record?.email === email ? [record.id] : []))
+		);
+	const ended = (id: string) =>
+		ada.PilasterRunAnswer({ id }).pipe(
+			Effect.repeat({
+				until: ({ stands }) => stands._tag === 'Ended',
+				schedule: Schedule.spaced('20 millis')
+			}),
+			Effect.timeout('30 seconds')
+		);
+	return { ended, ada, bo, gil, here, as, claimed, recordOf, holdersOf, MemberRecord, Members };
+});
+export type OpenMembers = Effect.Success<ReturnType<typeof openMembers>>;
+
+interface Serving extends Release, Partial<Pick<Seams, 'hold' | 'isOff'>> {
+	readonly ending?: Ending;
+	readonly storeOver?: (
+		store: Layer.Layer<RecordStore, unknown>
+	) => Layer.Layer<RecordStore, unknown>;
+}
+
+export const clubOn = Effect.fnUntraced(function* (
+	postgres: Parameters<typeof openPlaces>[0],
+	sort: Release = {}
+) {
+	const { database } = yield* openPlaces(postgres);
+	return Effect.fnUntraced(function* ({
+		ending,
+		hold,
+		isOff,
+		storeOver = (store) => store,
+		...release
+	}: Serving = {}) {
+		const server = yield* Scope.make();
+		const stop = Scope.close(server, Exit.void);
+		yield* Effect.addFinalizer(() => stop);
+		const plain = storeOver(layerPostgres(database));
+		const opened = yield* openMembers({
+			...sort,
+			...release,
+			store: ending ? Layer.provide(ending.layerStore, plain) : plain,
+			host: oneProcessWith({
+				...ending?.seams,
+				...(hold && { hold }),
+				...(isOff && { isOff })
+			}).pipe(Layer.provide(database), Layer.orDie) as never
+		}).pipe(Scope.provide(server));
+		return { ...opened, stop };
+	});
+});
+
+interface Sort {
+	readonly label: string;
+	readonly name: string;
+	readonly crew: string | null;
+}
+
+export const SORTS: readonly Sort[] = [
+	{ label: 'its name before the claim', name: 'Member', crew: null },
+	{ label: 'its name after the claim', name: 'Visitor', crew: null },
+	{ label: 'its name before the claim, with a crew', name: 'Member', crew: 'red' },
+	{ label: 'its name after the claim, with a crew', name: 'Visitor', crew: 'red' }
+];
+
+export const withCrew = ({ crew }: Sort) => ({
+	crewThere: ({ ada }: Pick<OpenMembers, 'ada'>) =>
+		crew === null ? Effect.void : Effect.asVoid(ada.CreateCrew({ id: crew, name: crew })),
+	holding: (email: string) => ({ email, ...(crew !== null && { crewId: crew }) })
+});

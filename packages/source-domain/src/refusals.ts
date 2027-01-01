@@ -5,9 +5,13 @@ import { partOf, type Recorded } from './flat.ts';
 
 export class CursorRefused extends Domain.Rejection('CursorRefused') {}
 export class RecordExists extends Domain.Rejection('RecordExists') {}
+export const HOLDER = {
+	id: Schema.String,
+	reason: Schema.optionalKey(Schema.Literals(['archived', 'filling']))
+};
 export class RecordTaken extends Domain.Rejection('RecordTaken', {
 	field: Schema.String,
-	id: Schema.String
+	...HOLDER
 }) {}
 export class RecordIdRefused extends Domain.Rejection('RecordIdRefused', {
 	reason: Schema.String
