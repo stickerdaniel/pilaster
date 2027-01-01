@@ -7,7 +7,6 @@ import { Checkbox, cn, Field, Input, noteOf } from '#repo/components/internal';
 import { LONGEST_NAME, TeamView } from '#repo/core/internal';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
-import { FocusInput } from '../focus.ts';
 import { TEAM, VIEWS } from './late-views.ts';
 import { Arranged, whyNot, whyNotShared } from './view-bar.ts';
 import { Content, isTwin, KeepView, Sent } from './view-sending.ts';
@@ -34,7 +33,6 @@ const DialogEvents = UiSchema.TaggedEnum({
 	Settled: {}
 });
 
-const Body = Html.ref('ViewDialog', 'div');
 const NAME = 'view-name';
 const BOX = 'view-for-all';
 
@@ -83,7 +81,6 @@ export const ViewDialog = Html.component({
 	}),
 	update: ($, message) => {
 		const { props, model } = $;
-		const focusName = FocusInput.make({ ref: Body, id: NAME }).pipe(Command.asNoop);
 		const shareAs = (name: string, renames: TeamView | null) => {
 			const { id, resource, lens, shares, team } = props;
 			const view = renames
@@ -94,7 +91,7 @@ export const ViewDialog = Html.component({
 				return $.evolve({
 					mistake: () => 'The team has another view of this name.',
 					run: () => Run.Idle()
-				}).run(focusName);
+				});
 			return $.evolve({ late: () => false, renames: () => renames, run: () => Run.Sending() }).run(
 				ShareView.make({ team, view, replaces: renames && renames.version }).pipe(
 					Command.map((sent) => DialogMessage.AnsweredForAll({ sent }))
@@ -116,7 +113,7 @@ export const ViewDialog = Html.component({
 				const name = model.name.trim();
 				const mistake = mistakeIn(name);
 				if (mistake !== undefined)
-					return $.evolve({ mistake: () => mistake, run: () => Run.Idle() }).run(focusName);
+					return $.evolve({ mistake: () => mistake, run: () => Run.Idle() });
 				if (model.forAll || model.renames) return shareAs(name, model.renames);
 				const { person, id, resource, lens, content } = props;
 				return $.evolve({ late: () => false, run: () => Run.Sending() }).run(
@@ -142,7 +139,7 @@ export const ViewDialog = Html.component({
 						})
 					);
 				if (sent._tag === 'Taken')
-					return $.evolve({ mistake: () => whyNot(sent), run: () => Run.Idle() }).run(focusName);
+					return $.evolve({ mistake: () => whyNot(sent), run: () => Run.Idle() });
 				if (sent._tag === 'Unanswered') return $.evolve({ run: () => Run.Unanswered() });
 				return lacking(whyNot(sent));
 			},
@@ -168,7 +165,7 @@ export const ViewDialog = Html.component({
 							mistake: () =>
 								`${nameOf(view)} has named it "${view.name}". Press "Rename" again to replace that name.`,
 							run: () => Run.Idle()
-						}).run(focusName);
+						});
 			},
 			Closed: () => $.emit(DialogEvents.Closed()),
 			Released: () => $.emit(DialogEvents.Released()),
@@ -220,50 +217,47 @@ export const ViewDialog = Html.component({
 				aside: [],
 				copy: [],
 				body: [
-					h.div
-						.ref(Body)
-						.class('flex flex-col gap-4')
-						.children(
-							Field(
-								h,
-								{ id: NAME, label: 'Name', error: mistake },
-								Input(h, {
-									class: 'max-md:h-10',
-									props: { value: name },
-									onUpdate: ({ value }) => DialogMessage.Typed({ text: value })
-								}).attrs({
-									id: NAME,
-									autocomplete: 'off',
-									readonly: run._tag === 'Sending' ? '' : undefined,
-									'aria-invalid': mistake === undefined ? undefined : 'true',
-									'aria-describedby': mistake === undefined ? undefined : noteOf(NAME)
-								})
-							),
-							content && h.p.class(muted).children(keeps),
-							shares
-								? h.div.class('rounded-md border px-3 py-2').children(
-										Checkbox(h, {
-											id: BOX,
-											label: `For everybody who can open ${title}`,
-											class: 'min-h-7 w-full',
-											checked: forAll,
-											readonly: run._tag === 'Sending',
-											describedBy: `${BOX}-note`,
-											onToggle: ({ checked }) => DialogMessage.Ticked({ forAll: checked })
-										}),
-										h.p
-											.id(`${BOX}-note`)
-											.class(cn(muted, 'pl-6'))
-											.children(
-												shares.search === ''
-													? 'They will also see what you filter by.'
-													: 'They will also see the words you searched for.'
-											)
-									)
-								: h.p
-										.class(muted)
-										.children(renames ? 'The team will see the new name.' : 'Only you will see it.')
-						)
+					h.div.class('flex flex-col gap-4').children(
+						Field(
+							h,
+							{ id: NAME, label: 'Name', error: mistake },
+							Input(h, {
+								class: 'max-md:h-10',
+								props: { value: name },
+								onUpdate: ({ value }) => DialogMessage.Typed({ text: value })
+							}).attrs({
+								id: NAME,
+								autocomplete: 'off',
+								readonly: run._tag === 'Sending' ? '' : undefined,
+								'aria-invalid': mistake === undefined ? undefined : 'true',
+								'aria-describedby': mistake === undefined ? undefined : noteOf(NAME)
+							})
+						),
+						content && h.p.class(muted).children(keeps),
+						shares
+							? h.div.class('rounded-md border px-3 py-2').children(
+									Checkbox(h, {
+										id: BOX,
+										label: `For everybody who can open ${title}`,
+										class: 'min-h-7 w-full',
+										checked: forAll,
+										readonly: run._tag === 'Sending',
+										describedBy: `${BOX}-note`,
+										onToggle: ({ checked }) => DialogMessage.Ticked({ forAll: checked })
+									}),
+									h.p
+										.id(`${BOX}-note`)
+										.class(cn(muted, 'pl-6'))
+										.children(
+											shares.search === ''
+												? 'They will also see what you filter by.'
+												: 'They will also see the words you searched for.'
+										)
+								)
+							: h.p
+									.class(muted)
+									.children(renames ? 'The team will see the new name.' : 'Only you will see it.')
+					)
 				]
 			}
 		});
