@@ -117,6 +117,9 @@ test('a room is created, changed and closed, and page, list and history follow',
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Attic created')).toExist();
+			yield* session.expect(heading).toHaveText('Attic');
+			yield* Effect.sync(() => session.history.go(-1));
+			yield* session.answered;
 			expect(rowOf(session, 'Attic')).toContain(
 				`Attic${NO_REPAIRS}${NOTHING_HELD}2No-Meeting room1 dOpen`
 			);

@@ -6,10 +6,10 @@ import { afterEach, expect, test } from 'vitest';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf } from '#repo/ui';
-import { holds, MayOpenRooms } from '../acting.ts';
+import { Accounts } from '../accounts/Accounts.ts';
+import { CurrentPerson, holds, MayOpenRooms } from '../acting.ts';
 import { Bookings } from '../bookings/Bookings.ts';
 import { Checklists } from '../checklists/Checklists.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { DemoApi } from '../demo.ts';
 import { Firms } from '../firms/Firms.ts';
 import { Quotes } from '../firms/Quotes.ts';
@@ -64,7 +64,7 @@ class Internal extends Admin.Metric('Internal', {
 }) {}
 class PlacesAdmin extends Admin.Panel('PlacesAdmin', {
 	serves: DemoApi,
-	resources: [Bookings, Rooms, Repairs, Parts, Checklists, Firms, Quotes, Places],
+	resources: [Bookings, Rooms, Repairs, Parts, Accounts, Checklists, Firms, Quotes, Places],
 	cards: [
 		{ inRowsOf: Rooms, through: 'roomId', metrics: [OpenRepairs, RepairCost] },
 		{ inRowsOf: Rooms, through: 'roomId', metrics: [Internal], as: 'boolean' }
@@ -72,7 +72,7 @@ class PlacesAdmin extends Admin.Panel('PlacesAdmin', {
 }) {}
 class BothAdmin extends Admin.Panel('BothAdmin', {
 	serves: DemoApi,
-	resources: [Bookings, Rooms, Repairs, Parts, Checklists, Firms, Quotes, Places],
+	resources: [Bookings, Rooms, Repairs, Parts, Accounts, Checklists, Firms, Quotes, Places],
 	cards: [
 		{ inRowsOf: Rooms, through: 'roomId', metrics: [Internal] },
 		{ inRowsOf: Rooms, through: 'roomId', metrics: [Internal], as: 'boolean' }
@@ -82,7 +82,7 @@ const look = {
 	title: 'Places',
 	fieldTypes,
 	sources: DemoSources,
-	person: personWith,
+	person: CurrentPerson,
 	holds,
 	account: ({ name }: { readonly name: string }) => ({ name, detail: '' })
 };

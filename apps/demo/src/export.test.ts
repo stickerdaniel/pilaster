@@ -11,9 +11,10 @@ import { fieldTypes } from '#repo/fields';
 import { bindFields } from '#repo/fields/internal';
 import { pagesOf } from '#repo/ui';
 import { entryOf, kitOf } from '#repo/ui/internal';
+import { Accounts } from './accounts/Accounts.ts';
 import { bookOf } from '../../../packages/ui/src/import/book.ts';
 import { takesOf } from '../../../packages/ui/src/import/takes.ts';
-import { holds } from './acting.ts';
+import { CurrentPerson, holds } from './acting.ts';
 import { Bookings } from './bookings/Bookings.ts';
 import { Checklists } from './checklists/Checklists.ts';
 import { personWith } from './ChoosePerson.ts';
@@ -118,7 +119,7 @@ test('the file has the rows, the columns and the order of the list', () =>
 			const [head, ...lines] = yield* linesOf;
 			expect(head).toEqual(['Title', 'Due on', 'Cost in coins']);
 			expect(lines.map(([title]) => title)).toEqual(shown);
-			expect(lines[0]).toEqual(['Repair 19', '2027-02-15', '19']);
+			expect(lines[0]).toEqual(['Repair 51', '2027-07-12', '51']);
 			expect(saved[0]?.name).toMatch(/^repairs-\d{4}-\d\d-\d\d\.csv$/);
 			expect(told(session)).toContain(`The file with ${shown.length} rows is saved.`);
 		})
@@ -473,7 +474,7 @@ class Dear extends Admin.Metric('Dear', {
 }) {}
 class QuotedAdmin extends Admin.Panel('QuotedAdmin', {
 	serves: DemoApi,
-	resources: [Bookings, Rooms, Repairs, Parts, Checklists, Firms, Quotes, Locations],
+	resources: [Bookings, Rooms, Repairs, Parts, Accounts, Checklists, Firms, Quotes, Locations],
 	cards: [
 		{ inRowsOf: Repairs, through: 'repair', metrics: [Asked, Offered] },
 		{ inRowsOf: Repairs, through: 'repair', metrics: [Dear], as: 'boolean' }
@@ -483,7 +484,7 @@ const quoted = pagesOf(QuotedAdmin, {
 	title: 'Quoted',
 	fieldTypes,
 	sources: DemoSources,
-	person: personWith,
+	person: CurrentPerson,
 	holds,
 	account: ({ name }) => ({ name, detail: '' })
 });

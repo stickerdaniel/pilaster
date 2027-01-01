@@ -7,7 +7,7 @@ The admin has two stores:
 
 ## In memory
 
-`Domain.InMemory` and `RecordStore.layerMemory` keep both in the server's memory. They fit tests and a first look. Everything is gone after a restart.
+`Domain.InMemory` and `RecordStore.layerMemory` keep both in the server's memory. They fit tests and a first look. Everything is gone after a restart. When you restart such a server while a person exports a list, they can get a file without the last rows, and the page calls it saved.
 
 ```ts src/server.ts
 const ShopLive = resources.guards.pipe(
@@ -242,7 +242,8 @@ Make the root key once with `openssl rand -base64 32`, and give it a name of let
 - A copy of the records beside an empty key database is closed for the same reason. Begin its table with [`restartSecrets`](#begin-the-keys-again).
 - After a restore of the events alone, the record is back and its password is gone. Type a new one.
 - A record whose key lies under a root key that the server does not have is closed too, and the other records stay open. The log names the record. Put the missing root key into `former`.
-- Without the root key or its database the server starts, and all other fields save. The page and the form say that the server cannot open or save the secret now, and the log names the setting that is missing.
+- Without the root key or its database the server starts, and all other fields save. The page and the form say that the server lacks its key, and the log names the setting that is missing.
+- `layerSecretsMemory(Redacted.make('a root key'))` from the same path keeps the keys in memory, for tests and a demo. They are gone when the server stops.
 - Keys in another place, such as `HostKeyStore` of Domain, do not work with `Admin.Secret` yet.
 
 A new root key changes no record and no history:
@@ -515,7 +516,7 @@ export class Tools extends Records.Resource('Tools', {
 
 The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
 
-Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds a column needs step 2 alone. `archivedAt`, `archivedBy`, `createdAt` and `changedAt` are such columns: raise `version` of each resource over a `Records.Aggregate` or a `Records.Link`, and the new table has them for the earlier records too.
+Never lower the number. The same steps apply after a new language in `Admin.Languages`, and after a change of the function `record` in `Records.ByHand`. An update of the admin that adds or renames a column needs step 2 alone. `archivedAt`, `archivedBy`, `createdAt` and `changedAt` are such columns: raise `version` of each resource over a `Records.Aggregate` or a `Records.Link`, and the new table has them for the earlier records too.
 
 ### After a rollback
 

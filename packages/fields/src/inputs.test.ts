@@ -23,6 +23,7 @@ const fill = Effect.fn(function* (
 		readonly label?: string;
 		readonly look?: 'open' | 'readOnly' | 'busy' | 'help' | 'error' | 'bare';
 		readonly fails?: () => boolean;
+		readonly entries?: ReadonlyArray<{ readonly id: string; readonly label: string }>;
 		readonly slow?: boolean;
 		readonly refused?: boolean;
 	} = {}
@@ -312,12 +313,24 @@ test('Backspace in the empty search removes the last chip', () =>
 		})
 	));
 
+test('a person who types without marks is offered the choice that has them', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('genres');
+			yield* form.click(trigger('Genres (optional)'));
+			for (const typed of ['strasse', 'STRASSE', 'Straße', 'grosse s']) {
+				yield* form.type(trigger('Genres (optional)'), typed);
+				expect(form.offered()).toEqual(['Große Straßen']);
+			}
+		})
+	));
+
 test('a new tag is typed and taken with Enter, and a known one keeps its spelling', () =>
 	run(
 		Effect.gen(function* () {
 			const form = yield* fill('tags');
 			yield* form.click(trigger('Tags (optional)'));
-			expect(form.offered()).toEqual(['Harbour', 'Night watch', 'Slow']);
+			expect(form.offered()).toEqual(['Harbour', 'Night watch', 'Slow', 'Ärger']);
 			yield* form.type(trigger('Tags (optional)'), ' night ');
 			expect(form.offered()).toEqual(['nightNew tag', 'Night watch']);
 			yield* form.press('Enter');
@@ -325,6 +338,17 @@ test('a new tag is typed and taken with Enter, and a known one keeps its spellin
 			expect(form.offered()).toEqual(['Slow']);
 			yield* form.press('Enter');
 			expect(form.draft()).toBe('["night","Slow"]');
+		})
+	));
+
+test('a tag typed without its marks stays as it is typed, and the known one stands below it', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('tags');
+			yield* form.click(trigger('Tags (optional)'));
+			yield* form.type(trigger('Tags (optional)'), 'arger');
+			expect(form.offered()).toEqual(['argerNew tag', 'Ärger']);
+			expect(form.draft()).toBe('["arger"]');
 		})
 	));
 
@@ -414,6 +438,25 @@ test('a record from the search of the source keeps its name beside the first one
 			]);
 		})
 	));
+
+test.each([
+	['muller', '["plain"]'],
+	['MÜLLER', '["marked"]']
+])('a person who types %s and presses Enter gets the record of this name', (typed, expected) =>
+	run(
+		Effect.gen(function* () {
+			const entries = ['marked Müller', 'plain Muller'].map((each) => {
+				const [id = '', label = ''] = each.split(' ');
+				return { id, label };
+			});
+			const form = yield* fill('editorIds', { entries });
+			yield* form.click(trigger('Editors (optional)'));
+			yield* form.type(trigger('Editors (optional)'), typed);
+			yield* form.press('Enter');
+			expect(form.draft()).toBe(expected);
+		})
+	)
+);
 
 test('a person whom the source refuses the records reads why, and keeps the chosen ones', () =>
 	run(

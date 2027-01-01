@@ -155,16 +155,29 @@ export const RoutePage = Html.component({
 
 ## A logo, and a menu that a person narrows
 
-`logo` of `pagesOf` is the address of a picture. It stands before the title at the head of the menu, and above the title of the sign-in. Without it, the menu has a gear.
+`logo` of `pagesOf` is an icon or the address of a picture. It stands before the title at the head of the menu, and above the title of the sign-in. In the narrow menu it stands alone.
 
 ```ts logo.ts
-export const looks = {
-	title: 'Shop',
-	logo: '/logo.svg'
-};
+import type { IconData } from 'pilaster/shadcn';
+
+const store: IconData = [
+	['path', { d: 'M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5' }],
+	[
+		'path',
+		{
+			d: 'M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244'
+		}
+	],
+	['path', { d: 'M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05' }]
+];
+
+export const withIcon = { title: 'Shop', logo: store };
+export const withPicture = { title: 'Shop', logo: '/logo.svg' };
 ```
 
-The picture is 20 pixels wide and high in the menu and 32 at the sign-in, so take a square one. An SVG with a style for `prefers-color-scheme: dark` follows the colors of the panel.
+An icon has the color of the title. Its shapes stand on a field of 24 by 24, as those of [Lucide](https://lucide.dev) do. A picture is 20 pixels wide and high in the menu and 32 at the sign-in, so take a square one. An SVG with a style for `prefers-color-scheme: dark` follows the colors of the panel.
+
+Without a `logo`, the menu shows the title alone, and the narrow menu shows nothing in its place. The sign-in then names the panel in its own title, such as "Sign in to Shop".
 
 A person folds a group of the menu with a press on its name. The group stays folded for this person in this browser, and the page that is open stays in sight under it. The button at the top left narrows the menu to its icons, so give each resource and each page an `icon` in [`views`](resources.md#change-a-cell-or-a-page).
 

@@ -8,6 +8,7 @@ import { expect, test, vi } from 'vitest';
 import type * as Admin from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf } from '#repo/ui';
+import { CurrentPerson } from './acting.ts';
 import { DemoAdmin } from './admin.ts';
 import { generateFixtures } from './fixtures.ts';
 import { AppRoute } from './pages.ts';
@@ -153,7 +154,7 @@ const startWith = (changes: object) => () =>
 			title: 'Test',
 			fieldTypes: fieldTypes as never,
 			sources: Layer.empty as never,
-			person: String,
+			person: CurrentPerson,
 			holds: () => () => true,
 			account: () => ({ name: '', detail: '' })
 		}

@@ -21,7 +21,7 @@ import { besideArchived, type AnyBoundField } from '#repo/fields/internal';
 import { changesAfter, readAt } from '../action/changes.ts';
 import type { RecordFile } from '../files/record-file.ts';
 import type { AsksSource } from '../files/uploads.ts';
-import { ArriveAtPlace, FocusIfLost } from '../focus.ts';
+import { ArriveAtPlace, FocusIfLost, LATE } from '../focus.ts';
 import { formFallback } from './fallbacks.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { archivedNote } from './archive.ts';
@@ -31,7 +31,6 @@ import {
 	labelsOf,
 	PageEvents,
 	plainRow,
-	SECRETS_CLOSED,
 	valuesOf,
 	type AnyFound,
 	type Kit
@@ -46,6 +45,7 @@ import { recordFieldsOf, shownIn, valuesIn, type Group } from './record-fields.t
 import { iconOf } from './action-icon.ts';
 import { routeTo } from './routes.ts';
 import { applySaved, SavedChange } from './saved.ts';
+import type { SecretValue } from './secret-value.ts';
 
 const RecordMessage = UiSchema.TaggedEnum({
 	ClickedAction: { action: Schema.String, row: AnyRow },
@@ -92,8 +92,7 @@ const fieldRow = (
 	h: H,
 	{ title, size, texts }: AnyBoundField,
 	wide: boolean,
-	value: Contents[number],
-	note: Contents[number] = false
+	value: Contents[number]
 ) =>
 	h.div
 		.class(
@@ -105,7 +104,7 @@ const fieldRow = (
 		)
 		.children(
 			h.dt.class('text-muted-foreground').children(title),
-			h.dd.class('min-w-0 text-pretty wrap-anywhere').children(value, note)
+			h.dd.class('min-w-0 text-pretty wrap-anywhere').children(value)
 		);
 
 const wideAmong = (fields: readonly AnyBoundField[]) => {
@@ -151,7 +150,8 @@ export const recordPageOf = (
 	kit: Kit,
 	File?: RecordFile,
 	buildNumbers?: () => ReturnType<typeof numbersOf>,
-	Linked?: LinkedHistory
+	Linked?: LinkedHistory,
+	Secret?: SecretValue
 ) => {
 	const { resource, queries, noun } = kit;
 	const { resourceName } = resource;
@@ -163,6 +163,25 @@ export const recordPageOf = (
 		import('./go-back.ts').then(({ goBackOf }) => goBackOf(kit))
 	);
 	const ownEntries = ownEntriesOf(kit);
+	const { reveals } = resource;
+
+	const secretIn = (
+		h: H,
+		{ id: field, kind, title }: AnyBoundField,
+		{ record, secrets, removed }: AnyFound,
+		mark: unknown,
+		person: string
+	) =>
+		Secret &&
+		kind === 'secret' &&
+		typeof mark === 'string' &&
+		!removed &&
+		reveals !== undefined &&
+		kit.setup.holds(person)(reveals) &&
+		Secret(h, {
+			key: `${field} ${record.id}`,
+			props: { record: record.id, field, title, mark, closed: secrets?.closed === true }
+		});
 
 	const placesRow = (h: H, groups: readonly Group[], lists: readonly Place[]) => {
 		const places = [
@@ -233,7 +252,8 @@ export const recordPageOf = (
 								found.archivedReferences?.[at]?.includes(held) === true;
 							const drawn = own
 								? own(h, { value, label, record: valuesOf(record), now })
-								: field.display(h, {
+								: secretIn(h, field, found, value, person) ||
+									field.display(h, {
 										value: value as never,
 										label,
 										now,
@@ -255,14 +275,11 @@ export const recordPageOf = (
 							const href = relation && hrefOf(value);
 							const named = href ? h.a.class(LINK).attr('href', href).children(drawn) : drawn;
 							const isMarked = relation && typeof value === 'string' && isArchived(value);
-							const isShut = field.kind === 'secret' && found.secrets?.closed === true;
 							return fieldRow(
 								h,
 								field,
 								wide.has(id),
-								isMarked ? besideArchived(h, named) : named,
-								isShut &&
-									h.p.class('text-xs text-pretty text-muted-foreground').children(SECRETS_CLOSED)
+								isMarked ? besideArchived(h, named) : named
 							).key(id);
 						})
 					),
@@ -449,7 +466,10 @@ export const recordPageOf = (
 		const bar = Skeleton(h, { class: 'my-0.5 h-4 w-3/5' });
 		const groups = groupsOf(person, {});
 		return h.div.class(PAGE).children(
-			h.div.class('sr-only').attr('role', 'status').children(`Loading ${noun.one}...`),
+			h.div
+				.class('sr-only')
+				.attrs({ role: 'status', [LATE]: '' })
+				.children(`Loading ${noun.one}...`),
 			h.div
 				.class(cn('flex h-8 items-center', who !== null && 'mb-3.5'))
 				.children(Skeleton(h, { class: 'h-6 w-28' })),

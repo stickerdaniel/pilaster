@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
-import type { Component, View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { cn, Icon, IconShapes, Tooltip, TooltipContent } from '#repo/components/internal';
+import { cn, Icon, IconShapes } from '#repo/components/internal';
+import { tipOn } from './menu-tips.ts';
 import { Choice } from './pages/person-store.ts';
 import { AT_ICON, IN_ROW, waitingIn, waitingMark } from './pages/waiting.ts';
 
@@ -40,8 +40,6 @@ export const entriesOf = (links: readonly MenuLink[]) =>
 	);
 export const isLong = (links: readonly MenuLink[]) => entriesOf(links).length > MOST_IN_ONE_LIST;
 
-type Trigger = Component.Headless.Parts<typeof Tooltip>['trigger'];
-
 export const RING =
 	'rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring';
 export const ROW = `flex items-center gap-2 p-2 text-sm hover:bg-sidebar-accent/65 aria-[current]:bg-sidebar-accent aria-[current]:font-medium aria-[current]:text-sidebar-accent-foreground ${RING}`;
@@ -56,41 +54,15 @@ export const rowsOf = <Msg>(
 	h: Html.H<Msg>,
 	{
 		shape,
-		named,
 		to,
 		onKey
 	}: {
 		readonly shape: MenuShape;
-		readonly named: string | null;
-		readonly to: {
-			readonly Left: () => Msg;
-			readonly Named: (named: { readonly name: string }) => Msg;
-			readonly Unnamed: (named: { readonly name: string }) => Msg;
-		};
+		readonly to: { readonly Left: () => Msg };
 		readonly onKey?: (entry: string, pressed: { key: string; alt: boolean }) => Msg | undefined;
 	}
 ) => {
 	const isNarrow = shape === 'narrow';
-
-	const tipped = (
-		key: string,
-		name: string,
-		drawn: (trigger: Trigger) => View.Content<Msg>,
-		side: 'right' | 'bottom' = 'right'
-	) =>
-		Tooltip(h, {
-			key,
-			props: { open: named === key, side, sideOffset: 8, delay: 200 },
-			onEmit: {
-				RequestedOpen: () => to.Named({ name: key }),
-				RequestedClose: () => to.Unnamed({ name: key })
-			},
-			view: (tooltip) =>
-				h.li.children(
-					drawn(tooltip.trigger),
-					named === key && TooltipContent(h, tooltip).attr('aria-hidden', 'true').children(name)
-				)
-		});
 
 	const way = (link: Way & Partial<MenuLink>) => {
 		const { label, entry, href, active, icon, mark } = link;
@@ -103,7 +75,8 @@ export const rowsOf = <Msg>(
 					? 'page'
 					: isNarrow && waysIn(link).some((each) => each.active)
 						? 'true'
-						: undefined
+						: undefined,
+				...(isNarrow ? tipOn(label) : mark && tipOn(mark.text, 'bottom'))
 			})
 			.on('click', to.Left())
 			.on('keydown', (pressed) => onKey?.(entry, pressed), { preventDefault: true })
@@ -122,7 +95,7 @@ export const rowsOf = <Msg>(
 	const row = (link: MenuLink) => {
 		const { label, href, lenses, views } = link;
 		const ways = waysIn(link);
-		if (isNarrow) return tipped(href, label, (trigger) => trigger(way(link)));
+		if (isNarrow) return h.li.key(href).children(way(link));
 		return h.li.key(href).children(
 			way(link),
 			ways.length > 0 &&
@@ -132,14 +105,8 @@ export const rowsOf = <Msg>(
 						'aria-label',
 						`${views?.length ? (lenses?.length ? 'Lenses and views' : 'Views') : 'Lenses'} of ${label}`
 					)
-					.children(
-						ways.map((each) =>
-							each.mark
-								? tipped(each.href, each.mark.text, (trigger) => trigger(way(each)), 'bottom')
-								: h.li.key(each.href).children(way(each))
-						)
-					)
+					.children(ways.map((each) => h.li.key(each.href).children(way(each))))
 		);
 	};
-	return { row, tipped };
+	return { row };
 };

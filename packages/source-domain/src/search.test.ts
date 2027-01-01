@@ -101,6 +101,121 @@ describe.each([
 			})
 		));
 
+	test('a picker offers the record first whose whole name a person typed', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* open;
+				yield* settled(ada, [
+					yield* ada.CreateMaker(maker('m1', 'Müller Nook')),
+					yield* ada.CreateMaker(maker('m2', 'Muller Nook')),
+					yield* ada.CreateMaker(maker('m3', 'Abbey Muller Nook')),
+					yield* ada.CreateDeal({ id: 'd1', makerId: 'm1', note: '' })
+				]);
+				for (const [search, first] of [
+					['Muller Nook', 'm2'],
+					[' muller nook ', 'm2'],
+					['Müller Nook', 'm1'],
+					['MÜLLER NOOK', 'm1']
+				] as const) {
+					const { entries } = yield* ada.DealChoices({ field: 'makerId', search });
+					expect(entries.map(({ id }) => id)).toEqual([first, 'm3', first === 'm1' ? 'm2' : 'm1']);
+				}
+			})
+		));
+
+	test('a whole name stands first also when 50 other names hold its words and sort before it', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* open;
+				const others = Array.from({ length: 51 }, (_, at) => maker(`o${at}`, `Inn ${at} Nook Oak`));
+				yield* settled(ada, [
+					...(yield* Effect.forEach(others, (each) => ada.CreateMaker(each))),
+					yield* ada.CreateMaker(maker('m1', 'Oak Nöok')),
+					yield* ada.CreateMaker(maker('m2', 'Oak Nook')),
+					yield* ada.CreateDeal({ id: 'd1', makerId: 'm1', note: '' })
+				]);
+				for (const [search, first] of [
+					['oak nook', 'Oak Nook'],
+					['oak nöok', 'Oak Nöok'],
+					['nook oak', 'Inn 0 Nook Oak']
+				] as const) {
+					const { entries } = yield* ada.DealChoices({ field: 'makerId', search });
+					expect(entries[0]?.label).toBe(first);
+					expect(entries).toHaveLength(50);
+				}
+			})
+		));
+
+	test('words in any order and field find a record, in the search, a list and a picker', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* open;
+				yield* settled(ada, [
+					yield* ada.CreateMaker(maker('m1', 'Ann Oak', { phone: '555-0101' })),
+					yield* ada.CreateMaker(maker('m2', 'Bo Oak Ann', { phone: '555-0202' })),
+					yield* ada.CreateMaker(maker('m3', 'Oak Annex')),
+					yield* ada.CreateMaker(maker('m4', 'Big Oak Annex')),
+					yield* ada.CreateMaker(maker('m5', 'Oak')),
+					yield* ada.CreateDeal({ id: 'd1', makerId: 'm1', note: 'spring sale' }),
+					yield* ada.CreateDeal({ id: 'd2', makerId: 'm5', note: 'winter' })
+				]);
+				expect((yield* ask(ada, 'oak ann', 'Makers')).groups).toEqual([
+					{
+						resource: 'Makers',
+						count: 4,
+						hits: hits(['m3', 'Oak Annex'], ['m4', 'Big Oak Annex'], ['m2', 'Bo Oak Ann'])
+					}
+				]);
+				expect((yield* ask(ada, '0101 oak', 'Makers')).groups).toMatchObject([
+					{ count: 1, hits: [{ id: 'm1' }] }
+				]);
+				expect((yield* ask(ada, 'sale oak spring ann')).groups).toMatchObject([
+					{ resource: 'Deals', count: 1, hits: [{ id: 'd1' }] }
+				]);
+				const listed = { sort: { by: 'id', descending: false }, after: null, take: 25 } as const;
+				const page = yield* ada.MakerPage({ ...everything, search: 'oak ann', ...listed });
+				expect(page.entries.map(({ record }) => record.id)).toEqual(['m1', 'm2', 'm3', 'm4']);
+				expect(yield* ada.DealCount({ search: 'ann winter', filters: {} })).toBe(0);
+				expect(yield* ada.DealCount({ search: 'spring ann', filters: {} })).toBe(1);
+				const picked = yield* ada.DealChoices({ field: 'makerId', search: 'oak bo' });
+				expect(picked.entries.map(({ label }) => label)).toEqual(['Bo Oak Ann']);
+				const phones = yield* ada.DealChoices({ field: 'makerId', search: 'oak 0101' });
+				expect(phones.entries).toEqual([]);
+			})
+		));
+
+	test('a word of a value or a record out of sight finds nothing beside a word in sight', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, gil } = yield* open;
+				yield* settled(ada, [
+					yield* ada.CreateMaker(maker('m1', 'Oak Works', { phone: '555-0101' })),
+					yield* ada.CreateMaker(maker('m2', 'Oak Vault', { secret: true })),
+					yield* ada.CreateDeal({ id: 'd1', makerId: 'm1', note: 'spring' }),
+					yield* ada.CreateDeal({ id: 'd2', makerId: 'm2', note: 'spring' }),
+					yield* ada.CreateLetter({ id: 'l1', subject: 'Sale', place: 'Harbour', sealed: false }),
+					yield* ada.CreateReply({ id: 'r1', letterId: 'l1' })
+				]);
+				for (const [term, only] of [
+					['oak 0101', 'Makers'],
+					['vault oak', 'Makers'],
+					['spring vault', 'Deals'],
+					['harbour sale', 'Letters']
+				] as const) {
+					expect((yield* ask(ada, term, only)).groups).toMatchObject([{ count: 1 }]);
+					expect(yield* bodyOf(gil, term, only)).toBe(NOTHING);
+				}
+				expect(yield* ada.DealCount({ search: 'spring vault', filters: {} })).toBe(1);
+				expect(yield* gil.DealCount({ search: 'spring vault', filters: {} })).toBe(0);
+				expect((yield* ask(gil, 'spring oak', 'Deals')).groups).toEqual([
+					{ resource: 'Deals', count: 1, hits: hits(['d1', 'Oak Works']) }
+				]);
+				const choice = { field: 'makerId', search: 'vault oak' } as const;
+				expect((yield* ada.DealChoices(choice)).entries).toHaveLength(1);
+				expect((yield* gil.DealChoices(choice)).entries).toEqual([]);
+			})
+		));
+
 	test('a resource with a lens is one group, with the records inside and outside of the lens', () =>
 		run(
 			Effect.gen(function* () {

@@ -18,6 +18,7 @@ import { Checklists } from './checklists/Checklists.ts';
 import { BookingList } from './queries.ts';
 import { Records } from './records.ts';
 import { BookingIndexGate, Tables } from './tables.ts';
+import { MemorySecrets } from './vault.ts';
 import { startDemo } from './testing/server.ts';
 
 const { set, manifest } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -99,7 +100,7 @@ test('a story reads page 6 of the bookings', { timeout: FULL_SET_TIMEOUT }, () =
 	const story = Story.make(Demo, {
 		layer: DemoHandlers.pipe(
 			Layer.provide(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, FilesLive)),
-			Layer.provide(RecordStore.layerMemory)
+			Layer.provide([RecordStore.layerMemory, MemorySecrets])
 		)
 	});
 	const lastOfPage5 = bookingOf(manifest.B2.pages[3]?.at(-1) ?? '');
@@ -138,6 +139,19 @@ test(
 				const term = { ...everything, search: ` ${manifest.B3.term.toUpperCase()} ` };
 				expect(idsOf(yield* client.BookingList(term))).toEqual(manifest.B3.bookingIds);
 				expect(yield* client.BookingCount(term)).toBe(3);
+
+				const [booking] = set.bookings as [(typeof set.bookings)[number]];
+				const nameOf = (records: ReadonlyArray<{ id: string; name: string }>, id: string) =>
+					records.find((record) => record.id === id)?.name ?? '';
+				const person = nameOf(set.persons, booking.personId);
+				const named = yield* client.BookingCount({ ...everything, search: person });
+				expect(named).toBeGreaterThan(0);
+				const turned = person.split(' ').toReversed().join(' ');
+				expect(yield* client.BookingCount({ ...everything, search: turned })).toBe(named);
+				const words = { ...everything, search: `${turned} ${nameOf(set.rooms, booking.roomId)}` };
+				const among = yield* client.BookingList(words, { take: 100 });
+				expect(idsOf(among)).toContain(booking.id);
+				expect(among.entries.length).toBeLessThan(named);
 
 				const latest = yield* client.BookingList({ ...everything, descending: true });
 				expect(idsOf(latest)[0]).toBe(manifest.B4.bookingId);

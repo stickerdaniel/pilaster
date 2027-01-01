@@ -8,6 +8,8 @@ export { WatchNames } from './pages/preview-cards.ts';
 export { NearName } from './pages/preview.ts';
 export { RecordProps } from './pages/record-page.ts';
 export { SessionGate, SignedInApp, sessionNow } from './session/gate.ts';
+export { idIn, peopleOf } from './session/person.ts';
+export type { SessionOptions } from './session/sessions.ts';
 export { entryOf, kitOf } from './pages/kit.ts';
 export { TabEvents } from './resource/here.ts';
 export { AT_WORK, AtWork } from './resource/still.ts';

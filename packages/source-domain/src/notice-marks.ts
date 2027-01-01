@@ -1,9 +1,8 @@
 import * as Domain from '@alchemy.run/domain';
-import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import type { Right } from '#repo/core/internal';
-import type { Setup } from './aggregate.ts';
+import type { AskerKey, Setup } from './aggregate.ts';
 import { eventsOf, storeOf } from './desk.ts';
 import type { Actor } from './flat.ts';
 import { FOR_TOOLS } from './for-tools.ts';
@@ -66,7 +65,7 @@ export const marksOf = <Session extends Right, Person extends Actor>({
 	session,
 	person: asker
 }: Setup<Session, Person>) => {
-	const asking = asker as Context.Key<never, Person>;
+	const asking = asker as AskerKey<never, Person>;
 	const events = eventsOf('NoticeMarks', { state: NoticeMarks, changes: Schema.Array(Marking) });
 	const OfAnother = Domain.Rejection('PilasterNoticeMarksOfAnother');
 	const Mark = Object.assign(

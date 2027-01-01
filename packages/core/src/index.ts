@@ -95,6 +95,7 @@ export {
 	type EarlierState,
 	type Figure,
 	type FileFailure,
+	type SecretFailure,
 	type FileSource,
 	type Found,
 	type ListFailure,
@@ -116,5 +117,6 @@ export {
 	type DeskChange
 } from './panel-source.ts';
 export { Address, type AddressField, type AddressLine } from './postal-address.ts';
+export { folded } from './folded.ts';
 export { Code, Country, type CountryField, Email, Money, Slug, Url } from './texts.ts';
 export { wordsOf, type Noun } from './words.ts';

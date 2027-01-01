@@ -16,9 +16,8 @@ import {
 	snapshotOf
 } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
-import { ActingPerson, carry, holds, MayListBookings } from '../acting.ts';
+import { ActingPerson, carry, CurrentPerson, holds, MayListBookings } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { besideThePage } from './beside-the-page.ts';
@@ -182,7 +181,7 @@ export const openEvents = Effect.gen(function* () {
 		title: 'Events',
 		fieldTypes,
 		sources: calendar.sources(...made).pipe(Layer.provide(calendar.layer), Layer.provide(asCaller)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'Events' })
 	});

@@ -98,6 +98,7 @@ interface Mapping<R extends AnyResource> {
 		readonly state: { state(known: Found<R>): unknown }['state'];
 	};
 	readonly files?: FileCalls;
+	readonly secret?: Domain.Query.Any;
 }
 
 interface PlaceMapping<R extends AnyResource> {
@@ -181,7 +182,8 @@ export const sourceOf = <R extends AnyResource>(
 	{ reads, schema, noun }: R,
 	mapping: MappingOf<R>
 ): Source<R> => {
-	const { list, total, lastPage, record, row, found, watch, files, ...rest }: Mapping<R> = mapping;
+	const { list, total, lastPage, record, row, found, watch, files, secret, ...rest }: Mapping<R> =
+		mapping;
 	const { listAt } = mapping as {
 		readonly listAt?: (listing: Listing<R>, place: ListPlace) => Input<R, 'list'>;
 	};
@@ -267,6 +269,9 @@ export const sourceOf = <R extends AnyResource>(
 				}),
 				({ fileSourceOf }) => fileSourceOf(connection, files, noun)
 			)
+		}),
+		...(secret && {
+			secret: (id: string, field: string) => connection.ask(secret, { id, field })
 		}),
 		run: (action: AnyAction, input: object, { commandId }: { readonly commandId: string }) =>
 			Effect.map(

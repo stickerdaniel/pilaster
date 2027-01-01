@@ -89,6 +89,9 @@ test('one flat schema gives a list, a form, a page with its history and an archi
 			yield* session.answered;
 			yield* session.expect(surface).toBeAbsent();
 			yield* session.expect(shown('Blinds torn created')).toExist();
+			yield* session.expect(heading).toHaveText('Blinds torn');
+			yield* Effect.sync(() => session.history.go(-1));
+			yield* session.answered;
 			expect(session.rows()[0]).toMatch(/^Blinds tornAmber LabDec 5, 2026---/);
 
 			yield* session.follow(hrefs(session)[0] ?? '');

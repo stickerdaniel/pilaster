@@ -14,8 +14,16 @@ import { MOVED, MOVING, REMOVED, SAVED } from '../cells/cells.ts';
 import { AskedForRun, WantedRun } from '../bell.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
 import { Downloads } from '../files/downloads.ts';
+import type { LogoSource } from '../logo.ts';
 import { Presence, Who } from '../resource/here.ts';
-import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
+import {
+	ReadAnswer,
+	ReadPulse,
+	ReadServed,
+	RefreshAll,
+	RefreshRows
+} from '../resource/panel-queries.ts';
+import { idIn } from '../session/person.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { ReadOwnWaiting, RefreshWaiting } from '../resource/waiting.ts';
 import { SignedInApp, SignOut } from '../session/gate.ts';
@@ -94,6 +102,7 @@ const Undo = Schema.Struct({
 const Back = Schema.Struct({ turn: Schema.Int, change: SavedChange, before: Before });
 
 const Place = Schema.Struct({ route: RouteValue, index: Schema.Int });
+const AT_REST = { closing: false, goesBack: false, lands: false };
 
 const RecordRead = Schema.Struct({
 	resource: Schema.String,
@@ -110,7 +119,7 @@ export const appOf = (
 		showsWhoIsHere
 	}: {
 		readonly title: string;
-		readonly logo: string | undefined;
+		readonly logo: LogoSource | undefined;
 		readonly account: (person: string) => Account;
 		readonly footer: string | undefined;
 		readonly showsWhoIsHere: boolean;
@@ -178,12 +187,14 @@ export const appOf = (
 		listAt: Schema.NullOr(Schema.Int),
 		pageIsBefore: Schema.Boolean,
 		behind: Schema.NullOr(Schema.String),
+		isPageLost: Schema.Boolean,
 		form: Schema.Struct({
 			turn: Schema.Int,
 			jumps: Schema.Int,
 			held: Schema.Boolean,
 			closing: Schema.Boolean,
-			goesBack: Schema.Boolean
+			goesBack: Schema.Boolean,
+			lands: Schema.Boolean
 		}),
 		wanted: Schema.NullOr(Wanted),
 		typed: Schema.optional(TypedAhead),
@@ -232,7 +243,12 @@ export const appOf = (
 			before: Schema.optional(Before),
 			opens: Schema.optional(Opens)
 		},
-		FoundPlace: { route: Schema.NullOr(RouteValue), from: RouteValue },
+		FoundPlace: {
+			route: Schema.NullOr(RouteValue),
+			from: RouteValue,
+			form: Schema.NullOr(Schema.Int)
+		},
+		PressedOpen: { toast: Schema.String },
 		UndoIsOver: { turn: Schema.Int },
 		OpenedRecord: { resource: Schema.String, id: Schema.String },
 		Started: { turn: Schema.Int, id: Schema.String },
@@ -245,6 +261,7 @@ export const appOf = (
 		Unanswered: { turn: Schema.Int },
 		Weighed: { turn: Schema.Int, stands: Schema.String },
 		PlacedForm: { key: Schema.String },
+		ReadPage: { isLost: Schema.Boolean },
 		Closed: { turn: Schema.Int },
 		Settled: { turn: Schema.Int },
 		PressedAgain: { turn: Schema.Number },
@@ -252,6 +269,7 @@ export const appOf = (
 		ClosedMessage: { turn: Schema.Number },
 		ReleasedForm: {},
 		ReadAnswers: {},
+		ChangedPerson: {},
 		CameNear: {},
 		CameViews: {},
 		ReadWho: { who: Schema.NullOr(Who) },
@@ -431,6 +449,7 @@ export const appOf = (
 			...trail,
 			next: null,
 			slow: false,
+			isPageLost: stays && model.isPageLost,
 			kept: stays ? model.kept : model.stored,
 			opener: stays ? model.opener : PAGE_ITSELF,
 			who: model.who && isAt(model.who, place.route) ? model.who : null,
@@ -439,10 +458,9 @@ export const appOf = (
 						turn: model.form.turn + 1,
 						jumps: model.form.jumps + (opensForm(model.place.route) ? 1 : 0),
 						held: false,
-						closing: false,
-						goesBack: false
+						...AT_REST
 					}
-				: { ...model.form, closing: false, goesBack: false },
+				: { ...model.form, ...AT_REST },
 			wanted: stays && !isForm ? model.wanted : null,
 			typed: opensForm(model.place.route) ? undefined : model.typed,
 			ended: model.ended.filter(
@@ -530,13 +548,28 @@ export const appOf = (
 		const { place, next, form } = model;
 		return (
 			opensForm(place.route) &&
-			next === null &&
+			(next === null || form.lands) &&
 			!form.closing &&
+			!model.isPageLost &&
 			(form.held || verdictOn(model, place.route) === 'allowed')
 		);
 	};
+	const formStands = (model: AppModel) =>
+		showsForm(model) &&
+		model.placed.includes(formKeyOf(model, resourceIn(model.place.route) ?? ''));
 	const hasUndoKey = (model: AppModel) =>
 		!showsForm(model) && !model.asked.some(({ open }) => open);
+
+	const askedIn = ({ asked }: AppModel) => asked.findLast(({ open }) => open);
+
+	const awaitsForm = (model: AppModel) => {
+		const asked = askedIn(model);
+		const shown = [
+			showsForm(model) ? formKeyOf(model, resourceIn(model.place.route) ?? '') : undefined,
+			asked && askedKeyOf(asked)
+		];
+		return shown.some((key) => key !== undefined && !model.placed.includes(key));
+	};
 
 	const mayEditAt = (model: AppModel, route: RouteValue) => {
 		const [spot, found] = [recordIn(route), currentAt(model, route)];
@@ -575,7 +608,7 @@ export const appOf = (
 		if (screen === 'calendar') return kit.calendarFor(person)?.title ?? kit.title;
 		if (screen === 'import') return importTitle(kit);
 		if (recordIn(page) === undefined) return kit.title;
-		const found = currentAt(model, page);
+		const found = kit.mayOpen(person, 'record') && currentAt(model, page);
 		return found ? kit.titleOf(found, person) : kit.one;
 	};
 
@@ -592,7 +625,7 @@ export const appOf = (
 	];
 	const ownPageAhead = (person: string) => (route: RouteValue) => {
 		const own = navigation.ownPageAt(route, person);
-		return own ? [Router.page(own.view, { person })] : [];
+		return own ? [Router.page(own.view, { person: idIn(person) })] : [];
 	};
 	const pagesAhead = (person: string, kept: Kept) => (route: RouteValue) => {
 		const [pages, spot] = [pagesAt(route), spotOf(route)];
@@ -702,7 +735,8 @@ export const appOf = (
 				records: [],
 				available: [],
 				slow: false,
-				form: { turn: 1, jumps: 0, held: false, closing: false, goesBack: false },
+				isPageLost: false,
+				form: { turn: 1, jumps: 0, held: false, ...AT_REST },
 				wanted: null,
 				placed: [],
 				asked: [],
@@ -733,6 +767,8 @@ export const appOf = (
 			const visible = navigation.visible(route, person);
 			return sameRoute(visible, route) ? model : $.set(model).run(replaceWith(visible));
 		},
+		onPropsChange: ({ person }, before) =>
+			person === before.person ? undefined : AppMessage.ChangedPerson(),
 		update: {
 			ChangedRoute: ($, { place, popped }) => {
 				const { model } = $;
@@ -862,19 +898,27 @@ export const appOf = (
 					]
 				};
 				const model = before && change ? withBack(saved, change, before) : saved;
-				const after = $.set(stays ? model : shut(model, turn));
+				const waits = opens && turn === EDITING && showsForm(model);
+				const after = $.set(stays || waits ? model : shut(model, turn));
 				const from = model.page;
+				const form = waits ? model.form.turn : null;
 				const next = opens
 					? after.run(
-							FindPlace.make({ opens, person: $.props.person }).pipe(
-								Command.map((route) => AppMessage.FoundPlace({ route, from }))
+							FindPlace.make({ opens, person: $.props.person, holds: form !== null }).pipe(
+								Command.map((route) => AppMessage.FoundPlace({ route, from, form }))
 							)
 						)
 					: after;
 				return turn === MOVING ? next : next.run(RefreshWaiting.make().pipe(Command.asNoop));
 			},
-			FoundPlace: ($, { route, from }) => {
+			FoundPlace: ($, { route, from, form }) => {
 				const { model } = $;
+				const stillWaits = form === model.form.turn && showsForm(model);
+				if (form !== null && !stillWaits) return model;
+				if (stillWaits)
+					return route && !sameRoute(route, model.page)
+						? $.set({ ...model, form: { ...model.form, lands: true } }).run(replaceWith(route))
+						: shut(model, EDITING);
 				const { resource = '' } = recordIn(from) ?? {};
 				const isHere =
 					samePage(from, model.page) ||
@@ -882,6 +926,11 @@ export const appOf = (
 				return route && isHere && !model.next
 					? { ...model, wanted: AppMessage.FollowedLink({ route }) }
 					: model;
+			},
+			PressedOpen: ($, { toast }) => {
+				const [resource = '', ...id] = toast.split(' ');
+				const route = routeTo(resource, 'record', { id: id.join(' ') });
+				return { ...$.model, wanted: AppMessage.FollowedLink({ route }) };
 			},
 			UndoIsOver: ($, { turn }) =>
 				$.model.back?.turn === turn
@@ -931,6 +980,7 @@ export const appOf = (
 					...(stands === 'free' && { tries: 1 })
 				}),
 			PlacedForm: ($, { key }) => $.evolve({ placed: (placed) => [...placed, key] }),
+			ReadPage: ($, { isLost }) => $.evolve({ isPageLost: () => isLost && !formStands($.model) }),
 			Closed: ($, { turn }) => shut($.model, turn),
 			CameNear: ($) => $.evolve({ isNear: () => true }),
 			CameViews: ($) => $.evolve({ hasViews: () => true }),
@@ -938,6 +988,18 @@ export const appOf = (
 			SetExport: ($, { exporting }) => $.evolve({ exporting: () => exporting }),
 			AskedForRun: ($, { id, file }) =>
 				$.evolve({ wantedRun: (before) => ({ id, file, turn: (before?.turn ?? 0) + 1 }) }),
+			ChangedPerson: ($) => {
+				const { model } = $;
+				const { person } = $.props;
+				const { route } = model.place;
+				const visible = navigation.visible(route, person);
+				const page = navigation.pageNow(model, person);
+				const refreshed = $.set(
+					samePage(page, model.page) ? model : withReads({ ...model, page }, route, person)
+				).run(RefreshAll.make().pipe(Command.asNoop));
+				return sameRoute(visible, route) ? refreshed : refreshed.run(replaceWith(visible));
+			},
+
 			ReadAnswers: ($) => {
 				const over = $.model.going.flatMap((run) => {
 					const answer = Option.getOrUndefined(
@@ -995,6 +1057,7 @@ export const appOf = (
 			const held = heldBy(model);
 			const ahead = formAheadOf(model);
 			const isAnswered = foundAt(model, page) ?? aloneOf(model, resourceIn(page));
+			const hasRecord = recordIn(page) !== undefined;
 			return [
 				Router.subscription(routes, (next ?? place).route, (route, { action, index }) =>
 					AppMessage.ChangedRoute({ place: { route, index }, popped: action === 'pop' })
@@ -1038,9 +1101,10 @@ export const appOf = (
 						Stream.drain(Stream.fromEffect(Effect.promise(() => ahead.kit.preload(ahead.action))))
 					),
 				isAnswered &&
+					!awaitsForm(model) &&
 					Subscription.make('near', resourceIn(page) ?? '', () =>
 						Stream.fromEffect(
-							Effect.promise(async () => pagesAt(page)?.comeNear()).pipe(
+							Effect.promise(async () => pagesAt(page)?.comeNear({ hasRecord })).pipe(
 								Effect.as(AppMessage.CameNear())
 							)
 						)
@@ -1095,7 +1159,7 @@ export const appOf = (
 			const isNew = spotOf(place.route)?.screen === 'new';
 			const formAction = isNew ? formKit?.create : formKit?.update;
 			const formPage = editing ? paged(formKit, formAction) : undefined;
-			const asked = model.asked.findLast(({ open }) => open);
+			const asked = askedIn(model);
 			const askedKit = kitOf(asked?.resource);
 			const actionPage = paged(askedKit, askedKit?.actionNamed(asked?.action ?? ''));
 			const { name, detail, links = [] } = account(person);
@@ -1109,7 +1173,7 @@ export const appOf = (
 			const askedHere =
 				asked && isDocked(asked.resource) ? pages?.kit.actionNamed(asked.action) : undefined;
 			const edited = resourceIn(place.route) ?? '';
-			const isFormPlaced = editing && placed.includes(formKeyOf(model, edited));
+			const isFormPlaced = formStands(model);
 			const isAskedPlaced = asked !== undefined && placed.includes(askedKeyOf(asked));
 
 			const target = (next ?? place).route;
@@ -1487,7 +1551,9 @@ export const appOf = (
 							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 							Previews(h, { props: { person, saved: model.saved } }),
 							Toaster(h, toaster, hasUndoKey(model), (id) =>
-								AppMessage.PressedAgain({ turn: Number(id) })
+								id.includes(' ')
+									? AppMessage.PressedOpen({ toast: id })
+									: AppMessage.PressedAgain({ turn: Number(id) })
 							)
 						)
 			});

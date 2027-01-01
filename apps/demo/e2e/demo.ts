@@ -4,9 +4,9 @@ import { expect, type Browser, type Locator, type Page, type Request } from '@pl
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
-import { tokenOf } from '../src/acting.ts';
 import { generateFixtures, threeBookings, type FixtureSet } from '../src/fixtures.ts';
 import { startDemo } from '../src/testing/server.ts';
+import { signedInAs, signedInOnBoard } from '../src/testing/signed-in.ts';
 import { DIST } from '../src/testing/dist.ts';
 import { test as base } from './day.ts';
 import { stall } from './stall.ts';
@@ -38,7 +38,7 @@ export const serve = async (browser: Browser, use: (start: Start) => Promise<voi
 	await Effect.runPromise(Scope.close(scope, Exit.void));
 };
 
-const signIn = (page: Page, person = '1') => {
+const signIn = (page: Page, session: string) => {
 	const id = crypto.randomUUID();
 	return page.addInitScript(
 		([opened, session]) => {
@@ -46,7 +46,7 @@ const signIn = (page: Page, person = '1') => {
 			sessionStorage.setItem(opened, 'once');
 			localStorage.setItem('admin/session', session);
 		},
-		[`opened ${id}`, JSON.stringify({ person, token: tokenOf(person, id) })] as const
+		[`opened ${id}`, session] as const
 	);
 };
 
@@ -57,10 +57,10 @@ export const openBoard = async (
 	page: Page,
 	path: string,
 	file = 'e2e/board.html',
-	person?: string,
+	person = '1',
 	origin = ORIGIN
 ) => {
-	await signIn(page, person);
+	await signIn(page, signedInOnBoard(person));
 	await page.route(`${origin}/**`, (route) =>
 		route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, file) })
 	);
@@ -72,7 +72,10 @@ const isStream = (request: Request) => /"tag":"\w+\.watch"/.test(request.postDat
 
 const RECORD_CODE = /\/assets\/record-[^/]+\.js$/;
 
-const settles = (page: Page) => {
+const asksFor = (body: string, tags: readonly string[]) =>
+	tags.some((tag) => body.includes(`"tag":"${tag}"`));
+
+const settles = (page: Page, held: readonly string[]) => {
 	const loading = new Set<Request>();
 	let changed = Date.now();
 	const loaded: string[] = [];
@@ -80,7 +83,7 @@ const settles = (page: Page) => {
 		if (loading.delete(request)) changed = Date.now();
 	};
 	page.on('request', (request) => {
-		if (isStream(request)) return;
+		if (isStream(request) || asksFor(request.postData() ?? '', held)) return;
 		if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loading.clear();
 		loading.add(request);
 		changed = Date.now();
@@ -113,14 +116,14 @@ export const open = async (
 		readonly file?: string;
 	} = {}
 ) => {
-	await signIn(page, options.person);
+	await signIn(page, signedInAs(options.person ?? '1'));
 	const gate = Promise.withResolvers<void>();
 	const { held = false, shape, editor, path = '/bookings' } = options;
 	const file = shape ? 'e2e/shaped.html' : options.file;
 	if (held)
 		await page.route(`${url}/api/`, async (route) => {
 			const body = route.request().postData() ?? '';
-			if (held === true || held.some((tag) => body.includes(`"tag":"${tag}"`))) await gate.promise;
+			if (held === true || asksFor(body, held)) await gate.promise;
 			return route.continue();
 		});
 	if (editor)
@@ -135,7 +138,7 @@ export const open = async (
 			(address) => address.origin === url && !/^\/(api|assets)\//.test(address.pathname),
 			(route) => route.fulfill({ path: join(DIST, file) })
 		);
-	const settled = settles(page);
+	const settled = settles(page, typeof held === 'boolean' ? [] : held);
 	await page.goto(`${url}${path}`);
 	return { answer: () => gate.resolve(), settled };
 };
@@ -292,6 +295,16 @@ export const holdTasks = async (page: Page, from?: string, { framesRun = false }
 		release: async () => expect(await tell('release'), 'The page was held until now').toBe(true)
 	};
 };
+
+export const holdTasksFromLink = (page: Page) =>
+	page.evaluate(() => {
+		const push = history.pushState.bind(history);
+		history.pushState = (...entry) => {
+			history.pushState = push;
+			push(...entry);
+			dispatchEvent(new Event('hold now'));
+		};
+	});
 
 export const drawn = (page: Page) =>
 	page.evaluate(

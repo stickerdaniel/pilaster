@@ -74,7 +74,7 @@ export const ShopLive = resources.guards.pipe(
 );
 ```
 
-In the browser, `person` of [`main.ts`](getting-started.md#open-it-in-the-browser) answers with a role for an id that you no longer know. Take the one with the fewest rights: `?? { id, name: id, role: 'clerk' as const, shopId: '' }`.
+In the browser, `person` of [`main.ts`](getting-started.md#open-it-in-the-browser) is `CurrentEmployee`, and `holds` gets the employee as the server knows them.
 
 `Records.Aggregate` takes the right to change a record. `Records.Resource` takes the right to read it.
 
@@ -114,6 +114,23 @@ export class Vouchers extends Records.Resource('Vouchers', {
 A relation offers its records to a person who may list them, and to everybody who may send the form with this field. In a filter, it offers them to everybody who may open the list or the [lens](lenses.md) with this filter.
 
 A command of your own names its right after the session: `middleware: [SignedIn, MayChange]`.
+
+## When a role changes
+
+The admin asks the server who the person is: on each load, every 30 seconds in a visible tab, on the return to the tab, and at once after the server refused a command for a right. The open page follows a new role without a new sign-in.
+
+| What is open when the right goes            | What the person sees                                                                |
+| ------------------------------------------- | ----------------------------------------------------------------------------------- |
+| a list or the page of a record              | "You do not have the right to see vouchers."                                        |
+| a calendar, an import or a page of your own | "This page does not exist."                                                         |
+| a form                                      | everything they typed, with a sentence at each field that they may no longer change |
+| a button, an action or an entry of the menu | it is gone                                                                          |
+
+With the right, all of it comes back, and the form saves what they typed, also when the server refused it in the meantime. An import starts again with the choice of its file. Pins, saved views and columns stay, because they belong to the `id` of the person.
+
+The role in the browser decides only what the admin shows. The server checks the right on each request, so a person who writes another role into their browser reads and changes nothing more.
+
+While the row of a person does not fit the class, the page keeps their last role, and the log names their `id` and the field.
 
 ## Which records a person sees
 
@@ -270,7 +287,7 @@ A field that is [copied from another record](fields.md#copy-a-field-of-a-chosen-
 
 A [secret](fields.md#a-secret) reaches nobody with a page, a list or a file. `reveals` of the aggregate names the right to read one, beside the rights of the session and of the record. A field with a rule `hidden` and a record outside `sees` stay closed to a person with this right too.
 
-- Each reading leaves an entry with the name of the person and the time. The history shows it to everybody who reads the record. A person from whom the field is hidden reads "Secret shown" without its name.
+- Each reading leaves an entry with the name of the person and the time. The history shows it to everybody who reads the record. A person from whom the field is hidden reads "Opened a field that you cannot see".
 - The answer waits for the entry. When the entry cannot be saved, the person gets no value.
 - A person who may change the field and lacks `reveals` can replace a password that they cannot read.
 
@@ -418,7 +435,7 @@ A [notice](notices.md) to a right stays for up to 92 days, also when its text na
 
 ## How long a session lasts
 
-The browser keeps the token of a session in its local storage until the person signs out. A script on your page can read it there. Let the server end each session after a time, and answer a request with an old token with the error in `ended` of `mountAdmin`. The person signs in again over the open page.
+The browser keeps the person and the token of a session in its local storage until the person signs out. A script on your page can read both there. Let the server end each session after a time, and answer a request with an old token with the error in `ended` of `mountAdmin`. The person signs in again over the open page.
 
 `signOut` of `mountAdmin` gets the token when a person signs out. End the session on your server there, as in [Getting started](getting-started.md#open-it-in-the-browser). Without it, the server goes on accepting the token, and somebody who copied it stays signed in.
 

@@ -25,20 +25,24 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 	const loadLinks = async () =>
 		resource.between && (await import('./link-panel.ts')).linkPanelOf(kit);
 	const linkKinds = linkKindsAt(kit);
+	const holdsSecret =
+		resource.reveals !== undefined && detail.some((id) => kit.field(id).kind === 'secret');
 	const RecordPage = Component.lazy(`${resourceName}Record`, () =>
 		Promise.all([
 			load(),
 			loadFiles(holdsFile(detail.map(kit.field))),
 			kit.numbers.record.length > 0 ? import('./numbers.ts') : undefined,
 			linkKinds.length > 0 ? import('./linked-history.ts') : undefined,
+			holdsSecret ? import('./secret-value.ts') : undefined,
 			loadUseFor({ schema: resource.schema }),
 			...linkKinds.map((link) => kit.setup.bound.load(link))
-		]).then(([{ recordPageOf }, held, numbers, linked]) =>
+		]).then(([{ recordPageOf }, held, numbers, linked, secrets]) =>
 			recordPageOf(
 				kit,
 				held?.recordFileOf(kit),
 				numbers && (() => numbers.numbersOf(kit, routes, 'record')),
-				linked?.linkedHistoryOf(kit)
+				linked?.linkedHistoryOf(kit),
+				secrets?.secretValueOf(kit)
 			)
 		)
 	);

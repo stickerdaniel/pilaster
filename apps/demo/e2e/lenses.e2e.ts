@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { dayOf } from '../src/day.ts';
 import { generateFixtures } from '../src/fixtures.ts';
-import { open, tabTo, test } from './demo.ts';
+import { drawn, holdTasks, holdTasksFromLink, open, tabTo, test } from './demo.ts';
 
 const HOUR = 3_600_000;
 const now = Math.floor(Date.now() / HOUR) * HOUR;
@@ -99,28 +99,27 @@ for (const viewport of [
 		start
 	}) => {
 		await page.setViewportSize({ ...viewport, height: 420 });
-		await open(page, await start(set), { path: '/overdue?internal=false' });
-		await expect(titles(page).first()).toBeVisible();
+		const tasks = await holdTasks(page, undefined, { framesRun: true });
+		const { settled } = await open(page, await start(set), { path: '/overdue?internal=false' });
+		await settled();
 		const last = titles(page).last();
+		const name = (await last.textContent()) ?? '';
+		await last.click();
+		await expect(heading(page)).toHaveText(name);
+		await expect(heading(page)).toBeFocused();
+		await page.goBack();
+		await expect(heading(page)).toHaveText('Overdue');
+		await expect(heading(page)).toBeFocused();
 		await last.scrollIntoViewIfNeeded();
 		const place = () => last.evaluate((node) => Math.round(node.getBoundingClientRect().y));
-		const [before, name] = [await place(), (await last.textContent()) ?? ''];
-		const back = page.evaluate(
-			(name) =>
-				new Promise<void>((resolve) => {
-					addEventListener('popstate', () => resolve(), { once: true });
-					const change = new MutationObserver(() => {
-						if (document.querySelector('h1')?.textContent !== name) return;
-						change.disconnect();
-						history.back();
-					});
-					change.observe(document.body, { childList: true, subtree: true });
-				}),
-			name
-		);
-		await last.click();
-		await back;
+		const before = await place();
+		await holdTasksFromLink(page);
+		await last.dispatchEvent('click');
+		await expect(heading(page)).toHaveText(name);
+		await drawn(page);
+		await page.goBack();
 		await expect(heading(page)).toHaveText('Overdue');
+		await tasks.release();
 		await expect.poll(place).toBe(before);
 	});
 }

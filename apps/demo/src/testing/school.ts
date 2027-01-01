@@ -14,9 +14,8 @@ import {
 	snapshotOf
 } from '#repo/source-domain';
 import { Caller, pagesOf } from '#repo/ui';
-import { ActingPerson, carry, holds, MayOpenRooms } from '../acting.ts';
+import { ActingPerson, carry, CurrentPerson, holds, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
-import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
 import { besideThePage } from './beside-the-page.ts';
@@ -150,7 +149,7 @@ export const openSchool = Effect.gen(function* () {
 		sources: school
 			.sources(Outings, Errands)
 			.pipe(Layer.provide(school.layer), Layer.provide(asCaller)),
-		person: personWith,
+		person: CurrentPerson,
 		holds,
 		account: ({ name }) => ({ name, detail: 'School' })
 	});

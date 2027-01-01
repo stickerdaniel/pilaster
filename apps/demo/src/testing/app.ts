@@ -22,12 +22,13 @@ import {
 	Sessions,
 	SignIn,
 	TabEvents,
-	type SignInTexts
+	type SessionOptions
 } from '#repo/ui/internal';
-import { SessionEnded, tokenOf } from '../acting.ts';
+import { CurrentPerson, SessionEnded } from '../acting.ts';
 import { ChoosePerson } from '../ChoosePerson.ts';
 import { ApiUrl } from '../connection.ts';
 import { AppRoute, DemoSessions, HOME, pages, type pagesWith } from '../pages.ts';
+import { signedInAs } from './signed-in.ts';
 
 export const button = (name: string) => HtmlLocator.role('button', { name });
 export const badge = Locator.and(
@@ -93,7 +94,7 @@ interface Stored<Args, A, E> {
 	readonly peek: (args: Args) => Effect.Effect<AsyncResult.AsyncResult<A, E>, never, Query.Cache>;
 }
 
-const storageOver = (entries: Map<string, string>): Storage => ({
+export const storageOver = (entries: Map<string, string>): Storage => ({
 	get length() {
 		return entries.size;
 	},
@@ -127,7 +128,7 @@ export const visit = Effect.fn(function* (
 			readonly routes: Route.AnyUnion;
 		};
 		readonly signIn?: Component.Mountable<typeof SignIn.props.Type, never, Sessions>;
-		readonly texts?: Partial<SignInTexts>;
+		readonly atSignIn?: Pick<SessionOptions, 'title' | 'logo' | 'texts'>;
 		readonly measured?: boolean;
 		readonly wide?: boolean;
 	} = {}
@@ -178,17 +179,18 @@ export const visit = Effect.fn(function* (
 	let isAtWork = () => false;
 	let cache: Query.Cache['Service'] | undefined;
 	const signedIn = options.signedIn ?? new Map<string, string>();
-	if (person !== null && signedIn.size === 0)
-		signedIn.set(
-			'session',
-			JSON.stringify({ person, token: tokenOf(person, crypto.randomUUID()) })
-		);
+	if (person !== null && signedIn.size === 0) signedIn.set('session', signedInAs(person));
 	const context = yield* Layer.build(
 		Layer.merge((options.views ?? pages).layer, SignIn.toLayer(options.signIn ?? ChoosePerson))
 			.pipe(
 				Layer.provideMerge(
-					(options.texts
-						? Sessions.layer({ ended: SessionEnded, home: HOME, texts: options.texts })
+					(options.atSignIn
+						? Sessions.layer({
+								ended: SessionEnded,
+								home: HOME,
+								person: CurrentPerson,
+								...options.atSignIn
+							})
 						: DemoSessions
 					).pipe(Layer.provide(KeyValueStore.layerStorage(() => storageOver(signedIn))))
 				),
@@ -439,3 +441,11 @@ export const endingFor = (query: string) => {
 			isOver && tag === query ? body.replace(/"exit":\{"_tag":"Success".*\}\}/s, refused) : body
 	};
 };
+
+export const headOf = ({ root }: Pick<Effect.Success<ReturnType<typeof visit>>, 'root'>) =>
+	root
+		.all(HtmlLocator.role('alertdialog'))
+		.flatMap((node) =>
+			'attrs' in node ? [node.attrs?.['aria-labelledby'], node.attrs?.['aria-describedby']] : []
+		)
+		.flatMap((id) => (id ? [root.all(Locator.attr('id', id)).map(Locator.textOf).join()] : []));

@@ -34,6 +34,11 @@ test('a later reference instant moves the times and keeps ids, order and relatio
 
 	expect(later).toEqual({
 		...now,
+		accounts: now.accounts.map((account) => ({
+			...account,
+			createdAt: account.createdAt + DAY,
+			changedAt: account.changedAt && account.changedAt + DAY
+		})),
 		bookings: now.bookings.map((booking) => ({
 			...booking,
 			start: booking.start + DAY,

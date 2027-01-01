@@ -7,11 +7,6 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const inLine = (page: Page, row: number, name: 'Key' | 'Value') =>
 	page.getByRole('group', { name: `Line ${row}` }).getByRole('textbox', { name });
 
-const openFound = async (page: Page, name: string) => {
-	await page.getByRole('searchbox', { name: 'Search active locations' }).fill(name);
-	await page.getByRole('main').getByRole('link', { name }).click();
-};
-
 const fits = async (page: Page) => {
 	const [content, room] = await page.evaluate(() => {
 		const { scrollWidth, clientWidth } = document.documentElement;
@@ -80,7 +75,6 @@ for (const width of [1440, 390])
 		await tabTo(button(page, 'Create location'));
 		await page.keyboard.press('Enter');
 		await expect(address).toHaveCount(0);
-		await openFound(page, 'Quiet corner');
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Quiet corner');
 		await expect(page.locator('address')).toHaveText('Hafenstraße 12Hamburg 20457Germany');
 		await expect(page.getByRole('term').filter({ hasText: 'Wi-Fi' })).toBeVisible();
@@ -125,7 +119,7 @@ test('a line that the browser fills by itself reaches the form', async ({ page, 
 	await page.getByRole('textbox', { name: 'Name' }).fill('Leeds corner');
 	await button(page, 'Create location').click();
 	await expect(address).toHaveCount(0);
-	await openFound(page, 'Leeds corner');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Leeds corner');
 	await expect(page.locator('address')).toHaveText('Pier 4LeedsUnited Kingdom');
 });
 

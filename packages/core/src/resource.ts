@@ -233,6 +233,7 @@ export interface AnyResource {
 	readonly exports?: Exports | undefined;
 	readonly tellsWhoIsHere?: boolean;
 	readonly sharesViews?: Right | undefined;
+	readonly reveals?: Right | undefined;
 	readonly open?: { readonly [field in string]?: readonly unknown[] } | undefined;
 	readonly narrows?: ((person: never) => boolean | object | undefined) | undefined;
 	readonly erases?: Command | undefined;
