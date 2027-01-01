@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 import { Html } from 'effect/ui/html';
+import { TakeFocus } from './stand-in.ts';
 
 export { CodeInput as code } from './code-input.ts';
 export { CountryInput as country } from './country-input.ts';
@@ -12,6 +13,7 @@ export { EmailInput as email, UrlInput as url } from './address-input.ts';
 
 export const LateInput = Html.component({
 	name: 'LateInput',
+	props: Schema.Struct({ id: Schema.String }),
 	slots: ['input'],
 	model: Schema.Null,
 	message: Schema.Never,
@@ -19,5 +21,9 @@ export const LateInput = Html.component({
 }).make({
 	init: () => null,
 	update: {},
-	view: (h) => h.slots.input
+	view: (h) =>
+		h.div
+			.class('contents')
+			.onMount(TakeFocus({ id: h.props.id }))
+			.children(h.slots.input)
 });
