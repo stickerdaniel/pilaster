@@ -5,7 +5,14 @@ import * as Struct from 'effect/Struct';
 import { CHECKED } from './checked.ts';
 import type { Rule } from './access.ts';
 import { NO_CHECKS, type RecordChecks } from './check.ts';
-import { checkAction, filesAskedIn, inputOutlinesOf, NewId, type AnyAction } from './action.ts';
+import {
+	askedFields,
+	checkAction,
+	filesAskedIn,
+	inputOutlinesOf,
+	NewId,
+	type AnyAction
+} from './action.ts';
 import { declare, refuse, repeatedIn, type Mistake } from './declare.ts';
 import { acceptsNull } from './ast.ts';
 import {
@@ -41,6 +48,7 @@ import { linesOf } from './lines.ts';
 import { checkSubtitle } from './subtitle.ts';
 import { checkUsedWords } from './used-words.ts';
 import { partsIn } from './part-list.ts';
+import { secretIn, secretsIn } from './secret.ts';
 import { nounOf, type Noun } from './words.ts';
 import type { FieldOf, RecordOf, RecordSchema, ReferenceOf } from './record.ts';
 import {
@@ -553,9 +561,13 @@ export const checkAsked = (name: string, resource: AnyResource) => {
 		refuse(
 			`${name} names or sorts its records by ${file}, and this field holds a file. Use another field for the title and the sorts`
 		);
-	const parts = [title, ...search, ...filters, ...sorts].find((field) =>
-		partsIn(schema.fields[field])
-	);
+	const asked = [title, ...search, ...filters, ...sorts];
+	const secret = asked.find((field) => secretIn(schema.fields[field]));
+	if (secret)
+		refuse(
+			`${name} searches, filters, sorts or names its records by ${secret}, and this field holds a secret. The server alone can read it, so use another field`
+		);
+	const parts = asked.find((field) => partsIn(schema.fields[field]));
 	if (parts)
 		refuse(
 			`${name} searches, filters, sorts or names its records by ${parts}, and this field holds parts. Use a field of the record, or make each part a record of its own`
@@ -597,6 +609,14 @@ const checkFiles = (resourceName: string, schema: RecordSchema, action: AnyActio
 				`The input ${input} of ${actionName} takes a file for no record. Name the schema of the record with on, or give the new one its id with NewId`
 			);
 	}
+};
+
+const checkSecrets = (resourceName: string, { fields }: RecordSchema, action: AnyAction) => {
+	const [input] = askedFields(action).find(([, schema]) => secretIn(schema)) ?? [];
+	if (input !== undefined && secretsIn(fields).length === 0)
+		refuse(
+			`The input ${input} of ${action.actionName} takes a secret, and no field of ${resourceName} holds one. Declare the field with Admin.Secret`
+		);
 };
 
 export const DUPLICATE = 'Duplicate';
@@ -646,6 +666,7 @@ export const checkResource = (resource: AnyResource) => {
 		checkAction(action);
 		checkSections(action.actionName, action.sections);
 		checkFiles(resourceName, schema, action);
+		checkSecrets(resourceName, schema, action);
 		const relations = inputOutlinesOf(action, schema).filter(({ relation }) => relation);
 		const suggested = relations.find(({ id }) => id in action.suggests);
 		if (suggested)

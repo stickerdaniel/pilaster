@@ -4,6 +4,7 @@ import type * as Scope from 'effect/Scope';
 import * as Stream from 'effect/Stream';
 import * as Tool from 'effect/ai/Tool';
 import { expect, test } from 'vitest';
+import { openAccounts } from './testing/accounts.ts';
 import { MarketApi } from './testing/market.ts';
 import { ReportsApi } from './testing/reports.ts';
 import { openWorkshop, WorkshopApi } from './testing/workshop.ts';
@@ -82,6 +83,17 @@ test('an agent reads how to bring in a file and how to see the rows that stayed 
 		'Import a file with tools, under a new id that begins with import-. Send its parts with PilasterImportRows, and ask PilasterRunAnswer for the result.'
 	]);
 });
+
+test('an agent reads that the history names whoever asked for a secret', () =>
+	run(
+		Effect.gen(function* () {
+			const { SafeApi } = yield* openAccounts();
+			const { tools } = toToolkit(SafeApi, { expose: ['AccountSecret'] }).toolkit;
+			expect(Object.values(tools).map(({ description }) => description)).toEqual([
+				'Ask the AccountSecret query. The text of a secret of an account, or null when it is empty. The history will name the person who asked, and the field.'
+			]);
+		})
+	));
 
 test('an agent brings back a record under the same rules as its person', () =>
 	run(

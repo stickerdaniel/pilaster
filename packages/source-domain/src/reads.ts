@@ -18,6 +18,7 @@ import {
 	offersIn,
 	offersUsedIn,
 	referencesIn,
+	secretsIn,
 	TallyWithEach,
 	TimeZone,
 	type Last,
@@ -67,6 +68,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		attaching,
 		empties,
 		link,
+		readings,
 		recordOf,
 		sighted,
 		version
@@ -96,6 +98,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		state: Schema.NullOr(sighted.schema as unknown as Schema.Codec<object>),
 		initial: null,
 		evolve: each((held: unknown, event: AnyEvent) => {
+			if (event._tag === readings?.SecretShown.tag) return held;
 			if (!empties || 'record' in event) return recordOf(event);
 			return event._tag === empties.Emptied.tag ? held : null;
 		}) as never,
@@ -428,6 +431,9 @@ export const queriesOf = <
 							removed: Schema.Boolean,
 							archivedReferences: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 							deletion: Schema.optionalKey(Deletion),
+							...(secretsIn(schema.fields).length > 0 && {
+								secrets: Schema.optionalKey(Schema.Struct({ closed: Schema.Boolean }))
+							}),
 							history: Schema.Array(HistoryEntry),
 							past: Schema.optionalKey(
 								Schema.NullOr(

@@ -28,6 +28,7 @@ const Model = Schema.Struct({
 	longest: lasting('minutes'),
 	insured: Schema.Boolean,
 	cost: Schema.Int,
+	pin: Admin.Secret(Schema.String),
 	makerId,
 	makerIds: Schema.Array(makerId),
 	manual: Schema.NullOr(Admin.Attachment({ accept: ['image/png'], most: '1 MB' })),
@@ -57,6 +58,7 @@ const Booking = Schema.Struct({
 	deposit: Schema.NullOr(Admin.Money('EUR')),
 	longest: Schema.NullOr(lasting('hours')),
 	remark: Schema.NullOr(Schema.String),
+	pin: Schema.NullOr(Admin.Secret(Schema.String)),
 	isPaid: Schema.Boolean,
 	makerId: Schema.NullOr(makerId),
 	manual: Schema.NullOr(Admin.Attachment({ accept: ['image/png'], most: '1 MB' })),
@@ -119,6 +121,16 @@ test.each([
 		'a plain yes or no behind a reference that can be empty',
 		{ isPaid: 'spareId.insured' },
 		'has isPaid, and spareId can be empty. Make isPaid Schema.NullOr(...), so that it can be empty too'
+	],
+	[
+		'a secret as the copy of a text',
+		{ pin: 'modelId.name' },
+		'has pin, a secret. A copied value would lie in pin without encryption. Take another field'
+	],
+	[
+		'a secret as the copy of a secret',
+		{ pin: 'modelId.pin' },
+		'has pin, a secret. A copied value would lie in pin without encryption. Take another field'
 	]
 ])('the start refuses %s in derives', (_, derives, reason) => {
 	expect(() => declare(derives)).toThrow(`derives of Booking ${reason}`);
@@ -216,6 +228,12 @@ test.each([
 	['a list of references', 'remark', 'makerIds', `, ${uncopied}`],
 	['a file', 'manual', 'manual', `, ${uncopied}`],
 	['a list of parts', 'parts', 'parts', `, ${uncopied}`],
+	[
+		'a secret',
+		'remark',
+		'pin',
+		', and pin of Model is a secret. A copy would show it outside its record. Take another field'
+	],
 	['a value for a reference', 'makerId', 'name', `, ${uncopied}`],
 	[
 		'another kind',

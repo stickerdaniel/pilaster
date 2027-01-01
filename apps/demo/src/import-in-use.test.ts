@@ -38,6 +38,7 @@ const takesOf = async (
 		by: 'name',
 		targets: targetsOf(Object.entries(fields).map(([id, each]) => Admin.fieldOf(id, each))),
 		closed: [],
+		secrets: [],
 		counted: [],
 		required: [],
 		field,

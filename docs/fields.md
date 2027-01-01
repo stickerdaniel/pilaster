@@ -368,7 +368,7 @@ export class Mugs extends Records.Resource('Mugs', {
 - `noun` gives the words for one part and for many, such as `{ one: 'size', other: 'sizes' }`. Without it, they come from the name of the field.
 - The page of a record shows the parts as a table. A cell in a list says "3 sizes".
 - Parts whose `title` is a file take [several files](files.md#several-files) at once.
-- A part holds each kind of field that a record holds, except lists of references, parts, and keys and values. The server names a field of another kind when it starts.
+- A part holds each kind of field that a record holds, except lists of references, parts, keys and values, and secrets. The server names a field of another kind when it starts.
 - A record from before the list existed has no parts.
 - The server checks each part like a record. A [check over several fields](resources.md#check-several-fields-together) of the part gets the values of one part. A check of the record can name a part with the path `['sizes', 1, 'price']`.
 - `access` holds for the whole list. A person who may not read `sizes` finds no part on the page, in the list and in the history.
@@ -585,6 +585,64 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 - The server needs `resources.guards` beside the layer of the model. Without it, the start stops and says so.
 - While servers of the release before `has` still run, a save with such a field is refused, and nothing is lost.
 
+## A secret
+
+`Admin.Secret` is a field for a password, a token or a PIN that your team has to read again. The server encrypts the text before it stores it. A list, a page, a file and a search have only "Set" or "Empty".
+
+```ts mailboxes.ts
+import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+export class MayReveal extends RpcMiddleware.Service<MayReveal>()('MayReveal') {}
+
+export class MailboxRecord extends Records.Aggregate('Mailbox', {
+	schema: Schema.Struct({
+		id: Schema.String,
+		name: Schema.String.check(Schema.isNonEmpty()),
+		password: Schema.NullOr(Admin.Secret(Schema.String.check(Schema.isMinLength(8))))
+	}),
+	right: SignedIn,
+	reveals: MayReveal
+}) {}
+
+export class Mailboxes extends Records.Resource('Mailboxes', {
+	from: MailboxRecord,
+	right: SignedIn,
+	title: 'name'
+}) {}
+```
+
+The server needs the [layer with the keys](storage.md#the-keys-of-secrets) beside the store.
+
+- The form has an empty password input. An empty input keeps the value, and with `Schema.NullOr` a button removes it. A save that changes a secret has no ["Undo"](actions.md#take-back-a-change): the server gives the former value to nobody.
+- The page has a mark in place of each secret, such as `sealed.` with 16 characters. A form, a script and an import refuse a text of this shape as a new secret, so a record that is sent back as it was read loses no password.
+- An empty text or nothing but spaces is refused. Send `null` to remove a value.
+- [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use) can ask for a secret or empty it, as for each other field. The emptied value stays encrypted in the events until somebody chooses ["Delete for good"](storage.md#delete-a-record-for-good). The other secrets of the record still open. The start refuses a secret as the field that decides, and an `else` for a secret, because a fixed value would stand in the code.
+- `reveals` names the right to read a value. It brings the query `MailboxSecret({ id, field })`, which answers a `Redacted` text or `null`, and each answer leaves an entry in the history of the record. Without `reveals` nobody reads a value through the admin.
+- The page has no button for this query yet. Call it from code of yours.
+- The start refuses a secret as a title, in `search`, `filters`, `sorts` and `offersUsed`, inside a [part](#parts-of-a-record) and with a default other than `null`.
+- A condition of a [lens](lenses.md) or a [filter of your own](resources.md#a-filter-with-a-condition-of-your-own) on a secret, such as `{ password: { not: null } }`, tells only whether one is set. It is closed to a person from whom the field is hidden.
+- A script writes a value as `Domain.Sealed(Schema.String).plain('Mailbox/7', text)` in the input of `UpdateMailbox`. Give each new password a new `commandId`. Domain compares a repeated command without its secrets, so it answers "accepted" and keeps the first password. A row for `MailboxRecord.bring` has the text itself.
+
+### What a secret protects
+
+Somebody who has the database of the records and none of its keys reads no password. These people and places still do:
+
+- The server can read each secret. So can a person who has the root key and both databases.
+- A value that somebody has read is on their screen or in their clipboard. The admin cannot take it back.
+- An entry says that the server gave the value to this person. A connection that breaks at that moment leaves the entry too.
+- Code of yours that opens a value through `Domain.Vault` leaves no entry.
+- An earlier password stays encrypted in the events until the record is [deleted for good](storage.md#delete-a-record-for-good). The admin gives out only the one of today.
+
+### Make a secret of a text field
+
+Declare a new field, such as `password` beside the former `code`. Send each text to it with `UpdateMailbox` from a script, and take `code` out of the schema in a later release. The former texts stay readable in the events until the record is deleted for good, and in the former table until you drop it. So change these passwords afterwards.
+
+Do not put `Admin.Secret` on the field that has the texts. The page of each record with a text in its events then answers "Internal server error", and no change of it is saved. The log says `Expected object | null at ["record"]["code"]`. Put the former schema back, and these records open again. A record that got a password in between opens only with `Admin.Secret`.
+
 ## Copy a field of a chosen record
 
 `derives` copies a value from the record that a reference names. A repair then has the drive of its machine, and it asks for the battery when this drive is electric:
@@ -616,7 +674,7 @@ export class RepairRecord extends Records.Aggregate('Repair', {
 }) {}
 ```
 
-- The path names a reference to one record, and a field of the record chosen there. Both fields are of the same kind, with the same unit or currency. References, files and lists of parts stay out.
+- The path names a reference to one record, and a field of the record chosen there. Both fields are of the same kind, with the same unit or currency. References, files and lists of parts stay out, and the start refuses a [secret](#a-secret) on either side.
 - The server copies the value when a record is made and when its reference changes. A machine that gets another drive later changes no repair.
 - The copy is no input. `CreateRepair` and `UpdateRepair` lack it, so a form, an [import](import.md), an [agent](agents.md) and a script cannot send it. The page shows it, and the list filters and sorts by it.
 - An empty reference has an empty copy. The start asks for `Schema.NullOr(...)` when the reference can be empty.

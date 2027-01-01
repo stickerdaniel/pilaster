@@ -1,5 +1,7 @@
+import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
+import { secretsIn } from '#repo/core/internal';
 import { removeNotices } from './erasure-notices.ts';
 import { FileStore, folderOf } from './files/store.ts';
 import { partsLeftIn } from './import-receiving.ts';
@@ -65,5 +67,17 @@ const removeFolder: ErasureStep = ({ origin: { aggregate, attaching } }) =>
 			)
 		: Effect.succeed(() => Effect.void);
 
+const removeKey: ErasureStep = ({ origin: { aggregate, sighted } }) =>
+	secretsIn(sighted.schema.fields).length > 0
+		? Effect.map(
+				Domain.Vault as unknown as Effect.Effect<Domain.Vault['Service']>,
+				(vault) => (id) => Effect.orDie(vault.shred(`${aggregate.aggregateName}/${id}`))
+			)
+		: Effect.succeed(() => Effect.void);
+
 export const BEFORE_THE_VALUES_GO: readonly ErasureStep[] = [removeFolder];
-export const AFTER_THE_VALUES_ARE_GONE: readonly ErasureStep[] = [removeNotices, emptyLines];
+export const AFTER_THE_VALUES_ARE_GONE: readonly ErasureStep[] = [
+	removeNotices,
+	emptyLines,
+	removeKey
+];

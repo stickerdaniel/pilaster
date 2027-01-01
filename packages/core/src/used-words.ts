@@ -9,8 +9,11 @@ import { fieldsOfPart, partsIn } from './part-list.ts';
 import { pathOf } from './paths.ts';
 import { listChangedBy } from './reference-list.ts';
 import type { AnyResource } from './resource.ts';
+import { secretIn } from './secret.ts';
 
 const mistakeIn = (id: string, schema: Schema.Constraint) => {
+	if (secretIn(schema))
+		return 'and it holds a secret. The texts in use are what others typed. Leave offersUsed out';
 	if (textsOf(schema).length > 0)
 		return 'and it holds a text in several languages. The table keeps them together, so nobody could count one of them. Leave offersUsed out';
 	const { kind, as = kind } = outlineOf(id, schema);

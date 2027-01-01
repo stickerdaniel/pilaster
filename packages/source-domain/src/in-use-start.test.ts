@@ -15,6 +15,8 @@ const Fair = Schema.Struct({
 	loud: Schema.Boolean,
 	price: Schema.NullOr(Schema.Int),
 	pay: Schema.NullOr(Admin.Choice({ cash: 'Cash', card: 'By card' })),
+	code: Schema.NullOr(Admin.Secret(Schema.String)),
+	pin: Admin.Secret(Schema.String),
 	places: Schema.Int.check(Schema.isGreaterThan(0)),
 	makerId: Schema.NullOr(makerId),
 	makerIds: Schema.Array(makerId),
@@ -41,6 +43,21 @@ test.each([
 		'a text that decides',
 		{ price: { while: { name: ['a'] } } },
 		'has price, which depends on name. It can depend on a choice or a yes or no'
+	],
+	[
+		'a secret that decides',
+		{ price: { while: { pin: ['1234'] } } },
+		'has price, which depends on pin, a secret. Whether price is in use would tell its value. It can depend on a choice or a yes or no'
+	],
+	[
+		'a secret that decides by being empty',
+		{ price: { while: { code: [null] } } },
+		'has price, which depends on code, a secret. Whether price is in use would tell its value. It can depend on a choice or a yes or no'
+	],
+	[
+		'a secret without an empty value',
+		{ pin: sold },
+		'has pin, and its schema takes no empty value. Make it Schema.NullOr(...), so that it can be out of use'
 	],
 	[
 		'a value that the choice lacks',
@@ -108,6 +125,18 @@ test.each([
 	expect(() => declare(when)).toThrow(`when of Fair ${reason}`);
 });
 
+test.each([
+	['a text', 'made-up text'],
+	['a box', { subject: 'Fair/1', box: 'plain."made-up text"' }],
+	['null', null]
+])('the start refuses a fixed secret, and %s stands in no sentence', (_, fixed) => {
+	const starting = () => declare({ code: { ...sold, else: fixed } });
+	expect(starting).toThrow(
+		'when of Fair has code with else, and it is a secret. Leave else out, and it is empty while out of use'
+	);
+	expect(starting).not.toThrow('made-up');
+});
+
 test('the start refuses fields that wait for each other, and names the circle', () => {
 	expect(() =>
 		declare({
@@ -122,7 +151,13 @@ test('the start refuses fields that wait for each other, and names the circle', 
 
 test('the start takes a list of parts, a single reference and a chain', () => {
 	expect(() =>
-		declare({ visits: sold, makerId: sold, pay: sold, price: { while: { pay: ['card', null] } } })
+		declare({
+			visits: sold,
+			makerId: sold,
+			pay: sold,
+			code: sold,
+			price: { while: { pay: ['card', null] } }
+		})
 	).not.toThrow();
 });
 

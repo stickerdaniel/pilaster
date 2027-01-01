@@ -7,6 +7,7 @@
 		".": "./src/index.ts",
 		"./files": "./src/files/index.ts",
 		"./postgres": "./src/postgres.ts",
+		"./secrets": "./src/secret-keys.ts",
 		"./testing/postgres": "./src/testing/postgres.ts"
 	},
 	"imports": {

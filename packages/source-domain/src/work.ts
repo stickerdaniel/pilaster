@@ -11,6 +11,7 @@ import {
 	fileTakenIn,
 	NewId,
 	refuse,
+	secretTakenIn,
 	wordsOf,
 	type ActionClass,
 	type AnyAction,
@@ -161,6 +162,11 @@ export const workWith =
 			if (file !== undefined)
 				refuse(
 					`${name} takes a file in ${file}, and no record would keep it. Take the id of its record`
+				);
+			const secret = secretTakenIn(command);
+			if (secret)
+				refuse(
+					`${name} takes a secret in ${secret.field}, and a run keeps what a person typed for 7 days. Take the id of the record that holds it`
 				);
 		}
 		const works = Context.Service<WorkOf<Name>, Work>()(`source-domain/Work/${name}`);
