@@ -33,7 +33,7 @@ const holdPress = (around: HTMLElement) =>
 				if (!press || event.detail === 0) return;
 				const { part, place, at } = press;
 				press = undefined;
-				if (event.composedPath().includes(part)) return;
+				if (event.composedPath().includes(part) || !part.checkVisibility()) return;
 				const isStill = between(at, { x: event.clientX, y: event.clientY }) < HAND;
 				const slid = between(place, placeOf(part)) > PUSHED;
 				if (!isStill || !slid) return;

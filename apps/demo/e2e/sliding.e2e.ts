@@ -60,6 +60,14 @@ const pressAsItSlides = async (
 	return x > after.x + after.width || y > after.y + after.height;
 };
 
+const countPresses = (part: Locator) =>
+	part.evaluate((element) => {
+		const presses: string[] = [];
+		Object.assign(window, { presses });
+		element.addEventListener('click', ({ type }) => presses.push(type));
+	});
+const pressesOf = (page: Page) => page.evaluate(() => Reflect.get(window, 'presses'));
+
 test.use({ viewport: { width: 390, height: 844 } });
 
 test('a button that slides away under the press does its work', async ({ page, start }) => {
@@ -121,6 +129,25 @@ test('a press that leaves a button at rest by a few pixels does nothing', async 
 	await expect(page).toHaveURL(/\/bookings\/new$/);
 });
 
+for (const gone of ['a hidden button', 'a closed panel'])
+	test(`a press on ${gone} does nothing, also at the next press`, async ({ page, start }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await open(page, await start(few), { path: '/bookings' });
+		await button(page, 'New booking').click();
+		const cancel = button(page, 'Cancel');
+		await cancel.hover();
+		const { x, y, width, height } = await placeOf(cancel);
+		await countPresses(cancel);
+		await page.mouse.down();
+		await cancel.evaluate((element: HTMLElement, isHidden) => {
+			if (isHidden) element.style.display = 'none';
+			else element.closest('[data-dialog-portal]')?.remove();
+		}, gone === 'a hidden button');
+		await page.mouse.up();
+		await page.mouse.click(x + width / 2, y + height / 2);
+		expect(await pressesOf(page)).toEqual([]);
+	});
+
 test.describe('a notice', () => {
 	const notices = [
 		{ key: 'lift', text: 'The lift is out of order.', opens: { resourceName: 'Repairs', id: '1' } },
@@ -141,14 +168,10 @@ test.describe('a notice', () => {
 	test('opens once when its link slides under the press', async ({ page }) => {
 		const panel = await openNotices(page);
 		const link = panel.getByRole('link');
-		await link.evaluate((element) => {
-			const presses: string[] = [];
-			Object.assign(window, { presses });
-			element.addEventListener('click', ({ type }) => presses.push(type));
-		});
+		await countPresses(link);
 		expect(await pressAsItSlides(page, link, { heightsLeft: 3 })).toBe(true);
 		await expect(page).toHaveURL(/\/repairs\/1$/);
-		expect(await page.evaluate(() => Reflect.get(window, 'presses'))).toEqual(['click']);
+		expect(await pressesOf(page)).toEqual(['click']);
 	});
 
 	test('stays closed when the press leaves its sliding link', async ({ page }) => {
