@@ -22,14 +22,18 @@ const slideTo = (part: Locator, heightsLeft: number) =>
 				for (const slide of slides) slide.currentTime = time;
 				return element.getBoundingClientRect();
 			};
-			const { top, height } = at(length);
+			const { top, height } = at(length - 1);
 			for (let time = 0; time < length; time += length / 1000)
 				if (at(time).top <= top + heightsLeft * height) break;
-			if (heightsLeft === 0) at(length);
 			return slides.length;
 		},
 		{ heightsLeft, length: LENGTH }
 	);
+
+const endSlide = (part: Locator) =>
+	part.evaluate((element) => {
+		for (const slide of element.closest('[role=dialog]')?.getAnimations() ?? []) slide.finish();
+	});
 
 const placeOf = async (part: Locator) => {
 	const place = await part.boundingBox();
@@ -48,7 +52,7 @@ const pressAsItSlides = async (
 	const y = before.y + before.height / 4;
 	await page.mouse.move(x, y);
 	await page.mouse.down();
-	await slideTo(part, 0);
+	await endSlide(part);
 	const after = await placeOf(part);
 	expect([after.x, after.y]).not.toEqual([before.x, before.y]);
 	await page.mouse.move(x + aside, y);
@@ -117,13 +121,14 @@ test.describe('a notice', () => {
 
 	test('opens when its link slides under the press', async ({ page }) => {
 		const panel = await openNotices(page);
-		await pressAsItSlides(page, panel.getByRole('link'));
+		const link = panel.getByRole('link');
+		expect(await pressAsItSlides(page, link, { heightsLeft: 3 })).toBe(true);
 		await expect(page).toHaveURL(/\/repairs\/1$/);
 	});
 
 	test('stays closed when the press leaves its sliding link', async ({ page }) => {
 		const panel = await openNotices(page);
-		await pressAsItSlides(page, panel.getByRole('link'), { aside: 300 });
+		await pressAsItSlides(page, panel.getByRole('link'), { heightsLeft: 3, aside: 300 });
 		const kitchen = panel.getByRole('listitem').filter({ hasText: 'The kitchen' });
 		await kitchen.getByRole('button', { name: 'Remove' }).click();
 		await expect(kitchen).toHaveCount(0);
