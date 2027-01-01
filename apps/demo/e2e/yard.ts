@@ -15,7 +15,8 @@ const SHIFT = { id: 's', task: 'Paint', clientIds: [], state: 'agreed', cover: '
 type Yard = Effect.Success<typeof openYard>;
 type Changes = Parameters<Yard['client']['UpdateShift']>[0]['changes'];
 
-const handleOn = ({ client, gates }: Yard) => {
+const handleOn = ({ client, gates, line, keeps }: Yard) => {
+	const doors = { ...gates, line };
 	const read = (commits?: Parameters<typeof client.ShiftDetails>[1]) =>
 		Effect.map(client.ShiftDetails({ id: 's' }, commits), (found) => {
 			if (!found) throw new Error('no shift');
@@ -26,11 +27,19 @@ const handleOn = ({ client, gates }: Yard) => {
 		const { commits } = yield* client.UpdateShift({ id: 's', revision, changes });
 		yield* read({ atLeast: commits });
 	});
+	const removeForGood = Effect.gen(function* () {
+		keeps.removed = false;
+		const archived = yield* client.ArchiveShift({ id: 's' });
+		yield* read({ atLeast: archived.commits });
+		const { commits } = yield* client.DeleteShift({ id: 's' });
+		yield* client.ShiftDetails({ id: 's' }, { atLeast: commits });
+	});
 	return {
 		stored: () => Effect.runPromise(read()),
 		change: (changes: Changes) => Effect.runPromise(change(changes)),
-		close: (gate: keyof typeof gates) => Effect.runPromise(Latch.close(gates[gate])),
-		open: (gate: keyof typeof gates) => Effect.runPromise(Latch.open(gates[gate]))
+		removeForGood: () => Effect.runPromise(removeForGood),
+		close: (door: keyof typeof doors) => Effect.runPromise(Latch.close(doors[door])),
+		open: (door: keyof typeof doors) => Effect.runPromise(Latch.open(doors[door]))
 	};
 };
 

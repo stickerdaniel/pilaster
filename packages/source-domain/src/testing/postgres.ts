@@ -9,6 +9,10 @@ import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { layerPostgres } from '../postgres.ts';
+import { Hosted } from './hosted.ts';
+
+export const tablesIn = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
+	Layer.unwrap(Effect.map(Hosted, (model) => layerPostgres(client, { model })));
 
 const IMAGE = 'postgres:17-alpine';
 const SERVE = [
@@ -88,7 +92,7 @@ export const startPostgres = Effect.gen(function* () {
 			const schema = `test_${(schemas += 1)}`;
 			yield* run((sql) => sql`CREATE SCHEMA ${sql(schema)}`);
 			const client = PgClient.layer({ url, startupParameters: { search_path: schema } });
-			return { client, store: layerPostgres(client) };
+			return { client, store: tablesIn(client) };
 		})
 	};
 });

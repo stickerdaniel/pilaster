@@ -380,7 +380,7 @@ export const appOf = (
 	) => {
 		const { place, page, lists, listAt, landings } = model;
 		const shown = recordIn(page);
-		if (!shown || !samePage(place.route, page) || !isOver(model, page))
+		if (model.next || !shown || !samePage(place.route, page) || !isOver(model, page))
 			return $.set({
 				...model,
 				landings: { ...landings, [opener]: (landings[opener] ?? 0) + 1 }
@@ -388,6 +388,19 @@ export const appOf = (
 		return listAt !== null && place.index === listAt + 1
 			? $.set(model).run(Router.Back.make({}).pipe(Command.asNoop))
 			: $.set(model).run(replaceWith(listBefore(shown.resource, lists)));
+	};
+
+	const leaveForm = (
+		$: Component.Update<AppModel, AppMessage, never, typeof SignedInApp.props.Type>,
+		model: AppModel
+	) => {
+		const { form, page, pageIsBefore, lists } = model;
+		const left = $.set({ ...model, form: { ...form, goesBack: true } });
+		if (isGone(model, page))
+			return left.run(replaceWith(listBefore(resourceIn(page) ?? '', lists)));
+		return pageIsBefore
+			? left.run(HoldLinks.make({}).pipe(Command.asNoop), Router.Back.make({}).pipe(Command.asNoop))
+			: left.run(replaceWith(page));
 	};
 
 	const isOver = (model: AppModel, route: RouteValue) =>
@@ -461,7 +474,7 @@ export const appOf = (
 						...AT_REST
 					}
 				: { ...model.form, ...AT_REST },
-			wanted: stays && !isForm ? model.wanted : null,
+			wanted: (stays || isGone(model, model.page)) && !isForm ? model.wanted : null,
 			typed: opensForm(model.place.route) ? undefined : model.typed,
 			ended: model.ended.filter(
 				({ shown, page }) => shown === null || page === routes.printPath(trail.page)
@@ -775,10 +788,16 @@ export const appOf = (
 				const { person } = $.props;
 				const { route } = place;
 				if (route._tag === SIGN_OUT) return $.run(SignOut.make({ person }));
-				if (model.form.goesBack && !popped && place.index > model.place.index)
-					return $.set({ ...model, wanted: AppMessage.FollowedLink({ route }) });
+				if (model.form.closing && !popped && place.index > model.place.index) {
+					const after = $.set({
+						...model,
+						wanted: AppMessage.FollowedLink({ route }),
+						form: { ...model.form, goesBack: true }
+					});
+					return model.form.goesBack ? after : after.run(Router.Back.make({}).pipe(Command.asNoop));
+				}
 				if (model.form.goesBack && popped && sameRoute(route, model.place.route))
-					return $.run(Router.Back.make({}).pipe(Command.asNoop));
+					return leaveForm($, model);
 				const visible = navigation.visible(route, person);
 				if (!sameRoute(visible, route)) return $.set({ ...model, place }).run(replaceWith(visible));
 				if (!popped && navigation.waitsFor(route, model.place.route, person))
@@ -789,6 +808,10 @@ export const appOf = (
 						leaving: model.next ? model.leaving : pageTitle(model, person)
 					});
 				const arrived = holding(arrive(model, place, person));
+				const { form, pageIsBefore } = model;
+				const stillStepsBack = form.closing && !form.goesBack && pageIsBefore;
+				if (stillStepsBack && popped && place.index === model.place.index - 1)
+					return $.set(arrived).run(Router.Back.make({}).pipe(Command.asNoop));
 				return samePage(arrived.page, model.page) ? arrived : $.set(arrived).viewTransition();
 			},
 			ReadRecord: ($, { read }) => {
@@ -1028,16 +1051,8 @@ export const appOf = (
 				);
 			},
 			ReleasedForm: ($) => {
-				const { form, pageIsBefore, page, lists } = $.model;
-				if (!form.closing) return $.model;
-				if (isGone($.model, page))
-					return $.run(replaceWith(listBefore(resourceIn(page) ?? '', lists)));
-				return pageIsBefore
-					? $.set({ ...$.model, form: { ...form, goesBack: true } }).run(
-							HoldLinks.make({}).pipe(Command.asNoop),
-							Router.Back.make({}).pipe(Command.asNoop)
-						)
-					: $.run(replaceWith(page));
+				const { closing, goesBack } = $.model.form;
+				return closing && !goesBack ? leaveForm($, $.model) : $.model;
 			},
 			Settled: ($, { turn }) => {
 				const settled = $.model.asked.find((each) => each.turn === turn);
@@ -1228,6 +1243,8 @@ export const appOf = (
 				});
 			};
 			const live = found && plainRow(found);
+			const staysReady = (resource: string) =>
+				model.isNear || editing || placed.includes(formKeyOf(model, resource));
 			const editOf = (resource: string) => {
 				const isHere = resourceIn(place.route) === resource;
 				const parent = isHere ? navigation.parentOf(place.route, person) : undefined;
@@ -1482,7 +1499,7 @@ export const appOf = (
 							})
 						],
 						panel: [
-							...(model.isNear || editing ? surfaced.map(editOf) : []),
+							...surfaced.filter(staysReady).map(editOf),
 							...(model.isNear ? surfaced.map(readyOf) : []),
 							...model.asked.map(askedOf)
 						]

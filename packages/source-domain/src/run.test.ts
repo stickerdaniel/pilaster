@@ -13,7 +13,6 @@ import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { PRODUCT_NAME } from '#repo/core/internal';
-import { layerPostgres } from './postgres.ts';
 import { memoryRuns, type Held } from './run-rows.ts';
 import { RecordStore } from './store.ts';
 import {
@@ -26,7 +25,7 @@ import {
 	serveWithout,
 	task
 } from './testing/market.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 import { withoutRandomUuid } from './testing/random-uuid.ts';
 
 const scope = Scope.makeUnsafe();
@@ -365,7 +364,7 @@ const inMemory = Effect.sync(() => {
 const inPostgres = Effect.gen(function* () {
 	const { client } = yield* postgres.emptyDatabase;
 	const sql = Context.get(yield* Layer.build(client), SqlClient);
-	const store = Context.get(yield* Layer.build(layerPostgres(client)), RecordStore);
+	const store = Context.get(yield* Layer.build(tablesIn(client)), RecordStore);
 	return {
 		rows: store.runs,
 		kept: Effect.map(sql`SELECT * FROM ${sql(`${PRODUCT_NAME}_run_lines`)}`, (lines) =>
@@ -1146,7 +1145,7 @@ test('two servers on one database give a turn to one run at a time', () =>
 		Effect.gen(function* () {
 			const { client } = yield* postgres.emptyDatabase;
 			const openServer = Effect.map(
-				Layer.build(Layer.fresh(layerPostgres(client))),
+				Layer.build(Layer.fresh(tablesIn(client))),
 				(context) => Context.get(context, RecordStore).runs
 			);
 			const servers = [yield* openServer, yield* openServer] as const;
@@ -1178,7 +1177,7 @@ test('a run gets no turn while another server decides on the turn of another run
 		Effect.gen(function* () {
 			const { client } = yield* postgres.emptyDatabase;
 			const openServer = Effect.map(
-				Layer.build(Layer.fresh(layerPostgres(client))),
+				Layer.build(Layer.fresh(tablesIn(client))),
 				(context) => Context.get(context, RecordStore).runs
 			);
 			const [one, other] = [yield* openServer, yield* openServer];
@@ -1225,7 +1224,7 @@ test('a server that stops in the middle of its commands spends no attempt of a r
 	run(
 		Effect.gen(function* () {
 			const { client, store } = yield* postgres.emptyDatabase;
-			const { runs: rows } = Context.get(yield* Layer.build(layerPostgres(client)), RecordStore);
+			const { runs: rows } = Context.get(yield* Layer.build(tablesIn(client)), RecordStore);
 			const server = yield* Scope.make();
 			const { ada, stock } = yield* openMarket({ store, pace: quick }).pipe(
 				Effect.provideService(Scope.Scope, server)

@@ -3,11 +3,10 @@ import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { ImportAsked, ImportChecked } from '#repo/core/internal';
-import { layerPostgres } from './postgres.ts';
 import { openPlaces } from './testing/erasing.ts';
 import { askedOf, openFiles, rowOf } from './testing/files.ts';
 import { layerOneProcess } from './testing/one-process.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 import * as Layer from 'effect/Layer';
 
 const scope = Scope.makeUnsafe();
@@ -243,7 +242,7 @@ test(
 					seed = (seed * 48_271) % 2_147_483_647;
 					return among[seed % among.length] as A;
 				};
-				const { ada, bo, bring, listed, settled } = yield* openChecking();
+				const { ada, bo, bring, counted, settled } = yield* openChecking();
 				const kinds = Array.from({ length: 2000 }, () => oneOf(IDS));
 				yield* Effect.forEach(
 					kinds.entries(),
@@ -260,9 +259,8 @@ test(
 							: Effect.void,
 					{ concurrency: 50 }
 				);
-				const last = `seen-${kinds.lastIndexOf('seen')}`;
-				yield* settled(Effect.orDie(ada.ProductDetails({ id: last })), (found) => found !== null);
-				yield* settled(Effect.orDie(listed()), (records) => records.length === 100);
+				const existing = kinds.filter((kind) => kind === 'seen' || kind === 'hidden').length;
+				yield* settled(counted, (count) => count === 4 + existing);
 				const asked = kinds.map((kind, at): ImportAsked => {
 					const values = {
 						name: oneOf(NAMES),
@@ -309,7 +307,7 @@ test('a check writes no row into any table', () =>
 		Effect.gen(function* () {
 			const { sql, database, tables } = yield* openPlaces(postgres);
 			const { check } = yield* openChecking({
-				store: layerPostgres(database),
+				store: tablesIn(database),
 				host: layerOneProcess.pipe(Layer.provide(database), Layer.orDie)
 			});
 			const counts = Effect.flatMap(tables, (names) =>

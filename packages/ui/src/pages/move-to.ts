@@ -2,13 +2,12 @@ import * as Effect from 'effect/Effect';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
-import { Command, Subscription, UiSchema } from 'effect/ui';
+import { Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Field, Input, noteOf } from '#repo/components/internal';
 import { PageSize, type AnyResource, type Listing } from '#repo/core/internal';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
-import { FocusInput } from '../focus.ts';
 import type { AnyRow, Kit } from './kit.ts';
 
 const Neighbours = {
@@ -40,7 +39,6 @@ const MoveToEvents = UiSchema.TaggedEnum({
 const Sought = Schema.Struct({ start: Schema.Int, above: Schema.Int });
 type Sought = typeof Sought.Type;
 
-const Body = Html.ref('MoveTo', 'div');
 const NUMBER = 'move-to-number';
 const [TAKE] = PageSize.literals;
 
@@ -99,9 +97,7 @@ export const moveToOf = (kit: Kit) => {
 		update: ($, message) => {
 			const { number, total } = $.props;
 			const wrong = (mistake: string) =>
-				$.evolve({ mistake: () => mistake, sought: () => null, run: () => Run.Idle() }).run(
-					FocusInput.make({ ref: Body, id: NUMBER }).pipe(Command.asNoop)
-				);
+				$.evolve({ mistake: () => mistake, sought: () => null, run: () => Run.Idle() });
 			const chosen = Number($.model.text.trim());
 			return MoveToMessage.match(message, {
 				Typed: ({ text }) =>
@@ -188,23 +184,21 @@ export const moveToOf = (kit: Kit) => {
 					aside: [],
 					copy: [],
 					body: [
-						h.div.ref(Body).children(
-							Field(
-								h,
-								{ id: NUMBER, label: 'New number', error: mistake },
-								Input(h, {
-									class: 'max-md:h-10',
-									props: { value: text },
-									onUpdate: ({ value }) => MoveToMessage.Typed({ text: value })
-								}).attrs({
-									id: NUMBER,
-									inputmode: 'numeric',
-									autocomplete: 'off',
-									readonly: run._tag === 'Sending' ? '' : undefined,
-									'aria-invalid': mistake === undefined ? undefined : 'true',
-									'aria-describedby': mistake === undefined ? undefined : noteOf(NUMBER)
-								})
-							)
+						Field(
+							h,
+							{ id: NUMBER, label: 'New number', error: mistake },
+							Input(h, {
+								class: 'max-md:h-10',
+								props: { value: text },
+								onUpdate: ({ value }) => MoveToMessage.Typed({ text: value })
+							}).attrs({
+								id: NUMBER,
+								inputmode: 'numeric',
+								autocomplete: 'off',
+								readonly: run._tag === 'Sending' ? '' : undefined,
+								'aria-invalid': mistake === undefined ? undefined : 'true',
+								'aria-describedby': mistake === undefined ? undefined : noteOf(NUMBER)
+							})
 						)
 					]
 				}

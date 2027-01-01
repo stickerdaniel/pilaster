@@ -126,7 +126,22 @@ export const memoryTable = <Row extends AnyRow>(
 	rowsOf: RowsOf,
 	isDeleted: (id: string) => boolean
 ) => {
-	const kept = new Map<string, { row: Row | null; readonly seen: Map<string, number> }>();
+	const kept = new Map<
+		string,
+		{ readonly row: Row | null; readonly seen: Map<string, number>; readonly lacksPast: boolean }
+	>();
+	const standing = (ids: readonly string[]) =>
+		Effect.sync(
+			() =>
+				new Map(
+					ids.flatMap((id) => {
+						const held = kept.get(id);
+						if (!held) return [];
+						const { row, seen, lacksPast } = held;
+						return [[id, { row, lacksPast, seqIn: (stream: string) => seen.get(stream) ?? 0 }]];
+					})
+				)
+		);
 	const textsIn = onceForFields((row, field) => Object.values(searchedIn(fields, row, field)));
 	const placesBy = onceForFields((row, by) => positionOf(sortedIn(fields, row, by), row.id));
 	const isIn = ({ where, within = {} }: Pick<Selection<Row>, 'where' | 'within'>) => {
@@ -158,12 +173,16 @@ export const memoryTable = <Row extends AnyRow>(
 	const table: Table<Row> = {
 		write: (writes) =>
 			Effect.sync(() => {
-				for (const { id, row, stream, seq } of writes) {
+				for (const { id, row, stream, seq, lacksPast = false } of writes) {
 					const owner = row && deletedWith(row);
 					if (owner && isDeleted(owner)) continue;
-					const held = kept.get(id) ?? { row: null, seen: new Map<string, number>() };
-					if ((held.seen.get(stream) ?? 0) >= seq) continue;
-					kept.set(id, { row, seen: held.seen.set(stream, seq) });
+					const { seen, ...held } = kept.get(id) ?? {
+						seen: new Map<string, number>(),
+						lacksPast: false
+					};
+					const mended = held.lacksPast && !lacksPast ? seq : seq - 1;
+					if ((seen.get(stream) ?? 0) > mended) continue;
+					kept.set(id, { row, seen: seen.set(stream, seq), lacksPast });
 				}
 			}),
 		page: (selection, order, after, take) =>
@@ -235,7 +254,9 @@ export const memoryTable = <Row extends AnyRow>(
 			}),
 		words: (selection, field) =>
 			Effect.sync(() => [...new Set(rowsIn(selection).flatMap((row) => wordsIn(row, field)))]),
-		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId))
+		all: (selection) => Effect.sync(() => rowsIn(selection).sort(byId)),
+		seen: standing,
+		standing
 	};
 	const isPast = LINK in fields;
 	const named = ({ begins, ends, field, id }: NamedLinks) =>

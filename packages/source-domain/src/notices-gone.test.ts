@@ -8,11 +8,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { PRODUCT_NAME } from '#repo/core/internal';
 import type { NoticeRows } from './notice-rows.ts';
 import type { Notice } from './notices.ts';
-import { layerPostgres } from './postgres.ts';
 import { RecordStore } from './store.ts';
 import { openPlaces } from './testing/erasing.ts';
 import { durableProcessWith } from './testing/one-process.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 import { MayReport, openReports, Records, type OpenReports } from './testing/reports.ts';
 import { makeTime } from './testing/time.ts';
 
@@ -46,7 +45,7 @@ const held = Effect.fnUntraced(function* (writing: Writing = (write) => write) {
 	const store = Layer.effect(
 		RecordStore,
 		Effect.map(RecordStore, (rows) => RecordStore.of({ ...rows, notices: waiting(rows.notices) }))
-	).pipe(Layer.provide(layerPostgres(database)));
+	).pipe(Layer.provide(tablesIn(database)));
 	const texts = Effect.map(
 		sql<{ readonly text: string }>`SELECT text FROM ${sql(`${PRODUCT_NAME}_notices`)} ORDER BY id`,
 		(found) => found.map(({ text }) => text)
@@ -213,7 +212,7 @@ describe('the last notice of a project', () => {
 						yield* Effect.addFinalizer(() => Scope.close(server, Exit.void));
 						const reports = yield* openReports({
 							clock: time.clock,
-							store: layerPostgres(database),
+							store: tablesIn(database),
 							host: durableProcessWith({ isOff: () => false }).pipe(
 								Layer.provide(database),
 								Layer.orDie

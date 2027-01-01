@@ -9,7 +9,7 @@ import * as Admin from '#repo/core';
 import { PanelSource, type PanelSources } from '#repo/core/internal';
 import { fieldTypes } from '#repo/fields';
 import { bindFields } from '#repo/fields/internal';
-import { pagesOf } from '#repo/ui';
+import { pagesOf, queriesOf } from '#repo/ui';
 import { entryOf, kitOf } from '#repo/ui/internal';
 import { Accounts } from './accounts/Accounts.ts';
 import { bookOf } from '../../../packages/ui/src/import/book.ts';
@@ -397,6 +397,10 @@ const ENDINGS: ReadonlyArray<readonly [reason: string, answer: () => Answered]> 
 		() =>
 			Effect.fail({ _tag: 'Rejected', rejection: { _tag: 'LensMissing', lens: 'Late' } } as never)
 	],
+	[
+		'its list is not complete yet after an update',
+		() => Effect.fail({ _tag: 'Rejected', rejection: { _tag: 'ListFilling' } } as never)
+	],
 	['the server gives no answer', () => Effect.fail({ _tag: 'Unknown' })],
 	['the server gives no answer', () => Effect.never],
 	['it has more than 100,000 rows', () => Effect.succeed({ rows: full, next: 'again' })],
@@ -480,14 +484,31 @@ class QuotedAdmin extends Admin.Panel('QuotedAdmin', {
 		{ inRowsOf: Repairs, through: 'repair', metrics: [Dear], as: 'boolean' }
 	]
 }) {}
-const quoted = pagesOf(QuotedAdmin, {
-	title: 'Quoted',
-	fieldTypes,
-	sources: DemoSources,
-	person: CurrentPerson,
-	holds,
-	account: ({ name }) => ({ name, detail: '' })
-});
+const quotedFrom = (sources: typeof DemoSources) =>
+	pagesOf(QuotedAdmin, {
+		title: 'Quoted',
+		fieldTypes,
+		sources,
+		person: CurrentPerson,
+		holds,
+		account: ({ name }) => ({ name, detail: '' })
+	});
+const quoted = quotedFrom(DemoSources);
+const { Source: QuoteSource } = queriesOf(Quotes);
+const quotesFilling = quotedFrom(
+	Layer.effect(
+		QuoteSource,
+		Effect.map(QuoteSource, ({ tally, ...source }) => ({
+			...source,
+			...(tally && {
+				tally: (counted: Admin.Counted<typeof Quotes>) =>
+					counted.each?.isWhole
+						? Effect.fail({ _tag: 'Rejected', rejection: { _tag: 'ListFilling' } } as never)
+						: tally(counted)
+			})
+		}))
+	).pipe(Layer.provideMerge(DemoSources)) as typeof DemoSources
+);
 const withQuotes = (count: number) => ({
 	...many(count),
 	quotes: [
@@ -523,6 +544,20 @@ test('the numbers from other records are in the file, for the rows of each page'
 			expect(rows.get('Repair 1')).toEqual(['Repair 1', '2', '1245.5', 'Yes']);
 			expect(rows.get('Repair 1400')).toEqual(['Repair 1400', '1', '7', 'No']);
 			expect(rows.get('Repair 2')).toEqual(['Repair 2', '0', '0', 'No']);
+		})
+	));
+
+test('a file whose numbers come from a list that still fills is not saved, and the list shows them', () =>
+	run(
+		Effect.gen(function* () {
+			const { url } = yield* startDemo(withQuotes(3));
+			const session = yield* openAt(url, '/repairs', { views: quotesFilling });
+			expect(session.rows().join()).toContain('1,245.5');
+			yield* exportIn(session);
+			expect(saved).toEqual([]);
+			expect(told(session)).toContain(
+				'Stopped, because its list is not complete yet after an update. No file was saved.'
+			);
 		})
 	));
 

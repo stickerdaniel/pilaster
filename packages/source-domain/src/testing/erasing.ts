@@ -9,14 +9,13 @@ import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { expect } from 'vitest';
-import { layerPostgres } from '../postgres.ts';
 import { RecordStore } from '../store.ts';
 import type { Ending } from './ending.ts';
 import { oneProcessWith, type Seams } from './one-process.ts';
-import type { startPostgres } from './postgres.ts';
+import { type startPostgres, tablesIn } from './postgres.ts';
 import { openShop, SECRET, type OpenShop, type Release } from './shop.ts';
 
-type Step = 'begin' | 'dropNotices' | 'forgetRows' | 'emptyLines';
+type Step = 'look' | 'begin' | 'dropNotices' | 'forgetRows' | 'emptyLines';
 type Postgres = Effect.Success<typeof startPostgres>;
 export interface Serving extends Release {
 	readonly clock?: Clock.Clock;
@@ -45,19 +44,26 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 		});
 	return Layer.effect(
 		RecordStore,
-		Effect.map(RecordStore, ({ table, counts, runs, deletions, here, notices, secretKeys }) =>
-			RecordStore.of({
-				table: (shape) =>
-					Effect.map(table(shape), (opened) =>
-						fillsTables ? opened : { ...opened, write: () => Effect.never }
-					),
-				runs: each(runs, { erase: 'emptyLines' }),
-				deletions: each(deletions, { begin: 'begin', forget: 'forgetRows' }),
-				here,
-				secretKeys,
-				counts,
-				notices: each(notices, { dropFor: 'dropNotices' })
-			})
+		Effect.map(
+			RecordStore,
+			({ table, counts, runs, deletions, here, notices, secretKeys, journalOf }) =>
+				RecordStore.of({
+					table: (shape) =>
+						Effect.map(table(shape), (opened) =>
+							fillsTables ? opened : { ...opened, write: () => Effect.never }
+						),
+					runs: each(runs, { erase: 'emptyLines' }),
+					deletions: each(deletions, { begin: 'begin', forget: 'forgetRows' }),
+					here,
+					secretKeys,
+					counts,
+					journalOf: (aggregate) =>
+						Effect.map(
+							journalOf(aggregate),
+							(journal) => journal && each(journal, { page: 'look' })
+						),
+					notices: each(notices, { dropFor: 'dropNotices' })
+				})
 		)
 	);
 };
@@ -139,7 +145,7 @@ export const databaseOf = <Options extends object, Shop, E>(
 		) {
 			const scope = yield* Scope.make();
 			yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
-			const plain = layerPostgres(database);
+			const plain = tablesIn(database);
 			const stepped = Layer.provide(steppedBy(before, fillsTables), plain);
 			const shop = yield* open({
 				...(release as unknown as Options),

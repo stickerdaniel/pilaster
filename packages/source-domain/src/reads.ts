@@ -48,7 +48,7 @@ import { FILE_PASTS } from './attaching.ts';
 import { except } from './chosen-ids.ts';
 import { KEPT, kindOf, partOf } from './flat.ts';
 import { FOR_TOOLS } from './for-tools.ts';
-import { CursorRefused, FieldUnseen, LensMissing, RecordHidden } from './refusals.ts';
+import { CursorRefused, FieldUnseen, LensMissing, ListFilling, RecordHidden } from './refusals.ts';
 import { onlyThese, StrictQuery } from './strict.ts';
 import type { AnyEvent, Listed, Origin } from './origin.ts';
 
@@ -67,6 +67,7 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		aggregate,
 		archives,
 		attaching,
+		begins,
 		empties,
 		link,
 		readings,
@@ -118,11 +119,14 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		emit: { ...each(() => new RecordTouched()), ...quiet } as never
 	});
 	const { events } = aggregate.definition;
+	const keyed = (begins === undefined ? { key: Schema.String, keyOf } : { key: aggregate }) as {
+		readonly key: typeof aggregate;
+	};
 	const hearing = <const Named extends string>(
 		named: Named,
 		release: string,
 		on: readonly Domain.Event.Any[] = events
-	) => Domain.Projection(`${named}${release}` as Named, { from, key: Schema.String, keyOf, on });
+	) => Domain.Projection(`${named}${release}` as Named, { from, ...keyed, on });
 	const [rows, past] = [`${name}Rows` as `${N}Rows`, `${name}Past`];
 	const Rows = hearing(rows, release);
 	const Past = link && hearing(past, release);
@@ -413,7 +417,7 @@ export const queriesOf = <
 						...figuresOf(numbers, times, throughs)
 					},
 					success: TallyWithEach,
-					rejects: [FieldUnseen, LensMissing] as const
+					rejects: [FieldUnseen, LensMissing, ListFilling] as const
 				},
 				listWaits
 			),

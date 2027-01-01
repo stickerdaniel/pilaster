@@ -44,18 +44,20 @@ type Method = (...args: readonly unknown[]) => Effect.Effect<unknown, unknown>;
 const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value ?? null));
 
 export interface Seams {
+	readonly host: string;
 	readonly storageOf: (object: string, storage: ObjectStorage) => ObjectStorage;
 	readonly hold: (object: string, method: string) => Effect.Effect<void>;
 	readonly isOff: () => boolean;
 }
 
 const UNTOUCHED: Seams = {
+	host: '',
 	storageOf: (_, storage) => storage,
 	hold: () => Effect.void,
 	isOff: () => false
 };
 
-const layerPlatform = ({ storageOf, hold, isOff }: Seams) =>
+const layerPlatform = ({ host, storageOf, hold, isOff }: Seams) =>
 	Layer.unwrap(
 		Effect.gen(function* () {
 			const sql = yield* SqlClient;
@@ -150,8 +152,8 @@ const layerPlatform = ({ storageOf, hold, isOff }: Seams) =>
 			}, Effect.orDie);
 			return makePlatform(
 				{
-					declare: ({ modelName }, cls, impl) => declare(`${modelName}.${cls}`, impl),
-					lookup: ({ modelName }, cls) => spaces.get(`${modelName}.${cls}`),
+					declare: ({ modelName }, cls, impl) => declare(`${host}${modelName}.${cls}`, impl),
+					lookup: ({ modelName }, cls) => spaces.get(`${host}${modelName}.${cls}`),
 					claimKey: Effect.succeed({}),
 					begin: (runs) =>
 						apart(runs).pipe(

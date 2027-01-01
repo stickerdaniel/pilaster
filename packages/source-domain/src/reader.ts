@@ -96,6 +96,7 @@ import { otherIn, referenceIn } from './path.ts';
 import { orLeftOut } from './pulse-part.ts';
 import { fittingFor, followedFrom } from './fitting.ts';
 import { offeredTo, seesDeletion, shownTo } from './references.ts';
+import { openRefusal } from './filled.ts';
 import { CursorRefused, FieldUnseen } from './refusals.ts';
 import {
 	closedWhere,
@@ -121,7 +122,9 @@ import {
 	type Related,
 	type Selection,
 	type Sought,
-	type Table
+	type Standing,
+	type Table,
+	type Write
 } from './store.ts';
 import { trendOf } from './steps.ts';
 import { eachAmong, lastOf, tallyOf } from './tally.ts';
@@ -238,42 +241,87 @@ export const openPast = (listed: Listed) => {
 
 export type Reader = Effect.Success<ReturnType<typeof readerOf<string>>>;
 
-export const writerOf = (listed: Listed) =>
-	Effect.map(openRows(listed), (table) => {
-		const { attaching, begins, deletion, link, readings, recordOf, removedBy } = listed.origin;
-		const { isFirst, stamped } = stampsOf(listed.origin);
-		const silent: readonly string[] = [
-			...(deletion ? [deletion.ErasureDue, deletion.Emptied, deletion.Erased] : []),
-			...(link ? [link.Emptied] : []),
-			...(attaching ? [attaching.FileRequested, attaching.FilesReleased] : []),
-			...(readings ? [readings.SecretShown] : [])
-		].map(({ tag }) => tag);
-		return Effect.fn(function* (
-			heard: ReadonlyArray<{
-				readonly event: AnyEvent;
-				readonly envelope: Domain.Aggregate.Envelope;
-			}>
-		) {
-			const batch = heard.filter(({ event }) => !silent.includes(event._tag));
-			const oldest = new Map(batch.toReversed().map((entry) => [recordOf(entry.event).id, entry]));
-			const ids =
-				begins === undefined
-					? []
-					: [...oldest].flatMap(([id, entry]) => (isFirst(entry) ? [] : [id]));
-			const held =
-				ids.length === 0 ? [] : yield* table.all({ where: { id: { in: ids } } as Where });
-			const latest = new Map(held.map((record) => [record.id, record]));
-			const writes = batch.map((entry) => {
-				const { event, envelope } = entry;
-				const { id } = recordOf(event);
-				const row = stamped(latest.get(id), entry);
-				latest.set(id, row);
-				const { stream, seq } = envelope;
-				return { id, row: removedBy.includes(event._tag) ? null : row, stream, seq };
-			});
-			yield* table.write(writes);
+export interface Heard {
+	readonly event: AnyEvent;
+	readonly envelope: Domain.Aggregate.Envelope;
+}
+
+export type RowWrite = Required<Write<AnyRecord>>;
+
+export type Held = ReadonlyMap<string, Standing<AnyRecord>>;
+
+export const NOTHING_HELD: Held = new Map();
+
+export const isNext = (
+	{ seq, stream }: Heard['envelope'],
+	before: Standing<AnyRecord> | undefined
+) => seq === 1 || (before !== undefined && !before.lacksPast && before.seqIn(stream) >= seq - 1);
+
+export const standingAfter = ({ row, seq, lacksPast }: RowWrite): Standing<AnyRecord> => ({
+	row,
+	lacksPast,
+	seqIn: () => seq
+});
+
+export const rowsOf = ({ origin }: Listed): RowsFrom => {
+	const { attaching, begins, deletion, link, readings, recordOf, removedBy } = origin;
+	const { isFirst, stamped } = stampsOf(origin);
+	const silent: readonly string[] = [
+		...(deletion ? [deletion.ErasureDue, deletion.Emptied, deletion.Erased] : []),
+		...(link ? [link.Emptied] : []),
+		...(attaching ? [attaching.FileRequested, attaching.FilesReleased] : []),
+		...(readings ? [readings.SecretShown] : [])
+	].map(({ tag }) => tag);
+	const isSilent = ({ event }: Heard) => silent.includes(event._tag);
+	const needs = (heard: readonly Heard[]) => {
+		if (begins === undefined) return [];
+		const oldest = new Map(heard.toReversed().map((entry) => [recordOf(entry.event).id, entry]));
+		return [...oldest].flatMap(([id, entry]) => (isFirst(entry) && !isSilent(entry) ? [] : [id]));
+	};
+	const rowsFrom = (heard: readonly Heard[], held: Held): readonly RowWrite[] => {
+		const latest = new Map(held);
+		return heard.flatMap((entry) => {
+			const { event, envelope } = entry;
+			const { id } = recordOf(event);
+			const before = latest.get(id);
+			const isTold = !isSilent(entry);
+			if (!isTold && !before?.row) return [];
+			const row = isTold ? stamped(before?.row ?? undefined, entry) : (before?.row ?? null);
+			const startsAnew = begins === undefined || (isTold && isFirst(entry));
+			const lacksPast = !startsAnew && !isNext(envelope, before);
+			const isGone = removedBy.includes(event._tag);
+			const write = {
+				id,
+				row: isGone ? null : row,
+				stream: envelope.stream,
+				seq: envelope.seq,
+				lacksPast: lacksPast && !isGone
+			};
+			latest.set(id, standingAfter(write));
+			return [write];
 		});
-	});
+	};
+	return { needs, rowsFrom };
+};
+
+export interface RowsFrom {
+	readonly needs: (heard: readonly Heard[]) => readonly string[];
+	readonly rowsFrom: (heard: readonly Heard[], held: Held) => readonly RowWrite[];
+}
+
+export const writingWith = (
+	open: Effect.Effect<Rows, never, RecordStore>,
+	{ needs, rowsFrom }: RowsFrom
+) =>
+	Effect.map(open, (table) =>
+		Effect.fn(function* (heard: readonly Heard[]) {
+			const ids = needs(heard);
+			const held = ids.length === 0 ? NOTHING_HELD : yield* table.standing(ids);
+			yield* table.write(rowsFrom(heard, held));
+		})
+	);
+
+export const writerOf = (listed: Listed) => writingWith(openRows(listed), rowsOf(listed));
 
 export const readerOf = <N extends string>(
 	{ holds }: Pick<Setup<never, never>, 'holds'>,
@@ -365,6 +413,7 @@ export const readerOf = <N extends string>(
 				onSome: ({ get }) => get(id)
 			});
 		const own = yield* openRows(listed);
+		const refuseWhileFilling = yield* openRefusal;
 		const secretKeys = yield* secretKeysOf(sighted.schema);
 		const history = yield* log;
 		const deletions = yield* openDeletions;
@@ -805,12 +854,16 @@ export const readerOf = <N extends string>(
 		) {
 			const closed = fields.find((field) => secrets.has(field) || !mayShow(resource, asker)(field));
 			if (closed !== undefined) return yield* new FieldUnseen({ field: closed });
+			const among = references.filter(({ input }) => fields.includes(input));
+			yield* refuseWhileFilling(
+				[listed, ...[...among, ...ends].map(({ target }) => target), ...listedByConditions(listed)],
+				id === null
+			);
 			const { entries, next } = yield* byIdAfter(
 				yield* select(asker, filtered, { sort }),
 				id,
 				ROWS_AT_ONCE
 			);
-			const among = references.filter(({ input }) => fields.includes(input));
 			const names = yield* namesFor(asker, entries, among);
 			const isPlaced = sort.by === LIST_PLACE;
 			if (id === null) ranksOf.delete(asker.id);
@@ -1012,8 +1065,9 @@ export const readerOf = <N extends string>(
 			each: ForEach,
 			sum: string | undefined
 		) {
+			const { through, ids, isWhole } = each;
+			if (isWhole) yield* refuseWhileFilling([listed, ...listedByConditions(listed)], true);
 			const now = yield* Clock.currentTimeMillis;
-			const { through, ids } = each;
 			const asked = filtered.filters[through];
 			const among = asked ? ids.filter((id) => asked.includes(id)) : ids;
 			const filters = { ...filtered.filters, [through]: among };

@@ -24,8 +24,10 @@ const plan = <A, E>(scenario: (planning: Planning) => Effect.Effect<A, E, Scope.
 				yield* ada.CreateMachine({ ...machine, id: 'city', name: 'City', drive: 'electric' });
 				yield* ada.CreateMachine({ ...machine, id: 'twin', name: 'Twin', drive: 'electric' });
 				yield* ada.CreateMachine({ ...machine, id: 'far', name: 'Far', area: 'south' });
-				yield* ada.CreateMachine({ ...machine, id: 'long', name: 'Long', longest: 300 });
 				yield* ada.CreateMachine({ ...machine, id: HIDDEN, name: 'Hush', secret: true });
+				const long = { ...machine, id: 'long', name: 'Long', longest: 300 };
+				const { commits: atLeast } = yield* ada.CreateMachine(long);
+				yield* ada.MachineCount({ search: '', filters: {} }, { atLeast });
 				return yield* scenario(planning);
 			})
 		)

@@ -812,10 +812,11 @@ export const resourceWith =
 			layer: Layer.unwrap(
 				Effect.map(
 					Effect.promise(() => import('./server.ts')),
-					({ erasureLive, filesLive, liveOf, secretsLive }) => {
+					({ erasureLive, filesLive, liveOf, secretsLive, wholeLive }) => {
 						const live = liveOf<NameIn<O>>(setup as never, listed, { ...views, reads, exported });
 						return Layer.mergeAll(
 							live,
+							wholeLive(listed),
 							erasure
 								? erasureLive(listed, erasure as never, PilasterRun as never, views.Log as never)
 								: Layer.empty,

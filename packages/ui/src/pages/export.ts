@@ -12,6 +12,7 @@ import {
 	showsArchived,
 	sourceServiceOf,
 	type AnyResource,
+	type Counted,
 	type ExportAsked,
 	type ExportRow,
 	type SourceOf,
@@ -70,13 +71,16 @@ type Stopped = Extract<ExportStands, { readonly _tag: 'Stopped' }>;
 const stopped = (why: Stopped['why'], field?: string): Stopped => ({ _tag: 'Stopped', why, field });
 
 const ANSWERED_WITHIN = '30 seconds';
-const Refusal = Schema.Struct({ rejection: Schema.Struct({ field: Schema.String }) });
+const Refusal = Schema.Struct({
+	rejection: Schema.Struct({ _tag: Schema.String, field: Schema.optionalKey(Schema.String) })
+});
 
 const whyOf = (failure: { readonly _tag: string }) => {
 	if (failure._tag === 'Denied') return stopped('right');
 	if (failure._tag !== 'Rejected') return stopped('unanswered');
-	const refusal = Option.getOrUndefined(Schema.decodeUnknownOption(Refusal)(failure));
-	return refusal ? stopped('field', refusal.rejection.field) : stopped('lens');
+	const refusal = Option.getOrUndefined(Schema.decodeUnknownOption(Refusal)(failure))?.rejection;
+	if (refusal?._tag === 'ListFilling') return stopped('filling');
+	return refusal?.field === undefined ? stopped('lens') : stopped('field', refusal.field);
 };
 
 const patiently = <A>(call: Effect.Effect<A, { readonly _tag: string }>) =>
@@ -107,6 +111,11 @@ const numberOf = ({ id, title, as }: RowTrend): Written => ({
 	text: ({ value }) => (typeof value === 'boolean' ? yesOrNo(value) : '')
 });
 
+const wholeFor = ({ each, ...counted }: Counted<AnyResource>): Counted<AnyResource> => ({
+	...counted,
+	...(each && { each: { ...each, isWhole: true } })
+});
+
 const counting = (numbers: readonly RowTrend[]) =>
 	Effect.map(
 		Effect.zip(
@@ -125,15 +134,14 @@ const counting = (numbers: readonly RowTrend[]) =>
 				const found = yield* Effect.forEach(
 					asked,
 					Effect.fnUntraced(function* ({ id, metric, through, as, source }) {
-						const tally = source.tally?.(countedForEach(metric, through, ids));
+						const tally = source.tally?.(wholeFor(countedForEach(metric, through, ids)));
 						const answer =
 							tally &&
 							(yield* whileSignedIn(patiently(tally)).pipe(
-								Effect.mapError((failure) =>
-									['Denied', 'Rejected'].includes(failure._tag)
-										? stopped('field', id)
-										: stopped('unanswered')
-								)
+								Effect.mapError((failure) => {
+									const stop = whyOf(failure);
+									return ['unanswered', 'filling'].includes(stop.why) ? stop : stopped('field', id);
+								})
 							));
 						if (!answer?.each) return yield* Effect.fail(stopped('unanswered'));
 						const numberIn = new Map(answer.each.map((row) => [row.id, row.now]));

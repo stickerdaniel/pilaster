@@ -19,12 +19,13 @@ import {
 	snapshotOf
 } from '../index.ts';
 import { listedFor } from '../origin.ts';
-import { layerPostgres } from '../postgres.ts';
 import { isFull } from '../tables-live.ts';
 import { PilasterTaken, placeOf } from '../taken.ts';
 import type { Ending } from './ending.ts';
 import { openPlaces } from './erasing.ts';
+import { Hosted } from './hosted.ts';
 import { oneProcessWith, type Seams } from './one-process.ts';
+import { tablesIn } from './postgres.ts';
 import type { makeTime } from './time.ts';
 import { carry, guardsLive, MaySeeShelves, Records, SignedIn, type PersonId } from './workshop.ts';
 
@@ -139,7 +140,10 @@ export const openMembers = Effect.fn(function* ({
 	const { ClubApi, live, MemberRecord, Members, MoveMember } = membersAt(release);
 	const context = yield* Layer.build(
 		live.pipe(Layer.provide(host as typeof Domain.InMemory), Layer.provideMerge(store))
-	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
+	).pipe(
+		Effect.provideService(Hosted, ClubApi.model),
+		Effect.provideService(References.MinimumLogLevel, 'Warn')
+	);
 	const as = (person: PersonId) =>
 		ClubApi.clientInProcess.pipe(
 			Effect.provide(carry(person)),
@@ -245,7 +249,7 @@ export const clubOn = Effect.fnUntraced(function* (
 		const server = yield* Scope.make();
 		const stop = Scope.close(server, Exit.void);
 		yield* Effect.addFinalizer(() => stop);
-		const plain = storeOver(layerPostgres(database));
+		const plain = storeOver(tablesIn(database));
 		const opened = yield* openMembers({
 			...sort,
 			...release,

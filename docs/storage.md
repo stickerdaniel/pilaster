@@ -27,15 +27,17 @@ This is the shop on Docker Swarm, with the events and the tables in one Postgres
 bun add @alchemy.run/effect-cluster@2.0.0-beta.88 @alchemy.run/docker@2.0.0-beta.88 alchemy@2.0.0-beta.88 @effect/sql-pg@4.2.1 @effect/platform-bun@4.2.1
 ```
 
-`store.ts` has the tables. The host sets `CLUSTER_DATABASE_URL`, and the server makes the tables and their indexes at the first request.
+`store.ts` has the tables. The host sets `CLUSTER_DATABASE_URL`, and the server makes the tables and their indexes at the first request. With `model`, the server finds the events of the shop in the same database and adds the records that a table lacks. A second model needs a database of its own for its events and tables, and a `StoreLive` of its own.
 
 ```ts store.ts
 import { PgClient } from '@effect/sql-pg';
 import * as Config from 'effect/Config';
 import { layerPostgres } from 'pilaster/domain/postgres';
+import { Shop } from './shop.ts';
 
 export const StoreLive = layerPostgres(
-	PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') })
+	PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') }),
+	{ model: Shop }
 );
 ```
 
@@ -129,6 +131,54 @@ bunx alchemy deploy src/stack.ts
 The server answers on port 3000. Serve the folder `dist` of `bunx vite build` with a web server, and pass `/api` on to this port.
 
 The lists and the pages follow a change a moment later, because they are filled from the events. A script that reads right after a change can get the record from before it. The answer to a generated command has the new `revision`, so the script can wait for it.
+
+### Sessions
+
+The example keeps its sessions in the memory of the server, so everybody signs in again after a deploy. With a sign-in of your own, keep its sessions in a database. For the sign-in of the example, `session-store.ts` gets this content:
+
+```ts session-store.ts
+import { createHash, randomUUID } from 'node:crypto';
+import { PgClient } from '@effect/sql-pg';
+import * as Config from 'effect/Config';
+import * as Context from 'effect/Context';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import * as Persistence from 'effect/persistence/Persistence';
+import * as Scope from 'effect/Scope';
+
+const SessionsLive = Persistence.layerBackingSql.pipe(
+	Layer.provide(PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') }))
+);
+
+const opened = Layer.build(SessionsLive).pipe(
+	Effect.flatMap((built) => Context.get(built, Persistence.BackingPersistence).make('sessions')),
+	Scope.provide(Scope.makeUnsafe()),
+	Effect.cachedWithTTL((exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0)),
+	Effect.runSync
+);
+
+const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
+
+export const sessions = {
+	open: (person: string) => {
+		const token = randomUUID();
+		return Effect.flatMap(opened, ({ set }) =>
+			set(hashOf(token), { person }, Duration.days(7))
+		).pipe(Effect.as(token), Effect.orDie);
+	},
+	personOf: (token: string) =>
+		Effect.flatMap(opened, ({ get }) => get(hashOf(token))).pipe(
+			Effect.map((found) => (found && 'person' in found ? found.person : undefined)),
+			Effect.orDie
+		),
+	close: (token: string) =>
+		Effect.flatMap(opened, ({ remove }) => remove(hashOf(token))).pipe(Effect.orDie)
+};
+```
+
+The table `effect_persistence` has a hash of each token, and only the browser has the token itself. A session ends after 7 days. When Postgres does not answer while a person signs out, their session stays open until then.
 
 ### Files beside Postgres
 
@@ -487,7 +537,7 @@ To fill such a table again, give the projection a new name, such as `Arrivals1`,
 
 A table has a column for each field. After a change of the schema, the old table does not fit, and the server says so in its log with `TableUnfit`. The list fails, and so does each list with a relation to it. Two steps bring them back:
 
-1. Give a new field a first value, because the old events do not have it. Without one, the list stays empty, and the log repeats `backfill run-pass` for this resource. A healthy start logs it too, for each table and view once with `discover` and once with `ready`, both with `done=true`.
+1. Give a new field a first value, because the old events do not have it. Without one, the list lacks the records from before, and the log repeats `backfill run-pass` for this resource. A healthy start logs it too, for each table and view once with `discover` and once with `ready`, both with `done=true`.
 2. Raise `version` of the resource by one.
 
 ```ts tools.ts
@@ -515,7 +565,7 @@ export class Tools extends Records.Resource('Tools', {
 }) {}
 ```
 
-The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
+The server makes the table `Tools.1` and fills it from all events. Until it is full, the list has fewer records, and nobody can [export](resources.md#export-a-list) it. The server logs each record that the new schema cannot read. The list lacks this record, and nobody can export the list, until each new field has a first value. The page of a listed record can say for a moment that it does not exist. A [link](resources.md#links-in-the-history) gets `SupplyPast.1` beside `Supplies.1`. The old table `Tools` stays as it was. Drop it when no server reads it any more, because it keeps the rows of all records.
 
 On a runner of GitHub the server needed 24 seconds for 1,000 records, measured with 10,000, so 100,000 records take 40 minutes or more. Most rows come at the end: of the 10,000, fewer than 2,000 stood in the list after three minutes. People create, change and archive records meanwhile. Only a new value in a [`unique`](fields.md#one-value-one-record) field has to wait, until 90 seconds after the last row. The form keeps what a person typed and asks them to try again in a few minutes. So raise `version` of such a resource at a quiet time, also when an update of the admin asks for it.
 
@@ -523,7 +573,11 @@ Never lower the number. The same steps apply after a new name of the resource, w
 
 ### After a rollback
 
-An older release writes its changes into the older table alone. After the way back, the newer table lacks them. Raise `version` by one more, and the new table fills from all events. The same step helps when a row stays old after a deploy with several runners, because an older one served beside a newer one.
+An older release writes its changes into the older table alone. When the newer release starts again, its server compares each table with the events and writes the rows that are missing or old. It does the same after a deploy with several runners, where an older one served beside a newer one. Afterwards it looks every 30 seconds, and at the start of each export, for records that were saved in between. Until you raise `version` by one more, a later change of such a record can take that long to reach the list.
+
+A record can have an event that the older release does not know, for example of a new action. The older release leaves this event out. Its list and its exports have the record with what the other events say, and the log names it once. When such an action hides a record from somebody, they can see it in the list of the older release. The newer release completes the row when it starts again.
+
+The server finds the events when they stand in the same database as the tables, as in the shop above. A list over `Records.ByHand` is left out, because its pages read a log that Domain fills. Raise `version` of such a resource by one after each way back, and after a deploy where an older runner served beside a newer one.
 
 With [`deletes`](#delete-a-record-for-good), an older table that was not full when the newer release started stays without some records after the way back. So does the table of an older release that runs for the first time. Nobody can save a new value in a [`unique`](fields.md#one-value-one-record) field of such a resource, and the log names the table. To get out of this, raise `version` above each number that the resource had, so from 1 to 3 when the newer release had 2. People can save new values again once the server has [filled that table](#change-a-schema).
 

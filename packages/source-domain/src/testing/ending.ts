@@ -74,6 +74,7 @@ export const endingBefore = (
 				here,
 				secretKeys,
 				counts,
+				journalOf: () => Effect.undefined,
 				notices: stepped('notices', notices),
 				table: (shape) =>
 					Effect.map(table(shape), (opened) => stepped(`table ${shape.name}`, opened))

@@ -22,6 +22,7 @@ import {
 } from '../index.ts';
 import { RunPace } from '../run-live.ts';
 import { makeTime } from './time.ts';
+import { Hosted } from './hosted.ts';
 
 const Someone = Schema.Struct({
 	id: Schema.String,
@@ -329,7 +330,10 @@ export const openFiles = Effect.fn(function* ({
 			Layer.provideMerge(store),
 			Layer.provideMerge(guards)
 		)
-	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
+	).pipe(
+		Effect.provideService(Hosted, Files),
+		Effect.provideService(References.MinimumLogLevel, 'Warn')
+	);
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
 	const carry = (id: string) =>
 		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>
@@ -387,6 +391,7 @@ export const openFiles = Effect.fn(function* ({
 		});
 		return entries.map(({ record }) => record);
 	});
+	const counted = Effect.orDie(ada.ProductCount({ search: '', filters: {} }));
 	const settled = <A>(wanted: Effect.Effect<A>, isThere: (found: A) => boolean) =>
 		wanted.pipe(
 			Effect.repeat({ until: isThere, schedule: Schedule.spaced('20 millis') }),
@@ -407,6 +412,7 @@ export const openFiles = Effect.fn(function* ({
 		bring,
 		ended,
 		listed,
+		counted,
 		settled,
 		rows
 	};

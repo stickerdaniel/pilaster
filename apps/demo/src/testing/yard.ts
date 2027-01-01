@@ -2,8 +2,10 @@ import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
 import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
+import * as Stream from 'effect/Stream';
 import * as Struct from 'effect/Struct';
 import * as Admin from '#repo/core';
 import { PanelSource } from '#repo/core/internal';
@@ -182,6 +184,9 @@ export const openYard = Effect.gen(function* () {
 	);
 	const gates = { reads: Latch.makeUnsafe(true), writes: Latch.makeUnsafe(true) };
 	const pulses = { tellWho: true };
+	const keeps = { removed: true };
+	const known = <A extends { readonly removed: boolean }>(found: Option.Option<A>) =>
+		keeps.removed ? found : Option.filter(found, ({ removed }) => !removed);
 	const telling = Layer.effect(
 		PanelSource,
 		Effect.map(PanelSource, ({ pulse, ...panel }) => ({
@@ -200,6 +205,11 @@ export const openYard = Effect.gen(function* () {
 			...source,
 			list: ((...asked) =>
 				Effect.andThen(Latch.await(gates.reads), source.list(...asked))) as typeof source.list,
+			get: (...asked) => Effect.map(source.get(...asked), known),
+			...(source.watch && {
+				watch: (...asked: Parameters<typeof source.watch>) =>
+					Stream.map(source.watch?.(...asked) ?? Stream.empty, known)
+			}),
 			run: ((...asked) =>
 				Effect.andThen(Latch.await(gates.writes), source.run(...asked))) as typeof source.run
 		}))
@@ -214,5 +224,5 @@ export const openYard = Effect.gen(function* () {
 		holds,
 		account: ({ name }) => ({ name, detail: 'Yard' })
 	});
-	return { client, sourcesFor, views, rank, line, gates, pulses };
+	return { client, sourcesFor, views, rank, line, gates, pulses, keeps };
 });

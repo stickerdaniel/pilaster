@@ -167,10 +167,10 @@ describe.each([
 		() =>
 			run(
 				Effect.gen(function* () {
-					const { as, ada, bring, settled, listed, rows } = yield* open;
+					const { as, ada, bring, settled, counted, rows } = yield* open;
 					const bo = yield* as('bo');
 					expect(yield* bring('import-all', [mugs(1, 500)])).toMatchObject({ done: 500 });
-					yield* settled(Effect.orDie(listed()), (records) => records.length === 100);
+					yield* settled(counted, (count) => count === 500);
 					const checked = yield* ada.PilasterImportCheck({
 						of: 'Products',
 						rows: mugs(1, 500).map(({ line, values }) =>

@@ -32,6 +32,7 @@ export const MenuProps = Schema.Struct({
 	variant: Schema.Literals(['ghost', 'outline']),
 	size: Schema.Literals(['default', 'sm', 'icon', 'icon-sm']),
 	align: Schema.optionalKey(Schema.Literals(['start', 'end'])),
+	holds: Schema.optionalKey(Schema.Boolean),
 	items: Schema.Array(MenuItem)
 });
 

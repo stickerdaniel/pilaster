@@ -5,11 +5,10 @@ import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { layerPostgres } from './postgres.ts';
 import { RecordStore } from './store.ts';
 import { printOf } from './taken.ts';
 import { openPlaces } from './testing/erasing.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 
 const databases = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -44,7 +43,7 @@ const printed = (email: string) => printOf({ field: 'email', isExact: false }, {
 
 test.each([
 	['memory', () => Effect.succeed(RecordStore.layerMemory)],
-	['Postgres', () => Effect.map(openPlaces(postgres), ({ database }) => layerPostgres(database))]
+	['Postgres', () => Effect.map(openPlaces(postgres), ({ database }) => tablesIn(database))]
 ])('%s finds each old value that reads like the typed one', (_, open) =>
 	Effect.gen(function* () {
 		const store = Context.get(yield* Layer.build(yield* open()), RecordStore);

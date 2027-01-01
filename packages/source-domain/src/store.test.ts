@@ -438,6 +438,44 @@ describe.each(Object.keys(STORES) as ReadonlyArray<keyof typeof STORES>)('%s', (
 		expect(await run(table.count(everything))).toBe(0);
 	});
 
+	test('a row that lacks its past takes the same number once more, and a whole row does not', async () => {
+		const table = await tableWith([]);
+		const write = (name: string, seq: number, lacksPast = false) =>
+			run(table.write([{ ...rowOf(part('a', name, 1), seq), lacksPast }]));
+		const standing = async () => {
+			const [held] = (await run(table.standing(['a', 'nobody']))).values();
+			return [held?.row?.name, held?.seqIn('Part/a'), held?.lacksPast];
+		};
+		await write('after a gap', 3, true);
+		expect(await standing()).toEqual(['after a gap', 3, true]);
+		await write('too old', 2);
+		await write('after a gap again', 3, true);
+		expect(await standing()).toEqual(['after a gap', 3, true]);
+		await write('from all events', 3);
+		await write('too late', 3);
+		expect(await standing()).toEqual(['from all events', 3, false]);
+		await write('the next one', 4);
+		expect(await standing()).toEqual(['the next one', 4, false]);
+	});
+
+	test.runIf(kind === 'Postgres')(
+		'the rows of one write stand together or not at all',
+		async () => {
+			const table = await tableWith([part('a', 'axle', 1)]);
+			const unfit = new Proxy(part('b', 'bolt', 1), {
+				get: (row, field) => {
+					if (field === 'name') throw new Error('nobody can read this row');
+					return Reflect.get(row, field);
+				}
+			});
+			const writes = [rowOf(part('a', 'later', 2), 2), rowOf(unfit)];
+			expect(
+				Exit.isFailure(await run(Effect.exit(Effect.suspend(() => table.write(writes)))))
+			).toBe(true);
+			expect(await run(table.all(everything))).toEqual([part('a', 'axle', 1)]);
+		}
+	);
+
 	const tools = { name: 'Tools', schema: Tool, search: ['name'], filters: [], sorts: ['name'] };
 
 	test('every kind of filter finds the same rows', async () => {

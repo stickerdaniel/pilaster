@@ -25,6 +25,7 @@ import {
 import { layerSecretsMemory } from '../secret-memory.ts';
 import type { SecretKeys } from '../secret-service.ts';
 import { writingTo } from './log.ts';
+import { Hosted } from './hosted.ts';
 
 const Someone = Schema.Struct({
 	id: Schema.String,
@@ -255,7 +256,7 @@ export const openAccounts = Effect.fn(function* ({
 			Layer.provideMerge(Layer.succeed(References.MinimumLogLevel, 'Trace')),
 			Layer.provide(clock ? Layer.succeed(Clock.Clock, clock) : Layer.empty)
 		)
-	);
+	).pipe(Effect.provideService(Hosted, SafeApi.model));
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
 	const carry = (id: PersonId) =>
 		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>

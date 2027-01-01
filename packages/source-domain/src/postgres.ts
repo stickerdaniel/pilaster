@@ -1,3 +1,4 @@
+import type * as Domain from '@alchemy.run/domain';
 import * as Context from 'effect/Context';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -39,10 +40,12 @@ import { asksOthers } from './held.ts';
 import { DELETIONS_NAME, enterTable, openDeletions } from './postgres-deletions.ts';
 import { orLeftOut } from './pulse-part.ts';
 import { CLEARED_EVERY, openHere, type PostgresHere } from './postgres-here.ts';
+import { openJournals, type Journals } from './postgres-journal.ts';
 import { openNotices } from './postgres-notices.ts';
 import { openRuns } from './postgres-runs.ts';
 import { openKeysNote } from './postgres-secret-keys.ts';
 import {
+	disordered,
 	filtersOn,
 	ordered,
 	orderedIn,
@@ -182,6 +185,7 @@ const EDGES =
 const LAST = "U&'\\+10FFFF'";
 const UNCOMPRESSED_BYTES = 8160;
 const LONGEST_HOLD = '1s';
+const LACKS_PAST = 'lacks past';
 
 interface Index {
 	readonly name: string;
@@ -629,7 +633,7 @@ const openTable = Effect.fnUntraced(function* (
 	const cursorAt = ({ by }: Order, found: AnyRow | undefined) =>
 		found ? print(positionOf(sortedIn(schema.fields, found, by), found.id)) : null;
 
-	const write = ({ id: key, row: written, stream, seq }: Write<AnyRow>) => {
+	const write = ({ id: key, row: written, stream, seq, lacksPast }: Write<AnyRow>) => {
 		const cells = columns.map(({ name, type, valueIn }) => ({
 			column: named(name),
 			value: sql`${written && valueIn(written)}::${raw(type)}`
@@ -645,19 +649,43 @@ const openTable = Effect.fnUntraced(function* (
 			SELECT ${sql.csv([
 				sql`${ordered(key)}::text`,
 				sql`${written && encode(written)}::json`,
-				sql`${JSON.stringify({ [source]: seq })}::jsonb`,
+				sql`${JSON.stringify({ [source]: seq, ...(lacksPast && { [LACKS_PAST]: true }) })}::jsonb`,
 				...cells.map(({ value }) => value)
 			])} WHERE ${isTaken}
 			ON CONFLICT (${id}) DO UPDATE SET
-				${seen} = kept.${seen} || excluded.${seen},
+				${seen} = (kept.${seen} - ${LACKS_PAST}::text) || excluded.${seen},
 				${sql.csv([row, ...cells.map(({ column }) => column)].map((column) => sql`${column} = excluded.${column}`))}
-			WHERE COALESCE((kept.${seen} ->> ${source}::text)::float8, 0) < ${seq}`;
+			WHERE COALESCE((kept.${seen} ->> ${source}::text)::float8, 0)
+				< ${seq}::float8 + (kept.${seen} ? ${LACKS_PAST}::text AND NOT excluded.${seen} ? ${LACKS_PAST}::text)::int`;
 	};
+
+	const standingOf = Effect.fnUntraced(function* (ids: readonly string[], withRow: boolean) {
+		const found = yield* sql<{
+			readonly id: string;
+			readonly row: string | null;
+			readonly seen: Readonly<Record<string, number | true>>;
+		}>`SELECT ${id} AS id, ${withRow ? sql`${row}::text` : sql`NULL`} AS "row", ${seen} AS seen
+			FROM ${table} WHERE ${id} = ANY (${ids.map(ordered)}::text[])`;
+		return new Map(
+			found.map(({ id, row, seen }) => [
+				disordered(id),
+				{
+					row: row === null ? null : decode(row),
+					lacksPast: LACKS_PAST in seen,
+					seqIn: (stream: string) => Number(seen[storable(stream)] ?? 0)
+				}
+			])
+		);
+	});
 
 	return {
 		chosen,
-		write: (writes: ReadonlyArray<Write<AnyRow>>) =>
-			Effect.forEach(writes, write, { discard: true }),
+		write: (writes: ReadonlyArray<Write<AnyRow>>) => {
+			const written = Effect.forEach(writes, write, { discard: true });
+			return writes.length > 1 ? sql.withTransaction(written) : written;
+		},
+		seen: (ids: readonly string[]) => standingOf(ids, false),
+		standing: (ids: readonly string[]) => standingOf(ids, true),
 		page: Effect.fnUntraced(function* (
 			selection: Selection<AnyRow>,
 			order: Order,
@@ -737,7 +765,10 @@ const indexName = (table: string, by: string) => `"${wholeName(table, by).replac
 const onceDone = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 	Effect.cachedWithTTL(effect, (exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0));
 
-export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
+export const layerPostgres = <E, R>(
+	client: Layer.Layer<SqlClient, E, R>,
+	{ model }: { readonly model: Domain.Model.Any }
+) =>
 	Layer.effect(
 		RecordStore,
 		Effect.gen(function* () {
@@ -823,6 +854,9 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 					Effect.flatMap(withDeletions, ({ sql }) => openNotices(sql))
 				),
 				secretKeys: yield* rowsIn<KeysNote>(Effect.flatMap(connected, openKeysNote)),
+				journalOf: (yield* rowsIn<Journals>(
+					Effect.map(connected, (sql) => openJournals(sql, model))
+				)).of,
 				counts: Effect.fnUntraced(function* (asked, most) {
 					if (asked.length === 0) return [];
 					const { sql } = yield* withDeletions;
@@ -884,7 +918,9 @@ export const layerPostgres = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 							amountsInRows: (chosen, ...asked) =>
 								use((table) => table.amountsInRows(chosen, ...asked), chosen),
 							readings: (chosen, asked) => use((table) => table.readings(chosen, asked), chosen),
-							all: (chosen) => use((table) => table.all(chosen), chosen)
+							all: (chosen) => use((table) => table.all(chosen), chosen),
+							seen: (ids) => use((table) => table.seen(ids)),
+							standing: (ids) => use((table) => table.standing(ids))
 						};
 						return table as unknown as Table<S['Type']>;
 					})

@@ -9,10 +9,9 @@ import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { PRODUCT_NAME, type HereWord } from '#repo/core/internal';
 import type { HereRows } from './here-rows.ts';
-import { layerPostgres } from './postgres.ts';
 import { RecordStore } from './store.ts';
 import { openMarket } from './testing/market.ts';
-import { startPostgres } from './testing/postgres.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
 
 const TABLE = `${PRODUCT_NAME}_here`;
@@ -59,7 +58,7 @@ const inPostgres = Effect.gen(function* () {
 	const { client } = yield* postgres.emptyDatabase;
 	const context = yield* Layer.build(client);
 	const sql = Context.get(context, SqlClient);
-	const market = yield* openMarket({ store: layerPostgres(Layer.succeedContext(context)) });
+	const market = yield* openMarket({ store: tablesIn(Layer.succeedContext(context)) });
 	return {
 		...market,
 		sql,
@@ -368,7 +367,7 @@ describe('the table of those who edit', () => {
 				const { client } = yield* postgres.emptyDatabase;
 				const sql = Context.get(yield* Layer.build(client), SqlClient);
 				const serverOf = Effect.map(
-					Layer.build(layerPostgres(Layer.fresh(client))),
+					Layer.build(tablesIn(Layer.fresh(client))),
 					(context): HereRows => Context.get(context, RecordStore).here
 				);
 				const place = { ...tabOf('ada'), id: 'mug' };
@@ -398,7 +397,7 @@ describe('the table of those who edit', () => {
 				const context = yield* Layer.build(client);
 				const sql = Context.get(context, SqlClient);
 				yield* sql`CREATE TABLE "Products" (id text PRIMARY KEY, other text)`;
-				const { ada } = yield* openMarket({ store: layerPostgres(Layer.succeedContext(context)) });
+				const { ada } = yield* openMarket({ store: tablesIn(Layer.succeedContext(context)) });
 				const plain = yield* ada.PilasterPulse({ desk: null });
 				const here = { _tag: 'Reads' as const, resource: 'Products', id: 'mug' };
 				expect(yield* ada.PilasterPulse({ desk: null, here })).toEqual(plain);
@@ -410,7 +409,7 @@ describe('the table of those who edit', () => {
 			Effect.gen(function* () {
 				const { client } = yield* postgres.emptyDatabase;
 				const serverOf = Effect.map(
-					Layer.build(layerPostgres(Layer.fresh(client))),
+					Layer.build(tablesIn(Layer.fresh(client))),
 					(context): HereRows => Context.get(context, RecordStore).here
 				);
 				const [one, two] = [yield* serverOf, yield* serverOf];

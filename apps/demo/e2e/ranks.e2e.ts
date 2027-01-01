@@ -226,8 +226,9 @@ test('"Move to …" takes a number on another page', async ({ page }) => {
 	const number = dialog.getByLabel('New number');
 	await expect(number).toBeFocused();
 	await number.fill('31');
-	await page.keyboard.press('Enter');
+	await dialog.getByRole('button', { name: 'Move', exact: true }).click();
 	await expect(dialog.getByText('Enter a number from 1 to 30.')).toBeVisible();
+	await expect(number).toBeFocused();
 	await page.evaluate(() => window.ranks.hold());
 	await number.fill('28');
 	await page.keyboard.press('Enter');

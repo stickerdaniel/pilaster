@@ -30,6 +30,7 @@ import {
 import { RunPace } from '../run-live.ts';
 import { PilasterRunStarted, PilasterRunWork } from '../run.ts';
 import { makeTime } from './time.ts';
+import { Hosted } from './hosted.ts';
 
 const Someone = Schema.Struct({
 	id: Schema.String,
@@ -531,7 +532,10 @@ export const openMarket = Effect.fn(function* ({
 			Layer.provideMerge(guards),
 			Layer.provide(Logger.layer([listener], { mergeWithExisting: true }))
 		)
-	).pipe(Effect.provideService(References.MinimumLogLevel, 'Warn'));
+	).pipe(
+		Effect.provideService(Hosted, Market),
+		Effect.provideService(References.MinimumLogLevel, 'Warn')
+	);
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
 	const carry = (id: string) =>
 		RpcMiddleware.layerClient(SignedIn, ({ request, next }) =>
