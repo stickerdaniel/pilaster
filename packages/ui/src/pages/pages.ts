@@ -11,6 +11,7 @@ import {
 	type Right,
 	type SourceOf
 } from '#repo/core/internal';
+import { loadTip } from '#repo/components/internal';
 import { bindFields, type DrawsAll, type FieldTypes } from '#repo/fields/internal';
 import { loadInList } from '../cells/late-list.ts';
 import type { LogoSource } from '../logo.ts';
@@ -106,7 +107,8 @@ export const pagesOf = <P extends AnyPanel, T extends FieldTypes, Person extends
 					await Promise.all([
 						late.preloadForms(),
 						!own?.record && !hasRecord && late.RecordPage.preload(),
-						looks
+						looks,
+						loadTip()
 					]);
 				}
 			};

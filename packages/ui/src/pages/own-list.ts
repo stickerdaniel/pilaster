@@ -29,6 +29,7 @@ import {
 	ROW,
 	rowsOf
 } from '../menu-rows.ts';
+import { tipOn } from '../menu-tips.ts';
 import { untilAnswered } from '../action/run.ts';
 import { LateCalls, ReadPulse, ReadServed } from '../resource/panel-queries.ts';
 import { idIn } from '../session/person.ts';
@@ -81,8 +82,6 @@ type LongMenuProps = typeof LongMenuProps.Type;
 
 const LongMenuMessage = UiSchema.TaggedEnum({
 	Left: {},
-	Named: { name: Schema.String },
-	Unnamed: { name: Schema.String },
 	ToggledAll: {},
 	ClosedAll: {},
 	SettledAll: {},
@@ -194,7 +193,6 @@ export const LongMenu = Html.component({
 	name: 'LongMenu',
 	props: LongMenuProps,
 	model: Schema.Struct({
-		named: Schema.NullOr(Schema.String),
 		all: Schema.NullOr(Schema.Struct({ open: Schema.Boolean })),
 		sorts: Schema.Boolean,
 		said: Schema.String,
@@ -219,7 +217,6 @@ export const LongMenu = Html.component({
 	restore: false
 }).make({
 	init: ({ props: { shape, stored } }) => ({
-		named: null,
 		all: null,
 		sorts: false,
 		said: '',
@@ -260,8 +257,6 @@ export const LongMenu = Html.component({
 		return LongMenuMessage.match(message, {
 			Left: () =>
 				$.set({ ...$.model, all: $.model.all && { open: false } }).emit(LongMenuEvents.Left()),
-			Named: ({ name }) => $.evolve({ named: () => name }),
-			Unnamed: ({ name }) => $.evolve({ named: (named) => (named === name ? null : named) }),
 			ToggledAll: () => $.evolve({ all: (all) => ({ open: !all?.open }) }),
 			ClosedAll: () => $.evolve({ all: () => ({ open: false }) }),
 			SettledAll: () => $.evolve({ all: (all) => (all?.open ? all : null) }),
@@ -356,7 +351,7 @@ export const LongMenu = Html.component({
 					])
 		];
 	},
-	view: (h, { named, all, sorts, said, old }) => {
+	view: (h, { all, sorts, said, old }) => {
 		const { shape, links, stored } = h.props;
 		const { entries, pins, recent } = ownOf(h.props, keepsIn(h.queries));
 		const refusal = unheardIn(stored);
@@ -364,9 +359,8 @@ export const LongMenu = Html.component({
 		const isNarrow = shape === 'narrow';
 		const popupId = `all-resources-${shape}`;
 		const isAllOpen = all?.open === true;
-		const { row, tipped } = rowsOf(h, {
+		const { row } = rowsOf(h, {
 			shape,
-			named,
 			to: LongMenuMessage,
 			onKey: (entry, { key, alt }) => {
 				const by = { ArrowUp: -1, ArrowDown: 1 }[key];
@@ -407,7 +401,8 @@ export const LongMenu = Html.component({
 				type: 'button',
 				'aria-haspopup': 'dialog',
 				'aria-expanded': isAllOpen ? 'true' : 'false',
-				'aria-controls': isAllOpen ? popupId : undefined
+				'aria-controls': isAllOpen ? popupId : undefined,
+				...(isNarrow && tipOn(ALL))
 			})
 			.on('click', LongMenuMessage.ToggledAll())
 			.children(
@@ -422,7 +417,7 @@ export const LongMenu = Html.component({
 		return h.div.class('flex flex-1 flex-col gap-2').children(
 			list(undefined, [
 				...links.filter(({ entry }) => entry === '').map(row),
-				isNarrow ? tipped(ALL, ALL, (trigger) => trigger(opener)) : h.li.key(ALL).children(opener)
+				h.li.key(ALL).children(opener)
 			]),
 			!pins &&
 				AsyncResult.isFailure(h.queries.pulse) &&
