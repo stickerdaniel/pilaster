@@ -1,4 +1,5 @@
 export { AccountMenu } from './account-menu.ts';
+export { ChooseTheme, followTheme, Themes, themesLive } from './theme.ts';
 export { PopupPortal } from './popup-portal.ts';
 export { SCROLL_RING, ScrollStop } from './scroll-stop.ts';
 export {

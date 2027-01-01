@@ -5,10 +5,17 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="color-scheme" content="light dark" />
 		<script>
-			document.documentElement.classList.toggle(
-				'dark',
-				matchMedia('(prefers-color-scheme: dark)').matches
-			);
+			{
+				let theme;
+				try {
+					theme = localStorage.getItem('admin/theme');
+				} catch {}
+				const isDark =
+					theme === 'dark' ||
+					(theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+				document.documentElement.classList.toggle('dark', isDark);
+				document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+			}
 			addEventListener(
 				'error',
 				({ target }) => {
@@ -36,7 +43,6 @@
 				inset: 0;
 				margin: 0;
 				padding: 1rem;
-				color-scheme: light dark;
 				background: Canvas;
 				color: CanvasText;
 				font: 1rem / 1.5 system-ui;
