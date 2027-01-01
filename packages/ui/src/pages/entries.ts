@@ -408,7 +408,7 @@ export const suggestedIn = (
 		const owner = ownerOf(entry);
 		const values = { ...copies, ...nestedIn(open, allParsed(open, drafts)) };
 		const value = valueIn({ [owner]: suggestedFor(action, owner, values, field) }, field);
-		return value === undefined || value === null ? '' : field.draft(value as never);
+		return value == null ? '' : field.draft(value as never);
 	};
 	return free.reduce((drafts, entry) => {
 		const { id } = entry.field;

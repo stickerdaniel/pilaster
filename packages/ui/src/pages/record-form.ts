@@ -208,7 +208,6 @@ const FormModel = Schema.Struct({
 	writable: Names,
 	told: Names,
 	suggested: Names,
-	offered: Names,
 	shown: Names,
 	appeared: Names,
 	waiting: Names,
@@ -641,14 +640,13 @@ export const recordFormOf = (
 			const followers = moved.flatMap((id) => followersOf(kit.inputs(action), id));
 			return {
 				...next,
-				offered: [...new Set([...model.offered, ...all])],
 				waiting: [...new Set([...model.waiting, ...followers])],
 				problems: model.problems.filter((problem) =>
 					stillTold(problem, open, [...moved, ...followers], before.drafts, drafts)
 				)
 			};
 		};
-		return filledAfter(typed, [], Object.keys(typed.drafts).length);
+		return filledAfter(typed, [], former.all.length);
 	};
 
 	const carry = (model: FormModel, results: ReadSoFar): FormModel => {
@@ -720,7 +718,7 @@ export const recordFormOf = (
 
 	const startWith = (props: FormProps, language = '', round = 0): FormModel => {
 		const { row, copied, person } = props;
-		const typed = round === 0 ? props.typed : undefined;
+		const { drafts, labels, ...kept }: Partial<TypedAhead> = (round === 0 && props.typed) || {};
 		const action = actionIn({ seen: props });
 		const entries = action ? entriesOf(kit, action, null, linesFor, !!files) : [];
 		const given = {
@@ -750,8 +748,8 @@ export const recordFormOf = (
 			newest: row,
 			former: row,
 			now: null,
-			drafts: { ...base.drafts, ...typed?.drafts },
-			labels: { ...base.labels, ...typed?.labels },
+			drafts: { ...base.drafts, ...drafts },
+			labels: { ...base.labels, ...labels },
 			base,
 			help: {},
 			notes: {},
@@ -759,14 +757,13 @@ export const recordFormOf = (
 			went: { turn: round, key: null },
 			writable: [],
 			told: [],
-			suggested: typed?.suggested ?? [],
-			offered: [],
+			suggested: [],
 			shown: [],
 			appeared: [],
 			waiting: entries.flatMap(({ field: { id, kind } }) =>
 				id in given && kind === 'relation' && id !== ownEnd({ seen }) ? [id] : []
 			),
-			carried: typed?.carried ?? { brought: {}, awaited: [] },
+			carried: { brought: {}, awaited: [] },
 			fallen: {},
 			submits: false,
 			stopped: false,
@@ -782,10 +779,14 @@ export const recordFormOf = (
 			late: false,
 			adding: null,
 			weighed: null,
-			run: Run.Idle()
+			run: Run.Idle(),
+			...kept
 		};
 		const blank = { ...started, drafts: draftsOf(entries, null) };
-		const model = row || typed?.suggested ? started : withSuggested(blank, started);
+		const unnamed = entries.flatMap((entry) =>
+			action?.suggests[ownerOf(entry)] ? [] : [entry.field.id]
+		);
+		const model = row || kept.suggested ? started : withSuggested(blank, started, [], unnamed);
 		return { ...model, writable: writableIn(model) };
 	};
 

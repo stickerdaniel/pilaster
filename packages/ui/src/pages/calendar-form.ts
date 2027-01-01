@@ -179,7 +179,8 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 			const { id } = entry.field;
 			return (
 				named.includes(ownerOf(entry)) ||
-				model.offered.includes(id) ||
+				model.suggested.includes(id) ||
+				id in model.labels ||
 				(!entry.optional && (model.base.drafts[id] ?? '') === '') ||
 				model.problems.some(({ inputs }) => inputs.includes(id))
 			);
