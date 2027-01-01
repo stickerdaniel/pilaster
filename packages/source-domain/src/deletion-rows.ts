@@ -26,6 +26,7 @@ export interface DeletionRows {
 	readonly emptied: (aggregate: string, id: string, resource: string) => Effect.Effect<void>;
 	readonly forget: (aggregate: string, ids: readonly string[]) => Effect.Effect<void>;
 	readonly named: (aggregate: string, named: NamedLinks) => Effect.Effect<readonly string[]>;
+	readonly lacksRecords: (aggregate: string, table: string) => Effect.Effect<boolean>;
 }
 
 export interface NamedLinks {
@@ -38,6 +39,8 @@ export interface NamedLinks {
 export interface OpenedTable extends OfAggregate {
 	readonly forget: (id: string) => void;
 	readonly named: (named: NamedLinks) => readonly string[];
+	readonly records: () => readonly string[];
+	readonly has: (id: string) => boolean;
 }
 
 interface Kept extends DeletedRow {
@@ -85,7 +88,13 @@ export const memoryDeletions = (tables: ReadonlyMap<string, OpenedTable>) => {
 				for (const table of tablesOf(aggregate)) ids.forEach(table.forget);
 			}),
 		named: (aggregate, named) =>
-			Effect.sync(() => [...new Set(tablesOf(aggregate).flatMap((table) => table.named(named)))])
+			Effect.sync(() => [...new Set(tablesOf(aggregate).flatMap((table) => table.named(named)))]),
+		lacksRecords: (aggregate, name) =>
+			Effect.sync(() =>
+				tablesOf(aggregate).some((table) =>
+					table.records().some((id) => !tables.get(name)?.has(id))
+				)
+			)
 	};
 	const isDeleted = (aggregate: string, id: string) => kept.has(keyOf(aggregate, id));
 	return { rows, deletedFrom: idsFrom, isDeleted };

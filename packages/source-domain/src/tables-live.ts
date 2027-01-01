@@ -6,6 +6,7 @@ import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
 import type { Listed } from './origin.ts';
+import { openPlaces, storeOfGuards } from './reader.ts';
 import { hostOf } from './standing-of.ts';
 import { PilasterTaken, PilasterValueTaken, type Taken } from './taken.ts';
 
@@ -25,50 +26,62 @@ interface Marks {
 
 const PATIENCE = 5_000;
 const SETTLES = 90_000;
+const EACH_SECOND = Schedule.spaced('1 second');
 const OFTEN = Schedule.min([Schedule.exponential('10 millis'), Schedule.spaced('250 millis')]);
+
+const GIVEN_UP = 'a release with a higher version started before it was full';
+const LACKING = 'another table of the same records has some that never came';
 
 const watches = new WeakMap<Progress, Watch>();
 
 const progressOf = ({ rows }: Listed) => rows.Progress as Context.Key<never, Progress>;
 
+const stuck = ({ shape, resourceName }: Listed, why: string) =>
+	Effect.logWarning(
+		`The table ${shape.name} stays without some records, because ${why}. Raise version of ${resourceName} above each number that it had. Until then nobody can save a new value in ${(shape.unique ?? []).join(' or ')}.`
+	);
+
 const filled = (listed: Listed): Effect.Effect<void> =>
 	Effect.gen(function* () {
-		const { name } = listed.shape;
+		const { name, of } = listed.shape;
 		const { history } = yield* progressOf(listed);
+		const { complete } = yield* history;
 		const marks = (yield* hostOf(PilasterTaken)) as unknown as Marks;
 		const began = yield* Clock.currentTimeMillis;
-		const mark = (table: string, turn: number, until: number | null) =>
-			marks.import(table, [new PilasterValueTaken({ by: [], revision: 0, until })], {
+		const mark = (table: string, turn: number, by: readonly string[], until: number | null) =>
+			marks.import(table, [new PilasterValueTaken({ by, revision: 0, until })], {
 				commandId: `${table}/${turn}/${began}`,
 				expectedVersion: turn
 			});
 
 		for (const table of listed.former) {
-			const { turn, until } = yield* marks.get(table);
-			if (turn === 1 && until === null) yield* mark(table, turn, null);
+			const { turn, by, until } = yield* marks.get(table);
+			if (until === null && by.length === 0) yield* mark(table, turn, [name], null);
 		}
-		const { complete } = yield* history;
-		const { turn, until } = yield* marks.get(name);
-		if (until !== null || (complete && turn === 0)) return;
-		if (turn > 1) {
-			yield* Effect.logWarning(
-				`A release with a higher version started before the table ${name} was full, so it stays without some records. Raise version of ${listed.resourceName} above the number of that release. Until then nobody can save a new value in ${(listed.shape.unique ?? []).join(' or ')}.`
-			);
-			return yield* Effect.never;
-		}
-		if (turn === 0) yield* mark(name, 0, null);
+		const { turn, by, until } = yield* marks.get(name);
+		if (until !== null) return;
+		if (by.length > 0) return yield* Effect.andThen(stuck(listed, GIVEN_UP), Effect.never);
+		const rows = yield* openPlaces(listed);
+		const { deletions } = yield* storeOfGuards;
+		const lacks = of ? deletions.lacksRecords(of.aggregate, name) : Effect.succeed(false);
+		const count = yield* rows.count({ where: {} });
+		const isLacking = yield* lacks;
+		const isNew = turn === 0 && count === 0 && !isLacking;
+		if (turn === 0 && complete && !isLacking) return void (yield* mark(name, turn, [], began));
+		if (turn === 0) yield* mark(name, turn, [], null);
 		yield* Effect.repeat(history, { until: (reached) => reached.complete, schedule: OFTEN });
 		const took = (yield* Clock.currentTimeMillis) - began;
-		const isNew = turn === 0 && name === listed.resourceName;
+		const isMarked = Effect.map(marks.get(name), ({ until }) => until !== null);
 		yield* Effect.race(
 			Effect.sleep(isNew ? Math.min(took, SETTLES) : SETTLES),
-			Effect.repeat(marks.get(name), {
-				until: (marked) => marked.until !== null,
-				schedule: Schedule.spaced('1 second')
-			})
+			Effect.repeat(isMarked, { until: (isDone) => isDone, schedule: EACH_SECOND })
 		);
-		if ((yield* marks.get(name)).until === null)
-			yield* mark(name, 1, yield* Clock.currentTimeMillis);
+		if (yield* isMarked) return;
+		if (yield* lacks) {
+			yield* stuck(listed, LACKING);
+			yield* Effect.repeat(lacks, { while: (isLacking) => isLacking, schedule: EACH_SECOND });
+		}
+		yield* mark(name, 1, [], yield* Clock.currentTimeMillis);
 	}).pipe(Effect.catchTag('UnexpectedVersion', () => filled(listed)));
 
 const watchOver = Effect.fnUntraced(function* <R>(
@@ -84,7 +97,7 @@ const watchOver = Effect.fnUntraced(function* <R>(
 			Effect.tapError((cause) =>
 				Effect.logWarning(`The server asks again whether ${listed.shape.name} is full`, cause)
 			),
-			Effect.retry(Schedule.spaced('1 second')),
+			Effect.retry(EACH_SECOND),
 			Effect.orDie,
 			Effect.andThen(Latch.open(full)),
 			Effect.asVoid

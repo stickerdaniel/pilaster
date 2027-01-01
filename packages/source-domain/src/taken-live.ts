@@ -8,7 +8,7 @@ import { isShownTo } from './references.ts';
 import { withheldFrom, type AnyRecord } from './sight.ts';
 import { hostOf, NOTHING } from './standing-of.ts';
 import type { Input, StandingFor, TakenSeen, Taking } from './standing.ts';
-import { isFull } from './table-full.ts';
+import { isFull } from './tables-live.ts';
 import {
 	PilasterTaken,
 	placeOf,

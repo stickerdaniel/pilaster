@@ -20,7 +20,7 @@ import {
 } from '../index.ts';
 import { listedFor } from '../origin.ts';
 import { layerPostgres } from '../postgres.ts';
-import { isFull } from '../table-full.ts';
+import { isFull } from '../tables-live.ts';
 import { PilasterTaken, placeOf } from '../taken.ts';
 import type { Ending } from './ending.ts';
 import { openPlaces } from './erasing.ts';

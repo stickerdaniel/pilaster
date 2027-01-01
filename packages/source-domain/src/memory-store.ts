@@ -42,7 +42,7 @@ export const memoryStore = (): typeof RecordStore.Service => {
 						(id) => of !== undefined && isDeleted(of.aggregate, id)
 					);
 				tables.set(name, held);
-				if (of) opened.set(name, { ...of, forget: held.forget, named: held.named });
+				if (of) opened.set(name, { ...of, ...held });
 				return held.table as unknown as Table<S['Type']>;
 			})
 	};

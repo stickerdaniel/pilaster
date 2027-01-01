@@ -205,19 +205,19 @@ export const openRows = ({ shape }: Listed) =>
 
 const opened = new WeakMap<object, Map<Listed, Rows>>();
 
+export const storeOfGuards = Effect.flatMap(
+	Effect.serviceOption(RecordStore),
+	Option.match({
+		onNone: () =>
+			Effect.die(
+				new Error('The guards read the order of a list. Provide them with the layer of RecordStore')
+			),
+		onSome: Effect.succeed
+	})
+);
+
 export const openPlaces = Effect.fnUntraced(function* (listed: Listed) {
-	const store = yield* Effect.flatMap(
-		Effect.serviceOption(RecordStore),
-		Option.match({
-			onNone: () =>
-				Effect.die(
-					new Error(
-						'The guards read the order of a list. Provide them with the layer of RecordStore'
-					)
-				),
-			onSome: Effect.succeed
-		})
-	);
+	const store = yield* storeOfGuards;
 	const tables = opened.get(store) ?? new Map<Listed, Rows>();
 	opened.set(store, tables);
 	const known = tables.get(listed);

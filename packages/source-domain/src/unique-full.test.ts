@@ -33,6 +33,44 @@ const timed = <A, E>(scenario: (jump: Jump) => Effect.Effect<A, E, Scope.Scope>)
 		return yield* Effect.provideService(scenario(time.jump), Clock.Clock, time.clock);
 	}).pipe(Effect.scoped, Effect.runPromise);
 
+const neverFilled = (_: string, method: string) =>
+	method === 'bfPush' ? Effect.never : Effect.void;
+
+type Serve = Effect.Success<ReturnType<typeof clubOn>>;
+
+const logged = Effect.fnUntraced(function* (serve: Serve, release: Parameters<Serve>[0]) {
+	const lines: string[] = [];
+	const club = yield* serve({ ...release, isEarly: true }).pipe(
+		Effect.provide(Logger.layer([writingTo(lines)]))
+	);
+	return { ...club, lines };
+});
+
+const neverFull = Effect.fnUntraced(function* (
+	club: Effect.Success<ReturnType<typeof logged>>,
+	jump: Jump,
+	table: string
+) {
+	yield* reported(club);
+	expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(FILLING);
+	yield* jump('1 hour');
+	const line = yield* Effect.sync(() =>
+		club.lines.find((line) => line.includes(`The table ${table} stays without some records`))
+	).pipe(
+		Effect.repeat({
+			until: (line) => line !== undefined,
+			schedule: Schedule.spaced('20 millis')
+		}),
+		Effect.timeout('20 seconds')
+	);
+	expect(line).toContain(`Raise version of ${table.split('.')[0]} above each number that it had.`);
+	yield* Effect.flip(club.ada.CreateMember(next)).pipe(
+		Effect.tap((end) => Effect.sync(() => expect(end).toEqual(FILLING))),
+		Effect.repeat({ times: 20, schedule: Schedule.spaced('50 millis') })
+	);
+	yield* club.stop;
+});
+
 const rowsHeld = (isOpen: Deferred.Deferred<void>) => (store: Layer.Layer<RecordStore, unknown>) =>
 	Layer.effect(
 		RecordStore,
@@ -140,6 +178,66 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 				})
 			));
 
+		test('a table from before the option counts as full at once', () =>
+			timed(() =>
+				Effect.gen(function* () {
+					const serve = yield* filledBefore();
+					const club = yield* serve({ isEarly: true });
+					expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(taken);
+				})
+			));
+
+		test.each([0, 1])('a new database with version %i takes a value within seconds', (version) =>
+			timed(() =>
+				Effect.gen(function* () {
+					const serve = yield* clubOn(postgres, sort);
+					const club = yield* serve({ version, isEarly: true });
+					yield* club.ada
+						.CreateMember(next)
+						.pipe(
+							Effect.retry({ schedule: Schedule.spaced('100 millis') }),
+							Effect.timeout('45 seconds')
+						);
+				})
+			)
+		);
+
+		test.each([
+			['full', false],
+			['unfinished', true]
+		])(
+			'a version that starts for the first time after a higher one that was %s frees no value',
+			(_, isUnfinished) =>
+				timed((jump) =>
+					Effect.gen(function* () {
+						const serve = yield* filledBefore();
+						const higher = yield* serve({
+							version: 2,
+							isEarly: true,
+							...(isUnfinished && { hold: neverFilled })
+						});
+						expect(yield* Effect.flip(higher.ada.CreateMember(next))).toEqual(FILLING);
+						if (!isUnfinished)
+							expect(yield* refusedOnceFull(higher, next, jump('91 seconds'))).toEqual(taken);
+						yield* higher.stop;
+						yield* neverFull(yield* logged(serve, { version: 1 }), jump, `${sort.name}s.1`);
+					})
+				)
+		);
+
+		test('a new name of the list without a higher version frees no value, until version goes up', () =>
+			timed((jump) =>
+				Effect.gen(function* () {
+					const serve = yield* filledBefore();
+					const renamed = { listName: 'People' };
+					yield* neverFull(yield* logged(serve, renamed), jump, 'People');
+
+					const raised = yield* serve({ ...renamed, version: 1, isEarly: true });
+					yield* reported(raised);
+					expect(yield* refusedOnceFull(raised, next, jump('91 seconds'))).toEqual(taken);
+				})
+			));
+
 		test('the full table of a version counts for no higher one', () =>
 			timed((jump) =>
 				Effect.gen(function* () {
@@ -162,7 +260,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					const first = yield* serve({
 						version: 1,
 						isEarly: true,
-						hold: (_, method) => (method === 'bfPush' ? Effect.never : Effect.void)
+						hold: neverFilled
 					});
 					expect(yield* Effect.flip(first.ada.CreateMember(next))).toEqual(FILLING);
 					yield* first.stop;
@@ -170,21 +268,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					yield* reported(higher);
 					expect(yield* refusedOnceFull(higher, next, jump('91 seconds'))).toEqual(taken);
 					yield* higher.stop;
-					const lines: string[] = [];
-					const back = yield* serve({ version: 1, isEarly: true }).pipe(
-						Effect.provide(Logger.layer([writingTo(lines)]))
-					);
-					yield* reported(back);
-					expect(yield* Effect.flip(back.ada.CreateMember(next))).toEqual(FILLING);
-					yield* jump('1 hour');
-					yield* Effect.flip(back.ada.CreateMember(next)).pipe(
-						Effect.tap((end) => Effect.sync(() => expect(end).toEqual(FILLING))),
-						Effect.repeat({ times: 20, schedule: Schedule.spaced('50 millis') })
-					);
-					expect(lines.join('\n')).toContain(
-						`the table ${sort.name}s.1 was full, so it stays without some records. Raise version of ${sort.name}s above the number of that release.`
-					);
-					yield* back.stop;
+					yield* neverFull(yield* logged(serve, { version: 1 }), jump, `${sort.name}s.1`);
 
 					const raised = yield* serve({ version: 3, isEarly: true });
 					yield* reported(raised);

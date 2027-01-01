@@ -251,5 +251,7 @@ export const memoryTable = <Row extends AnyRow>(
 		for (const [key, { row }] of kept)
 			if ((row ? deletedWith(row) : key.slice(0, -SEQ_LENGTH)) === id) kept.delete(key);
 	};
-	return { table, rowsIn, named, forget };
+	const records = () => (isPast ? [] : [...kept].flatMap(([id, { row }]) => (row ? [id] : [])));
+	const has = (id: string) => kept.has(id);
+	return { table, rowsIn, named, forget, records, has };
 };
