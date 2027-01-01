@@ -22,7 +22,7 @@ export const text: FieldType<string> = {
 	text: ({ value }) => value,
 	preload: async ({ offersUsed }) => (offersUsed ? UsedWords.preload() : undefined),
 	input: (h, entered) => {
-		const { field, resource, form, id, draft, readOnly, busy, autofocus, onChange } = entered;
+		const { field, resource, form, id, draft, readOnly, busy, autofocus, side, onChange } = entered;
 		if (!field.offersUsed || readOnly) return LineInput(h, entered, LINE);
 		const { options, invalid, describedBy } = controlOf(entered);
 		return Field(
@@ -39,6 +39,7 @@ export const text: FieldType<string> = {
 					draft,
 					busy,
 					autofocus,
+					side,
 					invalid,
 					describedBy,
 					placeholder: placeholderOf(field, entered.placeholder)

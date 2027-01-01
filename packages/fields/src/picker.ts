@@ -4,7 +4,7 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Combobox, NEW } from '#repo/components/internal';
+import { Combobox, ListSide, NEW } from '#repo/components/internal';
 import { languageOf } from '#repo/core/internal';
 import { Choice, Follows, isRefused, ReadAgain, ReadChoices } from './choices.ts';
 import { initialsOf } from './initials.ts';
@@ -47,6 +47,7 @@ export const Picker = Html.component({
 		describedBy: Schema.UndefinedOr(Schema.String),
 		autofocus: Schema.Boolean,
 		opens: Schema.Boolean,
+		side: ListSide,
 		offer: Offered
 	}),
 	model: Schema.Struct({ term: Schema.String, taken: Schema.Array(Taken) }),
@@ -141,7 +142,8 @@ export const Picker = Html.component({
 				invalid: control.invalid,
 				describedBy: control.describedBy,
 				autofocus: control.autofocus,
-				opens: control.opens
+				opens: control.opens,
+				side: control.side
 			},
 			onEmit: {
 				Opened: () => PickerMessage.Opened(),
