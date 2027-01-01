@@ -1237,14 +1237,14 @@ export class Rides extends Records.Resource('Rides', {
 ```
 
 - A path such as `'kindId.price'` names a field of the record that a person chooses. The form asks the server once after the choice, and a save waits for the answer. When the answer fails, the save goes on without a suggestion.
-- A function gets the values that the form holds, and each of them can be missing. It runs after the paths, so it can count with a price that the kind has brought. On a [link](#link-two-records) it gets no value for the two ends.
+- A function gets the values that the form holds, also those that the server [copies](fields.md#copy-a-field-of-a-chosen-record), and each of them can be missing. It runs after the paths, so it can count with a price that the kind has brought, and again when another function changes one of its values. When it answers `undefined`, its suggestion goes away. Two functions that read each other stop after as many rounds as the form has inputs. On a [link](#link-two-records) it gets no value for the two ends.
 - Another kind replaces the price of the first one. What a person has typed stays, and so does a stored value in "Edit". An emptied kind leaves the price as it is.
-- A form that starts with a kind, from the page of this kind or as a [copy](#copy-a-record), fills in its price when it opens.
+- A form for a new record that starts with values fills in the others when it opens: from the page of a kind, from a time in the calendar or as a [copy](#copy-a-record). "Edit" leaves an empty field empty until a value changes.
 - A field that [comes into use](#fill-in-a-field-only-while-it-is-in-use) gets its suggestion at that moment.
 - A suggestion is a help in the form alone. An [import](import.md), an [agent](agents.md) and a script send their own values. [`derives`](fields.md#copy-a-field-of-a-chosen-record) makes a copy that nobody can change.
 - The server sends the value only to a person who may see the chosen record, may choose it in a form and may set the field. It leaves out a value that the schema of the field refuses.
 
-`suggests` reaches the forms that are made from the schema: "Create", "Edit", and "Add" of a link. An action of your own has its [own `suggests`](actions.md#offer-it-on-a-record), with functions. A yes or no is never empty, so it needs `Schema.NullOr(Schema.Boolean)`. The start of the server refuses a path to a field of another kind, unit or currency, to one with the rule `hidden`, and to a [secret](fields.md#a-secret), a reference, a file or a list. It refuses a secret as the field to fill in, too, because the form would show the value. It also refuses a path over an end of a link, because one "Add" can take several records there.
+`suggests` reaches the forms that are made from the schema: "Create", "Edit", and "Add" of a link. An action of your own has its [own `suggests`](actions.md#offer-it-on-a-record), with functions. A yes or no is never empty, so it needs `Schema.NullOr(Schema.Boolean)`. The start of the server refuses a field with a default too, unless the default is empty. It also refuses a path to a field of another kind, unit or currency, to one with the rule `hidden`, and to a [secret](fields.md#a-secret), a reference, a file or a list. It refuses a secret as the field to fill in, too, because the form would show the value. It refuses a path over an end of a link, because one "Add" can take several records there.
 
 ## Check several fields together
 

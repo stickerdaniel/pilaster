@@ -390,27 +390,34 @@ export const lackingIn = (entries: readonly Entry[], drafts: Drafts) =>
 const allParsed = (entries: readonly Entry[], drafts: Drafts): Values =>
 	Object.fromEntries(entries.map((entry) => [entry.field.id, parsed(entry, drafts)]));
 
+interface Counting {
+	readonly drafts: Drafts;
+	readonly copies: Values | undefined;
+}
+
 export const suggestedIn = (
 	action: AnyAction,
 	free: readonly Entry[],
 	open: readonly Entry[],
-	came: readonly string[],
-	before: Drafts,
-	drafts: Drafts
+	anew: readonly string[],
+	before: Counting,
+	now: Counting
 ): Drafts => {
-	const [earlier, typed] = [before, drafts].map((each) => nestedIn(open, allParsed(open, each)));
-	return Object.fromEntries(
-		free.flatMap((entry) => {
-			const { field } = entry;
-			const owner = ownerOf(entry);
-			const [value, former] = [typed, earlier].map((values = {}) =>
-				valueIn({ [owner]: suggestedFor(action, owner, values, field) }, field)
-			);
-			return value === undefined || (value === former && !came.includes(field.id))
-				? []
-				: [[field.id, field.draft(value as never)]];
-		})
-	);
+	const suggestedFrom = (entry: Entry, { drafts, copies }: Counting) => {
+		const { field } = entry;
+		const owner = ownerOf(entry);
+		const values = { ...copies, ...nestedIn(open, allParsed(open, drafts)) };
+		const value = valueIn({ [owner]: suggestedFor(action, owner, values, field) }, field);
+		return value === undefined || value === null ? '' : field.draft(value as never);
+	};
+	return free.reduce<Drafts>((filled, entry) => {
+		const { id } = entry.field;
+		if (typeof action.suggests[ownerOf(entry)] === 'string') return filled;
+		const draft = suggestedFrom(entry, { ...now, drafts: { ...now.drafts, ...filled } });
+		return draft === suggestedFrom(entry, before) && !anew.includes(id)
+			? filled
+			: { ...filled, [id]: draft };
+	}, {});
 };
 
 export const ownProblemsIn = (open: readonly Entry[], drafts: Drafts): readonly Problem[] =>

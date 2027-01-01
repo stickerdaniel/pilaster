@@ -38,7 +38,15 @@ import {
 	type Found,
 	type Problem
 } from './entries.ts';
-import { eachText, valuesOf, type AnyRow, type Kit, type State, type Values } from './kit.ts';
+import {
+	eachText,
+	valuesOf,
+	type AnyRow,
+	type Carried,
+	type Kit,
+	type State,
+	type Values
+} from './kit.ts';
 
 const and = new Intl.ListFormat('en');
 
@@ -203,11 +211,6 @@ export const draftsFor = (
 	{ used }: Pick<Drawn, 'used'>
 ): Drafts =>
 	asked && used ? { ...Struct.omit(drafts, Object.keys(used.copies)), ...used.waits } : drafts;
-
-export interface Carried {
-	readonly brought: Brought;
-	readonly awaited: readonly string[];
-}
 
 interface Carrying {
 	readonly drafts: Drafts;

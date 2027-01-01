@@ -21,6 +21,10 @@ const clear = async (page: Page) => {
 };
 const asked = (page: Page) => page.evaluate(() => window.workshop.asked());
 const lastSent = (page: Page) => page.evaluate(async () => (await window.workshop.sent()).at(-1));
+const expectDrafts = async (page: Page, drafts: Readonly<Record<string, string>>) => {
+	for (const [name, draft] of Object.entries(drafts))
+		await expect(input(page, name)).toHaveValue(draft);
+};
 const toast = (page: Page) => page.locator('[data-slot=toast]:not([data-ending-style])');
 
 test('a chosen kind fills in its longest time, with one question to the server', async ({
@@ -248,4 +252,217 @@ test('no kind leaves a value as it is, and brings none back', async ({ page }) =
 	await input(page, 'Hours').fill('2');
 	await expect(input(page, 'Price')).toHaveValue('');
 	await expect(input(page, 'Total')).toHaveValue('');
+});
+
+for (const [shape, viewport] of [
+	['a wide window', { width: 1440, height: 900 }],
+	['a phone', { width: 390, height: 844 }]
+] as const)
+	test(`a total follows the price and the hours of another kind, on ${shape}`, async ({ page }) => {
+		await page.setViewportSize(viewport);
+		await open(page, '/deals/new');
+		await input(page, 'Name').fill('Harbour');
+		await pick(page, 'Bike');
+		await expectDrafts(page, { Longest: '240', Hours: '4', Price: '5', Total: '20' });
+		await pick(page, 'Van');
+		await expectDrafts(page, { Longest: '60', Hours: '1', Price: '20', Total: '20' });
+		await pick(page, 'Boat');
+		await expectDrafts(page, { Longest: '90', Hours: '2', Price: '20', Total: '40' });
+		await button(page, 'Create deal').click();
+		await expect(toast(page)).toContainText('Harbour created');
+		expect(await lastSent(page)).toMatchObject({ longest: 90, hours: 2, price: 20, total: 40 });
+	});
+
+test('the hours follow an end that follows the start', async ({ page }) => {
+	await open(page, '/trips/new');
+	await input(page, 'Name').fill('Harbour');
+	await input(page, 'Start').fill('2027-01-05T09:00');
+	await expectDrafts(page, { End: '2027-01-05T10:00', Hours: '1' });
+	await input(page, 'Start').fill('2027-01-05T11:00');
+	await expectDrafts(page, { End: '2027-01-05T12:00', Hours: '1' });
+	await button(page, 'Create trip').click();
+	await expect(toast(page)).toContainText('Harbour created');
+	expect(await lastSent(page)).toMatchObject({ hours: 1 });
+});
+
+test('two functions that read each other come to an end', async ({ page }) => {
+	await open(page, '/deals/new');
+	await pick(page, 'Bike');
+	await expectDrafts(page, { Out: '240', Back: '0' });
+	await input(page, 'Out').fill('100');
+	await expectDrafts(page, { Out: '100', Back: '140' });
+	await expect(input(page, 'Most')).not.toHaveValue('');
+	const [more, most] = [
+		await input(page, 'More').inputValue(),
+		await input(page, 'Most').inputValue()
+	];
+	await input(page, 'Name').fill('Harbour');
+	await expect(input(page, 'Name')).toHaveValue('Harbour');
+	await expectDrafts(page, { Out: '100', Back: '140', More: more, Most: most });
+});
+
+test('a function without an answer empties its suggestion and leaves a typed value', async ({
+	page
+}) => {
+	await open(page, '/deals/new');
+	await input(page, 'Name').fill('Harbour');
+	await pick(page, 'Bike');
+	await expectDrafts(page, { Hours: '4', Total: '20' });
+	await pick(page, 'Cart');
+	await expectDrafts(page, { Longest: '', Hours: '', Price: '3', Total: '' });
+	await pick(page, 'Bike');
+	await expectDrafts(page, { Hours: '4', Total: '20' });
+	await input(page, 'Price').fill('');
+	await expect(input(page, 'Total')).toHaveValue('');
+	await input(page, 'Hours').fill('7');
+	await page.evaluate(() => window.workshop.lose());
+	await pick(page, 'Boat');
+	await expectDrafts(page, { Longest: '', Hours: '7', Price: '', Total: '' });
+	await button(page, 'Create deal').click();
+	await expect(toast(page)).toContainText('Harbour created');
+	expect(await lastSent(page)).toMatchObject({
+		kindId: 'boat',
+		longest: null,
+		hours: 7,
+		total: null
+	});
+});
+
+test('a failed answer empties what a function made from the former kind', async ({ page }) => {
+	await open(page, '/deals/new');
+	await pick(page, 'Bike');
+	await expectDrafts(page, { Hours: '4', Total: '20' });
+	await page.evaluate(() => window.workshop.lose());
+	await pick(page, 'Boat');
+	await expectDrafts(page, { Longest: '', Hours: '', Price: '', Total: '' });
+});
+
+test('a function reads the field that the server copies from the kind', async ({ page }) => {
+	await open(page, '/deals/new');
+	await pick(page, 'Boat');
+	await expect(input(page, 'Remark')).toHaveValue('Collect later');
+	await pick(page, 'Bike');
+	await expect(input(page, 'Price')).toHaveValue('5');
+	await expect(input(page, 'Remark')).toHaveValue('');
+});
+
+test('a deal from the page of a kind starts with what the functions make of it', async ({
+	page
+}) => {
+	await open(page, '/kinds/boat');
+	await button(page, 'New deal').click();
+	await expectDrafts(page, { Code: 'boat-1', Total: '40', Remark: 'Collect later' });
+	await input(page, 'Name').fill('Harbour');
+	await form(page).getByLabel('Create another').click();
+	await button(page, 'Create deal').click();
+	await expect(toast(page)).toContainText('Harbour created');
+	await expect(input(page, 'Name')).toHaveValue('');
+	await expectDrafts(page, { Code: 'boat-1', Total: '40', Remark: 'Collect later' });
+	await pick(page, 'Bike');
+	await expectDrafts(page, { Code: 'bike-1', Total: '20', Remark: '' });
+});
+
+test('a copy fills in what its original lacks, and "Edit" leaves it empty', async ({ page }) => {
+	await open(page, '/rentals/new?copy-of=ferry');
+	await expectDrafts(page, { Price: '20', Hours: '2', Total: '40' });
+	await expect(input(page, 'End')).not.toHaveValue('');
+	await input(page, 'Hours').fill('3');
+	await expect(input(page, 'Total')).toHaveValue('60');
+	await open(page, '/rentals/ferry/edit');
+	await expectDrafts(page, { Price: '20', Hours: '2', Total: '', End: '' });
+	await input(page, 'Hours').fill('3');
+	await expect(input(page, 'Total')).toHaveValue('60');
+});
+
+test('a kind made in the form replaces the values of the former kind', async ({ page }) => {
+	await open(page, '/deals/new');
+	await pick(page, 'Bike');
+	await expect(input(page, 'Total')).toHaveValue('20');
+	await kind(page).click();
+	await page.keyboard.type('Sledge');
+	await page.getByRole('option', { name: /^New kind/ }).click();
+	const inner = page.getByRole('dialog', { name: 'New kind' });
+	await inner.getByLabel(/^Longest/).fill('180');
+	await inner.getByLabel(/^Price/).fill('11');
+	await inner.getByRole('combobox', { name: /^Paid/ }).click();
+	await page.getByRole('option', { name: 'Now', exact: true }).click();
+	await button(page, 'Create kind').click();
+	await expect(inner).toHaveCount(0);
+	await expectDrafts(page, { Longest: '180', Hours: '3', Price: '11', Total: '33' });
+});
+
+test('"More options" takes the suggestions along as suggestions', async ({ page }) => {
+	await open(page, '/trips/calendar?view=day&day=2027-01-05');
+	await button(page, 'New trip').click();
+	await input(page, 'Name').fill('Harbour');
+	await pick(page, 'Bike');
+	await expectDrafts(page, { Hours: '1', Price: '5' });
+	await button(page, 'More options').click();
+	await expect(button(page, 'More options')).toHaveCount(0);
+	await expectDrafts(page, { Name: 'Harbour', Hours: '1', Price: '5' });
+	await pick(page, 'Boat');
+	await expect(input(page, 'Price')).toHaveValue('20');
+	await button(page, 'Create trip').click();
+	await expect(toast(page)).toContainText('Harbour created');
+	expect(await lastSent(page)).toMatchObject({ kindId: 'boat', hours: 1, price: 20 });
+});
+
+test('"More options" leaves an emptied price empty, and a typed one as it is', async ({ page }) => {
+	await open(page, '/trips/calendar?view=day&day=2027-01-05');
+	await button(page, 'New trip').click();
+	await pick(page, 'Bike');
+	await input(page, 'Hours').fill('6');
+	await input(page, 'Price').fill('');
+	await expect(input(page, 'Price')).toHaveValue('');
+	await button(page, 'More options').click();
+	await expect(button(page, 'More options')).toHaveCount(0);
+	await expectDrafts(page, { Hours: '6', Price: '' });
+	await input(page, 'Name').fill('Harbour');
+	await expectDrafts(page, { Hours: '6', Price: '' });
+	await pick(page, 'Boat');
+	await expectDrafts(page, { Hours: '6', Price: '20' });
+});
+
+test('the small form of the calendar shows each value that it suggests', async ({ page }) => {
+	await open(page, '/trips/calendar?view=day&day=2027-01-05');
+	await button(page, 'New trip').click();
+	await input(page, 'Name').fill('Harbour');
+	await expect(input(page, 'Hours')).toHaveValue('1');
+	await expect(input(page, 'Price')).toHaveCount(0);
+	await pick(page, 'Bike');
+	await expect(input(page, 'Price')).toHaveValue('5');
+	await input(page, 'Price').fill('7');
+	await expect(input(page, 'Price')).toHaveValue('7');
+	await button(page, 'Create trip').click();
+	await expect(toast(page)).toContainText('Harbour created');
+	expect(await lastSent(page)).toMatchObject({ kindId: 'bike', hours: 1, price: 7 });
+});
+
+test('"More options" before anything is typed opens with the same suggestions', async ({
+	page
+}) => {
+	await open(page, '/trips/calendar?view=day&day=2027-01-05');
+	await button(page, 'New trip').click();
+	await button(page, 'More options').click();
+	await expect(button(page, 'More options')).toHaveCount(0);
+	await expect(input(page, 'Start')).not.toHaveValue('');
+	await expect(input(page, 'Hours')).toHaveValue('1');
+});
+
+test('a suggestion stays one after a way back that was called off, and in a narrow window', async ({
+	page
+}) => {
+	await open(page, '/deals');
+	await button(page, 'New deal').click();
+	await pick(page, 'Bike');
+	await expect(input(page, 'Total')).toHaveValue('20');
+	await page.goBack();
+	await expect(page.getByText('Discard what you typed?')).toBeVisible();
+	await button(page, 'Keep editing').click();
+	await expect(page.getByText('Discard what you typed?')).toHaveCount(0);
+	await pick(page, 'Boat');
+	await expectDrafts(page, { Hours: '2', Price: '20', Total: '40' });
+	await page.setViewportSize({ width: 390, height: 844 });
+	await pick(page, 'Bike');
+	await expectDrafts(page, { Hours: '4', Price: '5', Total: '20' });
 });

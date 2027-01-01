@@ -1,4 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
@@ -148,6 +149,48 @@ test('the start refuses a reference in suggests', () => {
 		'The input makerId of Create is chosen from other records, so the action cannot suggest a value for it'
 	);
 });
+
+const Bill = Schema.Struct({
+	...Named,
+	modelId,
+	fee: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+	size: Size.pipe(Schema.withDecodingDefaultKey(Effect.succeed('small' as const))),
+	isLate: Schema.NullOr(Schema.Boolean).pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	label: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
+	bonus: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	day: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.sync(() => Date.now()))),
+	locked: Schema.NullOr(Schema.Int),
+	parts: Booking.fields.parts
+});
+class BillRecord extends Records.Aggregate('Bill', {
+	schema: Bill,
+	right: MayPlan,
+	access: { locked: { readOnly: () => true } }
+}) {}
+const billing = (suggests: object) => () =>
+	Records.Resource('Bills', {
+		from: BillRecord,
+		right: opens,
+		title: 'name',
+		suggests: suggests as never
+	});
+
+test.each([
+	['fee', 'modelId.weight'],
+	['size', answers],
+	['isLate', answers]
+])('the start refuses a suggestion for %s, which has a default', (field, suggest) => {
+	expect(billing({ [field]: suggest })).toThrow(
+		`Bills suggests ${field}, and a field with a default is never empty, so no suggestion could fill it in. Take the default out`
+	);
+});
+
+test.each(['label', 'bonus', 'day', 'locked', 'parts'])(
+	'the start takes a suggestion for %s, which can start empty',
+	(field) => {
+		expect(billing({ [field]: answers })).not.toThrow();
+	}
+);
 
 class BookingMade extends Domain.Event('BookingMade', snapshotOf(Booking)) {}
 class MakeBooking extends Domain.Command('MakeBooking', {

@@ -129,13 +129,19 @@ class Kinds extends Records.Resource('Kinds', {
 	from: KindRecord,
 	right,
 	title: 'name',
-	lists: [{ of: () => Rentals, through: 'kindId' }]
+	lists: [
+		{ of: () => Rentals, through: 'kindId' },
+		{ of: () => Deals, through: 'kindId' }
+	]
 }) {}
+
+const toKind = Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => KindRecord.schema)));
+const whole = Schema.NullOr(Schema.Int);
 
 class RentalRecord extends Records.Aggregate('Rental', {
 	schema: Schema.Struct({
 		...Named,
-		kindId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => KindRecord.schema))),
+		kindId: toKind,
 		longest: Schema.NullOr(Schema.Int.check(Schema.isLessThanOrEqualTo(500))),
 		price: Schema.NullOr(Schema.Int),
 		hours: Schema.NullOr(Schema.Int),
@@ -157,6 +163,7 @@ class Rentals extends Records.Resource('Rentals', {
 	from: RentalRecord,
 	right,
 	title: 'name',
+	copies: true,
 	suggests: {
 		longest: 'kindId.longest',
 		price: 'kindId.price',
@@ -168,7 +175,80 @@ class Rentals extends Records.Resource('Rentals', {
 	}
 }) {}
 
-const made = [Jobs, Packs, Machines, Turns, Shops, Loans, Displays, Kinds, Rentals] as const;
+class TripRecord extends Records.Aggregate('Trip', {
+	schema: Schema.Struct({
+		...Named,
+		kindId: toKind,
+		hours: whole,
+		start: Schema.NullOr(time),
+		end: Schema.NullOr(time),
+		price: whole
+	}),
+	right
+}) {}
+class Trips extends Records.Resource('Trips', {
+	from: TripRecord,
+	right,
+	title: 'name',
+	calendar: { start: 'start', end: 'end', beside: 'kindId', name: ['name'] },
+	suggests: {
+		price: 'kindId.price',
+		hours: ({ start, end }) =>
+			start == null || end == null ? undefined : (end - start) / 3_600_000,
+		end: ({ start }) => (start == null ? undefined : start + 3_600_000)
+	}
+}) {}
+
+class DealRecord extends Records.Aggregate('Deal', {
+	schema: Schema.Struct({
+		...Named,
+		kindId: toKind,
+		paid: Schema.NullOr(Paid),
+		longest: whole,
+		total: whole,
+		hours: whole,
+		price: whole,
+		out: whole,
+		back: whole,
+		more: whole,
+		most: whole,
+		remark: Schema.NullOr(Schema.String),
+		code: Schema.NullOr(Schema.String)
+	}),
+	right,
+	derives: { paid: 'kindId.paid' }
+}) {}
+class Deals extends Records.Resource('Deals', {
+	from: DealRecord,
+	right,
+	title: 'name',
+	suggests: {
+		longest: 'kindId.longest',
+		price: 'kindId.price',
+		total: ({ price, hours }) => (price == null || hours == null ? undefined : price * hours),
+		hours: ({ longest }) => (longest == null ? undefined : Math.ceil(longest / 60)),
+		out: ({ longest, back }) => (longest == null ? undefined : longest - (back ?? 0)),
+		back: ({ longest, out }) => (longest == null ? undefined : longest - (out ?? 0)),
+		more: ({ price, most }) => (price == null ? undefined : price + (most ?? 0)),
+		most: ({ more }) => more ?? undefined,
+		remark: ({ paid }) => (paid === 'later' ? 'Collect later' : undefined),
+		code: ({ kindId }) => (kindId == null ? undefined : `${kindId}-1`)
+	}
+}) {}
+
+const made = [
+	Jobs,
+	Packs,
+	Machines,
+	Turns,
+	Shops,
+	Loans,
+	Displays,
+	Kinds,
+	Rentals,
+	Trips,
+	Deals
+] as const;
 const resources = Records.all(...made);
 class Workshop extends Domain.Model('Workshop', resources) {}
 class WorkshopApi extends Domain.Api('WorkshopApi', { model: Workshop }) {}
@@ -234,7 +314,7 @@ export const openWorkshop = Effect.gen(function* () {
 	const sources = workshop
 		.sources(...made)
 		.pipe(Layer.provide(workshop.layer), Layer.provide(asCaller));
-	const gated = Layer.mergeAll(gate(Jobs), gate(Turns), gate(Rentals));
+	const gated = Layer.mergeAll(gate(Jobs), gate(Turns), gate(Rentals), gate(Trips), gate(Deals));
 	const views = pagesOf(WorkshopAdmin, {
 		title: 'Workshop',
 		fieldTypes,
@@ -282,7 +362,8 @@ export const openWorkshop = Effect.gen(function* () {
 		{ id: 'bike', name: 'Bike', longest: 240, price: 5, paid: 'now' },
 		{ id: 'boat', name: 'Boat', longest: 90, price: 20, paid: 'later' },
 		{ id: 'cart', name: 'Cart', longest: null, price: 3, paid: 'now' },
-		{ id: 'ship', name: 'Ship', longest: 900, price: 80, paid: 'now' }
+		{ id: 'ship', name: 'Ship', longest: 900, price: 80, paid: 'now' },
+		{ id: 'van', name: 'Van', longest: 60, price: 20, paid: 'now' }
 	] as const;
 	yield* Effect.forEach(kinds, (kind) => client.CreateKind(kind));
 	yield* client.CreateRental({
@@ -290,6 +371,14 @@ export const openWorkshop = Effect.gen(function* () {
 		name: 'City tour',
 		kindId: 'bike',
 		longest: 60,
+		isLimited: false
+	});
+	yield* client.CreateRental({
+		id: 'ferry',
+		name: 'Ferry',
+		price: 20,
+		hours: 2,
+		start: NOON,
 		isLimited: false
 	});
 	yield* client.RentalDetails({ id: 'tour' });

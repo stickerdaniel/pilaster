@@ -52,6 +52,20 @@ for (const [shape, viewport] of [
 		await expect(page.getByText(`${target.code} saved`)).toBeVisible();
 	});
 
+test('a suggested end still follows the start after a new sign-in', async ({ page, start }) => {
+	const demo = await start(few);
+	await open(page, demo, { path: '/bookings/new', person: '4' });
+	const [from, to] = [form(page).getByLabel('Start'), form(page).getByLabel('End')];
+	await from.fill('2027-01-05T09:00');
+	await expect(to).toHaveValue('2027-01-05T10:00');
+	await Effect.runPromise(demo.endSessionsOf('4'));
+	await returnToTab(page);
+	await button(page, `Sign in as ${nameOf('4')}`).click();
+	await expect(signIn(page)).toHaveCount(0);
+	await from.fill('2027-01-05T11:00');
+	await expect(to).toHaveValue('2027-01-05T12:00');
+});
+
 test('a reload and Back show the second person of a tab nothing of the first', async ({
 	page,
 	start

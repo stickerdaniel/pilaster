@@ -208,6 +208,7 @@ const FormModel = Schema.Struct({
 	writable: Names,
 	told: Names,
 	suggested: Names,
+	offered: Names,
 	shown: Names,
 	appeared: Names,
 	waiting: Names,
@@ -601,36 +602,54 @@ export const recordFormOf = (
 
 	const withSuggested = (
 		before: FormModel,
-		model: FormModel,
+		typed: FormModel,
 		changed: readonly string[] = [],
-		done = changed
+		held = changed
 	): FormModel => {
-		const action = actionIn(model);
-		if (!action) return model;
-		const { open } = viewOf(model);
-		const free = open.filter(
-			({ field: { id } }) =>
-				!done.includes(id) && (model.drafts[id] === '' || model.suggested.includes(id))
-		);
-		const [came = [], filled] =
-			rule?.filledIn(kit, action, viewOf(before).open, open, free, before.carried, model) ?? [];
-		const suggested = {
-			...filled,
-			...suggestedIn(action, free, open, came, before.drafts, { ...model.drafts, ...filled })
+		const action = actionIn(typed);
+		if (!action) return typed;
+		const former = viewOf(before);
+		const filledAfter = (
+			model: FormModel,
+			moved: readonly string[],
+			filled: readonly string[],
+			rounds: number
+		): FormModel => {
+			const { open, used } = viewOf(model);
+			const free = open.filter(
+				({ field: { id } }) =>
+					!held.includes(id) && (model.drafts[id] === '' || model.suggested.includes(id))
+			);
+			const [came = [], brought] =
+				rule?.filledIn(kit, action, former.open, open, free, before.carried, model) ?? [];
+			const suggested = {
+				...brought,
+				...suggestedIn(
+					action,
+					free,
+					open,
+					[...came, ...filled],
+					{ drafts: before.drafts, copies: former.used?.copies },
+					{ drafts: { ...model.drafts, ...brought }, copies: used?.copies }
+				)
+			};
+			const fresh = Object.keys(suggested).filter((id) => suggested[id] !== model.drafts[id]);
+			const followers = [...moved, ...fresh].flatMap((id) => followersOf(kit.inputs(action), id));
+			const next = {
+				...model,
+				drafts: { ...model.drafts, ...suggested },
+				suggested: [...new Set([...model.suggested, ...fresh])],
+				offered: [...new Set([...model.offered, ...fresh])],
+				waiting: [...new Set([...model.waiting, ...followers])],
+				problems: model.problems.filter((problem) =>
+					stillTold(problem, open, [...moved, ...fresh, ...followers], before.drafts, model.drafts)
+				)
+			};
+			return fresh.length === 0 || rounds === 0
+				? next
+				: filledAfter(next, [], [...filled, ...fresh], rounds - 1);
 		};
-		const fresh = Object.keys(suggested).filter((id) => suggested[id] !== model.drafts[id]);
-		const moved = [...changed, ...fresh];
-		const followers = moved.flatMap((id) => followersOf(kit.inputs(action), id));
-		const next = {
-			...model,
-			drafts: { ...model.drafts, ...suggested },
-			suggested: [...new Set([...model.suggested, ...fresh])],
-			waiting: [...new Set([...model.waiting, ...followers])],
-			problems: model.problems.filter((problem) =>
-				stillTold(problem, open, [...moved, ...followers], before.drafts, model.drafts)
-			)
-		};
-		return fresh.length === 0 ? next : withSuggested(model, next, [], [...done, ...fresh]);
+		return filledAfter(typed, changed, [], Object.keys(typed.drafts).length);
 	};
 
 	const carry = (model: FormModel, results: ReadSoFar): FormModel => {
@@ -741,13 +760,14 @@ export const recordFormOf = (
 			went: { turn: round, key: null },
 			writable: [],
 			told: [],
-			suggested: [],
+			suggested: typed?.suggested ?? [],
+			offered: [],
 			shown: [],
 			appeared: [],
 			waiting: entries.flatMap(({ field: { id, kind } }) =>
 				id in given && kind === 'relation' && id !== ownEnd({ seen }) ? [id] : []
 			),
-			carried: { brought: {}, awaited: [] },
+			carried: typed?.carried ?? { brought: {}, awaited: [] },
 			fallen: {},
 			submits: false,
 			stopped: false,
@@ -765,7 +785,9 @@ export const recordFormOf = (
 			weighed: null,
 			run: Run.Idle()
 		};
-		return { ...started, writable: writableIn(started) };
+		const blank = { ...started, drafts: draftsOf(entries, null) };
+		const model = row || typed?.suggested ? started : withSuggested(blank, started);
+		return { ...model, writable: writableIn(model) };
 	};
 
 	const isDirty = (model: FormModel) => {
@@ -992,9 +1014,9 @@ export const recordFormOf = (
 	};
 
 	const told = ($: Step, model: FormModel, leaves = false) => {
-		const { drafts, labels } = model;
+		const typed = Struct.pick(model, ['drafts', 'labels', 'suggested', 'carried']);
 		const step = $.set(model);
-		return look ? step.emit(FormEvents.Typed({ typed: { drafts, labels }, leaves })) : step;
+		return look ? step.emit(FormEvents.Typed({ typed, leaves })) : step;
 	};
 
 	const moved = ($: Step, id: string, state: UploadState) => {

@@ -1,3 +1,4 @@
+import * as Equal from 'effect/Equal';
 import * as Record from 'effect/Record';
 import * as Struct from 'effect/Struct';
 import {
@@ -5,6 +6,7 @@ import {
 	inputNamesOf,
 	refuse,
 	secretIn,
+	unsetOf,
 	useIn,
 	type AnyAction,
 	type RecordSchema
@@ -21,6 +23,8 @@ export const suggestsBeside = (suggests: Suggests = {}, between: readonly string
 			? (typed: never) => suggest(Struct.omit(typed as object, between as never) as never)
 			: suggest
 	);
+
+const isBlank = (value: unknown) => value === undefined || value === null || value === '';
 
 interface Suggesting {
 	readonly resourceName: string;
@@ -52,6 +56,11 @@ export const checkSuggests = ({ resourceName, schema, suggests, between, forms }
 		if (emptyValueOf(own) === false)
 			refuse(
 				`${at}, and a yes or no is never empty, so no suggestion could fill it in. Make ${field} Schema.NullOr(Schema.Boolean)`
+			);
+		const first = unsetOf(own);
+		if (!isBlank(first) && !Equal.equals(first, emptyValueOf(own)))
+			refuse(
+				`${at}, and a field with a default is never empty, so no suggestion could fill it in. Take the default out`
 			);
 		if (typeof suggest !== 'string') continue;
 		checkReference(`suggests of ${resourceName} has ${field}`, schema, suggest);
