@@ -65,14 +65,14 @@ export const endingBefore = (last = Number.POSITIVE_INFINITY, writes = WRITES) =
 		RecordStore,
 		Effect.map(
 			RecordStore,
-			({ table, counts, runs, deletions, here, notices, secretKeys, isInMemory }) =>
+			({ table, counts, runs, deletions, here, notices, secretKeys, eventsInMemory }) =>
 				RecordStore.of({
 					runs: stepped('runs', runs),
 					deletions: stepped('deletions', deletions),
 					here,
 					secretKeys,
 					counts,
-					isInMemory,
+					eventsInMemory,
 					journalOf: () => Effect.undefined,
 					notices: stepped('notices', notices),
 					table: (shape) =>

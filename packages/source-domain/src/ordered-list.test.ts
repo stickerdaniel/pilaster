@@ -1,10 +1,12 @@
 import type * as Domain from '@alchemy.run/domain';
+import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
 import * as Struct from 'effect/Struct';
+import { SqlClient } from 'effect/sql/SqlClient';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { seenBy } from '#repo/core/internal';
 import { oneProcessWith } from './testing/one-process.ts';
@@ -23,14 +25,21 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 
 const openPlace = Effect.gen(function* () {
 	const { client } = yield* database.emptyDatabase;
-	const kept: typeof client = Layer.succeedContext(yield* Layer.build(client));
-	return () => ({
+	const context = yield* Layer.build(client);
+	const kept: typeof client = Layer.succeedContext(context);
+	const sql = Context.get(context, SqlClient);
+	const handled = Effect.repeat(
+		sql`SELECT 1 FROM alchemy_domain_objects WHERE key = 'drain-lease' LIMIT 1`,
+		{ until: ({ length }) => length === 0, schedule: Schedule.spaced('20 millis') }
+	);
+	const serve = () => ({
 		store: tablesIn(kept),
 		host: oneProcessWith({}).pipe(
 			Layer.provide(kept),
 			Layer.orDie
 		) as unknown as typeof Domain.InMemory
 	});
+	return { serve, handled };
 });
 
 const full = <E>(read: Effect.Effect<readonly string[], E>, count: number) =>
@@ -44,9 +53,6 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 		kind === 'memory'
 			? openSchool()
 			: Effect.flatMap(database.emptyDatabase, ({ store }) => openSchool({ store }))
-	);
-	const exporting = Effect.suspend(() =>
-		kind === 'memory' ? openSchool() : Effect.flatMap(openPlace, (place) => openSchool(place()))
 	);
 
 	test('a new record stands at the end', () =>
@@ -220,7 +226,7 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 	test('an export has the order and tells the number of a row among the visible ones', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, bo, createTasks } = yield* exporting;
+				const { ada, bo, createTasks } = yield* opened;
 				yield* createTasks('c', 'h', 'a', 'b');
 				const { commits } = yield* ada.ReorderTask({ id: 'b', after: 'c', before: 'h' });
 				const { rows } = yield* bo.TaskExport(
@@ -245,7 +251,7 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 	test('an export in two parts numbers each row once, although a row moved in between', () =>
 		run(
 			Effect.gen(function* () {
-				const { ada, Tasks, listed } = yield* exporting;
+				const { ada, Tasks, listed } = yield* opened;
 				const ids = Array.from({ length: 1003 }, (_, at) => `t${String(at).padStart(4, '0')}`);
 				const made = yield* Effect.forEach(ids, (id) => ada.CreateTask({ id, name: id }), {
 					concurrency: 8
@@ -476,18 +482,19 @@ describe.each(['memory', 'Postgres'] as const)('a list with an order of its own 
 test('records from before the order stand as they were created and can be moved at once', () =>
 	run(
 		Effect.gen(function* () {
-			const place = yield* openPlace;
+			const { serve, handled } = yield* openPlace;
 			yield* Effect.scoped(
 				Effect.gen(function* () {
-					const { ada, createTasks, tasks } = yield* openSchool({ ...place(), isOrdered: false });
+					const { ada, createTasks, tasks } = yield* openSchool({ ...serve(), isOrdered: false });
 					yield* createTasks('c', 'a', 'd');
 					const { commits } = yield* later(
 						ada.UpdateTask({ id: 'c', revision: 1, changes: { name: 'C' } })
 					);
 					yield* tasks(commits);
+					yield* handled;
 				})
 			);
-			const { ada, createTasks, tasks } = yield* openSchool({ ...place(), version: 1 });
+			const { ada, createTasks, tasks } = yield* openSchool({ ...serve(), version: 1 });
 			expect(yield* full(tasks([]), 3)).toEqual(['c', 'a', 'd']);
 			const { commits } = yield* ada.ReorderTask({ id: 'd', after: 'c', before: 'a' });
 			const made = yield* createTasks('b');
@@ -501,10 +508,10 @@ test.each([
 ] as const)('an order within $from that becomes one within $to takes moves', ({ from, to }) =>
 	run(
 		Effect.gen(function* () {
-			const place = yield* openPlace;
+			const { serve, handled } = yield* openPlace;
 			yield* Effect.scoped(
 				Effect.gen(function* () {
-					const { ada, createCourses, courses } = yield* openSchool({ ...place(), within: from });
+					const { ada, createCourses, courses } = yield* openSchool({ ...serve(), within: from });
 					yield* createCourses(['a', 'x'], ['b', 'y'], ['c', 'y']);
 					const { commits } = yield* ada.UpdateCourse({
 						id: 'a',
@@ -512,9 +519,10 @@ test.each([
 						changes: { buildingId: 'y' }
 					});
 					yield* courses(commits, 'y');
+					yield* handled;
 				})
 			);
-			const { ada, Courses, listed } = yield* openSchool({ ...place(), within: to, version: 1 });
+			const { ada, Courses, listed } = yield* openSchool({ ...serve(), within: to, version: 1 });
 			const inOrder = (atLeast: Commits) =>
 				Effect.map(
 					ada.CoursePage(

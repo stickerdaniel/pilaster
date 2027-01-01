@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as Semaphore from 'effect/Semaphore';
 import type { Listed } from './origin.ts';
 import { ListFilling } from './refusals.ts';
-import { openIsInMemory, openJournals, type Kept, type RecordStore } from './store.ts';
+import { openEventsInMemory, openJournals, type Kept, type RecordStore } from './store.ts';
 
 const LAST_ROWS_WITHIN = '1 second';
 
@@ -39,7 +39,7 @@ export const lookOf = (listed: Listed) =>
 export const isWhole = ({ lookedAt, unread }: Look) => lookedAt !== undefined && unread.size === 0;
 
 export const isFilledByDomain = ({ origin }: Listed) =>
-	Effect.map(openIsInMemory, (isInMemory) => isInMemory || origin.begins === undefined);
+	Effect.map(openEventsInMemory, (eventsInMemory) => eventsInMemory || origin.begins === undefined);
 
 export const journalFor = ({ origin }: Listed) =>
 	Effect.flatMap(openJournals, (journalOf) => journalOf(origin.aggregate));

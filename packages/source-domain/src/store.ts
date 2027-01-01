@@ -283,7 +283,7 @@ export class RecordStore extends Context.Service<
 		readonly here: HereRows;
 		readonly notices: NoticeRows;
 		readonly secretKeys: KeysNote;
-		readonly isInMemory: boolean;
+		readonly eventsInMemory: boolean;
 		readonly journalOf: (aggregate: Domain.Aggregate.Any) => Effect.Effect<Journal | undefined>;
 	}
 >()('source-domain/RecordStore') {
@@ -302,5 +302,5 @@ export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
 export const openCounts = Effect.map(RecordStore, ({ counts }) => counts);
 export const openKeysNote = Effect.map(RecordStore, ({ secretKeys }) => secretKeys);
 export const openNoticeRows = Effect.map(RecordStore, ({ notices }) => notices);
-export const openIsInMemory = Effect.map(RecordStore, ({ isInMemory }) => isInMemory);
+export const openEventsInMemory = Effect.map(RecordStore, ({ eventsInMemory }) => eventsInMemory);
 export const openJournals = Effect.map(RecordStore, ({ journalOf }) => journalOf);

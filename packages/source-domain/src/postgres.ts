@@ -817,7 +817,7 @@ export const layerPostgres = <E, R>(
 					Effect.flatMap(withDeletions, ({ sql }) => openNotices(sql))
 				),
 				secretKeys: yield* rowsIn<KeysNote>(Effect.flatMap(connected, openKeysNote)),
-				isInMemory: false,
+				eventsInMemory: false,
 				journalOf: (yield* rowsIn<Journals>(
 					Effect.map(connected, (sql) => openJournals(sql, model))
 				)).of,
