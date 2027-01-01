@@ -300,15 +300,30 @@ export const drawn = (page: Page) =>
 
 export const holdFrames = async (page: Page) => {
 	const frames = await page.evaluateHandle(() => {
-		const draw = window.requestAnimationFrame;
-		const held: FrameRequestCallback[] = [];
-		window.requestAnimationFrame = (run) => held.push(run);
+		const { requestAnimationFrame: draw, cancelAnimationFrame: cancel } = window;
+		const held = new Map<number, FrameRequestCallback>();
+		const BEYOND_THE_BROWSERS_OWN = 1_000_000;
+		let id = BEYOND_THE_BROWSERS_OWN;
+		window.requestAnimationFrame = (run) => {
+			id += 1;
+			held.set(id, run);
+			return id;
+		};
+		window.cancelAnimationFrame = (id) => {
+			if (!held.delete(id)) cancel(id);
+		};
 		const next = () => {
-			for (const run of held.splice(0)) run(performance.now());
+			const newest = id;
+			for (const [at, run] of held) {
+				if (at > newest) break;
+				held.delete(at);
+				run(performance.now());
+			}
 		};
 		const release = () => {
 			window.requestAnimationFrame = draw;
 			next();
+			window.cancelAnimationFrame = cancel;
 		};
 		return { next, release };
 	});
