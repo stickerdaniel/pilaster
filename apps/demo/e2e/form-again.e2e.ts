@@ -276,6 +276,33 @@ for (const { way, from, form, first, leave, next, behind = LIST } of LEFT)
 		await expect(surface(page, form.name)).toHaveCount(0);
 	});
 
+test('a person who opens a record at once is not led past the list when the browser goes back late', async ({
+	page,
+	start
+}) => {
+	const jumps = await holdJumps(page);
+	const tasks = await holdTasks(page, CLOSING);
+	await open(page, await start(few), { path: '/rooms' });
+	await page.getByRole('link', { name: 'Bookings' }).first().click();
+	await openNew(page);
+	await firstFocus(page);
+	await standsStill(page);
+	await jumps.hold();
+	await page.keyboard.press('Escape');
+	await expect(page.locator(CLOSING)).toHaveCount(1);
+	await page.getByRole('link', { name: ROW.link, exact: true }).press('Enter');
+	await jumps.caught();
+	await tasks.release();
+	await expect(surface(page, NEW.name)).toHaveCount(0);
+	await drawn(page);
+	await jumps.release();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(ROW.link);
+	await drawn(page);
+	await expect(page).toHaveURL(new RegExp(`${ROW.at}$`));
+	await page.goBack();
+	await expect(page).toHaveURL(new RegExp(`${LIST}$`));
+});
+
 const YARD = 'e2e/yard.html';
 const SHIFT = '/shifts/s';
 const closeLine = (page: Page) => page.evaluate(() => window.yard.close('line'));
