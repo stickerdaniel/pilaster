@@ -96,7 +96,6 @@ import {
 	stillTold,
 	suggestedIn,
 	typedIn,
-	valueIn,
 	valuesAt,
 	wholeTitleOf,
 	withoutRefused,
@@ -112,7 +111,6 @@ import {
 	Before,
 	doneWith,
 	labelsOf,
-	SECRETS_CLOSED,
 	surfaceTitle,
 	TypedAhead,
 	valuesOf,
@@ -351,6 +349,8 @@ const chosenRecords = <Msg>(
 		);
 };
 
+const NO_KEY = 'The server lacks its key, so nobody can change this. The other fields will save.';
+
 export type InputNeeds = ReadChoices | AsksSource;
 
 export interface FormInLook<Msg> {
@@ -574,14 +574,14 @@ export const recordFormOf = (
 		const { field, lines } = entry;
 		const { id, title, help, follows, textOf } = field;
 		if (lines) return help;
+		if (field.kind === 'secret') return help;
 		if (field.kind === 'file' && [model.drafts[id], before].includes('')) return help;
 		const isEdited = before !== undefined && model.drafts[id] !== before;
 		if (model.row && actionIn(model) === kit.update && isEdited) {
 			const owner = ownerOf(entry);
 			const lasting = kit.lastingIn([owner]);
-			const isSet = field.kind === 'secret' && valueIn(model.row.record, field) != null;
 			return [
-				`Was ${isSet ? 'set' : textOf(before, model.base.labels[id]) || 'empty'}`,
+				`Was ${textOf(before, model.base.labels[id]) || 'empty'}`,
 				...(lasting === '' ? [] : [lasting])
 			].join('. ');
 		}
@@ -1731,7 +1731,7 @@ export const recordFormOf = (
 					optional,
 					busy,
 					autofocus: !paged && entry === first,
-					help: isLost ? undefined : isShut ? SECRETS_CLOSED : help[id],
+					help: isLost ? undefined : isShut ? NO_KEY : help[id],
 					reserved: isLost ? undefined : notes[id],
 					error: clash ? undefined : problem?.message,
 					repeats: noted !== id,
@@ -1758,7 +1758,7 @@ export const recordFormOf = (
 								label: labels[id],
 								missing: lacking.includes(field),
 								readOnly: isLocked,
-								keeps: entry.mayBeLeftOut,
+								keeps: entry.mayBeLeftOut && row !== null,
 								invalid: problem !== undefined && !clash,
 								told: toldIn(id),
 								onKept: keptAt(id),

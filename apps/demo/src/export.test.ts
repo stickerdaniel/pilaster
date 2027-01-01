@@ -11,6 +11,7 @@ import { fieldTypes } from '#repo/fields';
 import { bindFields } from '#repo/fields/internal';
 import { pagesOf } from '#repo/ui';
 import { entryOf, kitOf } from '#repo/ui/internal';
+import { Accounts } from './accounts/Accounts.ts';
 import { bookOf } from '../../../packages/ui/src/import/book.ts';
 import { takesOf } from '../../../packages/ui/src/import/takes.ts';
 import { holds } from './acting.ts';
@@ -473,7 +474,7 @@ class Dear extends Admin.Metric('Dear', {
 }) {}
 class QuotedAdmin extends Admin.Panel('QuotedAdmin', {
 	serves: DemoApi,
-	resources: [Bookings, Rooms, Repairs, Parts, Checklists, Firms, Quotes, Locations],
+	resources: [Bookings, Rooms, Repairs, Parts, Accounts, Checklists, Firms, Quotes, Locations],
 	cards: [
 		{ inRowsOf: Repairs, through: 'repair', metrics: [Asked, Offered] },
 		{ inRowsOf: Repairs, through: 'repair', metrics: [Dear], as: 'boolean' }

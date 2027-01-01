@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf } from '#repo/ui';
+import { Accounts } from './accounts/Accounts.ts';
 import { holds } from './acting.ts';
 import { Bookings } from './bookings/Bookings.ts';
 import { personWith } from './ChoosePerson.ts';
@@ -56,7 +57,7 @@ const showing = (...metrics: readonly Admin.AnyMetric[]) =>
 	pagesOf(
 		class extends Admin.Panel('TestAdmin', {
 			serves: DemoApi,
-			resources: [Bookings, Rooms, Repairs, Parts, Locations, Checklists, Firms, Quotes],
+			resources: [Bookings, Rooms, Repairs, Parts, Locations, Accounts, Checklists, Firms, Quotes],
 			dashboards: [class extends Admin.Dashboard('Overview', { metrics }) {}]
 		}) {},
 		{

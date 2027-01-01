@@ -82,9 +82,6 @@ export type AnyRow = Row<AnyResource> & {
 	readonly secrets?: Found<AnyResource>['secrets'];
 };
 
-export const SECRETS_CLOSED =
-	'The server cannot open or save it now. Whoever runs the server finds the reason in its log.';
-
 export type AnyFound = Found<AnyResource>;
 export type Values = Readonly<Record<string, unknown>>;
 export interface State {

@@ -1,6 +1,7 @@
 import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf } from '#repo/ui';
+import { Accounts } from '../accounts/Accounts.ts';
 import { DemoApi } from '../api.ts';
 import { holds } from '../acting.ts';
 import { Bookings } from '../bookings/Bookings.ts';
@@ -37,7 +38,17 @@ export class InternalCost extends Admin.Metric('InternalCost', {
 	goal: 10_000
 }) {}
 
-const resources = [Bookings, Rooms, Repairs, Parts, Locations, Checklists, Firms, Quotes] as const;
+const resources = [
+	Bookings,
+	Rooms,
+	Repairs,
+	Parts,
+	Locations,
+	Accounts,
+	Checklists,
+	Firms,
+	Quotes
+] as const;
 
 export const numbersPages = (cards: readonly Admin.AnyCard[]) =>
 	pagesOf(

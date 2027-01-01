@@ -7,6 +7,7 @@ import {
 	codeAggregates,
 	RoomCalendar
 } from './booking.ts';
+import { Accounts } from './accounts/Accounts.ts';
 import { CalendarLinks, RoomLink } from './calendar-link.ts';
 import { PersonRecord, TeamRecord } from './directory.ts';
 import { Checklists } from './checklists/Checklists.ts';
@@ -33,7 +34,16 @@ import {
 } from './queries.ts';
 import { BookingIndex, DirectoryIndex } from './indexes.ts';
 
-export const resources = Records.all(Rooms, Repairs, Parts, Locations, Checklists, Firms, Quotes);
+export const resources = Records.all(
+	Rooms,
+	Repairs,
+	Parts,
+	Locations,
+	Accounts,
+	Checklists,
+	Firms,
+	Quotes
+);
 
 export class Demo extends Domain.Model('Demo', {
 	aggregates: [

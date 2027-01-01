@@ -57,6 +57,7 @@ export { ChevronUpIcon, GripVerticalIcon } from './shadcn/order-icons.ts';
 export { DownloadIcon } from './shadcn/download-icon.ts';
 export { CameraIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './shadcn/file-icons.ts';
 export { Input } from './shadcn/input.ts';
+export { KeyIcon } from './shadcn/key-icon.ts';
 export { Kbd } from './shadcn/kbd.ts';
 export { Popover, PopoverContent } from './shadcn/popover.ts';
 export { Progress } from './shadcn/progress.ts';
