@@ -236,6 +236,13 @@ export const panelQueries = (
 						notices: mark !== undefined && pulse !== undefined,
 						waiting: waiting !== undefined
 					})
+				).pipe(
+					Layer.tap((answers) =>
+						ReadServed.get({}).pipe(
+							Effect.provide(answers),
+							Effect.provideService(Query.Cache, cache)
+						)
+					)
 				),
 				ReadPulse.toLayer((args) =>
 					Effect.flatMap(Clock.currentTimeMillis, (asked) =>
