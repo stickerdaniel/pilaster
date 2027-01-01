@@ -205,5 +205,6 @@ A mistake in a declaration stops the server and the page of `bunx vite` at the s
 - [Rights](rights.md): who sees and changes what
 - [Storage](storage.md): Postgres in place of the memory
 - [Files](files.md): a bucket or a folder of your own
+- [Another program](another-program.md): a website, a tablet or a script that uses the same records
 - [Agents](agents.md): your records as tools over MCP
 - [Limits](limits.md): what version 0.1 leaves out

@@ -247,7 +247,7 @@ export class Bikes extends Records.Resource('Bikes', {
 - When two people book the same days at the same moment, the server takes the first booking and refuses the second.
 - A bike holds at most 200 bookings, so take the old ones out. Nobody can search or filter the bookings of all bikes in one list.
 
-When a booking has to be a [record of its own](resources.md#when-a-part-is-a-record-of-its-own), the generated commands cannot compare it with the others. Write an aggregate by hand that keeps the days of each bike, as `FactoryName` keeps each name once in [Fields](fields.md#create-a-missing-record).
+When a booking has to be a [record of its own](resources.md#when-a-part-is-a-record-of-its-own), the generated commands cannot compare it with the others. Write an aggregate by hand that keeps the days of each bike, as `FactoryName` keeps the names of new factories in [Fields](fields.md#create-a-missing-record). It hears only of the days that a command of yours gives it. The generated commands pass it by, so a change in the form of a booking can still take days that are gone.
 
 ## Run it on the click
 
