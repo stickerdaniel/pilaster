@@ -1,4 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
+import { format } from 'node:util';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
@@ -364,7 +365,7 @@ test('a new role leaves everything that the browser keeps of the person', () =>
 test('a person who does not fit the class leaves the rest of the pulse, and no value of theirs is in the log', () => {
 	const lines: string[] = [];
 	const spies = (['log', 'error'] as const).map((level) =>
-		vi.spyOn(console, level).mockImplementation((...told) => void lines.push(told.join()))
+		vi.spyOn(console, level).mockImplementation((...told) => void lines.push(format(...told)))
 	);
 	return run(
 		Effect.gen(function* () {
@@ -384,6 +385,7 @@ test('a person who does not fit the class leaves the rest of the pulse, and no v
 			}
 			expect(whoStands(session)).toContain(`${nameOf(ADA)}Office`);
 			expect(lines.join('\n')).toContain('teamIds');
+			expect(lines.join('\n')).toContain(`person: '${ADA}'`);
 			expect(lines.join('\n')).not.toContain('Quagga');
 		})
 	).finally(() => spies.forEach((spy) => spy.mockRestore()));
@@ -466,11 +468,12 @@ test('a tab of the release before leaves the open form of a newer tab, and the t
 			const row = { ...personWith(ADA), name: 'Ada Moor' };
 			yield* changePerson(ADA, { name: 'Ada Moor' });
 			yield* old.learn(yield* knownTo(old), row);
-			expect(keptIn(signedIn).person).toEqual({ id: ADA, name: 'Ada Moor' });
+			expect(keptIn(signedIn).person).toEqual(row);
 			yield* session.hold(['PilasterPulse']);
 			yield* session.setVisible(false);
 			yield* session.setVisible(true);
 			yield* session.settled;
+			expect(whoStands(session)).toContain('Ada MoorOffice');
 			yield* session.expect(reason).toHaveValue('Pitch rehearsal');
 			yield* session.expect(signIn).toBeAbsent();
 			yield* session.answered;
@@ -505,17 +508,64 @@ test.each([
 	)
 );
 
-test('a newer tab keeps its session over a reload, also when a change was taken back before it asked', () =>
+const personIn = Effect.gen(function* () {
+	const store = yield* KeyValueStore.KeyValueStore;
+	const kept = JSON.parse((yield* store.get('session')) ?? 'null') as { readonly person: unknown };
+	return kept.person;
+});
+const asOffice = { ...ada, role: 'office' };
+
+test('a newer tab keeps its session when the stored person does not fit its class, and writes the person again', () =>
 	run(
 		Effect.gen(function* () {
+			const store = yield* KeyValueStore.KeyValueStore;
 			const withRole = Schema.Struct({ ...Ada, role: Schema.String });
-			const asOffice = { ...ada, role: 'office' };
 			const newer = yield* startedWith(withRole);
 			yield* newer.signIn({ person: asOffice, token: 'first' });
-			const old = yield* startedWith(Schema.Struct(Ada));
-			yield* old.learn(yield* knownTo(old), { ...asOffice, name: 'Ada Moor' });
+			yield* store.set('session', JSON.stringify({ person: ada, token: 'first' }));
 			yield* newer.followStore;
 			yield* newer.learn(yield* knownTo(newer), asOffice);
+			expect(yield* isSignedIn(newer)).toBe(true);
 			expect(yield* isSignedIn(yield* startedWith(withRole))).toBe(true);
 		}).pipe(Effect.provide(KeyValueStore.layerMemory))
 	));
+
+const withOptionalRole = Schema.Struct({ ...Ada, role: Schema.optionalKey(Schema.String) });
+
+test('a tab of the release before keeps the field that it does not know', () =>
+	run(
+		Effect.gen(function* () {
+			const newer = yield* startedWith(withOptionalRole);
+			yield* newer.signIn({ person: asOffice, token: 'first' });
+			const old = yield* startedWith(Schema.Struct(Ada));
+			yield* old.learn(yield* knownTo(old), { ...ada, name: 'Ada Moor' });
+			yield* newer.followStore;
+			const { person } = yield* knownTo(newer);
+			expect(JSON.parse(person)).toEqual({ ...asOffice, name: 'Ada Moor' });
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+test('a field that the server takes away is gone in the store when the class knows it', () =>
+	run(
+		Effect.gen(function* () {
+			const sessions = yield* startedWith(withOptionalRole);
+			yield* sessions.signIn({ person: asOffice, token: 'first' });
+			yield* sessions.learn(yield* knownTo(sessions), ada);
+			expect(yield* personIn).toEqual(ada);
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	));
+
+test.each([
+	{ what: 'person', person: { id: 'bo', name: 'Bo' }, token: 'first' },
+	{ what: 'session', person: ada, token: 'second' }
+])('a tab of the release before gives no field to another $what', ({ person, token }) =>
+	run(
+		Effect.gen(function* () {
+			const newer = yield* startedWith(withOptionalRole);
+			yield* newer.signIn({ person: asOffice, token: 'first' });
+			const old = yield* startedWith(Schema.Struct(Ada));
+			yield* old.signIn({ person, token });
+			expect(yield* personIn).toEqual(person);
+		}).pipe(Effect.provide(KeyValueStore.layerMemory))
+	)
+);
