@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { Component, Mount, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
+import { HoldPressBeside } from './hold-press.ts';
 import type { DialogParts } from './shadcn/dialog.ts';
 
 const popupBeside = (marker: HTMLElement) =>
@@ -59,6 +60,7 @@ export const PopupPortal = <Msg, R = never>(
 			.portal(h.div)
 			?.children(
 				contents(),
+				parts.open && h.span.key('hold').onMount(HoldPressBeside()),
 				parts.open && h.span.key('opener').onMount(KeepOpener()),
 				parts.open &&
 					(shows !== undefined || by() === 'keyboard') &&
