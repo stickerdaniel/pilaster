@@ -165,6 +165,7 @@ interface Rules {
 
 const AT_ONCE = { concurrency: 8 } as const;
 const HELD_FOR = 3_600_000;
+const LEAST_LEFT = 300_000;
 const MOST_PLACES = DIGITS.length ** TIME;
 const TIMES = ['createdAt', 'changedAt', 'archivedAt'] as const;
 const LATE = 'This time lies ahead of the clock of the server.';
@@ -407,10 +408,10 @@ export const bringWith = ({
 
 	const takenText = (id: string) => `${name} ${id} has this value, and no two may have the same.`;
 
-	const claim = (record: Recorded, commandId: string): Effect.Effect<Problem | undefined> =>
+	const claim = (record: Recorded, commandId: string): Effect.Effect<Problem | number> =>
 		Effect.gen(function* () {
 			const prints = printsIn(unique, record);
-			if (prints.length === 0) return undefined;
+			if (prints.length === 0) return Infinity;
 			const { seenBy } = yield* Effect.promise(() => import('./taken-live.ts'));
 			const seen = yield* Effect.forEach(prints, (each) =>
 				seenBy({ ...each, aggregate: () => aggregate as never, shown, record })
@@ -420,7 +421,8 @@ export const bringWith = ({
 				if (other !== undefined) return [at(field, takenText(other))];
 				return isFilling ? [at(field, FILLING)] : [];
 			});
-			if (problems.length > 0) return problems[0];
+			const [problem] = problems;
+			if (problem) return problem;
 			const until = (yield* Clock.currentTimeMillis) + HELD_FOR;
 			const taken = (yield* hostOf(PilasterTaken)) as unknown as Hosted;
 			const { id, revision } = record;
@@ -430,7 +432,7 @@ export const bringWith = ({
 					[new PilasterValueTaken({ by: [...beside, id], revision, until })],
 					{ commandId: `${commandId}/${id}/${turn}`, expectedVersion: turn }
 				);
-			return undefined;
+			return until;
 		}).pipe(
 			Effect.catchTags({
 				UnexpectedVersion: () => claim(record, commandId),
@@ -443,9 +445,11 @@ export const bringWith = ({
 			Effect.gen(function* () {
 				const state = yield* host.get(record.id);
 				if (deletedIn(state) || isHeld(state)) return 'there' as const;
-				const problem = yield* claim(record, commandId);
-				if (problem) return problem;
-				yield* host.import(record.id, eventsOf(row, yield* sealed(row, record), by), {
+				const until = yield* claim(record, commandId);
+				if (typeof until === 'object') return until;
+				const events = eventsOf(row, yield* sealed(row, record), by);
+				if (until - (yield* Clock.currentTimeMillis) < LEAST_LEFT) return yield* from(version);
+				yield* host.import(record.id, events, {
 					commandId: `${commandId}/${record.id}`,
 					expectedVersion: version
 				});

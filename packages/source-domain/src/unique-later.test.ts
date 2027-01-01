@@ -205,6 +205,61 @@ describe('brought', () => {
 		)
 	);
 
+	test.each([
+		['the person who took it keeps it', true, { brought: 0, holders: ['typed'] }],
+		['it holds the value for another hour', false, { brought: 1, holders: ['brought'] }]
+	] as const)('when a script wakes up after its hour, %s', (_, isTaken, wanted) =>
+		run(
+			Effect.gen(function* () {
+				const time = yield* makeTime;
+				yield* Effect.gen(function* () {
+					const serve = yield* clubOn(postgres);
+					const reached = yield* Deferred.make<void>();
+					const isOpen = yield* Deferred.make<void>();
+					const { ada, here, MemberRecord, holdersOf } = yield* serve({
+						hold: (object, method) =>
+							method === 'importEvents' && object.includes('/Member/number/')
+								? Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(isOpen))
+								: Effect.void
+					});
+					const bringing = yield* Effect.forkChild(
+						here(MemberRecord.bring([{ ...row, number: 7 }], { commandId: 'move' }))
+					);
+					yield* Deferred.await(reached);
+					yield* time.jump('61 minutes');
+					if (isTaken) yield* ada.CreateMember(typed);
+					yield* Deferred.succeed(isOpen, undefined);
+					const { brought } = yield* Fiber.join(bringing);
+					yield* Effect.flip(ada.CreateMember({ id: 'last', name: 'L', email: X }));
+					expect({ brought, holders: yield* holdersOf(X, ['brought', 'typed', 'last']) }).toEqual(
+						wanted
+					);
+				}).pipe(Effect.provideService(Clock.Clock, time.clock));
+			})
+		)
+	);
+
+	test.each([
+		['the same row', 'brought', 0],
+		['the same value under two IDs', 'other', 1]
+	])('two scripts that bring %s at once leave one member', (_, id, leftOut) =>
+		run(
+			Effect.gen(function* () {
+				const serve = yield* clubOn(postgres);
+				const { here, MemberRecord, holdersOf, recordOf } = yield* serve();
+				const ends = yield* Effect.forEach(
+					[row, { ...row, id }],
+					(each) => here(MemberRecord.bring([each], { commandId: 'move' })),
+					{ concurrency: 2 }
+				);
+				expect(ends.flatMap(({ left }) => left)).toHaveLength(leftOut);
+				const [holder = '', ...others] = yield* holdersOf(X, ['brought', 'other']);
+				expect(others).toEqual([]);
+				expect(yield* recordOf(holder)).toMatchObject({ email: X, revision: 1 });
+			})
+		)
+	);
+
 	test('a script that stopped halfway goes on at once', () =>
 		run(
 			Effect.gen(function* () {
