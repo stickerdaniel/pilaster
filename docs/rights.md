@@ -130,6 +130,8 @@ With the right, all of it comes back, and the form saves what they typed, also w
 
 The role in the browser decides only what the admin shows. The server checks the right on each request, so a person who writes another role into their browser reads and changes nothing more.
 
+While the row of a person does not fit the class, the page keeps their last role, and the log names their `id` and the field.
+
 ## Which records a person sees
 
 `sees` answers with a filter. A clerk sees the vouchers of their own shop. The server applies it to the list, the search, the counts, the page, the history and the choices of a relation. A record outside of it answers like a record that does not exist, with two exceptions:

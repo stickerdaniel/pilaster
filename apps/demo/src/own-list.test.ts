@@ -258,6 +258,10 @@ test('the field finds a name whose marks a person leaves out, and marks the whol
 			expect(inPanel(session)).toEqual([expect.stringMatching(/^Große Straßen/)]);
 			const marked = Locator.inside(PANEL, Locator.tag('b'));
 			expect(session.root.all(marked).map(Locator.textOf)).toEqual(['Straße']);
+			yield* session.type(FIELD, 'strassen grosse');
+			yield* session.settled;
+			expect(inPanel(session)).toEqual([expect.stringMatching(/^Große Straßen/)]);
+			expect(session.root.all(marked).map(Locator.textOf)).toEqual(['Große', 'Straßen']);
 			yield* session.type(FIELD, 'hofe');
 			yield* session.settled;
 			expect(inPanel(session)).toEqual([expect.stringMatching(/^Höfe/)]);

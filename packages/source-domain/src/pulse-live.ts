@@ -135,7 +135,7 @@ export const pulseLive = (
 					],
 					{ concurrency: 'unbounded' }
 				);
-				const told = yield* orLeftOut(toldTo(person));
+				const told = yield* Effect.annotateLogs(orLeftOut(toldTo(person)), 'person', person.id);
 				return {
 					...(here && { here }),
 					...(team !== undefined && { team }),

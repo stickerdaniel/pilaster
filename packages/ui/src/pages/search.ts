@@ -25,7 +25,7 @@ import {
 } from '#repo/components/internal';
 import { SearchAgain, searchQueries } from '../resource/search-queries.ts';
 import type { Desk } from './desk.ts';
-import { foundIn } from './found-in.ts';
+import { partsIn } from './found-in.ts';
 import { entriesOf, isLong } from '../menu-rows.ts';
 import { menuOf } from './menu.ts';
 import type { Navigation } from './navigation.ts';
@@ -91,12 +91,10 @@ const OpenMarkedInTab = onMarked('OpenMarkedInTab', ({ href }) => {
 const PLACEHOLDER = 'Search records, pages and actions...';
 const MUTED = 'text-muted-foreground';
 
-const withFound = (h: H, text: string, found = ''): Contents => {
-	const parts = foundIn(text, found);
-	if (!parts) return [text];
-	const [before, part, after] = parts;
-	return [before, h.span.class('font-medium text-foreground').children(part), after];
-};
+const withFound = (h: H, text: string, found = ''): Contents =>
+	partsIn(text, found).map((part) =>
+		part.isFound ? h.span.class('font-medium text-foreground').children(part.text) : part.text
+	);
 
 const rowView = (h: H, parts: Parts, row: Row) => {
 	const { id, title, lang, meta = '', found, badge, icon, goal, waits } = row;

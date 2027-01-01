@@ -17,6 +17,7 @@ const SERVER = new URL('./testing/report-server.ts', import.meta.url).pathname;
 const { WAITS = '0.1 0.3 0.6', LASTS = '3', GOES_ON = '0.2', STAYS = '3' } = process.env;
 
 const LONG = 300_000;
+const AN_HOUR = '3600';
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -25,7 +26,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
 
-const opened = Effect.gen(function* () {
+const openedWith = Effect.fnUntraced(function* (waits: string) {
 	const schema = `ends_${crypto.randomUUID().replaceAll('-', '')}`;
 	const folder = yield* temporary;
 	const context = yield* Layer.build(
@@ -49,7 +50,7 @@ const opened = Effect.gen(function* () {
 				DATABASE_URL: Redacted.value(postgres.url),
 				SCHEMA: schema,
 				FOLDER: folder,
-				WAITS,
+				WAITS: waits,
 				LASTS,
 				GOES_ON
 			},
@@ -83,6 +84,7 @@ const opened = Effect.gen(function* () {
 		);
 	return { start, run, ended, isOver: () => isOver };
 });
+const opened = openedWith(WAITS);
 
 const supervised = (
 	{ start, isOver }: Pick<Effect.Success<typeof opened>, 'start' | 'isOver'>,
@@ -123,14 +125,28 @@ test(
 );
 
 test(
-	'Stop between two attempts ends such a work earlier',
+	'Stop between two attempts ends such a work before the wait is over',
 	() =>
 		Effect.gen(function* () {
-			const { start, ended } = yield* opened;
+			const { start, ended } = yield* openedWith(AN_HOUR);
 			const first = start('start', 'killer', 'kills');
 			yield* Effect.promise(() => first.ended);
 			const second = start('stop', 'killer');
 			expect((yield* ended('killer')).end).toEqual({ how: 'canceled', reason: null });
+			expect(second.words).not.toContain('begun');
+		}).pipe(Effect.scoped, Effect.runPromise),
+	LONG
+);
+
+test(
+	'Stop in the last moment of a server ends the work before another attempt',
+	() =>
+		Effect.gen(function* () {
+			const { start, ended } = yield* openedWith('0');
+			const first = start('start', 'late', 'stopped');
+			yield* Effect.promise(() => first.ended);
+			const second = start();
+			expect((yield* ended('late')).end).toEqual({ how: 'canceled', reason: null });
 			expect(second.words).not.toContain('begun');
 		}).pipe(Effect.scoped, Effect.runPromise),
 	LONG
