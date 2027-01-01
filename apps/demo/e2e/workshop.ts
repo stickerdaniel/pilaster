@@ -25,7 +25,7 @@ const handleOn = ({
 		line.isDown = true;
 	},
 	beforeSave: (changes: Parameters<typeof changeRental>[0]) => {
-		line.before = Effect.orDie(changeRental(changes));
+		line.before = Effect.andThen(Effect.orDie(changeRental(changes)), Latch.await(answers));
 	},
 	sent: () => [...sent],
 	asked: () => [...asked]

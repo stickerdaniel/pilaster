@@ -512,7 +512,10 @@ const inConflict = async (
 ) => {
 	for (const [name, draft] of Object.entries(typed)) await input(page, name).fill(draft);
 	await page.evaluate((given) => window.workshop.beforeSave(given), changes);
+	await page.evaluate(() => window.workshop.hold());
 	await button(page, 'Save').click();
+	await expect(page.locator('main')).toContainText('99');
+	await page.evaluate(() => window.workshop.answer());
 	await expect(page.getByRole('button', { name: /^Use 99/ })).toBeVisible();
 };
 
