@@ -8,7 +8,7 @@ import { emailSignIn, SignInRefused } from '#repo/ui';
 import { tokenOf } from './acting.ts';
 import { ChoosePerson, personWith } from './ChoosePerson.ts';
 import { generateFixtures, threeBookings } from './fixtures.ts';
-import { button, visit } from './testing/app.ts';
+import { button, headOf, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
 
 const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
@@ -148,7 +148,6 @@ test('a person who does not fit the class opens nothing, and no line of the log 
 	expect(lines.join()).not.toContain(token);
 });
 
-const heading = HtmlLocator.role('heading', { level: 2 });
 const byEmail = emailSignIn(() => ada);
 
 for (const { kind, signIn } of [
@@ -159,11 +158,11 @@ for (const { kind, signIn } of [
 		Effect.gen(function* () {
 			const { url } = yield* startDemo(threeBookings(set));
 			for (const { logo, says } of [
-				{ logo: undefined, says: 'Sign in to Acme admin' },
-				{ logo: '/logo.svg', says: 'Sign in' }
+				{ logo: undefined, says: ['Sign in to Acme admin'] },
+				{ logo: '/logo.svg', says: ['Sign in', 'Sign in to open the admin.'] }
 			]) {
 				const atSignIn = { title: 'Acme admin', logo };
 				const session = yield* visit(url, { person: null, signIn, atSignIn });
-				yield* session.expect(heading).toHaveText(says);
+				expect(headOf(session)).toEqual(says);
 			}
 		}).pipe(Effect.scoped, Effect.runPromise));

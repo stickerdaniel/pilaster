@@ -441,3 +441,11 @@ export const endingFor = (query: string) => {
 			isOver && tag === query ? body.replace(/"exit":\{"_tag":"Success".*\}\}/s, refused) : body
 	};
 };
+
+export const headOf = ({ root }: Pick<Effect.Success<ReturnType<typeof visit>>, 'root'>) =>
+	root
+		.all(HtmlLocator.role('alertdialog'))
+		.flatMap((node) =>
+			'attrs' in node ? [node.attrs?.['aria-labelledby'], node.attrs?.['aria-describedby']] : []
+		)
+		.flatMap((id) => (id ? [root.all(Locator.attr('id', id)).map(Locator.textOf).join()] : []));

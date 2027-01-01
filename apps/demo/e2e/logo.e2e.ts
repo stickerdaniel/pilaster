@@ -65,6 +65,7 @@ for (const { kind, title, path, file, first } of [
 
 		await signOut(page);
 		await expect(heading(page)).toHaveText('Sign in');
+		await expect(signIn(page)).toHaveAccessibleDescription('Sign in to open the admin.');
 		const above = signs(signIn(page)).first();
 		await expect(above).toBeVisible();
 		await expect.poll(() => isDrawn(above)).toBe(true);
@@ -93,6 +94,11 @@ test('a panel without a logo shows its title alone, over the icons of the menu',
 	await expect(title).toHaveText('Sign in to Lodge');
 	await expect(page).toHaveTitle('Sign in to Lodge');
 	await expect(signs(signIn(page).locator('div', { has: title }))).toHaveCount(0);
+	const [whole, own] = await title.evaluate((title) =>
+		[title.parentElement, title].map((part) => part?.getBoundingClientRect().height)
+	);
+	expect(whole).toBe(own);
+	await expect(signIn(page)).not.toHaveAttribute('aria-describedby');
 });
 
 test.describe('on a phone of 320 px', () => {
