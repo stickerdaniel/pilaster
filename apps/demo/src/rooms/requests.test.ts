@@ -3,13 +3,13 @@ import type * as Scope from 'effect/Scope';
 import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
-import { generateFixtures } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 
 const HOUR = 3_600_000;
 const [OFFICE, RECEPTION] = ['1', '10'];
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set } = Effect.runSync(generateRecords());
 const [booking] = set.bookings as [(typeof set.bookings)[number]];
 const rooms = set.rooms.filter(({ status, icom }) => status === 'open' && !icom);
 const [oak, elm] = rooms as [(typeof rooms)[number], (typeof rooms)[number]];

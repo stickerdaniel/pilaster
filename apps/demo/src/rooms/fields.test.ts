@@ -7,13 +7,13 @@ import { expect, test } from 'vitest';
 import { screenOf } from '#repo/core/internal';
 import { DemoAdmin } from '../admin.ts';
 import { personWith } from '../ChoosePerson.ts';
-import { generateFixtures } from '../fixtures.ts';
+import { generateRecords } from '../testing/records.ts';
 import { RoomAdded } from '../room.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
 import { Rooms } from './Rooms.ts';
 
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set } = Effect.runSync(generateRecords());
 const few = { ...set, bookings: [], repairs: [] };
 
 const [studio] = set.rooms;

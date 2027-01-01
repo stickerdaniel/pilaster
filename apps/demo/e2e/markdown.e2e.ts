@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { firstFocus, manifest, open, set, test, visit } from './demo.ts';
+import { firstFocus, manifest, open, quotedSet, set, test, visit } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 8) };
+const few = { ...quotedSet, bookings: set.bookings.slice(0, 8) };
 const [target] = set.repairs as [(typeof set.repairs)[number]];
 const withText = (description: string) => ({
 	...few,

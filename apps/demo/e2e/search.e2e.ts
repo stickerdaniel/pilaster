@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
-import { set, open, standsStill, test } from './demo.ts';
+import { quotedSet, set, open, standsStill, test } from './demo.ts';
 
-const few = { ...set, bookings: set.bookings.slice(0, 40) };
+const few = { ...quotedSet, bookings: set.bookings.slice(0, 40) };
 const [room, other] = set.rooms.filter(({ status }) => status === 'open') as [
 	(typeof set.rooms)[number],
 	(typeof set.rooms)[number]

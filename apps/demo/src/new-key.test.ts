@@ -9,12 +9,12 @@ import * as Admin from '#repo/core';
 import { fieldTypes } from '#repo/fields';
 import { pagesOf, queriesOf } from '#repo/ui';
 import { CurrentPerson, holds, MayOpenRooms } from './acting.ts';
-import { generateFixtures } from './fixtures.ts';
+import { generateRecords } from './testing/records.ts';
 import { button, surface, visit } from './testing/app.ts';
 import { startDemo } from './testing/server.ts';
 import { readsWith, sourceOf } from './testing/street.ts';
 
-const { set } = Effect.runSync(generateFixtures(Date.UTC(2027, 0, 4, 12), 1000));
+const { set } = Effect.runSync(generateRecords());
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 const RECEPTION = '10';
 const [room] = set.rooms as [(typeof set.rooms)[number]];
