@@ -15,9 +15,6 @@ import {
 	cn,
 	Dialog,
 	DialogContent,
-	Drawer,
-	DrawerContent,
-	DrawerHandle,
 	Icon,
 	isInPlace,
 	XIcon,
@@ -34,12 +31,14 @@ import {
 import { HEADING, PAGE } from '../pages/parts.ts';
 import { whoEdits } from '../pages/who-edits.ts';
 import { blockLeaving } from './block-leaving.ts';
+import { awaitsDrawer, lateDrawer, loadDrawer, NARROW } from './late-drawer.ts';
 import { Run } from './run.ts';
 
 export const SurfaceMessage = UiSchema.TaggedEnum({
 	Placed: {},
 	Opened: {},
 	ChangedPhone: { phone: Schema.Boolean },
+	BroughtDrawer: {},
 	ChangedWide: { wide: Schema.Boolean },
 	RequestedLeave: { attempt: Schema.NullOr(Router.Attempt) },
 	ClickedKeep: {},
@@ -102,11 +101,16 @@ type SurfaceParts = Pick<DialogParts, 'title' | 'description' | 'close' | 'initi
 const SurfaceModel = Schema.Struct({
 	placed: Schema.Boolean,
 	phone: Schema.Boolean,
+	drawer: Schema.Boolean,
 	wide: Schema.Boolean,
 	leaving: Schema.NullOr(Schema.Struct({ attempt: Schema.NullOr(Router.Attempt) })),
 	released: Schema.Boolean,
 	closing: Schema.Boolean
 });
+
+const BringDrawer = Command.make('BringDrawer', {}, () =>
+	Effect.as(Effect.promise(loadDrawer), SurfaceMessage.BroughtDrawer())
+);
 
 const leave = (
 	$: Component.Update<
@@ -210,6 +214,7 @@ export const surfaceOf = (
 		init: () => ({
 			placed: false,
 			phone: false,
+			drawer: false,
 			wide: true,
 			leaving: null,
 			released: false,
@@ -224,9 +229,16 @@ export const surfaceOf = (
 				: undefined;
 		},
 		update: {
-			Placed: ($) => $.set({ ...$.model, placed: true }).emit(SurfaceEvents.Placed()),
+			Placed: ($) =>
+				$.set({ ...$.model, placed: true, drawer: lateDrawer() !== undefined }).emit(
+					SurfaceEvents.Placed()
+				),
 			Opened: ($) => $.set({ ...$.model, leaving: null, released: false, closing: false }),
-			ChangedPhone: ($, { phone }) => $.set({ ...$.model, phone }),
+			ChangedPhone: ($, { phone }) => {
+				const next = $.set({ ...$.model, phone });
+				return phone && !lateDrawer() ? next.run(BringDrawer.make({})) : next;
+			},
+			BroughtDrawer: ($) => $.set({ ...$.model, drawer: lateDrawer() !== undefined }),
 			ChangedWide: ($, { wide }) => $.set({ ...$.model, wide }),
 			RequestedLeave: ($, { attempt }) => {
 				if ($.props.run._tag === 'Sending') return $.model;
@@ -261,13 +273,15 @@ export const surfaceOf = (
 			SettledClosed: ($) => $.emit(SurfaceEvents.Settled())
 		},
 		subscriptions: ({ props: { open, keeps, dirty, run }, model: { released, closing } }) => [
-			HtmlSubscription.onMediaQuery('(width < 48rem)', (phone) =>
-				SurfaceMessage.ChangedPhone({ phone })
-			),
+			HtmlSubscription.onMediaQuery(NARROW, (phone) => SurfaceMessage.ChangedPhone({ phone })),
 			HtmlSubscription.onMediaQuery('(width >= 80rem)', (wide) =>
 				SurfaceMessage.ChangedWide({ wide })
 			),
-			Subscription.make('placed', [], () => Stream.succeed(SurfaceMessage.Placed())),
+			Subscription.make('placed', [], () =>
+				awaitsDrawer()
+					? Stream.fromEffect(Effect.as(Effect.promise(loadDrawer), SurfaceMessage.Placed()))
+					: Stream.succeed(SurfaceMessage.Placed())
+			),
 			open &&
 				!released &&
 				(dirty || run._tag === 'Sending') &&
@@ -298,13 +312,15 @@ export const surfaceOf = (
 		view
 	});
 
-export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
+export const Surface = surfaceOf((h, { placed, phone, drawer, wide, leaving }) => {
 	const { shape, docks, framed, title, text, answered, late, holds, startsAt, run, who } = h.props;
 	const open = h.props.open && placed;
 	const sending = run._tag === 'Sending';
 	const refused = run._tag === 'Refused';
 	const paged = shape === 'page';
-	const frame = phone && !paged ? 'sheet' : shape === 'panel' && docks && wide ? 'docked' : shape;
+	const sheet = phone && drawer && !paged ? lateDrawer() : undefined;
+	const beside = shape === 'panel' && docks && wide ? 'docked' : shape;
+	const frame = sheet ? 'sheet' : beside;
 	const panel = frame === 'panel' || frame === 'docked';
 	const inBar = framed || paged;
 	const told = who !== null && (who.count > 0 || who.editsElsewhere);
@@ -463,7 +479,7 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 	};
 
 	const content = (parts: SurfaceParts): Contents => [
-		frame === 'sheet' && DrawerHandle(h),
+		sheet?.DrawerHandle(h),
 		form(parts),
 		frame !== 'sheet' &&
 			!paged &&
@@ -479,24 +495,24 @@ export const Surface = surfaceOf((h, { placed, phone, wide, leaving }) => {
 		discardOf(h, leaving !== null)
 	];
 
-	return frame === 'sheet'
-		? Drawer(h, {
+	return sheet
+		? sheet.Drawer(h, {
 				key: 'sheet',
 				props: { open, virtualKeyboard: true },
 				onEmit: { ...events, Snapped: () => undefined },
-				view: (drawer) => DrawerContent(h, drawer).children(content(drawer))
+				view: (drawer) => sheet.DrawerContent(h, drawer).children(content(drawer))
 			})
 		: Dialog(h, {
 				key: 'dialog',
 				props: {
 					open,
-					topLayer: !isInPlace(frame),
-					disablePointerDismissal: isInPlace(frame)
+					topLayer: !isInPlace(beside),
+					disablePointerDismissal: isInPlace(beside)
 				},
 				onEmit: events,
 				view: (dialog) =>
 					DialogContent(h, dialog, {
-						shape: frame,
+						shape: beside,
 						...(paged && {
 							class:
 								'scroll-pt-[calc(var(--bar-height,0px)+3.5rem)] has-[[role=toolbar]_:focus]:scroll-pt-(--bar-height,0px) scroll-pb-32 max-md:scroll-pb-48'
