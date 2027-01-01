@@ -79,7 +79,7 @@ const watchRoutes = (page: Page) => {
 	};
 };
 
-const unmetHolds = () =>
+export const unmetHolds = () =>
 	holds
 		.splice(0)
 		.filter(({ isMet }) => !isMet)
