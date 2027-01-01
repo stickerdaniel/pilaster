@@ -1,6 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { Component, Mount } from 'effect/ui';
 import { stayOffField } from './off-field.ts';
+import { returnFocus } from './return-focus.ts';
 
 const DIALOG = ':has(> [data-slot=dialog-content], > * > [data-slot=drawer-content])';
 
@@ -18,6 +19,7 @@ export const PopupsFirst = Mount.make('PopupsFirst', {}, (messages: HTMLElement)
 			Effect.sync(() => {
 				const controller = new AbortController();
 				stayOffField(messages, controller.signal);
+				returnFocus(messages, controller.signal);
 				let opened: readonly HTMLElement[] = [];
 				const raise = () => {
 					opened = opened.filter((popup) => popup.matches(':popover-open'));
