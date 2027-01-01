@@ -123,11 +123,12 @@ describe('a link that cannot work is refused where it is declared', () => {
 });
 
 test('a field that refers to a link stops the start', () => {
+	const Badge = Schema.Struct({
+		id: Schema.String,
+		member: Schema.String.pipe(Admin.refersTo(() => MemberRecord.schema))
+	});
 	class BadgeRecord extends Records.Aggregate('Badge', {
-		schema: Schema.Struct({
-			id: Schema.String,
-			member: Schema.String.pipe(Admin.refersTo(() => MemberRecord.schema))
-		}),
+		schema: Badge,
 		right: MayBorrow
 	}) {}
 	const start = () => {

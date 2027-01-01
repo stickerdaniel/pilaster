@@ -22,15 +22,16 @@ export const RECEPTION = '10';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
+const Loan = Schema.Struct({
+	id: Schema.String,
+	item: Schema.String,
+	holder: Schema.String,
+	state: Admin.Choice({ out: 'Out', back: 'Back' }),
+	due: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+	fee: Schema.Int
+});
 class LoanRecord extends Records.Aggregate('Loan', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		item: Schema.String,
-		holder: Schema.String,
-		state: Admin.Choice({ out: 'Out', back: 'Back' }),
-		due: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
-		fee: Schema.Int
-	}),
+	schema: Loan,
 	right: MayListBookings,
 	access: { due: { hidden: ({ person }) => person.role === 'reception' } }
 }) {}

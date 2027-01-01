@@ -24,8 +24,9 @@ const strict: typeof plain = {
 };
 
 const depotWith = (fields: typeof plain) => {
+	const Part = Schema.Struct({ id: Schema.String, name: Schema.String, ...fields });
 	class PartRecord extends Records.Aggregate('Part', {
-		schema: Schema.Struct({ id: Schema.String, name: Schema.String, ...fields }),
+		schema: Part,
 		right: MayBorrow
 	}) {}
 	class Parts extends Records.Resource('Parts', {

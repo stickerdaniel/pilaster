@@ -15,6 +15,7 @@ import {
 import type { Deletion } from './deletion.ts';
 import { Actor } from './flat.ts';
 import { FOR_TOOLS } from './for-tools.ts';
+import { eventOf } from './generated.ts';
 import {
 	FieldClosed,
 	FileRefused,
@@ -69,7 +70,7 @@ export const filesOf = <const N extends string, Session extends Right, W extends
 	middleware: readonly [Session, W],
 	deletion: Deletion | undefined
 ) => {
-	const FileRequested = Domain.Event(`${name}FileRequested` as `${N}FileRequested`, {
+	const FileRequested = eventOf(`${name}FileRequested` as `${N}FileRequested`, {
 		id: Schema.String,
 		key: Schema.String,
 		field: Schema.String,
@@ -78,7 +79,7 @@ export const filesOf = <const N extends string, Session extends Right, W extends
 		small: Schema.optionalKey(Schema.Int),
 		by: Actor
 	});
-	const FilesReleased = Domain.Event(`${name}FilesReleased` as `${N}FilesReleased`, {
+	const FilesReleased = eventOf(`${name}FilesReleased` as `${N}FilesReleased`, {
 		id: Schema.String,
 		keys: Schema.Array(Schema.String)
 	});

@@ -1,9 +1,10 @@
-import * as Domain from '@alchemy.run/domain';
+import type * as Domain from '@alchemy.run/domain';
 import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { CHECKED, LIST_PLACE, refuse, relationsOf, type RecordSchema } from '#repo/core/internal';
 import { snapshotOf, type Flat } from './flat.ts';
+import { eventOf } from './generated.ts';
 import { placeAt } from './places.ts';
 
 export type Ordered<F extends string = string> = true | { readonly within: F };
@@ -49,7 +50,7 @@ export const reorderedOf = <const N extends string, S extends RecordSchema>(
 	name: N,
 	schema: S & Flat<S>
 ) =>
-	Domain.Event(`${name}Reordered` as `${N}Reordered`, {
+	eventOf(`${name}Reordered` as `${N}Reordered`, {
 		...snapshotOf<S>(schema),
 		place: Schema.String
 	});

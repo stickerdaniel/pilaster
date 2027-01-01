@@ -34,8 +34,9 @@ class Guests extends Records.Resource('Guests', {
 	search: ['city']
 }) {}
 
+const Room = Schema.Struct({ id: Schema.String, name: Schema.String });
 class RoomRecord extends Records.Aggregate('Room', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Room,
 	right: MayBorrow
 }) {}
 class Rooms extends Records.Resource('Rooms', {
@@ -44,12 +45,13 @@ class Rooms extends Records.Resource('Rooms', {
 	title: 'name'
 }) {}
 
+const Stay = Schema.Struct({
+	guestId: Schema.String.pipe(Admin.refersTo(() => GuestRecord.schema)),
+	roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)),
+	wish: used
+});
 class StayRecord extends Records.Link('Stay', {
-	schema: Schema.Struct({
-		guestId: Schema.String.pipe(Admin.refersTo(() => GuestRecord.schema)),
-		roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)),
-		wish: used
-	}),
+	schema: Stay,
 	between: ['guestId', 'roomId'],
 	right: MayBorrow
 }) {}

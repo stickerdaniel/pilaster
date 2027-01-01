@@ -480,8 +480,9 @@ const Label = Schema.Struct({ id: Schema.String, name: Schema.String });
 class LabelRecord extends Records.Aggregate('Label', { schema: Label, right: Hang.right }) {}
 
 const libraryWith = (labelIds: Schema.Codec<readonly string[]>, version: number) => {
+	const Book = Schema.Struct({ ...Label.fields, labelIds });
 	class BookRecord extends Records.Aggregate('Book', {
-		schema: Schema.Struct({ ...Label.fields, labelIds }),
+		schema: Book,
 		right: Hang.right
 	}) {}
 	const { right } = Hang;

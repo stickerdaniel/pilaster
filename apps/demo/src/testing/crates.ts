@@ -97,8 +97,9 @@ class Pallets extends Records.Resource('Pallets', {
 	actions: [Store]
 }) {}
 
+const Ramp = Schema.Struct({ id: Schema.String, name: Schema.String });
 class RampRecord extends Records.Aggregate('Ramp', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Ramp,
 	right: MayOpenRooms,
 	archives: false
 }) {}
@@ -205,8 +206,9 @@ class Barrels extends Records.Resource('Barrels', {
 	]
 }) {}
 
+const Driver = Schema.Struct({ id: Schema.String, name: Schema.String });
 class DriverRecord extends Records.Aggregate('Driver', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Driver,
 	right: MayOpenRooms
 }) {}
 
@@ -245,8 +247,9 @@ class Trucks extends Records.Resource('Trucks', {
 	title: 'name'
 }) {}
 
+const Pass = Schema.Struct({ id: Schema.String, name: Schema.String });
 class PassRecord extends Records.Aggregate('Pass', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Pass,
 	right: MayChangeRooms
 }) {}
 
@@ -267,13 +270,14 @@ const Check = Schema.Struct({
 	passId: Schema.String.pipe(Admin.refersTo(() => PassRecord.schema))
 });
 
+const Tour = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	stops: Admin.Parts(Stop, { title: 'crateId' }),
+	checks: Admin.Parts(Check, { title: 'passId' })
+});
 class TourRecord extends Records.Aggregate('Tour', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		stops: Admin.Parts(Stop, { title: 'crateId' }),
-		checks: Admin.Parts(Check, { title: 'passId' })
-	}),
+	schema: Tour,
 	right: MayOpenRooms
 }) {}
 

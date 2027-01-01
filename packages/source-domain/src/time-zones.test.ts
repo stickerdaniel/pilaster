@@ -17,11 +17,12 @@ import { carry, guardsLive, MayBorrow, Records } from './testing/workshop.ts';
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));
 
+const Return = Schema.Struct({
+	id: Schema.String,
+	at: Schema.Int.annotate({ admin: { kind: 'dateTime' } })
+});
 class ReturnRecord extends Records.Aggregate('Return', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		at: Schema.Int.annotate({ admin: { kind: 'dateTime' } })
-	}),
+	schema: Return,
 	right: MayBorrow
 }) {}
 class Returns extends Records.Resource('Returns', {

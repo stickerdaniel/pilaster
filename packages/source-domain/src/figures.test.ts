@@ -32,15 +32,16 @@ const STORES = {
 const orNull = <S extends Schema.Constraint>(schema: S) =>
 	Schema.NullOr(schema).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null)));
 
+const SaleFields = Schema.Struct({
+	id: Schema.String,
+	state: Schema.Literals(['open', 'paid', 'void']),
+	price: orNull(Money('EUR')),
+	weight: orNull(Schema.Finite.check(isDecimal(3))),
+	cost: orNull(Schema.Int),
+	at: orNull(Schema.Int.annotate({ admin: { kind: 'dateTime' } }))
+});
 class SaleRecord extends Records.Aggregate('Sale', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		state: Schema.Literals(['open', 'paid', 'void']),
-		price: orNull(Money('EUR')),
-		weight: orNull(Schema.Finite.check(isDecimal(3))),
-		cost: orNull(Schema.Int),
-		at: orNull(Schema.Int.annotate({ admin: { kind: 'dateTime' } }))
-	}),
+	schema: SaleFields,
 	right: MayBorrow,
 	access: { cost: { hidden: ({ person }) => person.role === 'guest' } }
 }) {}
@@ -51,8 +52,9 @@ class Sales extends Records.Resource('Sales', {
 	sorts: ['id'],
 	filters: ['state', 'at', 'price']
 }) {}
+const Note = Schema.Struct({ id: Schema.String, text: Schema.String });
 class NoteRecord extends Records.Aggregate('Note', {
-	schema: Schema.Struct({ id: Schema.String, text: Schema.String }),
+	schema: Note,
 	right: MayBorrow
 }) {}
 class Notes extends Records.Resource('Notes', {

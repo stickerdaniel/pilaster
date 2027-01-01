@@ -14,29 +14,32 @@ import { sourceOf } from './street.ts';
 const Languages = Admin.Languages({ en: 'English', de: 'German', fr: 'French' });
 const Named = { id: Schema.String, name: Schema.String };
 
+const Show = Schema.Struct({
+	...Named,
+	scenes: Admin.Parts(Schema.Struct({ id: Schema.String, text: Languages.text(Schema.String) }), {
+		title: 'text'
+	})
+});
 class ShowRecord extends Records.Aggregate('Show', {
-	schema: Schema.Struct({
-		...Named,
-		scenes: Admin.Parts(Schema.Struct({ id: Schema.String, text: Languages.text(Schema.String) }), {
-			title: 'text'
-		})
-	}),
+	schema: Show,
 	right
 }) {}
 class Shows extends Records.Resource('Shows', { from: ShowRecord, right, title: 'name' }) {}
 
+const Play = Schema.Struct({ ...Named, slogan: Languages.text(Schema.String) });
 class PlayRecord extends Records.Aggregate('Play', {
-	schema: Schema.Struct({ ...Named, slogan: Languages.text(Schema.String) }),
+	schema: Play,
 	right
 }) {}
 class Plays extends Records.Resource('Plays', { from: PlayRecord, right, title: 'name' }) {}
 
+const Poster = Schema.Struct({
+	...Named,
+	playId: Schema.String.pipe(Admin.refersTo(() => PlayRecord.schema)),
+	slogan: Languages.text(Schema.String)
+});
 class PosterRecord extends Records.Aggregate('Poster', {
-	schema: Schema.Struct({
-		...Named,
-		playId: Schema.String.pipe(Admin.refersTo(() => PlayRecord.schema)),
-		slogan: Languages.text(Schema.String)
-	}),
+	schema: Poster,
 	right,
 	derives: { slogan: 'playId.slogan' }
 }) {}

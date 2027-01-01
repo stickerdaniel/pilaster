@@ -115,12 +115,13 @@ export class Pictures extends Records.Resource('Pictures', {
 	}
 }) {}
 
+const Wall = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	pictureId: Schema.String.pipe(Admin.refersTo(() => PictureRecord.schema))
+});
 class WallRecord extends Records.Aggregate('Wall', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		pictureId: Schema.String.pipe(Admin.refersTo(() => PictureRecord.schema))
-	}),
+	schema: Wall,
 	right: SignedIn
 }) {}
 class Walls extends Records.Resource('Walls', {

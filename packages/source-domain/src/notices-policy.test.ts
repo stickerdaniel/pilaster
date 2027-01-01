@@ -9,13 +9,14 @@ import { expect, test } from 'vitest';
 import { RecordStore } from './index.ts';
 import { carry, guardsLive, MayBorrow, Records } from './testing/workshop.ts';
 
+const Mug = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	stock: Schema.Int,
+	deliveredAt: Schema.String
+});
 class MugRecord extends Records.Aggregate('Mug', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		stock: Schema.Int,
-		deliveredAt: Schema.String
-	}),
+	schema: Mug,
 	right: MayBorrow
 }) {}
 class Mugs extends Records.Resource('Mugs', {

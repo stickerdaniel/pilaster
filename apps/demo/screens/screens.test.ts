@@ -13,13 +13,14 @@ import { screensOf } from './screens.ts';
 
 const aTime = { admin: { kind: 'dateTime' } } as const;
 
+const Loan = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	start: Schema.Int.annotate(aTime),
+	end: Schema.Int.annotate(aTime)
+});
 class LoanRecord extends Records.Aggregate('Loan', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		start: Schema.Int.annotate(aTime),
-		end: Schema.Int.annotate(aTime)
-	}),
+	schema: Loan,
 	right: MayOpenRooms,
 	deletes: MayChangeRooms
 }) {}

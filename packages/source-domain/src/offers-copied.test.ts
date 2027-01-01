@@ -12,25 +12,28 @@ import { carry, guardsLive, MayBorrow, Records } from './testing/workshop.ts';
 const right = MayBorrow;
 const Drive = Admin.Choice({ electric: 'Electric', fuel: 'Fuel' });
 
+const Van = Schema.Struct({ id: Schema.String, drive: Schema.NullOr(Drive) });
 class VanRecord extends Records.Aggregate('Van', {
-	schema: Schema.Struct({ id: Schema.String, drive: Schema.NullOr(Drive) }),
+	schema: Van,
 	right
 }) {}
+const Charger = Schema.Struct({ id: Schema.String });
 class ChargerRecord extends Records.Aggregate('Charger', {
-	schema: Schema.Struct({ id: Schema.String }),
+	schema: Charger,
 	right
 }) {}
 const vanId = Schema.String.pipe(Admin.refersTo(() => VanRecord.schema));
 const chargerId = Schema.String.pipe(Admin.refersTo(() => ChargerRecord.schema));
 
+const Trip = Schema.Struct({
+	id: Schema.String,
+	vanId,
+	drive: Schema.NullOr(Drive),
+	chargerId: Schema.NullOr(chargerId),
+	cableId: Schema.NullOr(chargerId)
+});
 class TripRecord extends Records.Aggregate('Trip', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		vanId,
-		drive: Schema.NullOr(Drive),
-		chargerId: Schema.NullOr(chargerId),
-		cableId: Schema.NullOr(chargerId)
-	}),
+	schema: Trip,
 	right,
 	derives: { drive: 'vanId.drive' },
 	when: { cableId: { while: { drive: ['electric'] } } },
@@ -47,8 +50,9 @@ class TripRecord extends Records.Aggregate('Trip', {
 	}
 }) {}
 
+const Spot = Schema.Struct({ van: vanId, charger: chargerId, drive: Schema.NullOr(Drive) });
 class SpotRecord extends Records.Link('Spot', {
-	schema: Schema.Struct({ van: vanId, charger: chargerId, drive: Schema.NullOr(Drive) }),
+	schema: Spot,
 	between: ['van', 'charger'],
 	right,
 	derives: { drive: 'van.drive' },

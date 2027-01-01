@@ -4,8 +4,9 @@ import { expect, test } from 'vitest';
 import { connect } from './index.ts';
 import { MayBorrow, Records, SignedIn } from './testing/workshop.ts';
 
+const PartFields = Schema.Struct({ id: Schema.String, name: Schema.String });
 class PartRecord extends Records.Aggregate('Part', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: PartFields,
 	right: SignedIn,
 	deletes: MayBorrow
 }) {}

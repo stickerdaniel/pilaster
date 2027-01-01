@@ -37,8 +37,9 @@ const STORES = {
 	Postgres: Effect.suspend(() => Effect.map(postgres.emptyDatabase, ({ store }) => store))
 };
 
+const Supplier = Schema.Struct({ id: Schema.String, closed: Schema.Boolean });
 class SupplierRecord extends Records.Aggregate('Supplier', {
-	schema: Schema.Struct({ id: Schema.String, closed: Schema.Boolean }),
+	schema: Supplier,
 	right: MayBorrow,
 	sees: ({ role }) => (role === 'staff' ? {} : { closed: false })
 }) {}
@@ -49,17 +50,18 @@ class Suppliers extends Records.Resource('Suppliers', {
 }) {}
 
 const Supplied = Schema.String.pipe(refersTo(() => SupplierRecord.schema));
+const ProductFields = Schema.Struct({
+	id: Schema.String,
+	supplierId: Schema.NullOr(Supplied),
+	makerId: Schema.NullOr(Supplied),
+	sellerIds: Schema.Array(Supplied),
+	secret: Schema.Boolean,
+	price: Schema.NullOr(Money('EUR')),
+	at: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
+	paidAt: Schema.Int.annotate({ admin: { kind: 'dateTime' } })
+});
 class ProductRecord extends Records.Aggregate('Product', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		supplierId: Schema.NullOr(Supplied),
-		makerId: Schema.NullOr(Supplied),
-		sellerIds: Schema.Array(Supplied),
-		secret: Schema.Boolean,
-		price: Schema.NullOr(Money('EUR')),
-		at: Schema.Int.annotate({ admin: { kind: 'dateTime' } }),
-		paidAt: Schema.Int.annotate({ admin: { kind: 'dateTime' } })
-	}),
+	schema: ProductFields,
 	right: MayBorrow,
 	sees: ({ role }) => (role === 'staff' ? {} : { secret: false }),
 	access: {
