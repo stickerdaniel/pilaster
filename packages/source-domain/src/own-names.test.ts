@@ -23,7 +23,7 @@ const scene = (fields: Schema.Struct.Fields) =>
 const scenes = (fields: Schema.Struct.Fields, options: object = {}) =>
 	Records.Resource('Scenes', { from: scene(fields), right, title: 'name', ...options } as never);
 
-test('a field listPlace without an order reaches the list, the page and the past of its record', () =>
+test('a field listPlace without an order reaches the list and the page of its record', () =>
 	Effect.gen(function* () {
 		const { ada, here } = yield* openOffice;
 		const rows = [{ id: 't1', code: 'a', listPlace: 3, createdAt: 1 }];
