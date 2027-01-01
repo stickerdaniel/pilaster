@@ -1,7 +1,11 @@
+import * as Effect from 'effect/Effect';
+import { Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Skeleton } from '#repo/components/internal';
 import type { Kit } from './kit.ts';
 import { HEADING, PAGE } from './parts.ts';
+
+const Stands = Mount.make('FallbackStands', {}, () => Effect.void);
 
 const notArrived = <Msg>(h: Html.H<Msg>, what: string) =>
 	h.p
@@ -35,19 +39,30 @@ export const pageFallback = <Msg>(h: Html.H<Msg>, title: string, hasFailed: bool
 			hasFailed && pageNotArrived(h)
 		);
 
-export const recordFallback = <Msg>(h: Html.H<Msg>, { one, noun }: Kit, hasFailed: boolean) =>
-	hasFailed
-		? pageFallback(h, one, true)
-		: h.div.class(PAGE).children(
-				h.div.class('sr-only').attr('role', 'status').children(`Loading ${noun.one}...`),
-				h.div.class('flex h-8 items-center').children(Skeleton(h, { class: 'h-6 w-28' })),
-				h.div
-					.class('flex max-w-xl flex-col gap-6')
-					.attr('aria-hidden', 'true')
-					.children(
-						['w-3/5', 'w-2/5', 'w-4/5'].map((width) => Skeleton(h, { class: `h-4 ${width}` }))
-					)
-			);
+export const recordFallback = <Msg>(
+	h: Html.H<Msg>,
+	{ one, noun }: Kit,
+	hasFailed: boolean,
+	told: (stands: { readonly isLost: boolean }) => Msg
+) => {
+	const stands = Stands().pipe(Mount.map(() => told({ isLost: hasFailed })));
+	return hasFailed
+		? pageFallback(h, one, true).key('lost').onMount(stands)
+		: h.div
+				.key('late')
+				.class(PAGE)
+				.onMount(stands)
+				.children(
+					h.div.class('sr-only').attr('role', 'status').children(`Loading ${noun.one}...`),
+					h.div.class('flex h-8 items-center').children(Skeleton(h, { class: 'h-6 w-28' })),
+					h.div
+						.class('flex max-w-xl flex-col gap-6')
+						.attr('aria-hidden', 'true')
+						.children(
+							['w-3/5', 'w-2/5', 'w-4/5'].map((width) => Skeleton(h, { class: `h-4 ${width}` }))
+						)
+				);
+};
 
 export const searchFallback = <Msg>(h: Html.H<Msg>, text: string, lost: string | null) =>
 	h.div
