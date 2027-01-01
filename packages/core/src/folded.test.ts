@@ -15,7 +15,7 @@ test.each([
 	['Đặng Þór', 'dang thor'],
 	['İstanbul Işık', 'istanbul isik'],
 	['ΟΔΟΣ', 'οδοσ'],
-	['Ｗide ﬁn', 'wide fin'],
+	['\uFF37ide \uFB01n', 'wide fin'],
 	['Bracket 10', 'bracket 10'],
 	['が', 'が'],
 	['か\u3099', 'が'],
