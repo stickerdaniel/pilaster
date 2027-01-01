@@ -1,4 +1,5 @@
 import { PgClient } from '@effect/sql-pg';
+import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
@@ -24,15 +25,19 @@ const client = PgClient.layer({
 	startupParameters: { search_path: SCHEMA }
 });
 
+const killed = Effect.sync(() => process.kill(process.pid, 'SIGKILL'));
+const begun = Deferred.makeUnsafe<void>();
+
 const say = (word: string) => Effect.sync(() => void process.stdout.write(`${word}\n`));
 
 const text: Does['text'] = Effect.fnUntraced(function* ({ of }, run) {
 	yield* say('begun');
+	yield* Deferred.succeed(begun, undefined);
 	const rows = yield* run.step('counted', Schema.Int, Stream.runCount(run.rows(Products)));
 	yield* run.progress(1, 2);
 	if (of === 'kills') {
 		yield* Effect.sleep('1200 millis');
-		yield* Effect.sync(() => process.kill(process.pid, 'SIGKILL'));
+		yield* killed;
 	}
 	yield* Effect.sleep(`${Number(LASTS)} seconds`);
 	return `${rows} products`;
@@ -55,7 +60,9 @@ const serve = Effect.gen(function* () {
 		yield* reports.stock([{ id: 'mug' }, { id: 'cup' }]);
 		yield* reports.ada.StockText({ id, of }, { commandId: `start/${id}` });
 	}
-	if (command === 'stop') yield* reports.ada.PilasterCancelRun({ id });
+	if (of === 'stopped') yield* Deferred.await(begun);
+	if (command === 'stop' || of === 'stopped') yield* reports.ada.PilasterCancelRun({ id });
+	if (of === 'stopped') yield* killed;
 	yield* say('serves');
 	yield* Effect.callback<void>((stopped) => {
 		process.once('SIGTERM', () => stopped(Effect.void));
