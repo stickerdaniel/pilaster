@@ -397,6 +397,10 @@ const ENDINGS: ReadonlyArray<readonly [reason: string, answer: () => Answered]> 
 		() =>
 			Effect.fail({ _tag: 'Rejected', rejection: { _tag: 'LensMissing', lens: 'Late' } } as never)
 	],
+	[
+		'its list is not complete yet after an update',
+		() => Effect.fail({ _tag: 'Rejected', rejection: { _tag: 'ListFilling' } } as never)
+	],
 	['the server gives no answer', () => Effect.fail({ _tag: 'Unknown' })],
 	['the server gives no answer', () => Effect.never],
 	['it has more than 100,000 rows', () => Effect.succeed({ rows: full, next: 'again' })],

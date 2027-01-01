@@ -42,6 +42,8 @@ const whyStopped = (
 				: 'a column is closed to you';
 		case 'lens':
 			return 'its list is no longer there for you';
+		case 'filling':
+			return 'its list is not complete yet after an update';
 		case 'most':
 			return `it has more than ${number(MOST_EXPORTED)} rows`;
 		case 'unanswered':
