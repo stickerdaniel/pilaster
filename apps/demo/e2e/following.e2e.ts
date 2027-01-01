@@ -42,6 +42,7 @@ test('a chosen machine shows its drive, and the battery appears and is needed', 
 	await expect(page.getByText('Battery can be filled in now.')).toHaveRole('status');
 	await button(page, 'Create job').click();
 	await expect(page.getByRole('alert')).toHaveText(['Choose a battery.']);
+	await expect(page.getByRole('combobox', { name: /^Battery/ })).toBeFocused();
 	await pick(page, /^Battery/, 'Full');
 	await button(page, 'Create job').click();
 	await expect(toast(page)).toContainText('New chuck created');
@@ -118,6 +119,7 @@ test('an answer that fails shows the battery, and the server decides', async ({ 
 	await expect(form(page).getByText('Follows from Machine.')).toHaveCount(0);
 	await button(page, 'Save').click();
 	await expect(page.getByRole('alert')).toHaveText(['Choose a battery.']);
+	await expect(page.getByRole('combobox', { name: /^Battery/ })).toBeFocused();
 	await pick(page, /^Battery/, 'Full');
 	await button(page, 'Save').click();
 	await expect(toast(page)).toContainText('New belt saved');
