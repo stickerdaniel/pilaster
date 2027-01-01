@@ -291,11 +291,7 @@ The number is too low while the table of a resource [fills](#change-a-schema), s
 
 An [action on many records](actions.md#run-it-on-many-records) keeps its records in `pilaster_runs` and `pilaster_run_lines`, beside the tables of your resources. The server makes both at the first request. The start and the cancel of a run are events of `PilasterRun`.
 
-A runner that stops works for up to 15 seconds more and then gives its records back. Docker kills it after 10. This gives the runners of the example 20 seconds. Run it once after the first deploy. Their name has the stack, the stage and the pool, and `docker service ls` shows it. Without `--stage`, the stage is `live_` and your user name, so this is the command for the user `ada`:
-
-```sh
-docker service update --stop-grace-period 20s shop-live-ada-runners
-```
+A later deploy stops each runner, and Docker kills it 10 seconds later. Its records then stand for up to 45 seconds, until another runner takes them over. In a deploy of the whole shop, the longest wait was 51 seconds. A save waits for that long, and every saved change stays. A run goes on by itself after the pause.
 
 A [work](actions.md#work-that-takes-minutes) has a row in `pilaster_runs` too, with its progress, and with its text or the name of its file. `pilaster_run_steps` has the answers of its steps, and the [storage of your files](files.md#files-of-a-work) has the file.
 

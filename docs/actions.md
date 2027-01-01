@@ -377,7 +377,7 @@ export class Mugs extends Records.Resource('Mugs', {
 
 ## Take back a change
 
-After a save, a message says "Hinge saved" with the button "Undo". `Ctrl Z` or `Cmd Z` outside a field does the same while no form is open. The message stays for 10 seconds, and longer while it has the pointer or the focus. It stands over a change of page, and the next save takes its place. This holds for the form, for a value in the list, for a move in the calendar and for "Go back to this".
+After a save, a message says "Hinge saved" with the button "Undo". `Ctrl Z` or `Cmd Z` does the same while no form is open, outside a field and in an open cell of the list that the person has not typed in. The message stays for 10 seconds, and longer while it has the pointer or the focus. It stands over a change of page, and the next save takes its place. When it would cover the field with the focus, it moves to the other end of the page. This holds for the form, for a value in the list, for a move in the calendar and for "Go back to this".
 
 Undo runs the update action of the resource with the former values of the fields that this save changed. The rights, the checks and the history are those of the form. The history keeps both entries. All fields of the save go back together, or none does:
 
@@ -784,7 +784,7 @@ export const sendAllPacked = Effect.gen(function* () {
 
 A record that somebody else changed, archived or closed to the person is left out with its reason. A command that dies is tried four times within 36 seconds, and then the record counts as failed. A record whose own value does not fit the command counts as failed at once, and the log of the server names the record and the field. The run keeps the values of a rejection of your own for 7 days, so give it IDs and no names. Each record runs through your command by itself, so your policies see one event for each record.
 
-Runs take turns of 40 records on all servers together. Give a server [20 seconds to stop](storage.md#where-a-run-stands). One that is killed earlier costs each run at work one of its four attempts.
+Runs take turns of 40 records on all servers together. When a deploy stops their runner, they [pause for up to 45 seconds](storage.md#where-a-run-stands) and go on. This costs each record that was being sent one of its four attempts, and a [work](#work-that-takes-minutes) one of its own four.
 
 The answer stays for 7 days after the end. Then the server removes the filter, the inputs and the name of the person, and keeps only the `id` of the run.
 

@@ -63,6 +63,7 @@ const TOAST = cn(
 export const Toaster = <Msg>(
 	h: Html.H<Msg>,
 	toaster: Component.Headless.Parts<typeof ToastProvider>,
+	hasKey: boolean,
 	onPress: (id: string) => NoInfer<Msg>
 ) =>
 	toaster
@@ -73,7 +74,9 @@ export const Toaster = <Msg>(
 					'md:[@media(min-height:59rem)]:bottom-4 md:[@media(min-height:59rem)]:[body:has([data-slot=dialog-content][data-open]_[data-slot=footer])_&]:bottom-20',
 					'xl:[body:has([data-slot=footer].sticky)_&]:right-96',
 					'[body:has([data-slot=drawer-content][data-open])_&]:top-24 [body:has([data-slot=drawer-content][data-open])_&]:bottom-auto',
-					'md:[body:has([data-shape=dialog][data-open]):not(:has([data-shape=dialog][data-open]_:is(input,[role=combobox])))_&]:bottom-4'
+					'md:[body:has([data-shape=dialog][data-open]):not(:has([data-shape=dialog][data-open]_:is(input,[role=combobox])))_&]:bottom-4',
+					'data-aside:top-24! data-aside:bottom-auto!',
+					'[body:has([data-slot=drawer-content][data-open])_&]:data-aside:top-auto! [body:has([data-slot=drawer-content][data-open])_&]:data-aside:bottom-4!'
 				)
 			)
 		)
@@ -120,13 +123,16 @@ export const Toaster = <Msg>(
 										onPress: onPress(toast.id)
 									})
 										.key('undo')
-										.attr('aria-keyshortcuts', 'Control+Z Meta+Z')
+										.attr('aria-keyshortcuts', hasKey ? 'Control+Z Meta+Z' : undefined)
 										.children(
 											'Undo',
-											h.kbd
-												.class('font-sans text-xs font-normal text-muted-foreground max-md:hidden')
-												.attr('aria-hidden', 'true')
-												.children('Ctrl Z')
+											hasKey &&
+												h.kbd
+													.class(
+														'font-sans text-xs font-normal text-muted-foreground max-md:hidden [body:has([data-typed])_&]:hidden'
+													)
+													.attr('aria-hidden', 'true')
+													.children('Ctrl Z')
 										),
 								(toast.type === 'sending' || toast.type === 'unanswered') &&
 									Button(h, {

@@ -35,6 +35,7 @@ const EditorModel = Schema.Struct({
 	told: Schema.NullOr(Told),
 	picks: Schema.Boolean,
 	picked: Schema.Boolean,
+	typed: Schema.Boolean,
 	done: Schema.Boolean
 });
 type EditorModel = typeof EditorModel.Type;
@@ -219,6 +220,7 @@ export const cellEditorOf = (kit: Kit) => {
 				told: null,
 				picks: false,
 				picked: false,
+				typed: false,
 				done: false
 			};
 		},
@@ -230,7 +232,7 @@ export const cellEditorOf = (kit: Kit) => {
 		},
 		update: {
 			Typed: ($, { draft, label }) => {
-				const next = { ...$.model, draft, label, told: null, picked: true };
+				const next = { ...$.model, draft, label, told: null, picked: true, typed: true };
 				return isPicked($.props.field) && !next.picks && !$.props.drawer
 					? commit($, next, { ...LEFT, to: 'stay' })
 					: next;
@@ -286,7 +288,11 @@ export const cellEditorOf = (kit: Kit) => {
 			const [title, name] = [kit.field(field).title, kit.titleOf(row, person)];
 			const group = h.div
 				.id(box)
-				.attrs({ role: 'group', 'aria-label': `${title} of ${name}` })
+				.attrs({
+					role: 'group',
+					'aria-label': `${title} of ${name}`,
+					'data-typed': model.typed ? '' : undefined
+				})
 				.onMount(FocusValue().pipe(Mount.map(EditorMessage.TypedAhead)));
 			if (!drawer)
 				return group
