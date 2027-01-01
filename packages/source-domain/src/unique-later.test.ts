@@ -93,30 +93,33 @@ describe('switched on later', () => {
 	test('while the table fills again, a value is held or waits, and the rest can be changed', () =>
 		run(
 			Effect.gen(function* () {
-				const serve = yield* servedBefore({ old: X });
-				const between = yield* serve();
-				yield* between.ada.CreateMember({ id: 'new', name: 'N', email: 'new@club.test' });
-				yield* between.stop;
-				const isOpen = yield* Deferred.make<void>();
-				const { ada } = yield* serve({
-					version: 1,
-					isEarly: true,
-					hold: (_, method) => (method === 'bfPush' ? Deferred.await(isOpen) : Effect.void)
-				});
-				const next = { id: 'next', name: 'N', email: X };
-				expect(yield* Effect.flip(ada.CreateMember(next))).toEqual(
-					taken('', { reason: 'filling' })
-				);
-				expect(yield* Effect.flip(ada.CreateMember({ ...next, email: 'new@club.test' }))).toEqual(
-					taken('new')
-				);
-				yield* ada.UpdateMember({ id: 'old', revision: 1, changes: { name: 'Older' } });
-				yield* ada.CreateMember({ id: 'none', name: 'None' });
-				yield* Deferred.succeed(isOpen, undefined);
-				const refused = yield* Effect.flip(ada.CreateMember(next)).pipe(
-					Effect.repeat({ until: (end) => !('reason' in end) })
-				);
-				expect(refused).toEqual(taken('old'));
+				const time = yield* makeTime;
+				yield* Effect.gen(function* () {
+					const serve = yield* servedBefore({ old: X });
+					const between = yield* serve();
+					yield* between.ada.CreateMember({ id: 'new', name: 'N', email: 'new@club.test' });
+					yield* between.stop;
+					const isOpen = yield* Deferred.make<void>();
+					const { ada } = yield* serve({
+						version: 1,
+						isEarly: true,
+						hold: (_, method) => (method === 'bfPush' ? Deferred.await(isOpen) : Effect.void)
+					});
+					const next = { id: 'next', name: 'N', email: X };
+					const filling = taken('', { reason: 'filling' });
+					expect(yield* Effect.flip(ada.CreateMember(next))).toEqual(filling);
+					expect(yield* Effect.flip(ada.CreateMember({ ...next, email: 'new@club.test' }))).toEqual(
+						taken('new')
+					);
+					yield* ada.UpdateMember({ id: 'old', revision: 1, changes: { name: 'Older' } });
+					yield* ada.CreateMember({ id: 'none', name: 'None' });
+					yield* Deferred.succeed(isOpen, undefined);
+					const refused = yield* Effect.flip(ada.CreateMember(next)).pipe(
+						Effect.tap(() => time.jump('91 seconds')),
+						Effect.repeat({ until: (end) => !('reason' in end) })
+					);
+					expect(refused).toEqual(taken('old'));
+				}).pipe(Effect.provideService(Clock.Clock, time.clock));
 			})
 		));
 });
