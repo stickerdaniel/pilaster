@@ -304,8 +304,9 @@ describe.each([
 		'a right that ends in the middle stops the import before its next turn',
 		() =>
 			run(
-				Effect.gen(function* () {
-					for (const right of ['SignedIn', 'MayImport', 'MayList', 'MayOpen', 'MayCreate']) {
+				Effect.forEach(
+					['SignedIn', 'MayImport', 'MayList', 'MayOpen', 'MayCreate'],
+					Effect.fnUntraced(function* (right) {
 						const { as, start, lacking, people, ended, settled, greeted } = yield* openFiles({
 							store: yield* database,
 							pace: { inATurn: 4 }
@@ -329,8 +330,9 @@ describe.each([
 							stands: { how: 'stopped', reason: { _tag: 'RightGone' } },
 							leftOut: [{ outcome: 'left', count: 400 - answer.done }]
 						});
-					}
-				})
+					}),
+					{ concurrency: 'unbounded' }
+				)
 			),
 		60_000
 	);
