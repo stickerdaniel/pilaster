@@ -194,9 +194,8 @@ test('two presses in the calendar choose the days from the first to the second',
 	await button(page, '15 Jan 2027').focus();
 	for (const [key, day] of [
 		['PageDown', '15 Feb 2027'],
-		['End', '20 Feb 2027'],
-		['ArrowDown', '27 Feb 2027'],
-		['ArrowRight', '28 Feb 2027'],
+		['End', '21 Feb 2027'],
+		['ArrowDown', '28 Feb 2027'],
 		['ArrowRight', '1 Mar 2027']
 	] as const) {
 		await page.keyboard.press(key);

@@ -37,6 +37,7 @@ import {
 	Machines,
 	Offers,
 	RepairRecord,
+	Hires,
 	Rentals,
 	Repairs,
 	Shops
@@ -334,6 +335,7 @@ const resources = Records.all(
 	Shops,
 	Machines,
 	Repairs,
+	Hires,
 	Rentals,
 	Offers,
 	Loans

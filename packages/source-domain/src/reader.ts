@@ -16,6 +16,7 @@ import {
 	fileFieldsOf,
 	fileNameIn,
 	filesIn,
+	folded,
 	hitOf,
 	holdsReferences,
 	holdsSeveral,
@@ -50,6 +51,7 @@ import {
 	tellsWaiting,
 	textsOf,
 	whereOf,
+	wholeFirst,
 	ROWS_AT_ONCE,
 	wordsOf,
 	type After,
@@ -90,6 +92,7 @@ import { earlierIn } from './past.ts';
 import { pastReaderOf } from './past-reader.ts';
 import { pastShapeOf } from './past-rows.ts';
 import { cursorIn, positionOf, print, type Cell } from './paging.ts';
+import { otherIn, referenceIn } from './path.ts';
 import { orLeftOut } from './pulse-part.ts';
 import { fittingFor, followedFrom } from './fitting.ts';
 import { offeredTo, seesDeletion, shownTo } from './references.ts';
@@ -272,7 +275,7 @@ export const readerOf = <N extends string>(
 	listed: Listed,
 	log: Log<N>
 ) => {
-	const { origin, resourceName } = listed;
+	const { origin, resourceName, suggests } = listed;
 	const { recordOf } = origin;
 	const secrets = new Set(secretsIn(origin.sighted.schema.fields));
 	const { isFirst, isReading, needsPast, newestIn } = stampsOf(origin);
@@ -311,10 +314,13 @@ export const readerOf = <N extends string>(
 	const bringsFor = (reference: string, person: Person) => {
 		const { schema } = sighted;
 		const mayHideFrom = mayHide(resource, person);
-		const copies = Object.keys(useIn(schema).derives).flatMap((copy) => {
-			const [from, other = ''] = copiedFrom(schema, copy) ?? [];
-			return from === reference && !mayHideFrom(copy) ? [[copy, other] as const] : [];
-		});
+		const isKept = (field: string) => mayHideFrom(field) || staysClosed(resource, person, field);
+		const copies = Object.entries({ ...useIn(schema).derives, ...suggests }).flatMap(
+			([copy, path]) =>
+				typeof path === 'string' && referenceIn(path) === reference && !isKept(copy)
+					? [[copy, otherIn(path)] as const]
+					: []
+		);
 		if (copies.length === 0) return () => ({});
 		return (record: AnyRecord) => ({
 			brings: Object.fromEntries(
@@ -1302,7 +1308,7 @@ export const readerOf = <N extends string>(
 		const tags = Effect.fn(function* (asker: Person, field: string, term: string) {
 			if (!holds(asker as never)(resource.right.list)) return { entries: [], complete: false };
 			const inUse = yield* own.words(yield* select(asker, { search: '', filters: {} }), field);
-			const found = inUse.filter((word) => word.toLowerCase().includes(term)).sort(inOrder);
+			const found = inUse.filter((word) => folded(word).includes(term)).sort(inOrder);
 			return {
 				entries: found.slice(0, FIRST_CHOICES).map((word) => ({ id: word, label: word })),
 				complete: term === '' && found.length <= FIRST_CHOICES
@@ -1422,14 +1428,16 @@ export const readerOf = <N extends string>(
 				);
 			const offered = isInside ? entries.filter(({ id }) => id !== other) : entries;
 			return {
-				entries: offered.map((record) => ({
-					id: record.id,
-					label: (named && titleIn(target, record)) || record.id,
-					...noteOn(record),
-					...detailOn(record),
-					...bringsOn(record),
-					...(taken.has(record.id) && { taken: true })
-				})),
+				entries: offered
+					.map((record) => ({
+						id: record.id,
+						label: (named && titleIn(target, record)) || record.id,
+						...noteOn(record),
+						...detailOn(record),
+						...bringsOn(record),
+						...(taken.has(record.id) && { taken: true })
+					}))
+					.sort(wholeFirst(search)),
 				complete: term === '' && next === null
 			};
 		});

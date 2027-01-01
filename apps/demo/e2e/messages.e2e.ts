@@ -78,12 +78,14 @@ for (const [width, height] of [
 
 const few = { ...set, bookings: set.bookings.slice(0, 8) };
 
+const holdMessage = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('blur')));
+
 const removeWithMessage = async (page: Page) => {
 	await button(page, 'Actions for BK-3').click();
 	await page.getByRole('menuitem', { name: 'Remove' }).click();
 	await button(page, 'Remove booking').click();
 	await expect(message(page)).toHaveText('BK-3 removed');
-	await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+	await holdMessage(page);
 	await expect(page.getByRole('dialog', { name: 'Remove BK-3' })).toHaveCount(0);
 };
 
@@ -286,4 +288,124 @@ test('a person reaches a list and a question that open over a panel', async ({ p
 	const seen = await drawn();
 	await panel.evaluate((element) => (element.style.visibility = 'hidden'));
 	expect((await drawn()).equals(seen)).toBe(true);
+});
+
+const [broken] = few.repairs.filter(({ archived }) => !archived) as [(typeof set.repairs)[number]];
+
+const editAfterSave = async (page: Page) => {
+	const edit = async () => {
+		await page
+			.getByRole('button', { name: /^(Edit|More actions)$/ })
+			.first()
+			.waitFor();
+		if (await button(page, 'Edit').isVisible()) return button(page, 'Edit').click();
+		await button(page, 'More actions').click();
+		await page.getByRole('menuitem', { name: 'Edit' }).click();
+	};
+	await edit();
+	await page.getByLabel('Title').fill('Lamp flickers');
+	await button(page, 'Save').click();
+	await expect(message(page)).toContainText('Lamp flickers saved');
+	await holdMessage(page);
+	await edit();
+	await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toBeFocused();
+};
+
+const scrollTo = (field: Locator, y: number) =>
+	field.evaluate(async (element, y) => {
+		let around = element.parentElement;
+		while (
+			around &&
+			(around.scrollHeight <= around.clientHeight + 1 ||
+				getComputedStyle(around).overflowY === 'visible')
+		)
+			around = around.parentElement;
+		around?.scrollBy({ top: element.getBoundingClientRect().top - y, behavior: 'instant' });
+		await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+	}, y);
+
+for (const [size, width, height] of [
+	['1440 px', 1440, 900],
+	['390 px', 390, 844],
+	['390 px over a keyboard', 390, 480]
+] as const)
+	test(`a message leaves the field with the focus free at ${size}`, async ({ page, start }) => {
+		await page.setViewportSize({ width, height: Math.max(height, 844) });
+		await open(page, await start(few), { path: `/repairs/${broken.id}` });
+		await editAfterSave(page);
+		const field = page.getByLabel('Cost in coins');
+		await page.setViewportSize({ width, height });
+		const usual = await boxOf(message(page));
+		await page.setViewportSize({ width, height: Math.max(height, 844) });
+		await field.focus();
+		await scrollTo(field, usual.y - 20);
+		await page.setViewportSize({ width, height });
+		const { y } = await boxOf(field);
+		expect(Math.abs(y - usual.y + 20)).toBeLessThan(2);
+		await expect.poll(() => isApart(message(page), field)).toBe(true);
+		await expect(message(page)).toBeInViewport({ ratio: 1 });
+		await page.getByLabel('Title').focus();
+		await expect.poll(async () => (await boxOf(message(page))).y).toBe(usual.y);
+	});
+
+test('a message that comes leaves the field with the focus free', async ({ page, start }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, await start(few), { path: `/repairs/${broken.id}/edit` });
+	await firstFocus(page);
+	const field = page.getByLabel('Cost in coins');
+	await field.fill('77');
+	await scrollTo(field, 695);
+	await field.press('ControlOrMeta+s');
+	await expect(message(page)).toContainText('saved');
+	await holdMessage(page);
+	await expect(field).toBeFocused();
+	expect(Math.abs((await boxOf(field)).y - 695)).toBeLessThan(2);
+	await expect.poll(() => isApart(message(page), field)).toBe(true);
+	await page.getByLabel('Title').focus();
+	await expect.poll(async () => (await boxOf(message(page))).y).toBeGreaterThan(695);
+	await field.focus();
+	await expect.poll(() => isApart(message(page), field)).toBe(true);
+});
+
+test('a message leaves the field of a drawer free that stands on a keyboard', async ({
+	page,
+	start
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await open(page, await start(few));
+	await removeWithMessage(page);
+	await button(page, 'New booking').click();
+	const drawer = page.locator('[data-slot=drawer-content]');
+	const field = drawer.locator('form').getByRole('combobox').first();
+	await field.focus();
+	await drawer.evaluate(({ parentElement }) =>
+		parentElement?.style.setProperty('--drawer-keyboard-inset', '336px')
+	);
+	const usual = await boxOf(message(page));
+	await expect
+		.poll(async () => {
+			await scrollTo(field, usual.y + 10);
+			return Math.abs((await boxOf(field)).y - usual.y - 10);
+		})
+		.toBeLessThan(2);
+	await expect.poll(() => isApart(message(page), field)).toBe(true);
+});
+
+test('a message stays under the pointer, and leaves the field free after it', async ({
+	page,
+	start
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, await start(few), { path: `/repairs/${broken.id}` });
+	await editAfterSave(page);
+	const field = page.getByLabel('Cost in coins');
+	const usual = await boxOf(message(page));
+	await message(page).hover();
+	await field.focus();
+	await scrollTo(field, usual.y - 20);
+	expect(await isApart(message(page), field)).toBe(false);
+	expect(await boxOf(message(page))).toEqual(usual);
+	await page.mouse.move(5, 5);
+	await expect.poll(() => isApart(message(page), field)).toBe(true);
+	await expect(message(page)).toBeInViewport({ ratio: 1 });
 });

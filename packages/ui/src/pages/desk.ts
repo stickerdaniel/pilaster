@@ -7,7 +7,7 @@ import type { listPageOf } from './list-page.ts';
 export interface Pages extends ReturnType<typeof listPageOf>, LateRecord {
 	readonly kit: Kit;
 	readonly Current: ReturnType<typeof currentOf>;
-	readonly comeNear: () => Promise<void>;
+	readonly comeNear: (sight?: { readonly hasRecord: boolean }) => Promise<void>;
 }
 
 export interface Desk {

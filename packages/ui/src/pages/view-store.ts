@@ -4,6 +4,7 @@ import * as Schema from 'effect/Schema';
 import {
 	filterableIn,
 	filterValueOf,
+	inOrder,
 	SAVED_VIEW,
 	SavedView,
 	startOrder,
@@ -158,4 +159,4 @@ export const hrefOf = (routes: AnyRoutes, list: Readable, person: string, view: 
 export const isOn = (view: AnyView, { resourceName, lens }: AnyResource) =>
 	view.resource === resourceName && view.lens === lens?.lensId;
 
-export const byName = (a: AnyView, b: AnyView) => a.name.localeCompare(b.name, 'en');
+export const byName = (a: AnyView, b: AnyView) => inOrder(a.name, b.name);

@@ -83,7 +83,7 @@ A resource [with queries of your own](dashboards.md#a-resource-with-queries-of-y
 
 A person takes a day, a week or a month, and steps to the next one. They tick the records of `beside` that they want to see. The browser keeps the ticks and the view for their next visit.
 
-A record of 24 hours or more stands above the hours, and so does one that covers a whole day. Two records at the same time stand side by side. The times are those of the zone of the browser, and the corner of the grid names it.
+A record of 24 hours or more stands above the hours, and so does one that covers a whole day. Two records at the same time stand side by side. The times are those of the zone of the browser, and the corner of the grid names it. The hours read "2 PM" or "14:00", as [the region of the browser](fields.md) writes them.
 
 A click on a record opens a card with the fields of `list` and the [actions](actions.md) that the person may run. The calendar reads its records again after a change, when the person comes back to the tab, and once a minute.
 

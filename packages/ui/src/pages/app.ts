@@ -14,6 +14,7 @@ import { MOVED, MOVING, REMOVED, SAVED } from '../cells/cells.ts';
 import { AskedForRun, WantedRun } from '../bell.ts';
 import { cellsKeptBy } from '../cells/provider.ts';
 import { Downloads } from '../files/downloads.ts';
+import type { LogoSource } from '../logo.ts';
 import { Presence, Who } from '../resource/here.ts';
 import { ReadAnswer, ReadPulse, ReadServed, RefreshRows } from '../resource/panel-queries.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
@@ -110,7 +111,7 @@ export const appOf = (
 		showsWhoIsHere
 	}: {
 		readonly title: string;
-		readonly logo: string | undefined;
+		readonly logo: LogoSource | undefined;
 		readonly account: (person: string) => Account;
 		readonly footer: string | undefined;
 		readonly showsWhoIsHere: boolean;
@@ -534,6 +535,19 @@ export const appOf = (
 			!form.closing &&
 			(form.held || verdictOn(model, place.route) === 'allowed')
 		);
+	};
+	const hasUndoKey = (model: AppModel) =>
+		!showsForm(model) && !model.asked.some(({ open }) => open);
+
+	const askedIn = ({ asked }: AppModel) => asked.findLast(({ open }) => open);
+
+	const awaitsForm = (model: AppModel) => {
+		const asked = askedIn(model);
+		const shown = [
+			showsForm(model) ? formKeyOf(model, resourceIn(model.place.route) ?? '') : undefined,
+			asked && askedKeyOf(asked)
+		];
+		return shown.some((key) => key !== undefined && !model.placed.includes(key));
 	};
 
 	const mayEditAt = (model: AppModel, route: RouteValue) => {
@@ -993,6 +1007,7 @@ export const appOf = (
 			const held = heldBy(model);
 			const ahead = formAheadOf(model);
 			const isAnswered = foundAt(model, page) ?? aloneOf(model, resourceIn(page));
+			const hasRecord = recordIn(page) !== undefined;
 			return [
 				Router.subscription(routes, (next ?? place).route, (route, { action, index }) =>
 					AppMessage.ChangedRoute({ place: { route, index }, popped: action === 'pop' })
@@ -1036,9 +1051,10 @@ export const appOf = (
 						Stream.drain(Stream.fromEffect(Effect.promise(() => ahead.kit.preload(ahead.action))))
 					),
 				isAnswered &&
+					!awaitsForm(model) &&
 					Subscription.make('near', resourceIn(page) ?? '', () =>
 						Stream.fromEffect(
-							Effect.promise(async () => pagesAt(page)?.comeNear()).pipe(
+							Effect.promise(async () => pagesAt(page)?.comeNear({ hasRecord })).pipe(
 								Effect.as(AppMessage.CameNear())
 							)
 						)
@@ -1054,8 +1070,7 @@ export const appOf = (
 					Subscription.make('refused', form.turn, () => Stream.succeed(AppMessage.RefusedForm())),
 				wanted && !form.closing && Subscription.make('wanted', [], () => Stream.succeed(wanted)),
 				model.undos.length > 0 &&
-					!showsForm(model) &&
-					!model.asked.some(({ open }) => open) &&
+					hasUndoKey(model) &&
 					HtmlSubscription.shortcuts([
 						{ key: 'z', mod: true, shift: false, message: AppMessage.PressedUndo() }
 					]),
@@ -1094,7 +1109,7 @@ export const appOf = (
 			const isNew = spotOf(place.route)?.screen === 'new';
 			const formAction = isNew ? formKit?.create : formKit?.update;
 			const formPage = editing ? paged(formKit, formAction) : undefined;
-			const asked = model.asked.findLast(({ open }) => open);
+			const asked = askedIn(model);
 			const askedKit = kitOf(asked?.resource);
 			const actionPage = paged(askedKit, askedKit?.actionNamed(asked?.action ?? ''));
 			const { name, detail, links = [] } = account(person);
@@ -1485,7 +1500,9 @@ export const appOf = (
 								}),
 							[...desks].map(([resource, desk]) => read.has(resource) && currentOf(resource, desk)),
 							Previews(h, { props: { person, saved: model.saved } }),
-							Toaster(h, toaster, (id) => AppMessage.PressedAgain({ turn: Number(id) }))
+							Toaster(h, toaster, hasUndoKey(model), (id) =>
+								AppMessage.PressedAgain({ turn: Number(id) })
+							)
 						)
 			});
 		}

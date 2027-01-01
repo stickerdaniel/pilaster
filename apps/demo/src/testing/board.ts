@@ -361,10 +361,10 @@ const Lend = Admin.Action('Lend', {
 	submit: 'Lend exhibit',
 	given: { id: 'id' },
 	suggests: {
-		teaser: ({ pieces }) => ({
-			en: `We show ${pieces} of them.`,
-			fr: `Nous en montrons ${pieces}.`
-		})
+		teaser: ({ pieces }) =>
+			pieces === undefined
+				? undefined
+				: { en: `We show ${pieces} of them.`, fr: `Nous en montrons ${pieces}.` }
 	}
 });
 

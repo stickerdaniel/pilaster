@@ -272,6 +272,13 @@ const copiedText = (schema: RecordSchema) => {
 		: ` For a chosen record, brings has its values for ${copies.join(' and ')}. The server copies them at the save, and nobody sends them.`;
 };
 
+const suggestedText = (suggests: Listed['suggests']) => {
+	const filled = Object.keys(suggests).filter((field) => typeof suggests[field] === 'string');
+	return filled.length === 0
+		? ''
+		: ` For a chosen record, brings has a first value for ${filled.join(' and ')}. A form fills it in, and you can send it or another one.`;
+};
+
 const OTHER = { other: Schema.optionalKey(Schema.String) };
 export type OtherSide = typeof OTHER;
 
@@ -499,7 +506,10 @@ export const queriesOf = <
 								note: Schema.optionalKey(Schema.String),
 								detail: Schema.optionalKey(Schema.Json),
 								...(origin.link && { taken: Schema.optionalKey(Schema.Literal(true)) }),
-								...(copiesOf(origin.sighted.schema).length > 0 && {
+								...(Object.values({
+									...useIn(origin.sighted.schema).derives,
+									...listed.suggests
+								}).some((from) => typeof from === 'string') && {
 									brings: Schema.optionalKey(Schema.Record(Schema.String, Schema.Json))
 								})
 							})
@@ -512,7 +522,7 @@ export const queriesOf = <
 			),
 			{
 				description: FOR_TOOLS
-					? `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use. Send the id of one record as chosen to ask whether the field can keep it.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}${usedText(origin.sighted.schema)}${copiedText(origin.sighted.schema)}`
+					? `What a field of ${withArticle(one)} can hold: the records that it can point at, each with its id, its name and the field below its name as detail, or the tags in use. Send the id of one record as chosen to ask whether the field can keep it.${origin.link ? ' Send the id of the record on the other side as other, and taken tells which ones it is linked with.' : ''}${offeredText(origin.sighted.schema)}${usedText(origin.sighted.schema)}${copiedText(origin.sighted.schema)}${suggestedText(listed.suggests)}`
 					: ''
 			}
 		)

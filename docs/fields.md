@@ -44,6 +44,8 @@ The schema of a field decides how a person sees it and how they enter it.
 
 A person reads and types a day with a time in the time zone of their browser. The form names it at the input, such as "Taipei time".
 
+Days and times follow the region of the browser, and the words stay English. A browser set to German or British English shows "11 Dec 2026, 07:45", and one set to US English shows "Dec 11, 2026, 7:45 AM". A browser whose language names no region gets the form of the region where most people speak it. Each calendar begins its week with Monday.
+
 Four annotations change the look of a value alone:
 
 - `{ as: 'id' }` adds a button to copy it.
@@ -493,30 +495,36 @@ import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
+const Building = Schema.Struct({ id: Schema.String, name: Schema.String });
+
 export class BuildingRecord extends Records.Aggregate('Building', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Building,
 	right: SignedIn
 }) {}
 
 const buildingId = Schema.String.pipe(Admin.refersTo(() => BuildingRecord.schema));
 
+const Room = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	buildingId,
+	state: Admin.Choice({ open: 'Open', closed: 'Closed' })
+});
+
 export class RoomRecord extends Records.Aggregate('Room', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		buildingId,
-		state: Admin.Choice({ open: 'Open', closed: 'Closed' })
-	}),
+	schema: Room,
 	right: SignedIn
 }) {}
 
+const Booking = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	buildingId,
+	roomId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)))
+});
+
 export class BookingRecord extends Records.Aggregate('Booking', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		title: Schema.String,
-		buildingId,
-		roomId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema)))
-	}),
+	schema: Booking,
 	right: SignedIn,
 	offers: {
 		roomId: {
@@ -551,17 +559,21 @@ import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
+const Locker = Schema.Struct({ id: Schema.String, name: Schema.String });
+
 export class LockerRecord extends Records.Aggregate('Locker', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String }),
+	schema: Locker,
 	right: SignedIn
 }) {}
 
+const Rental = Schema.Struct({
+	id: Schema.String,
+	tenant: Schema.String,
+	lockerId: Schema.String.pipe(Admin.refersTo(() => LockerRecord.schema))
+});
+
 export class RentalRecord extends Records.Aggregate('Rental', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		tenant: Schema.String,
-		lockerId: Schema.String.pipe(Admin.refersTo(() => LockerRecord.schema))
-	}),
+	schema: Rental,
 	right: SignedIn,
 	offers: {
 		lockerId: {
@@ -598,12 +610,14 @@ import { SignedIn } from './session.ts';
 
 export class MayReveal extends RpcMiddleware.Service<MayReveal>()('MayReveal') {}
 
+const Mailbox = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	password: Schema.NullOr(Admin.Secret(Schema.String.check(Schema.isMinLength(8))))
+});
+
 export class MailboxRecord extends Records.Aggregate('Mailbox', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String.check(Schema.isNonEmpty()),
-		password: Schema.NullOr(Admin.Secret(Schema.String.check(Schema.isMinLength(8))))
-	}),
+	schema: Mailbox,
 	right: SignedIn,
 	reveals: MayReveal
 }) {}
@@ -655,19 +669,23 @@ import { SignedIn } from './session.ts';
 
 const Drive = Admin.Choice({ electric: 'Electric', fuel: 'Fuel' });
 
+const Machine = Schema.Struct({ id: Schema.String, name: Schema.String, drive: Drive });
+
 export class MachineRecord extends Records.Aggregate('Machine', {
-	schema: Schema.Struct({ id: Schema.String, name: Schema.String, drive: Drive }),
+	schema: Machine,
 	right: SignedIn
 }) {}
 
+const Repair = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	machineId: Schema.String.pipe(Admin.refersTo(() => MachineRecord.schema)),
+	drive: Schema.NullOr(Drive),
+	battery: Schema.NullOr(Admin.Choice({ full: 'Full', half: 'Half full', flat: 'Flat' }))
+});
+
 export class RepairRecord extends Records.Aggregate('Repair', {
-	schema: Schema.Struct({
-		id: Schema.String,
-		name: Schema.String,
-		machineId: Schema.String.pipe(Admin.refersTo(() => MachineRecord.schema)),
-		drive: Schema.NullOr(Drive),
-		battery: Schema.NullOr(Admin.Choice({ full: 'Full', half: 'Half full', flat: 'Flat' }))
-	}),
+	schema: Repair,
 	right: SignedIn,
 	derives: { drive: 'machineId.drive' },
 	when: { battery: { while: { drive: ['electric'] }, needed: true } }

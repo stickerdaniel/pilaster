@@ -293,6 +293,16 @@ export const holdTasks = async (page: Page, from?: string, { framesRun = false }
 	};
 };
 
+export const holdTasksFromLink = (page: Page) =>
+	page.evaluate(() => {
+		const push = history.pushState.bind(history);
+		history.pushState = (...entry) => {
+			history.pushState = push;
+			push(...entry);
+			dispatchEvent(new Event('hold now'));
+		};
+	});
+
 export const drawn = (page: Page) =>
 	page.evaluate(
 		() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))

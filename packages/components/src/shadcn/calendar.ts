@@ -2,6 +2,7 @@ import * as DateTime from 'effect/DateTime';
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Calendar as CalendarPrimitive } from 'effect/ui/kit';
+import { TIME_LANGUAGE } from '../region.ts';
 import { Button } from './button.ts';
 import { ChevronLeftIcon, ChevronRightIcon, Icon } from './icon.ts';
 import { cn } from './utils.ts';
@@ -33,7 +34,7 @@ export const Calendar = <Msg>(
 			month: dateOf(options.month),
 			today: dateOf(options.today),
 			firstDayOfWeek: 1,
-			locale: 'en'
+			locale: TIME_LANGUAGE
 		},
 		onEmit: {
 			Picked: ({ date }) => options.onDay({ day: DateTime.formatIsoDateUtc(date) }),
