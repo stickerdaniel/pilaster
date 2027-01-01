@@ -435,6 +435,7 @@ export const recordPageOf = (
 								label: 'More actions',
 								variant: 'outline',
 								size: 'icon',
+								holds: true,
 								items: [...[...inMenu, ...others].map(itemOf), ...links.map(linkItemOf)]
 							},
 							onEmit: { Opened: () => undefined, Picked: ({ value }) => click(value) }

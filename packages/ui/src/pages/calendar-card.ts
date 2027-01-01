@@ -90,7 +90,6 @@ export const calendarCardOf = (kit: Kit, calendar: Calendar, entries: CalendarEn
 		const links = kit.linksOn(row, person);
 		const [only] = inMenu;
 		const isAlone = inMenu.length === 1 && links.length === 0 && only && isOpen(only);
-		const actionNamed = (name: string) => inMenu.find(({ action }) => action.actionName === name);
 		const press = (action: AnyAction, look: 'default' | 'outline') =>
 			Button(h, {
 				variant: action.danger ? 'outline' : look,
@@ -167,13 +166,14 @@ export const calendarCardOf = (kit: Kit, calendar: Calendar, entries: CalendarEn
 										variant: 'ghost',
 										size: 'icon',
 										align: 'start',
+										holds: true,
 										items: [...inMenu.map(itemOf), ...links.map(linkItemOf)]
 									},
 									onEmit: {
 										Opened: () => undefined,
 										Picked: ({ value }) => {
-											const picked = actionNamed(value);
-											return picked && onAction(picked.action);
+											const picked = kit.actionNamed(value);
+											return picked && onAction(picked);
 										}
 									}
 								})
