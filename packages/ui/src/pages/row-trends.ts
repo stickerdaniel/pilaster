@@ -6,7 +6,7 @@ import type { AnyMetric, AnyResource, TallyWithEach } from '#repo/core';
 import { countedForEach } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
 import { queriesOf, refusalIn } from '../resource/resource-queries.ts';
-import type { Column } from '../table/paged-table.ts';
+import { END_GAP, type Column } from '../table/paged-table.ts';
 import type * as Drawn from './trend-in-row.ts';
 
 export interface RowTrend {
@@ -86,7 +86,7 @@ export const rowTrendColumn = (
 	return {
 		id,
 		title,
-		width: Math.max(isPlain && !isLost ? 100 : 208, title.length * 8 + 16),
+		width: Math.max(isPlain && !isLost ? 100 : 208, title.length * 8 + 16) + (align ? END_GAP : 0),
 		align,
 		skeleton,
 		cell: (h, row) => drawnIn?.(h, row) ?? (isLost ? h.span : skeleton(h)),

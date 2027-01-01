@@ -67,6 +67,7 @@ import { RefreshWaiting } from '../resource/waiting.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { KeptLong, lateLong, loadLong, Seen, type Long } from '../table/late-long.ts';
 import {
+	END_GAP,
 	FIRST_PAGE,
 	pageBefore,
 	PagedTable,
@@ -492,7 +493,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			return {
 				id,
 				title,
-				width: resource.widths[id] ?? Math.max(width, least),
+				width: resource.widths[id] ?? Math.max(width, least) + (align ? END_GAP : 0),
 				align,
 				skeleton,
 				...(sorts.includes(id) && { sort: id }),

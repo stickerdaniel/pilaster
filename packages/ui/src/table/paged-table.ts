@@ -55,6 +55,9 @@ export interface Column<Row, Field extends string> {
 	readonly cell: <Msg>(h: Html.H<Msg>, row: Row, now: number) => View.Content<Msg>;
 }
 
+export const END_GAP = 8;
+const AT_END = 'pr-4 text-right';
+
 export interface Page<Row> {
 	readonly entries: readonly Row[];
 	readonly previous: string | null;
@@ -238,7 +241,7 @@ export const PagedTable = <
 
 	const header = (column: Column<Row, Field>, index: number): View.Content<Msg> => {
 		const atEnd = column.align === 'end';
-		const head = TableHead(h, { class: atEnd && !column.again ? 'text-right' : '' })
+		const head = TableHead(h, { class: atEnd && !column.again ? AT_END : '' })
 			.key(column.id)
 			.style({
 				width: widths[index],
@@ -318,7 +321,7 @@ export const PagedTable = <
 				order && TableCell(h),
 				selecting && TableCell(h, { class: 'pl-3' }).children(Skeleton(h, { class: 'size-4' })),
 				columns.map((column, index) =>
-					TableCell(h, { class: column.align && '*:ml-auto *:justify-end' })
+					TableCell(h, { class: column.align && `${AT_END} *:ml-auto *:justify-end` })
 						.key(column.id)
 						.children(column.skeleton(h, shareOf(row, index)))
 				),
@@ -369,7 +372,7 @@ export const PagedTable = <
 						),
 				columns.map((column, index) => {
 					const cell = column.cell(h, row, row.readAt ?? now);
-					const td = TableCell(h, { class: column.align && 'text-right' }).key(column.id);
+					const td = TableCell(h, { class: column.align && AT_END }).key(column.id);
 					const content =
 						index === 0 && href !== undefined
 							? h.a

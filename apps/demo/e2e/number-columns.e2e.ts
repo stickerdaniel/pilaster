@@ -9,6 +9,7 @@ const WIDE = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const OPEN_REPAIRS = 'Open repairs';
 const HELD = 'Bookings held, last 7 days';
+const GAP = 24;
 
 const edgesOf = (within: Locator) =>
 	within.evaluateAll((parts) =>
@@ -33,12 +34,13 @@ const column = async (page: Page, title: string) => {
 	expect(at, title).toBeGreaterThan(0);
 	return {
 		head: page.locator(`thead th:nth-child(${at})`),
-		cells: page.locator(`tbody tr td:nth-child(${at})`)
+		cells: page.locator(`tbody tr td:nth-child(${at})`),
+		next: page.locator(`tbody tr td:nth-child(${at + 1})`)
 	};
 };
 
 const expectOneEdge = async (
-	{ head, cells }: Awaited<ReturnType<typeof column>>,
+	{ head, cells }: Pick<Awaited<ReturnType<typeof column>>, 'head' | 'cells'>,
 	side: 'left' | 'right'
 ) => {
 	const [above] = await edgesOf(head);
@@ -83,6 +85,26 @@ for (const viewport of [WIDE, PHONE])
 		await expectOneEdge(cost, 'right');
 	});
 
+test('a text beside a number keeps its distance, also while the rows load', async ({
+	page,
+	start
+}) => {
+	await page.setViewportSize(WIDE);
+	const demo = await start(set);
+	const { answer } = await open(page, demo, { path: '/repairs', held: ['RepairPage'] });
+	await expect(page.locator('tbody [data-slot=skeleton]').first()).toBeVisible();
+	const { head, cells, next } = await column(page, 'Cost in coins');
+	const [title] = await edgesOf(head);
+	const bar = await cells.first().locator('[data-slot=skeleton]').boundingBox();
+	expect(Math.abs((bar?.x ?? 0) + (bar?.width ?? 0) - (title?.right ?? 0))).toBeLessThan(1);
+
+	answer();
+	await expect(next.filter({ hasText: /\w/ }).first()).toBeVisible();
+	const beside = (await edgesOf(next)).map(({ left }) => left);
+	const ends = (await edgesOf(cells)).map(({ right }) => right);
+	expect(Math.min(...beside) - Math.max(...ends)).toBeGreaterThanOrEqual(GAP);
+});
+
 test('a number keeps its place below the pointer and while a person changes it', async ({
 	page,
 	start
@@ -90,7 +112,7 @@ test('a number keeps its place below the pointer and while a person changes it',
 	await page.setViewportSize(WIDE);
 	const { settled } = await open(page, await start(set), { path: '/repairs' });
 	await settled();
-	const { cells } = await column(page, 'Cost in coins');
+	const { cells, next } = await column(page, 'Cost in coins');
 	const cell = cells.filter({ hasText: /\d/ }).first();
 	const number = await cell.textContent();
 	const [before] = await edgesOf(cell);
@@ -106,9 +128,15 @@ test('a number keeps its place below the pointer and while a person changes it',
 	const end = await input.evaluate((node) => {
 		const { paddingRight, borderRightWidth, textAlign } = getComputedStyle(node);
 		const right = node.getBoundingClientRect().right;
-		return { textAlign, x: right - parseFloat(paddingRight) - parseFloat(borderRightWidth) };
+		return {
+			textAlign,
+			edge: right,
+			x: right - parseFloat(paddingRight) - parseFloat(borderRightWidth)
+		};
 	});
 	expect(end.textAlign).toBe('right');
+	const text = (await edgesOf(next)).map(({ left }) => left);
+	expect(Math.min(...text) - end.edge).toBeGreaterThanOrEqual(GAP - 8);
 	expect(Math.abs(end.x - (before?.right ?? 0))).toBeLessThan(1);
 
 	await input.fill('-5');
