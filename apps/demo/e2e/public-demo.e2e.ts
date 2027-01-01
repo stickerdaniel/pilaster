@@ -161,16 +161,27 @@ test('a browser keeps the files that the page names, and asks for all else again
 	request,
 	address
 }) => {
-	const keeps = async (file: string) =>
-		(await request.get(new URL(file, address).href)).headers()['cache-control'] ?? '';
-	const page = await (await request.get(address)).text();
-	const named = [...page.matchAll(/(?:src|href)="([^"]+\/assets\/[^"]+)"/g)].map(
+	const read = async (file: string) => {
+		const answer = await request.get(new URL(file, address).href);
+		return { text: await answer.text(), keeps: answer.headers()['cache-control'] ?? '' };
+	};
+	const page = await read(address);
+	expect(page.keeps).not.toContain('immutable');
+	const named = [...page.text.matchAll(/(?:src|href)="([^"]+\/assets\/[^"]+)"/g)].map(
 		([, file = '']) => file
 	);
+	const later = new Set<string>();
 	expect(named.length).toBeGreaterThan(5);
-	for (const file of named) expect(await keeps(file), file).toContain('immutable');
-	for (const other of [address, `${address}assets/gone.js`])
-		expect(await keeps(other), other).not.toContain('immutable');
+	for (const file of named) {
+		const { text, keeps } = await read(file);
+		expect(keeps, file).toContain('immutable');
+		for (const [, name] of text.matchAll(/["`]\.\/([\w.-]+\.js)["`]/g))
+			later.add(`/demo/assets/${name}`);
+	}
+	const unnamed = [...later].filter((file) => !named.includes(file));
+	expect(unnamed.length).toBeGreaterThan(5);
+	for (const file of unnamed.slice(0, 5))
+		expect((await read(file)).keeps, file).not.toContain('immutable');
 });
 
 test('an address outside the demo leads into it', async ({ page, address }) => {
