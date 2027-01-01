@@ -56,6 +56,7 @@ const groupsFor = (mod: string, calendar: boolean): readonly Group[] => [
 			['Search everything', [mod, 'K']],
 			['Search this list', ['/']],
 			['Undo the last change', [mod, 'Z']],
+			['Go to the messages and back', ['F6']],
 			['Show all keys', ['?']]
 		]
 	],

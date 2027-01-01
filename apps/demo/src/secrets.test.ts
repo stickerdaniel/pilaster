@@ -323,10 +323,9 @@ test('a file of the list has no column for a secret', () =>
 			const session = yield* open('/mailboxes');
 			yield* session.press(HtmlLocator.role('button', { name: /^Export/ }));
 			yield* session.until(
-				Effect.repeat(session.answered, { until: () => saved.length > 0 }).pipe(
-					Effect.asVoid,
-					Effect.orDie
-				)
+				Effect.repeat(Effect.andThen(session.wait('1 second'), session.answered), {
+					until: () => saved.length > 0
+				}).pipe(Effect.asVoid, Effect.orDie)
 			);
 			const [head] = yield* linesSaved(saved);
 			expect(head).toContain('Name');
