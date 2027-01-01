@@ -639,7 +639,9 @@ const buildAggregate = <
 				: ''
 		}
 	);
-	const Create = asksOthers ? needsStanding(Creating, heldFor(offering)) : Creating;
+	const Create = asksOthers
+		? needsStanding(Creating, heldFor({ ...offering, creates: (input) => [input] }))
+		: Creating;
 	const reads = [
 		...(Object.values(schema.fields).some(holdsReferences) ? [goneFor(asked)] : []),
 		...(asksOthers ? [heldFor(offering)] : [])
