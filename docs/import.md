@@ -96,7 +96,7 @@ export const Sku = Schema.String.annotate({
 });
 ```
 
-Upper case, spaces and signs make no difference. A column that fits two fields is matched to neither.
+Upper case, accents, spaces and signs make no difference. A column that fits two fields is matched to neither.
 
 ### What a cell can say
 

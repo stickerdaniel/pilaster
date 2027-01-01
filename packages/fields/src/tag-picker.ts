@@ -5,6 +5,7 @@ import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { MultiCombobox } from '#repo/components/internal';
+import { folded } from '#repo/core/internal';
 import { Follows, isRefused, ReadAgain, ReadChoices, type Choices } from './choices.ts';
 import type { List } from './list.ts';
 
@@ -17,9 +18,7 @@ const TagMessage = UiSchema.TaggedEnum({
 
 const TagEvents = UiSchema.TaggedEnum({ Picked: { tags: Schema.Array(Schema.String) } });
 
-const folded = (text: string) => text.toLowerCase();
-
-const isSame = (one: string, other: string) => folded(one) === folded(other);
+const isSame = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
 
 interface Reads {
 	readonly first: AsyncResult.AsyncResult<Choices, unknown>;

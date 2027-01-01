@@ -106,7 +106,7 @@ export const matching = Effect.fn(function* (
 	{ search, status, start, time, roomId, personId, teamId, reason }: Filter,
 	ago = 0
 ): Effect.fn.Return<Selection<Booking>> {
-	const term = search.trim().toLowerCase();
+	const term = search.trim();
 	const now = (yield* Clock.currentTimeMillis) - ago;
 	const asked = oneOf({ status, roomId, personId, teamId, reason, start, end: time }, now);
 	const { contains } = asked;

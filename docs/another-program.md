@@ -60,11 +60,13 @@ class ProductTouched extends Domain.Event('ProductTouched', {
 	stream: Schema.String,
 	version: Schema.Int
 }) {}
+export const PARTS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+const partOf = (id: string) => String(id.charCodeAt(id.length - 1) % PARTS.length);
 export class ProductFeed extends Domain.View('ProductFeed', {
 	from: [ProductRecord],
 	middleware: [SignedIn],
-	key: Schema.Literal('all'),
-	keyOf: { Product: () => 'all' as const },
+	key: Schema.String,
+	keyOf: { Product: ({ source }) => partOf(source.id) },
 	events: [ProductTouched],
 	emit: {
 		Product: (_, { source, envelope }) =>
@@ -230,27 +232,32 @@ A script with thousands of rows [imports them](import.md#import-from-a-script). 
 
 `ProductFeed` of `shop.ts` has one entry for each change of a product, with its ID and its version and no values. The website reads the product again and gets what it may see of it. A product that left the sale is `null`, and an archived one has `archived: true`.
 
+The last character of the ID puts each product into one of ten parts. Domain writes the entries of one part one after the other, and each write takes longer with every product in the part. With one part for all products, the lists fall behind too.
+
 ```ts website.ts
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import * as Stream from 'effect/Stream';
 import { catalog } from './catalog.ts';
-import { SiteApi } from './shop.ts';
+import { PARTS, SiteApi } from './shop.ts';
 import { SiteClient } from './site-client.ts';
 
 const products = new Map<string, Stream.Success<typeof catalog>>();
 
 const keepUp = Effect.gen(function* () {
 	const shop = yield* SiteApi.Client;
-	const last = yield* shop.ProductFeed.list('all', { order: 'desc', take: 1 });
+	const parts = yield* Effect.forEach(PARTS, (part) =>
+		Effect.map(shop.ProductFeed.list(part, { order: 'desc', take: 1 }), ({ entries }) =>
+			shop.ProductFeed.events(part, { after: entries[0]?.envelope.seq ?? 0 })
+		)
+	);
 	products.clear();
 	yield* Stream.runForEach(catalog, (product) =>
 		Effect.sync(() => products.set(product.id, product))
 	);
 	yield* Effect.logInfo(`${products.size} products`);
-	const changes = shop.ProductFeed.events('all', { after: last.entries[0]?.envelope.seq ?? 0 });
-	yield* Stream.runForEach(changes, (entry) =>
+	yield* Stream.runForEach(Stream.mergeAll(parts, { concurrency: 'unbounded' }), (entry) =>
 		Effect.gen(function* () {
 			if (!('event' in entry)) return;
 			const { id, stream, version } = entry.event;
@@ -276,11 +283,11 @@ Start it with the key that the server has:
 SHOP_URL=http://127.0.0.1:3000 node src/website.ts
 ```
 
-- The website asks for the last entry first and reads the catalog after it. A change during the reading comes as an entry.
+- The website asks for the last entry of each part first and reads the catalog after it. A change during the reading comes as an entry.
 - An entry comes for each product, also for a draft that the website may not see. The website learns its ID and that it changed.
 - `atLeast` waits until the read has the change that the entry tells of.
 - When the connection breaks, the website reads the catalog again after 5 seconds.
-- A nightly script keeps the `seq` of the last entry it worked on, and passes it as `after` the next night. `events` then starts with the older entries. After the last one comes an entry with a `cursor` and no `event`, and the script can stop there.
+- A nightly script keeps the `seq` of the last entry it worked on in each part, and passes it as `after` the next night. `events` then starts with the older entries. After the last one comes an entry with a `cursor` and no `event`, and the script can stop there.
 
 ## A program without Effect
 
@@ -317,12 +324,12 @@ curl http://127.0.0.1:3000/site-json/ProductPage -X QUERY -H "session: $WEBSITE_
   --json '{"input":{"search":"","filters":{},"sort":{"by":"name","descending":false},"take":100,"after":null}}'
 curl http://127.0.0.1:3000/site-json/CreateOrder -H "session: $WEBSITE_KEY" \
   --json '{"commandId":"cart-1","input":{"id":"cart-1","productId":"mug","email":"a@example.com","pieces":2}}'
-curl -N "http://127.0.0.1:3000/site-json/ProductFeed/all/events?after=0" -H "session: $WEBSITE_KEY"
+curl -N "http://127.0.0.1:3000/site-json/ProductFeed/0/events?after=0" -H "session: $WEBSITE_KEY"
 ```
 
 - A query has the HTTP method `QUERY`, because its input is in the body.
 - A refused call answers with the status 422 and the name of the reason, such as `{"_tag":"ReferenceRefused",…}`.
-- The last call stays open and sends each change as a [server-sent event](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events).
+- The last call stays open and sends each change in the part `0` as a [server-sent event](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events). The other nine parts need a call each.
 - Whoever reaches `/site-json/openapi.json` reads the names and the inputs of the calls without a key.
 
 ## What is missing

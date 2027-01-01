@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import type { Html } from 'effect/ui/html';
 import { Combobox } from 'effect/ui/kit';
 import { Avatar, CheckIcon, cn, Icon, ItemDetail, SearchIcon } from '#repo/components/internal';
+import { isFoundBy } from '#repo/core/internal';
 
 export const FilterItem = Schema.Struct({
 	value: Schema.String,
@@ -31,6 +32,7 @@ export const FilterList = <Msg>(
 	}
 ) => {
 	const { key, label, placeholder, empty, items, chosen, text, searchable, filtered } = options;
+	const isFound = isFoundBy(text);
 	return Combobox(h, {
 		key,
 		props: {
@@ -38,7 +40,8 @@ export const FilterList = <Msg>(
 			inline: true,
 			items: items.map(({ value, label }) => ({ value, label })),
 			inputValue: text,
-			filter: filtered ? 'none' : 'contains',
+			filter: 'none',
+			filteredItems: filtered ? undefined : items.filter(({ label }) => isFound(label)),
 			autoHighlight: true,
 			...(chosen ? { multiple: true, value: chosen } : { value: null })
 		},

@@ -1,5 +1,6 @@
 import * as Effect from 'effect/Effect';
 import {
+	folded,
 	hitOf,
 	labelIn,
 	sourceServiceOf,
@@ -26,7 +27,7 @@ const titleOf = (
 };
 
 export const beginsWith = (title: string | null, term: string) =>
-	title?.toLowerCase().startsWith(term.toLowerCase()) === true;
+	title !== null && folded(title).startsWith(folded(term));
 
 export const findIn = Effect.fnUntraced(function* (resource: AnyResource) {
 	const { resourceName } = resource;
