@@ -32,5 +32,17 @@ jobs:
       first-version: 0.1.0
       version: ${{ inputs.version }}
       dry-run: ${{ github.event_name == 'pull_request' || inputs.dry-run == true }}
-      release-files: release/package.json
-      prepare: cd release && npm version "$VERSION" --no-git-tag-version
+      release-files: |
+        release/package.json
+        .github/pictures/dashboard-dark.png
+        .github/pictures/dashboard-light.png
+        .github/pictures/list-dark.png
+        .github/pictures/list-light.png
+        .github/pictures/record-dark.png
+        .github/pictures/record-light.png
+      prepare: |
+        (cd release && npm version "$VERSION" --no-git-tag-version)
+        npm install --global "$(jq -r .packageManager package.json)"
+        bun install --frozen-lockfile --ignore-scripts
+        (cd apps/demo && bunx playwright install --with-deps chromium)
+        bun run pictures
