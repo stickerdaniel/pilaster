@@ -32,8 +32,7 @@ export const rememberScroll = Layer.effectDiscard(
 		let drawn = shown;
 		const remember = () => {
 			shown ??= page();
-			const isOfNext = router.location().seq !== seq && page() !== shown;
-			if (!isOfNext) entries.set(entry, offsetsNow());
+			entries.set(entry, offsetsNow());
 		};
 		yield* Effect.acquireRelease(
 			Effect.sync(() => document.addEventListener('scroll', remember, true)),
