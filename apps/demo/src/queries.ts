@@ -15,7 +15,7 @@ import { CursorRefused } from '#repo/source-domain';
 import { ActingPerson, MayListBookings } from './acting.ts';
 import { Booking, BookingDetail, NotStarted } from './booking.ts';
 import { Team } from './directory.ts';
-import { BookingIndex, DirectoryIndex } from './tables.ts';
+import { BookingIndex, DirectoryIndex } from './indexes.ts';
 
 export const BookingRow = Schema.Struct({
 	...Booking.fields,

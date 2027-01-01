@@ -31,7 +31,7 @@ import {
 	BookingRecord,
 	BookingTally
 } from './queries.ts';
-import { BookingIndex, DirectoryIndex } from './tables.ts';
+import { BookingIndex, DirectoryIndex } from './indexes.ts';
 
 export const resources = Records.all(Rooms, Repairs, Parts, Locations, Checklists, Firms, Quotes);
 
