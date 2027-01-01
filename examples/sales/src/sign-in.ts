@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import * as Effect from 'effect/Effect';
 import * as HttpRouter from 'effect/http/HttpRouter';
 import * as HttpServerRequest from 'effect/http/HttpServerRequest';
@@ -13,7 +12,7 @@ const ACCOUNTS = [
 const sessions = new Map<string, string>();
 
 export const openSession = (person: string) => {
-	const token = randomUUID();
+	const token = crypto.randomUUID();
 	sessions.set(token, person);
 	return token;
 };
