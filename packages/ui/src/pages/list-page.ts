@@ -484,12 +484,13 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 		const columns = own.map((id, index): Column<TableRow, string> => {
 			const trend = kit.trends.find((trend) => trend.id === id);
 			if (trend) return rowTrendColumn(trend, trendResults(trend, results));
-			const { title, width, skeleton, cell } = kit.field(id);
+			const { title, width, align, skeleton, cell } = kit.field(id);
 			const own = kit.cells[id];
 			return {
 				id,
 				title,
 				width: resource.widths[id] ?? Math.max(width, headerWidth(title, sorts.includes(id))),
+				align,
 				skeleton,
 				...(sorts.includes(id) && { sort: id }),
 				cell: (h, row, now) => {

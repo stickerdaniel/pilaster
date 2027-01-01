@@ -40,24 +40,25 @@ for (const viewport of [
 		await page.setViewportSize(viewport);
 		await open(page, full, { path: '/rooms' });
 		await expect(rows(page).locator('a').first()).toBeVisible();
-		const starts = await page.locator('table').evaluate((table) => {
-			const textStart = (cell: Element | undefined) => {
+		const edges = await page.locator('table').evaluate((table) => {
+			const textOf = (cell: Element | undefined) => {
 				const range = document.createRange();
 				range.selectNodeContents(
 					document.createTreeWalker(cell!, NodeFilter.SHOW_TEXT).nextNode()!
 				);
-				return range.getBoundingClientRect().x;
+				return { text: range.toString(), ...range.getBoundingClientRect().toJSON() };
 			};
 			const heads = [...table.querySelectorAll('thead th')];
 			const cells = [...table.querySelectorAll('tbody tr:first-child td')];
-			return heads.flatMap((head, column) =>
-				head.hasAttribute('aria-sort')
-					? [{ title: textStart(head), value: textStart(cells[column]) }]
-					: []
-			);
+			return heads.flatMap((head, column) => {
+				if (!head.hasAttribute('aria-sort')) return [];
+				const value = textOf(cells[column]);
+				const edge = /^\d/.test(value.text) ? 'right' : 'left';
+				return [{ edge, title: textOf(head)[edge], value: value[edge] }];
+			});
 		});
-		expect(starts.length).toBeGreaterThan(1);
-		for (const { title, value } of starts) expect(title).toBeCloseTo(value, 1);
+		expect(new Set(edges.map(({ edge }) => edge))).toEqual(new Set(['left', 'right']));
+		for (const { title, value } of edges) expect(title).toBeCloseTo(value, 1);
 	});
 
 	test(`a limit from the menu of a row, set and removed by keyboard, survives a reload at ${viewport.width} px`, async ({

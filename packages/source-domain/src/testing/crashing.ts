@@ -22,33 +22,31 @@ interface Found {
 	readonly deletion?: { readonly state: string } | undefined;
 }
 
-interface Crashing<S extends Shop, Failure> {
-	readonly open: Effect.Effect<
-		{
-			readonly places: Effect.Effect<readonly string[], Failure>;
-			readonly quiet: (patience: '120 seconds') => Effect.Effect<unknown, Failure>;
-			readonly serve: (options: {
-				readonly clock?: Clock;
-				readonly ending?: Ending;
-				readonly version?: number;
-			}) => Effect.Effect<S, Failure, Scope>;
-		},
-		Failure,
-		Scope
-	>;
-	readonly prepare: (shop: S) => Effect.Effect<unknown, Failure, Scope>;
-	readonly remove: (shop: S) => Effect.Effect<unknown, Failure>;
-	readonly find: (shop: S) => Effect.Effect<Found | null, Failure>;
-	readonly mistakes?: (shop: S) => Effect.Effect<readonly string[], Failure>;
+type Opening<S extends Shop> = Effect.Effect<
+	{
+		readonly places: Effect.Effect<readonly string[], unknown>;
+		readonly quiet: (patience: '120 seconds') => Effect.Effect<unknown, unknown>;
+		readonly serve: (options: {
+			readonly clock?: Clock;
+			readonly ending?: Ending;
+			readonly version?: number;
+		}) => Effect.Effect<S, unknown, Scope>;
+	},
+	unknown,
+	Scope
+>;
+
+interface Steps<S extends Shop> {
+	readonly prepare: (shop: S) => Effect.Effect<unknown, unknown, Scope>;
+	readonly remove: (shop: S) => Effect.Effect<unknown, unknown>;
+	readonly find: (shop: S) => Effect.Effect<Found | null, unknown>;
+	readonly mistakes?: (shop: S) => Effect.Effect<readonly string[], unknown>;
 }
 
-const crashedBefore = <S extends Shop, Failure>({
-	open,
-	prepare,
-	remove,
-	find,
-	mistakes = () => Effect.succeed([])
-}: Crashing<S, Failure>) =>
+const crashedBefore = <S extends Shop>(
+	open: Opening<S>,
+	{ prepare, remove, find, mistakes = () => Effect.succeed([]) }: Steps<S>
+) =>
 	Effect.fnUntraced(function* (write: number, version: number) {
 		const { places, quiet, serve } = yield* open;
 		const ending = endingBefore(write);
@@ -92,12 +90,9 @@ const crashedBefore = <S extends Shop, Failure>({
 		return { write, name: names.at(-1) ?? '', names, left: yield* leftIn(next), early };
 	}, Effect.scoped);
 
-export const leavesNothing = <S extends Shop, Failure>(
-	crashing: Crashing<S, Failure>,
-	version: number
-) =>
+export const leavesNothing = <S extends Shop>(open: Opening<S>, steps: Steps<S>, version: number) =>
 	Effect.gen(function* () {
-		const crashed = crashedBefore(crashing);
+		const crashed = crashedBefore(open, steps);
 		const whole = yield* crashed(Number.POSITIVE_INFINITY, version);
 		const writes = whole.names.length;
 		expect(whole.left).toEqual([]);
