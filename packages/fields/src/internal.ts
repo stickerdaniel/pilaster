@@ -17,6 +17,7 @@ export { Picker } from './picker.ts';
 export { valueAt } from './entry-draft.ts';
 export { initialsOf } from './initials.ts';
 export { SET } from './secret.ts';
+export { SignInOpens } from './sign-in-opens.ts';
 export { narrowedText } from './narrowed.ts';
 export { pageLanguage } from './page-language.ts';
 export { YesOrNo, yesOrNo } from './boolean.ts';

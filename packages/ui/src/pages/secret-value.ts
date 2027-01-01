@@ -20,7 +20,7 @@ import {
 	readAnswer
 } from '#repo/components/internal';
 import type { SecretFailure } from '#repo/core/internal';
-import { SET } from '#repo/fields/internal';
+import { SET, SignInOpens } from '#repo/fields/internal';
 import { queriesOf } from '../resource/resource-queries.ts';
 import type { Kit } from './kit.ts';
 
@@ -57,7 +57,7 @@ const Model = Schema.Struct({
 
 const CLOSED = { waits: 'None', value: null, until: 0, left: 0, copy: 'none', said: '' } as const;
 
-const LeavePage = Mount.makeStream('LeavePage', {}, (row: HTMLElement) =>
+const WatchRow = Mount.makeStream('WatchRow', {}, (row: HTMLElement) =>
 	Stream.callback<void>((queue) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
@@ -66,8 +66,15 @@ const LeavePage = Mount.makeStream('LeavePage', {}, (row: HTMLElement) =>
 					row.querySelector('[data-open]')?.replaceChildren();
 					Queue.offerUnsafe(queue, undefined);
 				};
+				const ignoreRepeats = (event: KeyboardEvent) => {
+					if (event.key === 'Enter' && event.repeat) event.preventDefault();
+				};
 				view?.addEventListener('pagehide', leave);
-				return () => view?.removeEventListener('pagehide', leave);
+				row.addEventListener('keydown', ignoreRepeats);
+				return () => {
+					view?.removeEventListener('pagehide', leave);
+					row.removeEventListener('keydown', ignoreRepeats);
+				};
 			}),
 			(release) => Effect.sync(release)
 		)
@@ -199,6 +206,10 @@ export const secretValueOf = (kit: Kit) => {
 					Stream.drain(Stream.fromEffect(arrive(copyOf(props, turn), props.record, props.field)))
 				),
 			value !== null && Subscription.make('ticks', [], () => ticks),
+			value !== null &&
+				Subscription.make('sign-in', [], () =>
+					Stream.as(Stream.unwrap(SignInOpens), Message.LetGo())
+				),
 			copy !== 'none' &&
 				Subscription.make('answered', turn, () =>
 					Stream.as(Stream.fromEffect(readAnswer), Message.ReadAnswer())
@@ -225,7 +236,7 @@ export const secretValueOf = (kit: Kit) => {
 			const answer = COPY_ANSWERS[copy];
 			return h.div
 				.class(cn('flex flex-wrap items-center gap-x-3', isOpen ? 'gap-y-3 md:gap-y-1' : 'gap-y-1'))
-				.onMount(LeavePage().pipe(Mount.map(() => Message.LetGo())))
+				.onMount(WatchRow().pipe(Mount.map(() => Message.LetGo())))
 				.children(
 					h.span
 						.class('min-w-0')

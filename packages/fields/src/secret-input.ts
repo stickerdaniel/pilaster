@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
-import { UiSchema } from 'effect/ui';
+import * as Stream from 'effect/Stream';
+import { Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Button,
@@ -13,12 +14,13 @@ import {
 } from '#repo/components/internal';
 import { controlOf, LineInput, LOCKED } from './parts.ts';
 import { REMOVED, SET, TYPED } from './secret.ts';
+import { SignInOpens } from './sign-in-opens.ts';
 import type { Entered } from './type.ts';
 
 const Message = UiSchema.TaggedEnum({
 	Typed: { value: Schema.String },
 	PressedEye: {},
-	Emptied: {}
+	LetGo: {}
 });
 
 const SecretControl = Html.component({
@@ -38,12 +40,16 @@ const SecretControl = Html.component({
 }).make({
 	init: () => ({ isShown: false }),
 	onPropsChange: ({ value }, previous) =>
-		value === '' && previous.value !== '' ? Message.Emptied() : undefined,
+		value === '' && previous.value !== '' ? Message.LetGo() : undefined,
 	update: {
 		Typed: ($, { value }) => $.emit({ _tag: 'Changed', value }),
 		PressedEye: ($) => $.evolve({ isShown: (isShown) => !isShown }),
-		Emptied: ($) => $.set({ isShown: false })
+		LetGo: ($) => $.set({ isShown: false })
 	},
+	subscriptions: ({ model: { isShown } }) => [
+		isShown &&
+			Subscription.make('sign-in', [], () => Stream.as(Stream.unwrap(SignInOpens), Message.LetGo()))
+	],
 	view: (h, { isShown }) => {
 		const { id, value, readOnly, autofocus, invalid, describedBy } = h.props;
 		const hasEye = value !== '' && !readOnly;

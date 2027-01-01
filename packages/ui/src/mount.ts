@@ -4,8 +4,10 @@ import type * as HttpClient from 'effect/http/HttpClient';
 import * as Layer from 'effect/Layer';
 import * as KeyValueStore from 'effect/persistence/KeyValueStore';
 import * as Stream from 'effect/Stream';
+import * as SubscriptionRef from 'effect/SubscriptionRef';
 import type { Component, Route } from 'effect/ui';
 import { BrowserHost } from 'effect/ui/html';
+import { SignInOpens } from '#repo/fields/internal';
 import { browserRouter } from './browser-router.ts';
 import { focusHeadings, listening } from './focus.ts';
 import { takeLettersAsTyped } from './letters-as-typed.ts';
@@ -34,6 +36,16 @@ const followTabs = Effect.gen(function* () {
 	);
 	yield* followStore;
 });
+
+const signInOpens = Layer.effect(
+	SignInOpens,
+	Effect.map(Sessions, ({ state }) =>
+		SubscriptionRef.changes(state).pipe(
+			Stream.filter(({ ended }) => ended),
+			Stream.as(undefined)
+		)
+	)
+);
 
 const storeOfAdmin = Layer.effect(
 	KeyValueStore.KeyValueStore,
@@ -83,6 +95,7 @@ export const mountAdmin = <PagesNeed, SignInNeeds>(
 		)
 	).pipe(
 		Layer.provide(Layer.merge(pages.layer, SignIn.toLayer(signIn))),
+		Layer.provide(signInOpens),
 		Layer.provide(
 			Sessions.layer({
 				...session,

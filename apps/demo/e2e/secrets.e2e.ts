@@ -6,6 +6,7 @@ import {
 	holdBack,
 	open,
 	openBoard,
+	returnToTab,
 	set,
 	stopClock,
 	tabTo,
@@ -156,6 +157,25 @@ test.describe('an account', () => {
 		await expect(openings(page)).toHaveCount(1);
 	});
 
+	for (const [name, button] of [
+		['Show', show],
+		['Copy', copy]
+	] as const)
+		test(`a held Enter on ${name} opens the value once`, async ({ page, start }) => {
+			const demo = await start(three);
+			await open(page, demo, { path: PAGE });
+			await button(page).focus();
+			for (let count = 0; count < 20; count += 1) {
+				await page.keyboard.down('Enter');
+				await page.waitForTimeout(50);
+			}
+			await page.keyboard.up('Enter');
+			await expect(openings(page)).toHaveCount(1);
+			if (name === 'Show') await expect(row(page)).toContainText(VALUE);
+			else expect(await pasted(page)).toBe(VALUE);
+			expect(asked(demo)).toBe(1);
+		});
+
 	test('Copy on a closed value fills the clipboard and never draws it', async ({ page, start }) => {
 		const heard = heardIn(page);
 		await watchDrawn(page);
@@ -251,6 +271,48 @@ test.describe('an account', () => {
 		);
 		await expect(show(page)).toBeVisible({ timeout: 10_000 });
 		await expect(row(page)).not.toContainText(VALUE);
+	});
+
+	test('an open value and a typed one are hidden as soon as the session has ended', async ({
+		page,
+		start
+	}) => {
+		const demo = await start(three);
+		const ended = page.getByRole('alertdialog', { name: 'Your session has ended' });
+		const signInAgain = async () => {
+			await ended.getByRole('button', { name: /^Sign in as/ }).click();
+			await expect(ended).toHaveCount(0);
+		};
+		await open(page, demo, { path: PAGE });
+		await show(page).click();
+		await expect(row(page)).toContainText(VALUE);
+		await Effect.runPromise(demo.endSessionsOf('1'));
+		await returnToTab(page);
+		await expect(ended).toBeVisible();
+		await expect(row(page)).not.toContainText(VALUE, { timeout: 2000 });
+		await signInAgain();
+		await expect(row(page)).toContainText('Set');
+		await expect(openings(page)).toHaveCount(1);
+
+		await Effect.runPromise(demo.endSessionsOf('1'));
+		await show(page).click();
+		await expect(ended).toBeVisible();
+		await expect(row(page)).not.toContainText(VALUE);
+		await signInAgain();
+		await expect(row(page)).toContainText(VALUE);
+		await expect(openings(page)).toHaveCount(2);
+
+		await page.getByRole('button', { name: 'Edit', exact: true }).click();
+		const password = page.getByRole('dialog', { name: /^Edit/ }).getByLabel('Password (optional)');
+		await password.fill(TYPED);
+		await page.getByRole('button', { name: 'Show what you typed' }).click();
+		await expect(password).toHaveAttribute('type', 'text');
+		await Effect.runPromise(demo.endSessionsOf('1'));
+		await returnToTab(page);
+		await expect(ended).toBeVisible();
+		await expect(password).toHaveAttribute('type', 'password', { timeout: 2000 });
+		await signInAgain();
+		await expect(password).toHaveValue(TYPED);
 	});
 
 	test('a cut connection and a lost key each say so in the row, and Show works again', async ({
