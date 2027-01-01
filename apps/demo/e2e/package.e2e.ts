@@ -150,7 +150,10 @@ test('a project of its own installs the package, checks its types and those of t
 		const title = page.getByRole('heading', { level: 1 });
 		await expect(title.and(page.getByText('New product'))).toHaveCount(0);
 		await expect(title).toHaveText('Enamel mug');
-		const read = page.waitForRequest((request) => !!request.postData()?.includes('session'));
+		const read = page.waitForEvent(
+			'requestfinished',
+			(request) => !!request.postData()?.includes('session')
+		);
 		await form.getByRole('link', { name: 'Products' }).click();
 		await form.getByRole('link', { name: 'Enamel mug' }).click();
 		await expect(title).toHaveText('Enamel mug');
