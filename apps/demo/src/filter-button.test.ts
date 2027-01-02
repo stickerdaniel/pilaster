@@ -324,6 +324,32 @@ test('a filter asks again each time it opens, and shows the former choices until
 		})
 	));
 
+test('a word typed before the first answer stays in sight with the few choices that come', () =>
+	run(
+		Effect.gen(function* () {
+			const rooms = set.rooms.slice(0, 3);
+			const { url } = yield* startDemo({
+				...few,
+				rooms,
+				bookings: few.bookings.filter(({ roomId }) => rooms.some(({ id }) => id === roomId))
+			});
+			const session = yield* opened(url, '/bookings');
+			const search = HtmlLocator.role('combobox', { name: 'Room' });
+			const unseen = Locator.inside(Locator.attr('class', 'sr-only'), search);
+			const late = yield* session.delayNext('BookingOptions');
+			yield* session.click(button('All rooms'));
+			yield* session.type(search, 'nowhere');
+			yield* late.release;
+			yield* session.answered;
+			expect(textsOf(session, HtmlLocator.role('option'))).toEqual([]);
+			yield* session.expect(unseen).toBeAbsent();
+			yield* session.expect(search).toHaveValue('nowhere');
+			yield* session.type(search, '');
+			expect(textsOf(session, HtmlLocator.role('option'))).toHaveLength(rooms.length);
+			yield* session.expect(unseen).toExist();
+		})
+	));
+
 test('the days that a person picks begin and end in their zone', () =>
 	run(
 		Effect.gen(function* () {
