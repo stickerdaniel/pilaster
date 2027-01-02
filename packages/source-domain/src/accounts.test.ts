@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
 import * as HttpRouter from 'effect/http/HttpRouter';
 import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
@@ -13,6 +14,7 @@ import { startPostgres } from './testing/postgres.ts';
 
 const ROOT = join(import.meta.dirname, '../../..');
 const ROUNDS = 5;
+const TRIES = 16;
 
 interface Shop {
 	readonly OpenSession: Layer.Layer<never, never, HttpRouter.HttpRouter>;
@@ -96,6 +98,27 @@ test('the example lets Ada in, and a wrong password and an unknown email get one
 		expect([status, person]).toEqual([200, { id: 'ada', name: 'Ada' }]);
 		expect(yield* shop.sessions.personOf(token)).toBe('ada');
 		yield* checkRefusals(shop, 'ada@example.com');
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('while many people sign in at once, the server still reads a file', () =>
+	Effect.gen(function* () {
+		const { signIn } = yield* openShop(yield* copyShop([]));
+		let answered = 0;
+		const tries = yield* Effect.forkScoped(
+			Effect.all(
+				Array.from({ length: TRIES }, () =>
+					Effect.tap(signIn('nobody@example.com', 'babbage'), () =>
+						Effect.sync(() => (answered += 1))
+					)
+				),
+				{ concurrency: 'unbounded' }
+			)
+		);
+		yield* Effect.sleep('20 millis');
+		yield* Effect.promise(() => readFile(import.meta.filename));
+		expect(answered).toBeLessThan(TRIES / 4);
+		yield* Fiber.join(tries);
+		expect(answered).toBe(TRIES);
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('with the accounts of the page in Postgres, a person signs in until the password changes or the account goes', () =>
