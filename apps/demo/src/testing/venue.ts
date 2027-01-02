@@ -65,13 +65,16 @@ const Room = Schema.Struct({
 class RoomRecord extends Records.Aggregate('Room', {
 	schema: Room,
 	right: MayCreate,
-	offers: { locationId: { where: () => ({ secret: false }) } }
+	offers: { locationId: { where: () => ({ secret: false }) } },
+	unique: [['name', 'locationId']]
 }) {}
 
 class Rooms extends Records.Resource('Rooms', {
 	from: RoomRecord,
 	right: MayOpenRooms,
-	title: 'name'
+	title: 'name',
+	editInList: ['locationId'],
+	copies: true
 }) {}
 
 const Sponsor = Schema.Struct({
@@ -286,6 +289,12 @@ export const openVenue = Effect.gen(function* () {
 		Effect.andThen(client.CreateLocation({ id, name, secret }), ({ commits }) =>
 			client.LocationDetails({ id }, { atLeast: commits })
 		);
+	const addRoom = (id: string, name: string, locationId: string) => {
+		const rest = { seats: 4, floor: '', phone: '', colour: '', key: '', lift: false };
+		return Effect.andThen(client.CreateRoom({ id, name, locationId, ...rest }), ({ commits }) =>
+			client.RoomDetails({ id }, { atLeast: commits })
+		);
+	};
 	const addEvent = (id: string, title: string) => {
 		const refers = { locationId: null, roomId: null, rainId: null, sponsorIds: [] };
 		const rest = { start: 0, end: 3_600_000, talks: [], poster: null, note: '' };
@@ -294,5 +303,5 @@ export const openVenue = Effect.gen(function* () {
 		);
 	};
 	const idOf = (role: Role) => PEOPLE[role].id;
-	return { client, views, rank, gates, sent, addLocation, addEvent, idOf };
+	return { client, views, rank, gates, sent, addLocation, addRoom, addEvent, idOf };
 });
