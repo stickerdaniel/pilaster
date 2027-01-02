@@ -512,6 +512,14 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			: relation === undefined;
 	};
 
+	const lineIn = (id: string, value: unknown, label?: string) => {
+		const { relation } = field(id);
+		const target = relation && relatedBy(relation);
+		return target && relationOf(target.schema.fields[target.title] ?? Schema.Never)
+			? ''
+			: lineText(field(id), value, label);
+	};
+
 	const peerOf = (through: string) => {
 		const other = opens === undefined ? otherEndOf(resource, through, panel.resources) : undefined;
 		return other && { end: other.field, noun: other.noun, isShared: other.isShared };
@@ -650,8 +658,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				beside.includes(subtitle) ||
 				isHidden(subtitle, person, values, withheld)
 				? ''
-				: lineText(field(subtitle), values[subtitle], labelsOf({ labels })[subtitle]);
+				: lineIn(subtitle, values[subtitle], labelsOf({ labels })[subtitle]);
 		},
+		lineIn,
 		langOf: field(resource.title).langOf,
 		veilOf,
 		textOf: (action: AnyAction, row: AnyRow | null, person: string) => {

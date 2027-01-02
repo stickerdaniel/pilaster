@@ -55,12 +55,16 @@ export const roomsOf = (
 export const roomsFound = (
 	rooms: readonly Room[],
 	text: string,
-	found: readonly string[],
+	found: readonly OfferedRoom[],
 	isKept: (id: string) => boolean
 ) => {
 	const word = folded(text).trim();
 	if (word === '') return rooms;
-	return rooms.filter(
-		({ id, name }) => folded(name).includes(word) || found.includes(id) || isKept(id)
-	);
+	const told = new Map(found.map((choice) => [choice.id, choice]));
+	return rooms
+		.filter(({ id, name }) => folded(name).includes(word) || told.has(id) || isKept(id))
+		.map((room) => {
+			const choice = told.get(room.id);
+			return choice && !room.detail ? roomFrom(choice, room.color) : room;
+		});
 };

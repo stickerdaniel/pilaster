@@ -990,12 +990,7 @@ export const calendarPageOf = (
 											find: `Find a ${rooms.one}`,
 											all,
 											found: [
-												...roomsFound(
-													all,
-													text,
-													word === '' ? [] : found.entries.map(({ id }) => id),
-													isKeptRoom
-												),
+												...roomsFound(all, text, word === '' ? [] : found.entries, isKeptRoom),
 												...(text.trim() === '' ? [] : more)
 											],
 											text,

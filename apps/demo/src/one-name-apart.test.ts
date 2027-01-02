@@ -19,8 +19,15 @@ const MONDAY = new Date(2027, 0, 4).getTime();
 const WEEK = '/stays/calendar?view=week&day=2027-01-06';
 const ENTRY = Locator.attr('data-slot', 'calendar-entry');
 
-const open = Effect.fn(function* (url: string, person = OFFICE) {
-	const { views } = yield* openKennel(MONDAY);
+type Client = Effect.Success<ReturnType<typeof openKennel>>['client'];
+
+const open = Effect.fn(function* (
+	url: string,
+	person = OFFICE,
+	fill: (client: Client) => Effect.Effect<unknown, unknown> = () => Effect.void
+) {
+	const { views, client } = yield* openKennel(MONDAY);
+	yield* Effect.orDie(fill(client));
 	const session = yield* visit('', { url, person, views, measured: true });
 	yield* session.answered;
 	return session;
@@ -157,5 +164,53 @@ test('the page of a stay has a row that leads to its dog', () =>
 			expect(texts(session, Locator.inside(main, Locator.tag('dt')))[0]).toBe('Dog');
 			const links = Locator.inside(Locator.inside(main, Locator.tag('dd')), Locator.tag('a'));
 			expect(named(session, links, 'href')[0]).toBe('/dogs/d1');
+		})
+	));
+
+test('a search beside the calendar tells two boxes apart that are beyond the first 50', () =>
+	run(
+		Effect.gen(function* () {
+			const session = yield* open(WEEK, OFFICE, (client) =>
+				Effect.gen(function* () {
+					for (let size = 1; size <= 50; size += 1)
+						yield* client.CreateBox({
+							id: `b${size}`,
+							name: `Box 2 ${size}`,
+							house: 'north',
+							size
+						});
+					for (const house of ['north', 'south'] as const) {
+						yield* client.CreateBox({ id: house, name: 'Tent', house, size: 1 });
+						yield* client.CreateStay({
+							id: `in ${house}`,
+							dogId: 'd1',
+							ownerId: 'emil',
+							boxId: house,
+							start: MONDAY,
+							end: MONDAY + 86_400_000
+						});
+					}
+				})
+			);
+			yield* session.type(HtmlLocator.label('Find a box'), 'tent');
+			yield* session.wait('1 second');
+			yield* session.answered;
+			expect(ticks(session).toSorted()).toEqual(['Tent, North', 'Tent, South']);
+		})
+	));
+
+test('a record that is named by a relation gives no second line', () =>
+	run(
+		Effect.gen(function* () {
+			const session = yield* open('/bills', OFFICE, (client) =>
+				client.CreateBath({ id: 'b1', name: 'Long bath', stayId: 't1' })
+			);
+			yield* press(session, button('All baths'));
+			expect(texts(session, HtmlLocator.role('option'))).toEqual(['Long bath']);
+			yield* press(session, button('All baths'));
+			yield* session.follow('/baths');
+			yield* session.answered;
+			const rows = Locator.inside(Locator.tag('tbody'), Locator.tag('a'));
+			expect(texts(session, rows)).toEqual(['Long bath']);
 		})
 	));

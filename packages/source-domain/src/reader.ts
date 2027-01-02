@@ -74,6 +74,7 @@ import { changesWith } from './history-changes.ts';
 import { entriesOf, type Past } from './history.ts';
 import {
 	belowTitleOf,
+	isNamedByRelation,
 	listedByConditions,
 	listedByOffers,
 	offersOf,
@@ -555,7 +556,7 @@ export const readerOf = <N extends string>(
 		) {
 			const resource = target.resource();
 			const { subtitle } = resource;
-			if (subtitle === undefined) return () => ({});
+			if (subtitle === undefined || (below && isNamedByRelation(below.target))) return () => ({});
 			const valueIn = (record: AnyRecord) =>
 				seenPartOf(sightedOf(target), person, record)[subtitle] ?? '';
 			const ids = records.map((record) => String(valueIn(record))).filter((id) => id !== '');

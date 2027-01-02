@@ -114,12 +114,39 @@ class Stays extends Records.Resource('Stays', {
 	}
 }) {}
 
-const resources = Records.all(Stays, Dogs, Owners, Boxes);
+const Bath = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	stayId: Schema.String.pipe(Admin.refersTo(() => StayRecord.schema))
+});
+class BathRecord extends Records.Aggregate('Bath', { schema: Bath, right: MayListBookings }) {}
+class Baths extends Records.Resource('Baths', {
+	from: BathRecord,
+	right: MayListBookings,
+	title: 'name',
+	subtitle: 'stayId',
+	search: ['name'],
+	list: ['name']
+}) {}
+
+const Bill = Schema.Struct({
+	id: Schema.String,
+	bathId: Schema.String.pipe(Admin.refersTo(() => BathRecord.schema))
+});
+class BillRecord extends Records.Aggregate('Bill', { schema: Bill, right: MayListBookings }) {}
+class Bills extends Records.Resource('Bills', {
+	from: BillRecord,
+	right: MayListBookings,
+	title: 'id',
+	filters: ['bathId']
+}) {}
+
+const resources = Records.all(Stays, Dogs, Owners, Boxes, Baths, Bills);
 class Kennel extends Domain.Model('Kennel', resources) {}
 class KennelApi extends Domain.Api('KennelApi', { model: Kennel }) {}
 class KennelAdmin extends Admin.Panel('KennelAdmin', {
 	serves: KennelApi,
-	resources: [Stays, Dogs, Owners, Boxes]
+	resources: [Stays, Dogs, Owners, Boxes, Baths, Bills]
 }) {}
 
 const kennel = connect(KennelApi);
@@ -172,7 +199,7 @@ export const openKennel = (monday: number) =>
 			title: 'Kennel',
 			fieldTypes,
 			sources: kennel
-				.sources(Stays, Dogs, Owners, Boxes)
+				.sources(Stays, Dogs, Owners, Boxes, Baths, Bills)
 				.pipe(Layer.provide(kennel.layer), Layer.provide(asCaller)),
 			person: CurrentPerson,
 			holds,

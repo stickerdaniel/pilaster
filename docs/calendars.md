@@ -81,7 +81,7 @@ A resource [with queries of your own](dashboards.md#a-resource-with-queries-of-y
 
 ## What a person does there
 
-A person takes a day, a week or a month, and steps to the next one. They tick the records of `beside` that they want to see. Each tick has the [`subtitle`](resources.md#tell-two-records-of-one-name-apart) of its record below the name. The browser keeps the ticks and the view for their next visit.
+A person takes a day, a week or a month, and steps to the next one. They tick the records of `beside` that they want to see. Each tick has the [`subtitle`](resources.md#tell-two-records-of-one-name-apart) of its record below the name. Of more than 50 such records, the first 50 have it at the tick and at the head of a day, and a search beside the calendar shows it at each tick that it finds. The browser keeps the ticks and the view for their next visit.
 
 A record of 24 hours or more stands above the hours, and so does one that covers a whole day. It is a bar with the first two fields of `name` and the name of its record of `beside`, such as "Bella, Emil Diehl, Box 1". A block in the hours has one more line when it is high enough: in a week the record of `beside`, and otherwise the second field. The card of each record has both. Two records at the same time stand side by side. The times are those of the zone of the browser, and the corner of the grid names it. The hours read "2 PM" or "14:00", as [the region of the browser](fields.md) writes them.
 

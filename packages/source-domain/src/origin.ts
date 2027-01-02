@@ -405,6 +405,9 @@ export const belowTitleOf = (listed: Listed) => {
 		: referencesOf(listed).find(({ field }) => field === subtitle);
 };
 
+export const isNamedByRelation = (listed: Listed) =>
+	referencesOf(listed).some(({ field }) => field === listed.title);
+
 export const decisionOn = (aggregate: object, command: unknown) => {
 	const { decisions = [] } = aggregate as { readonly decisions?: readonly Domain.Decision.Any[] };
 	return decisions.find((each) => (each.command as unknown) === command);
