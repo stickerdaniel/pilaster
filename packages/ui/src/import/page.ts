@@ -12,7 +12,7 @@ import {
 	buttonClass,
 	CircleAlertIcon,
 	cn,
-	DialogContent,
+	SurfaceContent,
 	DownloadIcon,
 	FileDrop,
 	FileTextIcon,
@@ -1156,7 +1156,7 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 						Settled: () => undefined
 					},
 					view: (question) =>
-						DialogContent(h, question, { shape: 'dialog', class: 'gap-6 p-6' }).children(
+						SurfaceContent(h, question, { shape: 'dialog', class: 'gap-6 p-6' }).children(
 							h.div
 								.class('flex flex-col gap-2')
 								.children(

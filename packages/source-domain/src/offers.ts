@@ -57,6 +57,7 @@ export type OffersOn<S extends RecordSchema, Followed, Held = unknown, Ends = ne
 		readonly where: (asked: {
 			readonly record: RecordAt<S, Path, Followed[Path]>;
 		}) => FittingWith<TargetAt<S, Path>, NamesAt<Held, Path>>;
+		readonly because?: string;
 	};
 };
 
@@ -118,14 +119,17 @@ export const checkOffers = (
 ) => {
 	const offers = offersIn(schema);
 	for (const [path, offer] of Object.entries(offers)) {
-		const { follows = [], where, ...others } = offer ?? {};
+		const { follows = [], where, because, ...others } = offer ?? {};
 		const at = `offers of ${name} has ${path}`;
 		const related = relatedAt(schema, path);
 		if (!related) return refuse(`${at}, which refers to no other record. Leave it out`);
 		if (typeof where !== 'function')
 			refuse(`${at} without where. Give a function that answers which records fit`);
 		const unknown = Object.keys(others).find((key) => key !== 'has');
-		if (unknown !== undefined) refuse(`${at} with ${unknown}. It takes follows, has and where`);
+		if (unknown !== undefined)
+			refuse(`${at} with ${unknown}. It takes follows, has, where and because`);
+		if (because !== undefined && (typeof because !== 'string' || because.trim() === ''))
+			refuse(`${at} with an empty because. Write the sentence that people read, or leave it out`);
 		if (related.relation.isList && follows.length > 0)
 			refuse(
 				`${at}, a list of references, and it follows ${follows[0]}. A change of a list names the new records alone, so leave follows out`

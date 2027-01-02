@@ -23,6 +23,7 @@
 		"package": "bun release/pack.ts",
 		"test": "vitest --run",
 		"e2e": "bun run --cwd apps/demo e2e",
+		"vega": "bun vega/take.ts",
 		"pictures": "bun run --cwd apps/demo pictures",
 		"screens": "bun run --cwd apps/demo screens",
 		"check": "bun run --parallel --no-exit-on-error format:check lint types knip test e2e"
@@ -33,6 +34,7 @@
 	},
 	"devDependencies": {
 		"@eslint/js": "10.0.1",
+		"@tailwindcss/node": "4.3.5",
 		"@types/node": "26.6.12",
 		"@typescript/native": "npm:typescript@7.1.2",
 		"eslint": "10.16.0",

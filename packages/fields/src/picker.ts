@@ -8,7 +8,7 @@ import { Combobox, ListSide, NEW } from '#repo/components/internal';
 import { languageOf } from '#repo/core/internal';
 import { Choice, Follows, isRefused, ReadAgain, ReadChoices } from './choices.ts';
 import { initialsOf } from './initials.ts';
-import { Language, NONE, Offered } from './parts.ts';
+import { Language, NONE, noneText, Offered } from './parts.ts';
 
 const FEW = 7;
 
@@ -48,7 +48,8 @@ export const Picker = Html.component({
 		autofocus: Schema.Boolean,
 		opens: Schema.Boolean,
 		side: ListSide,
-		offer: Offered
+		offer: Offered,
+		because: Schema.optional(Schema.String)
 	}),
 	model: Schema.Struct({ term: Schema.String, taken: Schema.Array(Taken) }),
 	message: PickerMessage,
@@ -127,7 +128,7 @@ export const Picker = Html.component({
 					: AsyncResult.isFailure(answer)
 						? 'Failed to load. Trying again.'
 						: settled
-							? (offer?.empty ?? 'No matches.')
+							? noneText(h.props, first)
 							: 'Loading...',
 				items: [
 					...(optional && chosen && !asks ? [NONE] : []),

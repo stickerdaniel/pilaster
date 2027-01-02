@@ -540,7 +540,7 @@ export class BookingRecord extends Records.Aggregate('Booking', {
 - The condition narrows. A person is offered the records that they may see and that fit.
 - A person fills in the followed field first, also when it may be empty. Until then, an empty room reads "Choose a building first". A room leaves the field with the building that a person takes away, and it comes back with it. A record that has a room and no building keeps the room until a person empties it.
 - The form asks the server about the chosen room when the building changes, and the room leaves the field when it does not fit. The only room that fits is filled in. The room that the person chose comes back as soon as it fits again, also in place of the filled-in one. In a part, the room stays in the field, and the server checks it at the save.
-- The server asks the same condition at each save. A form, an [import](import.md), an [agent](agents.md) and a run on many records are refused with `ReferenceRefused`, and the field says "Aula does not fit the building. Choose a room of this building."
+- The server asks the same condition at each save. A form, an [import](import.md), an [agent](agents.md) and a run on many records are refused with `ReferenceRefused`, and the field says "Aula does not fit the building. Choose a room of this building." With [`because`](#offer-the-records-that-are-still-free), it says your own reason.
 - A room that a booking has already stays, also after it closed. A new choice has to fit.
 - A command that changes the building sends the room too, also when it stays the same. The forms, "Undo" and "Go back to this" do so. Without it, the command is refused at the room. A person who may see the room and not change it can send it like this too.
 - A room that `decide` sets by itself, without an input for it, is taken as it is. So is a room that comes from the default value of its field.
@@ -578,7 +578,8 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 	offers: {
 		lockerId: {
 			has: { taken: { through: 'lockerId' } },
-			where: () => ({ taken: false })
+			where: () => ({ taken: false }),
+			because: 'A locker has one rental at a time.'
 		}
 	}
 }) {}
@@ -586,6 +587,7 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 
 `through` is the field that names the locker, here the one of a rental. `of: () => RepairRecord` asks another kind of record. An inner `where` narrows the records that count, and it has the same `record` as the outer one. The answers follow the rules of a [filter over other records](resources.md#ask-the-records-that-name-this-one).
 
+- `because` is the rule in one sentence. When every locker is taken, the choice says "No matches. A locker has one rental at a time." A locker that somebody took in the meantime is refused with "Locker 7 does not fit. A locker has one rental at a time. Choose another one." Each offer takes `because`, also one without `has`.
 - It helps the person who chooses. It is no lock: two people who save at the same moment can both get the locker.
 - A rental never stands in its own way. When another rental has the locker too, it keeps the locker until a field changes that the offer follows.
 - A person is offered a locker whose only rental is hidden from them, and the save takes it. A refusal would tell them about the rental.
@@ -596,6 +598,53 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 - A command of your own cannot take a field with `has` or a field that it follows, and its `decide` cannot change such a field. Leave both to the form.
 - The server needs `resources.guards` beside the layer of the model. Without it, the start stops and says so.
 - While servers of the release before `has` still run, a save with such a field is refused, and nothing is lost.
+
+### Free between two times
+
+A room has one lesson at a time. The offer follows both times of the lesson, and the inner `where` counts the lessons that overlap them:
+
+```ts lessons.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Room = Schema.Struct({ id: Schema.String, name: Schema.String });
+
+export class RoomRecord extends Records.Aggregate('Room', { schema: Room, right: SignedIn }) {}
+
+const time = Schema.Number.annotate({ admin: { kind: 'dateTime' } });
+
+const Lesson = Schema.Struct({
+	id: Schema.String,
+	subject: Schema.String,
+	start: time,
+	end: time,
+	roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema))
+});
+
+export class LessonRecord extends Records.Aggregate('Lesson', {
+	schema: Lesson,
+	right: SignedIn,
+	offers: {
+		roomId: {
+			follows: ['start', 'end'],
+			has: {
+				taken: {
+					through: 'roomId',
+					where: ({ record }) => ({ start: { lt: record.end }, end: { gt: record.start } })
+				}
+			},
+			where: () => ({ taken: false }),
+			because: 'A room has one lesson at a time.'
+		}
+	}
+}) {}
+```
+
+- A lesson can begin in the minute in which another one ends. An archived lesson takes no room.
+- The server asks again at each save, also after a move in a [calendar](calendars.md#move-a-record). The refusal says "Aula does not fit. A room has one lesson at a time. Choose another one."
+- Two people who save at the same moment can both get the room. Where that must never happen, one record has to hold the [rule over the others](actions.md#a-rule-over-other-records).
 
 ## A secret
 
@@ -631,7 +680,7 @@ export class Mailboxes extends Records.Resource('Mailboxes', {
 
 The server needs the [layer with the keys](storage.md#the-keys-of-secrets) beside the store.
 
-- The form has an empty password input with "Set" or "Empty" at its label. An empty input keeps the value, and with `Schema.NullOr` the button "Remove" empties it. A save that changes a secret has no ["Undo"](actions.md#take-back-a-change): the server gives the former value to nobody.
+- The form has an empty password input with "Set" or "Empty" at its label. An empty input keeps the value, and with `Schema.NullOr` the button "Remove" empties it. A save that replaces or removes a secret has no ["Undo"](actions.md#take-back-a-change): the server gives the former value to nobody.
 - The page has a mark in place of each secret, such as `sealed.` with 16 characters. A form, a script and an import refuse a text of this shape as a new secret, so a record that is sent back as it was read loses no password.
 - An empty text or nothing but spaces is refused. Send `null` to remove a value.
 - [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use) can ask for a secret or empty it, as for each other field. The emptied value stays encrypted in the events until somebody chooses ["Delete for good"](storage.md#delete-a-record-for-good). The other secrets of the record still open. The start refuses a secret as the field that decides, and an `else` for a secret, because a fixed value would stand in the code.

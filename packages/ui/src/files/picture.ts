@@ -133,7 +133,10 @@ export const pictureOf = (kit: Whole) => {
 			const tile = Button(h, {
 				variant: 'ghost',
 				size: 'icon',
-				class: cn('rounded-sm bg-muted text-muted-foreground', shape ? 'h-auto' : SIZES[look]),
+				class: cn(
+					'relative rounded-sm bg-muted text-muted-foreground',
+					shape ? 'h-auto' : SIZES[look]
+				),
 				props: { type: 'button' },
 				onPress: Message.Opened()
 			})

@@ -18,7 +18,8 @@ import {
 	DownloadIcon,
 	Icon,
 	Progress,
-	Skeleton
+	Skeleton,
+	UNFOLDED
 } from '#repo/components/internal';
 import { OwnRun, type RunAnswer, type RunLeftOut } from '#repo/core/internal';
 import { timeOrDay } from '#repo/fields/internal';
@@ -554,7 +555,7 @@ export const runRowOf = (kitOf: KitOf) => {
 				Button(h, {
 					variant: 'outline',
 					size: 'sm',
-					class: BUTTON,
+					class: cn(BUTTON, UNFOLDED.outline),
 					onPress: RowMessage.ToggledReasons()
 				})
 					.attr('aria-expanded', open ? 'true' : 'false')

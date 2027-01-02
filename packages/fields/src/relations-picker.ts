@@ -7,7 +7,7 @@ import { Field, MultiCombobox, NEW } from '#repo/components/internal';
 import { labelOfList, languageOf } from '#repo/core/internal';
 import { Choice, isRefused, ReadAgain, ReadChoices } from './choices.ts';
 import { draftOf } from './list.ts';
-import { controlOf, Language, LockedInput, Offered } from './parts.ts';
+import { controlOf, Language, LockedInput, noneText, Offered } from './parts.ts';
 import { entriesIn, idsIn } from './relations.ts';
 import type { Entered } from './type.ts';
 
@@ -63,7 +63,8 @@ const RelationsPicker = Html.component({
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
 		autofocus: Schema.Boolean,
-		offer: Offered
+		offer: Offered,
+		because: Schema.optional(Schema.String)
 	}),
 	model: Schema.Struct({ term: Schema.String, taken: Schema.Array(Taken) }),
 	message: RelationsMessage,
@@ -137,7 +138,7 @@ const RelationsPicker = Html.component({
 					: AsyncResult.isFailure(answer)
 						? 'Failed to load. Trying again.'
 						: settled
-							? (control.offer?.empty ?? 'No matches.')
+							? noneText(h.props, first)
 							: 'Loading...',
 				items: [
 					...(asks || !first ? found : known).map(itemOf),
@@ -204,7 +205,8 @@ export const RelationsInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
 				invalid,
 				describedBy,
 				autofocus,
-				offer: entered.offer
+				offer: entered.offer,
+				because: field.because
 			},
 			onEmit: {
 				Opened: () => onOpen?.(),

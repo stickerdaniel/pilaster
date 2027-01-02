@@ -1,3 +1,4 @@
+export { UNFOLDED } from './unfolded.ts';
 export { AccountMenu } from './account-menu.ts';
 export { ChooseTheme, followTheme, Themes, themesLive } from './theme.ts';
 export { PopupPortal } from './popup-portal.ts';
@@ -57,13 +58,8 @@ export { Autocomplete } from './shadcn/autocomplete.ts';
 export { Combobox, ItemDetail, ListSide, NEW, ROW } from './shadcn/combobox.ts';
 export { ComboboxPopup } from './shadcn/whole-combobox.ts';
 export { PassEscapeOn } from './shadcn/whole-multi-combobox.ts';
-export {
-	AlertDialog,
-	Dialog,
-	DialogContent,
-	isInPlace,
-	type DialogParts
-} from './shadcn/dialog.ts';
+export { AlertDialog, Dialog, type DialogParts } from './shadcn/dialog.ts';
+export { isInPlace, SurfaceContent } from './surface-content.ts';
 export { RAISED } from './shadcn/over-page.ts';
 export { Drawer, DrawerContent, DrawerHandle } from './shadcn/drawer.ts';
 export { DropdownMenu } from './shadcn/dropdown-menu.ts';
