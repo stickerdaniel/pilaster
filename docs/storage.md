@@ -224,7 +224,7 @@ After the first deploy, hand the SQL to the Postgres of the stack:
 
 ```sh
 node src/add-account.ts grace 'Grace Hopper' grace@example.com |
-	docker exec --interactive "$(docker ps --quiet --filter name=records)" psql --username postgres cluster
+	docker exec --interactive "$(docker ps --quiet --filter name=records)" psql --set ON_ERROR_STOP=1 --username postgres cluster
 ```
 
 - The first call makes the table. Until then nobody can sign in, and the route answers with the status 500.
