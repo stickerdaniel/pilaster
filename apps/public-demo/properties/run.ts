@@ -25,6 +25,7 @@ const { values } = parseArgs({
 const Line = Schema.Struct({
 	index: Schema.Number,
 	metadata: Schema.Struct({
+		timestamp: Schema.Number,
 		action: Schema.NullOr(
 			Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.Unknown)])
 		),
@@ -71,6 +72,7 @@ const stepOf = (action: (typeof Line.Type)['metadata']['action']) => {
 interface State {
 	readonly file: string;
 	readonly index: number;
+	readonly seconds: number;
 	readonly step: string;
 	readonly path: string;
 	readonly broken: readonly string[];
@@ -107,10 +109,11 @@ const statesOf = async (file: string): Promise<readonly State[]> => {
 	return stdout.split('\n').flatMap((line) =>
 		Option.match(lineOf(line), {
 			onNone: () => [],
-			onSome: ({ index, metadata: { action, state, snapshots, violations } }) => [
+			onSome: ({ index, metadata: { timestamp, action, state, snapshots, violations } }) => [
 				{
 					file,
 					index,
+					seconds: timestamp / 1e6,
 					step: stepOf(action),
 					path: new URL(state.url).pathname,
 					broken: violations.map(({ name }) => name),
@@ -194,11 +197,22 @@ const folder = join(values.out, new Date().toISOString().replaceAll(':', '-'));
 await mkdir(folder, { recursive: true });
 const { address, close } = await openBuilt();
 const ends = await Promise.all(
-	Object.entries(SCREENS).map(([name, size]) => walk(address, folder, name, size))
+	Object.entries(SCREENS).map(async ([name, size]) => ({
+		name,
+		end: await walk(address, folder, name, size)
+	}))
 ).finally(close);
 
 const files = (await readdir(folder)).filter((name) => name.endsWith('.bin'));
-const walks = await Promise.all(files.map((name) => statesOf(join(folder, name))));
+const windows = await Promise.all(
+	ends.map(async ({ name, end }) => {
+		const own = files.filter((file) => file.startsWith(`${name}-`));
+		const walks = await Promise.all(own.map((file) => statesOf(join(folder, file))));
+		const spans = walks.map((walk) => (walk.at(-1)?.seconds ?? 0) - (walk[0]?.seconds ?? 0));
+		return { name, end, walks, seconds: Math.round(spans.reduce((sum, span) => sum + span, 0)) };
+	})
+);
+const walks = windows.flatMap(({ walks }) => walks);
 const states = walks.flat();
 console.log(
 	`${states.length} states on ${new Set(states.map(({ path }) => path)).size} pages in ${walks.length} walks`
@@ -214,8 +228,12 @@ for (const [name, [says, happened]] of Object.entries(PROPERTIES)) {
 	await report(join(folder, 'found'), name, says, broken);
 	console.log(`  ${join(folder, 'found', name)}.md`);
 }
-console.log('tool ended with', ends);
-const found = states.some(({ broken }) => broken.length > 0);
-const isWhole =
-	states.length > 0 && ends.every((end) => end === HELD || (end === VIOLATED && found));
-process.exitCode = !isWhole ? UNFINISHED : found ? VIOLATED : HELD;
+for (const { name, end, seconds } of windows)
+	console.log(`${name} walked ${seconds} of ${values.seconds} seconds, the tool ended with ${end}`);
+const brokenIn = (states: readonly State[]) => states.flatMap(({ broken }) => broken);
+const isWhole = windows.every(({ end, walks, seconds }) => {
+	const broken = brokenIn(walks.flat());
+	if (end === VIOLATED) return broken.length > 0 && broken.every((name) => name in PROPERTIES);
+	return end === HELD && seconds >= Number(values.seconds) / 2;
+});
+process.exitCode = !isWhole ? UNFINISHED : brokenIn(states).length > 0 ? VIOLATED : HELD;
