@@ -56,10 +56,12 @@ const tags = (page: Page) => page.getByRole('combobox', { name: TAGS, exact: tru
 
 test('a form waits for the code of its tags and takes one at once', async ({ page, few }) => {
 	const release = await holdFields(page);
+	const asked = page.waitForRequest('**/assets/late-inputs*.js');
 	await open(page, few, { path: '/repairs/new' });
-	await expect(page.getByRole('heading', { level: 1, name: 'Repairs' })).toBeVisible();
-	await expect(page.getByLabel(TAGS)).toHaveCount(0);
+	await asked;
+	await expect(page.getByRole('dialog')).toHaveCount(0);
 	release();
+	await expect(page.getByRole('dialog')).toBeVisible();
 	await tags(page).click();
 	await page.keyboard.type('Night');
 	await page.keyboard.press('Enter');
