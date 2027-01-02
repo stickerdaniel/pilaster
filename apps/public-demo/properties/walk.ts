@@ -8,7 +8,7 @@ import {
 	scroll,
 	viewports
 } from '@antithesishq/bombadil/browser/defaults/actions';
-import { activated, ENTER, focus, SPACE, waited } from './focus.ts';
+import { activated, ENTER, focus, isUnsettled, SPACE } from './cells.ts';
 
 const TAB = 9;
 const ESCAPE = 27;
@@ -17,8 +17,15 @@ const press = (...codes: readonly number[]) =>
 	actions(() => codes.map((code) => ({ PressKey: { code } })));
 const wait = actions(() => ['Wait']);
 
-export const walkWithout = (left: readonly string[]): ActionGenerator<ActionTemplate> => {
-	const isOut = () => !focus.current.isKept && (activated.current || waited.current);
+export const walkWithout = (
+	left: readonly string[],
+	isWaiting: () => boolean
+): ActionGenerator<ActionTemplate> => {
+	let isFocusLost = false;
+	const holds = () => {
+		isFocusLost = !focus.current.isKept && (activated.current || isFocusLost);
+		return isFocusLost || isUnsettled() || isWaiting();
+	};
 	const mayClick = (action: ActionTemplate) =>
 		typeof action === 'string' ||
 		!('Click' in action) ||
@@ -38,7 +45,7 @@ export const walkWithout = (left: readonly string[]): ActionGenerator<ActionTemp
 		]
 	]);
 	return weighted([
-		[1, roam.when(() => !isOut())],
-		[1, wait.when(isOut)]
+		[1, roam.when(() => !holds())],
+		[1, wait.when(holds)]
 	]);
 };

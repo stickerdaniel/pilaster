@@ -19,4 +19,4 @@ export const shopStaysOpen = always(
 	)
 );
 
-export const walk = walkWithout(['Sign out']);
+export const walk = walkWithout(['Sign out'], () => !shop.current.isOpen);
