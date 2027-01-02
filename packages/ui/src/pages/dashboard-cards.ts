@@ -69,7 +69,7 @@ const failureOf = (result: TallyResult) => {
 
 export const failed = <Msg>(h: Html.H<Msg>, text: string) =>
 	h.span
-		.class('flex items-center gap-1.5 text-sm font-normal text-destructive-text')
+		.class('flex items-center gap-1.5 text-sm font-normal text-destructive')
 		.attr('role', 'status')
 		.children(Icon(h, CircleAlertIcon, 'size-4 shrink-0'), text);
 

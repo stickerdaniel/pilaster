@@ -15,7 +15,11 @@ export const longText: FieldType<string> = {
 			h,
 			options,
 			Textarea(h, {
-				class: cn('grow', readOnly && LOCKED, readOnly && !busy && 'read-only:opacity-100'),
+				class: cn(
+					'max-h-60 grow resize-none',
+					readOnly && LOCKED,
+					readOnly && !busy && 'read-only:opacity-100'
+				),
 				value: draft,
 				readonly: readOnly || busy,
 				invalid,

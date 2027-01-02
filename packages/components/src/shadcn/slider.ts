@@ -1,15 +1,12 @@
 import type { Html } from 'effect/ui/html';
 import { Slider as SliderPrimitive } from 'effect/ui/kit';
+import { cn } from './utils.ts';
+import { slider, sliderControl, sliderRange, sliderThumb, sliderTrack } from './vega/slider.ts';
 
 export const Slider = <Msg>(
 	h: Html.H<Msg>,
-	{
-		label,
-		text,
-		value,
-		disabled = false,
-		onMove
-	}: {
+	options: {
+		readonly class?: string;
 		readonly label: string;
 		readonly text: string;
 		readonly value: number;
@@ -18,30 +15,35 @@ export const Slider = <Msg>(
 	}
 ) =>
 	SliderPrimitive(h, {
-		props: { value, disabled },
+		props: { value: options.value, disabled: options.disabled ?? false },
 		onEmit: {
-			Moved: ({ value }) => (typeof value === 'number' ? onMove(value) : undefined),
+			Moved: ({ value }) => (typeof value === 'number' ? options.onMove(value) : undefined),
 			Committed: () => undefined
 		},
-		view: (slider) =>
-			slider
-				.root(h.div.class('mx-1.5 min-w-0 flex-1 data-disabled:opacity-50 max-md:mx-2.5'))
+		view: (parts) =>
+			parts
+				.root(h.div.class(cn(slider, options.class)))
 				.attr('data-slot', 'slider')
 				.children(
-					slider.control(h.div.class('flex h-10 w-full touch-none items-center')).children(
-						slider.track(h.div.class('relative h-1.5 w-full rounded-full bg-border')).children(
-							slider.indicator(
-								h.div.class(
-									'absolute inset-y-0 left-(--slider-indicator-start) w-(--slider-indicator-size) rounded-full bg-primary'
-								)
-							),
-							slider.thumb({
-								element: h.span.class(
-									'absolute top-1/2 left-(--slider-thumb-position) size-4 -translate-1/2 rounded-full border-2 border-primary bg-background shadow-sm has-focus-visible:ring-3 has-focus-visible:ring-ring/50 max-md:size-5 dark:bg-foreground'
+					parts
+						.control(h.div.class(sliderControl))
+						.attr('data-slot', 'slider-control')
+						.children(
+							parts
+								.track(h.div.class(sliderTrack))
+								.attr('data-slot', 'slider-track')
+								.children(
+									parts.indicator(h.div.class(sliderRange)).attr('data-slot', 'slider-range')
 								),
-								input: h.input.attrs({ 'aria-label': label, 'aria-valuetext': text })
-							})
+							parts
+								.thumb({
+									element: h.span.class(sliderThumb),
+									input: h.input.attrs({
+										'aria-label': options.label,
+										'aria-valuetext': options.text
+									})
+								})
+								.attr('data-slot', 'slider-thumb')
 						)
-					)
 				)
 	});

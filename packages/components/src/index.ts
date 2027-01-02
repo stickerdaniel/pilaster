@@ -9,8 +9,8 @@ export { ClippedText } from './clipped-text.ts';
 export { FilterButton, FilterChip } from './filter-chip.ts';
 export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';
 export { Button, buttonClass } from './shadcn/button.ts';
-export { Checkbox } from './shadcn/checkbox.ts';
-export { Field } from './shadcn/field.ts';
+export { Checkbox } from './tick-box.ts';
+export { Field } from './form-field.ts';
 export {
 	FileDrop,
 	type ChosenFiles,

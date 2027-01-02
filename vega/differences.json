@@ -7,17 +7,41 @@
 		"reason": "A button under a form refuses the focus while its visibility is in transition.",
 		"rule": "@layer components { transition-property: all, visibility !important; transition-duration: var(--tw-duration, var(--default-transition-duration)), 0s !important; }"
 	},
-	".outline-none:focus-visible": {
+	"[data-slot='slider-thumb']:has(:focus-visible)": {
+		"reason": "The focus is on the input inside of the thumb, so the ring of shadcn never shows.",
+		"rule": "@layer components { --tw-ring-shadow: 0 0 0 4px var(--tw-ring-color); }"
+	},
+	"[data-slot='slider-thumb']": {
+		"reason": "The kit hands out the place as a variable and leaves the style open.",
+		"rule": "@layer components { position: absolute; top: 50%; left: var(--slider-thumb-position); translate: -50% -50%; }"
+	},
+	"[data-slot='slider-range']": {
+		"reason": "The kit hands out the place as a variable and leaves the style open.",
+		"rule": "@layer components { position: absolute; left: var(--slider-indicator-start); width: var(--slider-indicator-size); }"
+	},
+	":is(.outline-none:focus-visible, [data-slot='slider-thumb']:has(:focus-visible))": {
 		"reason": "Windows draws no shadow in its contrast themes, and the focus of shadcn is a shadow.",
 		"rule": "@layer components @media (forced-colors: active) { outline: 2px solid !important; outline-offset: 2px !important; }"
 	},
-	"[data-size='icon']": {
-		"reason": "A finger needs more than the 36 px of an icon.",
+	":is([data-size='icon'], [data-slot='combobox-chip-remove'])": {
+		"reason": "A finger needs more than the 36 px of an icon and the 24 px of the cross in a chip.",
 		"rule": "@layer components @media (pointer: coarse) { position: relative; &::after { content: ''; position: absolute; inset: -5px; } }"
+	},
+	"[data-slot='slider-control']::before": {
+		"reason": "A finger needs more than the 6 px of the line.",
+		"rule": "@layer components @media (pointer: coarse) { content: ''; position: absolute; inset: -19px 0; }"
+	},
+	":is([data-slot='native-select'], [data-slot='combobox-chip-input'])": {
+		"reason": "Safari on an iPhone zooms into the page when a field below 16 px gets the focus.",
+		"rule": "@layer components @media (width < 48rem) { font-size: 1rem !important; }"
 	},
 	".group\\/button[data-disabled]": {
 		"reason": "A button that keeps the focus while it is blocked has no disabled attribute.",
 		"rule": "@layer components { pointer-events: none; opacity: 50%; }"
+	},
+	":is([data-slot='input'], [data-slot='textarea']):read-only, :is( [data-slot='native-select'], [data-slot='select-trigger'], [data-slot='combobox-trigger'], [data-slot='combobox-chips'], [data-slot='checkbox'] )[data-readonly]": {
+		"reason": "A field that keeps its focus while it is closed has no disabled attribute.",
+		"rule": "@layer components { opacity: 50%; }"
 	},
 	"[data-slot='input']": {
 		"reason": "A date field runs off the screen of an iPhone.",

@@ -204,7 +204,7 @@ export const columnsTable = <Msg>(
 									RadioGroup(h, {
 										key: 'ways',
 										label: `How to read ${headOf(column)}`,
-										class: 'flex-wrap gap-x-6 gap-y-1',
+										class: 'flex flex-wrap gap-x-6 gap-y-1',
 										value: way ?? null,
 										items: asked.readings.map(({ way, reading }) => ({
 											value: way,

@@ -1,12 +1,10 @@
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { CHIP } from './choosing-classes.ts';
+import { CHIP, CHIP_REMOVE } from '../choosing-classes.ts';
 import { Drawn } from './combobox.ts';
 import { Icon, XIcon } from './icon.ts';
 import { hasChoosing, WholeMultiCombobox } from './late-choosing.ts';
-import { CHIP_REMOVE } from './trigger-classes.ts';
-import { cn } from './utils.ts';
 import { Kept, UNTOUCHED, Waiting } from './waiting.ts';
 
 export const MultiComboboxEvents = UiSchema.TaggedEnum({
@@ -98,16 +96,21 @@ export const MultiCombobox = Html.component({
 				face: chosen.map(({ value, label, lang }) =>
 					h.div
 						.key(value)
-						.class(cn(CHIP, !readonly && 'pr-0'))
+						.class(CHIP)
 						.attr('data-slot', 'combobox-chip')
 						.children(
 							h.span.class('min-w-0 truncate').attr('lang', lang).children(label),
 							!readonly &&
 								h.button
 									.class(CHIP_REMOVE)
-									.attrs({ type: 'button', tabindex: '-1', 'aria-label': `Remove ${label}` })
+									.attrs({
+										type: 'button',
+										tabindex: '-1',
+										'data-slot': 'combobox-chip-remove',
+										'aria-label': `Remove ${label}`
+									})
 									.on('click', MultiComboboxMessage.Picked({ values: without(value), text: '' }))
-									.children(Icon(h, XIcon, 'size-3.5'))
+									.children(Icon(h, XIcon))
 						)
 				)
 			},

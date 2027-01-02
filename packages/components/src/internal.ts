@@ -53,7 +53,7 @@ export { Avatar } from './shadcn/avatar.ts';
 export { Badge, BAR_COLORS, type BadgeVariant } from './shadcn/badge.ts';
 export { Button, buttonClass } from './shadcn/button.ts';
 export { Calendar } from './shadcn/calendar.ts';
-export { Checkbox, TickBox } from './shadcn/checkbox.ts';
+export { Checkbox, TickBox } from './tick-box.ts';
 export { Autocomplete } from './shadcn/autocomplete.ts';
 export { Combobox, ItemDetail, ListSide, NEW, ROW } from './shadcn/combobox.ts';
 export { ComboboxPopup } from './shadcn/whole-combobox.ts';
@@ -63,7 +63,7 @@ export { isInPlace, SurfaceContent } from './surface-content.ts';
 export { RAISED } from './shadcn/over-page.ts';
 export { Drawer, DrawerContent, DrawerHandle } from './shadcn/drawer.ts';
 export { DropdownMenu } from './shadcn/dropdown-menu.ts';
-export { Field, FieldNotes, labelOf, leftOf, MissingBadge, noteOf } from './shadcn/field.ts';
+export { Field, FieldNotes, labelOf, leftOf, MissingBadge, noteOf } from './form-field.ts';
 export {
 	CLASHES,
 	clashChoices,
@@ -160,7 +160,7 @@ export { PreviewCard, PreviewCardContent } from './shadcn/preview-card.ts';
 export { Progress } from './shadcn/progress.ts';
 export { Slider } from './shadcn/slider.ts';
 export { startNoFling } from './start-no-fling.ts';
-export { RadioGroup, type RadioChoice } from './shadcn/radio-group.ts';
+export { RadioGroup, type RadioChoice } from './radio-choices.ts';
 export { loadChoosing } from './shadcn/late-choosing.ts';
 export { Select } from './shadcn/select.ts';
 export { SelectContent } from './shadcn/whole-select.ts';

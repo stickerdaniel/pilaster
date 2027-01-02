@@ -28,7 +28,7 @@ export const Change = <Msg>(
 	const isPlain = percent === 0 || better === undefined;
 	return Badge(h, { variant: 'outline' }).children(
 		h.span
-			.class(cn('contents', !isPlain && (isGood ? 'text-success-text' : 'text-destructive-text')))
+			.class(cn('contents', !isPlain && (isGood ? 'text-success-text' : 'text-destructive')))
 			.children(
 				percent !== 0 && Icon(h, percent > 0 ? TrendingUpIcon : TrendingDownIcon, 'size-3'),
 				change.format(percent / 100),

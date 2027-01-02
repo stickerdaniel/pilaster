@@ -1,6 +1,6 @@
 import { glob, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { __unstable__loadDesignSystem } from '@tailwindcss/node';
 import ts from 'typescript';
 import { expect, test } from 'vitest';
@@ -54,7 +54,8 @@ const strangersIn = (source: string) => {
 		if (ts.isCallExpression(node)) {
 			const called = node.expression;
 			const name = ts.isPropertyAccessExpression(called) ? called.name.text : called.getText();
-			if (name === 'class' || name === 'cn') node.arguments.forEach((each) => read(each));
+			const first = { class: 0, cn: 0, Icon: 2 }[name];
+			if (first !== undefined) node.arguments.slice(first).forEach((each) => read(each));
 		}
 		ts.forEachChild(node, walk);
 	};
@@ -68,11 +69,13 @@ const classesIn = (value: unknown): readonly string[] =>
 		? value.split(' ')
 		: Object.values(value as Readonly<Record<string, unknown>>).flatMap(classesIn);
 
+const inOneLine = (css: string) => css.replaceAll(/\s+/g, ' ');
+
 const rulesIn = (css: string, around = ''): ReadonlyArray<readonly [string, string]> =>
 	blocksOf(css).flatMap(([head, body]) =>
 		/^@(layer|media|supports)/.test(head)
 			? rulesIn(body, `${around}${head} `)
-			: [[head, `${around}{ ${body.replaceAll(/\s+/g, ' ')} }`] as const]
+			: [[inOneLine(head), `${around}{ ${inOneLine(body)} }`] as const]
 	);
 
 const designOf = (css: string) =>
@@ -99,8 +102,20 @@ test('the variants are as shadcn wrote them', async () => {
 	).toBe(styles.digest);
 });
 
-test.each(Object.keys(parts))('%s is drawn with the classes of shadcn alone', async (name) => {
-	expect(strangersIn(await readFile(join(SHADCN, `${name}.ts`), 'utf8'))).toEqual([]);
+const partsIn = (source: string) =>
+	[...source.matchAll(/from '[./\w]*\/vega\/([\w-]+)\.ts'/g)].map(([, name]) => name);
+
+test('a part is drawn with the classes of shadcn alone', async () => {
+	const files = await Array.fromAsync(glob(join(SHADCN, '{.,..}/*.ts')));
+	const sources = await Promise.all(files.map((file) => readFile(file, 'utf8')));
+	expect([...new Set(sources.flatMap(partsIn))].sort()).toEqual(Object.keys(parts).sort());
+	const strangers = files.flatMap((file, at) => {
+		const source = sources[at] ?? '';
+		return source.includes("from './vega/")
+			? strangersIn(source).map((each) => `${basename(file)} holds ${each}`)
+			: [];
+	});
+	expect(strangers).toEqual([]);
 });
 
 test('each class of shadcn gives the rule that it gives in shadcn', async () => {
@@ -118,7 +133,7 @@ test('each class of shadcn gives the rule that it gives in shadcn', async () => 
 	]);
 	const classes = (await Promise.all(Object.keys(parts).map(partOf)))
 		.flatMap(classesIn)
-		.filter((each) => !/^(group|peer)\//.test(each));
+		.filter((each) => !/^(group|peer)(\/|$)/.test(each));
 	const rules = shadcn.candidatesToCss(classes);
 	expect(classes.filter((_, at) => rules[at] === null)).toEqual([]);
 	expect(ours.candidatesToCss(classes)).toEqual(rules);

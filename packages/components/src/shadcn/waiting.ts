@@ -2,10 +2,9 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { Command, Mount, UiSchema, type Component } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
-import { BOX, MULTI_INPUT } from './choosing-classes.ts';
+import { CHIP_INPUT, CHIPS, TRIGGER } from '../choosing-classes.ts';
 import { LateChoosing } from './late-choosing.ts';
 import { LateMenus } from './late-menus.ts';
-import { TRIGGER } from './trigger-classes.ts';
 import { cn } from './utils.ts';
 
 export const Kept = Schema.Struct({
@@ -78,7 +77,8 @@ const WaitingProps = Schema.Struct({
 	readonly: Schema.Boolean,
 	invalid: Schema.Boolean,
 	describedBy: Schema.UndefinedOr(Schema.String),
-	autofocus: Schema.optionalKey(Schema.Boolean)
+	autofocus: Schema.optionalKey(Schema.Boolean),
+	empty: Schema.optionalKey(Schema.Boolean)
 });
 
 type Step = Component.Update<
@@ -231,7 +231,8 @@ export const Waiting = Html.component({
 						'data-slot': `${look}-trigger`,
 						'data-size': h.props.size ?? 'default',
 						'data-disabled': flag(disabled),
-						'data-readonly': flag(readonly)
+						'data-readonly': flag(readonly),
+						'data-placeholder': flag(h.props.empty ?? false)
 					})
 					.disabled(disabled)
 					.on('pointerenter', WaitingMessage.CameNear())
@@ -246,7 +247,7 @@ export const Waiting = Html.component({
 					.on('keydown', keyOf, { preventDefault: true })
 					.children(h.slots.face)
 			: h.div
-					.class(BOX)
+					.class(CHIPS)
 					.attrs({
 						role: 'toolbar',
 						'aria-label': label,
@@ -257,11 +258,12 @@ export const Waiting = Html.component({
 					.children(
 						h.slots.face,
 						h.input
-							.class(MULTI_INPUT)
+							.class(CHIP_INPUT)
 							.ref(Input)
 							.attrs({
 								...shared,
 								form: 'none',
+								'data-slot': 'combobox-chip-input',
 								'aria-haspopup': POPUPS[look],
 								'aria-autocomplete': readonly ? 'none' : 'list',
 								autocomplete: 'off',

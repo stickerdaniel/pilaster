@@ -55,6 +55,7 @@ export const markdown: FieldType<string> = {
 						fallback: ({ _tag }) =>
 							_tag === 'Failure'
 								? Textarea(h, {
+										class: 'max-h-60 resize-none',
 										value: draft,
 										readonly: busy,
 										invalid,

@@ -98,6 +98,7 @@ const FileFrame = Html.component({
 		form: Schema.String,
 		title: Schema.String,
 		named: Schema.Boolean,
+		invalid: Schema.Boolean,
 		read: Schema.String,
 		one: Schema.String,
 		other: Schema.String,
@@ -155,19 +156,21 @@ const FileFrame = Html.component({
 			)
 	},
 	view: (h, { refused, asked }) => {
-		const { id, title, named, read, one, other, beside, accept, size, cuts, most } = h.props;
+		const { id, title, named, invalid, read, one, other, beside, accept, size, cuts, most } =
+			h.props;
 		const { count, rows, busy, autofocus } = h.props;
 		return h.div
 			.ref(Frame)
 			.class('flex min-w-0 flex-col gap-3')
 			.children(
-				h.div
-					.class(named ? 'flex items-baseline justify-between gap-3' : 'sr-only')
-					.children(
-						h.span.id(labelOf(id)).class('text-sm leading-snug font-medium').children(title),
-						named &&
-							h.span.class('shrink-0 text-xs text-muted-foreground tabular-nums').children(read)
-					),
+				h.div.class(named ? 'flex items-baseline justify-between gap-3' : 'sr-only').children(
+					h.span
+						.id(labelOf(id))
+						.class(cn('text-sm leading-snug font-medium', invalid && 'text-destructive'))
+						.children(title),
+					named &&
+						h.span.class('shrink-0 text-xs text-muted-foreground tabular-nums').children(read)
+				),
 				FileDrop(h, {
 					id,
 					noun: other,
@@ -449,10 +452,7 @@ const fileLineOf = (kit: Kit) => {
 					}),
 					askForParts(h, asked, { cuts, most: size }, LineMessage.Cut),
 					failure !== '' &&
-						h.p
-							.class('px-3 pb-3 text-sm text-destructive-text')
-							.attr('role', 'alert')
-							.children(failure),
+						h.p.class('px-3 pb-3 text-sm text-destructive').attr('role', 'alert').children(failure),
 					isSaved &&
 						fullView(
 							h,
@@ -479,6 +479,7 @@ export interface FilesAsked<Msg> {
 	readonly form: string;
 	readonly named: boolean;
 	readonly title: string;
+	readonly invalid: boolean;
 	readonly count: number;
 	readonly rows: number;
 	readonly busy: boolean;

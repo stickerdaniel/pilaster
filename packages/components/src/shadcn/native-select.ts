@@ -1,12 +1,18 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { ChevronDownIcon, Icon } from './icon.ts';
-import { TRIGGER } from './trigger-classes.ts';
 import { cn } from './utils.ts';
+import {
+	nativeSelect,
+	nativeSelectIcon,
+	nativeSelectOption,
+	nativeSelectWrapper
+} from './vega/native-select.ts';
 
 export const NativeSelect = <Msg>(
 	h: Html.H<Msg>,
 	options: {
+		readonly class?: string;
 		readonly id: string;
 		readonly autocomplete: string;
 		readonly placeholder: string;
@@ -20,21 +26,15 @@ export const NativeSelect = <Msg>(
 	}
 ): View.Content<Msg> => {
 	const { id, autocomplete, placeholder, items, value, onPick } = options;
-	return h.div.class('relative').children(
+	return h.div.class(cn(nativeSelectWrapper, options.class)).children(
 		h.select
-			.class(
-				cn(
-					TRIGGER,
-					'h-9 appearance-none truncate py-0 pr-8 max-md:text-base',
-					value === '' && 'text-muted-foreground',
-					options.readonly && 'opacity-50'
-				)
-			)
+			.class(nativeSelect)
 			.attrs({
 				id,
 				autocomplete: autocomplete as 'country',
 				autofocus: options.autofocus ? '' : undefined,
 				'data-slot': 'native-select',
+				'data-readonly': options.readonly ? '' : undefined,
 				'aria-invalid': options.invalid ? 'true' : undefined,
 				'aria-describedby': options.describedBy
 			})
@@ -44,13 +44,11 @@ export const NativeSelect = <Msg>(
 				[{ value: '', label: placeholder }, ...items].map((item) =>
 					h.option
 						.key(item.value)
-						.class('bg-popover text-popover-foreground')
+						.class(nativeSelectOption)
 						.attr('value', item.value)
 						.children(item.label)
 				)
 			),
-		h.span
-			.class('absolute top-2.5 right-2 pointer-events-none')
-			.children(Icon(h, ChevronDownIcon, 'size-4 text-muted-foreground'))
+		Icon(h, ChevronDownIcon, nativeSelectIcon)
 	);
 };

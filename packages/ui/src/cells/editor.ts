@@ -130,7 +130,7 @@ const valueOf = (
 					cn(
 						'pointer-events-none absolute top-2.5 size-4',
 						atEnd ? 'left-2' : 'right-2',
-						told.theirs ? 'text-warning-text' : 'text-destructive-text'
+						told.theirs ? 'text-warning-text' : 'text-destructive'
 					)
 				)
 		);

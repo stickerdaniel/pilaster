@@ -271,7 +271,7 @@ const PartLine = Html.component({
 				.class(
 					cn(
 						'w-7 shrink-0 text-right text-muted-foreground tabular-nums',
-						problems > 0 && 'text-destructive-text'
+						problems > 0 && 'text-destructive'
 					)
 				)
 				.children(!removed && String(number)),
@@ -283,7 +283,7 @@ const PartLine = Html.component({
 								'min-w-0 text-pretty wrap-anywhere',
 								removed ? 'text-muted-foreground line-through' : 'font-medium',
 								title === '' && 'font-normal text-muted-foreground',
-								problems > 0 && !removed && 'text-destructive-text'
+								problems > 0 && !removed && 'text-destructive'
 							)
 						)
 						.children(name),
@@ -1089,7 +1089,12 @@ const partLinesOf = (
 						!several &&
 						h.p
 							.id(labelOf(id))
-							.class('text-sm leading-snug font-medium')
+							.class(
+								cn(
+									'text-sm leading-snug font-medium',
+									about.error !== undefined && 'text-destructive'
+								)
+							)
 							.children(
 								title,
 								h.span
@@ -1104,6 +1109,7 @@ const partLinesOf = (
 									form,
 									named,
 									title,
+									invalid: about.error !== undefined,
 									count: there.length,
 									rows: rows.length,
 									busy,
