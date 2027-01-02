@@ -352,6 +352,37 @@ describe('brought', () => {
 		)
 	);
 
+	test('a row that lost a value, got it and lost it again gives the first back', () =>
+		run(
+			Effect.gen(function* () {
+				const first = yield* gate;
+				const second = yield* gate;
+				const ahead = [first, second];
+				const serve = yield* clubOn(postgres);
+				const { ada, here, MemberRecord, holdersOf } = yield* serve({
+					hold: (object, method) =>
+						Effect.suspend(() => {
+							const isNumber = method === 'importEvents' && object.includes('/Member/number/');
+							const next = isNumber ? ahead.shift() : undefined;
+							return next ? waitAt(next) : Effect.void;
+						})
+				});
+				const bringing = yield* Effect.forkChild(
+					here(MemberRecord.bring([{ ...row, number: 7 }], { commandId: 'move' }))
+				);
+				yield* Deferred.await(first.reached);
+				yield* ada.CreateMember({ id: 'brief', name: 'B', number: 7 });
+				yield* ada.UpdateMember({ id: 'brief', revision: 1, changes: { number: null } });
+				yield* Deferred.succeed(first.isOpen, undefined);
+				yield* Deferred.await(second.reached);
+				yield* ada.CreateMember({ id: 'faster', name: 'F', number: 7 });
+				yield* Deferred.succeed(second.isOpen, undefined);
+				expect(yield* Fiber.join(bringing)).toMatchObject({ brought: 0, left: [{}] });
+				yield* ada.CreateMember(typed);
+				expect(yield* holdersOf(X, ['brought', 'typed'])).toEqual(['typed']);
+			})
+		));
+
 	test('a row that the server refuses for its time gives its value back', () =>
 		run(
 			Effect.gen(function* () {
@@ -437,7 +468,8 @@ describe('brought', () => {
 	test('a script brings a value that the aggregate names twice', () =>
 		run(
 			Effect.gen(function* () {
-				const { here, MemberRecord } = yield* openMembers({ unique: ['email', ['email']] });
+				const serve = yield* clubOn(postgres, { unique: ['email', ['email']] });
+				const { here, MemberRecord } = yield* serve();
 				const { brought } = yield* here(MemberRecord.bring([row], { commandId: 'move' }));
 				expect(brought).toBe(1);
 			})
