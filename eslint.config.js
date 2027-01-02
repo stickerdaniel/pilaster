@@ -47,6 +47,11 @@ const NEEDS_HTTPS = {
 	message:
 		'A browser has it over https alone. Take uuidV4Unsafe from "effect/crypto/SecureRandom", which works over http too.'
 };
+const BLOCKED_STORAGE = ['localStorage', 'sessionStorage'].map((name) => ({
+	name,
+	message:
+		'A browser that blocks the data of a site throws here. Ask KeyValueStore, which mount.ts fills.'
+}));
 const REAL_DAY = {
 	name: '@playwright/test',
 	importNames: ['test'],
@@ -124,6 +129,13 @@ export default defineConfig(
 	{
 		files: ['packages/{components,core,fields,ui}/src/**', 'packages/source-domain/src/connect.ts'],
 		rules: { 'no-restricted-properties': ['error', NEEDS_HTTPS] }
+	},
+	{
+		files: ['packages/*/src/**'],
+		ignores: ['packages/ui/src/mount.ts'],
+		rules: {
+			'no-restricted-globals': ['error', ...BLOCKED_STORAGE]
+		}
 	},
 	{
 		...guarded(['**/*'], TABLES, RULES, SERVER),
