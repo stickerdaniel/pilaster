@@ -118,8 +118,7 @@ export const WholeCombobox = Html.component({
 			},
 			onEmit: {
 				RequestedOpen: () => ComboboxMessage.RequestedOpen(),
-				RequestedClose: ({ reason }) =>
-					reason === 'none' ? undefined : ComboboxMessage.RequestedClose(),
+				RequestedClose: () => ComboboxMessage.RequestedClose(),
 				Picked: ({ value }) =>
 					typeof value === 'string' ? ComboboxMessage.Chose({ value }) : undefined,
 				RequestedInputValue: ({ inputValue }) => ComboboxMessage.Typed({ text: inputValue }),

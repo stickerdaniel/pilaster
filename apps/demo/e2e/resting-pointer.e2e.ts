@@ -72,7 +72,7 @@ const restOn = async (page: Page, trigger: Locator, at: number) => {
 	expect(text).not.toBe(byKey);
 	const { x, y, width, height } = (await entry.boundingBox())!;
 	const place = { x: x + width / 2, y: y + height / 2 };
-	await page.mouse.move(place.x, place.y);
+	await page.mouse.move(place.x, place.y, { steps: 2 });
 	await expect(marked(page)).toHaveText(text);
 	await page.keyboard.press('Escape');
 	await expect(entries(page)).toHaveCount(0);
