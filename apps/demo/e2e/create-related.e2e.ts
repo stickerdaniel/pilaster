@@ -362,6 +362,32 @@ for (const [holder, id, secret, person, text] of [
 		await expect(page.getByRole('button', { name: /^Use / })).toHaveCount(0);
 	});
 
+const LOCATED = 'This name is taken in this location.';
+
+test('a room that moves to its namesake stays, and the name says why', async ({ page }) => {
+	await openAt(page, '/rooms/namesake/edit');
+	const room = form(page, 'Edit Hall');
+	await field(room).click();
+	await row(page, 'Annex').click();
+	await room.getByRole('button', { name: 'Save' }).click();
+	await expect(room.getByRole('alert')).toHaveText(LOCATED);
+	await expect(room.getByLabel('Name')).toHaveAttribute('aria-invalid', 'true');
+	await expect(field(room)).not.toHaveAttribute('aria-invalid', 'true');
+	await room.getByLabel('Name').fill('Studio');
+	await room.getByRole('button', { name: 'Save' }).click();
+	await expect(room).toHaveCount(0);
+});
+
+test('a location chosen in the list is held to the name of the room', async ({ page }) => {
+	await openAt(page, '/rooms');
+	const cell = page.locator('[data-row=namesake][data-cell=locationId]').filter({ visible: true });
+	await cell.focus();
+	await page.keyboard.press('Enter');
+	await row(page, 'Annex').click();
+	await expect(page.getByText(LOCATED).filter({ visible: true }).first()).toBeVisible();
+	expect(await page.evaluate(() => window.venue.locationOf('namesake'))).toBe('loft');
+});
+
 test('a taken name is as red as a missing one, and its way out is not', async ({ page }) => {
 	await openAt(page, '/rooms/new');
 	await ask(page, field(room(page)), 'Harbour');

@@ -11,6 +11,8 @@ const handleOn = ({ gates, sent, addLocation, client }: Venue) => ({
 	sent: () => sent.length,
 	add: (id: string, name: string, secret = false) =>
 		Effect.runPromise(addLocation(id, name, secret)),
+	locationOf: async (id: string) =>
+		(await Effect.runPromise(client.RoomDetails({ id })))?.record.locationId,
 	archive: (id: string) => Effect.runPromise(client.ArchiveLocation({ id })),
 	close: (gate: keyof typeof gates) => Effect.runPromise(Latch.close(gates[gate])),
 	open: (gate: keyof typeof gates) => Effect.runPromise(Latch.open(gates[gate]))
@@ -24,8 +26,10 @@ declare global {
 
 const filled = Effect.tap(
 	openVenue,
-	Effect.fnUntraced(function* ({ addLocation, addEvent }) {
+	Effect.fnUntraced(function* ({ addLocation, addRoom, addEvent }) {
 		for (const name of LOCATIONS) yield* addLocation(name.toLowerCase(), name);
+		yield* addRoom('hall', 'Hall', 'annex');
+		yield* addRoom('namesake', 'Hall', 'loft');
 		yield* addEvent('fair', 'Fair');
 	})
 );
