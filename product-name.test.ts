@@ -8,7 +8,7 @@ const HOLDERS = [
 	'package.json',
 	'README.md',
 	'CHANGELOG.md',
-	'.github/workflows/{public-demo,release}.yml',
+	'.github/workflows/{public-demo,random-walk,release}.yml',
 	'{apps,packages}/*/package.json',
 	'apps/public-demo/{tsconfig.json,deploy/*}',
 	'docs/**',
