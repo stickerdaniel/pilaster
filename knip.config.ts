@@ -9,7 +9,7 @@ export default {
 	workspaces: {
 		'apps/demo': { entry: [...scripts, 'alchemy.run.ts'] },
 		'apps/public-demo': {
-			entry: ['src/ui.ts'],
+			entry: ['src/ui.ts', 'properties/shop.ts'],
 			ignoreDependencies: ['@alchemy.run/domain', 'tailwindcss']
 		}
 	},
