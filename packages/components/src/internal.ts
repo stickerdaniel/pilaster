@@ -50,9 +50,21 @@ export { dressIn } from './dress.ts';
 export { ChangedDot, FilterButton, FilterChip } from './filter-chip.ts';
 export { Alert, AlertDescription, AlertTitle } from './shadcn/alert.ts';
 export { Avatar } from './shadcn/avatar.ts';
-export { Badge, BAR_COLORS, type BadgeVariant } from './shadcn/badge.ts';
+export { Badge, BAR_COLORS, type BadgeVariant } from './status-badge.ts';
 export { Button, buttonClass } from './shadcn/button.ts';
-export { Calendar } from './shadcn/calendar.ts';
+export { CalendarDay, type DayPlace } from './shadcn/calendar.ts';
+export {
+	CALENDAR,
+	MONTH,
+	RANGE_END,
+	RANGE_MIDDLE,
+	RANGE_START,
+	STEP,
+	WEEK,
+	WEEKDAY,
+	WEEKDAYS
+} from './calendar/month-classes.ts';
+export { SmallMonth } from './calendar/small-month.ts';
 export { Checkbox, TickBox } from './tick-box.ts';
 export { Autocomplete } from './shadcn/autocomplete.ts';
 export { Combobox, ItemDetail, ListSide, NEW } from './shadcn/combobox.ts';
@@ -177,9 +189,10 @@ export {
 	SortableRow,
 	SortableRows
 } from './shadcn/sortable-list.ts';
-export { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './shadcn/table.ts';
+export { TableBody, TableCell, TableHead, TableHeader, TableRow } from './shadcn/table.ts';
+export { Table } from './scrolling-table.ts';
 export { Switch } from './shadcn/switch.ts';
-export { Tabs, TabsList, TabsTrigger } from './shadcn/tabs.ts';
+export { Tabs, TabsList, TabsRoot, TabsTrigger } from './shadcn/tabs.ts';
 export { Textarea } from './shadcn/textarea.ts';
 export { LateTip, loadTip } from './shadcn/late-tip.ts';
 export { Tooltip, TooltipContent } from './shadcn/tooltip.ts';

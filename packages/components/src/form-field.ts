@@ -1,10 +1,10 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { ClippedText, RevealClippedText } from './clipped-text.ts';
-import { Badge } from './shadcn/badge.ts';
 import { CLASHES, ClashNote, MarkedClash, type Clash } from './shadcn/clash.ts';
 import { FieldDescription, FieldError, fieldLabelClass, FieldRoot } from './shadcn/field.ts';
 import { cn } from './shadcn/utils.ts';
+import { Badge } from './status-badge.ts';
 
 interface Notes<Msg> {
 	readonly id: string;

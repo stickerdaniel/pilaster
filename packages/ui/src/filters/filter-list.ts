@@ -115,7 +115,7 @@ export const FilterList = <Msg>(
 												.attr('aria-hidden', 'true')
 												.children(mark?.children(Icon(h, CheckIcon, 'size-3.5'))),
 										initials !== undefined &&
-											Avatar(h, { fallback: initials, class: '-my-0.5 size-6' }),
+											Avatar(h, { fallback: initials, size: 'sm', class: '-my-0.5' }),
 										h.span
 											.class('grid min-w-0')
 											.children(

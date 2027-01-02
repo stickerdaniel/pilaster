@@ -129,14 +129,11 @@ export const archivedNote = <Msg>(
 		!kit.updateOffer(state.available) && 'It is read-only.',
 		back && back.reason === undefined && 'Restore it to use it again.'
 	].filter((text) => text !== false && text !== undefined);
-	return Alert(h, { variant: 'default' })
-		.class('bg-muted/50')
-		.children(
-			Icon(h, ArchiveIcon),
-			AlertTitle(h).children(
-				`Archived${by === undefined ? '' : ` by ${by}`}${at === undefined ? '' : ` on ${dayOn(at)}`}`
-			),
-			texts.length > 0 &&
-				AlertDescription(h).class('text-muted-foreground').children(texts.join(' '))
-		);
+	return Alert(h, { variant: 'default', class: 'bg-muted/50' }).children(
+		Icon(h, ArchiveIcon),
+		AlertTitle(h).children(
+			`Archived${by === undefined ? '' : ` by ${by}`}${at === undefined ? '' : ` on ${dayOn(at)}`}`
+		),
+		texts.length > 0 && AlertDescription(h).children(texts.join(' '))
+	);
 };

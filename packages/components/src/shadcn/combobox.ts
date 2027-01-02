@@ -61,7 +61,7 @@ export const comboboxFace = <Msg>(
 ) => [
 	h.span.class('flex min-w-0 flex-1 items-center gap-2').children(
 		chosen?.initials !== undefined &&
-			Avatar(h, { fallback: chosen.initials, class: '-my-0.5 size-6' }),
+			Avatar(h, { fallback: chosen.initials, size: 'sm', class: '-my-0.5' }),
 		h.span
 			.class(chosen ? 'truncate' : 'truncate text-muted-foreground')
 			.attr('lang', chosen?.lang)

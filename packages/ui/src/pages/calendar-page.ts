@@ -50,6 +50,7 @@ import {
 	stepFrom,
 	Tabs,
 	TabsList,
+	TabsRoot,
 	TabsTrigger,
 	TimeGrid,
 	ToastProvider,
@@ -1144,7 +1145,7 @@ export const calendarPageOf = (
 												props: { value: view, tabs: VIEWS.map(({ value }) => ({ value })) },
 												onEmit: { Selected: ({ value }) => onView(value) },
 												view: (tabs) =>
-													tabs.root(h.div.class('contents')).children(
+													TabsRoot(h, tabs).children(
 														TabsList(h, tabs)
 															.attr('aria-label', 'View')
 															.children(

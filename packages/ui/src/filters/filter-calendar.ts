@@ -3,29 +3,47 @@ import { Command, UiSchema, type Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import {
 	Button,
+	CALENDAR,
+	CalendarDay as DayButton,
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	cn,
 	Icon,
-	monthOn
+	MONTH,
+	monthOn,
+	RANGE_END,
+	RANGE_MIDDLE,
+	RANGE_START,
+	STEP,
+	WEEK,
+	WEEKDAY,
+	WEEKDAYS,
+	type DayPlace
 } from '#repo/components/internal';
 import { daysAfter, daysDuring, monthsAfter } from '#repo/core/internal';
 import { daySpan } from '#repo/fields/internal';
 import { Focus } from '../focus.ts';
 
-const WEEK = 7;
+const DAYS = 7;
 const WEEKS = 6;
-const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+const DAY_NAMES = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+
+const CELLS: Readonly<Record<DayPlace, string>> = {
+	alone: '',
+	start: RANGE_START,
+	middle: RANGE_MIDDLE,
+	end: RANGE_END
+};
 
 const weekStart = (day: string) => daysDuring('this week', day).from;
 
 const MOVES: Readonly<Record<string, (day: string) => string>> = {
 	ArrowLeft: (day) => daysAfter(day, -1),
 	ArrowRight: (day) => daysAfter(day, 1),
-	ArrowUp: (day) => daysAfter(day, -WEEK),
-	ArrowDown: (day) => daysAfter(day, WEEK),
+	ArrowUp: (day) => daysAfter(day, -DAYS),
+	ArrowDown: (day) => daysAfter(day, DAYS),
 	Home: weekStart,
-	End: (day) => daysAfter(weekStart(day), WEEK - 1),
+	End: (day) => daysAfter(weekStart(day), DAYS - 1),
 	PageUp: (day) => monthsAfter(day, -1),
 	PageDown: (day) => monthsAfter(day, 1)
 };
@@ -94,33 +112,35 @@ export const FilterCalendar = Html.component({
 		const month = day.slice(0, 7);
 		const title = monthOn(`${month}-01`);
 		const begin = weekStart(`${month}-01`);
-		const isChosen = (each: string) =>
-			first !== null && last !== null && first <= each && each <= last;
+		const placeOf = (each: string): DayPlace | undefined => {
+			if (first === null || last === null || each < first || last < each) return undefined;
+			if (first === last) return 'alone';
+			return each === first ? 'start' : each === last ? 'end' : 'middle';
+		};
 		const turn = (label: string, by: number) =>
 			Button(h, {
 				variant: 'ghost',
-				size: 'icon-sm',
+				size: 'icon',
+				class: STEP,
 				onPress: CalendarMessage.Turned({ day: monthsAfter(day, by) })
 			})
 				.attr('aria-label', label)
 				.children(Icon(h, by < 0 ? ChevronLeftIcon : ChevronRightIcon));
-		const cellOf = (each: string) =>
-			h.div
+		const cellOf = (each: string) => {
+			const place = placeOf(each);
+			return h.div
 				.key(each)
-				.class('flex-1')
-				.attrs({ role: 'gridcell', 'aria-selected': `${isChosen(each)}` })
+				.class(cn('flex-1', place && CELLS[place]))
+				.attrs({ role: 'gridcell', 'aria-selected': `${place !== undefined}` })
 				.children(
-					h.button
-						.ref(CalendarDay.at(each))
-						.class(
-							cn(
-								'h-8 w-full rounded-sm outline-hidden focus-visible:ring-3 focus-visible:ring-ring/50',
-								!each.startsWith(month) && 'text-muted-foreground',
-								each === today && 'font-medium underline',
-								isChosen(each) ? 'bg-muted' : 'hover:bg-muted',
-								(each === first || each === last) && 'bg-primary text-primary-foreground'
-							)
+					DayButton(h.button.ref(CalendarDay.at(each)), {
+						place,
+						class: cn(
+							'tabular-nums',
+							!each.startsWith(month) && 'text-muted-foreground',
+							each === today && 'font-medium underline'
 						)
+					})
 						.attrs({
 							type: 'button',
 							tabindex: each === day ? '0' : '-1',
@@ -138,7 +158,8 @@ export const FilterCalendar = Html.component({
 						)
 						.children(String(Number(each.slice(8))))
 				);
-		return h.div.class('flex flex-col gap-1').children(
+		};
+		return h.div.class(cn(CALENDAR, MONTH)).children(
 			h.div
 				.class('flex items-center justify-between')
 				.children(
@@ -147,24 +168,24 @@ export const FilterCalendar = Html.component({
 					turn('The next month', 1)
 				),
 			h.div
-				.class('text-center text-sm tabular-nums')
+				.class('text-center')
 				.attrs({ role: 'grid', 'aria-label': title })
 				.children(
 					h.div
 						.key('weekdays')
-						.class('flex text-xs text-muted-foreground')
+						.class(WEEKDAYS)
 						.attr('role', 'row')
 						.children(
-							WEEKDAYS.map((name) =>
-								h.div.key(name).class('flex-1').attr('role', 'columnheader').children(name)
+							DAY_NAMES.map((name) =>
+								h.div.key(name).class(WEEKDAY).attr('role', 'columnheader').children(name)
 							)
 						),
 					Array.from({ length: WEEKS }, (_, week) =>
 						h.div
-							.key(daysAfter(begin, week * WEEK))
-							.class('flex pt-0.5')
+							.key(daysAfter(begin, week * DAYS))
+							.class(WEEK)
 							.attr('role', 'row')
-							.children(WEEKDAYS.map((_, index) => cellOf(daysAfter(begin, week * WEEK + index))))
+							.children(DAY_NAMES.map((_, index) => cellOf(daysAfter(begin, week * DAYS + index))))
 					)
 				)
 		);

@@ -1,6 +1,7 @@
 import type { Html } from 'effect/ui/html';
 import { Progress as ProgressPrimitive } from 'effect/ui/kit';
 import { cn } from './utils.ts';
+import { progress, progressIndicator, progressTrack } from './vega/progress.ts';
 
 export const Progress = <Msg>(
 	h: Html.H<Msg>,
@@ -9,7 +10,7 @@ export const Progress = <Msg>(
 		value,
 		max,
 		text,
-		color = 'bg-primary'
+		color
 	}: {
 		readonly label: string;
 		readonly value: number;
@@ -20,13 +21,18 @@ export const Progress = <Msg>(
 ) =>
 	ProgressPrimitive(h, {
 		props: { value, max, valueText: text },
-		view: (progress) =>
-			progress
-				.root(h.div)
+		view: (parts) =>
+			parts
+				.root(h.div.class(progress))
 				.attrs({ 'data-slot': 'progress', 'aria-label': label })
 				.children(
-					progress
-						.track(h.div.class('h-1.5 overflow-hidden rounded-full bg-border'))
-						.children(progress.indicator(h.div.class(cn('rounded-full', color))))
+					parts
+						.track(h.div.class(progressTrack))
+						.attr('data-slot', 'progress-track')
+						.children(
+							parts
+								.indicator(h.div.class(cn(progressIndicator, color)))
+								.attr('data-slot', 'progress-indicator')
+						)
 				)
 	});
