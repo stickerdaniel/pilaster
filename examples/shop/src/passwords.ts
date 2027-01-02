@@ -17,7 +17,7 @@ const hashOf = (password: string, salt: Uint8Array) =>
 		scrypt(password.normalize(), salt, BYTES, COST, (failure, hash) =>
 			resume(failure ? Effect.die(failure) : Effect.succeed(hash))
 		)
-	).pipe(Semaphore.withPermits(room, 1));
+	).pipe(Effect.uninterruptible, Semaphore.withPermits(room, 1));
 
 const nobody: Kept = { salt: randomBytes(16), hash: randomBytes(BYTES) };
 

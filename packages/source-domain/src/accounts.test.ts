@@ -3,6 +3,7 @@ import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as HttpRouter from 'effect/http/HttpRouter';
@@ -60,13 +61,14 @@ const openShop = Effect.fn(function* (folder: string) {
 		Effect.sync(() => HttpRouter.toWebHandler(shop.OpenSession)),
 		({ dispose }) => Effect.promise(dispose)
 	);
-	const signIn = (email: string, password: string) =>
+	const signIn = (email: string, password: string, signal?: AbortSignal) =>
 		Effect.promise(async () => {
 			const answer = await handler(
 				new Request('http://127.0.0.1/api/sign-in', {
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify({ email, password })
+					body: JSON.stringify({ email, password }),
+					...(signal && { signal })
 				})
 			);
 			return { status: answer.status, body: await answer.text() };
@@ -119,6 +121,22 @@ test('while many people sign in at once, the server still reads a file', () =>
 		expect(answered).toBeLessThan(TRIES / 4);
 		yield* Fiber.join(tries);
 		expect(answered).toBe(TRIES);
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('people who leave in the middle of a sign-in make nobody wait', () =>
+	Effect.gen(function* () {
+		const { signIn } = yield* openShop(yield* copyShop([]));
+		const timed = <A>(work: Effect.Effect<A>) =>
+			Effect.map(Effect.timed(work), ([spent]) => Duration.toMillis(spent));
+		const alone = yield* timed(signIn('nobody@example.com', 'babbage'));
+		for (let left = 0; left < TRIES; left += 1) {
+			const leaving = new AbortController();
+			yield* Effect.forkScoped(signIn('nobody@example.com', 'babbage', leaving.signal));
+			yield* Effect.sleep('5 millis');
+			leaving.abort();
+		}
+		const meanwhile = yield* timed(Effect.promise(() => readFile(import.meta.filename)));
+		expect(meanwhile).toBeLessThan(alone / 2);
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('with the accounts of the page in Postgres, a person signs in until the password changes or the account goes', () =>
