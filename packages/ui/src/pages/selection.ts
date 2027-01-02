@@ -4,7 +4,11 @@ import { PartsOfImport } from './importing.ts';
 
 const MOST = 1000;
 
-export const Named = Schema.Struct({ id: Schema.String, title: Schema.String });
+export const Named = Schema.Struct({
+	id: Schema.String,
+	title: Schema.String,
+	second: Schema.optionalKey(Schema.String)
+});
 type Named = typeof Named.Type;
 
 export const Many = Schema.Struct({
@@ -83,7 +87,9 @@ const nowUnder = (selection: Selection, under: string) =>
 	selection.under === under ? selection : { ...cleared(selection), under };
 
 export const recordsIn = (rows: readonly Named[]): readonly Named[] => [
-	...new Map(rows.map(({ id, title }) => [id, { id, title }])).values()
+	...new Map(
+		rows.map(({ id, title, second }) => [id, { id, title, ...(second && { second }) }])
+	).values()
 ];
 
 export const isTickedIn = ({ everything, marked }: Selection) => {

@@ -280,7 +280,7 @@ const answered = (
 		const said = move ? '' : emptied.length === 0 ? `${says}.` : says;
 		const isLast = move !== undefined && turn > (model.back?.turn ?? 0);
 		const own = changed ?? Object.keys(move?.values ?? {});
-		const lasting = kit.lastingIn(own);
+		const lasting = kit.lastingIn(own, valuesOf(cell.row.record));
 		const undone = lasting === '' ? undoOf(cell, after(cell.row), own, emptied) : null;
 		const back = isLast ? undone : model.back;
 		const next = { ...Queue.saved(model, cell, row, after), said, back };

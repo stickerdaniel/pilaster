@@ -48,10 +48,22 @@ class VisitRecord extends Records.Aggregate('Visit', { schema: Visit, right: May
 class Visits extends Records.Resource('Visits', {
 	from: VisitRecord,
 	right: MayBorrow,
+	title: 'id',
+	subtitle: 'guestId'
+}) {}
+
+const Bill = Schema.Struct({
+	id: Schema.String,
+	visitId: Schema.String.pipe(Admin.refersTo(() => VisitRecord.schema))
+});
+class BillRecord extends Records.Aggregate('Bill', { schema: Bill, right: MayBorrow }) {}
+class Bills extends Records.Resource('Bills', {
+	from: BillRecord,
+	right: MayBorrow,
 	title: 'id'
 }) {}
 
-const resources = Records.all(Guests, Visits);
+const resources = Records.all(Guests, Visits, Bills);
 class Inn extends Domain.Model('Inn', resources) {}
 class InnApi extends Domain.Api('InnApi', { model: Inn }) {}
 connect(InnApi);
@@ -111,6 +123,19 @@ test('a second line that is hidden on one record looks like an empty one', async
 test('a person who may not open the records gets neither names nor second lines', async () => {
 	expect(await offeredTo('pia')).toEqual([]);
 });
+
+test('a choice of a record with a reference as its second line has the title alone', () =>
+	run(
+		Effect.gen(function* () {
+			const client = yield* (yield* open)('ada');
+			const { commits } = yield* client.CreateVisit({ id: 'v1', guestId: 'g1' });
+			const { entries } = yield* client.BillChoices(
+				{ field: 'visitId', search: '' },
+				{ atLeast: commits }
+			);
+			expect(entries).toEqual([{ id: 'v1', label: 'v1' }]);
+		})
+	));
 
 test('a hit of the search tells the second line first, and leaves out a hidden one', () =>
 	run(

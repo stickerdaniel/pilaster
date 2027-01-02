@@ -14,7 +14,7 @@ import { NO_UPLOAD_AFTER } from './files/times.ts';
 import type { Actor } from './flat.ts';
 import { importOnce, type Imports } from './importing.ts';
 import { unlinkingOf } from './link-erasure.ts';
-import { isOnRunner } from './on-runner.ts';
+import { isOnServer } from './on-server.ts';
 import { decisionOn, type Listed } from './origin.ts';
 import type { Log as LogOf } from './reader.ts';
 import type { Runs } from './run.ts';
@@ -133,7 +133,7 @@ export const erasureLive = (
 	);
 
 	const look = Effect.gen(function* () {
-		if (yield* isOnRunner) return;
+		if (!(yield* isOnServer)) return;
 		const records = yield* recordsOf;
 		const sending = yield* decisionOn(aggregate, Delete) as unknown as Context.Key<never, Sender>;
 		const rows = yield* openDeletions;

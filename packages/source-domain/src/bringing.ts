@@ -40,7 +40,7 @@ import { DIGITS, placeAt, TIME } from './places.ts';
 import type { RecordUnfit } from './refusals.ts';
 import { withTexts } from './secrets.ts';
 import { hostOf } from './standing-of.ts';
-import { PilasterTaken, PilasterValueTaken, printsIn, type Sole } from './taken.ts';
+import { PilasterTaken, PilasterValueTaken, printsIn, type Sole, type Taken } from './taken.ts';
 
 export interface Problem {
 	readonly fields: readonly string[];
@@ -71,6 +71,13 @@ interface Waiting {
 	readonly record: Recorded;
 	readonly wanted: readonly Wanted[];
 	readonly write: Effect.Effect<'written' | 'there' | Problem>;
+}
+
+type Claim = Omit<Taken, 'turn'>;
+
+interface Claimed {
+	readonly turn: number;
+	readonly former: Claim;
 }
 
 const keyOf = (of: string, id: string) => JSON.stringify([of, id]);
@@ -410,7 +417,24 @@ export const bringWith = ({
 	const takenText = (id: string, unique: Sole) =>
 		`${name} ${id} has ${unique.fields.length === 1 ? 'this' : 'these'} ${valueIn(unique)}, and no two may have the same.`;
 
-	const claim = (record: Recorded, commandId: string): Effect.Effect<Problem | number> =>
+	const write = Effect.fnUntraced(function* (
+		place: string,
+		turn: number,
+		claim: Claim,
+		commandId: string
+	) {
+		const taken = (yield* hostOf(PilasterTaken)) as unknown as Hosted;
+		yield* taken.import(place, [new PilasterValueTaken(claim)], {
+			commandId: `${commandId}/${crypto.randomUUID()}`,
+			expectedVersion: turn
+		});
+	});
+
+	const claim = (
+		record: Recorded,
+		commandId: string,
+		claimed: Map<string, Claimed>
+	): Effect.Effect<Problem | number> =>
 		Effect.gen(function* () {
 			const prints = printsIn(unique, record);
 			if (prints.length === 0) return Infinity;
@@ -434,28 +458,46 @@ export const bringWith = ({
 			const [problem] = problems;
 			if (problem) return problem;
 			const until = (yield* Clock.currentTimeMillis) + HELD_FOR;
-			const taken = (yield* hostOf(PilasterTaken)) as unknown as Hosted;
 			const { id, revision } = record;
-			for (const { place, turn, beside } of seen)
-				yield* taken.import(
-					place,
-					[new PilasterValueTaken({ by: [...beside, id], revision, until })],
-					{ commandId: `${commandId}/${id}/${turn}`, expectedVersion: turn }
-				);
+			const places = new Map(seen.map((each) => [each.place, each]));
+			for (const [place, { turn, beside, former }] of places) {
+				const isFromSave = former.until === null && former.by.at(-1) === id;
+				if (isFromSave) continue;
+				const own = claimed.get(place);
+				yield* write(place, turn, { by: [...beside, id], revision, until }, `${commandId}/${id}`);
+				claimed.set(place, {
+					turn: turn + 1,
+					former: own?.turn === turn ? own.former : former
+				});
+			}
 			return until;
 		}).pipe(
 			Effect.catchTags({
-				UnexpectedVersion: () => claim(record, commandId),
+				UnexpectedVersion: () => claim(record, commandId, claimed),
 				ImportOutOfOrder: Effect.die
 			})
 		);
 
+	const giveBack = (claimed: Map<string, Claimed>, commandId: string) =>
+		Effect.forEach(
+			claimed,
+			([place, { turn, former }]) =>
+				write(place, turn, former, commandId).pipe(
+					Effect.catchTags({
+						UnexpectedVersion: () => Effect.void,
+						ImportOutOfOrder: Effect.die
+					})
+				),
+			{ discard: true }
+		);
+
 	const writeTo = (host: Hosted, row: Row, record: Recorded, by: Actor, commandId: string) => {
+		const claimed = new Map<string, Claimed>();
 		const from = (version: number): Waiting['write'] =>
 			Effect.gen(function* () {
 				const state = yield* host.get(record.id);
 				if (deletedIn(state) || isHeld(state)) return 'there' as const;
-				const until = yield* claim(record, commandId);
+				const until = yield* claim(record, commandId, claimed);
 				if (typeof until === 'object') return until;
 				const events = eventsOf(row, yield* sealed(row, record), by);
 				if (until - (yield* Clock.currentTimeMillis) < LEAST_LEFT) return yield* from(version);
@@ -478,7 +520,9 @@ export const bringWith = ({
 						)
 				})
 			);
-		return from(0);
+		return Effect.tap(from(0), (end) =>
+			typeof end === 'object' ? giveBack(claimed, `${commandId}/${record.id}`) : Effect.void
+		);
 	};
 
 	return (
