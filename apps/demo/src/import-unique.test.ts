@@ -113,3 +113,28 @@ test('two rows with one number in one crew are named, also when a row sends the 
 			expect(yield* imported(book)).toEqual([[4, said]]);
 		})
 	));
+
+test('a crew that the person leaves as it is counts with the new number of the row', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, checkedOf, imported, recordOf } = yield* club({ unique });
+			for (const [id, number, crewId] of [
+				['a', 1, 'blue'],
+				['b', 2, 'red']
+			] as const) {
+				const { commits } = yield* ada.CreateMember({ id, name: id, number, crewId });
+				yield* ada.MemberCount({ search: '', filters: {} }, { atLeast: commits });
+			}
+			const { book, wrong } = yield* checkedOf(
+				['ID', 'Number', 'Crew'],
+				['a', '7', 'red'],
+				['b', '7', 'red']
+			);
+			expect(wrong().map(([line]) => line)).toEqual([3]);
+			tick(book, 'crewId', false);
+			expect(wrong()).toEqual([]);
+			expect(yield* imported(book)).toEqual([]);
+			expect(yield* recordOf('a')).toMatchObject({ number: 7, crewId: 'blue' });
+			expect(yield* recordOf('b')).toMatchObject({ number: 7, crewId: 'red' });
+		})
+	));
