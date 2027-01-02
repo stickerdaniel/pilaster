@@ -39,6 +39,7 @@ export interface TextIn {
 
 export interface Note {
 	readonly help?: string | undefined;
+	readonly clips?: boolean | undefined;
 	readonly error?: string | undefined;
 	readonly repeats?: boolean | undefined;
 	readonly reserved?: readonly string[] | undefined;

@@ -367,6 +367,7 @@ export interface FileAsked<Msg> {
 	readonly busy: boolean;
 	readonly autofocus?: boolean;
 	readonly help?: string | undefined;
+	readonly clips?: boolean | undefined;
 	readonly reserved?: readonly string[] | undefined;
 	readonly error?: string | undefined;
 	readonly repeats?: boolean;

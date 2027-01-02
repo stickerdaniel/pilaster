@@ -29,7 +29,7 @@ export const three = threeBookings(set);
 
 export type Demo = Effect.Success<ReturnType<typeof startDemo>>;
 
-type Start = (bookings: FixtureSet) => Promise<Demo>;
+export type Start = (bookings: FixtureSet) => Promise<Demo>;
 
 const endRoutes = (browser: Browser) =>
 	Promise.allSettled(
@@ -286,16 +286,19 @@ export const dialogIn = (page: Page) =>
 export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
 
+const POPUPS =
+	'[role=dialog], [role=menu], [role=listbox], [data-slot=preview-card-content], [data-slot=tooltip-content]';
+
 export const standsStill = async (page: Page) => {
-	await expect(page.locator('[role=dialog][data-starting-style]')).toHaveCount(0);
+	await expect(page.locator(`:is(${POPUPS})[data-starting-style]`)).toHaveCount(0);
 	await expect(() =>
-		page.evaluate(async () => {
+		page.evaluate(async (popups) => {
 			await Promise.all(
-				[...document.querySelectorAll('[role=dialog]')]
-					.flatMap((dialog) => dialog.getAnimations({ subtree: true }))
+				[...document.querySelectorAll(popups)]
+					.flatMap((popup) => popup.getAnimations({ subtree: true }))
 					.map(({ finished }) => finished)
 			);
-		})
+		}, POPUPS)
 	).toPass();
 };
 

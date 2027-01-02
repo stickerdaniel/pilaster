@@ -101,8 +101,8 @@ export const Chips = <Msg>(
 };
 
 export const controlOf = <Msg>(entered: Entered<Msg>) => {
-	const { field, missing, id, draft, readOnly, help, error, repeats, reserved, clash, read, bare } =
-		entered;
+	const { field, missing, id, draft, readOnly, read, bare } = entered;
+	const { help, clips, error, repeats, reserved, clash } = entered;
 	const left =
 		readOnly || field.maxLength === undefined ? undefined : field.maxLength - draft.length;
 	const note = (clash ?? error ?? help) ? noteOf(id) : undefined;
@@ -114,6 +114,7 @@ export const controlOf = <Msg>(entered: Entered<Msg>) => {
 			optional: field.optional && !readOnly,
 			missing,
 			help,
+			clips,
 			error,
 			repeats,
 			reserved,

@@ -210,6 +210,7 @@ const cardOf = (kit: Kit) => {
 					PreviewCardContent(
 						h,
 						card,
+						{ class: 'w-76' },
 						h.div
 							.class('flex flex-col gap-2')
 							.attr('inert', '')

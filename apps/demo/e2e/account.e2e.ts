@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { open, openBoard, set, test } from './demo.ts';
+import { open, openBoard, set, standsStill, test } from './demo.ts';
 
 const [first] = set.persons;
 if (!first) throw new Error('no person');
@@ -80,6 +80,7 @@ test.describe('at 390 px', () => {
 		await page.getByRole('button', { name: 'Open sidebar' }).click();
 		await person(page).click();
 		await expect(menu(page)).toBeVisible();
+		await standsStill(page);
 		const [popup, name] = await Promise.all([menu(page).boundingBox(), person(page).boundingBox()]);
 		if (!popup || !name) throw new Error('not on the page');
 		expect(popup.y + popup.height).toBeLessThanOrEqual(name.y);

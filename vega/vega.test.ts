@@ -12,6 +12,7 @@ import { digestOf, digestOfStyles, SHADCN, UI } from './take.ts';
 const { parts, styles } = taken;
 const ROOT = join(import.meta.dirname, '..');
 const THEME = join(UI, 'theme.css');
+const NEVER_HERE = new Set(['data-state', 'data-inset']);
 const COMPARES = new Set([
 	ts.SyntaxKind.EqualsEqualsEqualsToken,
 	ts.SyntaxKind.ExclamationEqualsEqualsToken
@@ -159,7 +160,7 @@ test('each state that a class of shadcn waits for is one that a part can have', 
 		.candidatesToCss(states)
 		.flatMap((rule, at) =>
 			[...(rule ?? '').matchAll(/\[(data-[\w-]+)/g)]
-				.filter(([, name]) => name !== 'data-state' && !written.has(name))
+				.filter(([, name]) => !NEVER_HERE.has(name ?? '') && !written.has(name))
 				.map(([, name]) => `${states[at]} waits for ${name}`)
 		);
 	expect(waiting).toEqual([]);

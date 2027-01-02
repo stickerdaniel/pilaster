@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { drawn, open, openBoard, set, test } from './demo.ts';
+import { drawn, open, openBoard, set, standsStill, test } from './demo.ts';
 import { catchPickers } from './picker.ts';
 
 const booking = set.bookings.find(({ status }) => status === 'confirmed')!;
@@ -45,8 +45,12 @@ const reportsOf = async (page: Page) => {
 		comes,
 		forget: () => page.evaluate(() => void (window.late.held = [])),
 		hold: () => page.evaluate(() => void (window.late = { held: [], isHeld: true })),
-		release: async (entry: string) => {
-			await comes(entry);
+		release: async (typed: string) => {
+			await expect
+				.poll(() => page.evaluate(() => window.late.held.at(-1)?.entry.textContent ?? ''))
+				.toMatch(/./);
+			expect(await page.evaluate(() => window.late.held.at(-1)?.entry.textContent)).not.toBe(typed);
+			await drawn(page);
 			await page.evaluate(() => {
 				window.late.isHeld = false;
 				const { entry, event } = window.late.held.at(-1)!;
@@ -70,6 +74,7 @@ const restOn = async (page: Page, trigger: Locator, at: number) => {
 	const entry = entries(page).nth(at);
 	const text = await entry.innerText();
 	expect(text).not.toBe(byKey);
+	await standsStill(page);
 	const { x, y, width, height } = (await entry.boundingBox())!;
 	const place = { x: x + width / 2, y: y + height / 2 };
 	await page.mouse.move(place.x, place.y);
@@ -104,6 +109,8 @@ for (const { what, path, trigger } of MENUS)
 		const { x, y, text, byKey } = await restOn(page, trigger(page), 2);
 		await reports.forget();
 		await openByKey(page, trigger(page));
+		await standsStill(page);
+		await page.mouse.move(x, y);
 		await reports.comes(text);
 		await expect(marked(page)).toHaveText(byKey);
 		await page.mouse.move(x + 2, y);
@@ -129,11 +136,11 @@ test.describe('an import', () => {
 	}) => {
 		const reports = await reportsOf(page);
 		const column = await openColumn(page);
-		const { text } = await restOn(page, column, 4);
+		await restOn(page, column, 4);
 		await reports.hold();
 		await openByKey(page, column);
 		await page.keyboard.type('Supp');
-		await reports.release(text);
+		await reports.release('Supplier');
 		await page.keyboard.press('Enter');
 		await expect(column).toHaveText('Supplier');
 	});

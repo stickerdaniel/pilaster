@@ -3,6 +3,7 @@ import type { Html } from 'effect/ui/html';
 import { Popover } from 'effect/ui/kit';
 import { PopupPortal } from '../popup-portal.ts';
 import { cn } from './utils.ts';
+import { popoverContent, popoverPositioner } from './vega/popover.ts';
 
 export { Popover };
 
@@ -18,21 +19,21 @@ export const PopoverContent = <Msg>(
 	} = {}
 ) =>
 	popover
-		.popup(
-			h.div.class(
-				cn(
-					'flex max-h-(--available-height) flex-col rounded-md bg-popover text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0',
-					options.class
-				)
-			)
-		)
+		.popup(h.div.class(cn(popoverContent, options.class)))
 		.attr('data-slot', 'popover-content')
-		.forward((popup) => {
-			const box = options.hidesWithAnchor ? h.div.class('data-anchor-hidden:invisible') : h.div;
-			return PopupPortal(
+		.forward((popup) =>
+			PopupPortal(
 				h,
 				popover,
-				() => [popover.positioner(box).children(popup)],
+				() => [
+					popover
+						.positioner(h.div.class(popoverPositioner))
+						.attrs({
+							'data-slot': 'popover-positioner',
+							'data-hides': options.hidesWithAnchor ? '' : undefined
+						})
+						.children(popup)
+				],
 				options.shows
-			);
-		});
+			)
+		);

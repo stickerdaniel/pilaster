@@ -65,6 +65,7 @@ const fileAfter = async (page: Page, act: () => Promise<unknown>) => {
 const pick = async (page: Page, head: string, choice: string) => {
 	await field(page, head).click();
 	await page.getByRole('option', { name: choice, exact: true }).click();
+	await expect(page.getByRole('option')).toHaveCount(0);
 };
 const check = (page: Page) => button(page, /^Check [\d,]+ rows?$/).click();
 const bring = (page: Page) => button(page, /^Import [\d,]+ rows?$/).click();

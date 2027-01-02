@@ -5,6 +5,7 @@ import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
 import { isFoundBy, wholeFirst } from '#repo/core/internal';
 import { CHIP, CHIP_INPUT, CHIP_REMOVE, CHIPS } from '../choosing-classes.ts';
+import { TICK, TICK_BOX, TICK_ROW } from '../list-classes.ts';
 import { ItemDetail, NEW } from './combobox.ts';
 import { CheckIcon, Icon, XIcon } from './icon.ts';
 import { MultiComboboxEvents, MultiComboboxProps } from './multi-combobox.ts';
@@ -172,24 +173,16 @@ export const WholeMultiCombobox = Html.component({
 								return combobox
 									.item({
 										element: h.div.class(
-											'flex w-full cursor-default items-start gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground'
+											cn(TICK_ROW, refused !== undefined && 'data-disabled:opacity-100')
 										),
 										value: item.value
 									})
 									.attr('data-slot', 'combobox-item')
 									.children(
 										h.span
-											.class(
-												cn(
-													'mt-0.5 grid size-4 shrink-0 place-content-center rounded-[4px] border shadow-xs',
-													mark
-														? 'border-primary bg-primary text-primary-foreground'
-														: 'border-input bg-background dark:bg-input/30',
-													refused !== undefined && 'opacity-50'
-												)
-											)
-											.attr('aria-hidden', 'true')
-											.children(mark?.children(Icon(h, CheckIcon, 'size-3.5'))),
+											.class(cn(TICK_BOX, refused !== undefined && 'opacity-50'))
+											.attrs({ 'data-checked': mark ? '' : undefined, 'aria-hidden': 'true' })
+											.children(mark?.class(TICK).children(Icon(h, CheckIcon))),
 										h.span.class('grid min-w-0 flex-1').children(
 											h.span
 												.class(cn('truncate', refused !== undefined && 'text-muted-foreground'))
