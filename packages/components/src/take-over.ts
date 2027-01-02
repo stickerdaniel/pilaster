@@ -14,10 +14,12 @@ const press = (target: Element, key: string) => {
 		target.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true }));
 };
 
-const typeInto = (input: HTMLInputElement, text: string) => {
-	input.value += text;
+const write = (input: HTMLInputElement, text: string) => {
+	input.value = text;
 	input.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }));
 };
+
+const typeInto = (input: HTMLInputElement, text: string) => write(input, input.value + text);
 
 const point = (control: Element, by: string) => {
 	const isDown = control instanceof HTMLInputElement || by === 'mouse' || by === 'pen';
@@ -46,19 +48,50 @@ export const PressAgain = Command.make(
 		)
 );
 
-const isForMenu = ({ key, isTrusted, isComposing, altKey, ctrlKey, metaKey }: KeyboardEvent) =>
+const isKept = ({ key, isTrusted, isComposing, altKey, ctrlKey, metaKey }: KeyboardEvent) =>
 	isTrusted &&
 	!isComposing &&
 	!(altKey || ctrlKey || metaKey) &&
 	(isLetter(key) || ['Enter', 'ArrowDown', 'ArrowUp'].includes(key));
 
+const listening = Effect.map(
+	Effect.acquireRelease(
+		Effect.sync(() => new AbortController()),
+		(controller) => Effect.sync(() => controller.abort())
+	),
+	({ signal }) => signal
+);
+
+const typeInField = (box: HTMLElement, control: HTMLElement, text: string, keys: string[]) =>
+	Effect.scoped(
+		Effect.gen(function* () {
+			const isInput = control instanceof HTMLInputElement;
+			const keep = (event: KeyboardEvent) => {
+				if (!isInput || event.target !== control || !isKept(event)) return;
+				event.preventDefault();
+				event.stopImmediatePropagation();
+				keys.push(event.key);
+			};
+			window.addEventListener('keydown', keep, { capture: true, signal: yield* listening });
+			yield* nextFrame;
+			if (isInput && text !== '') {
+				write(control, text + control.value);
+				yield* nextFrame;
+			}
+			for (const key of keys) {
+				const { activeElement } = control.ownerDocument;
+				const at = activeElement && box.contains(activeElement) ? activeElement : control;
+				if (isLetter(key) && at instanceof HTMLInputElement) typeInto(at, key);
+				else press(at, key);
+				yield* nextFrame;
+			}
+		})
+	);
+
 const typeInMenu = (box: HTMLElement, control: HTMLElement, typed: readonly string[]) =>
 	Effect.scoped(
 		Effect.gen(function* () {
-			const { signal } = yield* Effect.acquireRelease(
-				Effect.sync(() => new AbortController()),
-				(controller) => Effect.sync(() => controller.abort())
-			);
+			const signal = yield* listening;
 			const keys = [...typed];
 			const isOpen = () => control.getAttribute('aria-expanded') === 'true';
 			const focused = () => {
@@ -71,7 +104,7 @@ const typeInMenu = (box: HTMLElement, control: HTMLElement, typed: readonly stri
 				if (!(event.target instanceof Node && box.contains(event.target))) return;
 				if (event.key === 'Escape' || hasClosed()) keys.length = 0;
 				const waits = !hasEntered || keys.length > 0;
-				if (!waits || !isForMenu(event)) return;
+				if (!waits || !isKept(event)) return;
 				event.preventDefault();
 				event.stopImmediatePropagation();
 				if (event.key !== 'Enter' || !event.repeat) keys.push(event.key);
@@ -112,19 +145,7 @@ export const TakeOver = Mount.make(
 				if (control.getAttribute('aria-readonly') !== 'true') yield* typeInMenu(box, control, keys);
 				return Component.noop;
 			}
-			if (text === '' && keys.length === 0) return Component.noop;
-			yield* nextFrame;
-			if (isInput && text !== '') {
-				typeInto(control, text);
-				yield* nextFrame;
-			}
-			for (const key of keys) {
-				const { activeElement } = control.ownerDocument;
-				const at = activeElement && box.contains(activeElement) ? activeElement : control;
-				if (isLetter(key) && at instanceof HTMLInputElement) typeInto(at, key);
-				else press(at, key);
-				yield* nextFrame;
-			}
+			if (text !== '' || keys.length > 0) yield* typeInField(box, control, text, [...keys]);
 			return Component.noop;
 		})
 );
