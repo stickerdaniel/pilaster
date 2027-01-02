@@ -531,6 +531,7 @@ test('a moved Start and a longer End of two people are a conflict that keeps the
 			yield* b.expect(input('Start')).toHaveValue(toInput(target.start));
 			yield* b.expect(input('End')).toHaveValue(toInput(target.end + HOUR));
 			yield* b.expect(input('Reason (optional)')).toHaveValue('Moved forward');
+			yield* b.expect(button('Use theirs for start')).toExist();
 			const record = client.BookingRecord({ bookingId: target.id });
 			expect(yield* record).toMatchObject({ start: movedStart, end: target.end });
 
