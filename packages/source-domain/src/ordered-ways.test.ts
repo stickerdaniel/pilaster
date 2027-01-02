@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { databaseOf, eventually, held } from './testing/erasing.ts';
+import { databaseForgettingRuns, eventually, held } from './testing/erasing.ts';
 import { askedOf, rowOf } from './testing/files.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { later, openSchool } from './testing/school.ts';
@@ -14,7 +14,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
 
-const schoolOf = databaseOf(openSchool);
+const schoolOf = databaseForgettingRuns(openSchool);
 const LONG = 60_000;
 const run = <A, E>(
 	scenario: (
