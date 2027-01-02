@@ -100,10 +100,18 @@ for (const width of [1440, 390])
 		await page.setViewportSize({ width, height: 900 });
 		await edit(page, start, TITLE);
 		await type(page, 'Description', 'a'.repeat(1001));
+		const gapTo = async (note: Locator) => {
+			const box = await field(page, 'Description').boundingBox();
+			const below = await note.boundingBox();
+			if (!box || !below) throw new Error('The field or its note is not on the page');
+			return below.y - box.y - box.height;
+		};
 		await expect(former(page, DESCRIPTION)).toHaveAttribute('tabindex', '0');
+		const gapAbove = await gapTo(former(page, DESCRIPTION));
 		await page.getByRole('button', { name: 'Save', exact: true }).click();
 		const error = page.getByText('Shorten this to 1,000 characters.');
 		await expect(error).toBeVisible();
+		expect(await gapTo(error)).toBeCloseTo(gapAbove, 1);
 		const empty = await error.evaluate((node) => {
 			const text = document.createRange();
 			text.selectNodeContents(node);

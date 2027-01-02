@@ -58,11 +58,11 @@ export const FieldNotes = <Msg>(
 					.id(noteOf(id))
 					.children(isCut ? ClippedText(h, help).id(`${noteOf(id)}-text`) : help);
 	return h.div.class('grid grid-cols-1').children(
+		isCut && RevealClippedText(h, { key: noteOf(id) }),
 		reserved
 			.filter((each) => said !== undefined || each !== help)
 			.map((each) => h.p.class(`${NOTE} invisible`).children(each)),
-		note,
-		isCut && RevealClippedText(h, { key: noteOf(id) })
+		note
 	);
 };
 
