@@ -42,6 +42,17 @@ export const harbourAt = (release: Release) => {
 	const text = release === 'fields' ? (Filled as unknown as typeof Schema.String) : Schema.String;
 	const number = release === 'fields' ? (AtLeastOne as unknown as typeof Schema.Int) : Schema.Int;
 	const Leg = Schema.Struct({ id: Schema.String, port: text, days: number });
+	const LooseLegs = Admin.Parts(Leg, { title: 'port' });
+	const StrictLegs = LooseLegs.check(
+		Schema.makeFilter(
+			(legs) =>
+				new Set(legs.map(({ port }) => port)).size === legs.length || 'Name each port only once.'
+		),
+		Schema.makeFilter(
+			(legs) =>
+				!legs.some(({ port }) => (port[0] as string).toUpperCase() === 'X') || 'X is no port.'
+		)
+	) as unknown as typeof LooseLegs;
 	const Fields = Schema.Struct({
 		id: Schema.String,
 		name: Filled,
@@ -51,7 +62,7 @@ export const harbourAt = (release: Release) => {
 		permit: text,
 		fee: number,
 		motto: Languages.text(Schema.String, { en: text }),
-		legs: Admin.Parts(Leg, { title: 'port' }),
+		legs: release === 'fields' ? StrictLegs : LooseLegs,
 		start: Schema.Int.annotate(aTime),
 		end: Schema.Int.annotate(aTime)
 	});

@@ -212,6 +212,29 @@ test('a changed part is checked in the fields that the person changed', () =>
 		})
 	));
 
+test('a list with an old part takes no second part that its check refuses', () =>
+	run(
+		Effect.gen(function* () {
+			const serve = yield* openHarbour;
+			const first = yield* serve('first');
+			yield* first.client.CreateBoat({ ...OLD, id: 'a' });
+			yield* first.stop;
+			const { client, open } = yield* serve('fields');
+			const session = yield* open('/boats/a/edit');
+			const press = (at: Parameters<typeof session.click>[0]) =>
+				Effect.andThen(session.click(at), session.answered);
+			yield* press(button('Add leg'));
+			yield* session.type(input('Port'), 'Oslo');
+			yield* session.type(input('Days'), '3');
+			yield* press(save);
+			yield* session
+				.expect(Locator.inside(surface, Locator.text('Name each port only once.')))
+				.toExist();
+			const found = yield* client.BoatDetails({ id: 'a' });
+			expect(found?.record.legs).toEqual(OLD.legs);
+		})
+	));
+
 test.each([
 	['the whole old record', { ...OLD, id: 'a', revision: 1, archived: false, fee: -7, dock: 4 }],
 	['a part of it', { id: 'a', name: 'Gull', berth: '', fee: -7 }]

@@ -12,6 +12,7 @@ import {
 	type RecordChecks,
 	type RecordSchema
 } from '#repo/core/internal';
+import { brokenBy } from './broken-check.ts';
 import { deletedIn } from './deletion.ts';
 import { initialsOf, type Actor } from './flat.ts';
 import { importOnce, type Imports } from './importing.ts';
@@ -89,9 +90,11 @@ export const bringTo =
 			};
 			const refusalOf = Effect.fnUntraced(function* (values: Values) {
 				const id = idOf(values);
-				const problems = problemsIn({ ...filledUp(values), id });
-				if (problems.length === 0) return [];
-				if ((yield* hosts.get(id)) !== null || (yield* isDeleted(values))) return [];
+				if ((yield* hosts.get(id)) !== null) return [];
+				const problems = yield* Effect.sync(() => problemsIn({ ...filledUp(values), id })).pipe(
+					Effect.catchDefect((defect) => Effect.succeed([brokenBy(defect)]))
+				);
+				if (problems.length === 0 || (yield* isDeleted(values))) return [];
 				return [`${id}, ${problems.join(' ')}`];
 			});
 			const bring = (values: Values) =>

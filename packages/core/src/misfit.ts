@@ -1,7 +1,7 @@
 import * as Equal from 'effect/Equal';
 import * as Schema from 'effect/Schema';
 import { itemsOf, present } from './ast.ts';
-import { isRefused, refusalsOf, type Unfit } from './check.ts';
+import { filtersIn, isRefused, refusalsOf, type Unfit } from './check.ts';
 import { holdsEntries, pairsOf } from './entries.ts';
 import { holdsReferences } from './field.ts';
 import { textsOf, valuesIn } from './languages.ts';
@@ -14,21 +14,28 @@ type Values = Readonly<Record<string, unknown>>;
 const at = (path: string, refusals: readonly string[]): readonly Unfit[] =>
 	refusals.map((text) => ({ at: [path], text, reads: [path] }));
 
-const refusalsOfWhole = (schema: Schema.Constraint, value: unknown) => {
+const refusalsOfWhole = (
+	schema: Schema.Constraint,
+	value: unknown,
+	mayThrow = () => isRefused(schema, value)
+) => {
 	const { ast } = schema;
-	const checks = [...new Set([ast, present(ast)])].flatMap(({ checks = [] }) => checks);
-	const [check, ...others] = checks;
-	if (!check) return [];
-	try {
-		return refusalsOf(Schema.Unknown.check(check, ...others), value);
-	} catch (failure) {
-		if (isRefused(schema, value)) return [];
-		throw failure;
+	const filters = [...new Set([ast, present(ast)])].flatMap(({ checks = [] }) => filtersIn(checks));
+	const texts = new Set<string>();
+	for (const filter of filters) {
+		try {
+			const refusals = refusalsOf(Schema.Unknown.check(filter), value);
+			for (const text of refusals) texts.add(text);
+			if (refusals.length > 0 && filter.aborted) break;
+		} catch (failure) {
+			if (!mayThrow()) throw failure;
+		}
 	}
+	return [...texts];
 };
 
 const ofWholeList = (schema: Schema.Constraint, value: unknown, stored: unknown) => {
-	const before = Array.isArray(stored) ? refusalsOfWhole(schema, stored) : [];
+	const before = Array.isArray(stored) ? refusalsOfWhole(schema, stored, () => true) : [];
 	return refusalsOfWhole(schema, value).filter((text) => !before.includes(text));
 };
 

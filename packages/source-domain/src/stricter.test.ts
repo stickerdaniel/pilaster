@@ -33,7 +33,13 @@ const SENTENCES = {
 	fields: 'Enter a value with a length of at least 1.',
 	record: 'Each item needs a note.'
 };
-const WISHES = { fields: SENTENCES.fields, record: 'Each supply needs a wish.' };
+const LEFT_LINKS = {
+	fields: [
+		'good:b, wish: Enter a value with a length of at most 9.',
+		'list:b, A check of the schema broke: TypeError: '
+	],
+	record: ['list:b, wish: Each supply needs a wish.']
+};
 const REASONS = {
 	fields: /length of at least 1|Internal server error/,
 	record: /Each item needs a note/
@@ -245,10 +251,14 @@ describe.each(['fields', 'record'] as const)('after a stricter check of the %s',
 						wishes.map(([itemId, wish]) => ({ itemId, boxId: 'b', wish })),
 						{ commandId: 'move' }
 					);
-				const failure = yield* Effect.exit(here(move(['good', 'now'], ['list', ''])));
-				expect(Exit.isFailure(failure) && String(Cause.squash(failure.cause))).toContain(
-					`The schema of Supply refuses these links:\nlist:b, wish: ${WISHES[checks]}`
+				const failure = yield* Effect.exit(
+					here(move(['call', 'now'], ['good', 'far too long'], ['list', '']))
 				);
+				const said = Exit.isFailure(failure) ? String(Cause.squash(failure.cause)) : '';
+				const [told, ...left] = said.split('\n');
+				expect(told).toBe('Error: The schema of Supply refuses these links:');
+				expect(left).toEqual(LEFT_LINKS[checks].map((line) => expect.stringContaining(line)));
+				expect(yield* ada.SupplyDetails({ id: 'call:b' })).toBeNull();
 				yield* here(move(['parts', ''], ['call', 'now']));
 				const ids = Effect.map(
 					ada.SupplyPage({ ...everything, sort: { by: 'id', descending: false }, take: 5 }),
@@ -294,6 +304,28 @@ test('a check that cannot read an old part lets the other parts change', () =>
 			});
 		})
 	));
+
+const SECOND_B = {
+	added: [{ id: 'third', code: 'B' }],
+	changed: {},
+	removed: [],
+	order: ['first', 'second', 'third'],
+	moved: false
+} as const;
+test.each([
+	[
+		'a person',
+		({ ada }) => ada.UpdateItem({ id: 'list', revision: 1, changes: { lines: SECOND_B } })
+	],
+	['an own action', ({ ada }) => ada.AddLine({ id: 'list', code: 'B' })]
+] as ReadonlyArray<readonly [string, (shop: Older) => Effect.Effect<unknown, unknown>]>)(
+	'a list with an old part keeps its other check when %s writes',
+	async (_, ask) => {
+		expect(await saidTo(Effect.suspend(() => ask(older)))).toEqual([
+			{ fields: ['lines'], text: 'Name each code only once.' }
+		]);
+	}
+);
 
 test('a copy does not take an old value that its own field refuses today', async () => {
 	expect(await saidTo(older.ada.CreateCopy({ id: 'c2', itemId: 'list' }))).toEqual([

@@ -32,6 +32,21 @@ const LooseLine = Schema.Struct({ id: Schema.String, code: Schema.String });
 const StrictLine = Schema.Struct({ id: Schema.String, code: Strict.text }).check(
 	Schema.makeFilter(({ code }) => (code[0] as string).toUpperCase() !== 'X' || 'X is not for sale.')
 ) as unknown as typeof LooseLine;
+const LooseLines = Admin.Parts(LooseLine, { title: 'code' });
+const StrictLines = Admin.Parts(StrictLine, { title: 'code' }).check(
+	Schema.makeFilter(
+		(lines) =>
+			new Set(lines.map(({ code }) => code)).size === lines.length || 'Name each code only once.'
+	),
+	Schema.makeFilter(
+		(lines) =>
+			!lines.some(({ code }) => (code[0] as string).toUpperCase() === 'Y') || 'Y is sold out.'
+	)
+) as unknown as typeof LooseLines;
+const StrictWish = Strict.text.check(
+	Schema.isMaxLength(9),
+	Schema.makeFilter((wish) => (wish[0] as string).trim() !== '' || 'Start with a word.')
+) as unknown as typeof Schema.String;
 const LoosePlace = Schema.NullOr(Admin.Address());
 const StrictPlace = LoosePlace.check(
 	Schema.makeFilter(
@@ -52,7 +67,7 @@ const shopAt = ({ checks, lacks, adds, version = 0 }: Release) => {
 		tags: Schema.Array(tag).annotate({ admin: { kind: 'tags' } }),
 		kind: lacks ? Big : Both,
 		place: checks === 'fields' ? StrictPlace : LoosePlace,
-		lines: Admin.Parts(checks === 'fields' ? StrictLine : LooseLine, { title: 'code' }),
+		lines: checks === 'fields' ? StrictLines : LooseLines,
 		...((adds ? { level: Schema.Int } : {}) as object)
 	});
 	const Whole = Fields.check(
@@ -87,17 +102,23 @@ const shopAt = ({ checks, lacks, adds, version = 0 }: Release) => {
 		input: { id: Schema.String, place: LoosePlace },
 		rejects: [RecordMissing, RecordUnfit]
 	}) {}
+	class AddLine extends Domain.Command('AddLine', {
+		...own,
+		input: { id: Schema.String, code: Schema.String },
+		rejects: [RecordMissing, RecordUnfit]
+	}) {}
 	class ItemRecord extends Records.Aggregate('Item', {
 		schema: Item,
 		right: MaySeeShelves,
 		sees: ({ role }) => (role === 'staff' ? {} : { kind: 'big' }),
 		deletes: MaySeeShelves,
-		commands: [CallItem, EmptyItem, WipeItem, PlaceItem],
+		commands: [CallItem, EmptyItem, WipeItem, PlaceItem, AddLine],
 		decide: {
 			CallItem: (_, { name }) => ({ name }),
 			EmptyItem: () => ({ note: '' }),
 			WipeItem: () => ({ note: '' }),
-			PlaceItem: (_, { place }) => ({ place })
+			PlaceItem: (_, { place }) => ({ place }),
+			AddLine: ({ lines }, { code }) => ({ lines: [...lines, { id: 'added', code }] })
 		}
 	}) {}
 	const itemId = Schema.String.pipe(Admin.refersTo(() => ItemRecord.schema));
@@ -119,7 +140,7 @@ const shopAt = ({ checks, lacks, adds, version = 0 }: Release) => {
 	const Supplied = Schema.Struct({
 		itemId,
 		boxId: Schema.String.pipe(Admin.refersTo(() => BoxRecord.schema)),
-		wish: text
+		wish: checks === 'fields' ? StrictWish : Schema.String
 	});
 	const Supply =
 		checks === 'record'

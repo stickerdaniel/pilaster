@@ -70,11 +70,14 @@ export const refusalsOf = (schema: Schema.Constraint, value: unknown): readonly 
 };
 
 export const isRefused = (schema: Schema.Constraint | undefined, value: unknown) =>
-	schema !== undefined && refusalsOf(schema, value).length > 0;
+	schema !== undefined &&
+	Result.isFailure(
+		Schema.decodeUnknownResult(Schema.toType(schema) as Schema.Codec<unknown>)(value)
+	);
 
 const NO_REASON = 'These values do not fit together.';
 
-const filtersIn = (checks: ReadonlyArray<SchemaAST.Checks[number]>): readonly Filter[] =>
+export const filtersIn = (checks: ReadonlyArray<SchemaAST.Checks[number]>): readonly Filter[] =>
 	checks.flatMap((check) => (check._tag === 'FilterGroup' ? filtersIn(check.checks) : [check]));
 
 const checksIn = (ast: SchemaAST.AST): readonly Filter[] => [

@@ -154,7 +154,9 @@ test('a check that breaks over an old part is left out, of the part, the list an
 	const Order = Schema.Struct({
 		id: Schema.String,
 		lines: Admin.Parts(Line, { title: 'code' }).check(
-			Schema.makeFilter((lines) => lines.filter(startsWithX).length < 2 || 'Order X on one line.')
+			Schema.makeFilter((lines) => lines.length < 4 || 'Order at most 3 lines.'),
+			Schema.makeFilter((lines) => lines.filter(startsWithX).length < 2 || 'Order X on one line.'),
+			Schema.makeFilter((lines) => lines.at(-1)?.code !== 'End' || 'End is no product.')
 		)
 	}).check(
 		Schema.makeFilter(({ lines }) => !lines.every(startsWithX) || 'Order more than X alone.')
@@ -176,6 +178,9 @@ test('a check that breaks over an old part is left out, of the part, the list an
 	expect(asked([empty, { ...b, code: 'X', pieces: 10 }], [empty, b])).toEqual([
 		'Order at most 9 of X.'
 	]);
+	const more = ['c', 'd'].map((id) => ({ ...b, id }));
+	expect(asked([empty, b, ...more], [empty, b])).toEqual(['Order at most 3 lines.']);
+	expect(asked([empty, { ...b, code: 'End' }], [empty, b])).toEqual(['End is no product.']);
 	expect(asked([{ ...b, code: 'X' }], [b])).toEqual(['Order more than X alone.']);
 	expect(
 		asked(
@@ -187,6 +192,54 @@ test('a check that breaks over an old part is left out, of the part, the list an
 			[empty, b]
 		)
 	).toEqual(['Order X on one line.']);
+});
+
+test('a check over a field is left out when another check of this field breaks too', () => {
+	const notX = Schema.makeFilter(
+		(code: string) => (code[0] as string).toUpperCase() !== 'X' || 'X is taken.'
+	);
+	const Crate = Schema.Struct({
+		id: Schema.String,
+		name: Schema.String,
+		code: Filled.check(notX)
+	}).check(
+		Schema.makeFilter(
+			({ name, code }) => (code[0] as string).toUpperCase() !== 'Y' || name !== '' || 'Name Y.'
+		)
+	);
+	const stored = { id: 'c', name: 'Crate', code: '' };
+	const asked = (record: typeof stored) =>
+		Admin.unfitIn(Admin.checksOf(Crate), record, stored).map(({ text }) => text);
+	expect(asked({ ...stored, name: 'Box' })).toEqual([]);
+	expect(asked({ ...stored, name: '', code: 'y' })).toEqual(['Name Y.']);
+});
+
+test('a check that breaks over the old list judges the new one', () => {
+	const Route = Schema.Struct({
+		stops: Admin.Parts(Other, { title: 'name' }).check(
+			Schema.makeFilter((stops) => (stops[0] as Other).name !== 'Sea' || 'Start on land.')
+		)
+	});
+	type Other = typeof Other.Type;
+	const told = (name: string) =>
+		Admin.misfitsIn(Route.fields, { stops: [{ id: 'a', name }] }, { stops: [] }).map(
+			({ text }) => text
+		);
+	expect(told('Port')).toEqual([]);
+	expect(told('Sea')).toEqual(['Start on land.']);
+});
+
+test('a check that ends the reading keeps the checks behind it silent', () => {
+	const Route = Schema.Struct({
+		otherIds: Schema.Array(Schema.String.pipe(Admin.refersTo(() => Other))).check(
+			Schema.makeFilter((ids: readonly string[]) => ids.length > 0 || 'Choose a stop.').abort(),
+			Schema.makeFilter((ids) => ids.length > 1 || 'Choose two stops.')
+		)
+	});
+	const told = (otherIds: readonly string[]) =>
+		Admin.misfitsIn(Route.fields, { otherIds }, null).map(({ text }) => text);
+	expect(told([])).toEqual(['Choose a stop.']);
+	expect(told(['a'])).toEqual(['Choose two stops.']);
 });
 
 test('a stored record reads with a default where a field is missing, and never as another type', () => {

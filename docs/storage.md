@@ -579,7 +579,7 @@ The other release cannot deliver a save that is left. The page of its record, th
 
 ### When a check gets stricter
 
-A release can ask more of a field, such as a name that is never empty or a number above 0. The new check holds for each value that somebody writes from then on. A stored value stays as it is, and `version` stays too:
+A release can ask more of a field, such as a name that is never empty or a number above 0. The new check holds for each value that somebody writes once the last server of the older release has stopped. A stored value stays as it is, and `version` stays too:
 
 - The lists, the filters, the sums, the exports and the page of the record show the old value.
 - A person changes another field, moves the record in the calendar, archives it, restores it and deletes it. This works too when the old value is hidden from them or closed to them.
@@ -593,23 +593,23 @@ This script finds the records whose values the new schema refuses. It also finds
 
 ```ts old-tools.ts
 import { PgClient } from '@effect/sql-pg';
+import * as Cause from 'effect/Cause';
 import * as Config from 'effect/Config';
 import * as Effect from 'effect/Effect';
-import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { Tool } from './tools.ts';
 
-const read = Schema.decodeUnknownResult(Tool, { errors: 'all' });
+const read = Schema.decodeUnknownEffect(Tool, { errors: 'all' });
 
 const findOldTools = Effect.gen(function* () {
 	const sql = yield* SqlClient;
 	const rows = yield* sql<{ readonly id: string; readonly row: unknown }>`
 		SELECT id, row FROM "Tools" WHERE row IS NOT NULL ORDER BY id`;
-	for (const { id, row } of rows) {
-		const tool = read(row);
-		if (Result.isFailure(tool)) console.log(id, tool.failure.message);
-	}
+	for (const { id, row } of rows)
+		yield* Effect.catchCause(read(row), (cause) =>
+			Effect.sync(() => console.log(id, String(Cause.squash(cause))))
+		);
 });
 
 const DatabaseLive = PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') });
@@ -617,7 +617,7 @@ const DatabaseLive = PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABA
 await Effect.runPromise(findOldTools.pipe(Effect.provide(DatabaseLive)));
 ```
 
-It names each record with its fields, such as `t-7 Expected a value with a length of at least 1 at ["name"]`. Correct them on their pages, with an [import](import.md) that has their IDs, or with a [run over many](actions.md#run-it-on-many-records). Restore an archived one first.
+It names each record with its fields, such as `t-7 SchemaError(Expected a value with a length of at least 1 at ["name"])`. When a check throws over a record, its line has the error, such as `t-8 TypeError: Cannot read properties of undefined`. Correct them on their pages, with an [import](import.md) that has their IDs, or with a [run over many](actions.md#run-it-on-many-records). Restore an archived one first.
 
 The table holds no text of a [secret](fields.md#a-secret). When `Tool` has one, such as `password`, read the rows with `Tool.mapFields(Struct.omit(['password']), { unsafePreserveChecks: true })`, where `Struct` comes from `effect/Struct`.
 
