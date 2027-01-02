@@ -1,3 +1,4 @@
+import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { CheckboxMark, CheckboxPrimitive, CheckboxRoot } from './shadcn/checkbox.ts';
 import { Label } from './shadcn/label.ts';
@@ -6,9 +7,10 @@ import { cn } from './shadcn/utils.ts';
 export const Checkbox = <Msg>(
 	h: Html.H<Msg>,
 	options: {
+		readonly key?: string;
 		readonly id?: string;
 		readonly label: string;
-		readonly word?: string | undefined;
+		readonly word?: string | View.Content<NoInfer<Msg>> | undefined;
 		readonly class?: string;
 		readonly invalid?: boolean;
 		readonly describedBy?: string | undefined;
@@ -18,7 +20,7 @@ export const Checkbox = <Msg>(
 	}
 ) =>
 	CheckboxPrimitive(h, {
-		key: options.label,
+		key: options.key ?? options.label,
 		props: { id: options.id, checked: options.checked, readOnly: options.readonly },
 		onEmit: { Toggled: options.onToggle },
 		view: (checkbox) =>
@@ -33,7 +35,7 @@ export const Checkbox = <Msg>(
 					? options.label
 					: [
 							h.span.class('sr-only').children(options.label),
-							h.span.attr('aria-hidden', 'true').children(options.word)
+							h.span.class('min-w-0').attr('aria-hidden', 'true').children(options.word)
 						]
 			)
 	});

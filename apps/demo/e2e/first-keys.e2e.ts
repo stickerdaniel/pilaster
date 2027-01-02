@@ -125,7 +125,7 @@ const PLACES: readonly Place[] = [
 		on: [DESKTOP, PHONE],
 		path: CALENDAR,
 		booked: drawnWeek,
-		from: (page) => block(page, /^Client visit, Loft/)
+		from: (page) => block(page, /^Client visit, .+, Loft/)
 	},
 	{
 		what: 'the small form of the calendar',
@@ -305,7 +305,7 @@ test('an entry of the calendar that is half in sight stays there when a key open
 	await page.setViewportSize(PHONE);
 	await atNow(page);
 	await start(page, await serve(drawnWeek), CALENDAR);
-	const entry = block(page, /^Client visit, Loft/);
+	const entry = block(page, /^Client visit, .+, Loft/);
 	await entry.focus();
 	await drawn(page);
 	await entry.evaluate((node) => node.closest('[data-scroll=calendar]')?.scrollTo({ left: 0 }));

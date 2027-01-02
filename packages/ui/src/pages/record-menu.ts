@@ -20,6 +20,7 @@ const Item = Schema.Struct({
 export type MenuItems = ReadonlyArray<typeof Item.Type>;
 
 const MenuEvents = UiSchema.TaggedEnum({
+	Opened: {},
 	Picked: { value: Schema.String },
 	PickedAction: { action: Schema.String, row: AnyRow }
 });
@@ -53,7 +54,7 @@ export const recordMenuOf = (kit: Kit) => {
 	}).make({
 		init: () => ({ asked: false }),
 		update: {
-			Opened: ($) => $.evolve({ asked: () => true }),
+			Opened: ($) => $.evolve({ asked: () => true }).emit(MenuEvents.Opened()),
 			Picked: ($, { value }) => {
 				const row = Option.getOrNull(AsyncResult.value($.queries.found));
 				return row && kit.actionNamed(value)

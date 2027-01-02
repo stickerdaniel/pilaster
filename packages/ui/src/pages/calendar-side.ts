@@ -1,10 +1,23 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { Button, CalendarDot, Checkbox, cn, Input, SmallMonth } from '#repo/components/internal';
+import {
+	Button,
+	CalendarDot,
+	Checkbox,
+	cn,
+	Input,
+	ItemDetail,
+	SmallMonth
+} from '#repo/components/internal';
 import type { Room } from './calendar-rooms.ts';
 
 export const SIDE = 'calendar-side';
 const MANY = 10;
+
+const detailed = <Msg>(h: Html.H<Msg>, name: string, detail: string) =>
+	h.span
+		.class('flex min-w-0 flex-col')
+		.children(h.span.class('truncate').children(name), ItemDetail(h, detail).class('truncate'));
 
 export interface Side<Msg> {
 	readonly day: string;
@@ -83,24 +96,31 @@ export const calendarSide = <Msg>(h: Html.H<Msg>, side: Side<NoInfer<Msg>>, phon
 					)
 					.attr('tabindex', '-1')
 					.children(
-						found.map(({ id, name, color }) =>
-							h.li
+						found.map(({ id, name, detail, color }) => {
+							const label = detail ? `${name}, ${detail}` : name;
+							return h.li
 								.key(id || 'none')
 								.class(
-									cn('flex shrink-0 items-center gap-2 pr-0.5', phone ? 'min-h-10' : 'min-h-9')
+									cn(
+										'flex shrink-0 items-center gap-2 pr-0.5',
+										phone ? 'min-h-10' : 'min-h-9',
+										detail && 'py-1'
+									)
 								)
-								.attr('title', name)
+								.attr('title', label)
 								.children(
 									Checkbox(h, {
-										label: name,
+										key: id || 'none',
+										label,
+										...(detail && { word: detailed(h, name, detail) }),
 										class: cn('min-w-0 flex-1 truncate', phone && 'min-h-10'),
 										checked: isTicked(id),
 										readonly: false,
 										onToggle: () => rooms.onToggle({ id })
 									}),
 									CalendarDot(h, { color })
-								)
-						)
+								);
+						})
 					),
 				found.length === 0 &&
 					all.length > 0 &&

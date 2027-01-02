@@ -35,6 +35,7 @@ import {
 	mayHide,
 	mayRead,
 	mayShow,
+	relationOf,
 	mayUse,
 	Opens,
 	otherEndOf,
@@ -503,6 +504,22 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const relatedBy = (relation: unknown) =>
 		panel.resources.find(({ schema }) => schema === relation);
 
+	const mayName = (held: Schema.Constraint, person: string) => {
+		const relation = relationOf(held);
+		const target = relation && relatedBy(relation());
+		return target
+			? mayRead(target, 'record', holds(person)) && !mayHide(target, personOf(person))(target.title)
+			: relation === undefined;
+	};
+
+	const lineIn = (id: string, value: unknown, label?: string) => {
+		const { relation } = field(id);
+		const target = relation && relatedBy(relation);
+		return target && relationOf(target.schema.fields[target.title] ?? Schema.Never)
+			? ''
+			: lineText(field(id), value, label);
+	};
+
 	const peerOf = (through: string) => {
 		const other = opens === undefined ? otherEndOf(resource, through, panel.resources) : undefined;
 		return other && { end: other.field, noun: other.noun, isShared: other.isShared };
@@ -641,8 +658,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				beside.includes(subtitle) ||
 				isHidden(subtitle, person, values, withheld)
 				? ''
-				: lineText(field(subtitle), values[subtitle], labelsOf({ labels })[subtitle]);
+				: lineIn(subtitle, values[subtitle], labelsOf({ labels })[subtitle]);
 		},
+		lineIn,
 		langOf: field(resource.title).langOf,
 		veilOf,
 		textOf: (action: AnyAction, row: AnyRow | null, person: string) => {
@@ -748,7 +766,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			return (
 				target !== undefined &&
 				subtitle !== undefined &&
-				mayShow(target, personOf(person))(subtitle)
+				mayShow(target, personOf(person))(subtitle) &&
+				mayName(target.schema.fields[subtitle] ?? Schema.Never, person)
 			);
 		},
 		recordHref: (id: string) => routes.print(routeTo(whole.resourceName, 'record', { id })),

@@ -7,6 +7,7 @@ import { wallAt } from './days.ts';
 import { EditTimes } from './edit-times.ts';
 import { CalendarDot, inColor } from './dot.ts';
 import {
+	barText,
 	EntryButton,
 	gridRef,
 	HOW,
@@ -95,7 +96,7 @@ const CalendarBlock = <Msg>(
 	const height = (bottom - top) * PX - 1;
 	const lines = Math.floor((height - 4) / LINE);
 	const isWide = seen > WIDE;
-	const third = wide ? entry.detail : entry.place;
+	const third = (wide ? undefined : entry.place) ?? entry.detail;
 	const hasThird = lines > 3 && isWide && third !== undefined;
 	const most = Math.min(3, hasThird ? lines - 2 : lines - 1);
 	return EntryButton(h, { ...rest, entry })
@@ -334,11 +335,7 @@ export const TimeGrid = <Msg, R = never>(
 																	left: `${(first / columns.length) * 100}%`,
 																	width: `calc(${((last - first + 1) / columns.length) * 100}% - 9px)`
 																})
-																.children(
-																	!isAmongRooms && entry.place
-																		? `${entry.title}, ${entry.place}`
-																		: entry.title
-																)
+																.children(barText(entry, !isAmongRooms))
 														)
 													)
 											)

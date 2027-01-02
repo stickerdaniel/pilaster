@@ -35,7 +35,7 @@ test('the grid starts in the morning, an hour has 48 px and the days share the f
 	start: serve
 }) => {
 	await start(page, await serve(drawnWeek));
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await expect(visitOf).toBeVisible();
 	const [box, eight, nine, column, talk] = await Promise.all(
 		[
@@ -68,7 +68,7 @@ test('a word that is wider than its block ends at the edge of the block', async 
 	start: serve
 }) => {
 	await start(page, await serve(drawnWeek));
-	const talk = block(page, /^Interviews, Quiet Room, Monday/);
+	const talk = block(page, /^Interviews, .+, Quiet Room, Monday/);
 	await expect(talk).toBeVisible();
 	const { inner, outer, lines } = await talk.evaluate((node) => {
 		const [title] = node.children;
@@ -205,7 +205,7 @@ test('the switch turns the keys with one letter off on each page, also after a r
 	await deaf();
 	await expect(heading(page)).toHaveText('Dec 2026 – Jan 2027');
 	await page.reload();
-	await expect(block(page, /^Client visit, Loft/)).toBeVisible();
+	await expect(block(page, /^Client visit, .+, Loft/)).toBeVisible();
 	await deaf();
 	await expect(heading(page)).toHaveText('Dec 2026 – Jan 2027');
 	await visit(page, '/rooms');
@@ -236,7 +236,7 @@ test('the hour stays from the week to the day, and Back brings the week with its
 	start: serve
 }) => {
 	await start(page, await serve(drawnWeek));
-	await expect(block(page, /^Client visit, Loft/)).toBeVisible();
+	await expect(block(page, /^Client visit, .+, Loft/)).toBeVisible();
 	const top = () => region(page).evaluate((node) => node.scrollTop);
 	await region(page).evaluate((node) => (node.scrollTop = 250));
 	await page.getByRole('tab', { name: 'Day' }).click();
@@ -279,7 +279,7 @@ test('the card stands beside its booking, hides with it, and an action in it cha
 	await expect(asks).toHaveCount(0);
 	await expect(page.locator('body')).not.toBeFocused();
 
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await visitOf.click();
 	await card(page, 'Client visit').getByRole('button', { name: 'Edit' }).click();
 	const form = page.getByRole('dialog', { name: /Client visit|Edit/ });
@@ -341,7 +341,7 @@ test('the focus goes from an open card to the heading when the server refuses th
 
 test('a day with more than it can show opens from the month', async ({ page, start: serve }) => {
 	await start(page, await serve(drawnWeek), `${CALENDAR}?view=month&day=2026-12-28`);
-	await expect(block(page, /^Stocktaking, Workshop/)).toHaveCount(1);
+	await expect(block(page, /^Stocktaking, .+, Workshop/)).toHaveCount(1);
 	await button(page, 'Open Tuesday, December 29, 4 more').click();
 	await expect(heading(page)).toHaveText('Tue, Dec 29, 2026');
 	await expect(page.locator('[data-slot=calendar-entry]')).toHaveCount(7);

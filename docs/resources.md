@@ -184,6 +184,8 @@ export class Orders extends Records.Resource('Orders', {
 }) {}
 ```
 
+The `title` of an order is its product. So its page has the name of the product as the heading, and a row with the link to the product.
+
 `lists` shows the other side. With it, the page of a product has a list of its orders, with a button for a new order of this product. This is `products.ts`, and `ProductRecord` stays in `shop.ts`:
 
 ```ts products.ts
@@ -253,16 +255,20 @@ export class Customers extends Records.Resource('Customers', {
 }) {}
 ```
 
-A person reads the line in the list, on the page, in the preview of a link, in the search over all resources, and where they choose a customer in a form or a filter. A number stands there with the name of its field, such as `Seats 10`.
+A person reads the line in the list, on the page, in the preview of a link, in the search over all resources, and where they choose a customer in a form or a filter. A [calendar](calendars.md) has it at the ticks and at the head of a column. A number stands there with the name of its field, such as `Seats 10`.
+
+A cell of another list, a bar or a block of a calendar and an export show the title alone. When two boxes share a name there, put the house into the name, such as `North 1`.
+
+The entry in the menu of a row that keeps one customer in the list has the line in brackets, such as `Only Kim Lee (kim@north.example)`. An archived customer has the title alone there.
 
 The question before an action on several records names them by their titles. Where two of them have the same title, each has its line in brackets, such as `Kim Lee (kim@north.example)`.
 
 - The line is left out where the field already has a column or a row. Take the field out of `list` and `detail` to see the line there.
 - A person from whom the field is [hidden](rights.md) sees the title alone, and so do they for a record without a value.
 - The field is a short text, a number, a time, a date, a choice, an email address, a slug, a country, an amount or a [relation](fields.md#from-an-annotation) to one record. Every other kind stops the admin at the start with a message.
-- A relation shows the name of the related record, such as the course of an enrolment. A person who may not see that name reads the title alone. Where a person chooses such an enrolment in a form or a filter, it has the title alone too.
+- A relation shows the name of the related record, such as the owner of a dog. A person who may not see that name reads the title alone. So does everybody when the `title` of the related record is a relation itself.
 - In a list, a [cell of your own](#change-a-cell-or-a-page) for the title has no second line.
-- A source of your own sends the value as `detail` beside the `id` and the `label` of a choice. Without it a form and a filter show the title alone.
+- A source of your own sends the value as `detail` beside the `id` and the `label` of a choice, and for a relation the name of the related record. Without it a form and a filter show the title alone.
 
 ## Copy a record
 
