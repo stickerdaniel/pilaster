@@ -128,9 +128,113 @@ The deploy starts Postgres, the runners and the server in the Docker of your ter
 bunx alchemy deploy src/stack.ts
 ```
 
+Alchemy shows its plan and asks for a yes. In CI nobody can answer, so add `--yes` there.
+
 The server answers on port 3000. Serve the folder `dist` of `bunx vite build` with a web server, and pass `/api` on to this port.
 
 The lists and the pages follow a change a moment later, because they are filled from the events. A script that reads right after a change can get the record from before it. The answer to a generated command has the new `revision`, so the script can wait for it.
+
+### Accounts
+
+The example keeps its one account in the code, in `accounts.ts`. In a real project the accounts come from your identity provider or from a table. Three places read them:
+
+- the route `/api/sign-in`, with an email and a password
+- `SignedInLive`, at each request
+- [`Records.People`](rights.md#who-a-run-works-for), while a run or an import works. `Layer.succeed(Records.People, { now: accounts.find })` is its layer here
+
+The server and the runners both have `CLUSTER_DATABASE_URL`, and a table of your own can stand beside the others. For the sign-in of the example, `accounts.ts` gets this content:
+
+```ts accounts.ts
+import { PgClient } from '@effect/sql-pg';
+import * as Config from 'effect/Config';
+import * as Context from 'effect/Context';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import * as Scope from 'effect/Scope';
+import { matches, type Kept } from './passwords.ts';
+
+interface Person {
+	readonly id: string;
+	readonly name: string;
+}
+
+const opened = Layer.build(
+	PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') })
+).pipe(
+	Effect.map((built) => Context.get(built, PgClient.PgClient)),
+	Scope.provide(Scope.makeUnsafe()),
+	Effect.cachedWithTTL((exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0)),
+	Effect.runSync
+);
+
+export const accounts = {
+	signIn: (email: string, password: string) =>
+		Effect.gen(function* () {
+			const sql = yield* opened;
+			const [account] = yield* sql<Person & Kept>`
+				SELECT id, name, salt, hash FROM accounts WHERE email = ${email.trim().toLowerCase()}`;
+			const fits = yield* matches(password, account);
+			return account && fits ? { id: account.id, name: account.name } : undefined;
+		}).pipe(Effect.orDie),
+	find: (id = '') =>
+		Effect.gen(function* () {
+			const sql = yield* opened;
+			const [person] = yield* sql<Person>`SELECT id, name FROM accounts WHERE id = ${id}`;
+			return person;
+		}).pipe(Effect.orDie)
+};
+```
+
+[`passwords.ts`](../examples/shop/src/passwords.ts) of the example stays as it is. It keeps a `scrypt` hash and a salt of its own for each person, and compares them in constant time. An unknown email costs the same work as a wrong password and gets the same answer, so nobody learns from it who has an account.
+
+`add-account.ts` makes a password and prints the SQL for one person. The password goes to your terminal alone, and the database gets its hash:
+
+```ts add-account.ts
+import { randomBytes } from 'node:crypto';
+import * as Effect from 'effect/Effect';
+import { keep } from './passwords.ts';
+
+const [id, name, email] = process.argv.slice(2);
+if (!id || !name || !email) throw new Error('Give an id, a name and an email');
+
+const password = randomBytes(15).toString('base64url');
+const { salt, hash } = await Effect.runPromise(keep(password));
+const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
+const bytes = (value: Uint8Array) => `'\\x${Buffer.from(value).toString('hex')}'`;
+const values = [text(id), text(name), text(email.trim().toLowerCase()), bytes(salt), bytes(hash)];
+
+console.error(`The password of ${email} is ${password}`);
+console.log(`
+CREATE TABLE IF NOT EXISTS accounts (
+	id text PRIMARY KEY,
+	name text NOT NULL,
+	email text NOT NULL UNIQUE,
+	salt bytea NOT NULL,
+	hash bytea NOT NULL
+);
+INSERT INTO accounts (id, name, email, salt, hash) VALUES (${values.join(', ')})
+ON CONFLICT (id) DO UPDATE SET
+	name = excluded.name, email = excluded.email, salt = excluded.salt, hash = excluded.hash;
+`);
+```
+
+After the first deploy, hand the SQL to the Postgres of the stack:
+
+```sh
+node src/add-account.ts grace 'Grace Hopper' grace@example.com |
+	docker exec --interactive "$(docker ps --quiet --filter name=records)" psql --set ON_ERROR_STOP=1 --username postgres cluster
+```
+
+- The first call makes the table. Until then nobody can sign in, and the route answers with the status 500.
+- A second call with the same `id` gives this person a new password. Their open sessions stay, until you [end them](#sessions). An `id` that somebody else has gives their account away, so look first.
+- `DELETE FROM accounts WHERE id = 'grace'` closes the page of this person with their next request, and it stops their runs. An account that comes back with this `id` opens its former sessions again, so [end them](#sessions) too. Give the `id` to nobody else, because the history and the runs know the person by it.
+- A role is one more column, in both queries and in the class of the person in `session.ts`.
+- The route takes any number of tries, and the server works on two at once. Many tries at once make every other sign-in wait, so limit them in the web server in front of it.
+- Port 3000 of the stack is open on every address of the machine, over plain `http`. Close it in a firewall in front of the machine, so that everybody comes through the web server and its limit. Docker [passes `ufw` by](https://docs.docker.com/engine/network/packet-filtering-firewalls/#docker-and-ufw).
+
+With an identity provider, the hashes and `add-account.ts` go. The route opens a session for the person that the provider names, and `accounts.find` still says who this person is now. Forgotten passwords and a second factor are the work of the provider.
 
 ### Sessions
 
@@ -170,7 +274,9 @@ export const sessions = {
 	},
 	personOf: (token: string) =>
 		Effect.flatMap(opened, ({ get }) => get(hashOf(token))).pipe(
-			Effect.map((found) => (found && 'person' in found ? found.person : undefined)),
+			Effect.map((found) =>
+				found && 'person' in found && typeof found.person === 'string' ? found.person : undefined
+			),
 			Effect.orDie
 		),
 	close: (token: string) =>
@@ -179,6 +285,13 @@ export const sessions = {
 ```
 
 The table `effect_persistence` has a hash of each token, and only the browser has the token itself. A session ends after 7 days. When Postgres does not answer while a person signs out, their session stays open until then.
+
+After a lost laptop, and for an account that goes, this statement signs a person out everywhere:
+
+```sql
+DELETE FROM effect_persistence
+WHERE store_id = 'sessions' AND value::jsonb ->> 'person' = 'grace';
+```
 
 ### Files beside Postgres
 
@@ -576,6 +689,80 @@ WHERE object LIKE '%.PartAggregate/%' AND key LIKE 'outbox:%';
 ```
 
 The other release cannot deliver a save that is left. The page of its record, the list and the exports then stay as they were, also after later changes of this record.
+
+### Rename a field
+
+For another word on the screen, set the `title` of the field and keep its name. For another name in the code, take two releases and a script. Here `topic` of a lesson becomes `subject`.
+
+The first release has both fields. `subject` gets an empty first value, `readOnly` closes `topic` to everybody, and `version` goes up by one:
+
+```ts lessons.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Lesson = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	topic: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
+	subject: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('')))
+});
+
+export class LessonRecord extends Records.Aggregate('Lesson', {
+	schema: Lesson,
+	right: SignedIn,
+	access: { topic: { readOnly: () => true } }
+}) {}
+
+export class Lessons extends Records.Resource('Lessons', {
+	from: LessonRecord,
+	version: 1,
+	right: SignedIn,
+	title: 'name'
+}) {}
+
+export const resources = Records.all(Lessons);
+export class School extends Domain.Model('School', resources) {}
+export class SchoolApi extends Domain.Api('SchoolApi', { model: School }) {}
+```
+
+The script copies each topic into an empty subject, and a subject that somebody typed stays. An archived lesson takes no change, so the script restores it first and archives it again:
+
+```ts copy-topics.ts
+import * as Effect from 'effect/Effect';
+import { SchoolApi } from './lessons.ts';
+
+export const copyTopics = Effect.gen(function* () {
+	const school = yield* SchoolApi.Client;
+	let copied = 0;
+	let after: string | null = null;
+	do {
+		const page: Effect.Success<ReturnType<typeof school.LessonPage>> = yield* school.LessonPage({
+			search: '',
+			filters: { archived: [false, true] },
+			sort: { by: 'id', descending: false },
+			take: 100,
+			after
+		});
+		for (const { record } of page.entries) {
+			const { id, topic, subject, archived, revision = 1 } = record;
+			if (topic === '' || subject !== '') continue;
+			if (archived) yield* school.RestoreLesson({ id });
+			yield* school.UpdateLesson({ id, revision, changes: { subject: topic } });
+			if (archived) yield* school.ArchiveLesson({ id });
+			copied += 1;
+		}
+		after = page.next;
+	} while (after !== null);
+	return copied;
+});
+```
+
+1. Deploy the first release, and wait until the list is full.
+2. [Run the script](import.md#run-a-script) until it answers 0. Each copy is an entry in the history of its lesson.
+3. Take `topic` and its rule out of the code, raise `version` again, and deploy the second release. `subject` keeps its first value, because the events from before the script lack it.
 
 ### When a check gets stricter
 

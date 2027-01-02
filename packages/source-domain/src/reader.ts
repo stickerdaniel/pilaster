@@ -19,6 +19,7 @@ import {
 	folded,
 	hitOf,
 	holdsReferences,
+	relationOf,
 	holdsSeveral,
 	inOrder,
 	copiedFrom,
@@ -375,7 +376,9 @@ export const readerOf = <N extends string>(
 	const detailFor = (target: Listed, person: Person) => {
 		const resource = target.resource();
 		const { subtitle } = resource;
-		if (subtitle === undefined) return () => ({});
+		const { schema } = target.origin.sighted;
+		if (subtitle === undefined || relationOf(schema.fields[subtitle] ?? Schema.Never))
+			return () => ({});
 		return (record: AnyRecord) => {
 			const value = seenPartOf(sightedOf(target), person, record)[subtitle] ?? '';
 			return value === '' ? {} : { detail: encodedIn(resource, subtitle, value) };

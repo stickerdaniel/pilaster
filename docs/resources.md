@@ -255,9 +255,12 @@ export class Customers extends Records.Resource('Customers', {
 
 A person reads the line in the list, on the page, in the preview of a link, in the search over all resources, and where they choose a customer in a form or a filter. A number stands there with the name of its field, such as `Seats 10`.
 
+The question before an action on several records names them by their titles. Where two of them have the same title, each has its line in brackets, such as `Kim Lee (kim@north.example)`.
+
 - The line is left out where the field already has a column or a row. Take the field out of `list` and `detail` to see the line there.
 - A person from whom the field is [hidden](rights.md) sees the title alone, and so do they for a record without a value.
-- The field is a short text, a number, a time, a date, a choice, an email address, a slug, a country or an amount. Every other kind stops the admin at the start with a message.
+- The field is a short text, a number, a time, a date, a choice, an email address, a slug, a country, an amount or a [relation](fields.md#from-an-annotation) to one record. Every other kind stops the admin at the start with a message.
+- A relation shows the name of the related record, such as the course of an enrolment. A person who may not see that name reads the title alone. Where a person chooses such an enrolment in a form or a filter, it has the title alone too.
 - In a list, a [cell of your own](#change-a-cell-or-a-page) for the title has no second line.
 - A source of your own sends the value as `detail` beside the `id` and the `label` of a choice. Without it a form and a filter show the title alone.
 
@@ -437,7 +440,8 @@ On the page of a product, the list has the title "Suppliers", and each name in i
 - A link from before `derives` has an empty copy. It gets its fee when a script removes it and adds it again.
 - A link that was removed can be made again. It keeps its [history](#links-in-the-history). The removal of a link with `derives` has no "Undo", because the new link would copy the fee of today.
 - `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.
-- A link holds no [file](files.md) and takes no [import from a file](import.md). It has no [copy](#copy-a-record) either, because a pair has one link. `exports`, `lenses`, `calendar` and `actions` work as for every resource.
+- A link holds no [file](files.md) and takes no [import from a file](import.md). It has no [copy](#copy-a-record) either, because a pair has one link. `exports`, `lenses` and `calendar` work as for every resource.
+- A link has no `commands` of its own, so the start refuses an action of yours with [`many: true`](actions.md#run-it-on-many-records) on it. A pair that people work on, such as an enrolment that gets an invoice, is a record of its own with both references and [`unique: [['studentId', 'courseId']]`](fields.md#several-fields-together).
 - Both fields of `between` can refer to the same resource, such as a product and its spare part. The panel leaves the record of the page out of the choice, and the server takes a link of a record with itself from a script unless your project checks it.
 - A field cannot refer to a link. Refer to one of its two records.
 

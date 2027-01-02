@@ -49,6 +49,13 @@ const footOf = (selection: Selection, seen: InSight, nouns: Nouns) => {
 		: `${number(count)} of ${number(Math.max(count, seen.total ?? 0))} ${nouns.rows.other} selected`;
 };
 
+const toldApart = (records: ReturnType<typeof recordsIn>) => {
+	const alike = Map.groupBy(records, ({ title }) => title);
+	return records.map(({ title, second }) =>
+		second && (alike.get(title)?.length ?? 0) > 1 ? `${title} (${second})` : title
+	);
+};
+
 const takenBy = (selection: Selection, seen: InSight, { areOwn }: Nouns) => {
 	if (!selection.everything) return recordsIn(selection.marked).length;
 	return areOwn ? null : countOf(selection, seen);
@@ -73,7 +80,7 @@ const manyOf = (
 		...(count === null && {
 			rows: { said: saidOf(selection, known, nouns), areOwn: nouns.areOwn }
 		}),
-		names: ticked.slice(0, NAMED).map(({ title }) => title),
+		names: toldApart(ticked).slice(0, NAMED),
 		chosen: (everything
 			? { ...asked, ...(except.length > 0 && { except }) }
 			: { ids: ticked.map(({ id }) => id) }) as Chosen

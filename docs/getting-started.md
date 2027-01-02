@@ -99,14 +99,16 @@ export class ShopAdmin extends Admin.Panel('ShopAdmin', {
 
 ## Serve it
 
-`src/sign-in.ts` opens a session for an email and a password, closes it when the person signs out, and finds the person of each request by the token of that session. `src/session-store.ts` keeps the open sessions.
+`src/sign-in.ts` opens a session for an email and a password, closes it when the person signs out, and finds the person of each request by the token of that session. `src/session-store.ts` keeps the open sessions. `src/accounts.ts` has the one account of the example, with a salt and a hash in place of its password. [Accounts](storage.md#accounts) has the way to a table with many.
 
 ```ts src/sign-in.ts
 export const SignedInLive = Layer.succeed(SignedIn, (effect, { headers }) =>
-	Effect.flatMap(sessions.personOf(headers['session'] ?? ''), (id) => {
-		const person = PEOPLE.find((each) => each.id === id);
-		return person ? Effect.provideService(effect, CurrentPerson, person) : new SessionEnded();
-	})
+	sessions.personOf(headers['session'] ?? '').pipe(
+		Effect.flatMap(accounts.find),
+		Effect.flatMap((person) =>
+			person ? Effect.provideService(effect, CurrentPerson, person) : new SessionEnded()
+		)
+	)
 );
 ```
 
