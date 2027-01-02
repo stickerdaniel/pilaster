@@ -302,6 +302,107 @@ describe('brought', () => {
 		)
 	);
 
+	test.each([
+		['two values', ['email', 'number'], { email: X, number: 8 }],
+		[
+			'two values that each count within a crew',
+			[
+				['email', 'crewId'],
+				['number', 'crewId']
+			],
+			{ email: X, number: 8, crewId: 'red' }
+		]
+	])('of %s a row gives the first back when a person took the second', (_, unique, next) =>
+		run(
+			Effect.gen(function* () {
+				const serve = yield* clubOn(postgres, { unique });
+				const reached = yield* Deferred.make<void>();
+				const isOpen = yield* Deferred.make<void>();
+				let claims = 0;
+				const { ada, here, MemberRecord, holdersOf } = yield* serve({
+					hold: (object, method) =>
+						Effect.suspend(() => {
+							if (method !== 'importEvents' || !object.includes('PilasterTaken'))
+								return Effect.void;
+							claims += 1;
+							return claims === 2
+								? Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(isOpen))
+								: Effect.void;
+						})
+				});
+				yield* ada.CreateCrew({ id: 'red', name: 'Red' });
+				const brought = { ...row, number: 7, crewId: 'red' };
+				const bringing = yield* Effect.forkChild(
+					here(MemberRecord.bring([brought], { commandId: 'move' }))
+				);
+				yield* Deferred.await(reached);
+				yield* ada.CreateMember({ id: 'faster', name: 'F', number: 7, crewId: 'red' });
+				yield* Deferred.succeed(isOpen, undefined);
+				expect(yield* Fiber.join(bringing)).toMatchObject({
+					brought: 0,
+					left: [{ id: 'brought', problems: [{ fields: expect.arrayContaining(['number']) }] }]
+				});
+				yield* ada.CreateMember({ id: 'next', name: 'N', ...next });
+				expect(yield* holdersOf(X, ['brought', 'next'])).toEqual(['next']);
+			})
+		)
+	);
+
+	test('a row that the server refuses for its time gives its value back', () =>
+		run(
+			Effect.gen(function* () {
+				const serve = yield* clubOn(postgres);
+				const { ada, here, MemberRecord, holdersOf } = yield* serve();
+				const time = yield* makeTime;
+				yield* time.jump('10 minutes');
+				const createdAt = time.now() - 300_000;
+				const { left } = yield* here(
+					MemberRecord.bring([{ ...row, createdAt }], { commandId: 'move' })
+				).pipe(Effect.provideService(Clock.Clock, time.clock));
+				expect(left).toMatchObject([{ id: 'brought', problems: [{ fields: ['createdAt'] }] }]);
+				yield* ada.CreateMember(typed);
+				expect(yield* holdersOf(X, ['brought', 'typed'])).toEqual(['typed']);
+			})
+		));
+
+	test('a row that stays out leaves the value to a second script with the same row', () =>
+		run(
+			Effect.gen(function* () {
+				const serve = yield* clubOn(postgres);
+				const gate = Effect.all({
+					reached: Deferred.make<void>(),
+					isOpen: Deferred.make<void>()
+				});
+				const first = yield* gate;
+				const second = yield* gate;
+				const waitAt = ({ reached, isOpen }: typeof first) =>
+					Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(isOpen));
+				let claims = 0;
+				const { ada, here, MemberRecord, holdersOf } = yield* serve({
+					hold: (object, method) =>
+						Effect.suspend(() => {
+							if (method !== 'importEvents') return Effect.void;
+							if (object.endsWith('.MemberAggregate/brought')) return waitAt(second);
+							claims += 1;
+							return claims === 1 ? waitAt(first) : Effect.void;
+						})
+				});
+				const bring = (number: number) =>
+					Effect.forkChild(here(MemberRecord.bring([{ ...row, number }], { commandId: 'move' })));
+				const late = yield* bring(7);
+				yield* Deferred.await(first.reached);
+				const fast = yield* bring(8);
+				yield* Deferred.await(second.reached);
+				yield* ada.CreateMember({ id: 'faster', name: 'F', number: 7 });
+				yield* Deferred.succeed(first.isOpen, undefined);
+				expect(yield* Fiber.join(late)).toMatchObject({ brought: 0, left: [{ id: 'brought' }] });
+				expect(yield* Effect.flip(ada.CreateMember(typed))).toEqual(taken(''));
+				yield* Deferred.succeed(second.isOpen, undefined);
+				expect(yield* Fiber.join(fast)).toMatchObject({ brought: 1, left: [] });
+				expect(yield* holdersOf(X, ['brought', 'typed'])).toEqual(['brought']);
+			})
+		));
+
 	test('a script that stopped halfway goes on at once', () =>
 		run(
 			Effect.gen(function* () {
