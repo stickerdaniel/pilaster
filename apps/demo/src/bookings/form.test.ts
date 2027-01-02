@@ -300,7 +300,7 @@ const createBehindTheList = Effect.fn(function* (
 	const session = yield* visit(demo.url, { url, ...options });
 	yield* session.answered;
 	yield* fillNew(session, free, free + HOUR);
-	yield* Latch.close(demo.bookingIndex);
+	yield* Latch.close(demo.rows);
 	yield* session.click(button('Create booking'));
 	yield* session.answered;
 	return { ...demo, session };
@@ -325,7 +325,7 @@ test.concurrent.each([
 	({ step, steps, url }) =>
 		run(
 			Effect.gen(function* () {
-				const { session, bookingIndex } = yield* createBehindTheList(url);
+				const { session, rows } = yield* createBehindTheList(url);
 				yield* session.expect(shown('BK-9 created')).toExist();
 				yield* staysBehind(session);
 				yield* Effect.repeat(
@@ -334,7 +334,7 @@ test.concurrent.each([
 						.pipe(Effect.andThen(session.answered), Effect.andThen(staysBehind(session))),
 					{ times: steps - 1 }
 				);
-				yield* Latch.open(bookingIndex);
+				yield* Latch.open(rows);
 				yield* session.wait('2 seconds');
 				yield* session.answered;
 				expect(session.codes()).toHaveLength(9);
@@ -349,13 +349,13 @@ test.concurrent(
 	() =>
 		run(
 			Effect.gen(function* () {
-				const { url, bookingIndex } = yield* startDemo(few);
+				const { url, rows } = yield* startDemo(few);
 				const session = yield* visit(url);
 				yield* session.answered;
 				yield* session.pick(target.id, 'Edit');
 				yield* session.answered;
 				yield* typeTimes(session, free, free + HOUR);
-				yield* Latch.close(bookingIndex);
+				yield* Latch.close(rows);
 				yield* session.click(button('Save'));
 				yield* session.answered;
 				const changed = session.rowOf(target.id);
@@ -366,7 +366,7 @@ test.concurrent(
 					yield* session.wait('10 seconds');
 					yield* session.answered;
 				}
-				yield* Latch.open(bookingIndex);
+				yield* Latch.open(rows);
 				yield* session.wait('2 seconds');
 				yield* session.answered;
 				yield* session.expect(behind).toBeAbsent();
@@ -408,7 +408,7 @@ test.concurrent(
 	() =>
 		run(
 			Effect.gen(function* () {
-				const { session, bookingIndex } = yield* createBehindTheList('/bookings', {
+				const { session, rows } = yield* createBehindTheList('/bookings', {
 					measured: true,
 					views: pagesWith({}, Layer.merge(DemoSources, Layer.succeed(PanelSource, {})))
 				});
@@ -454,7 +454,7 @@ test.concurrent(
 				);
 				expect(found.join()).toContain('BK-');
 				expect(found.join()).not.toContain('BK-9');
-				yield* Latch.open(bookingIndex);
+				yield* Latch.open(rows);
 				yield* session.wait('5 seconds');
 				yield* session.answered;
 				yield* session.expect(behind).toBeAbsent();

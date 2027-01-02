@@ -23,11 +23,6 @@ const textsIn = ({ root }: Session, where: Locator.Locator) =>
 	root.all(where).map((node) => Locator.textOf(node).replace(/\s+/g, ' ').trim());
 const option = HtmlLocator.role('option');
 const hanging = Locator.inside(surface, Locator.attr('data-slot', 'hanging'));
-const passes = (session: Session, isDone: () => boolean) =>
-	Effect.repeat(Effect.andThen(Effect.sleep('100 millis'), session.settled), {
-		until: isDone,
-		times: 400
-	}).pipe(Effect.andThen(Effect.sync(() => expect(isDone()).toBe(true))));
 const visits = Effect.fn(function* (session: Session, url: string) {
 	yield* session.follow(url);
 	yield* session.answered;
@@ -58,7 +53,6 @@ const openWithMug = Effect.fn(function* (url: string) {
 	yield* client.ProductDetails({ id: 'mug' }, { atLeast: mug.commits });
 	return { ...trade, session: yield* trade.open(url, 'office', true) };
 });
-const isBehind = (session: Session) => () => session.root.all(BEHIND).length > 0;
 
 const openWithLateProduct = Effect.gen(function* () {
 	const trade = yield* openWithMug('/products');
@@ -69,10 +63,6 @@ const openWithLateProduct = Effect.gen(function* () {
 	yield* picks(session, /^State/, 'Ordered');
 	yield* Latch.close(rows);
 	yield* session.click(button('Create product'));
-	yield* session.settled;
-	yield* session.follow('/products');
-	yield* passes(session, isBehind(session));
-	expect(session.rows()).toHaveLength(1);
 	return trade;
 });
 
@@ -85,17 +75,11 @@ test.concurrent.each([
 		run(
 			Effect.gen(function* () {
 				const { session, client } = yield* openWithLateProduct;
-				if (isArchived) {
-					yield* Effect.forkScoped(Effect.exit(client.ArchiveSupplier({ id: 'acme' })));
-					yield* Effect.sleep('1 second');
-				}
+				if (isArchived) yield* client.ArchiveSupplier({ id: 'acme' });
 				yield* session.follow('/suppliers/acme');
-				yield* passes(session, () => session.root.all(button(name)).length > 0);
+				yield* session.eventually(() => session.root.all(button(name)).length > 0);
 				yield* session.click(button(name));
-				yield* Effect.sleep('2 seconds');
-				yield* session.settled;
 				yield* session.wait('1 second');
-				yield* session.settled;
 				expect(textsIn(session, hanging).join()).toContain(
 					'The number of products is unknown right now.'
 				);
@@ -114,9 +98,8 @@ test.concurrent(
 				yield* session.type(HtmlLocator.label('Name (optional)'), 'Brio');
 				yield* Latch.close(rows);
 				yield* session.click(button('Save'));
-				yield* session.settled;
-				yield* session.follow('/products');
-				yield* passes(session, isBehind(session));
+				yield* visits(session, '/products');
+				yield* session.expect(BEHIND).toExist();
 				expect(session.rows().join()).toContain('Acme');
 				yield* visits(session, '/makers');
 				expect(session.rows()).toHaveLength(1);
@@ -139,8 +122,7 @@ test.concurrent(
 		run(
 			Effect.gen(function* () {
 				const { session } = yield* openWithLateProduct;
-				yield* session.follow('/');
-				yield* session.answered;
+				yield* visits(session, '/');
 				const card = HtmlLocator.role('region', { name: 'On order' });
 				expect(textsIn(session, card).join()).toMatch(/Mug.*Not up to date/);
 			})
@@ -160,11 +142,11 @@ test.concurrent(
 				yield* session.type(HtmlLocator.label('Name (optional)'), 'Ben');
 				yield* Latch.close(rows);
 				yield* session.click(button('Create clerk'));
-				yield* session.settled;
-				yield* session.follow('/tickets');
-				yield* session.settled;
+				yield* session.answered;
+				yield* visits(session, '/tickets');
 				yield* session.click(button('All resolvers'));
-				yield* passes(session, () => textsIn(session, option).includes('Ada'));
+				yield* session.answered;
+				expect(textsIn(session, option)).toContain('Ada');
 				expect(textsIn(session, option)).not.toContain('Ben');
 			})
 		),
@@ -177,15 +159,15 @@ test(
 		run(
 			Effect.gen(function* () {
 				const { session, rows } = yield* openWithLateProduct;
+				yield* visits(session, '/products');
+				yield* session.expect(BEHIND).toExist();
+				expect(session.rows()).toHaveLength(1);
 				yield* session.click(button('Export 1 product'));
-				yield* Effect.sleep('11 seconds');
-				yield* session.settled;
+				yield* session.progressed;
 				expect(saved).toEqual([]);
 				yield* Latch.open(rows);
-				yield* Effect.repeat(Effect.andThen(session.wait('1 second'), session.answered), {
-					until: () => saved.length > 0,
-					times: 20
-				});
+				yield* session.wait('1 second');
+				yield* session.answered;
 				expect((yield* linesOf).join()).toContain('Mug with a lid');
 			})
 		),

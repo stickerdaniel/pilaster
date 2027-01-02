@@ -1,4 +1,3 @@
-import { setTimeout as pause } from 'node:timers/promises';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import type * as Scope from 'effect/Scope';
@@ -24,25 +23,16 @@ const namesOf = (files: readonly File[]) => files.map(({ name }) => name);
 
 const textsIn = (session: Session, target: Locator.Locator) =>
 	session.root.all(target).map(Locator.textOf);
-const eventually = (session: Session, isTrue: () => boolean) =>
-	session.until(
-		Effect.asVoid(
-			Effect.repeat(
-				Effect.promise(() => pause(2)),
-				{ until: () => isTrue() }
-			)
-		)
-	);
 const rowsIn = (session: Session) =>
 	textsIn(session, within(Locator.attr('data-slot', 'file-row')))
 		.filter((text) => text.includes('.png'))
 		.map((text) => /[\w-]+\.png/.exec(text)?.[0]);
 const arrive = (session: Session) =>
-	eventually(session, () => session.root.all(within(HtmlLocator.role('progressbar'))).length === 0);
+	session.eventually(() => session.root.all(within(HtmlLocator.role('progressbar'))).length === 0);
 const save = (session: Session, name = 'Save') =>
 	Effect.andThen(
 		session.pressButton(name),
-		eventually(session, () => session.root.all(surface).length === 0)
+		session.eventually(() => session.root.all(surface).length === 0)
 	);
 const pick = (session: Session, row: string, item: string) =>
 	session
@@ -95,7 +85,7 @@ test('twelve pictures go three at a time and stay in the order of the choice', (
 			const session = yield* hall.open('/machines/new');
 			const files = pngs(12).toReversed();
 			yield* session.drop(pictures, { files });
-			yield* eventually(session, () => hall.uploads.sent.length === 3);
+			yield* session.eventually(() => hall.uploads.sent.length === 3);
 			yield* session.wait('5 seconds');
 			expect(hall.uploads.sent.toSorted()).toEqual(namesOf(files.slice(0, 3)).toSorted());
 			expect(rowsIn(session)).toEqual(namesOf(files));
@@ -147,7 +137,7 @@ test('a failed picture keeps the save back until a person tries again or removes
 			const session = yield* edit;
 			yield* hall.uploads.fail();
 			yield* session.drop(pictures, { files: pngs(2, 2) });
-			yield* eventually(session, () => textsIn(session, alert).length === 2);
+			yield* session.eventually(() => textsIn(session, alert).length === 2);
 			yield* session.pressButton('Save');
 			expect(textsIn(session, alert).join()).toContain('Try this file again, or remove it.');
 			expect(yield* storedIn(hall)).toEqual(['1.png']);
@@ -168,7 +158,7 @@ test('a canceled picture leaves no trace, and the others keep their places', () 
 			const session = yield* edit;
 			yield* hall.uploads.hold;
 			yield* session.drop(pictures, { files: pngs(1, 2) });
-			yield* eventually(session, () => hall.uploads.sent.includes('2.png'));
+			yield* session.eventually(() => hall.uploads.sent.includes('2.png'));
 			yield* session.pressButton('Cancel 2.png');
 			expect(hall.uploads.cut).toHaveLength(1);
 			expect(rowsIn(session)).toEqual(['1.png']);
@@ -183,7 +173,7 @@ test('a picture arrives in its row while a person moves it', () =>
 			const session = yield* edit;
 			const release = yield* hall.uploads.hold;
 			yield* session.drop(pictures, { files: pngs(1, 3) });
-			yield* eventually(session, () => hall.uploads.sent.includes('3.png'));
+			yield* session.eventually(() => hall.uploads.sent.includes('3.png'));
 			yield* session.pressButton('Move picture 3');
 			yield* session.pressButton('Move picture 1');
 			expect(rowsIn(session)).toEqual(['3.png', '1.png', '2.png']);
@@ -332,8 +322,7 @@ test.each(['Cancel', 'Remove'] as const)(
 				yield* session.pressButton('Actions for picture 2');
 				yield* session.click(HtmlLocator.role('menuitem', { name: 'Choose a picture' }));
 				yield* session.choose([png('new.png')]);
-				yield* eventually(
-					session,
+				yield* session.eventually(
 					() => session.root.all(within(button(`${ending} new.png`))).length > 0
 				);
 				yield* session.pressButton(`${ending} new.png`);

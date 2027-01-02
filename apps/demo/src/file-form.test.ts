@@ -1,4 +1,3 @@
-import { setTimeout as pause } from 'node:timers/promises';
 import * as Effect from 'effect/Effect';
 import * as Schedule from 'effect/Schedule';
 import type * as Scope from 'effect/Scope';
@@ -44,15 +43,6 @@ const recordsIn = (hall: Hall, count: number) =>
 const textsIn = (session: Opened, target: Locator.Locator) =>
 	session.root.all(target).map(Locator.textOf);
 const said = (session: Opened) => textsIn(session, alert);
-const eventually = (session: Opened, isTrue: () => boolean) =>
-	session.until(
-		Effect.asVoid(
-			Effect.repeat(
-				Effect.promise(() => pause(2)),
-				{ until: () => isTrue() }
-			)
-		)
-	);
 const passes = (session: Opened, isTrue: () => boolean) =>
 	Effect.repeat(session.wait('1 second'), { until: () => isTrue(), times: 60 });
 const statuses = (session: Opened) =>
@@ -65,11 +55,11 @@ const comesBack = (session: Opened) =>
 const isOpen = (session: Opened) => session.root.all(surface).length > 0;
 const onItsWay = within(HtmlLocator.role('progressbar'));
 const arrives = (session: Opened) =>
-	eventually(session, () => session.root.all(onItsWay).length === 0 || said(session).length > 0);
+	session.eventually(() => session.root.all(onItsWay).length === 0 || said(session).length > 0);
 const saves = (session: Session, name = 'Save') =>
 	Effect.andThen(
 		session.pressButton(name),
-		eventually(session, () => !isOpen(session))
+		session.eventually(() => !isOpen(session))
 	);
 const chosen = (session: Opened, field: Locator.Locator = manual) =>
 	textsIn(session, Locator.inside(field, HtmlLocator.role('listitem')));
@@ -112,7 +102,7 @@ test('a person makes a record with two files, and the save waits for both', () =
 			yield* session.expect(within(Locator.text('Saving will start after them.'))).toExist();
 			expect(yield* recordsOf(hall)).toEqual([]);
 			yield* release;
-			yield* eventually(session, () => !isOpen(session));
+			yield* session.eventually(() => !isOpen(session));
 			expect(yield* recordsIn(hall, 1)).toMatchObject([
 				{
 					name: 'Drill',
@@ -151,7 +141,7 @@ test('a canceled upload ends its request, and the file from before is back', () 
 			const session = yield* edit;
 			yield* hall.uploads.hold;
 			yield* session.drop(manual, { files: [pdf('second.pdf')] });
-			yield* eventually(session, () => hall.uploads.sent.includes('second.pdf'));
+			yield* session.eventually(() => hall.uploads.sent.includes('second.pdf'));
 			expect(chosen(session)).toEqual([expect.stringMatching(/^second\.pdf/)]);
 			yield* session.pressButton('Cancel second.pdf');
 			expect(hall.uploads.cut).toHaveLength(1);
@@ -304,7 +294,7 @@ test('a person who may no longer open the records reads so at the field, and at 
 			expect(hall.uploads.sent).toEqual(['first.pdf']);
 			yield* page.click(button('Download first.pdf'));
 			const alerts = () => textsIn(page, HtmlLocator.role('alert'));
-			yield* eventually(page, () => alerts().length > 0);
+			yield* page.eventually(() => alerts().length > 0);
 			expect(alerts()).toEqual(['You do not have the right to do this.']);
 		})
 	));
@@ -369,7 +359,7 @@ test('a storage that stays silent for a minute counts as lost', () =>
 			yield* hall.uploads.hold;
 			const session = yield* hall.open('/machines/new');
 			yield* session.drop(manual, { files: [pdf('saw.pdf')] });
-			yield* eventually(session, () => chosen(session).some((row) => row.includes('50 %')));
+			yield* session.eventually(() => chosen(session).some((row) => row.includes('50 %')));
 			yield* session.wait('30 seconds');
 			expect(said(session)).toEqual([]);
 			yield* session.wait('1 minute');
@@ -413,7 +403,7 @@ test('a save without an answer goes through the second time, on one record and w
 			expect(chosen(session, sheet)).toEqual([expect.stringMatching(/^Rechnung März\.pdf/)]);
 			yield* demo.restore;
 			yield* session.click(within(button('Send again')));
-			yield* eventually(session, () => !isOpen(session));
+			yield* session.eventually(() => !isOpen(session));
 			expect(uploads.sent).toEqual(['Rechnung März.pdf']);
 			expect(new Set(session.commandIds('CreatePart')).size).toBe(1);
 			const { entries } = yield* demo.client.PartPage({
@@ -444,7 +434,7 @@ const withPicture = Effect.gen(function* () {
 			})
 		);
 	const page = Effect.tap(machine.hall.open(`/machines/${machine.record.id}`), (opened) =>
-		eventually(opened, () => opened.root.all(button('Download front.png')).length > 0)
+		opened.eventually(() => opened.root.all(button('Download front.png')).length > 0)
 	);
 	return { ...machine, session, saved, page };
 });
@@ -527,7 +517,7 @@ test('the tab of a picture closes when the picture is gone', () =>
 			});
 			yield* page.click(button('Download front.png'));
 			const alerts = () => textsIn(page, HtmlLocator.role('alert'));
-			yield* eventually(page, () => alerts().length > 0);
+			yield* page.eventually(() => alerts().length > 0);
 			expect(alerts()).toEqual(['This file is no longer there.']);
 			expect(tabs).toMatchObject([{ address: '', isClosed: true }]);
 		})
@@ -558,7 +548,7 @@ test('a picture opens after the sign-in when the session has ended', () =>
 			const page = yield* opened;
 			yield* hall.endSessions;
 			yield* page.click(button('Download front.png'));
-			yield* eventually(page, () => asked(page).includes('Your session has ended'));
+			yield* page.eventually(() => asked(page).includes('Your session has ended'));
 			expect(tabs).toMatchObject([{ address: '', isClosed: true }]);
 			yield* page.click(button('Sign in as Arlo Ashdown'));
 			yield* passes(page, () => tabs[1]?.address !== undefined && tabs[1].address !== '');
@@ -615,7 +605,7 @@ test.each(['a single field', 'the gallery', 'a row of the gallery'] as const)(
 				yield* session.drop(place === 'a single field' ? sheet : pictures, { files });
 				expect(textsIn(session, surface).join()).not.toContain('late');
 				yield* release;
-				yield* eventually(session, () => !isOpen(session));
+				yield* session.eventually(() => !isOpen(session));
 				expect(uploads.sent).toEqual([]);
 				expect(session.inputs('UpdatePart')).toMatchObject([{ changes: { name: 'Closer' } }]);
 			})
@@ -636,7 +626,7 @@ test('an upload goes on after the sign-in, however long that took', () =>
 			yield* caught;
 			yield* demo.endSessionsOf('1');
 			yield* release;
-			yield* eventually(session, () => asked(session).includes('Your session has ended'));
+			yield* session.eventually(() => asked(session).includes('Your session has ended'));
 			expect(said(session)).toEqual([]);
 			expect(uploads.sent).toEqual([]);
 			yield* Effect.acquireRelease(
@@ -660,7 +650,7 @@ test('"Cancel" goes back to the file that the record has by now', () =>
 			const session = yield* edit;
 			yield* hall.uploads.hold;
 			yield* session.drop(manual, { files: [pdf('mine.pdf')] });
-			yield* eventually(session, () => hall.uploads.sent.includes('mine.pdf'));
+			yield* session.eventually(() => hall.uploads.sent.includes('mine.pdf'));
 			yield* replacedBySomebody(hall, record.id);
 			yield* comesBack(session);
 			yield* passes(session, () => textsIn(session, surface).join().includes('theirs.pdf'));
@@ -679,7 +669,7 @@ test('the question before leaving ends a save that waits', () =>
 			const session = yield* edit;
 			const release = yield* hall.uploads.hold;
 			yield* session.drop(manual, { files: [pdf('mine.pdf')] });
-			yield* eventually(session, () => hall.uploads.sent.includes('mine.pdf'));
+			yield* session.eventually(() => hall.uploads.sent.includes('mine.pdf'));
 			yield* session.click(within(button('Save')));
 			yield* session.click(
 				within(Locator.and(button('Cancel'), Locator.not(Locator.attr('aria-label'))))
@@ -703,7 +693,7 @@ test('the rest is saved when the right to the file ends while the save waits', (
 			yield* hall.uploads.hold;
 			yield* session.type(input('Name (optional)'), 'Saw');
 			yield* session.drop(manual, { files: [pdf('mine.pdf')] });
-			yield* eventually(session, () => hall.uploads.sent.includes('mine.pdf'));
+			yield* session.eventually(() => hall.uploads.sent.includes('mine.pdf'));
 			yield* session.click(within(button('Save')));
 			yield* hall.takeRole('caretaker');
 			yield* comesBack(session);
@@ -726,7 +716,7 @@ test('a person who types while the save waits reads that they have to save again
 			const release = yield* hall.uploads.hold;
 			const again = 'You changed the form, so press Save again.';
 			yield* session.drop(manual, { files: [pdf('mine.pdf')] });
-			yield* eventually(session, () => hall.uploads.sent.includes('mine.pdf'));
+			yield* session.eventually(() => hall.uploads.sent.includes('mine.pdf'));
 			yield* session.click(within(button('Save')));
 			yield* session.type(input('Name (optional)'), 'Saw');
 			expect(statuses(session).join()).toContain(again);

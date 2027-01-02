@@ -121,12 +121,8 @@ export const openCrews = Effect.gen(function* () {
 	yield* Effect.forEach(['North', 'South', 'West'], (name) => client.CreateZone(named(name)));
 	const open = Effect.fn(function* (url: string) {
 		const session = yield* visit('', { url, person: row.id, views });
-		const answered = Effect.sleep('5 millis').pipe(
-			Effect.andThen(session.answered),
-			Effect.repeat({ times: 2 })
-		);
-		yield* answered;
-		return { ...session, answered };
+		yield* session.answered;
+		return session;
 	});
 	return { client, open };
 });

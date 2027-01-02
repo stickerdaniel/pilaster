@@ -203,7 +203,7 @@ export const openHouse = Effect.gen(function* () {
 	});
 	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
 	const line = yield* Latch.make(true);
-	const inProcess = besideThePage(HouseApi, services);
+	const inProcess = besideThePage(HouseApi, services, line);
 	const clientFor = (role: Role) =>
 		Effect.map(
 			Effect.provide(
@@ -218,9 +218,7 @@ export const openHouse = Effect.gen(function* () {
 	const clients = { office: yield* clientFor('office'), reception: yield* clientFor('reception') };
 	const client = clients.office;
 	const asCaller = Layer.unwrap(
-		Effect.map(Caller, ({ token }) =>
-			inProcess.pipe(Layer.provide(carry(Effect.andThen(Latch.await(line), token))))
-		)
+		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);
 	const views = pagesOf(HouseAdmin, {
 		title: 'House',

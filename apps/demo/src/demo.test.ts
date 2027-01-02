@@ -17,7 +17,7 @@ import { generateFixtures, threeBookings } from './fixtures.ts';
 import { Checklists } from './checklists/Checklists.ts';
 import { BookingList } from './queries.ts';
 import { Records } from './records.ts';
-import { BookingIndexGate, Tables } from './tables.ts';
+import { Tables } from './tables.ts';
 import { MemorySecrets } from './vault.ts';
 import { startDemo } from './testing/server.ts';
 
@@ -100,7 +100,7 @@ test('a model whose resources run nothing on many has these names beside its own
 test('a story reads page 6 of the bookings', { timeout: FULL_SET_TIMEOUT }, () => {
 	const story = Story.make(Demo, {
 		layer: DemoHandlers.pipe(
-			Layer.provide(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, FilesLive)),
+			Layer.provide(Layer.mergeAll(Tables.layer, FilesLive)),
 			Layer.provide([RecordStore.layerMemory, MemorySecrets])
 		)
 	});
@@ -435,11 +435,11 @@ test('a removed booking leaves the list and its open detail', () =>
 test('a list with waitsFor waits for a held projection, one without answers the old state', () =>
 	run(
 		Effect.gen(function* () {
-			const { url, bookingIndex, nextRead } = yield* startDemo(three);
+			const { url, rows, nextRead } = yield* startDemo(three);
 			const client = yield* DemoApi.clientHttp(url).pipe(
 				Effect.provide([FetchHttpClient.layer, actAs('1')])
 			);
-			yield* Latch.close(bookingIndex);
+			yield* Latch.close(rows);
 			const { commits: atLeast } = yield* client.SubmitBooking(submission);
 			const read = yield* nextRead('BookingList');
 			const waiting = yield* client.BookingList(everything, { atLeast }).pipe(Effect.forkScoped);
@@ -451,7 +451,7 @@ test('a list with waitsFor waits for a held projection, one without answers the 
 			expect(idsOf(control)).toEqual(['1', '2', '3']);
 
 			yield* read.waitsOrAnswered;
-			yield* Latch.open(bookingIndex);
+			yield* Latch.open(rows);
 			expect(idsOf(yield* Fiber.join(waiting))).toEqual(['1', '2', '3', 'new-booking']);
 		})
 	));

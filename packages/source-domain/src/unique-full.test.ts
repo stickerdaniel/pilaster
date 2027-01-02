@@ -1,8 +1,8 @@
 import * as Clock from 'effect/Clock';
-import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
+import * as Latch from 'effect/Latch';
 import * as Logger from 'effect/Logger';
 import * as Schedule from 'effect/Schedule';
 import * as Scope from 'effect/Scope';
@@ -13,13 +13,12 @@ import { writingTo } from './testing/log.ts';
 import {
 	clubOn,
 	refusedOnceFull,
-	rowsHeld,
 	SORTS,
 	startImport,
-	storeWith,
 	type Jump,
 	type OpenMembers
 } from './testing/members.ts';
+import { rowsBehind, storeWith } from './testing/store.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
 
@@ -92,12 +91,12 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 			timed((jump) =>
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
-					const isOpen = yield* Deferred.make<void>();
-					const club = yield* serve({ ...release, isEarly: true, storeOver: rowsHeld(isOpen) });
+					const rows = Latch.makeUnsafe(false);
+					const club = yield* serve({ ...release, isEarly: true, storeOver: rowsBehind(rows) });
 					yield* refused(club, jump);
 					yield* club.ada.UpdateMember({ id: 'old', revision: 1, changes: { name: 'Older' } });
 					expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(FILLING);
-					yield* Deferred.succeed(isOpen, undefined);
+					yield* Latch.open(rows);
 					expect(yield* refusedOnceFull(club, next)).toEqual(takenBy('old'));
 					yield* club.ada.CreateMember(free);
 				})
@@ -108,13 +107,13 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 			timed((jump) =>
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
-					const isOpen = yield* Deferred.make<void>();
-					const club = yield* serve({ version: 1, isEarly: true, storeOver: rowsHeld(isOpen) });
+					const rows = Latch.makeUnsafe(false);
+					const club = yield* serve({ version: 1, isEarly: true, storeOver: rowsBehind(rows) });
 					yield* refused(club, jump);
 					yield* jump('10 minutes');
 					yield* Effect.sleep('200 millis');
 					expect(yield* Effect.flip(club.ada.CreateMember(next))).toEqual(FILLING);
-					yield* Deferred.succeed(isOpen, undefined);
+					yield* Latch.open(rows);
 					expect(yield* refusedOnceFull(club, next)).toEqual(takenBy('old'));
 					yield* club.ada.CreateMember(free);
 				})
@@ -139,12 +138,12 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 			timed((jump) =>
 				Effect.gen(function* () {
 					const serve = yield* filledBefore();
-					const isOpen = yield* Deferred.make<void>();
+					const rows = Latch.makeUnsafe(false);
 					const lines: string[] = [];
 					const club = yield* serve({
 						version: 1,
 						isEarly: true,
-						storeOver: rowsHeld(isOpen)
+						storeOver: rowsBehind(rows)
 					}).pipe(Effect.provide(Logger.layer([writingTo(lines)])));
 					yield* refused(club, jump);
 					yield* jump('11 minutes');
@@ -155,7 +154,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 						done: 0
 					});
 					expect(yield* standOf(club, 'many')).toMatchObject({ _tag: 'Working', done: 0 });
-					yield* Deferred.succeed(isOpen, undefined);
+					yield* Latch.open(rows);
 					expect(yield* club.ended('import-members')).toMatchObject({ done: 2, leftOut: [] });
 					expect(yield* club.ended('many')).toMatchObject({ done: 1, leftOut: [] });
 					expect(lines.filter((line) => line.includes(' died'))).toEqual([]);
@@ -194,7 +193,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					const { ada, gil } = yield* serve({
 						version: 1,
 						isEarly: true,
-						storeOver: rowsHeld(yield* Deferred.make<void>())
+						storeOver: rowsBehind(Latch.makeUnsafe(false))
 					});
 					yield* ada.CreateMember({ id: 'plain', name: 'Plain' });
 					yield* ada.UpdateMember({ id: 'plain', revision: 1, changes: { name: 'Plainer' } });
@@ -217,7 +216,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 						version: 1,
 						isEarly: true,
 						ending,
-						storeOver: rowsHeld(yield* Deferred.make<void>())
+						storeOver: rowsBehind(Latch.makeUnsafe(false))
 					});
 					yield* refused(before, jump);
 					yield* ending.begin;
@@ -265,7 +264,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					const first = yield* serve({
 						version: 1,
 						isEarly: true,
-						storeOver: rowsHeld(yield* Deferred.make<void>())
+						storeOver: rowsBehind(Latch.makeUnsafe(false))
 					});
 					yield* refused(first, jump);
 					yield* first.stop;
@@ -301,8 +300,8 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					const before = yield* serve({ version: 1, isEarly: true });
 					expect(yield* refusedOnceFull(before, next)).toEqual(takenBy('old'));
 					yield* before.stop;
-					const isOpen = yield* Deferred.make<void>();
-					const after = yield* serve({ version: 2, isEarly: true, storeOver: rowsHeld(isOpen) });
+					const rows = Latch.makeUnsafe(false);
+					const after = yield* serve({ version: 2, isEarly: true, storeOver: rowsBehind(rows) });
 					yield* refused(after, jump);
 				})
 			));

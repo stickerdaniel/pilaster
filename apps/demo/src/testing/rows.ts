@@ -1,6 +1,7 @@
 import type * as Domain from '@alchemy.run/domain';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
+import type * as Latch from 'effect/Latch';
 
 export interface Receipt {
 	readonly stream: string;
@@ -37,8 +38,10 @@ export const noteCommits = (services: Context.Context<never>, commits: readonly 
 export const withRows = <Client extends object, R>(
 	client: Client,
 	{ commands, serves, model }: Domain.Api.Any,
-	services: Context.Context<R>
+	services: Context.Context<R>,
+	rows?: Latch.Latch
 ): Client => {
+	const isLate = () => rows?.isOpen() === false;
 	const progress = model.definitions.projections.map((projection) =>
 		Context.getUnsafe(services, projection.Progress as Context.Key<unknown, Progress>)
 	);
@@ -53,7 +56,7 @@ export const withRows = <Client extends object, R>(
 				call(
 					input,
 					served.definition.waitsFor?.length
-						? { ...options, atLeast: [...receipts.values(), ...[atLeast].flat()] }
+						? { ...options, atLeast: [...(isLate() ? [] : receipts.values()), ...[atLeast].flat()] }
 						: options
 				)
 			);
@@ -65,6 +68,7 @@ export const withRows = <Client extends object, R>(
 		const send: Command = (...sent) =>
 			Effect.tap(call(...sent), ({ commits }) => {
 				noteCommits(services, commits);
+				if (isLate()) return Effect.void;
 				return Effect.forEach(
 					commits.flatMap((receipt) => progress.map(({ caughtUp }) => caughtUp(receipt))),
 					Effect.orDie,

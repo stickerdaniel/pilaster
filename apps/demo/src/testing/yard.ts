@@ -164,7 +164,7 @@ export const openYard = Effect.gen(function* () {
 	});
 	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
 	const line = yield* Latch.make(true);
-	const inProcess = besideThePage(YardApi, services);
+	const inProcess = besideThePage(YardApi, services, line);
 	const sources = yard.sources(Shifts, Bays, Clients).pipe(Layer.provide(yard.layer));
 	const as = (role: Role) => carry(Effect.succeed(`${PEOPLE[role].id}:script`));
 	const client = withRows(
@@ -178,9 +178,7 @@ export const openYard = Effect.gen(function* () {
 	const sourcesFor = (role: Role) =>
 		sources.pipe(Layer.provide(inProcess.pipe(Layer.provide(as(role)))));
 	const asCaller = Layer.unwrap(
-		Effect.map(Caller, ({ token }) =>
-			inProcess.pipe(Layer.provide(carry(Effect.andThen(Latch.await(line), token))))
-		)
+		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);
 	const gates = { reads: Latch.makeUnsafe(true), writes: Latch.makeUnsafe(true) };
 	const pulses = { tellWho: true };

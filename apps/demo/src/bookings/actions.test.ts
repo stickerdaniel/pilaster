@@ -202,17 +202,17 @@ test('Decline asks for a reason, and the history shows it with the person', () =
 const confirmBehindTheList = (query: 'BookingPage' | 'BookingPageWithoutWait') =>
 	run(
 		Effect.gen(function* () {
-			const { url, bookingIndex, nextRead } = yield* startDemo(few);
+			const { url, rows, nextRead } = yield* startDemo(few);
 			const session = yield* visit(url, { renamed: { BookingPage: query } });
 			yield* session.answered;
 			const from = session.root.frames().length;
-			yield* Latch.close(bookingIndex);
+			yield* Latch.close(rows);
 			yield* session.pick(requested.id, 'Confirm');
 			const read = yield* nextRead(query);
 			yield* session.click(button('Confirm booking'));
 			yield* session.until(read.waitsOrAnswered);
 			yield* session.settled;
-			yield* Latch.open(bookingIndex);
+			yield* Latch.open(rows);
 			yield* session.answered;
 			return statusesShown(session, requested, from);
 		})

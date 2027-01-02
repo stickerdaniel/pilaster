@@ -1,6 +1,5 @@
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
-import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import type { RecordSchema } from '#repo/core';
 import { openTable } from '#repo/source-domain';
@@ -37,28 +36,20 @@ export class Tables extends Context.Service<Tables, Effect.Success<typeof openTa
 	static readonly layer = Layer.effect(Tables, openTables);
 }
 
-export class BookingIndexGate extends Context.Service<BookingIndexGate, Latch.Latch>()(
-	'demo/BookingIndexGate'
-) {
-	static readonly layer = Layer.effect(BookingIndexGate, Latch.make(true));
-}
-
 export const BookingIndexLive = BookingIndex.toLayer(
-	Effect.gen(function* () {
-		const { bookings } = yield* Tables;
-		const gate = yield* BookingIndexGate;
-		return Effect.fn(function* (batch) {
-			yield* Latch.await(gate);
-			yield* bookings.write(
-				batch.map(({ event: { _tag, booking } }) => ({
-					id: booking.id,
-					row: _tag === 'BookingRemoved' ? null : booking,
-					stream: `Booking/${booking.id}`,
-					seq: booking.revision
-				}))
-			);
-		});
-	})
+	Effect.map(
+		Tables,
+		({ bookings }) =>
+			(batch) =>
+				bookings.write(
+					batch.map(({ event: { _tag, booking } }) => ({
+						id: booking.id,
+						row: _tag === 'BookingRemoved' ? null : booking,
+						stream: `Booking/${booking.id}`,
+						seq: booking.revision
+					}))
+				)
+	)
 );
 
 export const DirectoryIndexLive = DirectoryIndex.toLayer(

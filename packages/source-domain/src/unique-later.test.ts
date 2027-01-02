@@ -4,10 +4,12 @@ import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
+import * as Latch from 'effect/Latch';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { clubOn, openMembers, refusedOnceFull, rowsHeld, startImport } from './testing/members.ts';
+import { clubOn, openMembers, refusedOnceFull, startImport } from './testing/members.ts';
+import { rowsBehind } from './testing/store.ts';
 import { placeOf } from './taken.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
@@ -99,8 +101,8 @@ describe('switched on later', () => {
 				const between = yield* serve();
 				yield* between.ada.CreateMember({ id: 'new', name: 'N', email: 'new@club.test' });
 				yield* between.stop;
-				const isOpen = yield* Deferred.make<void>();
-				const club = yield* serve({ version: 1, isEarly: true, storeOver: rowsHeld(isOpen) });
+				const rows = Latch.makeUnsafe(false);
+				const club = yield* serve({ version: 1, isEarly: true, storeOver: rowsBehind(rows) });
 				const { ada } = club;
 				const next = { id: 'next', name: 'N', email: X };
 				expect(yield* Effect.flip(ada.CreateMember(next))).toEqual(
@@ -111,7 +113,7 @@ describe('switched on later', () => {
 				);
 				yield* ada.UpdateMember({ id: 'old', revision: 1, changes: { name: 'Older' } });
 				yield* ada.CreateMember({ id: 'none', name: 'None' });
-				yield* Deferred.succeed(isOpen, undefined);
+				yield* Latch.open(rows);
 				expect(yield* refusedOnceFull(club, next)).toEqual(taken('old'));
 			})
 		));
@@ -174,11 +176,11 @@ describe('brought', () => {
 				const time = yield* makeTime;
 				yield* Effect.gen(function* () {
 					const serve = yield* servedBefore({ old: 'old@club.test' });
-					const isOpen = yield* Deferred.make<void>();
+					const held = Latch.makeUnsafe(false);
 					const { here, MemberRecord } = yield* serve({
 						version: 1,
 						isEarly: true,
-						storeOver: rowsHeld(isOpen)
+						storeOver: rowsBehind(held)
 					});
 					const rows = [row, { ...row, id: 'double', email: 'old@club.test' }];
 					const bringing = yield* Effect.forkChild(
@@ -187,7 +189,7 @@ describe('brought', () => {
 					yield* Effect.sleep('200 millis');
 					yield* time.jump('50 seconds');
 					yield* Effect.sleep('200 millis');
-					yield* Deferred.succeed(isOpen, undefined);
+					yield* Latch.open(held);
 					expect(yield* Fiber.join(bringing)).toMatchObject({
 						brought: 1,
 						left: [{ id: 'double', problems: [{ fields: ['email'] }] }]

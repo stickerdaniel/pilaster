@@ -29,6 +29,7 @@ import { CurrentPerson, SessionEnded } from '../acting.ts';
 import { ChoosePerson } from '../ChoosePerson.ts';
 import { ApiUrl } from '../connection.ts';
 import { AppRoute, DemoSessions, HOME, pages, type pagesWith } from '../pages.ts';
+import { Underway } from './beside-the-page.ts';
 import { signedInAs } from './signed-in.ts';
 
 export const button = (name: string) => HtmlLocator.role('button', { name });
@@ -202,6 +203,10 @@ export const visit = Effect.fn(function* (
 						Layer.succeed(ApiUrl, api),
 						Layer.succeed(TabEvents, tabEvents),
 						Layer.succeed(AtWork, () => isAtWork()),
+						Layer.succeed(Underway, (tag) => {
+							running.push(tag);
+							return () => isOver(tag);
+						}),
 						observedHttpClient((used) => {
 							cache = used;
 						}).pipe(
@@ -274,6 +279,12 @@ export const visit = Effect.fn(function* (
 		});
 	const until = (reached: Effect.Effect<void>) =>
 		patiently(Effect.raceFirst(reached, Effect.forever(turn)));
+	const eventually = (isTrue: () => boolean) =>
+		until(
+			Effect.promise(async () => {
+				while (!isTrue()) await pause(2);
+			})
+		);
 	const pass = (duration: Duration.Input) => until(inApp(TestClock.adjust(duration)));
 	const lateCode = Effect.promise(() => vi.dynamicImportSettled());
 	const quiet = (isQuiet: () => boolean) =>
@@ -355,6 +366,7 @@ export const visit = Effect.fn(function* (
 			}),
 		rows,
 		until,
+		eventually,
 		progressed,
 		release,
 		answered: Effect.andThen(release, quiet(isAnswered)),
