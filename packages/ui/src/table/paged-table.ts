@@ -212,7 +212,7 @@ export const PagedTable = <
 		Math.max(position.page, Math.ceil(count / pageSize))
 	);
 
-	const listed = Option.getOrElse(total, () => 0);
+	const listed = Option.getOrElse(total, () => count);
 	const pressedAll = (pressed: Html.Events['keydown']) => {
 		const isAll = pressed.key.toLowerCase() === 'a' && (pressed.ctrl || pressed.meta);
 		return isAll && !pressed.shift && !pressed.alt && listed > 0 ? selecting?.onAll : undefined;
