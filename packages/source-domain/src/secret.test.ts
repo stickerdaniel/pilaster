@@ -432,17 +432,18 @@ test('a text that looks like a mark becomes no password on any way in', () =>
 interface Sent {
 	readonly id: string;
 	readonly revision?: number;
+	readonly name?: unknown;
 	readonly password: unknown;
 }
 const UNFIT = 'Password: Enter a valid password.';
 
 const rowsOf = (sent: readonly Sent[]) =>
-	sent.map(({ id, revision = null, password }, at) => ({
+	sent.map(({ id, revision = null, name = `Mail ${id}`, password }, at) => ({
 		line: at + 2,
 		id,
 		revision,
 		met: [],
-		values: { name: `Mail ${id}`, password },
+		values: { name, password },
 		cells: [''],
 		reason: null
 	}));
@@ -534,6 +535,21 @@ test('an import and its check refuse each sealed password with the same words', 
 			expect(yield* reasonsOfImport(max, 'import-sealed', sent)).toEqual(reasons);
 			expect(yield* passwordOf(max, 'post')).toBe(FIRST);
 			expect(yield* passwordOf(max, 'good')).toBe(SECOND);
+		})
+	));
+
+test('a sealed password in the column of the name leaves the name as it was', () =>
+	run(
+		Effect.gen(function* () {
+			const accounts = yield* openAccounts();
+			const { ada } = accounts;
+			yield* create(ada, 'post');
+			const before = yield* stateOf(accounts, 'post');
+			const sent = [{ id: 'post', revision: 1, name: before?.password, password: null }];
+			const reasons = ['Name: Enter a valid name.'];
+			expect(yield* reasonsOfCheck(ada, sent)).toEqual(reasons);
+			expect(yield* reasonsOfImport(ada, 'import-name', sent)).toEqual(reasons);
+			expect(yield* stateOf(accounts, 'post')).toEqual(before);
 		})
 	));
 

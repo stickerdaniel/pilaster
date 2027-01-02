@@ -21,7 +21,7 @@ const isNew = (value: unknown): value is SecretBox =>
 	isBox(value) && value.box.startsWith(PLAIN_BOX);
 
 export const withoutSealed = <V>(values: { readonly [field in string]: V }) =>
-	Record.map(values, (value) => (isBox(value) && !isNew(value) ? '' : value));
+	Record.map(values, (value) => (isBox(value) && !isNew(value) ? {} : value));
 
 const withSecrets = (
 	fields: Fields,
