@@ -2,6 +2,7 @@ import type { Component, View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Dialog } from 'effect/ui/kit';
 import { PopupPortal } from '../popup-portal.ts';
+import { VEIL } from './over-page.ts';
 import { cn } from './utils.ts';
 
 export { Dialog as Sheet };
@@ -28,7 +29,10 @@ export const SheetContent = <Msg, R = never>(
 				sheet
 					.backdrop(
 						h.div.class(
-							'fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0'
+							cn(
+								'fixed inset-0 z-50 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0',
+								VEIL
+							)
 						)
 					)
 					?.attr('data-slot', 'sheet-overlay'),
