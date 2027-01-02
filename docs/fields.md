@@ -740,13 +740,10 @@ The list of a reference ends with a row such as "New factory" when the person ma
 `create: false` takes the row away from one field:
 
 ```ts machines.ts
-import * as Domain from '@alchemy.run/domain';
-import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Admin from 'pilaster';
-import { RecordTaken } from 'pilaster/domain';
 import { Records } from './records.ts';
-import { CurrentPerson, SignedIn } from './session.ts';
+import { SignedIn } from './session.ts';
 
 const Factory = Schema.Struct({
 	id: Schema.String,
@@ -754,7 +751,8 @@ const Factory = Schema.Struct({
 });
 export class FactoryRecord extends Records.Aggregate('Factory', {
 	schema: Factory,
-	right: SignedIn
+	right: SignedIn,
+	unique: ['name']
 }) {}
 
 export const Machine = Schema.Struct({
@@ -765,55 +763,62 @@ export const Machine = Schema.Struct({
 		Schema.String.pipe(Admin.refersTo(() => FactoryRecord.schema, { create: false }))
 	)
 });
+```
 
-class NameTaken extends Domain.Event('NameTaken', { id: Schema.String }) {}
-export class FactoryName extends Domain.Aggregate('FactoryName', {
+Two people can miss the same factory at the same moment. With [`unique: ['name']`](#one-value-one-record) the server saves the first "Harbour". The form of the second person says "Harbour exists already." and has a button "Use Harbour", which chooses the factory that is there. When this factory is archived, they read "An archived factory has this name." When it is hidden from them, they read "This name is taken."
+
+## One value, one record
+
+`unique` names the fields whose value one record alone may have:
+
+```ts members.ts
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Member = Schema.Struct({
 	id: Schema.String,
-	state: Schema.NullOr(Schema.String),
-	initial: null,
-	events: [NameTaken],
-	evolve: { NameTaken: (_, { id }) => id }
-}) {}
+	name: Schema.String.check(Schema.isNonEmpty()),
+	email: Schema.String,
+	number: Schema.NullOr(Schema.Int)
+});
 
-class AddFactory extends Domain.Command('AddFactory', {
-	middleware: [SignedIn],
-	input: Factory.fields,
-	events: [FactoryRecord.Created, NameTaken],
-	rejects: [RecordTaken],
-	reply: { factory: Schema.NullOr(Factory) }
-}) {}
-
-export class FactoryAddition extends Domain.Decision(AddFactory, {
-	reads: { factory: FactoryRecord, name: FactoryName },
-	keyOf: ({ id, name }) => ({ factory: id, name: name.trim().toLowerCase() }),
-	decide: Effect.fn(function* ({ factory, name }, input) {
-		if (name.state !== null) return yield* new RecordTaken({ field: 'name', id: name.state });
-		const { id, name: called } = yield* CurrentPerson;
-		const record = { ...input, revision: 1, archived: false };
-		return [
-			factory.record(new FactoryRecord.Created({ record, by: { id, name: called } })),
-			name.record(new NameTaken({ id: input.id }))
-		];
-	}),
-	reply: (_, [created]) => ({
-		factory: created && 'record' in created ? created.record : null
-	})
-}) {}
-
-export class CreateFactory extends Admin.Action('Create', {
-	command: AddFactory,
+export class MemberRecord extends Records.Aggregate('Member', {
+	schema: Member,
 	right: SignedIn,
-	title: 'New factory',
-	given: { id: Admin.NewId },
-	saves: ({ factory }) => factory
+	unique: ['email', 'number']
 }) {}
 ```
 
-Two people can miss the same factory at the same moment. `AddFactory` refuses a name that another `AddFactory` took, and answers the second person with `RecordTaken`, which names the field and the `id` of the record that is there. Their form says "Harbour exists already." and has a button "Use Harbour". When the record is hidden from them, they read "This name is taken." and no more. The `id` reaches the browser in both cases, so draw it at random.
+`['email', 'number']` keeps each field apart: no two members have the same email, and no two have the same number.
 
-`Factories` takes this action with `create: CreateFactory`. The model names the two classes that stand beside the generated ones, with `aggregates: [...resources.aggregates, FactoryName]` and `decisions: [...resources.decisions, FactoryAddition]`.
+- The server checks a value when it changes, in the form, in an import, in a [run over many records](actions.md#run-it-on-many-records) and from a script. Of two people who save the same email at the same moment, the second one reads "This email is taken." at the field.
+- A text counts without the spaces around it and in lower case, so "Ada@club.test " is taken by "ada@club.test". The record keeps what the person typed. "Müller" and "Muller" are two values.
+- An empty field takes nothing. Any number of members can have no number.
+- A value from a default counts like a typed one. `Effect.sync` can make one for each record, such as a code. A fixed default fits one record alone.
+- An archived member keeps its value, so a restore always passes. A person who may see the member reads "An archived member has this email." Deleting it [for good](storage.md#delete-a-record-for-good) frees the value at once.
+- A text, a number, a choice and a reference can be unique. The server stops at the start, and says why, for a date, a time, a length, a list, parts, a file, a [secret](#a-secret), the `id`, a [copy](#copy-a-field-of-a-chosen-record), and a field with `else` in [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use).
 
-`FactoryName` knows the names from `AddFactory` alone. A person who renames a factory in its form can still give it the name of another one, and a script can still make a second "Harbour" with the generated command `CreateFactory`. After a rename, `AddFactory` still refuses the old name.
+A [command of your own](actions.md) that changes the field takes it as an input and names `RecordTaken` from `pilaster/domain` in its `rejects`. The server says so at the start. A command that works the value out by itself saves nothing, and the log of the server names the command and the field.
+
+A [`Domain.Decision` of your own](actions.md#a-rule-over-other-records) that records `MemberRecord.Created` or `MemberRecord.Updated` passes `unique` by, and the server starts with it. Two members can then have the same email. Let `CreateMember`, `UpdateMember` or a command in `commands` of the aggregate write such a field.
+
+### Switch it on later
+
+Add `unique` to an aggregate that has records already, and leave its `version` as it is. At the start the server makes one index for each unique field, which took 131 ms for 100,000 records.
+
+1. Deploy the release, and wait until 30 seconds after the last server of the release before has stopped. Until then two people can still save the same value, and a person can read "Internal server error" after a save. The record may be saved all the same, so they look for it in the list first.
+2. [Export the list](resources.md#export-a-list), and look for doubles. Two records that share a value from before stay, and a person can change their other fields. Nobody else gets the value while one of them has it.
+
+### While the list fills
+
+A server lets a person save a new value once it has compared the list with the saved events. It does so at each start, which took 2 seconds for 100,000 records. After a higher [`version`](storage.md#change-a-schema) it also writes every row again, which took 18 to 29 seconds for as many.
+
+A person who saves a new value meanwhile waits for up to 5 seconds. Then they read "The list of members is still being filled. Try again in a few minutes." at the field. The form keeps what they typed, and every other change is saved.
+
+An import or an action on many records that saves a new value waits until the list is full, then it goes on.
+
+In Postgres the events have to stand in the same database as the tables, as in [the shop](storage.md#in-postgres). Without them nobody can save a new value. The log says so 5 minutes after the first try.
 
 ## A field type of your own
 

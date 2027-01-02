@@ -142,6 +142,11 @@ interface Conflict {
 	readonly changes: ReadonlyArray<{ readonly field: string; readonly by?: string }>;
 }
 
+interface Taken {
+	readonly field: string;
+	readonly reason?: 'archived' | 'filling';
+}
+
 const SOMEBODY = 'Somebody';
 const UNSEEN = 'This does not fit with a value that you may not see.';
 const LONG = 80;
@@ -193,15 +198,21 @@ export const misfitText = (
 	return `${name} does not fit the ${others}. Choose ${Admin.withArticle(title)} ${wanted}.`;
 };
 
-const refusalsFor = ({ one }: Admin.Noun, fields: Schema.Struct.Fields): Refusals => ({
+const refusalsFor = ({ one, other }: Admin.Noun, fields: Schema.Struct.Fields): Refusals => ({
 	RecordExists: {
 		at: ['id'],
 		text: () => `Another ${one} has this ID already. Close this form and create the ${one} again.`
 	},
 	RecordTaken: {
 		at: ({ field }: { readonly field: string }) => [field],
-		text: ({ field }: { readonly field: string }) =>
-			`This ${Admin.wordsOf(field).toLowerCase()} is taken.`
+		text: ({ field, reason }: Taken) => {
+			const title = Admin.wordsOf(field).toLowerCase();
+			if (reason === 'filling')
+				return `The list of ${other} is still being filled. Try again in a few minutes.`;
+			return reason === 'archived'
+				? `An archived ${one} has this ${title}.`
+				: `This ${title} is taken.`;
+		}
 	},
 	RecordIdRefused: {
 		at: ['id'],

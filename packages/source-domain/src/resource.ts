@@ -119,6 +119,7 @@ import type { Searched } from './search.ts';
 import type { MappingOf } from './source.ts';
 import type { Suggestable } from './path.ts';
 import { checkSuggests, suggestsBeside, type Suggests } from './suggests.ts';
+import type { SoleField } from './taken.ts';
 import { isWork } from './work.ts';
 
 const filteredOf = ({ search, filters, lens }: Filtered<AnyResource>) => ({
@@ -586,6 +587,9 @@ export const resourceWith =
 				...(ordering?.within != null && { placedWithin: ordering.within }),
 				...(link && { ends: link.between }),
 				asks: othersOf({ lenses, ownFilters }).length > 0,
+				...('uniqueFields' in from && {
+					unique: (from.uniqueFields as readonly SoleField[]).map(({ field }) => field)
+				}),
 				...(declared?.by !== undefined && { by: declared.by })
 			},
 			rows: views.Rows as unknown as Domain.Projection.Any,

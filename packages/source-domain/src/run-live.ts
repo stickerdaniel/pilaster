@@ -76,7 +76,7 @@ import {
 } from './run.ts';
 import type { Searched } from './search.ts';
 import { tellingEnds } from './run-notices-live.ts';
-import { rightsIn, withStanding } from './standing.ts';
+import { rightsIn, STILL_FILLS, WhileFilling, withStanding } from './standing.ts';
 import { openRunRows } from './store.ts';
 import { openedFor, worksOf, type WorkDoing } from './work-live.ts';
 
@@ -697,13 +697,14 @@ const workOf = (
 			if (among.length > 0 && first.length === 0) yield* rows.rest(key, 1);
 			const its = `${listed.origin.aggregate.aggregateName}/`;
 			let isRefused = false;
+			let isFilling = false;
 			yield* Effect.forkScoped(
 				Effect.map(refused(key), () => {
 					isRefused = true;
 				})
 			);
 			const sendOne = Effect.fnUntraced(function* (line: OpenLine) {
-				if (isRefused || (yield* Clock.currentTimeMillis) > until) return [];
+				if (isRefused || isFilling || (yield* Clock.currentTimeMillis) > until) return [];
 				const { id, mark } = line;
 				const made = yield* makes(line);
 				if (Result.isFailure(made)) {
@@ -718,12 +719,18 @@ const workOf = (
 							.pipe(withStanding(action.command, person, command as never))
 					),
 					Effect.provideService(asking as unknown as Context.Key<never, unknown>, person),
+					Effect.provideService(WhileFilling, 'pauses'),
 					Effect.result,
 					Effect.timeout(pace.command),
 					Effect.onInterrupt(() => rows.unsent(key, [id])),
 					Effect.exit
 				);
 				if (Exit.isFailure(exit)) {
+					if (Cause.squash(exit.cause) === STILL_FILLS) {
+						isFilling = true;
+						yield* surely(rows.unsent(key, [id]));
+						return [];
+					}
 					yield* Effect.logError(`${key}/${id} died`, exit.cause);
 					return [id];
 				}
@@ -750,6 +757,7 @@ const workOf = (
 					yield* surely(isAway ? rows.unsent(key, died) : rows.later(key, died, waits));
 				}
 				yield* surely(settle);
+				if (isFilling) yield* rows.rest(key, 1);
 			}).pipe(Effect.onInterrupt(() => settle));
 			yield* waitForList;
 			return null;

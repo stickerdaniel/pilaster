@@ -15,6 +15,17 @@ const emptied = (value: Cell) => {
 	return folded(value).slice(0, SORTED_LENGTH) || null;
 };
 
+export const ALIKE_LENGTH = 120;
+
+export const LAST_LETTER = '\u{10FFFF}';
+
+export const alikeOf = (value: Cell) => {
+	const key = emptied(typeof value === 'string' ? value.trim() : value);
+	return typeof key === 'string'
+		? [...key.replaceAll(LAST_LETTER, '').trim()].slice(0, ALIKE_LENGTH).join('')
+		: key;
+};
+
 export const positionOf = (value: Cell, id: string): Position => ({ value: emptied(value), id });
 
 export const cursorIn = (after: After) =>

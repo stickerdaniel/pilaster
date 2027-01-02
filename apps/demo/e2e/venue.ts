@@ -7,9 +7,11 @@ type Venue = Effect.Success<typeof openVenue>;
 
 const LOCATIONS = ['Annex', 'Courtyard', 'Gallery', 'Loft', 'Pavilion', 'Quay', 'Terrace'];
 
-const handleOn = ({ gates, sent, addLocation }: Venue) => ({
+const handleOn = ({ gates, sent, addLocation, client }: Venue) => ({
 	sent: () => sent.length,
-	add: (id: string, name: string) => Effect.runPromise(addLocation(id, name)),
+	add: (id: string, name: string, secret = false) =>
+		Effect.runPromise(addLocation(id, name, secret)),
+	archive: (id: string) => Effect.runPromise(client.ArchiveLocation({ id })),
 	close: (gate: keyof typeof gates) => Effect.runPromise(Latch.close(gates[gate])),
 	open: (gate: keyof typeof gates) => Effect.runPromise(Latch.open(gates[gate]))
 });

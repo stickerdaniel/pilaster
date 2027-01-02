@@ -71,6 +71,7 @@ test('a model whose resources run nothing on many has these names beside its own
 		'PilasterImports',
 		'PilasterImportPart',
 		'PilasterTeam',
+		'PilasterTaken',
 		'PilasterImportRows',
 		'PilasterShareViews',
 		'PilasterRunAnswer',
