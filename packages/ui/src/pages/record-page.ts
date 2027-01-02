@@ -14,7 +14,8 @@ import {
 	cn,
 	DropdownMenu,
 	Icon,
-	Skeleton
+	Skeleton,
+	UNFOLDED
 } from '#repo/components/internal';
 import { WhoIsHere, type StoredFile } from '#repo/core/internal';
 import { besideArchived, type AnyBoundField } from '#repo/fields/internal';
@@ -297,6 +298,7 @@ export const recordPageOf = (
 							Button(h, {
 								variant: 'ghost',
 								size: 'sm',
+								class: UNFOLDED.ghost,
 								onPress: RecordMessage.ToggledGroup({ group: name })
 							})
 								.attrs({

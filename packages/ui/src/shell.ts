@@ -12,7 +12,8 @@ import {
 	SCROLL_RING,
 	ScrollStop,
 	Sheet,
-	SheetContent
+	SheetContent,
+	UNFOLDED
 } from '#repo/components/internal';
 import { AskedForRun, unreadText } from './bell.ts';
 import { Changed, type MenuShape } from './menu-rows.ts';
@@ -120,7 +121,9 @@ export const Shell = Html.component({
 							.id('sidebar')
 							.children(menu(sidebar ? 'wide' : 'narrow')),
 						SheetContent(h, parts, {
-							class: 'w-72 bg-sidebar p-2 text-sidebar-foreground md:hidden',
+							side: 'left',
+							class:
+								'gap-0 bg-sidebar p-2 text-sidebar-foreground outline-hidden data-[side=left]:w-72 md:hidden',
 							children: () => [menu('sheet')]
 						}).attr('aria-label', 'Sidebar'),
 						h.main
@@ -134,7 +137,7 @@ export const Shell = Html.component({
 										Button(h, {
 											variant: 'ghost',
 											size: 'icon-sm',
-											class: `-ml-1 hidden md:inline-flex ${WIDE_TAP}`,
+											class: `-ml-1 hidden md:inline-flex ${WIDE_TAP} ${UNFOLDED.ghost}`,
 											onPress: ShellMessage.ToggledSidebar()
 										})
 											.attrs({

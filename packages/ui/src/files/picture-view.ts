@@ -5,7 +5,7 @@ import { Html } from 'effect/ui/html';
 import {
 	Button,
 	Dialog,
-	DialogContent,
+	SurfaceContent,
 	DownloadIcon,
 	Icon,
 	ImageIcon,
@@ -96,7 +96,7 @@ export const pictureViewOf = (kit: Whole) =>
 					Settled: ({ open }) => (open ? undefined : Message.SettledClosed())
 				},
 				view: (dialog) =>
-					DialogContent(h, dialog, { shape: 'dialog', class: WHOLE }).children(
+					SurfaceContent(h, dialog, { shape: 'dialog', class: WHOLE }).children(
 						h.div.class('flex shrink-0 items-center gap-2 border-b py-2.5 pr-3 pl-4').children(
 							h.div
 								.class('min-w-0 flex-1')

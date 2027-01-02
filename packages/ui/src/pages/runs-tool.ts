@@ -551,7 +551,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 			const trigger = Button(h, {
 				variant: long === '' ? 'ghost' : 'outline',
 				size: long === '' ? 'icon' : 'default',
-				class: cn('tabular-nums aria-expanded:bg-muted max-md:h-10', long === '' && 'max-md:w-10'),
+				class: cn('tabular-nums max-md:h-10', long === '' && 'max-md:w-10'),
 				onPress: ToolMessage.Pressed()
 			})
 				.key('trigger')

@@ -8,7 +8,8 @@ import {
 	FilterButton,
 	FilterChip,
 	Icon,
-	XIcon
+	XIcon,
+	UNFOLDED
 } from '#repo/components/internal';
 import type { ReadChoices } from '#repo/fields/internal';
 import { popupFallback } from '../pages/fallbacks.ts';
@@ -184,7 +185,7 @@ export const filterBar = <Msg>(
 				Button(h, {
 					variant: 'ghost',
 					size: 'default',
-					class: 'max-md:hidden',
+					class: cn('max-md:hidden', UNFOLDED.ghost),
 					onPress: onState({ ...state, unfolded: !unfolded })
 				})
 					.key('fold')
