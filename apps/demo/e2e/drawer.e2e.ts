@@ -93,7 +93,7 @@ test.describe('with a finger', () => {
 });
 
 const crosses = {
-	'a card': (page: Page) => block(page, /^Client visit, Loft/).click(),
+	'a card': (page: Page) => block(page, /^Client visit, .+, Loft/).click(),
 	'a new entry': (page: Page) =>
 		page.locator('[data-column][data-name="Harbor Room"]').click({ position: { x: 30, y: 800 } }),
 	'the small month': (page: Page) => page.getByRole('button', { name: 'Month and rooms' }).click()
