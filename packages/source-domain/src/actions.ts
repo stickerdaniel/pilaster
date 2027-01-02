@@ -208,16 +208,16 @@ const refusalsFor = ({ one, other }: Admin.Noun, fields: Schema.Struct.Fields): 
 	RecordTaken: {
 		at: ({ field }: { readonly field: string }) => [field],
 		text: ({ field, others = [], reason }: Taken) => {
-			const { title } = heldAt(fields, field);
 			if (reason === 'filling')
 				return `The list of ${other} is still being filled. Try again in a few minutes.`;
-			const beside = others.map((other) => heldAt(fields, other));
-			const how = beside.every(({ isReference }) => isReference) ? 'in' : 'with';
-			const there = beside.map(({ title }) => `this ${title}`).join(' and ');
-			const where = there === '' ? '' : ` ${how} ${there}`;
+			const held = others.map((each) => heldAt(fields, each));
+			const plain = held.filter(({ isReference }) => !isReference);
+			const what = [heldAt(fields, field), ...plain].map(({ title }) => title).join(' and ');
+			const places = held.filter(({ isReference }) => isReference);
+			const where = places.map(({ title }, at) => ` ${at === 0 ? 'in' : 'and'} this ${title}`);
 			return reason === 'archived'
-				? `An archived ${one} has this ${title}${where}.`
-				: `This ${title} is taken${where}.`;
+				? `An archived ${one} has this ${what}${where.join('')}.`
+				: `This ${what} ${plain.length > 0 ? 'are' : 'is'} taken${where.join('')}.`;
 		}
 	},
 	RecordIdRefused: {
