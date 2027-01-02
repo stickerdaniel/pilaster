@@ -42,10 +42,10 @@ const named = (name: RegExp) => HtmlLocator.role('button', { name });
 
 describe.each(['fields', 'record'] as const)('after a stricter check of the %s', (checks) => {
 	const berth = input(checks === 'fields' ? 'Berth' : 'Berth (optional)');
-	const opened = Effect.gen(function* () {
+	const openedWith = Effect.fnUntraced(function* (boat: typeof OLD) {
 		const serve = yield* openHarbour;
 		const first = yield* serve('first');
-		yield* first.client.CreateBoat({ ...OLD, id: 'a' });
+		yield* first.client.CreateBoat({ ...boat, id: 'a' });
 		yield* first.stop;
 		const { client, open } = yield* serve(checks);
 		const visit = Effect.fnUntraced(function* (url: string, role: Role = 'office') {
@@ -61,6 +61,7 @@ describe.each(['fields', 'record'] as const)('after a stricter check of the %s',
 		const stored = Effect.map(client.BoatDetails({ id: 'a' }), (found) => found?.record);
 		return { client, visit, stored };
 	});
+	const opened = openedWith(OLD);
 
 	test.each(['office', 'reception'] as const)(
 		'a person of the %s saves another field of an old record',
@@ -115,6 +116,44 @@ describe.each(['fields', 'record'] as const)('after a stricter check of the %s',
 				yield* page.press(within(named(/^Bring back/)));
 				expect(page.says()).toContain(SENTENCES[checks]);
 				expect(yield* stored).toMatchObject({ berth: 'North' });
+			})
+		));
+
+	test('a copy shows the old values and is saved once they fit', () =>
+		run(
+			Effect.gen(function* () {
+				const legs = [{ id: 'first', port: '', days: 2 }];
+				const boat = { ...OLD, note: 'n', permit: 'p', fee: 1, motto: { en: 'e', de: '' }, legs };
+				const { client, visit, stored } = yield* openedWith(boat);
+				const boats = Effect.map(
+					client.BoatPage({
+						search: '',
+						filters: {},
+						sort: { by: 'name', descending: false },
+						after: null,
+						take: 5
+					}),
+					({ entries }) => entries.map(({ record }) => [record.name, record.berth, record.crew])
+				);
+				const page = yield* visit('/boats/new?copy-of=a');
+				yield* page.expect(input('Crew')).toHaveValue('0');
+				yield* page.type(input('Name'), 'Tern');
+				yield* page.press(button('Create boat'));
+				expect(page.says()).toContain(SENTENCES[checks]);
+				expect(yield* boats).toEqual([['Gull', '', 0]]);
+				yield* page.type(berth, 'North');
+				yield* page.type(input('Crew'), '4');
+				yield* page.press(button('Create boat'));
+				if (checks === 'fields') {
+					expect(yield* boats).toHaveLength(1);
+					yield* page.type(input('Port'), 'Bergen');
+					yield* page.press(button('Create boat'));
+				}
+				expect(yield* boats).toEqual([
+					['Gull', '', 0],
+					['Tern', 'North', 4]
+				]);
+				expect(yield* stored).toMatchObject({ berth: '', crew: 0, legs });
 			})
 		));
 

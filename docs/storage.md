@@ -584,11 +584,12 @@ A release can ask more of a field, such as a name that is never empty or a numbe
 - The lists, the filters, the sums, the exports and the page of the record show the old value.
 - A person changes another field, moves the record in the calendar, archives it, restores it and deletes it. This works too when the old value is hidden from them or closed to them.
 - A person who changes the field itself reads at the field what the new check asks for. So does an import, a script and an agent.
-- A check over several fields speaks when a change touches one of the fields that it reads.
-- In a list of parts, references or keys, an entry that somebody adds or changes has to fit. The others stay.
+- A check over several fields speaks when a change touches one of the fields that it reads. When it throws over an old value that the field refuses, the save goes on without this check.
+- "Duplicate" shows the old values in the form, and the person corrects them before they save.
+- In a list of parts, references or keys, an entry that somebody adds or changes has to fit. The others stay. A check over the whole list, such as one that takes each code once, is silent while the stored list breaks it already.
 - "Undo" and "Go back to this" would write the old value anew. So the last change stays, and the message says what the old value lacks.
 
-This script finds the records whose values the new schema refuses. Put it into the new release, and run it on the database of the running one before the deploy. It reads the table with the number of the running release, such as `Tools.1`, with the archived records:
+This script finds the records whose values the new schema refuses. It also finds the empty ones, which the list no longer filters once the field refuses them. Put it into the new release, and run it on the database of the running one before the deploy. It reads the table with the number of the running release, such as `Tools.1`, with the archived records:
 
 ```ts old-tools.ts
 import { PgClient } from '@effect/sql-pg';
@@ -617,6 +618,8 @@ await Effect.runPromise(findOldTools.pipe(Effect.provide(DatabaseLive)));
 ```
 
 It names each record with its fields, such as `t-7 Expected a value with a length of at least 1 at ["name"]`. Correct them on their pages, with an [import](import.md) that has their IDs, or with a [run over many](actions.md#run-it-on-many-records). Restore an archived one first.
+
+The table holds no text of a [secret](fields.md#a-secret). When `Tool` has one, such as `password`, read the rows with `Tool.mapFields(Struct.omit(['password']), { unsafePreserveChecks: true })`, where `Struct` comes from `effect/Struct`.
 
 A change of the type is more than a check: a text becomes a number, a choice loses a value, or a new field has no first value. The server cannot read such a record any more. The script names it too, with "Missing key" for a field without a first value. Raise `version`, so that the list lacks these records alone. The address of such a record answers "Internal server error", and a run that somebody started over it ends and counts it as failed.
 

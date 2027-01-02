@@ -60,6 +60,34 @@ test('a changed value has to fit the check of its field', () => {
 	]);
 });
 
+test('a field with texts of its own has to fit as a whole too', () => {
+	const Store = Schema.Struct({
+		place: Schema.NullOr(Admin.Address()).check(
+			Schema.makeFilter(
+				(place) => place?.country !== 'DE' || place.postalCode !== '' || 'Add a postal code.'
+			)
+		),
+		title: text(Schema.String).check(
+			Schema.makeFilter(({ en, de }) => en !== '' || de === '' || 'Start with English.')
+		)
+	});
+	const place = { street: 'Quay 1', line2: '', postalCode: '', city: 'Kiel', country: 'DE' };
+	const stored = { place, title: { en: '', de: 'Hafen' } };
+	const told = (changes: Partial<typeof stored>, former: object = stored) =>
+		Admin.misfitsIn(Store.fields, { ...stored, ...changes }, { ...stored, ...former }).map(
+			({ at, text }) => [at.join(), text]
+		);
+	expect(told({})).toEqual([]);
+	expect(told({}, { place: null })).toEqual([['place', 'Add a postal code.']]);
+	expect(told({ place: { ...place, street: 'Quay 2' } })).toEqual([
+		['place', 'Add a postal code.']
+	]);
+	expect(told({ place: { ...place, postalCode: '24103' } })).toEqual([]);
+	expect(told({}, { title: { en: 'Port', de: 'Hafen' } })).toEqual([
+		['title', 'Start with English.']
+	]);
+});
+
 test('of a list only the entry that changes has to fit', () => {
 	const [s, m] = old.sizes as [Product['sizes'][number], Product['sizes'][number]];
 	expect(told({ sizes: [{ ...s, code: 'XS' }, m] })).toEqual([]);
@@ -107,15 +135,58 @@ test('a check of the whole record that breaks over an old value is left out', ()
 	);
 	const stored = { id: 't', page: 'nowhere', host: 'a.example' };
 	const checks = Admin.checksOf(Trip);
-	const isOld = (field: string) =>
-		Admin.isRefused(Trip.fields[field as 'page'], stored[field as 'page']);
 	const asked = (record: typeof stored) =>
-		Admin.unfitIn(checks, record, stored, undefined, isOld).map(({ text }) => text);
+		Admin.unfitIn(checks, record, stored).map(({ text }) => text);
 	expect(asked({ ...stored, host: 'b.example' })).toEqual([]);
 	expect(asked({ ...stored, page: 'https://c.example', host: 'b.example' })).toEqual([
 		'This is another host.'
 	]);
-	expect(() => Admin.unfitIn(checks, { ...stored, host: 'b' }, stored)).toThrow();
+	const loose = { ...checks, fields: { ...checks.fields, page: Schema.String } };
+	expect(() => Admin.unfitIn(loose, { ...stored, host: 'b' }, stored)).toThrow();
+});
+
+test('a check that breaks over an old part is left out, of the part, the list and the record', () => {
+	const startsWithX = ({ code }: { readonly code: string }) =>
+		(code[0] as string).toUpperCase() === 'X';
+	const Line = Schema.Struct({ id: Schema.String, code: Filled, pieces: Schema.Int }).check(
+		Schema.makeFilter((line) => !startsWithX(line) || line.pieces < 10 || 'Order at most 9 of X.')
+	);
+	const Order = Schema.Struct({
+		id: Schema.String,
+		lines: Admin.Parts(Line, { title: 'code' }).check(
+			Schema.makeFilter((lines) => lines.filter(startsWithX).length < 2 || 'Order X on one line.')
+		)
+	}).check(
+		Schema.makeFilter(({ lines }) => !lines.every(startsWithX) || 'Order more than X alone.')
+	);
+	type Line = typeof Line.Type;
+	const checks = Admin.checksOf(Order);
+	const asked = (lines: readonly Line[], stored: readonly Line[]) => {
+		const [record, former] = [lines, stored].map((lines) => ({ id: 'o', lines }));
+		return [
+			...Admin.misfitsIn(Order.fields, record ?? {}, former),
+			...Admin.unfitIn(checks, record ?? {}, former)
+		].map(({ text }) => text);
+	};
+	const [empty, b] = [
+		{ id: 'a', code: '', pieces: 1 },
+		{ id: 'b', code: 'B', pieces: 1 }
+	];
+	expect(asked([empty, { ...b, pieces: 2 }], [empty, b])).toEqual([]);
+	expect(asked([empty, { ...b, code: 'X', pieces: 10 }], [empty, b])).toEqual([
+		'Order at most 9 of X.'
+	]);
+	expect(asked([{ ...b, code: 'X' }], [b])).toEqual(['Order more than X alone.']);
+	expect(
+		asked(
+			[
+				{ ...empty, code: 'X' },
+				{ ...b, code: 'x' },
+				{ ...b, id: 'c' }
+			],
+			[empty, b]
+		)
+	).toEqual(['Order X on one line.']);
 });
 
 test('a stored record reads with a default where a field is missing, and never as another type', () => {

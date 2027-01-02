@@ -11,9 +11,20 @@ import { openReleases } from './testing/releases.ts';
 
 const scope = Scope.makeUnsafe();
 const LONG = 120_000;
-const OLD = { note: '', pieces: -1, tags: ['seaside'], kind: 'small' } as const;
-const GOOD = { note: 'n', pieces: 2, tags: ['sea'], kind: 'big' } as const;
-const OLD_IDS = ['old', 'list', 'call', 'shelve', 'drop', 'box'];
+const OLD = {
+	note: '',
+	pieces: -1,
+	tags: ['seaside'],
+	kind: 'small',
+	place: null,
+	lines: [
+		{ id: 'first', code: '' },
+		{ id: 'second', code: 'B' }
+	]
+} as const;
+const GOOD = { note: 'n', pieces: 2, tags: ['sea'], kind: 'big', place: null, lines: [] } as const;
+const PLACE = { street: 'Quay 1', line2: '', postalCode: '', city: 'Kiel', country: 'DE' } as const;
+const OLD_IDS = ['old', 'parts', 'list', 'call', 'shelve', 'drop', 'box'];
 const IN_RUN = ['run-1', 'run-2'];
 const IN_FILE = ['file-1', 'file-2'];
 const AWAY = 'away';
@@ -22,6 +33,7 @@ const SENTENCES = {
 	fields: 'Enter a value with a length of at least 1.',
 	record: 'Each item needs a note.'
 };
+const WISHES = { fields: SENTENCES.fields, record: 'Each supply needs a wish.' };
 const REASONS = {
 	fields: /length of at least 1|Internal server error/,
 	record: /Each item needs a note/
@@ -50,7 +62,7 @@ const openOlder = Effect.fnUntraced(function* (
 	yield* ada.ArchiveItem({ id: AWAY });
 	yield* ada.CreateBox({ id: 'b', name: 'b', itemId: 'box' });
 	yield* ada.CreateCopy({ id: 'c', itemId: 'box' });
-	const { reply } = yield* ada.AddSupply({ itemId: ['box'], boxId: ['b'], wish: '' });
+	const { reply } = yield* ada.AddSupply({ itemId: ['box', 'parts'], boxId: ['b'], wish: '' });
 	const [link = ''] = reply.ids;
 	yield* patiently(ada.SupplyDetails({ id: link }), (found) => found !== null);
 	yield* patiently(ada.ItemDetails({ id: AWAY }), (found) => found?.record.archived === true);
@@ -119,7 +131,7 @@ describe.each(['fields', 'record'] as const)('after a stricter check of the %s',
 					by: null,
 					sum: 'pieces'
 				});
-				expect(figure?.now).toBe(-8);
+				expect(figure?.now).toBe(-9);
 			})
 		));
 
@@ -223,7 +235,65 @@ describe.each(['fields', 'record'] as const)('after a stricter check of the %s',
 				yield* ada.RemoveSupply({ id: link });
 			})
 		));
+
+	test('a script that brings a refused link writes none of them, and reads which one', () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const { ada, here, link, SupplyRecord } = shop();
+				const move = (...wishes: ReadonlyArray<readonly [item: string, wish: string]>) =>
+					SupplyRecord.bring(
+						wishes.map(([itemId, wish]) => ({ itemId, boxId: 'b', wish })),
+						{ commandId: 'move' }
+					);
+				const failure = yield* Effect.exit(here(move(['good', 'now'], ['list', ''])));
+				expect(Exit.isFailure(failure) && String(Cause.squash(failure.cause))).toContain(
+					`The schema of Supply refuses these links:\nlist:b, wish: ${WISHES[checks]}`
+				);
+				yield* here(move(['parts', ''], ['call', 'now']));
+				const ids = Effect.map(
+					ada.SupplyPage({ ...everything, sort: { by: 'id', descending: false }, take: 5 }),
+					({ entries }) => entries.map(({ record }) => record.id)
+				);
+				const found = yield* patiently(ids, (all) => all.includes('call:b'));
+				expect(found.filter((id) => id !== link)).toEqual(['call:b', 'parts:b']);
+			})
+		));
 });
+
+test.each([
+	['a person', ({ ada }) => ada.UpdateItem({ id: 'good', revision: 1, changes: { place: PLACE } })],
+	['an own action', ({ ada }) => ada.PlaceItem({ id: 'good', place: PLACE })]
+] as ReadonlyArray<readonly [string, (shop: Older) => Effect.Effect<unknown, unknown>]>)(
+	'an address that %s writes has to fit the check of its whole field',
+	async (_, ask) => {
+		expect(await saidTo(Effect.suspend(() => ask(older)))).toEqual([
+			{ fields: ['place'], text: 'Germany needs a postal code.' }
+		]);
+	}
+);
+
+test('a check that cannot read an old part lets the other parts change', () =>
+	Effect.runPromise(
+		Effect.gen(function* () {
+			const { ada } = older;
+			const changed = { second: { code: 'C' } };
+			const lines = { added: [], changed, removed: [], order: ['first', 'second'], moved: false };
+			yield* ada.UpdateItem({ id: 'parts', revision: 1, changes: { lines } });
+			const { record } = yield* patiently(
+				Effect.map(ada.ItemDetails({ id: 'parts' }), (found) => ({ record: found?.record })),
+				({ record }) => record?.revision === 2
+			);
+			expect(record?.lines).toEqual([
+				{ id: 'first', code: '' },
+				{ id: 'second', code: 'C' }
+			]);
+			const sold = { ...lines, changed: { second: { code: 'x1' } } };
+			const said = ada.UpdateItem({ id: 'parts', revision: 2, changes: { lines: sold } });
+			expect(yield* Effect.flip(said)).toMatchObject({
+				problems: [{ fields: ['lines.second'], text: 'X is not for sale.' }]
+			});
+		})
+	));
 
 test('a copy does not take an old value that its own field refuses today', async () => {
 	expect(await saidTo(older.ada.CreateCopy({ id: 'c2', itemId: 'list' }))).toEqual([

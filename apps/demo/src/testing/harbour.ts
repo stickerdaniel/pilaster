@@ -95,6 +95,7 @@ export const harbourAt = (release: Release) => {
 		sorts: ['name'],
 		onMany: ['Archive', 'Restore'],
 		imports: MayListBookings,
+		copies: true,
 		calendar: { title: 'Plan', start: 'start', end: 'end' },
 		actions: [
 			Admin.Action('CallBoat', {

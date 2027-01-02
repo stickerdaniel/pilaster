@@ -58,6 +58,20 @@ export const readIssues = (issue: SchemaIssue.Issue) => {
 	return { issues };
 };
 
+const NO_FIT = 'This value does not fit the field.';
+
+export const refusalsOf = (schema: Schema.Constraint, value: unknown): readonly string[] => {
+	const read = Schema.decodeUnknownResult(Schema.toType(schema) as Schema.Codec<unknown>)(value, {
+		errors: 'all'
+	});
+	if (Result.isSuccess(read)) return [];
+	const messages = readIssues(read.failure.issue).issues.map(({ message }) => message || NO_FIT);
+	return [...new Set(messages)];
+};
+
+export const isRefused = (schema: Schema.Constraint | undefined, value: unknown) =>
+	schema !== undefined && refusalsOf(schema, value).length > 0;
+
 const NO_REASON = 'These values do not fit together.';
 
 const filtersIn = (checks: ReadonlyArray<SchemaAST.Checks[number]>): readonly Filter[] =>
@@ -191,8 +205,7 @@ export const unfitIn = (
 	{ fields, filters }: RecordChecks,
 	record: Values,
 	stored: Values | null = null,
-	knows: (field: string) => boolean = () => true,
-	isOldMisfit: (field: string) => boolean = () => false
+	knows: (field: string) => boolean = () => true
 ): readonly Unfit[] => {
 	const names = Object.keys(fields);
 	const values = Object.fromEntries(
@@ -201,7 +214,8 @@ export const unfitIn = (
 	const found: Unfit[] = [];
 	let isBroken = false;
 	for (const filter of filters) {
-		const mayThrow = (reads: ReadonlySet<string>) => isBroken || [...reads].some(isOldMisfit);
+		const mayThrow = (reads: ReadonlySet<string>) =>
+			isBroken || [...reads].some((field) => isRefused(fields[field], values[field]));
 		const asked = answerOf(filter, values, names, knows, mayThrow);
 		if (asked && Result.isSuccess(asked.answer)) continue;
 		if (asked && Result.isFailure(asked.answer)) {

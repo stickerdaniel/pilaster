@@ -28,6 +28,17 @@ const Strict = {
 };
 const Loose: typeof Strict = { text: Schema.String, number: Schema.Int, tag: Schema.String };
 
+const LooseLine = Schema.Struct({ id: Schema.String, code: Schema.String });
+const StrictLine = Schema.Struct({ id: Schema.String, code: Strict.text }).check(
+	Schema.makeFilter(({ code }) => (code[0] as string).toUpperCase() !== 'X' || 'X is not for sale.')
+) as unknown as typeof LooseLine;
+const LoosePlace = Schema.NullOr(Admin.Address());
+const StrictPlace = LoosePlace.check(
+	Schema.makeFilter(
+		(place) => place?.country !== 'DE' || place.postalCode !== '' || 'Germany needs a postal code.'
+	)
+) as unknown as typeof LoosePlace;
+
 const Both = Admin.Choice({ big: 'Big', small: 'Small' });
 const Big = Admin.Choice({ big: 'Big' }) as unknown as typeof Both;
 
@@ -40,6 +51,8 @@ const shopAt = ({ checks, lacks, adds, version = 0 }: Release) => {
 		pieces: number,
 		tags: Schema.Array(tag).annotate({ admin: { kind: 'tags' } }),
 		kind: lacks ? Big : Both,
+		place: checks === 'fields' ? StrictPlace : LoosePlace,
+		lines: Admin.Parts(checks === 'fields' ? StrictLine : LooseLine, { title: 'code' }),
 		...((adds ? { level: Schema.Int } : {}) as object)
 	});
 	const Whole = Fields.check(
@@ -69,16 +82,22 @@ const shopAt = ({ checks, lacks, adds, version = 0 }: Release) => {
 			typeof RecordMissing
 		]
 	}) {}
+	class PlaceItem extends Domain.Command('PlaceItem', {
+		...own,
+		input: { id: Schema.String, place: LoosePlace },
+		rejects: [RecordMissing, RecordUnfit]
+	}) {}
 	class ItemRecord extends Records.Aggregate('Item', {
 		schema: Item,
 		right: MaySeeShelves,
 		sees: ({ role }) => (role === 'staff' ? {} : { kind: 'big' }),
 		deletes: MaySeeShelves,
-		commands: [CallItem, EmptyItem, WipeItem],
+		commands: [CallItem, EmptyItem, WipeItem, PlaceItem],
 		decide: {
 			CallItem: (_, { name }) => ({ name }),
 			EmptyItem: () => ({ note: '' }),
-			WipeItem: () => ({ note: '' })
+			WipeItem: () => ({ note: '' }),
+			PlaceItem: (_, { place }) => ({ place })
 		}
 	}) {}
 	const itemId = Schema.String.pipe(Admin.refersTo(() => ItemRecord.schema));
@@ -97,11 +116,19 @@ const shopAt = ({ checks, lacks, adds, version = 0 }: Release) => {
 		right: MaySeeShelves,
 		derives: { note: 'itemId.note' }
 	}) {}
-	const Supply = Schema.Struct({
+	const Supplied = Schema.Struct({
 		itemId,
 		boxId: Schema.String.pipe(Admin.refersTo(() => BoxRecord.schema)),
 		wish: text
 	});
+	const Supply =
+		checks === 'record'
+			? (Supplied.check(
+					Schema.makeFilter(
+						({ wish }) => wish !== '' || { path: ['wish'], issue: 'Each supply needs a wish.' }
+					)
+				) as unknown as typeof Supplied)
+			: Supplied;
 	class SupplyRecord extends Records.Link('Supply', {
 		schema: Supply,
 		between: ['itemId', 'boxId'],
@@ -137,6 +164,7 @@ const shopAt = ({ checks, lacks, adds, version = 0 }: Release) => {
 	return {
 		ShopApi,
 		ItemRecord,
+		SupplyRecord,
 		live: resources.guards.pipe(
 			Layer.provideMerge(Shop.layer(resources.layer)),
 			Layer.provideMerge(guardsLive)
@@ -153,7 +181,7 @@ export const openReleases = Effect.fnUntraced(function* ({
 		const server = yield* Scope.make();
 		const stop = Scope.close(server, Exit.void);
 		yield* Effect.addFinalizer(() => stop);
-		const { ShopApi, ItemRecord, live } = shopAt(release);
+		const { ShopApi, ItemRecord, SupplyRecord, live } = shopAt(release);
 		const told: string[] = [];
 		const logger = Logger.make(
 			({ message, cause }) => void told.push(`${String(message)} ${Cause.pretty(cause)}`)
@@ -170,6 +198,7 @@ export const openReleases = Effect.fnUntraced(function* ({
 		const ada = yield* clientOf('ada');
 		const made = Effect.fnUntraced(function* (item: Parameters<typeof ada.CreateItem>[0]) {
 			const { commits } = yield* ada.CreateItem(item);
+			yield* ada.ItemCount({ search: '', filters: {} }, { atLeast: commits });
 			yield* ada.ItemDetails({ id: item.id }, { atLeast: commits });
 		});
 		const ended = (id: string, by = ada) =>
@@ -180,6 +209,16 @@ export const openReleases = Effect.fnUntraced(function* ({
 				}),
 				Effect.timeout('20 seconds')
 			);
-		return { ada, clientOf, made, ItemRecord, here: Effect.provide(built), ended, told, stop };
+		return {
+			ada,
+			clientOf,
+			made,
+			ItemRecord,
+			SupplyRecord,
+			here: Effect.provide(built),
+			ended,
+			told,
+			stop
+		};
 	});
 });

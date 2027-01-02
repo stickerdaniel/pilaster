@@ -17,7 +17,9 @@ import {
 	makeBucket,
 	openTools,
 	PDF,
+	PHOTO,
 	requested,
+	SMALL,
 	type OpenTools,
 	type Release
 } from '../testing/tools.ts';
@@ -105,6 +107,58 @@ test.concurrent(
 			})
 		),
 	LONG
+);
+
+test.concurrent.for([
+	{
+		what: 'file',
+		field: 'manual',
+		old: PDF,
+		fresh: { type: PDF.type, size: 400 },
+		most: 'This field takes a file of up to 500 B.',
+		named: 'Name the file Manual.'
+	},
+	{
+		what: 'picture',
+		field: 'photo',
+		old: PHOTO,
+		fresh: { type: PHOTO.type, size: 400_000, small: SMALL },
+		most: 'This field takes a file of up to 1 MB.',
+		named: 'Name the file Photo.'
+	}
+] as const)(
+	'an old $what stays when a release asks for a smaller one with another name',
+	{ timeout: LONG },
+	({ field, old, fresh, most, named }) =>
+		run(({ serve }) =>
+			Effect.gen(function* () {
+				const first = yield* serve();
+				const asked = { id: 'drill', field } as const;
+				const small = field === 'photo' ? { small: SMALL } : {};
+				const { reply } = yield* first.ada.RequestToolFile({ ...asked, ...old, ...small });
+				const held = { key: reply.key, name: 'Old', ...old };
+				yield* first.ada.CreateTool({ id: 'drill', ...EMPTY, [field]: held });
+				yield* first.stop;
+
+				const { ada } = yield* serve({ named: 'strict' });
+				const { commits } = yield* ada.UpdateTool({
+					id: 'drill',
+					revision: 1,
+					changes: { name: 'Saw' }
+				});
+				const found = yield* ada.ToolDetails({ id: 'drill' }, { atLeast: commits });
+				expect(found?.record).toMatchObject({ name: 'Saw', [field]: held });
+				expect(yield* ada.ToolFile({ id: 'drill', key: held.key })).toMatchObject({ name: 'Old' });
+				expect(
+					yield* Effect.flip(ada.RequestToolFile({ ...asked, ...old, ...small }))
+				).toMatchObject({ _tag: 'FileRefused', text: most });
+				const next = yield* ada.RequestToolFile({ ...asked, ...fresh });
+				const { type, size } = fresh;
+				const file = { key: next.reply.key, name: 'New', type, size };
+				const save = ada.UpdateTool({ id: 'drill', revision: 2, changes: { [field]: file } });
+				expect(String(yield* Effect.flip(Effect.sandbox(save)))).toContain(named);
+			})
+		)
 );
 
 test.concurrent.for([

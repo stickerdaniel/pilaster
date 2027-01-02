@@ -143,7 +143,7 @@ export const entriesAmong = (fields: readonly AnyBoundField[]): readonly Entry[]
 		}))
 	);
 
-export const accepts = ({ field: { schema } }: Entry, value: unknown) =>
+const accepts = ({ field: { schema } }: Entry, value: unknown) =>
 	Schema.is(Schema.toType(schema))(value);
 
 const startOf = (entry: Entry, { record, withheld = [] }: State) => {

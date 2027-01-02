@@ -72,7 +72,7 @@ export {
 	type RecordChecks,
 	type Unfit
 } from './check.ts';
-export { isRefused, misfitsIn } from './misfit.ts';
+export { misfitsIn } from './misfit.ts';
 export {
 	addressFields,
 	ALL_ROWS,

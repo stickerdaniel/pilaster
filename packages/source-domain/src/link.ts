@@ -590,7 +590,7 @@ const buildLink = <
 			bringTo(
 				aggregate as never,
 				parts,
-				{ schema, shown },
+				{ name, schema, shown, checks },
 				(field) => targetOf(field).origin.aggregate
 			)
 	);

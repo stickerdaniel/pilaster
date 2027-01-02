@@ -1,8 +1,7 @@
 import * as Equal from 'effect/Equal';
-import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import { itemsOf, present } from './ast.ts';
-import { readIssues, type Unfit } from './check.ts';
+import { isRefused, refusalsOf, type Unfit } from './check.ts';
 import { holdsEntries, pairsOf } from './entries.ts';
 import { holdsReferences } from './field.ts';
 import { textsOf, valuesIn } from './languages.ts';
@@ -12,30 +11,25 @@ import { idsIn } from './reference-list.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 
-const NO_FIT = 'This value does not fit the field.';
-
-const refusalsOf = (schema: Schema.Constraint, value: unknown): readonly string[] => {
-	const read = Schema.decodeUnknownResult(Schema.toType(schema) as Schema.Codec<unknown>)(value, {
-		errors: 'all'
-	});
-	if (Result.isSuccess(read)) return [];
-	const messages = readIssues(read.failure.issue).issues.map(({ message }) => message || NO_FIT);
-	return [...new Set(messages)];
-};
-
-export const isRefused = (schema: Schema.Constraint | undefined, value: unknown) =>
-	schema !== undefined && refusalsOf(schema, value).length > 0;
-
 const at = (path: string, refusals: readonly string[]): readonly Unfit[] =>
 	refusals.map((text) => ({ at: [path], text, reads: [path] }));
 
-const ofWholeList = ({ ast }: Schema.Constraint, value: unknown, stored: unknown) => {
+const refusalsOfWhole = (schema: Schema.Constraint, value: unknown) => {
+	const { ast } = schema;
 	const checks = [...new Set([ast, present(ast)])].flatMap(({ checks = [] }) => checks);
 	const [check, ...others] = checks;
 	if (!check) return [];
-	const list = Schema.Unknown.check(check, ...others);
-	const before = Array.isArray(stored) ? refusalsOf(list, stored) : [];
-	return refusalsOf(list, value).filter((text) => !before.includes(text));
+	try {
+		return refusalsOf(Schema.Unknown.check(check, ...others), value);
+	} catch (failure) {
+		if (isRefused(schema, value)) return [];
+		throw failure;
+	}
+};
+
+const ofWholeList = (schema: Schema.Constraint, value: unknown, stored: unknown) => {
+	const before = Array.isArray(stored) ? refusalsOfWhole(schema, stored) : [];
+	return refusalsOfWhole(schema, value).filter((text) => !before.includes(text));
 };
 
 const ofItems = (field: string, schema: Schema.Constraint, value: unknown, stored: unknown) => {
@@ -71,11 +65,12 @@ const misfitsAt = (
 	const texts = textsOf(schema);
 	if (texts.length === 0) return at(field, refusalsOf(schema, value));
 	const [now, before] = [valuesIn(value), valuesIn(stored)];
-	return texts.flatMap(({ code, schema }) =>
+	const own = texts.flatMap(({ code, schema }) =>
 		now[code] === undefined || now[code] === before[code]
 			? []
 			: at(pathOf(field, code), refusalsOf(schema, now[code]))
 	);
+	return [...own, ...at(field, refusalsOfWhole(schema, value))];
 };
 
 const misfitsOfParts = (

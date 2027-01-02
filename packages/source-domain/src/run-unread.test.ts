@@ -13,7 +13,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
 
-const ITEM = { note: '', pieces: 1, tags: [], kind: 'small' } as const;
+const ITEM = { note: '', pieces: 1, tags: [], kind: 'small', place: null, lines: [] } as const;
 
 test.concurrent.each([
 	['a choice that the release took away', { lacks: 'small' }],
