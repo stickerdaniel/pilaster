@@ -1363,7 +1363,9 @@ export const recordFormOf = (
 					...changed,
 					...lost,
 					...(ruled?.waiting ?? []),
-					...atInputs.flatMap(({ inputs }) => inputs)
+					...atInputs.flatMap(({ inputs }) =>
+						inputs.some((id) => changed.includes(id)) ? inputs : []
+					)
 				]);
 				const stillNamed = Object.entries(labelsOf(newest)).filter(([id]) =>
 					Equal.equals(valuesOf(now)[id], valuesOf(newest.record)[id])
@@ -1711,7 +1713,8 @@ export const recordFormOf = (
 					mine: FormMessage.KeptMine({ inputs, keys: null, focus })
 				};
 				const what = inLanguage(wholeTitleOf(field).toLowerCase(), language);
-				const isAsked = inputs[0] === id && !busy;
+				const isAsked =
+					inputs[0] === id && !busy && inputs.some((input) => changed.includes(input));
 				return { by, text: message, choices: isAsked ? clashChoices(sides, 'Keep', on, what) : [] };
 			};
 

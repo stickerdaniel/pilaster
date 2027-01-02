@@ -867,7 +867,7 @@ A [`Domain.Decision` of your own](actions.md#a-rule-over-other-records) that rec
 - The first field of the inner list shows the message: "This number is taken in this team." Without a reference behind it, the message names both: "This first name and last name are taken."
 - Each field counts as it does alone, and a member without a number or without a team takes nothing.
 - A change of one field is held to both. A person who moves a member to another team sends the team alone, and so does an import with that column. The server reads the number that the member has.
-- When somebody else changes the number in the same moment, the person sees both numbers in the form and chooses one. A save without a choice puts back the number that the form opened with.
+- When somebody else changes the number in the same moment, the form shows their number and who changed it. The next save keeps that number and moves the member.
 - A person who may not set the number can still move the member, as long as the number is free in the new team.
 - A field that [`access`](rights.md#which-fields-a-person-sees) can hide stops the start, because the message would tell its value.
 - A command of your own that changes one of the fields takes each of them as an input.

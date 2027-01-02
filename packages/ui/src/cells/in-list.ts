@@ -495,7 +495,10 @@ export const editorsOf = (kit: Kit) => {
 					.key('hold')
 					.class('contents')
 					.onMount(HoldCell().pipe(Mount.map(on))),
-				CellHints(h, { key: 'hints' }),
+				CellHints(h, {
+					key: 'hints',
+					props: { told: told ? { id: told.id, field: told.field } : null }
+				}),
 				isAwaited &&
 					h
 						.el('template')

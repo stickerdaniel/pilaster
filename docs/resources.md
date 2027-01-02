@@ -642,6 +642,14 @@ On a phone the pencil in the head of a column opens the values one after the oth
 
 The fields are texts, numbers, amounts of money, yes or no, one choice, days and relations to one record. A field of another kind stops the start, and so does a field that the update action does not ask for.
 
+## When two people change one record
+
+Two people can have the form of one record open. The second save keeps both changes when each person changed other fields.
+
+- When both changed one field, the second person reads at the field who was first. A button takes the value of the other person, and a save without a choice keeps their own.
+- A field that the person left alone keeps the value of somebody else. When [`unique`](fields.md#several-fields-together) holds it together with a changed field and both move in the same moment, the form shows the new value and who set it, and the next save stores both changes.
+- A [refusal of your own](actions.md) with `current` does the same in the form. The inputs that one refusal names in `at` belong together, such as the start and the end of a booking. Once the person changed one of them, all of them stay as the form shows them, and the button takes them all from the other person.
+
 ## Go back to an earlier state
 
 Each entry in the history of a `Records.Aggregate` has the button "Go back to this", without a line of your own. A person who may change the record gets the values from right after that entry, beside the values of today. The newest entry has no button, and neither has an archived record. An `update` action of your own that needs an input the record does not hold, such as a reason, leaves all entries without the button.
