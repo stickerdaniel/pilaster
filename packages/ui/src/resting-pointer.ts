@@ -1,4 +1,4 @@
-const ENTRY = '[role=option], [role^=menuitem]';
+const ENTRY = '[role=option]';
 
 export const ignoreRestingPointer = (signal: AbortSignal) => {
 	let isResting = false;

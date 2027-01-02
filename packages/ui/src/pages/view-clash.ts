@@ -7,7 +7,7 @@ import { Button, cn } from '#repo/components/internal';
 import { TeamView } from '#repo/core/internal';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
-import { FocusInput } from '../focus.ts';
+import { FocusInput } from '../focus-in-form.ts';
 import { TEAM } from './late-views.ts';
 import { pairsIn } from './pair-list.ts';
 import { Arranged, whyNotShared } from './view-bar.ts';

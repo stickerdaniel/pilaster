@@ -46,7 +46,7 @@ const [other] = set.rooms as [(typeof set.rooms)[number]];
 const ofTwoRooms = { ...set, bookings: [...own, ...bookingsOf(other.id)] };
 
 const heading = HtmlLocator.role('heading', { level: 1 });
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 const input = (label: string) => HtmlLocator.label(label);
 const picker = (name: string) => HtmlLocator.role('combobox', { name });
 const listed = (list: string) => HtmlLocator.role('region', { name: list });

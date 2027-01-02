@@ -94,7 +94,7 @@ export const WholeCombobox = Html.component({
 	view: (h, { open, text }) => {
 		const { id, label, items, chosen, invalid, describedBy, searchable } = h.props;
 		const avatar = (initials: string | undefined) =>
-			initials !== undefined && Avatar(h, { fallback: initials, class: '-my-0.5 size-6' });
+			initials !== undefined && Avatar(h, { fallback: initials, size: 'sm', class: '-my-0.5' });
 		const isFound = isFoundBy(text);
 		const offered = items.map(({ value, label, disabled }) => ({
 			value,
@@ -123,8 +123,7 @@ export const WholeCombobox = Html.component({
 			},
 			onEmit: {
 				RequestedOpen: () => ComboboxMessage.RequestedOpen(),
-				RequestedClose: ({ reason }) =>
-					reason === 'none' ? undefined : ComboboxMessage.RequestedClose(),
+				RequestedClose: () => ComboboxMessage.RequestedClose(),
 				Picked: ({ value }) =>
 					typeof value === 'string' ? ComboboxMessage.Chose({ value }) : undefined,
 				RequestedInputValue: ({ inputValue }) => ComboboxMessage.Typed({ text: inputValue }),

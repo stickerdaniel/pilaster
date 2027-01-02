@@ -1,5 +1,28 @@
 {
 	"parts": {
+		"alert": {
+			"takes": [
+				"alertVariants.base",
+				"alertVariants.variant.default",
+				"alertVariants.variant.destructive",
+				"alert-title",
+				"alert-description"
+			],
+			"digest": "b9573d427d944380d1a022bc899d1f9fd32140fb9e68106490ca587174313389"
+		},
+		"avatar": {
+			"takes": ["avatar", "avatar-fallback"],
+			"digest": "a181fd618068e5cf8733b4bfa50ce6a3eab709b0116041d559d700971f3ea74c"
+		},
+		"badge": {
+			"takes": [
+				"badgeVariants.base",
+				"badgeVariants.variant.outline",
+				"badgeVariants.variant.secondary",
+				"badgeVariants.variant.destructive"
+			],
+			"digest": "49d5610147df8067e019cc82d1e8a15b3bcad8555a55cbf1900cfc36115d208c"
+		},
 		"button": {
 			"takes": [
 				"buttonVariants.base",
@@ -14,6 +37,22 @@
 				"buttonVariants.size.icon-xs"
 			],
 			"digest": "1aef7f030b7a66339c8cda811d61d8ce6088da00a02820b396f130c88da6f014"
+		},
+		"calendar": {
+			"takes": [
+				"dayPicker as calendar",
+				"classNames.month as calendarMonth",
+				"classNames.button_next as calendarStep",
+				"classNames.month_grid as calendarGrid",
+				"classNames.weekdays as calendarWeekdays",
+				"classNames.weekday as calendarWeekday",
+				"classNames.week as calendarWeek",
+				"classNames.range_start as calendarRangeStart",
+				"classNames.range_middle as calendarRangeMiddle",
+				"classNames.range_end as calendarRangeEnd",
+				"button as calendarDayButton"
+			],
+			"digest": "4a46fac378064cc54caffc5cccc1f56ad2e130b3f0759cd20272677c9832833e"
 		},
 		"checkbox": {
 			"takes": ["checkbox", "checkbox-indicator"],
@@ -95,6 +134,10 @@
 			"takes": ["positioner as popoverPositioner", "popover-content"],
 			"digest": "ebc42d73eceec62e6ccb3981c4aea66cb9be941d2d6a8037ef6678c87bd2d207"
 		},
+		"progress": {
+			"takes": ["progress", "progress-track", "progress-indicator"],
+			"digest": "c0d5cf8f11064f87acdae68d0930c8bc229f5688f2b4d3996be080987a2f9e5d"
+		},
 		"radio-group": {
 			"takes": [
 				"radio-group",
@@ -141,6 +184,27 @@
 		"switch": {
 			"takes": ["switch as switchRoot", "switch-thumb"],
 			"digest": "8d584247627437bb5c08ef2d4f1b34d6ba10b2220979a073ab81785c9daf74f2"
+		},
+		"table": {
+			"takes": [
+				"table-container",
+				"table",
+				"table-header",
+				"table-body",
+				"table-row",
+				"table-head",
+				"table-cell"
+			],
+			"digest": "07a30a03e833f13abcc07acef8b25b8f4664dcd7089ae10d8632efa35b19556c"
+		},
+		"tabs": {
+			"takes": [
+				"tabs as tabsRoot",
+				"tabsListVariants.base",
+				"tabsListVariants.variant.default",
+				"tabs-trigger"
+			],
+			"digest": "f098dde28e092690747e407bb74540c305461ad9fb4624b75ecdfdd7e768478b"
 		},
 		"textarea": {
 			"takes": ["textarea"],

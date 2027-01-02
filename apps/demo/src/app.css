@@ -1,2 +1,4 @@
 @import 'tailwindcss';
 @import '#repo/ui/theme.css';
+
+@source not '../e2e/*.e2e.ts';

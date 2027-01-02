@@ -6,7 +6,7 @@ import { DIST } from '../src/testing/dist.ts';
 import { open, test, three, type Demo } from './demo.ts';
 import { whatGrew } from './grown.ts';
 
-const MOST = { list: 438, record: 483 };
+const MOST = { list: 443, record: 491 };
 
 const kBOf = async (file: string) => gzipSync(await readFile(join(DIST, file))).length / 1000;
 

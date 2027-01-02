@@ -25,7 +25,7 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 type Session = Effect.Success<ReturnType<typeof visit>>;
 
 const input = (name: string) => HtmlLocator.label(name);
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 const inForm = (text: string) => Locator.inside(surface, shown(text));
 const alert = HtmlLocator.role('alert');
 const SHORTEST = 'The shortest booking cannot be longer than the longest one.';

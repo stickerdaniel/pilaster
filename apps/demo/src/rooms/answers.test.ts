@@ -97,7 +97,7 @@ test.each([
 			if (url !== PAGE) yield* session.click(button(`Actions for ${room.name}`));
 			yield* session.click(action);
 			yield* demo.client.ChangeRoom({ roomId: room.id, changes: { capacity: 444 } });
-			yield* session.expect(Locator.text('444')).toBeAbsent();
+			yield* session.expect(Locator.text('444', { exact: false })).toBeAbsent();
 			session.inputs(read);
 			yield* session.click(inBox(button('Make the link')));
 			yield* session.answered;

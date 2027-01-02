@@ -34,6 +34,10 @@
 		color: inherit;
 	}
 
+	[data-closed] {
+		--tw-animation-fill-mode: forwards;
+	}
+
 	[data-hides][data-anchor-hidden] {
 		visibility: hidden;
 	}
@@ -46,6 +50,16 @@
 		position: relative;
 		overflow-wrap: anywhere;
 		user-select: text;
+	}
+
+	:is(
+		[data-selected-single],
+		[data-range-start],
+		[data-range-end],
+		[data-slot='calendar'] [data-today]
+	):hover {
+		background-color: var(--primary) !important;
+		color: var(--primary-foreground) !important;
 	}
 
 	@media (forced-colors: active) {

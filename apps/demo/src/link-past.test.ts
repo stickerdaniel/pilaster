@@ -41,7 +41,11 @@ const linkedWith = (client: Client, id: string, linking: Linking) =>
 	);
 
 beforeAll(() => {
-	vi.stubGlobal('document', { querySelector: () => null, getElementById: () => null });
+	vi.stubGlobal('document', {
+		addEventListener: () => undefined,
+		querySelector: () => null,
+		getElementById: () => null
+	});
 	vi.stubGlobal('requestAnimationFrame', (draw: (at: number) => void) =>
 		setTimeout(() => draw(0), 0)
 	);

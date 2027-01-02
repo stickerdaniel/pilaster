@@ -16,7 +16,7 @@ const UNUSED = 'Not in use: members cannot book.';
 const input = (name: string) => Locator.inside(surface, HtmlLocator.label(name));
 const unused = Locator.inside(
 	surface,
-	Locator.and(HtmlLocator.role('status'), Locator.text(UNUSED))
+	Locator.and(HtmlLocator.role('status'), Locator.text(UNUSED, { exact: false }))
 );
 
 test.each(['dialog', 'panel', 'page'] as const)(

@@ -41,7 +41,11 @@ const pick = Effect.fn(function* (session: Session, name: string, value: string)
 });
 
 beforeAll(() => {
-	vi.stubGlobal('document', { querySelector: () => null, getElementById: () => null });
+	vi.stubGlobal('document', {
+		addEventListener: () => undefined,
+		querySelector: () => null,
+		getElementById: () => null
+	});
 	vi.stubGlobal('requestAnimationFrame', (draw: (at: number) => void) =>
 		setTimeout(() => draw(0), 0)
 	);

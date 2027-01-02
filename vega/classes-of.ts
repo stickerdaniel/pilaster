@@ -4,8 +4,11 @@ const KNOWN = ['className', 'data-slot'] as const;
 
 const PLACEHOLDER = /(^| )cn-[a-z-]+(?= |$)/g;
 
+const textOf = (node: ts.StringLiteralLike) =>
+	ts.isTaggedTemplateExpression(node.parent) ? node.getText().slice(1, -1) : node.text;
+
 const textsIn = (node: ts.Node): readonly string[] => {
-	if (ts.isStringLiteralLike(node)) return [node.text.replaceAll(PLACEHOLDER, '').trim()];
+	if (ts.isStringLiteralLike(node)) return [textOf(node).replaceAll(PLACEHOLDER, '').trim()];
 	const found: string[] = [];
 	ts.forEachChild(node, (child) => void found.push(...textsIn(child)));
 	return found;
@@ -37,6 +40,17 @@ const variantsOf = (name: string, [base, options]: ts.NodeArray<ts.Expression>) 
 	return found;
 };
 
+const namedIn = (node: ts.Node): ReadonlyArray<readonly [string, string]> => {
+	if (!ts.isObjectLiteralExpression(node))
+		return node.getChildren().flatMap((child) => namedIn(child));
+	return node.properties
+		.filter(ts.isPropertyAssignment)
+		.map(({ name, initializer }) => [
+			`classNames.${name.getText()}`,
+			textsIn(initializer).join(' ')
+		]);
+};
+
 export const classesOf = (source: string): ReadonlyMap<string, string> => {
 	const file = ts.createSourceFile('part.tsx', source, ts.ScriptTarget.Latest, true);
 	const found = new Map<string, string>();
@@ -49,6 +63,8 @@ export const classesOf = (source: string): ReadonlyMap<string, string> => {
 		)
 			for (const [name, text] of variantsOf(node.name.getText(), node.initializer.arguments))
 				found.set(name, text);
+		if (ts.isJsxAttribute(node) && node.name.getText() === 'classNames' && node.initializer)
+			for (const [name, classes] of namedIn(node.initializer)) found.set(name, classes);
 		if (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) {
 			const [classes, slot] = KNOWN.map((name) => {
 				const attribute = node.attributes.properties.find(

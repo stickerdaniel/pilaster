@@ -106,6 +106,25 @@ test('a name that is refused has the focus again', async ({ page, few }) => {
 	}
 });
 
+test('a second press while the dialog closes leaves the focus beside the view', async ({
+	page,
+	few
+}) => {
+	await open(page, few, { path: LIST });
+	await button(page, 'Save view').click();
+	const dialog = page.getByRole('dialog', { name: 'Save view' });
+	await dialog.getByLabel('Name').fill('Public');
+	const save = dialog.getByRole('button', { name: 'Save view' });
+	await dialog.evaluate((node) => {
+		const submit = node.querySelector<HTMLElement>('button[type=submit]');
+		const press = () => node.hasAttribute('data-closed') && submit?.click();
+		new MutationObserver(press).observe(node, { attributeFilter: ['data-closed'] });
+	});
+	await save.click();
+	await expect(dialog).toHaveCount(0);
+	await expect(button(page, 'View "Public"')).toBeFocused();
+});
+
 test('a second tab shows a view that the first one saved, and one that it removed is gone there', async ({
 	page,
 	context,

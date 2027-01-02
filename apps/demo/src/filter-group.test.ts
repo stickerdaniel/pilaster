@@ -84,6 +84,6 @@ test('a group leaves out a field that a person may not see, and goes with its la
 			const guest = yield* rowsOf(GUEST);
 			expect(guest.rows).toEqual(['Fragile', 'Oversized']);
 			for (const word of ['Cover', 'Signed', 'Insured'])
-				yield* guest.list.expect(Locator.text(word)).toBeAbsent();
+				yield* guest.list.expect(Locator.text(word, { exact: false })).toBeAbsent();
 		})
 	));

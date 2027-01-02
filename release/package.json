@@ -55,8 +55,8 @@
 	},
 	"peerDependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.88",
-		"@effect/sql-pg": "~4.2.0",
-		"effect": "~4.2.0"
+		"@effect/sql-pg": "~4.2.3",
+		"effect": "~4.2.3"
 	},
 	"peerDependenciesMeta": {
 		"@effect/sql-pg": {

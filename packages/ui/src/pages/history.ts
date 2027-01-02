@@ -151,7 +151,7 @@ export const entriesDrawn = <Msg>(
 					)
 				)
 				.children(
-					Avatar(h, { fallback: initialsOf(entry.person), class: 'size-6' }),
+					Avatar(h, { fallback: initialsOf(entry.person), size: 'sm' }),
 					told(h, entry, now)
 				)
 		)

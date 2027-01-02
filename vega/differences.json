@@ -23,6 +23,10 @@
 		"reason": "The kit draws a popup with popover, and the browser gives such an element a white box that cuts off its shadow.",
 		"rule": "@layer components { overflow: visible; margin: 0; border: 0; background: transparent; padding: 0; color: inherit; }"
 	},
+	"[data-closed]": {
+		"reason": "The kit takes a popup off the page one frame after it has faded out, and in that frame it would be back in full.",
+		"rule": "@layer components { --tw-animation-fill-mode: forwards; }"
+	},
 	"[data-hides][data-anchor-hidden]": {
 		"reason": "A tip would float over the page after its button has scrolled away.",
 		"rule": "@layer components { visibility: hidden; }"
@@ -34,6 +38,10 @@
 	"[data-slot='tooltip-content']": {
 		"reason": "A person selects the text of a tip, a long word would run out of it, and its arrow would stand beside it.",
 		"rule": "@layer components { position: relative; overflow-wrap: anywhere; user-select: text; }"
+	},
+	":is( [data-selected-single], [data-range-start], [data-range-end], [data-slot='calendar'] [data-today] ):hover": {
+		"reason": "In the dark look a day loses its color under the pointer, so today and the day that a person just chose look like any other day.",
+		"rule": "@layer components { background-color: var(--primary) !important; color: var(--primary-foreground) !important; }"
 	},
 	":is(.outline-none:focus-visible, [data-slot='slider-thumb']:has(:focus-visible))": {
 		"reason": "Windows draws no shadow in its contrast themes, and the focus of shadcn is a shadow.",
