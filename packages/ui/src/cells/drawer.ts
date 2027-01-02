@@ -49,7 +49,7 @@ export const cellDrawerOf = (kit: Kit) => {
 		view: (h, { shown, leaves }) =>
 			Drawer(h, {
 				key: 'drawer',
-				props: { open: h.props.at !== null, finalFocus: false },
+				props: { open: h.props.at !== null, virtualKeyboard: true, finalFocus: false },
 				onEmit: {
 					RequestedOpen: () => undefined,
 					RequestedClose: () => DrawerMessage.Left(),

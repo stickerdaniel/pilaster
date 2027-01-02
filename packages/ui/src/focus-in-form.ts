@@ -15,6 +15,10 @@ const firstInputIn = (element: HTMLElement) =>
 
 export const FocusFirstInput = focusOn('FocusFirstInput', firstInputIn);
 
+export const FocusFirstInputInPlace = focusOn('FocusFirstInputInPlace', firstInputIn, {
+	preventScroll: true
+});
+
 const clashIn = (element: HTMLElement) => {
 	const first = element.querySelector<HTMLElement>(
 		':is([aria-invalid="true"], [data-clash]):not([hidden] *)'

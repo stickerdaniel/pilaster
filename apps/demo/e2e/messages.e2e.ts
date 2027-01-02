@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { firstFocus, open, quotedSet, set, standsStill, test } from './demo.ts';
+import { KEYBOARD, keyboardCovers } from './keyboard.ts';
 
 const [first] = set.parts as [(typeof set.parts)[number]];
 const full = {
@@ -372,16 +373,21 @@ test('a message leaves the field of a drawer free that stands on a keyboard', as
 	page,
 	start
 }) => {
-	await page.setViewportSize({ width: 390, height: 844 });
+	const height = 664;
+	await page.setViewportSize({ width: 390, height });
 	await open(page, await start(few));
 	await removeWithMessage(page);
 	await button(page, 'New booking').click();
 	const drawer = page.locator('[data-slot=drawer-content]');
-	const field = drawer.locator('form').getByRole('combobox').first();
+	const field = drawer.getByLabel('Code (optional)', { exact: true });
 	await field.focus();
-	await drawer.evaluate(({ parentElement }) =>
-		parentElement?.style.setProperty('--drawer-keyboard-inset', '336px')
-	);
+	await keyboardCovers(page, KEYBOARD);
+	await expect
+		.poll(async () => {
+			const box = await boxOf(drawer);
+			return box.y + box.height;
+		})
+		.toBe(height - KEYBOARD);
 	const usual = await boxOf(message(page));
 	await expect
 		.poll(async () => {
