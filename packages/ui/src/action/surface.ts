@@ -262,8 +262,8 @@ export const surfaceOf = (
 			},
 			Discarded: ($, { attempt }) => leave($, attempt),
 			ClickedSubmit: ($, { keeps }) => {
-				const { _tag: run } = $.props.run;
-				if (run === 'Sending' || run === 'Refused' || $.props.answered || $.props.holds)
+				const { open, answered, holds, run } = $.props;
+				if (!open || run._tag === 'Sending' || run._tag === 'Refused' || answered || holds)
 					return $.model;
 				return $.emit(SurfaceEvents.Submitted({ keeps }));
 			},

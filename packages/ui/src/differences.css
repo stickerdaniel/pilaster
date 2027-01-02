@@ -34,6 +34,10 @@
 		color: inherit;
 	}
 
+	[data-closed] {
+		--tw-animation-fill-mode: forwards;
+	}
+
 	[data-hides][data-anchor-hidden] {
 		visibility: hidden;
 	}
