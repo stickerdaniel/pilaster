@@ -5,7 +5,7 @@ import {
 	Button,
 	cn,
 	Dialog,
-	DialogContent,
+	SurfaceContent,
 	Icon,
 	Kbd,
 	SCROLL_RING,
@@ -111,7 +111,7 @@ export const Keys = Html.component({
 				Settled: ({ open }) => (open ? undefined : KeysMessage.SettledClosed())
 			},
 			view: (dialog) =>
-				DialogContent(h, dialog, {
+				SurfaceContent(h, dialog, {
 					shape: 'dialog',
 					class: cn('gap-5 p-6', calendar && 'md:max-w-2xl')
 				}).children(

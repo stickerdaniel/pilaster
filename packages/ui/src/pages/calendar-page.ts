@@ -1020,7 +1020,7 @@ export const calendarPageOf = (
 						Button(h, {
 							variant: 'outline',
 							size: 'icon',
-							class: cn(icon, 'aria-expanded:bg-muted'),
+							class: icon,
 							onPress: CalendarMessage.ToggledAside({ open: !aside })
 						})
 							.key('aside')

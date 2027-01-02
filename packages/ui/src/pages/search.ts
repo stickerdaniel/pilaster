@@ -12,7 +12,7 @@ import {
 	buttonClass,
 	cn,
 	Dialog,
-	DialogContent,
+	SurfaceContent,
 	Drawer,
 	DrawerContent,
 	DrawerHandle,
@@ -466,7 +466,7 @@ export const searchOf = (
 							props,
 							onEmit,
 							view: (dialog) =>
-								DialogContent(h, dialog, {
+								SurfaceContent(h, dialog, {
 									shape: 'dialog',
 									class:
 										'top-22 h-[min(40rem,calc(100dvh-7.5rem))] translate-y-0 sm:max-w-[min(40rem,calc(100%-2rem))]'

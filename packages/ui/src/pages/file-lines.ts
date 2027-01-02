@@ -19,7 +19,8 @@ import {
 	Icon,
 	labelOf,
 	sortedFiles,
-	type FileState
+	type FileState,
+	UNFOLDED
 } from '#repo/components/internal';
 import { fileIn } from '#repo/core/internal';
 import type { AnyBoundField, ReadChoices } from '#repo/fields/internal';
@@ -617,6 +618,7 @@ export const severalFilesOf = (kit: Kit) => {
 										size: refused ? 'default' : 'icon',
 										class: cn(
 											'text-muted-foreground max-md:h-10',
+											UNFOLDED.ghost,
 											refused ? 'px-1.5' : 'max-md:w-10'
 										),
 										props: { type: 'button' },

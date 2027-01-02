@@ -1,0 +1,26 @@
+{
+	"[data-slot='skeleton']": {
+		"reason": "A pulse repaints the page for as long as something loads.",
+		"rule": "@layer components { --animate-pulse: none; }"
+	},
+	"[data-scroll='content'] .transition-all": {
+		"reason": "A button under a form refuses the focus while its visibility is in transition.",
+		"rule": "@layer components { transition-property: all, visibility !important; transition-duration: var(--tw-duration, var(--default-transition-duration)), 0s !important; }"
+	},
+	".outline-none:focus-visible": {
+		"reason": "Windows draws no shadow in its contrast themes, and the focus of shadcn is a shadow.",
+		"rule": "@layer components @media (forced-colors: active) { outline: 2px solid !important; outline-offset: 2px !important; }"
+	},
+	"[data-size='icon']": {
+		"reason": "A finger needs more than the 36 px of an icon.",
+		"rule": "@layer components @media (pointer: coarse) { position: relative; &::after { content: ''; position: absolute; inset: -5px; } }"
+	},
+	".group\\/button[data-disabled]": {
+		"reason": "A button that keeps the focus while it is blocked has no disabled attribute.",
+		"rule": "@layer components { pointer-events: none; opacity: 50%; }"
+	},
+	"[data-slot='input']": {
+		"reason": "A date field runs off the screen of an iPhone.",
+		"rule": "@layer components @supports (-webkit-touch-callout: none) { appearance: none; }"
+	}
+}

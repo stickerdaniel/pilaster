@@ -14,7 +14,7 @@ import {
 	CircleAlertIcon,
 	cn,
 	Dialog,
-	DialogContent,
+	SurfaceContent,
 	Icon,
 	isInPlace,
 	SCROLL_RING,
@@ -182,7 +182,7 @@ export const discardOf = Definition.fragment((h, isAsking: boolean) =>
 			Settled: () => undefined
 		},
 		view: (question) =>
-			DialogContent(h, question, { shape: 'dialog', class: 'gap-6 p-6' }).children(
+			SurfaceContent(h, question, { shape: 'dialog', class: 'gap-6 p-6' }).children(
 				h.div
 					.class('flex flex-col gap-2')
 					.children(
@@ -524,7 +524,7 @@ export const Surface = surfaceOf((h, { placed, phone, drawer, wide, leaving }) =
 				},
 				onEmit: events,
 				view: (dialog) =>
-					DialogContent(h, dialog, {
+					SurfaceContent(h, dialog, {
 						shape: beside,
 						...(paged && {
 							class:

@@ -1,3 +1,4 @@
+import * as Domain from '@alchemy.run/domain';
 import { toToolkit } from '@alchemy.run/domain/Ai';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -8,7 +9,14 @@ import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { decisionOn } from './origin.ts';
-import { openAccounts, plain, Records, type OpenAccounts } from './testing/accounts.ts';
+import {
+	Contract,
+	openAccounts,
+	plain,
+	Records,
+	SignContract,
+	type OpenAccounts
+} from './testing/accounts.ts';
 import { layerSecrets } from './secret-keys.ts';
 import { markedBy } from './secret-marks.ts';
 import { databaseForgettingRuns, eventually, openPlaces } from './testing/erasing.ts';
@@ -37,6 +45,7 @@ type Client = OpenAccounts['ada'];
 
 const FIRST = 'Quagmire-first-word';
 const SECOND = 'Quagmire-second-word';
+const Pin = Domain.Sealed(Schema.String);
 const MARKER = 'Quagmire';
 const LISTING = {
 	search: '',
@@ -82,11 +91,16 @@ const textOf = (exit: Exit.Exit<unknown, unknown>) =>
 test('a password is sealed, and no answer, table, event, log or span holds it', () =>
 	run(
 		Effect.gen(function* () {
-			const database = yield* databaseForgettingRuns(openAccounts as never)(postgres);
-			const accounts = (yield* database.serve()) as unknown as OpenAccounts;
+			const { database, serve } = yield* openBoth;
+			const accounts = yield* serve();
 			const { ada } = accounts;
 			const made = yield* create(ada, 'post');
 			const changed = yield* change(ada, 'post', 1, { password: plain('post', SECOND) });
+			yield* accounts.here(
+				Effect.flatMap(Contract, ({ send }) =>
+					send(new SignContract({ id: 'c1', pin: Pin.plain('c1', FIRST) }))
+				)
+			);
 			const own = yield* ada.SetPassword({ id: 'post', password: plain('post', FIRST) } as never);
 			const read = yield* ada.AccountSecret(
 				{ id: 'post', field: 'password' },
