@@ -31,7 +31,7 @@ export const FilterButton = <Msg>(
 	const { count, shortcut } = options;
 	return opener(h, options, {
 		variant: 'outline',
-		class: 'aria-expanded:bg-muted max-md:order-first max-md:h-10'
+		class: 'max-md:order-first max-md:h-10'
 	})
 		.attrs({ 'aria-label': 'Filter', 'aria-keyshortcuts': shortcut })
 		.children(
@@ -74,8 +74,7 @@ export const FilterChip = <Msg>(
 		.children(
 			opener(h, options, {
 				variant: 'ghost',
-				class:
-					'h-full min-w-0 flex-1 shrink justify-between font-normal aria-expanded:bg-muted max-md:h-10'
+				class: 'h-full min-w-0 flex-1 shrink justify-between font-normal max-md:h-10'
 			})
 				.attr('title', isSet ? `${title}: ${text}${mark ? `\n${mark}` : ''}` : mark)
 				.children(

@@ -92,6 +92,7 @@ export const DropdownMenu = Html.component({
 				id,
 				look: 'menu',
 				class: buttonClass({ variant, size }),
+				size,
 				label,
 				subject,
 				loads: false,

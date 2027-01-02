@@ -5,7 +5,7 @@ import * as Stream from 'effect/Stream';
 import * as SubscriptionRef from 'effect/SubscriptionRef';
 import { Command, Feature, Head, Query, Router, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { AlertDialog, cn, DialogContent } from '#repo/components/internal';
+import { AlertDialog, cn, SurfaceContent } from '#repo/components/internal';
 import { Kept, keptBy } from '../pages/person-store.ts';
 import { Logo, LogoSource } from '../logo.ts';
 import { keptFolded } from '../pages/record-lists.ts';
@@ -141,7 +141,7 @@ export const SessionGate = Html.component({
 					Settled: () => undefined
 				},
 				view: (dialog) =>
-					DialogContent(h, dialog, { shape: 'dialog', class: 'gap-6 p-6' }).children(
+					SurfaceContent(h, dialog, { shape: 'dialog', class: 'gap-6 p-6' }).children(
 						h.div
 							.class('flex flex-col gap-2')
 							.children(

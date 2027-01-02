@@ -1,0 +1,45 @@
+{
+	"parts": {
+		"button": {
+			"takes": [
+				"buttonVariants.base",
+				"buttonVariants.variant.default",
+				"buttonVariants.variant.outline",
+				"buttonVariants.variant.ghost",
+				"buttonVariants.variant.destructive",
+				"buttonVariants.size.default",
+				"buttonVariants.size.sm",
+				"buttonVariants.size.icon",
+				"buttonVariants.size.icon-sm"
+			],
+			"digest": "28834d59f2ebc384aa627dc7d7573fc64d622a8cc6bddccd4b90edee327879be"
+		},
+		"dialog": {
+			"takes": ["dialog-overlay", "dialog-content"],
+			"digest": "e8ceca0e76f0f621d7f65a60e10ec81458742f184309ceb25665acccaf4c939a"
+		},
+		"sheet": {
+			"takes": ["sheet-overlay", "sheet-content"],
+			"digest": "653871f1d6a0e79f93319eaef973771ff219722f036ddf09512d0d07826505d6"
+		},
+		"skeleton": {
+			"takes": ["skeleton"],
+			"digest": "a9f8ac6d5d7eb64a05473b333077e56a0440a2204567d4ce5476505dddf7b5ab"
+		}
+	},
+	"styles": {
+		"takes": [
+			"@custom-variant data-open",
+			"@custom-variant data-closed",
+			"@custom-variant data-checked",
+			"@custom-variant data-unchecked",
+			"@custom-variant data-selected",
+			"@custom-variant data-disabled",
+			"@custom-variant data-active",
+			"@custom-variant data-horizontal",
+			"@custom-variant data-vertical",
+			"@utility no-scrollbar"
+		],
+		"digest": "3bc5d0f6c09436572a4d8dbddef3cf21172627f9375c766d81cb94f6eec5e363"
+	}
+}

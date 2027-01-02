@@ -1,6 +1,6 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { Avatar, Button, cn } from '#repo/components/internal';
+import { Avatar, Button, cn, UNFOLDED } from '#repo/components/internal';
 import { ownerOf, type HistoryEntry } from '#repo/core/internal';
 import { initialsOf, pastTime } from '#repo/fields/internal';
 import { capital, type Kit } from './kit.ts';
@@ -110,7 +110,12 @@ const told = <Msg>(
 			? h.div.class('mt-0.5 flex flex-wrap items-center gap-x-1').children(
 					time(),
 					isLong &&
-						Button(h, { variant: 'ghost', size: 'sm', class: SMALL, onPress: onToggle })
+						Button(h, {
+							variant: 'ghost',
+							size: 'sm',
+							class: cn(SMALL, UNFOLDED.ghost),
+							onPress: onToggle
+						})
 							.attr('aria-expanded', opened ? 'true' : 'false')
 							.children(
 								opened ? 'Show less' : 'Show all',
@@ -178,7 +183,7 @@ export const moreButton = <Msg>(
 	h: Html.H<Msg>,
 	{ text, open, onPress }: { readonly text: string; readonly open?: boolean; readonly onPress: Msg }
 ) =>
-	Button(h, { variant: 'outline', size: 'sm', class: 'self-start', onPress })
+	Button(h, { variant: 'outline', size: 'sm', class: cn('self-start', UNFOLDED.outline), onPress })
 		.attr('aria-expanded', open === undefined ? undefined : open ? 'true' : 'false')
 		.children(text);
 

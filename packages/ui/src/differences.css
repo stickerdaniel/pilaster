@@ -1,0 +1,40 @@
+@layer components {
+	[data-slot='skeleton'] {
+		--animate-pulse: none;
+	}
+
+	[data-scroll='content'] .transition-all {
+		transition-property: all, visibility !important;
+		transition-duration: var(--tw-duration, var(--default-transition-duration)), 0s !important;
+	}
+
+	@media (forced-colors: active) {
+		.outline-none:focus-visible {
+			outline: 2px solid !important;
+			outline-offset: 2px !important;
+		}
+	}
+
+	@media (pointer: coarse) {
+		[data-size='icon'] {
+			position: relative;
+
+			&::after {
+				content: '';
+				position: absolute;
+				inset: -5px;
+			}
+		}
+	}
+
+	.group\/button[data-disabled] {
+		pointer-events: none;
+		opacity: 50%;
+	}
+
+	@supports (-webkit-touch-callout: none) {
+		[data-slot='input'] {
+			appearance: none;
+		}
+	}
+}

@@ -68,7 +68,7 @@ export const SortableListHandle = <Msg>(
 			),
 			id
 		})
-		.attrs({ 'data-slot': 'sortable-list-handle', 'aria-label': label })
+		.attrs({ 'data-slot': 'sortable-list-handle', 'data-size': 'icon', 'aria-label': label })
 		.children(h.lazy(Grip, id));
 
 const PressHandle = Mount.make('PressHandle', {}, (steps: HTMLElement) =>
