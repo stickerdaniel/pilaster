@@ -436,8 +436,12 @@ export const defaultMistake = (schema: Schema.Constraint) => {
 		: undefined;
 };
 
-const emptyOf = (schema: Schema.Constraint): unknown =>
-	(isList(schema) ? [null, []] : [null, false, '']).find(Schema.is(Schema.toType(schema)));
+const emptyOf = (schema: Schema.Constraint): unknown => {
+	const read = Schema.decodeUnknownExit(Schema.toType(schema) as Schema.Codec<unknown>);
+	return (isList(schema) ? [null, []] : [null, false, '']).find((empty) =>
+		Exit.isSuccess(read(empty))
+	);
+};
 
 const inEachLanguage = (
 	schema: Schema.Constraint,
