@@ -8,8 +8,6 @@ const few = { ...set, bookings: set.bookings.slice(0, 40) };
 const part = (page: Page, slot: string) =>
 	page.locator(`[data-slot=${slot}]`).filter({ visible: true });
 const rows = (page: Page) => page.locator('tbody tr');
-const room = (page: Page, at: number) =>
-	rows(page).nth(at).getByRole('cell').nth(1).locator('span').first();
 const boxOf = async (locator: Locator) => {
 	const box = await locator.boundingBox();
 	if (!box) throw new Error('nothing is shown there');
@@ -101,22 +99,28 @@ test('a tip holds a long word, and its arrow points from it', async ({ page, sta
 	await expect
 		.poll(() => tip.evaluate((node) => node.scrollWidth - node.clientWidth))
 		.toBeLessThanOrEqual(0);
-	await expect(tip).toHaveCSS('user-select', 'text');
 	const [box, arrow] = [await boxOf(tip), await boxOf(tip.locator('> div'))];
-	expect(arrow.y).toBeLessThan(box.y + box.height);
-	expect(arrow.y + arrow.height).toBeGreaterThan(box.y);
+	const middle = arrow.y + arrow.height / 2;
+	expect(middle).toBeGreaterThan(box.y);
+	expect(middle).toBeLessThan(box.y + box.height);
 });
 
-test('a card leaves with the row that it belongs to', async ({ page, start }) => {
-	await page.setViewportSize({ width: 1440, height: 600 });
+test('a person can select the text of a tip beside the sidebar', async ({ page, start }) => {
 	await open(page, await start(few), { path: '/bookings' });
-	await room(page, 1).hover();
-	const card = part(page, 'preview-card-content');
-	await expect(card).toBeVisible();
-	await rows(page)
-		.last()
-		.evaluate((row) => row.scrollIntoView({ block: 'center' }));
-	await expect(card).toBeHidden();
+	await page.getByRole('button', { name: 'Toggle sidebar' }).click();
+	await page.locator('#sidebar').getByRole('link', { name: 'Repairs', exact: true }).hover();
+	await expect(part(page, 'tooltip-content')).toHaveCSS('user-select', 'text');
+});
+
+test('a tip leaves the page with its button', async ({ page, start }) => {
+	await page.setViewportSize({ width: 1440, height: 600 });
+	await open(page, await start(few), { path: '/overview' });
+	await page.getByRole('button', { name: 'About Bookings held' }).focus();
+	await expect(part(page, 'tooltip-content')).toBeVisible();
+	await page.locator('[data-slot=content]').evaluate((node) => node.scrollBy(0, 900));
+	await expect(part(page, 'tooltip-content')).toHaveCount(0);
+	await page.locator('[data-slot=content]').evaluate((node) => node.scrollBy(0, -900));
+	await expect(part(page, 'tooltip-content')).toBeVisible();
 });
 
 test('a filter stays inside of a low window', async ({ page, start }) => {
@@ -124,6 +128,8 @@ test('a filter stays inside of a low window', async ({ page, start }) => {
 	await open(page, await start(few), { path: '/bookings' });
 	await tabTo(page.getByRole('button', { name: /^Filter/ }));
 	await page.keyboard.press('Enter');
+	await page.getByRole('option', { name: 'End', exact: true }).click();
+	await expect(page.getByRole('grid')).toBeVisible();
 	const popup = part(page, 'popover-content');
 	await expect(popup).toBeVisible();
 	await expect
