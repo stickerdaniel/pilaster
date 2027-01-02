@@ -1,17 +1,26 @@
 const MOST_PLACES = 10;
 
+interface Place {
+	readonly element: HTMLElement;
+	readonly cell: HTMLElement | null;
+}
+
+const takesFocus = (element: HTMLElement | null | undefined) => {
+	element?.focus({ preventScroll: true });
+	return !!element && document.activeElement === element;
+};
+
+const isReached = ({ element, cell }: Place) =>
+	takesFocus(element) || takesFocus(cell) || takesFocus(cell?.querySelector<HTMLElement>('a'));
+
 export const returnFocus = (messages: HTMLElement, signal: AbortSignal) => {
-	let places: readonly HTMLElement[] = [];
+	let places: readonly Place[] = [];
 	let isInside = false;
 	const goBack = () => {
 		messages.focus({ preventScroll: true });
-		const found = places.findLast((place) => {
-			place.focus({ preventScroll: true });
-			return document.activeElement === place;
-		});
+		const found = places.findLast(isReached);
 		isInside = false;
 		if (!found) messages.blur();
-		return found !== undefined;
 	};
 	const returnIfLost = () => {
 		if (isInside && document.activeElement === document.body) goBack();
@@ -37,17 +46,18 @@ export const returnFocus = (messages: HTMLElement, signal: AbortSignal) => {
 			if (!(target instanceof HTMLElement)) return;
 			isInside = messages.contains(target);
 			if (isInside) return;
-			const others = places.filter((place) => place.isConnected && place !== target);
-			places = [...others, target].slice(-MOST_PLACES);
+			const others = places.filter(({ element }) => element.isConnected && element !== target);
+			places = [...others, { element: target, cell: target.closest('td') }].slice(-MOST_PLACES);
 		},
 		{ signal }
 	);
 	window.addEventListener(
 		'keydown',
 		(event) => {
-			if (event.key !== 'F6' || event.defaultPrevented || !isInside) return;
-			if (goBack()) event.preventDefault();
+			if (event.key !== 'F6' || !isInside) return;
+			event.preventDefault();
+			goBack();
 		},
-		{ signal }
+		{ capture: true, signal }
 	);
 };

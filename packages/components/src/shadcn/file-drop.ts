@@ -8,7 +8,7 @@ import { Html, HtmlFiles } from 'effect/ui/html';
 import { type ButtonElement, FileDrop as FileDropPrimitive } from 'effect/ui/kit';
 import { PasteAtFocus } from '../paste-at-focus.ts';
 import { Button } from './button.ts';
-import { labelOf, noteOf } from './field.ts';
+import { labelOf, noteOf } from '../form-field.ts';
 import { sizeText } from './file-size.ts';
 import { CameraIcon, ImageIcon, ImagePlusIcon } from './file-icons.ts';
 import { FileTextIcon, Icon, PlusIcon } from './icon.ts';

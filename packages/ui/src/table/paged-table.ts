@@ -259,7 +259,7 @@ export const PagedTable = <
 			return head.children(
 				h.span.class('sr-only').children(column.title),
 				h.div
-					.class('flex items-center gap-1.5 text-destructive-text')
+					.class('flex items-center gap-1.5 text-destructive')
 					.attrs({ role: 'status', title: column.title })
 					.children(
 						Icon(h, CircleAlertIcon, 'size-4 shrink-0'),

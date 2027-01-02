@@ -386,7 +386,7 @@ export const NoticesPanel = Html.component({
 					.children(title(headingOf()), all('Mark all as read', 'read', unread)),
 				lost &&
 					h.p
-						.class('shrink-0 border-t px-4 py-3 text-pretty text-destructive-text')
+						.class('shrink-0 border-t px-4 py-3 text-pretty text-destructive')
 						.attr('role', 'alert')
 						.children('The server did not confirm your last change. Check the list and try again.'),
 				!answer &&

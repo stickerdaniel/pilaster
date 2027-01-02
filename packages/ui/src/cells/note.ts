@@ -38,7 +38,7 @@ export const noteText = <Msg>(
 		});
 	return [
 		h.p
-			.class('text-pretty text-destructive-text')
+			.class('text-pretty text-destructive')
 			.attr('role', typing ? 'alert' : undefined)
 			.children(`Not saved. ${reason}`),
 		typing &&

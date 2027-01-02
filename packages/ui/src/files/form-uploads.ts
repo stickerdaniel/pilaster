@@ -208,7 +208,7 @@ export const way = <Msg>(
 				),
 			unsent.length > 0 &&
 				h.p
-					.class('text-destructive-text')
+					.class('text-destructive')
 					.children(`${failed} failed. Try ${those} again or remove ${those}.`)
 		)
 	);

@@ -37,6 +37,26 @@ for (const width of [1440, 390])
 		await expect(form(page)).toHaveCount(0);
 	});
 
+test('a person sees that the fields are closed while a save is under way', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(few), { path: FORM });
+	await write(cost(page), '400');
+	const { release } = await holdBack(page, 'UpdateRepair');
+	const fields = [
+		page.getByRole('textbox', { name: 'Title' }),
+		page.getByRole('combobox', { name: 'Room' }),
+		page.getByRole('toolbar', { name: 'Tags' }),
+		page.getByRole('checkbox', { name: 'Internal' })
+	];
+	for (const field of fields) await expect(field).toHaveCSS('opacity', '1');
+	await button(page, 'Save').click();
+	for (const field of fields) await expect(field).toHaveCSS('opacity', '0.5');
+	release();
+	await expect(button(page, 'Save')).toHaveCount(0);
+});
+
 test('one click keeps the own value, and the form stays open until Save', async ({
 	page,
 	start

@@ -590,7 +590,7 @@ export const FormattedEditor = Html.component({
 						Textarea(h, {
 							class: cn(
 								TEXT,
-								'max-h-none rounded-none border-0 shadow-none read-only:opacity-100 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent'
+								'resize-none rounded-none border-0 shadow-none read-only:opacity-100 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent'
 							),
 							value: text,
 							readonly: busy,

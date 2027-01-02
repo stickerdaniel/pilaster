@@ -10,10 +10,10 @@ import { drawMarkup } from '../markup/on-demand.ts';
 import { Formatted } from './on-demand.ts';
 
 export const BOX =
-	'@container flex min-w-0 flex-col rounded-md border border-input shadow-xs transition-field-colors dark:bg-input/30';
+	'@container flex min-w-0 flex-col rounded-md border border-input shadow-xs transition-[color,box-shadow] dark:bg-input/30';
 
 export const BAR =
-	'sticky top-(--bar-height,0px) flex min-h-11.25 items-center gap-0.5 rounded-t-[calc(var(--radius-md)-1px)] border-b bg-background p-1.5 dark:bg-[linear-gradient(--alpha(var(--input)/30%)_0_0)]';
+	'sticky top-(--bar-height,0px) flex min-h-11.25 items-center gap-0.5 rounded-t-[calc(var(--radius-md)-1px)] border-b bg-background p-1.5 text-foreground dark:bg-[linear-gradient(--alpha(var(--input)/30%)_0_0)]';
 
 export const TEXT =
 	'min-h-26 px-3.5 pt-3 pb-4 text-base/6.25 outline-hidden select-text md:text-sm/5.5';

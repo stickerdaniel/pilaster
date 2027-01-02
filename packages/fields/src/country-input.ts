@@ -1,5 +1,5 @@
 import type { Html } from 'effect/ui/html';
-import { Combobox, Field, NativeSelect } from '#repo/components/internal';
+import { cn, Combobox, Field, NativeSelect } from '#repo/components/internal';
 import { countriesIn } from '#repo/core/internal';
 import { nameOf } from './country.ts';
 import { pageLanguage } from './page-language.ts';
@@ -22,6 +22,7 @@ export const CountryInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
 			h,
 			options,
 			NativeSelect(h, {
+				class: cn('w-full', draft === '' && '[&>select]:text-muted-foreground'),
 				id,
 				autocomplete: field.autofill,
 				placeholder: field.optional || field.nullable ? NONE.label : CHOOSE,

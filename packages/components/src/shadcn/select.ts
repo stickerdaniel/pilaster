@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { SELECT_TEXT } from './choosing-classes.ts';
+import { SELECT_ICON, SELECT_TEXT } from '../choosing-classes.ts';
 import { ChevronDownIcon, Icon } from './icon.ts';
 import { hasChoosing, WholeSelect } from './late-choosing.ts';
 import { Kept, UNTOUCHED, Waiting } from './waiting.ts';
@@ -73,17 +73,18 @@ export const Select = Html.component({
 				disabled: h.props.disabled ?? false,
 				readonly: h.props.readonly ?? false,
 				invalid: h.props.invalid ?? false,
-				describedBy: h.props.describedBy
+				describedBy: h.props.describedBy,
+				empty: isEmpty
 			},
 			slots: {
 				face: [
 					h.span
 						.class(SELECT_TEXT)
-						.attrs({ 'data-slot': 'select-value', 'data-placeholder': isEmpty ? '' : undefined })
+						.attr('data-slot', 'select-value')
 						.children(
 							isEmpty ? placeholder : (items.find((item) => item.value === value)?.label ?? value)
 						),
-					Icon(h, ChevronDownIcon, 'text-muted-foreground')
+					Icon(h, ChevronDownIcon, SELECT_ICON)
 				]
 			},
 			onEmit: {

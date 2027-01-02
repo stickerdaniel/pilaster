@@ -467,6 +467,31 @@ test('"Start over" brings back the shop, Ada and the theme of the device', async
 	expect(await page.evaluate(() => localStorage.getItem('admin/theme'))).toBeNull();
 });
 
+test('a visitor whose browser blocks storage uses the shop, and a reload forgets their choices', async ({
+	page,
+	address
+}) => {
+	await page.addInitScript(() =>
+		Object.defineProperty(window, 'localStorage', {
+			get: () => {
+				throw new DOMException('Access is denied for this document.', 'SecurityError');
+			}
+		})
+	);
+	await page.emulateMedia({ colorScheme: 'light' });
+	await open(page, address);
+	await expect(heading(page, 'Sales')).toBeVisible();
+	await openFeature(page, 'The rights of a second person');
+	await isGrace(page);
+	await page.locator('#sidebar').getByRole('button', { name: 'Grace' }).click();
+	await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+	await expect(page.locator('html')).toHaveClass(/dark/);
+	await page.reload();
+	await expect(page.locator('#sidebar')).toContainText('Ada');
+	await expect(heading(page, 'Products')).toBeVisible();
+	await expect(page.locator('html')).not.toHaveClass(/dark/);
+});
+
 test('a visitor who signs out finds the way back, and Grace too', async ({ page, address }) => {
 	await open(page, address);
 	await openFeature(page, 'The rights of a second person');
@@ -537,7 +562,10 @@ test.describe('on a phone', () => {
 		await open(page, address, 'orders');
 		await expect(heading(page, 'Orders')).toBeVisible();
 		const width = () => page.evaluate(() => document.documentElement.scrollWidth);
-		expect(await width()).toBe(320);
+		for (const wide of [360, 361, 365, 320]) {
+			await page.setViewportSize({ width: wide, height: 640 });
+			expect(await width()).toBe(wide);
+		}
 		for (const name of ['Features', 'Only you see this', 'Code']) {
 			const button = bar(page).getByRole('button', { name, exact: true });
 			await expect(button).toBeInViewport({ ratio: 1 });

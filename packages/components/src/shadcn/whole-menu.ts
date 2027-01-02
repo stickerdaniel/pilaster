@@ -173,7 +173,7 @@ export const WholeMenu = Html.component({
 															element: h.div.class(
 																cn(
 																	MENU_ITEM,
-																	'data-[variant=destructive]:text-destructive-text data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
+																	'data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
 																	'max-w-64 wrap-anywhere whitespace-normal',
 																	note !== undefined && 'flex-col items-start gap-0.5',
 																	atFoot && [FOOT, items.length > 1 && 'w-0 min-w-full']

@@ -176,6 +176,68 @@ for (const key of ['F6', 'Escape'])
 		await expect(message(page)).toHaveCount(key === 'F6' ? 1 : 0);
 	});
 
+const leaveCellForMessages = (page: Page, when: 'before' | 'after') =>
+	page.evaluate(async (when) => {
+		const press = (key: string) =>
+			(document.activeElement ?? document.body).dispatchEvent(
+				new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+			);
+		if (when === 'before') {
+			press('Escape');
+			press('F6');
+			return;
+		}
+		const { focus } = HTMLElement.prototype;
+		const cellWouldTakeFocus = new Promise<void>((resolve) => {
+			HTMLTableCellElement.prototype.focus = () => resolve();
+		});
+		press('Escape');
+		await cellWouldTakeFocus;
+		HTMLTableCellElement.prototype.focus = focus;
+		if (document.activeElement !== document.body) throw new Error('The focus is still in the page');
+		press('F6');
+	}, when);
+
+for (const key of ['F6', 'Escape'])
+	for (const when of ['before', 'after'] as const)
+		test(`${key} leads back to the cell that a person left ${when} its field was gone`, async ({
+			page,
+			start
+		}) => {
+			await open(page, await start(long), { path: '/repairs' });
+			await costIn(page, 0).focus();
+			await page.keyboard.press('Enter');
+			await page.keyboard.type('4321');
+			await page.keyboard.press('Enter');
+			await expect(undo(page)).toBeVisible();
+			await expect(costIn(page, 1).locator('input')).toBeFocused();
+			await leaveCellForMessages(page, when);
+			await expect(messages(page)).toBeFocused();
+			await expect(costIn(page, 1).locator('input')).toHaveCount(0);
+			await tabTo(undo(page));
+			await page.keyboard.press(key);
+			await expect(costIn(page, 1)).toBeFocused();
+			await expect(message(page)).toHaveCount(key === 'F6' ? 1 : 0);
+		});
+
+test('F6 leads back to the title of the row that a person left before its field was gone', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(long), { path: '/repairs' });
+	await changeCost(page, 0);
+	await keepMessage(page);
+	const title = page.locator('tbody tr').nth(2).locator('[data-row-link]');
+	await title.focus();
+	await page.keyboard.press('F2');
+	await expect(page.locator('tbody tr').nth(2).getByRole('textbox')).toBeFocused();
+	await leaveCellForMessages(page, 'before');
+	await expect(messages(page)).toBeFocused();
+	await expect(title).toBeVisible();
+	await page.keyboard.press('F6');
+	await expect(title).toBeFocused();
+});
+
 test('without a message F6 stays with the browser', async ({ page, start }) => {
 	await open(page, await start(long), { path: '/repairs' });
 	await costIn(page, 0).focus();

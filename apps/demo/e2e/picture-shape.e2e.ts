@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib';
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, set, test, type Demo } from './demo.ts';
+import { open, set, tabTo, test, type Demo } from './demo.ts';
 import { fingerOn, swipe } from './finger.ts';
 import { catchPickers } from './picker.ts';
 import { BLUE_AVIF, CLEAR_WEBP, MOVING_GIF } from './samples.ts';
@@ -624,4 +624,32 @@ test('a browser that has no room to cut a photo asks for a smaller one', async (
 	await expect(single(page).getByRole('alert')).toHaveText(
 		'large.jpg: This browser cannot cut the picture. Choose a smaller one.'
 	);
+});
+
+test.describe('on a touch screen', () => {
+	test.use({ hasTouch: true });
+
+	test('a person sees the focus on the size and moves it with a press below the line', async ({
+		page,
+		few
+	}) => {
+		await start(page, few);
+		await choose(page, 'Choose picture', await photoOf(page, 'bench.jpg'));
+		await tabTo(size(page));
+		const thumb = dialog(page).locator('[data-slot=slider-thumb]');
+		await expect
+			.poll(() => thumb.evaluate((node) => getComputedStyle(node).boxShadow))
+			.toContain('0px 0px 0px 4px');
+		await page.emulateMedia({ forcedColors: 'active' });
+		await expect(thumb).toHaveCSS('outline-style', 'solid');
+		await page.emulateMedia({ forcedColors: 'none' });
+		const line = await dialog(page).locator('[data-slot=slider-track]').boundingBox();
+		if (!line) throw new Error('no line');
+		const middle = line.x + line.width / 2;
+		await page.mouse.click(middle, line.y + line.height / 2 + 17);
+		await expect(size(page)).toHaveValue('50');
+		const knob = await thumb.boundingBox();
+		if (!knob) throw new Error('no knob');
+		expect(Math.abs(knob.x + knob.width / 2 - middle)).toBeLessThan(2);
+	});
 });

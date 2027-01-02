@@ -81,7 +81,7 @@ export const keptWith = (mine: Kept, stored: Kept): Kept => ({
 	...keptAfter(stored, OPENED_VIEWS, mine[OPENED_VIEWS] ?? {}),
 	...Object.fromEntries(
 		Object.entries(mine).filter(
-			([key, choice]) => isInTab(key) || (key in stored && askedAt(choice) > askedAt(stored[key]))
+			([key, choice]) => isInTab(key) || askedAt(choice) > askedAt(stored[key])
 		)
 	)
 });
