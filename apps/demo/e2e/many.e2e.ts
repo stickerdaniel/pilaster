@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { open, quotedSet, set, tabTo, test } from './demo.ts';
+import { holdBack, open, quotedSet, set, tabTo, test } from './demo.ts';
 
 const eight = {
 	...quotedSet,
@@ -52,6 +52,31 @@ for (const width of [1440, 390])
 		await expect(status(page)).toHaveCount(0);
 		await page.keyboard.press('Space');
 		await expect(status(page)).toHaveText('8 of 8 repairs selected');
+	});
+
+for (const [way, selectAll] of [
+	['the box', (page: Page) => headBox(page).click()],
+	['Ctrl A', (page: Page) => page.keyboard.press('Control+a')]
+] as const)
+	test(`a person selects all rows with ${way} before the list has its number`, async ({
+		page,
+		start
+	}) => {
+		const number = await holdBack(page, 'RepairCount');
+		await open(page, await start(eight), { path: '/repairs' });
+		await expect(boxes(page)).toHaveCount(8);
+		await expect.poll(() => number.held.length).toBeGreaterThan(0);
+		await boxes(page).first().focus();
+		await selectAll(page);
+		await expect(page.getByRole('status').filter({ hasText: /^All repairs$/ })).toBeVisible();
+		await expect(ticked(page)).toHaveCount(8);
+		await expect(headBox(page)).toBeChecked();
+		await boxes(page).first().click();
+		await expect(headBox(page)).toHaveAttribute('aria-checked', 'mixed');
+		await boxes(page).first().click();
+		number.release();
+		await expect(status(page)).toHaveText('8 of 8 repairs selected');
+		await expect(headBox(page)).toBeChecked();
 	});
 
 test('a click beside a box ticks it, and the focus returns from the question to Actions', async ({
