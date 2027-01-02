@@ -1,54 +1,20 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
-import { build, preview, type Plugin } from 'vite';
-import { publish } from '../../public-demo/site.ts';
+import { openBuilt } from '../../public-demo/preview.ts';
 import { test as onTestDay } from './day.ts';
 import { signOut } from './demo.ts';
 import { catchPickers } from './picker.ts';
 
 const ROOT = join(import.meta.dirname, '../../..');
-const APP = join(ROOT, 'apps/public-demo');
-
-const headersIn = (text: string) =>
-	text
-		.trim()
-		.split('\n\n')
-		.map((rule) => {
-			const [path = '', ...lines] = rule.split('\n');
-			return { path, headers: lines.map((line) => line.trim().split(/: (.*)/, 2)) };
-		});
-
-const sends = (rules: ReturnType<typeof headersIn>): Plugin => ({
-	name: 'headers',
-	configurePreviewServer: ({ middlewares }) =>
-		void middlewares.use(({ url = '' }, answer, next) => {
-			for (const { path, headers } of rules)
-				if (path === url || (path.endsWith('*') && url.startsWith(path.slice(0, -1))))
-					for (const [name = '', value = ''] of headers) answer.setHeader(name, value);
-			next();
-		})
-});
 
 const test = onTestDay.extend<object, { address: string }>({
 	address: [
 		async ({}, use) => {
-			const site = await mkdtemp(join(tmpdir(), 'public-demo-'));
-			const options = { root: APP, logLevel: 'warn' } as const;
-			await build({ ...options, build: { outDir: join(site, 'demo'), emptyOutDir: true } });
-			await publish(site);
-			const server = await preview({
-				...options,
-				base: '/',
-				build: { outDir: site },
-				plugins: [sends(headersIn(await readFile(join(site, '_headers'), 'utf8')))],
-				preview: { host: '127.0.0.1', port: 0 }
-			});
-			await use(`${server.resolvedUrls?.local[0] ?? ''}demo/`);
-			await server.close();
-			await rm(site, { recursive: true });
+			const { address, close } = await openBuilt();
+			await use(address);
+			await close();
 		},
 		{ scope: 'worker' }
 	]

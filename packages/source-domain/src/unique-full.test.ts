@@ -9,6 +9,7 @@ import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { Journal } from './store.ts';
 import { endingBefore } from './testing/ending.ts';
+import { eventually } from './testing/erasing.ts';
 import { writingTo } from './testing/log.ts';
 import {
 	clubOn,
@@ -133,6 +134,14 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 		});
 		const standOf = ({ ada }: OpenMembers, id: string) =>
 			Effect.map(ada.PilasterRunAnswer({ id }), ({ stands }) => stands);
+		const bothWork = (club: OpenMembers) =>
+			Effect.forEach(['import-members', 'many'], (id) =>
+				eventually(standOf(club, id), ({ _tag }) => _tag !== 'Waiting')
+			);
+		const NOTHING_DONE = [
+			{ _tag: 'Working', done: 0 },
+			{ _tag: 'Working', done: 0 }
+		];
 
 		test('an import and a run over many wait for the rows, and leave out no record', () =>
 			timed((jump) =>
@@ -148,12 +157,9 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					yield* refused(club, jump);
 					yield* jump('11 minutes');
 					expect(yield* sentWhileFilling(club)).toEqual([null, null]);
+					yield* bothWork(club);
 					yield* Effect.sleep('3 seconds');
-					expect(yield* standOf(club, 'import-members')).toMatchObject({
-						_tag: 'Working',
-						done: 0
-					});
-					expect(yield* standOf(club, 'many')).toMatchObject({ _tag: 'Working', done: 0 });
+					expect(yield* bothWork(club)).toMatchObject(NOTHING_DONE);
 					yield* Latch.open(rows);
 					expect(yield* club.ended('import-members')).toMatchObject({ done: 2, leftOut: [] });
 					expect(yield* club.ended('many')).toMatchObject({ done: 1, leftOut: [] });
@@ -168,11 +174,7 @@ describe.concurrent.each(SORTS.filter(({ crew }) => crew === null))(
 					const club = yield* serve({ version: 1, isEarly: true, storeOver: withoutJournal });
 					yield* refused(club, jump);
 					yield* sentWhileFilling(club);
-					yield* Effect.sleep('1 second');
-					expect(yield* standOf(club, 'import-members')).toMatchObject({
-						_tag: 'Working',
-						done: 0
-					});
+					expect(yield* bothWork(club)).toMatchObject(NOTHING_DONE);
 					yield* jump('5 minutes');
 					const text = `The list of ${sort.name.toLowerCase()}s is still being filled. Try again in a few minutes.`;
 					expect(yield* club.ended('import-members')).toMatchObject({

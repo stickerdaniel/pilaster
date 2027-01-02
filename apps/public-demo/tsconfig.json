@@ -12,5 +12,5 @@
 			"effect/*": ["./node_modules/effect/dist/*"]
 		}
 	},
-	"include": ["*.ts", "src"]
+	"include": ["*.ts", "properties", "src"]
 }
