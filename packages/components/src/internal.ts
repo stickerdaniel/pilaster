@@ -158,7 +158,7 @@ export { UploadIcon } from './upload-icon.ts';
 export { CameraIcon, CropIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './file-icons.ts';
 export { UserIcon, UsersIcon } from './people-icons.ts';
 export { Input } from './shadcn/input.ts';
-export { Kbd } from './kbd.ts';
+export { Kbd } from './shadcn/kbd.ts';
 export { MultiCombobox } from './multi-combobox.ts';
 export { newRow } from './new-row.ts';
 export { NativeSelect } from './shadcn/native-select.ts';

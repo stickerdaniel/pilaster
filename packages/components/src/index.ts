@@ -57,7 +57,7 @@ export { DownloadIcon } from './download-icon.ts';
 export { CameraIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './file-icons.ts';
 export { Input } from './shadcn/input.ts';
 export { KeyIcon } from './key-icon.ts';
-export { Kbd } from './kbd.ts';
+export { Kbd } from './shadcn/kbd.ts';
 export { Popover, PopoverContent } from './shadcn/popover.ts';
 export { Progress } from './shadcn/progress.ts';
 export {

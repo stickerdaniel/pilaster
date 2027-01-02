@@ -1,15 +1,17 @@
 import type * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import type { Scope } from 'effect/Scope';
-import { databaseOf, eventually } from './erasing.ts';
+import { databaseForgettingRuns, eventually } from './erasing.ts';
 import { SECRET } from './shop.ts';
 import { openSupplying, type OpenSupplying } from './supplies.ts';
 
 type Serving = NonNullable<Parameters<typeof openSupplying>[0]>;
 
-export const openSupplies = databaseOf<Omit<Serving, 'store' | 'host'>, OpenSupplying, unknown>(
-	openSupplying as never
-);
+export const openSupplies = databaseForgettingRuns<
+	Omit<Serving, 'store' | 'host'>,
+	OpenSupplying,
+	unknown
+>(openSupplying as never);
 export type Supplies = Effect.Success<ReturnType<typeof openSupplies>>;
 export type Client = OpenSupplying['ada'];
 export type Scenario<A, E> = (database: Supplies) => Effect.Effect<A, E, Scope>;

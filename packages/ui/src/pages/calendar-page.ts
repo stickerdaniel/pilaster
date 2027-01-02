@@ -1185,7 +1185,7 @@ export const calendarPageOf = (
 												Button(h, {
 													variant: 'ghost',
 													size: 'icon-sm',
-													class: 'absolute top-6.5 right-2 size-10',
+													class: 'absolute top-4 right-2 size-10',
 													element: drawer.close(h.button)
 												})
 													.attr('aria-label', 'Close')

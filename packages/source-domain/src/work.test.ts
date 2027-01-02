@@ -14,6 +14,7 @@ import {
 	PilasterRunNotYours,
 	RecordStore
 } from './index.ts';
+import { eventually } from './testing/erasing.ts';
 import {
 	csvOf,
 	lineOf,
@@ -186,14 +187,14 @@ describe.each([
 							)
 					}
 				},
-				({ ada, change, directory, ended, stock }) =>
+				({ ada, change, directory, ended, rows, settled, stock }) =>
 					Effect.gen(function* () {
 						yield* stock(SHELF.slice(0, 3));
 						directory.isAway = true;
 						yield* ada.StockText({ id: 'closed', of: 'all' });
 						change('ada', { lacks: [right] });
 						directory.isAway = false;
-						yield* Effect.sleep('2500 millis');
+						yield* settled(rows.ended('closed'), Boolean, '20 seconds');
 						change('ada', { lacks: [] });
 						expect(yield* ended('closed')).toEqual({
 							how: 'stopped',
@@ -307,7 +308,7 @@ describe.each([
 							)
 					}
 				},
-				({ ada, change, ended, settled, stock, storage }) =>
+				({ ada, change, ended, rows, settled, stock, storage }) =>
 					Effect.gen(function* () {
 						yield* stock(SHELF.slice(0, 2));
 						yield* ada.StockFile({ id: 'cut', of: 'all' });
@@ -316,7 +317,7 @@ describe.each([
 							Boolean
 						);
 						change('ada', { lacks: [right] });
-						yield* Effect.sleep('2500 millis');
+						yield* settled(rows.ended('cut'), Boolean, '20 seconds');
 						change('ada', { lacks: [] });
 						expect(yield* ended('cut')).toEqual({ how: 'stopped', reason: { _tag: 'RightGone' } });
 						expect(yield* ada.PilasterResult({ id: 'cut' })).toBeNull();
@@ -907,19 +908,33 @@ test('a work that dies each time has failed within a minute and a half', () =>
 		})
 	));
 
+const inRounds = () => {
+	let rounds = 0;
+	return {
+		forever: (each: Effect.Effect<void>) =>
+			each.pipe(
+				Effect.andThen(Effect.promise(() => new Promise((done) => setTimeout(done, 20)))),
+				Effect.andThen(Effect.sync(() => void (rounds += 1))),
+				Effect.forever
+			),
+		another: Effect.suspend(() => {
+			const before = rounds;
+			return eventually(
+				Effect.sync(() => rounds),
+				(now) => now > before + 1
+			);
+		})
+	};
+};
+
 test('a work that says nothing for ten minutes has failed, and one that says something goes on', () => {
 	let says = true;
+	const { forever, another } = inRounds();
 	return inTime(
 		Effect.gen(function* () {
 			const { ada, ended, settled, time } = yield* openReports({
 				does: {
-					text: (_, run) =>
-						Effect.forever(
-							Effect.andThen(
-								Effect.suspend(() => (says ? run.progress(1, 2) : Effect.void)),
-								Effect.promise(() => new Promise((done) => setTimeout(done, 20)))
-							)
-						)
+					text: (_, run) => forever(Effect.suspend(() => (says ? run.progress(1, 2) : Effect.void)))
 				}
 			});
 			yield* ada.StockText({ id: 'silent', of: 'all' });
@@ -927,11 +942,12 @@ test('a work that says nothing for ten minutes has failed, and one that says som
 			yield* settled(stands, ({ _tag }) => _tag === 'Working');
 			for (let nine = 0; nine < 3; nine += 1) {
 				yield* time.jump('9 minutes');
+				yield* another;
 				yield* Effect.sleep('300 millis');
 				expect(yield* stands).toMatchObject({ _tag: 'Working' });
 			}
 			says = false;
-			yield* Effect.sleep('100 millis');
+			yield* another;
 			yield* time.jump('9 minutes');
 			yield* Effect.sleep('300 millis');
 			expect(yield* stands).toMatchObject({ _tag: 'Working' });
@@ -943,6 +959,7 @@ test('a work that says nothing for ten minutes has failed, and one that says som
 
 test('a work that never ends is stopped after an hour, and the next work goes on', () => {
 	let attempts = 0;
+	const { forever, another } = inRounds();
 	return inTime(
 		Effect.gen(function* () {
 			const { ada, as, ended, settled, time } = yield* openReports({
@@ -950,12 +967,7 @@ test('a work that never ends is stopped after an hour, and the next work goes on
 					text: ({ of }, run) => {
 						if (of === 'short') return Effect.succeed('short');
 						attempts += 1;
-						return Effect.forever(
-							Effect.andThen(
-								run.progress(1, 2),
-								Effect.promise(() => new Promise((done) => setTimeout(done, 20)))
-							)
-						);
+						return forever(run.progress(1, 2));
 					}
 				}
 			});
@@ -964,6 +976,7 @@ test('a work that never ends is stopped after an hour, and the next work goes on
 			yield* settled(stands, ({ _tag }) => _tag === 'Working');
 			for (let nine = 0; nine < 6; nine += 1) {
 				yield* time.jump('9 minutes');
+				yield* another;
 				yield* Effect.sleep('300 millis');
 				expect(yield* stands).toMatchObject({ _tag: 'Working' });
 			}
@@ -982,9 +995,11 @@ test('a work that waits for the directory of people goes on when it answers agai
 		Effect.gen(function* () {
 			const waits = { until: () => {} };
 			const asked = new Promise<void>((done) => (waits.until = done));
+			const begun = Latch.makeUnsafe(false);
 			const { ada, directory, ended, stock } = yield* openReports({
 				does: {
 					text: Effect.fnUntraced(function* (_, run) {
+						yield* Latch.open(begun);
 						yield* Effect.promise(() => asked);
 						return (yield* counted(run)).costs;
 					})
@@ -992,7 +1007,7 @@ test('a work that waits for the directory of people goes on when it answers agai
 			});
 			yield* stock(SHELF.slice(0, 2));
 			yield* ada.StockText({ id: 'waits', of: 'all' });
-			yield* Effect.sleep('1500 millis');
+			yield* Latch.await(begun);
 			directory.isAway = true;
 			waits.until();
 			yield* Effect.sleep('1500 millis');

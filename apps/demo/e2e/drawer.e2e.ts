@@ -1,4 +1,5 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { atNow, block, CALENDAR, drawnWeek } from './calendar.ts';
 import { open, set, standsStill, test } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
@@ -54,3 +55,29 @@ test('a drawer stands on the keyboard of a phone and fits above it', async ({ pa
 	);
 	await expect.poll(edges).toEqual({ bottom: PHONE.height - KEYBOARD, isBelowTheTop: true });
 });
+
+const crosses = {
+	'a card': (page: Page) => block(page, /^Client visit, Loft/).click(),
+	'a new entry': (page: Page) =>
+		page.locator('[data-column][data-name="Harbor Room"]').click({ position: { x: 30, y: 800 } }),
+	'the small month': (page: Page) => page.getByRole('button', { name: 'Month and rooms' }).click()
+};
+
+for (const [name, show] of Object.entries(crosses))
+	test(`the cross of ${name} in the calendar stands in the line of its title`, async ({
+		page,
+		start
+	}) => {
+		await atNow(page);
+		await open(page, await start(drawnWeek), { path: CALENDAR });
+		await show(page);
+		await expect(drawer(page)).toBeVisible();
+		await standsStill(page);
+		const middleOf = async (part: Locator) => {
+			const box = await part.boundingBox();
+			return box ? box.y + box.height / 2 : Number.NaN;
+		};
+		const cross = await middleOf(drawer(page).getByRole('button', { name: 'Close', exact: true }));
+		const title = await middleOf(drawer(page).getByRole('heading').first());
+		expect(Math.abs(cross - title)).toBeLessThanOrEqual(4);
+	});

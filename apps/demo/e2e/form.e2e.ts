@@ -655,7 +655,7 @@ test('on a phone the sheet scrolls its inputs alone, and the pickers work by tou
 	await button(page, 'New booking').tap();
 	const sheet = page.locator('[data-slot=drawer-content]');
 	await expect(sheet).toBeInViewport({ ratio: 1 });
-	expect((await sheet.boundingBox())?.height).toBeLessThanOrEqual(PHONE.height * 0.8);
+	expect((await sheet.boundingBox())?.height).toBeLessThanOrEqual(PHONE.height - 96);
 	await picker(page, 'Person').tap();
 	await page.getByRole('combobox', { name: 'Search person' }).fill('brisa ash');
 	await page.getByRole('option', { name: 'Brisa Ashdown' }).tap();

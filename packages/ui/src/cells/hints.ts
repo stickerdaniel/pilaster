@@ -4,7 +4,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Tooltip, TooltipContent } from '#repo/components/internal';
+import { Kbd, Tooltip, TooltipContent } from '#repo/components/internal';
 import { CELL, CellSpot, CHANGE, keyOf } from './cells.ts';
 import { spotOf } from './watch-cells.ts';
 
@@ -101,15 +101,7 @@ export const CellHints = Html.component({
 						view: (tooltip) =>
 							TooltipContent(h, tooltip)
 								.attr('aria-hidden', 'true')
-								.children(
-									hint.text,
-									hint.press !== '' &&
-										h.kbd
-											.class(
-												'ml-2 -mr-1.5 rounded-md bg-background/20 px-1.5 py-0.5 font-sans font-medium'
-											)
-											.children(hint.press)
-								)
+								.children(hint.text, hint.press !== '' && Kbd(h).children(hint.press))
 					})
 			)
 });

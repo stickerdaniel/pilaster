@@ -124,7 +124,7 @@ class ProductRecord extends Records.Aggregate('Product', {
 			rule.asked.push(product.id);
 			rule.askers.push((yield* Asker).name);
 			if (rule.dies(product)) return yield* Effect.die('The rule itself is broken');
-			if (rule.hangs(product)) return yield* Effect.never;
+			while (rule.hangs(product)) yield* Effect.sleep('20 millis');
 			yield* Effect.sleep(rule.takes);
 			if (product.locked) return yield* new ProductLocked();
 			if (campaign === 'half price') return yield* new PriceBelowCost({ cost: 7 });
