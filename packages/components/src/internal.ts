@@ -64,6 +64,7 @@ export {
 	isInPlace,
 	type DialogParts
 } from './shadcn/dialog.ts';
+export { RAISED } from './shadcn/over-page.ts';
 export { Drawer, DrawerContent, DrawerHandle } from './shadcn/drawer.ts';
 export { DropdownMenu } from './shadcn/dropdown-menu.ts';
 export { Field, FieldNotes, labelOf, leftOf, MissingBadge, noteOf } from './shadcn/field.ts';

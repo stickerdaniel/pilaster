@@ -21,7 +21,8 @@ import {
 	Icon,
 	PopupPortal,
 	Skeleton,
-	XIcon
+	XIcon,
+	RAISED
 } from '#repo/components/internal';
 import type { NoticeOpens, OwnRun } from '#repo/core/internal';
 import { fullTime, isSameDay, pastDay, timeSince } from '#repo/fields/internal';
@@ -464,7 +465,8 @@ export const NoticesPanel = Html.component({
 							.popup(
 								h.div.class(
 									cn(
-										'fixed top-3 z-50 flex max-h-[calc(100dvh-1.5rem)] w-100 flex-col overflow-hidden rounded-xl bg-background text-sm text-foreground shadow-lg ring-1 ring-foreground/10 outline-hidden transition-opacity duration-100 select-text data-ending-style:opacity-0 data-starting-style:opacity-0',
+										RAISED,
+										'fixed top-3 z-50 flex max-h-[calc(100dvh-1.5rem)] w-100 flex-col overflow-hidden rounded-xl text-sm shadow-lg ring-1 ring-foreground/10 outline-hidden transition-opacity duration-100 select-text data-ending-style:opacity-0 data-starting-style:opacity-0',
 										shape === 'narrow' ? 'left-10' : 'left-70'
 									)
 								)

@@ -42,3 +42,16 @@ for (const colorScheme of ['light', 'dark'] as const)
 		for (const ground of ['--background', '--card', '--sidebar'])
 			expect(await contrastOf(page, GLOW, `var(${ground})`), ground).toBeGreaterThan(3);
 	});
+
+test('a person tells a question from the page behind it in the dark look', async ({
+	page,
+	full
+}) => {
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await open(page, full, { path: '/locations/new' });
+	await page.getByLabel('Name', { exact: true }).fill('Amber Attic');
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	const question = page.getByRole('alertdialog', { name: 'Discard what you typed?' });
+	const surface = await question.evaluate((node) => getComputedStyle(node).backgroundColor);
+	expect(await contrastOf(page, surface, 'var(--background)')).toBeGreaterThan(1.1);
+});
