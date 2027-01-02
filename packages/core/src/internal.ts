@@ -64,14 +64,8 @@ export type {
 export { CALENDAR_PARTS } from './calendar.ts';
 export { unguarded } from './cell.ts';
 export { labelOf } from './choice.ts';
-export {
-	missingText,
-	NO_CHECKS,
-	readIssues,
-	unfitIn,
-	type RecordChecks,
-	type Unfit
-} from './check.ts';
+export { NO_CHECKS, readIssues, type RecordChecks } from './check.ts';
+export { missingText, unfitIn, type Unfit } from './unfit.ts';
 export {
 	addressFields,
 	ALL_ROWS,

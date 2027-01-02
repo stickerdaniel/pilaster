@@ -3,10 +3,13 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { MultiCombobox, NEW } from '#repo/components/internal';
+import { Field, MultiCombobox, NEW } from '#repo/components/internal';
 import { labelOfList, languageOf } from '#repo/core/internal';
 import { Choice, isRefused, ReadAgain, ReadChoices } from './choices.ts';
-import { Language, Offered } from './parts.ts';
+import { draftOf } from './list.ts';
+import { controlOf, Language, LockedInput, Offered } from './parts.ts';
+import { entriesIn, idsIn } from './relations.ts';
+import type { Entered } from './type.ts';
 
 const Ids = Schema.Array(Schema.String);
 const Taken = Schema.Struct({ form: Schema.String, choice: Choice });
@@ -44,7 +47,7 @@ const askedWith = (
 	...(other !== undefined && { other })
 });
 
-export const RelationsPicker = Html.component({
+const RelationsPicker = Html.component({
 	name: 'RelationsPicker',
 	props: Schema.Struct({
 		id: Schema.String,
@@ -161,3 +164,52 @@ export const RelationsPicker = Html.component({
 		});
 	}
 });
+
+export const RelationsInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
+	if (entered.readOnly) return LockedInput(h, entered);
+	const {
+		field,
+		id,
+		draft,
+		label,
+		languages,
+		resource,
+		form,
+		other,
+		busy,
+		autofocus,
+		onChange,
+		onOpen
+	} = entered;
+	const { options, invalid, describedBy } = controlOf(entered);
+	return Field(
+		h,
+		options,
+		RelationsPicker(h, {
+			key: field.id,
+			props: {
+				id,
+				resource,
+				form,
+				field: field.id,
+				title: field.title,
+				other,
+				languages,
+				chosen: entriesIn({ value: idsIn(draft), label }).map(({ id, name }) => ({
+					id,
+					label: name
+				})),
+				most: field.most,
+				readonly: busy,
+				invalid,
+				describedBy,
+				autofocus,
+				offer: entered.offer
+			},
+			onEmit: {
+				Opened: () => onOpen?.(),
+				Picked: ({ ids, label }) => onChange(draftOf(ids), label)
+			}
+		})
+	);
+};

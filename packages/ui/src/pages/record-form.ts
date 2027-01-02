@@ -75,7 +75,7 @@ import {
 } from '../files/uploads.ts';
 import { NO_ANSWER_YET, Surface, UNANSWERED } from '../action/surface.ts';
 import { warnBeforeClosing } from '../action/warn-before-closing.ts';
-import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus.ts';
+import { ArriveAtPlace, FocusFirstInput, FocusInput } from '../focus-in-form.ts';
 import { StartAnswer, StartRun } from '../resource/panel-queries.ts';
 import { Attempt } from '../resource/resource-queries.ts';
 import type { copiedFrom as CopiedFrom } from './copied.ts';

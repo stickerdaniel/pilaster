@@ -14,7 +14,7 @@ import {
 } from '#repo/components/internal';
 import { countriesIn, narrowingIn } from '#repo/core/internal';
 import { pageLanguage, type ReadChoices } from '#repo/fields/internal';
-import { FocusFirstInput } from '../focus.ts';
+import { FocusFirstInput } from '../focus-in-form.ts';
 import type { Kit } from '../pages/kit.ts';
 import { FilterList, type FilterItem } from './filter-list.ts';
 import { FILLED, filterOptionsOf } from './filter-options.ts';

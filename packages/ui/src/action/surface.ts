@@ -24,12 +24,12 @@ import {
 } from '#repo/components/internal';
 import { WhoIsHere } from '#repo/core/internal';
 import {
-	Focus,
 	FocusFirstClash,
 	FocusInPlace,
 	KeepFocusInSight,
 	WatchBarHeight
-} from '../focus.ts';
+} from '../focus-in-form.ts';
+import { Focus } from '../focus.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
 import { whoEdits } from '../pages/who-edits.ts';
 import { awaitsDrawer, lateDrawer, loadDrawer, NARROW } from './late-drawer.ts';

@@ -1,8 +1,7 @@
-import { ClippedText, Field } from '#repo/components/internal';
+import { ClippedText } from '#repo/components/internal';
 import { inOrder, languageOf, namesIn } from '#repo/core/internal';
 import { draftOf, listType, type List } from './list.ts';
-import { Chips, controlOf, LockedInput, TextSkeleton } from './parts.ts';
-import { RelationsPicker } from './relations-picker.ts';
+import { Chips, LockedInput, TextSkeleton } from './parts.ts';
 import type { FieldType, Shown } from './type.ts';
 
 export const idsIn = (draft: string): List => {
@@ -47,54 +46,7 @@ export const relations: FieldType<List> = {
 			})),
 			shown.target
 		),
-	input: (h, entered) => {
-		if (entered.readOnly) return LockedInput(h, entered);
-		const {
-			field,
-			id,
-			draft,
-			label,
-			languages,
-			resource,
-			form,
-			other,
-			busy,
-			autofocus,
-			onChange,
-			onOpen
-		} = entered;
-		const { options, invalid, describedBy } = controlOf(entered);
-		return Field(
-			h,
-			options,
-			RelationsPicker(h, {
-				key: field.id,
-				props: {
-					id,
-					resource,
-					form,
-					field: field.id,
-					title: field.title,
-					other,
-					languages,
-					chosen: entriesIn({ value: idsIn(draft), label }).map(({ id, name }) => ({
-						id,
-						label: name
-					})),
-					most: field.most,
-					readonly: busy,
-					invalid,
-					describedBy,
-					autofocus,
-					offer: entered.offer
-				},
-				onEmit: {
-					Opened: () => onOpen?.(),
-					Picked: ({ ids, label }) => onChange(draftOf(ids), label)
-				}
-			})
-		);
-	},
+	input: LockedInput,
 	draft: (value) => draftOf([...value].sort()),
 	parse: (draft, { nullable }) => (draft === '' && nullable ? undefined : idsIn(draft))
 };
