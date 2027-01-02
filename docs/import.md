@@ -247,13 +247,13 @@ console.log(await Effect.runPromise(restock.pipe(Effect.provide(StoreClient))));
 | `unique`                | the values of the record after the import that [no other record may have](fields.md#one-value-one-record), as far as this person sees them  |
 | `refusals` and `reason` | why the row would stay out, for each field and as one sentence                                                                              |
 
-The check answers with what this person may see. A record that is hidden from them leaves no sign, so a row with its SKU reads as new. The import then makes a second record with this SKU. The same happens when the field of `by` is hidden from the person.
+The check answers with what this person may see. A record that is hidden from them leaves no sign, so a row with its SKU reads as new. The import then makes a second record with this SKU. The same happens when the field of `by` is hidden from the person. `unique` has a value that the server makes for each new record, such as a code, only when the row names it.
 
 `names` takes the ID of the other record or its title. When neither fits, one record with this email address, slug or value of `by` does, if the person may see that field.
 
 A row stays out when two records share its SKU, or when a name fits two records. Its reason asks for the ID.
 
-The check asks about each row alone. The page compares `unique` over the whole file, and a script does the same when it has to know the doubles before the start. Three rows that name one [free locker](fields.md#offer-the-records-that-are-still-free) all pass it. The import then saves the first and names the other two among the rows that stayed out. [Limits](limits.md#import-a-file) names how long many such rows take.
+The check asks about each row alone. The page compares `unique` over the whole file, and a script does the same when it has to know the doubles before the start. Both compare the new rows and the rows that change one of these fields, so two records that [share a value from before](fields.md#switch-it-on-later) keep their changes. Three rows that name one [free locker](fields.md#offer-the-records-that-are-still-free) all pass it. The import then saves the first and names the other two among the rows that stayed out. [Limits](limits.md#import-a-file) names how long many such rows take.
 
 ## Rows whose record is there
 

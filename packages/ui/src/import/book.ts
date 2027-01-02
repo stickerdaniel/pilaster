@@ -601,20 +601,12 @@ const summed = (book: Book): Summary => {
 		const among = `${stand} in an earlier line too.`;
 		return { ...placeOf(book, [held]), text, whole: text, among };
 	};
-	const repeatIn = (row: Row, checked: Checked): Fault | undefined => {
-		const { id, key } = checked;
-		const byKey = key === undefined ? undefined : keys.get(key);
-		const line = byKey ?? ids.get(id);
-		if (line === undefined) {
-			if (key !== undefined) keys.set(key, row.line);
-			ids.set(id, row.line);
-			return undefined;
-		}
-		return twiceAt([byKey !== undefined || checked.how === 'key' ? (by ?? ID) : ID], line);
-	};
 	const sharedIn = (row: Row, checked: Checked): Fault | undefined => {
 		const values = soleIn(book, checked);
+		const moved = movedIn(book, checked);
 		const prints = [...taken].flatMap(([sole, lines]) => {
+			if (checked.revision !== null && !sole.fields.some((field) => moved.includes(field)))
+				return [];
 			const print = printOf(sole, values);
 			return print === undefined ? [] : [{ fields: sole.fields, lines, print }];
 		});
@@ -624,6 +616,19 @@ const summed = (book: Book): Summary => {
 		}
 		for (const { lines, print } of prints) lines.set(print, row.line);
 		return undefined;
+	};
+	const repeatIn = (row: Row, checked: Checked): Fault | undefined => {
+		const { id, key } = checked;
+		const byKey = key === undefined ? undefined : keys.get(key);
+		const line = byKey ?? ids.get(id);
+		if (line === undefined) {
+			const shared = sharedIn(row, checked);
+			if (shared) return shared;
+			if (key !== undefined) keys.set(key, row.line);
+			ids.set(id, row.line);
+			return undefined;
+		}
+		return twiceAt([byKey !== undefined || checked.how === 'key' ? (by ?? ID) : ID], line);
 	};
 
 	for (const row of book.rows) {
@@ -647,7 +652,7 @@ const summed = (book: Book): Summary => {
 						else among.set(field, { rows: 1, cells: row.cells, checked });
 					}
 			if (fate === 'new' || fate === 'change') {
-				const fault = repeatIn(row, checked) ?? sharedIn(row, checked);
+				const fault = repeatIn(row, checked);
 				if (fault) {
 					repeated.set(row, fault);
 					fate = 'wrong';

@@ -131,6 +131,22 @@ test('a SKU that stands twice keeps the later rows out and names the line of the
 	]);
 });
 
+test('two new rows that both get one value the record starts with go in once', async () => {
+	const unique = [{ fields: ['price'], exact: [] }];
+	const schema = Admin.keepUse(Schema.Struct({ id: Schema.String, ...FIELDS }), {
+		when: {},
+		derives: {},
+		unique
+	});
+	const book = await bookWith([['Mug'], ['Cup']], ['Name'], { ...takes, schema });
+	answers(book, () => ({ unique: { price: 5 } }));
+	const { counts, groups, faultsOf } = summaryOf(book);
+	expect(counts).toMatchObject({ new: 1, wrong: 1 });
+	expect(groups.flatMap(({ rows }) => rows.flatMap(faultsOf)).map(({ whole }) => whole)).toEqual([
+		'The Price stands in line 2 too.'
+	]);
+});
+
 test('two rows that find one record by its ID and by its SKU go in once', async () => {
 	const book = await bookWith(
 		[
