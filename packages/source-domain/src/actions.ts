@@ -217,98 +217,95 @@ export const misfitText = (
 	return `${name} does not fit ${others}. Choose ${Admin.withArticle(title)} ${wanted}.`;
 };
 
-const refusalsFor = ({ one, other }: Admin.Noun, schema: Admin.RecordSchema): Refusals => {
-	const { fields } = schema;
-	return {
-		RecordExists: {
-			at: ['id'],
-			text: () => `Another ${one} has this ID already. Close this form and create the ${one} again.`
-		},
-		RecordTaken: {
-			at: ({ field }: { readonly field: string }) => [field],
-			text: ({ field, others = [], reason }: Taken) => {
-				if (reason === 'filling')
-					return `The list of ${other} is still being filled. Try again in a few minutes.`;
-				const held = others.map((each) => heldAt(fields, each));
-				const plain = held.filter(({ isReference }) => !isReference);
-				const what = [heldAt(fields, field), ...plain].map(({ title }) => title).join(' and ');
-				const places = held.filter(({ isReference }) => isReference);
-				const where = places.map(({ title }, at) => ` ${at === 0 ? 'in' : 'and'} this ${title}`);
-				return reason === 'archived'
-					? `An archived ${one} has this ${what}${where.join('')}.`
-					: `This ${what} ${plain.length > 0 ? 'are' : 'is'} taken${where.join('')}.`;
-			}
-		},
-		RecordIdRefused: {
-			at: ['id'],
-			text: ({ reason }: { readonly reason: string }) => `A ${one} cannot have this ID: ${reason}.`
-		},
-		RecordMissing: { current: () => null, text: () => `This ${one} is gone.` },
-		OrderChanged: { text: () => 'The list has changed.' },
-		GapFull: { text: () => 'Move both neighbours first.' },
-		RecordArchived: {
-			current: () => ({ archived: true }),
-			text: ({ by }: { readonly by: string }) =>
-				`${by || SOMEBODY} archived it. Nobody can change an archived ${one}.`
-		},
-		RecordNotArchived: {
-			current: () => ({ archived: false }),
-			text: () => `This ${one} is back already, so there is nothing to restore.`
-		},
-		FieldClosed: {
-			at: ({ field }: { readonly field: string }) => [field],
-			text: () => 'You do not have the right to set this.'
-		},
-		RecordOutOfSight: {
-			at: ({ fields }: { readonly fields: readonly string[] }) => fields,
-			text: () => `With this, you could not open the ${one} yourself any more.`
-		},
-		FileRefused: {
-			at: ({ field }: Refused) => [Admin.ownerOf(fields, field)],
-			text: ({ text }: Refused) => text
-		},
-		ReferenceRefused: {
-			each: (refused: Chosen) => refused.chosen.map((each) => ({ ...refused, chosen: [each] })),
-			at: ({ chosen }: Chosen) => chosen.map(({ field }) => field),
-			text: ({ chosen }: Chosen, { label }: Admin.About) =>
-				chosen
-					.map(({ field, id, isRemoved, unfit }) => {
-						if (unfit) return misfitText(schema, field, label(field, id), unfit);
-						return isRemoved
-							? `You can no longer remove ${label(field, id)}. You can still save the rest.`
-							: `${label(field, id)} can no longer be chosen. Choose another one.`;
-					})
-					.join(' ')
-		},
-		LinkExists: {
-			each: (refused: Linked) => refused.chosen.map((each) => ({ ...refused, chosen: [each] })),
-			at: ({ chosen }: Linked) => chosen.map(({ field }) => field),
-			text: ({ chosen }: Linked, { label }: Admin.About) =>
-				chosen
-					.map(({ field, id, other }) =>
-						other
-							? `${label(field, id)} is linked with ${label(other.field, other.id)} already.`
-							: `${label(field, id)} is linked already. Choose another one.`
-					)
-					.join(' ')
-		},
-		RecordUnfit: {
-			each: (unfit: Unfit) => unfit.problems.map((problem) => ({ ...unfit, problems: [problem] })),
-			at: ({ problems }: Unfit) => problems.flatMap(({ fields }) => fields),
-			text: ({ problems }: Unfit) => problems.map(({ text }) => text ?? UNSEEN).join(' ')
-		},
-		ChangedMeanwhile: {
-			current: ({ record }: Conflict) => ('revision' in record ? record : undefined),
-			each: (conflict: Conflict) =>
-				conflict.changes.map((change) => ({ ...conflict, changes: [change] })),
-			at: ({ changes }: Conflict) => changes.map(({ field }) => field),
-			text: (conflict: Conflict, about: Admin.About) =>
-				'revision' in conflict.record
-					? changedText(conflict, about, fields)
-					: `${changedText(conflict, about, fields)} Close this form and open the ${one} again.`
+const refusalsFor = ({ one, other }: Admin.Noun, schema: Admin.RecordSchema): Refusals => ({
+	RecordExists: {
+		at: ['id'],
+		text: () => `Another ${one} has this ID already. Close this form and create the ${one} again.`
+	},
+	RecordTaken: {
+		at: ({ field }: { readonly field: string }) => [field],
+		text: ({ field, others = [], reason }: Taken) => {
+			if (reason === 'filling')
+				return `The list of ${other} is still being filled. Try again in a few minutes.`;
+			const held = others.map((each) => heldAt(schema.fields, each));
+			const plain = held.filter(({ isReference }) => !isReference);
+			const what = [heldAt(schema.fields, field), ...plain].map(({ title }) => title).join(' and ');
+			const places = held.filter(({ isReference }) => isReference);
+			const where = places.map(({ title }, at) => ` ${at === 0 ? 'in' : 'and'} this ${title}`);
+			return reason === 'archived'
+				? `An archived ${one} has this ${what}${where.join('')}.`
+				: `This ${what} ${plain.length > 0 ? 'are' : 'is'} taken${where.join('')}.`;
 		}
-	};
-};
+	},
+	RecordIdRefused: {
+		at: ['id'],
+		text: ({ reason }: { readonly reason: string }) => `A ${one} cannot have this ID: ${reason}.`
+	},
+	RecordMissing: { current: () => null, text: () => `This ${one} is gone.` },
+	OrderChanged: { text: () => 'The list has changed.' },
+	GapFull: { text: () => 'Move both neighbours first.' },
+	RecordArchived: {
+		current: () => ({ archived: true }),
+		text: ({ by }: { readonly by: string }) =>
+			`${by || SOMEBODY} archived it. Nobody can change an archived ${one}.`
+	},
+	RecordNotArchived: {
+		current: () => ({ archived: false }),
+		text: () => `This ${one} is back already, so there is nothing to restore.`
+	},
+	FieldClosed: {
+		at: ({ field }: { readonly field: string }) => [field],
+		text: () => 'You do not have the right to set this.'
+	},
+	RecordOutOfSight: {
+		at: ({ fields }: { readonly fields: readonly string[] }) => fields,
+		text: () => `With this, you could not open the ${one} yourself any more.`
+	},
+	FileRefused: {
+		at: ({ field }: Refused) => [Admin.ownerOf(schema.fields, field)],
+		text: ({ text }: Refused) => text
+	},
+	ReferenceRefused: {
+		each: (refused: Chosen) => refused.chosen.map((each) => ({ ...refused, chosen: [each] })),
+		at: ({ chosen }: Chosen) => chosen.map(({ field }) => field),
+		text: ({ chosen }: Chosen, { label }: Admin.About) =>
+			chosen
+				.map(({ field, id, isRemoved, unfit }) => {
+					if (unfit) return misfitText(schema, field, label(field, id), unfit);
+					return isRemoved
+						? `You can no longer remove ${label(field, id)}. You can still save the rest.`
+						: `${label(field, id)} can no longer be chosen. Choose another one.`;
+				})
+				.join(' ')
+	},
+	LinkExists: {
+		each: (refused: Linked) => refused.chosen.map((each) => ({ ...refused, chosen: [each] })),
+		at: ({ chosen }: Linked) => chosen.map(({ field }) => field),
+		text: ({ chosen }: Linked, { label }: Admin.About) =>
+			chosen
+				.map(({ field, id, other }) =>
+					other
+						? `${label(field, id)} is linked with ${label(other.field, other.id)} already.`
+						: `${label(field, id)} is linked already. Choose another one.`
+				)
+				.join(' ')
+	},
+	RecordUnfit: {
+		each: (unfit: Unfit) => unfit.problems.map((problem) => ({ ...unfit, problems: [problem] })),
+		at: ({ problems }: Unfit) => problems.flatMap(({ fields }) => fields),
+		text: ({ problems }: Unfit) => problems.map(({ text }) => text ?? UNSEEN).join(' ')
+	},
+	ChangedMeanwhile: {
+		current: ({ record }: Conflict) => ('revision' in record ? record : undefined),
+		each: (conflict: Conflict) =>
+			conflict.changes.map((change) => ({ ...conflict, changes: [change] })),
+		at: ({ changes }: Conflict) => changes.map(({ field }) => field),
+		text: (conflict: Conflict, about: Admin.About) =>
+			'revision' in conflict.record
+				? changedText(conflict, about, schema.fields)
+				: `${changedText(conflict, about, schema.fields)} Close this form and open the ${one} again.`
+	}
+});
 
 const unique = (texts: readonly string[]) => [...new Set(texts)];
 

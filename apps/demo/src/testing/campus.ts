@@ -188,6 +188,8 @@ class Lessons extends Records.Resource('Lessons', {
 	from: LessonRecord,
 	right,
 	title: 'name',
+	list: ['name', 'from', 'to', 'hallId'],
+	editInList: ['from', 'to'],
 	inMenu: false
 }) {}
 
