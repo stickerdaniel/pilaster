@@ -7,11 +7,13 @@ import {
 	fileIn,
 	inputNamesOf,
 	inputValuesOf,
+	printOf,
 	refuse,
 	relationOf,
 	secretIn,
 	type Command,
 	type RecordSchema,
+	type Sole,
 	type Use
 } from '#repo/core/internal';
 import { kindOf } from './flat.ts';
@@ -24,11 +26,6 @@ import type { Access } from './use.ts';
 type Values = Readonly<Record<string, unknown>>;
 
 export type Unique = string | readonly string[];
-
-export interface Sole {
-	readonly fields: readonly string[];
-	readonly exact: readonly string[];
-}
 
 const CLAIM = {
 	by: Schema.Array(Schema.String),
@@ -108,18 +105,6 @@ export const linesOfUnique = (unique: readonly Unique[]) =>
 	unique
 		.map((each) => ` No two records may have the same ${[each].flat().join(' and ')}.`)
 		.join('');
-
-const printIn = (value: unknown, isExact: boolean): string => {
-	if (typeof value === 'number') return String(value);
-	if (typeof value !== 'string') return '';
-	return isExact ? value : value.trim().toLowerCase().normalize('NFC');
-};
-
-export const printOf = ({ fields, exact }: Sole, values: Values): string | undefined => {
-	const prints = fields.toSorted().map((field) => printIn(values[field], exact.includes(field)));
-	if (prints.includes('')) return undefined;
-	return prints.length === 1 ? prints[0] : JSON.stringify(prints);
-};
 
 export const placeOf = (name: string, { fields }: Sole, print: string) =>
 	`${name}/${fields.toSorted().join('+')}/${(Hash.string(print) >>> 0).toString(36)}`;

@@ -5,10 +5,13 @@ import * as Struct from 'effect/Struct';
 import {
 	copiedFrom,
 	leadingTo,
+	printOf,
 	unusedIn,
+	useIn,
 	type ImportAsked,
 	type ImportChecked,
-	type ImportRow
+	type ImportRow,
+	type Sole
 } from '#repo/core/internal';
 import { MOST_COLUMNS, type Opened } from './opened.ts';
 import type { Line } from './read.ts';
@@ -36,7 +39,10 @@ export interface Fault {
 	readonly among?: string;
 }
 
-interface Checked extends Pick<ImportChecked, 'id' | 'revision' | 'met' | 'how' | 'followed'> {
+interface Checked extends Pick<
+	ImportChecked,
+	'id' | 'revision' | 'met' | 'how' | 'followed' | 'unique'
+> {
 	readonly values: Values;
 	readonly record: ImportChecked['record'];
 	readonly labels: ImportChecked['labels'];
@@ -413,7 +419,7 @@ const changesAmong = (
 };
 
 export const settle = (book: Book, row: Row, answer: ImportChecked): 'settled' | 'again' => {
-	const { id, revision, met, how, followed, refusals } = answer;
+	const { id, revision, met, how, followed, unique, refusals } = answer;
 	const last = row.last?.id === id ? row.last : undefined;
 	const record = answer.record && { ...last?.record, ...answer.record };
 	const labels = { ...last?.labels, ...answer.labels };
@@ -459,6 +465,7 @@ export const settle = (book: Book, row: Row, answer: ImportChecked): 'settled' |
 		record: isNew ? null : record && Struct.pick(record, touched),
 		labels: isNew ? {} : Struct.pick(labels, touched),
 		followed,
+		unique,
 		key: isNew || by in answer.values ? (read.values[by] ?? undefined) : undefined,
 		faults,
 		heldBack: isNew ? [] : changesAmong(book, row, { record, labels }, back)
@@ -557,15 +564,25 @@ export const textAt = ({ takes }: Book, field: string, { record, labels }: Check
 export const followingText = ({ takes }: Book, field: string, { followed }: Checked) =>
 	takes.field(field).text({ value: followed[field] ?? null });
 
+const soleIn = ({ unticked }: Book, { unique, record }: Checked) => ({
+	...unique,
+	...Struct.pick(
+		record ?? {},
+		[...unticked].filter((field) => field in unique)
+	)
+});
+
 const summed = (book: Book): Summary => {
 	const counts = { open: 0, wrong: 0, new: 0, change: 0, same: 0, there: 0 };
-	const { by, titleOf } = book.takes;
+	const { by, schema, titleOf } = book.takes;
+	const { unique = [] } = useIn(schema);
 	const good: Row[] = [];
 	const repeated = new Map<Row, Fault>();
 	const groups = new Map<string, { fault: Fault; rows: Row[] }>();
 	type Counted = Map<string, { rows: number } & Pick<Change, 'cells' | 'checked'>>;
 	const [changes, following]: readonly [Counted, Counted] = [new Map(), new Map()];
 	const [keys, ids] = [new Map<unknown, number>(), new Map<string, number>()];
+	const taken = new Map<Sole, Map<string, number>>(unique.map((each) => [each, new Map()]));
 	let [met, before, asNew, mayBeNew, stuck] = [0, 0, 0, 0, 0];
 
 	const addWrong = (row: Row, fault: Fault) => {
@@ -574,6 +591,15 @@ const summed = (book: Book): Summary => {
 		const group = groups.get(key);
 		if (group) group.rows.push(row);
 		else groups.set(key, { fault, rows: [row] });
+	};
+	const twiceAt = (fields: readonly string[], line: number): Fault => {
+		const [first = ID] = fields;
+		const held = fields.find((field) => placeOf(book, [field]).column !== undefined) ?? first;
+		const titles = fields.map(titleOf).join(' and the ');
+		const stand = `The ${titles} ${fields.length === 1 ? 'stands' : 'stand together'}`;
+		const text = `${stand} in line ${line.toLocaleString('en')} too.`;
+		const among = `${stand} in an earlier line too.`;
+		return { ...placeOf(book, [held]), text, whole: text, among };
 	};
 	const repeatIn = (row: Row, checked: Checked): Fault | undefined => {
 		const { id, key } = checked;
@@ -584,10 +610,20 @@ const summed = (book: Book): Summary => {
 			ids.set(id, row.line);
 			return undefined;
 		}
-		const field = byKey !== undefined || checked.how === 'key' ? (by ?? ID) : ID;
-		const text = `The ${titleOf(field)} stands in line ${line.toLocaleString('en')} too.`;
-		const among = `The ${titleOf(field)} stands in an earlier line too.`;
-		return { ...placeOf(book, [field]), text, whole: text, among };
+		return twiceAt([byKey !== undefined || checked.how === 'key' ? (by ?? ID) : ID], line);
+	};
+	const sharedIn = (row: Row, checked: Checked): Fault | undefined => {
+		const values = soleIn(book, checked);
+		const prints = [...taken].flatMap(([sole, lines]) => {
+			const print = printOf(sole, values);
+			return print === undefined ? [] : [{ fields: sole.fields, lines, print }];
+		});
+		for (const { fields, lines, print } of prints) {
+			const line = lines.get(print);
+			if (line !== undefined) return twiceAt(fields, line);
+		}
+		for (const { lines, print } of prints) lines.set(print, row.line);
+		return undefined;
 	};
 
 	for (const row of book.rows) {
@@ -611,7 +647,7 @@ const summed = (book: Book): Summary => {
 						else among.set(field, { rows: 1, cells: row.cells, checked });
 					}
 			if (fate === 'new' || fate === 'change') {
-				const fault = repeatIn(row, checked);
+				const fault = repeatIn(row, checked) ?? sharedIn(row, checked);
 				if (fault) {
 					repeated.set(row, fault);
 					fate = 'wrong';

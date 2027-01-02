@@ -69,6 +69,7 @@ import {
 	type DeletionOf
 } from './deletion.ts';
 import type { FileStore } from './files/store.ts';
+import type { WhereOf } from './filter.ts';
 import {
 	changesOf,
 	inputsOf,
@@ -316,7 +317,7 @@ export interface Options<
 	readonly restores?: Restores;
 	readonly deletes?: Deletes;
 	readonly ordered?: Orders;
-	readonly sees?: (person: Person) => Domain.Filter<Readable<S> & Schema.Struct.Type<Kept>>;
+	readonly sees?: (person: Person) => WhereOf<Readable<S> & Schema.Struct.Type<Kept>>;
 	readonly access?: RulesOn<Ruled<S>, Person, Readable<Recorded<S>>>;
 	readonly offers?: OffersIn;
 	readonly reveals?: Right;
@@ -579,14 +580,13 @@ const buildAggregate = <
 	const schema: S = options.schema;
 	if (CHECKED) checkNames(name, schema.fields);
 	const record = recordOf<S>(options.schema);
-	const alone = kept.filter((each) => typeof each === 'string');
-	const shown = keepUse(keepOffers(stampedOf<S>(name, record), offers), { ...use, unique: alone });
+	const unique = solesOf(schema, kept);
+	const shown = keepUse(keepOffers(stampedOf<S>(name, record), offers), { ...use, unique });
 	if (CHECKED) {
 		checkOffers(name, shown);
 		checkUse(name, schema, use, options.access as never);
 		checkUnique(name, schema, kept, use, options.access as never);
 	}
-	const unique = solesOf(schema, kept);
 	checkHiddenUse(name, use, options.access as never);
 	const access = withHiddenUse(options.access ?? {}, use) as typeof options.access;
 	checkTold(name, shown, access);

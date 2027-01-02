@@ -55,7 +55,7 @@ A server does not start when `by` is a field that no person fills in or holds ne
 
 1. **Choose a file.** The page takes a CSV file with up to 50,000 rows, 100 columns and 20 MB, and refuses another one before it sends anything. "Download" under "Example" saves one with the columns of the list and a row to replace.
 2. **Match the columns.** A column finds its field by the title, by the name in the code or by one of its [other headings](#other-headings). The person chooses a field for each other column or leaves it out. A column that can be read in two ways, such as `01/02/2026`, shows one of its cells both ways and waits for a choice.
-3. **Check.** The page says for each row whether it makes a record, changes one or stays out, and why. Nothing is written yet. The person corrects a cell on the page, chooses one supplier for all rows with the same wrong name, or saves the wrong rows as a file with the reason behind each.
+3. **Check.** The page says for each row whether it makes a record, changes one or stays out, and why. Of two rows that share a value of [`unique`](fields.md#one-value-one-record), the later one stays out with "The Email stands in line 5 too." Nothing is written yet. The person corrects a cell on the page, chooses one supplier for all rows with the same wrong name, or saves the wrong rows as a file with the reason behind each.
 4. **Import.** The page sends the rows and goes back to the list. The browser asks before it closes the tab until the last row has arrived. "Your actions" shows how far the import is, on another device too, and keeps the file of the wrong rows for 7 days.
 
 A person corrects that file and imports it. The column "Why this row stayed out" is passed over.
@@ -244,6 +244,7 @@ console.log(await Effect.runPromise(restock.pipe(Effect.provide(StoreClient))));
 | `met`                   | the records that the row found, up to those that make it unclear                                                                            |
 | `values`                | the values that would be sent. For a record that is there, only those that change                                                           |
 | `record` and `labels`   | the values of today, and the names of the records they point at                                                                             |
+| `unique`                | the values of the record after the import that [no other record may have](fields.md#one-value-one-record), as far as this person sees them  |
 | `refusals` and `reason` | why the row would stay out, for each field and as one sentence                                                                              |
 
 The check answers with what this person may see. A record that is hidden from them leaves no sign, so a row with its SKU reads as new. The import then makes a second record with this SKU. The same happens when the field of `by` is hidden from the person.
@@ -252,7 +253,7 @@ The check answers with what this person may see. A record that is hidden from th
 
 A row stays out when two records share its SKU, or when a name fits two records. Its reason asks for the ID.
 
-The check asks about each row alone. Three rows that name one [free locker](fields.md#offer-the-records-that-are-still-free) all pass it. The import then saves the first and names the other two among the rows that stayed out. [Limits](limits.md#import-a-file) names how long many such rows take.
+The check asks about each row alone. The page compares `unique` over the whole file, and a script does the same when it has to know the doubles before the start. Three rows that name one [free locker](fields.md#offer-the-records-that-are-still-free) all pass it. The import then saves the first and names the other two among the rows that stayed out. [Limits](limits.md#import-a-file) names how long many such rows take.
 
 ## Rows whose record is there
 

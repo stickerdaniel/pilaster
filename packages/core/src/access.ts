@@ -1,7 +1,9 @@
 import * as Schema from 'effect/Schema';
-import { everyValueOf } from './field.ts';
+import { inputsOf } from './action.ts';
+import { emptyValueOf, everyValueOf, type Field } from './field.ts';
 import type { FieldOf, RecordOf, RecordSchema } from './record.ts';
 import { LIST_PLACE, listsOf, ownFilterIn, type AnyResource } from './resource.ts';
+import type { Right } from './right.ts';
 
 export const Access = Schema.Literals(['hidden', 'readOnly', 'open']);
 export type Access = typeof Access.Type;
@@ -149,6 +151,28 @@ export const staysClosed = (resource: AnyResource, person: unknown, field: strin
 		(viewed) => accessOf(resource, field as FieldOf<RecordSchema>, viewed),
 		Access.literals
 	).includes('open');
+
+const needsTyping = ({ optional, initial, schema }: Field) =>
+	!optional &&
+	initial === undefined &&
+	[undefined, ''].includes(emptyValueOf(schema) as string | undefined);
+
+export const mayCreate = (
+	resource: AnyResource,
+	person: unknown,
+	holds: (right: Right) => boolean
+): boolean => {
+	const { create, schema } = resource;
+	return (
+		create !== undefined &&
+		holds(create.right) &&
+		!inputsOf(create, schema).some(
+			(input) =>
+				(input.texts.length > 0 ? input.texts : [input]).some(needsTyping) &&
+				staysClosed(resource, person, input.id)
+		)
+	);
+};
 
 export const seenBy = <R extends AnyResource>(
 	resource: R,

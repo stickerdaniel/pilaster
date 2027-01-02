@@ -643,6 +643,7 @@ export class LessonRecord extends Records.Aggregate('Lesson', {
 ```
 
 - A lesson can begin in the minute in which another one ends. An archived lesson takes no room.
+- For one of several values write `in`. With a field `state`, `state: { in: ['booked', 'running'] }` beside the two times lets a canceled lesson free its room.
 - The server asks again at each save, also after a move in a [calendar](calendars.md#move-a-record). The refusal says "Aula does not fit. A room has one lesson at a time. Choose another one."
 - Two people who save at the same moment can both get the room. Where that must never happen, one record has to hold the [rule over the others](actions.md#a-rule-over-other-records).
 

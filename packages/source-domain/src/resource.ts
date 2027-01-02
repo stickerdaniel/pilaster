@@ -51,7 +51,8 @@ import {
 	type RightPair,
 	type RightsOf,
 	type Sections,
-	type SectionsInUse
+	type SectionsInUse,
+	type Sole
 } from '#repo/core/internal';
 import {
 	actionsFor,
@@ -69,6 +70,7 @@ import { erasureOf, type ErasureOf } from './deletion.ts';
 import { exportQueryOf, type ExportQuery } from './export.ts';
 import { filePartsOf, type FilePartsOf, type Pictured } from './file-parts.ts';
 import type { FileStore } from './files/store.ts';
+import type { WhereOf } from './filter.ts';
 import { revealingOf, type RevealingOf } from './secret-parts.ts';
 import type { SecretKeys } from './secret-service.ts';
 import { isStamp, withListPlace, type Actor } from './flat.ts';
@@ -120,7 +122,6 @@ import type { Searched } from './search.ts';
 import type { MappingOf } from './source.ts';
 import type { Suggestable } from './path.ts';
 import { checkSuggests, suggestsBeside, type Suggests } from './suggests.ts';
-import type { Sole } from './taken.ts';
 import { isWork } from './work.ts';
 
 const filteredOf = ({ search, filters, lens }: Filtered<AnyResource>) => ({
@@ -274,7 +275,7 @@ export interface Options<
 	readonly exports?: E;
 	readonly sharesViews?: Right | false;
 	readonly lenses?: Ns;
-	readonly waits?: Domain.Filter<Omit<O['schema']['Type'], ListOf<O['schema']>>>;
+	readonly waits?: WhereOf<Omit<O['schema']['Type'], ListOf<O['schema']>>>;
 	readonly open?: Open<O['schema'], NoInfer<Extract<F, string>>>;
 	readonly version?: number;
 }

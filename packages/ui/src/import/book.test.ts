@@ -76,7 +76,8 @@ const NEW = {
 	followed: {},
 	archived: false,
 	refusals: [],
-	reason: null
+	reason: null,
+	unique: {}
 } satisfies Partial<Answer>;
 const answers = (book: Book, answer: (asked: Asked) => Partial<Answer> = () => ({})) => {
 	const turns: Asked[] = [];
