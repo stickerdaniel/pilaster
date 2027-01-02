@@ -45,6 +45,7 @@ test('a list with an error colors its own name and leaves its lines dark', async
 	await expect(page.getByRole('heading', { level: 1, name: 'Amber Studio' })).toBeVisible();
 	const extras = partsChange(FIRST.extras, [LAMP, BACKDROP, RING, STAND]);
 	await page.evaluate((extras) => window.house.change({ extras }), extras);
+	await expect(page.getByRole('cell', { name: STAND.name })).toBeVisible();
 	await page.getByRole('button', { name: 'Edit', exact: true }).click();
 	const list = page.getByRole('group', { name: /^Extras/ });
 	const dark = await colorOf(nameOf(list, 'Extras'));

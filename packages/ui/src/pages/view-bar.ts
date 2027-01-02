@@ -44,7 +44,9 @@ const Bar = Html.ref('ViewBar', 'div');
 const FocusBar = Command.make('FocusViewBar', { args: { ref: Renderer.Ref } }, ({ ref }) =>
 	unlessLeft(ref, (bar) => {
 		if (isLost())
-			moveFocus(bar.querySelector('button') ?? document.querySelector<HTMLElement>('main h1'));
+			moveFocus(bar.querySelector('button') ?? document.querySelector<HTMLElement>('main h1'), {
+				preventScroll: true
+			});
 	})
 );
 
@@ -67,6 +69,7 @@ export const Arranged = {
 const ViewMessage = UiSchema.TaggedEnum({
 	ChangedPhone: { phone: Schema.Boolean },
 	ChangedView: { isOther: Schema.Boolean, hadView: Schema.Boolean },
+	WentBack: {},
 	Remembered: { opened: Columns },
 	ToggledMenu: { open: Schema.Boolean },
 	Picked: { item: Item },
@@ -302,11 +305,11 @@ export const ViewBar = Html.component({
 			settled: false,
 			hadView: false
 		}),
-		onPropsChange: ({ view }, { view: before }) => {
+		onPropsChange: ({ view, isChanged }, { view: before, isChanged: wasChanged }) => {
 			const isOther = (view && keyOf(view)) !== (before && keyOf(before));
-			return isOther || versionOf(view) !== versionOf(before)
-				? ViewMessage.ChangedView({ isOther, hadView: before !== null })
-				: undefined;
+			if (isOther || versionOf(view) !== versionOf(before))
+				return ViewMessage.ChangedView({ isOther, hadView: before !== null });
+			return view && wasChanged && !isChanged ? ViewMessage.WentBack() : undefined;
 		},
 		update: {
 			ChangedPhone: ($, { phone }) => $.evolve({ phone: () => phone }),
@@ -316,6 +319,7 @@ export const ViewBar = Html.component({
 				const next = $.evolve({ menu: () => false, hadView: () => true });
 				return hadView || $.model.hadView ? next.run(FocusTheBar) : next;
 			},
+			WentBack: ($) => $.run(FocusTheBar),
 			Remembered: ($, { opened }) =>
 				$.emit(ViewEvents.Arranged({ id: null, choices: { [OPENED_VIEWS]: opened }, shows: null })),
 			ToggledMenu: ($, { open }) => $.evolve({ menu: () => open }),

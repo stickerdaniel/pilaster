@@ -58,6 +58,17 @@ const eventually = <A, E>(ask: Effect.Effect<A, E>, isThere: (found: A) => boole
 	);
 const told = <A, E>(ask: Effect.Effect<A, E>) =>
 	Effect.map(Effect.flip(ask), (failure) => JSON.parse(JSON.stringify(failure)) as unknown);
+const askedBy = Effect.fnUntraced(function* <A, E>(
+	{ directory }: Pick<Market, 'directory'>,
+	start: Effect.Effect<A, E>
+) {
+	const before = directory.asks;
+	yield* start;
+	yield* eventually(
+		Effect.sync(() => directory.asks),
+		(asks) => asks > before
+	);
+});
 const tookOf = <A, E>(ask: Effect.Effect<A, E>) =>
 	Effect.map(Effect.timed(ask), ([took]) => Duration.toMillis(took));
 
@@ -915,7 +926,7 @@ test(
 				});
 				yield* blocked(market);
 				yield* ada.PutOnSaleOnMany(chosenBy('waits'));
-				yield* eventually(rows.stands('waits'), ({ before }) => before === 1);
+				yield* eventually(rows.own('ada'), (own) => own.some(({ id }) => id === 'waits'));
 				expect(yield* canceled('waits')).toBeLessThan(3000);
 				expect(yield* canceled('first')).toBeLessThan(10_000);
 
@@ -927,12 +938,10 @@ test(
 
 				const { answers } = directory;
 				directory.answers = () => Effect.fail('It is away');
-				yield* ada.PutOnSaleOnMany(chosenBy('away'));
-				yield* Effect.sleep('100 millis');
+				yield* askedBy(market, ada.PutOnSaleOnMany(chosenBy('away')));
 				expect(yield* canceled('away')).toBeLessThan(3000);
 				directory.answers = () => Effect.never;
-				yield* ada.PutOnSaleOnMany(chosenBy('silent'));
-				yield* Effect.sleep('100 millis');
+				yield* askedBy(market, ada.PutOnSaleOnMany(chosenBy('silent')));
 				expect(yield* canceled('silent')).toBeLessThan(3000);
 				directory.answers = answers;
 			})
@@ -946,11 +955,12 @@ test.each([
 ] as const)('a run waits for a directory that %s, and 7 days end it', (_, silence) =>
 	run(
 		Effect.gen(function* () {
-			const { ada, stock, ended, directory, time } = yield* openMarket();
+			const market = yield* openMarket();
+			const { ada, stock, ended, directory, time } = market;
 			yield* stock(some(2));
 			const { answers } = directory;
 			directory.answers = silence;
-			yield* ada.PutOnSaleOnMany(chosenBy('spring'));
+			yield* askedBy(market, ada.PutOnSaleOnMany(chosenBy('spring')));
 			yield* Effect.sleep('1500 millis');
 			expect((yield* ada.PilasterRunAnswer({ id: 'spring' })).stands._tag).toBe('Waiting');
 			directory.answers = answers;
@@ -958,8 +968,7 @@ test.each([
 			expect(yield* ended('spring')).toMatchObject({ stands: { how: 'done' }, done: 2 });
 
 			directory.answers = silence;
-			yield* ada.PutOnSaleOnMany(chosenBy('summer'));
-			yield* Effect.sleep('200 millis');
+			yield* askedBy(market, ada.PutOnSaleOnMany(chosenBy('summer')));
 			yield* time.jump('8 days');
 			expect(yield* tookOf(ended('summer'))).toBeLessThan(3000);
 			expect((yield* ended('summer')).stands).toMatchObject({
