@@ -445,7 +445,9 @@ export const importerOf = (
 						if (found.length > 0) return found;
 					}
 					if (closed !== undefined) return [texts.closed(closed)];
-					if (lost.length > 0 || Result.isFailure(built)) return lost;
+					if (Result.isFailure(built)) return lost;
+					const unfit = [...lost, ...(yield* secretsUnfit(given.values))];
+					if (unfit.length > 0) return unfit;
 					const { rejection, record } = yield* refusalOf(person, built.success, stateOf);
 					made = record;
 					return rejection ? texts.refusalsOf(rejection) : [];

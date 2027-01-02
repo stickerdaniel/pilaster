@@ -421,6 +421,63 @@ test('a text that looks like a mark becomes no password on any way in', () =>
 		})
 	));
 
+test('the check of an import says of each password what the import says', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, heard } = yield* openAccounts();
+			const unfit = 'Password: Enter a valid password.';
+			const given = [
+				['good', plain('good', FIRST), null],
+				['none', null, null],
+				['short', plain('short', 'Quag'), unfit],
+				['broken', plain('broken', `${MARKER}-unreadable`), unfit],
+				['marked', plain('marked', MARKED), unfit],
+				['bare', SECOND, unfit],
+				[
+					'foreign',
+					plain('good', SECOND),
+					'Password: This value was sealed for another record. Type it here again.'
+				]
+			] as const;
+			const rows = given.map(([id, password], at) => ({
+				line: at + 2,
+				id,
+				values: { name: `Mail ${id}`, password }
+			}));
+			const checked = yield* ada.PilasterImportCheck({
+				of: 'Accounts',
+				rows: rows.map((row) => ({ ...row, own: `own-${row.id}`, names: {}, unread: [] }))
+			} as never);
+			expect(checked.map(({ id, reason }) => [id, reason])).toEqual(
+				given.map(([id, , reason]) => [id, reason])
+			);
+			const id = 'import-same';
+			yield* ada.AccountImport({
+				id,
+				file: 'mail.csv',
+				columns: ['Name'],
+				rows: rows.length,
+				parts: 1,
+				existing: 'leaveOut'
+			} as never);
+			const asked = { revision: null, met: [], cells: [''], reason: null };
+			yield* ada.PilasterImportRows({
+				id,
+				part: 0,
+				rows: rows.map((row) => ({ ...row, ...asked }))
+			} as never);
+			const refused = given.flatMap(([, , reason], at) =>
+				reason === null ? [] : [{ line: at + 2, reason }]
+			);
+			const left = yield* eventually(
+				ada.PilasterImportLeft({ id, after: null } as never),
+				(found) => found.rows.length === refused.length
+			);
+			expect(left.rows).toMatchObject(refused);
+			expect(heard.join('\n')).not.toMatch(new RegExp(`${MARKER}|sealed`));
+		})
+	));
+
 test('a file that a script sends with a password leaves its text nowhere', () =>
 	run(
 		Effect.gen(function* () {
