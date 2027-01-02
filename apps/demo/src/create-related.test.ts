@@ -283,7 +283,9 @@ test('a person who may choose but not create reads that, and finds no way to a f
 	Effect.gen(function* () {
 		const page = yield* open('/events/new', { role: 'caretaker' });
 		yield* page.search(inside(EVENT, field('Location')), 'location', 'Harbour');
-		yield* page.expect(Locator.text('You can choose a location, but not create one.')).toExist();
+		yield* page
+			.expect(Locator.text('You can choose a location, but not create one.', { exact: false }))
+			.toExist();
 		yield* page.expect(option(NEW)).toBeAbsent();
 	}).pipe(Effect.scoped, Effect.runPromise));
 
@@ -497,7 +499,7 @@ test('a new location is chosen where more names match than the list shows', () =
 		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Office');
 		yield* page.press(create);
 		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Office');
-		yield* page.expect(Locator.text('It stays')).toExist();
+		yield* page.expect(Locator.text('It stays', { exact: false })).toExist();
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('a location that does not fit is told apart in a list longer than one answer', () =>

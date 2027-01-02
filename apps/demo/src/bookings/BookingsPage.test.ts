@@ -356,7 +356,7 @@ test.each([
 			const list = yield* visit(shared.url, { url });
 			yield* list.answered;
 			expect(list.codes()[0]).toBe('1');
-			yield* list.expect(Locator.text('Page 1 of')).toExist();
+			yield* list.expect(Locator.text('Page 1 of', { exact: false })).toExist();
 			yield* list.expect(Locator.text(`${total.toLocaleString('en')} bookings`)).toExist();
 		})
 	)

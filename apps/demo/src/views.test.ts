@@ -97,7 +97,7 @@ test('one replaced page opens the generated form, and the list and the bookings 
 		yield* session.expect(heading).toHaveText('The door of Attic');
 		yield* session.follow(`/bookings/${few.bookings[0]?.id}`);
 		yield* session.answered;
-		yield* session.expect(Locator.text('History')).toExist();
+		yield* session.expect(Locator.text('History', { exact: false })).toExist();
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 const widthsIn = ({ root }: Effect.Success<ReturnType<typeof visit>>) =>

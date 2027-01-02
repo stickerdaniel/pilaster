@@ -152,7 +152,9 @@ test('a repetition without a free time is refused also when occupied times are l
 			yield* session.click(HtmlLocator.label('Leave out occupied times'));
 			yield* session.click(button('Repeat booking'));
 			yield* session.answered;
-			yield* session.expect(Locator.inside(surface, Locator.text('No time is free.'))).toExist();
+			yield* session
+				.expect(Locator.inside(surface, Locator.text('No time is free.', { exact: false })))
+				.toExist();
 		})
 	));
 

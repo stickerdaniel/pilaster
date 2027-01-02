@@ -5,11 +5,11 @@ import { returnFocus } from './return-focus.ts';
 
 const DIALOG = ':has(> [data-slot=dialog-content], > * > [data-slot=drawer-content])';
 
-const showAgain = (popup: HTMLElement) => {
+const showAgain = (popup: HTMLElement, source: Element | null) => {
 	const marked = popup.querySelectorAll('[autofocus]');
 	for (const each of marked) each.removeAttribute('autofocus');
 	popup.hidePopover();
-	popup.showPopover();
+	popup.showPopover(source instanceof HTMLElement ? { source } : {});
 	for (const each of marked) each.setAttribute('autofocus', '');
 };
 
@@ -20,22 +20,29 @@ export const PopupsFirst = Mount.make('PopupsFirst', {}, (messages: HTMLElement)
 				const controller = new AbortController();
 				stayOffField(messages, controller.signal);
 				returnFocus(messages, controller.signal);
-				let opened: readonly HTMLElement[] = [];
+				const opened = new Map<HTMLElement, Element | null>();
+				let isRaising = false;
 				const raise = () => {
-					opened = opened.filter((popup) => popup.matches(':popover-open'));
-					const dialog = opened.findLastIndex((popup) => popup.matches(DIALOG));
-					for (const popup of opened.slice(dialog + 1)) showAgain(popup);
+					for (const popup of opened.keys())
+						if (!popup.matches(':popover-open')) opened.delete(popup);
+					const shown = [...opened];
+					const dialog = shown.findLastIndex(([popup]) => popup.matches(DIALOG));
+					isRaising = true;
+					for (const [popup, source] of shown.slice(dialog + 1)) showAgain(popup, source);
+					isRaising = false;
 				};
 				document.addEventListener(
 					'beforetoggle',
-					({ target, newState }) => {
+					(event) => {
+						if (isRaising) return event.stopPropagation();
+						const { target, newState, source } = event;
 						if (!(target instanceof HTMLElement)) return;
 						if (target === messages) {
 							if (newState === 'open') queueMicrotask(raise);
 							return;
 						}
-						const others = opened.filter((popup) => popup !== target);
-						opened = newState === 'open' ? [...others, target] : others;
+						opened.delete(target);
+						if (newState === 'open') opened.set(target, source);
 					},
 					{ capture: true, signal: controller.signal }
 				);
