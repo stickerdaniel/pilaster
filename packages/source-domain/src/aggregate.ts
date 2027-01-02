@@ -732,7 +732,7 @@ const buildAggregate = <
 				middleware: [...middleware, Standings] as const,
 				input: { id: Schema.String },
 				events: [Restored],
-				rejects: [RecordMissing, RecordNotArchived, ReferenceRefused, RecordUnfit]
+				rejects: [RecordMissing, RecordNotArchived, ReferenceRefused]
 			},
 			{
 				description: FOR_TOOLS
@@ -787,7 +787,7 @@ const buildAggregate = <
 	const events = commands.flatMap(({ events }) => events);
 	for (const command of commands) takesValues(command, unique, takenFor(taking, command));
 	const held = Schema.Struct({
-		record,
+		record: snapshot.record,
 		touched: Schema.Array(Touch),
 		archivedBy: Schema.NullOr(Schema.String),
 		...((ordering ? { place: Place } : {}) as object)

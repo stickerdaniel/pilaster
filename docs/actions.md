@@ -475,13 +475,12 @@ Archive runs on the click for one record that no other record names, and a messa
 
 Later, a person with the `right` of the aggregate restores the record on its page, in the menu of its row, or for a selection of archived records. Restore [runs on the click](#run-it-on-the-click). Each value is back, and the history says "Restored" with the name. A record that refers to an archived one shows the mark "Archived" beside its name.
 
-The rules of today decide, not those of the day when the record was made:
+The record comes back with the values that it had, also when a [check has become stricter](storage.md#when-a-check-gets-stricter) since. Two states stop it:
 
-| The record                                | What the person reads                                                               |
-| ----------------------------------------- | ----------------------------------------------------------------------------------- |
-| refers to a record that is archived       | "Parts: Hinge is archived. Restore that one first."                                 |
-| breaks a check over several fields        | the field and the text of the check. The record stays archived, so create a new one |
-| is back, because somebody else was faster | "This repair is back already, so there is nothing to restore."                      |
+| The record                                | What the person reads                                          |
+| ----------------------------------------- | -------------------------------------------------------------- |
+| refers to a record that is archived       | "Parts: Hinge is archived. Restore that one first."            |
+| is back, because somebody else was faster | "This repair is back already, so there is nothing to restore." |
 
 `resources.guards` in the server reads the records that it refers to. The type of the server names it when it is missing.
 

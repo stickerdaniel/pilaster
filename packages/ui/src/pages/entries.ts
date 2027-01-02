@@ -442,7 +442,13 @@ export const problemsIn = (
 	const inLines = open.flatMap(
 		({ field: { id }, lines }) => lines?.problems(drafts[id] ?? '', before[id] ?? '') ?? []
 	);
-	const plain = open.filter(({ lines }) => !lines);
+	const changed = changedIn(open, drafts, before);
+	const touched = new Set(
+		open.flatMap(({ field: { id }, group }) => (group && changed.includes(id) ? [group.id] : []))
+	);
+	const isSent = ({ field: { id }, mayBeLeftOut, group }: Entry) =>
+		changed.includes(id) || !(mayBeLeftOut || (group?.mayBeLeftOut && !touched.has(group.id)));
+	const plain = open.filter((entry) => !entry.lines && isSent(entry));
 	const own = [...ownProblemsIn(plain, drafts), ...inLines];
 	const named = new Set(own.flatMap(({ inputs }) => inputs));
 	const foreseen = foreseenIn(action, valuesAt(open, drafts))

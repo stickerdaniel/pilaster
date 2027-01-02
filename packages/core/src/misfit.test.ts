@@ -1,0 +1,137 @@
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import { expect, test } from 'vitest';
+import * as Admin from './internal.ts';
+
+const Filled = Schema.String.check(Schema.isNonEmpty({ message: 'Enter a text.' }));
+const Short = Schema.String.check(Schema.isMaxLength(5, { message: 'Shorten this.' }));
+const Other = Schema.Struct({ id: Schema.String, name: Schema.String });
+const Size = Schema.Struct({ id: Schema.String, name: Filled, code: Short });
+const { text } = Admin.Languages({ en: 'English', de: 'German' });
+const Product = Schema.Struct({
+	id: Schema.String,
+	name: Filled,
+	stock: Schema.Int,
+	page: Schema.NullOr(Admin.Url()),
+	title: text(Short),
+	sizes: Admin.Parts(Size, { title: 'name', most: 2 }),
+	facts: Admin.Entries({ most: 2 }),
+	tags: Admin.Tags({ most: 2 }),
+	otherIds: Schema.Array(Short.pipe(Admin.refersTo(() => Other))).check(
+		Schema.makeFilter((ids) => !ids.includes('never') || 'Leave never out.')
+	)
+});
+type Product = typeof Product.Type;
+
+const old: Product = {
+	id: 'p',
+	name: '',
+	stock: 1.5,
+	page: 'nowhere',
+	title: { en: 'Too long', de: 'kurz' },
+	sizes: [
+		{ id: 's', name: '', code: 'S' },
+		{ id: 'm', name: 'M', code: 'too long' }
+	],
+	facts: [{ key: ' Colour', value: '' }],
+	tags: ['', 'a', 'b'],
+	otherIds: ['never', 'too long']
+};
+
+const told = (changes: Partial<Product>, stored: Product | null = old) =>
+	Admin.misfitsIn(Product.fields, { ...old, ...changes }, stored).map(({ at, text }) => [
+		at.join(),
+		text
+	]);
+
+test('a stored value that breaks each check of today is told nowhere', () => {
+	expect(told({})).toEqual([]);
+	expect(told({ name: 'Lamp', stock: 2, page: null })).toEqual([]);
+});
+
+test('a changed value has to fit the check of its field', () => {
+	expect(told({ name: '', stock: 2.5 }, { ...old, name: 'Lamp' })).toEqual([
+		['name', 'Enter a text.'],
+		['stock', 'Enter a whole number.']
+	]);
+	expect(told({ page: 'elsewhere' })).toEqual([['page', expect.stringContaining('address')]]);
+	expect(told({ title: { en: 'Too long', de: 'zu lang' } })).toEqual([
+		['title.de', 'Shorten this.']
+	]);
+});
+
+test('of a list only the entry that changes has to fit', () => {
+	const [s, m] = old.sizes as [Product['sizes'][number], Product['sizes'][number]];
+	expect(told({ sizes: [{ ...s, code: 'XS' }, m] })).toEqual([]);
+	expect(told({ sizes: [s, { ...m, name: '' }] })).toEqual([['sizes.m.name', 'Enter a text.']]);
+	expect(told({ sizes: [s, m, { id: 'l', name: '', code: 'L' }] })).toEqual([
+		['sizes.l.name', 'Enter a text.'],
+		['sizes', 'This list holds at most 2 entries.']
+	]);
+	expect(told({ facts: [...old.facts, { key: 'Size', value: 'L' }] })).toEqual([]);
+	expect(told({ facts: [...old.facts, { key: 'Size', value: '' }] })).toEqual([
+		['facts.Size', 'Enter a value.']
+	]);
+	expect(told({ otherIds: [...old.otherIds, 'new'] })).toEqual([]);
+	expect(told({ otherIds: [...old.otherIds, 'far too long'] })).toEqual([
+		['otherIds', 'Shorten this.']
+	]);
+	expect(told({ otherIds: ['never'] }, { ...old, otherIds: [] })).toEqual([
+		['otherIds', 'Leave never out.']
+	]);
+});
+
+test('a list that a save sends as a whole has to fit as a whole', () => {
+	expect(told({ tags: ['', 'a'] })).toEqual([['tags', 'Enter a tag that is not empty.']]);
+	expect(told({ tags: ['a', 'b'] })).toEqual([]);
+});
+
+test('a new record has to fit in each field', () => {
+	const fields = told({}, null).map(([field]) => field);
+	expect([...new Set(fields)]).toEqual([
+		'name',
+		'stock',
+		'page',
+		'title.en',
+		'sizes.s.name',
+		'sizes.m.code',
+		'facts. Colour',
+		'tags',
+		'otherIds'
+	]);
+});
+
+test('a check of the whole record that breaks over an old value is left out', () => {
+	const Trip = Schema.Struct({ id: Schema.String, page: Admin.Url(), host: Schema.String }).check(
+		Schema.makeFilter(({ page, host }) => new URL(page).host === host || 'This is another host.')
+	);
+	const stored = { id: 't', page: 'nowhere', host: 'a.example' };
+	const checks = Admin.checksOf(Trip);
+	const isOld = (field: string) =>
+		Admin.isRefused(Trip.fields[field as 'page'], stored[field as 'page']);
+	const asked = (record: typeof stored) =>
+		Admin.unfitIn(checks, record, stored, undefined, isOld).map(({ text }) => text);
+	expect(asked({ ...stored, host: 'b.example' })).toEqual([]);
+	expect(asked({ ...stored, page: 'https://c.example', host: 'b.example' })).toEqual([
+		'This is another host.'
+	]);
+	expect(() => Admin.unfitIn(checks, { ...stored, host: 'b' }, stored)).toThrow();
+});
+
+test('a stored record reads with a default where a field is missing, and never as another type', () => {
+	const Kept = Schema.Struct(
+		Admin.storedIn({
+			name: Filled,
+			list: Schema.NonEmptyArray(Short),
+			note: Filled.pipe(Schema.withDecodingDefaultKey(Effect.succeed('none')))
+		})
+	);
+	const read = Schema.decodeUnknownSync(Kept);
+	expect(read({ name: '', list: ['too long'] })).toEqual({
+		name: '',
+		list: ['too long'],
+		note: 'none'
+	});
+	expect(() => read({ list: ['a'] })).toThrow();
+	expect(() => read({ name: 1, list: ['a'] })).toThrow();
+});

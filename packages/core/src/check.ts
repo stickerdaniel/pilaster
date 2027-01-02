@@ -83,7 +83,7 @@ const answerOf = (
 	values: Values,
 	fields: readonly string[],
 	knows: (field: string) => boolean,
-	mayThrow: boolean
+	mayThrow: (reads: ReadonlySet<string>) => boolean
 ) => {
 	const reads = new Set<string>();
 	let lacks = false;
@@ -118,7 +118,7 @@ const answerOf = (
 		const answer = asked(watched, { errors: 'all' });
 		return lacks ? undefined : { reads: [...reads], answer };
 	} catch (failure) {
-		if (lacks || mayThrow) return undefined;
+		if (lacks || mayThrow(reads)) return undefined;
 		throw failure;
 	}
 };
@@ -191,7 +191,8 @@ export const unfitIn = (
 	{ fields, filters }: RecordChecks,
 	record: Values,
 	stored: Values | null = null,
-	knows: (field: string) => boolean = () => true
+	knows: (field: string) => boolean = () => true,
+	isOldMisfit: (field: string) => boolean = () => false
 ): readonly Unfit[] => {
 	const names = Object.keys(fields);
 	const values = Object.fromEntries(
@@ -200,7 +201,8 @@ export const unfitIn = (
 	const found: Unfit[] = [];
 	let isBroken = false;
 	for (const filter of filters) {
-		const asked = answerOf(filter, values, names, knows, isBroken);
+		const mayThrow = (reads: ReadonlySet<string>) => isBroken || [...reads].some(isOldMisfit);
+		const asked = answerOf(filter, values, names, knows, mayThrow);
 		if (asked && Result.isSuccess(asked.answer)) continue;
 		if (asked && Result.isFailure(asked.answer)) {
 			const { reads, answer } = asked;

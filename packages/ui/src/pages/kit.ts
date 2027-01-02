@@ -43,6 +43,7 @@ import {
 	referencesIn,
 	seenBy,
 	staysClosed,
+	storedIn,
 	shapeFor,
 	stateAvailability,
 	takesHere,
@@ -340,7 +341,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			hides(on as never, id as never, { person: personOf(person), values } as never);
 	const isHidden = hiddenOn(resource);
 
-	const isWhole = Schema.is(Schema.toType(schema));
+	const stored = storedIn(schema.fields);
+	const isWhole = Schema.is(Schema.toType(Schema.Struct(stored)));
 	const hasFieldsOnly = (value: object) => {
 		const keys = Object.keys(value);
 		return isWhole(value) || (keys.length > 0 && keys.every((key) => key in schema.fields));
@@ -351,11 +353,13 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	};
 	const fits = (id: string, value: unknown) =>
 		Schema.is(Schema.toType(schema.fields[id] ?? Schema.Never))(value);
+	const isOfType = (id: string, value: unknown) =>
+		Schema.is(Schema.toType(stored[id] ?? Schema.Never))(value);
 	const isRecord = (value: object) =>
 		isWhole(value) ||
 		('id' in value &&
 			hasFieldsOnly(value) &&
-			Object.entries(value).every(([id, each]) => fits(id, each)));
+			Object.entries(value).every(([id, each]) => isOfType(id, each)));
 	const objectsIn = (
 		value: unknown,
 		isWanted: (value: object) => boolean,

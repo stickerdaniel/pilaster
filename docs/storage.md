@@ -545,7 +545,7 @@ import * as Schema from 'effect/Schema';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
 
-const Tool = Schema.Struct({
+export const Tool = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String.check(Schema.isNonEmpty()),
 	pieces: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(1)))
@@ -576,6 +576,51 @@ WHERE object LIKE '%.PartAggregate/%' AND key LIKE 'outbox:%';
 ```
 
 The other release cannot deliver a save that is left. The page of its record, the list and the exports then stay as they were, also after later changes of this record.
+
+### When a check gets stricter
+
+A release can ask more of a field, such as a name that is never empty or a number above 0. The new check holds for each value that somebody writes from then on. A stored value stays as it is, and `version` stays too:
+
+- The lists, the filters, the sums, the exports and the page of the record show the old value.
+- A person changes another field, moves the record in the calendar, archives it, restores it and deletes it. This works too when the old value is hidden from them or closed to them.
+- A person who changes the field itself reads at the field what the new check asks for. So does an import, a script and an agent.
+- A check over several fields speaks when a change touches one of the fields that it reads.
+- In a list of parts, references or keys, an entry that somebody adds or changes has to fit. The others stay.
+- "Undo" and "Go back to this" would write the old value anew. So the last change stays, and the message says what the old value lacks.
+
+This script finds the records whose values the new schema refuses. Put it into the new release, and run it on the database of the running one before the deploy. It reads the table with the number of the running release, such as `Tools.1`, with the archived records:
+
+```ts old-tools.ts
+import { PgClient } from '@effect/sql-pg';
+import * as Config from 'effect/Config';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
+import { SqlClient } from 'effect/sql/SqlClient';
+import { Tool } from './tools.ts';
+
+const read = Schema.decodeUnknownResult(Tool, { errors: 'all' });
+
+const findOldTools = Effect.gen(function* () {
+	const sql = yield* SqlClient;
+	const rows = yield* sql<{ readonly id: string; readonly row: unknown }>`
+		SELECT id, row FROM "Tools" WHERE row IS NOT NULL ORDER BY id`;
+	for (const { id, row } of rows) {
+		const tool = read(row);
+		if (Result.isFailure(tool)) console.log(id, tool.failure.message);
+	}
+});
+
+const DatabaseLive = PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') });
+
+await Effect.runPromise(findOldTools.pipe(Effect.provide(DatabaseLive)));
+```
+
+It names each record with its fields, such as `t-7 Expected a value with a length of at least 1 at ["name"]`. Correct them on their pages, with an [import](import.md) that has their IDs, or with a [run over many](actions.md#run-it-on-many-records). Restore an archived one first.
+
+A change of the type is more than a check: a text becomes a number, a choice loses a value, or a new field has no first value. The server cannot read such a record any more. The script names it too, with "Missing key" for a field without a first value. Raise `version`, so that the list lacks these records alone. The address of such a record answers "Internal server error".
+
+A [`Domain.Decision` of your own](actions.md#a-rule-over-other-records) that records `ToolRecord.Created` or `ToolRecord.Updated` passes the checks of the schema by. Give its `input` the fields of the schema, such as `name: Tool.fields.name`.
 
 ### After a rollback
 

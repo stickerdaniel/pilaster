@@ -19,6 +19,7 @@ import {
 	offersUsedIn,
 	referencesIn,
 	secretsIn,
+	storedIn,
 	TallyWithEach,
 	TimeZone,
 	type Last,
@@ -97,7 +98,9 @@ export const viewsOf = <const N extends string, Session extends Right, R extends
 		rejects: [RecordHidden],
 		key: Schema.String,
 		keyOf,
-		state: Schema.NullOr(sighted.schema as unknown as Schema.Codec<object>),
+		state: Schema.NullOr(
+			Schema.Struct(storedIn(sighted.schema.fields)) as unknown as Schema.Codec<object>
+		),
 		initial: null,
 		evolve: each((held: unknown, event: AnyEvent) => {
 			if (event._tag === readings?.SecretShown.tag) return held;

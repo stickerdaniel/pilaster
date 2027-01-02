@@ -273,39 +273,62 @@ const mayLack = (schema: Schema.Constraint) =>
 const copyOf = <A extends SchemaAST.AST>(ast: A, changes: Partial<A>): A =>
 	Object.assign(Object.create(Object.getPrototypeOf(ast)), ast, changes);
 
-const keptOf = (ast: SchemaAST.AST): SchemaAST.AST => {
+type Marked = Pick<SchemaAST.Checks[number], 'annotations'>;
+
+const isForEntering = ({ annotations }: Marked) => annotations?.whenEntered === true;
+
+const withoutChecks = (
+	ast: SchemaAST.AST,
+	isLeftOut: (check: Marked) => boolean
+): SchemaAST.AST => {
+	const without = (inner: SchemaAST.AST) => withoutChecks(inner, isLeftOut);
 	const [check, ...others] = (ast.checks ?? []).map((check) =>
-		check.annotations?.whenEntered
-			? new SchemaAST.Filter<unknown>(() => undefined, check.annotations)
-			: check
+		isLeftOut(check) ? new SchemaAST.Filter<unknown>(() => undefined, check.annotations) : check
 	);
 	const [link, ...links] = (ast.encoding ?? []).map(
-		({ to, transformation }) => new SchemaAST.Link(keptOf(to), transformation)
+		({ to, transformation }) => new SchemaAST.Link(without(to), transformation)
 	);
 	const changes = {
 		checks: check && ([check, ...others] as const),
 		encoding: link && ([link, ...links] as const)
 	};
-	if (SchemaAST.isUnion(ast)) return copyOf(ast, { ...changes, types: ast.types.map(keptOf) });
-	if (SchemaAST.isArrays(ast)) return copyOf(ast, { ...changes, rest: ast.rest.map(keptOf) });
+	if (SchemaAST.isUnion(ast)) return copyOf(ast, { ...changes, types: ast.types.map(without) });
+	if (SchemaAST.isArrays(ast))
+		return copyOf(ast, {
+			...changes,
+			elements: ast.elements.map(without),
+			rest: ast.rest.map(without)
+		});
 	if (!SchemaAST.isObjects(ast)) return copyOf(ast, changes);
 	return copyOf(ast, {
 		...changes,
 		propertySignatures: ast.propertySignatures.map(
-			({ name, type }) => new SchemaAST.PropertySignature(name, keptOf(type))
+			({ name, type }) => new SchemaAST.PropertySignature(name, without(type))
 		)
 	});
 };
 
-const storedOf = <S extends Schema.Constraint>(schema: S): S =>
-	annotationsOf(schema).some((found) => found?.whenEntered)
-		? (Schema.make(keptOf(schema.ast)) as unknown as S)
-		: schema;
+const eachOf = <Fields extends Schema.Struct.Fields>(
+	fields: Fields,
+	change: (schema: Schema.Constraint) => Schema.Constraint
+) =>
+	Object.fromEntries(
+		Object.entries(fields).map(([id, schema]) => [id, change(schema)])
+	) as unknown as Fields;
+
+export const storedOf = memoize(({ ast }: Schema.Constraint): Schema.Constraint =>
+	Schema.make(withoutChecks(ast, () => true))
+);
 
 export const storedIn = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
-	Object.fromEntries(
-		Object.entries(fields).map(([id, schema]) => [id, storedOf(schema)])
-	) as unknown as Fields;
+	eachOf(fields, storedOf);
+
+export const declaredIn = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
+	eachOf(fields, (schema) =>
+		annotationsOf(schema).some((found) => found?.whenEntered)
+			? Schema.make(withoutChecks(schema.ast, isForEntering))
+			: schema
+	);
 
 const looseOf = (ast: SchemaAST.AST): SchemaAST.AST => {
 	const [link, ...links] = (ast.encoding ?? []).map(

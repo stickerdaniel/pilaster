@@ -1,0 +1,249 @@
+import * as Cause from 'effect/Cause';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Schedule from 'effect/Schedule';
+import * as Schema from 'effect/Schema';
+import * as Scope from 'effect/Scope';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { followedFrom } from './fitting.ts';
+import { startPostgres } from './testing/postgres.ts';
+import { openReleases } from './testing/releases.ts';
+
+const scope = Scope.makeUnsafe();
+const LONG = 120_000;
+const OLD = { note: '', pieces: -1, tags: ['seaside'], kind: 'small' } as const;
+const GOOD = { note: 'n', pieces: 2, tags: ['sea'], kind: 'big' } as const;
+const OLD_IDS = ['old', 'list', 'call', 'shelve', 'drop', 'box'];
+const IN_RUN = ['run-1', 'run-2'];
+const IN_FILE = ['file-1', 'file-2'];
+const AWAY = 'away';
+const EMPTY = { note: '' };
+const SENTENCES = {
+	fields: 'Enter a value with a length of at least 1.',
+	record: 'Each item needs a note.'
+};
+const REASONS = {
+	fields: /length of at least 1|Internal server error/,
+	record: /Each item needs a note/
+};
+const everything = {
+	search: '',
+	filters: {},
+	sort: { by: 'name', descending: false },
+	after: null
+} as const;
+
+const patiently = <A, E>(read: Effect.Effect<A, E>, isDone: (found: A) => boolean) =>
+	read.pipe(
+		Effect.repeat({ until: isDone, schedule: Schedule.spaced('50 millis') }),
+		Effect.timeout('10 seconds')
+	);
+
+const openOlder = Effect.fnUntraced(function* (
+	postgres: Effect.Success<typeof startPostgres>,
+	checks: 'fields' | 'record'
+) {
+	const serve = yield* openReleases(postgres);
+	const { ada, made, stop } = yield* serve();
+	for (const id of [...OLD_IDS, ...IN_RUN, ...IN_FILE, AWAY]) yield* made({ ...OLD, id, name: id });
+	yield* made({ ...GOOD, id: 'good', name: 'good' });
+	yield* ada.ArchiveItem({ id: AWAY });
+	yield* ada.CreateBox({ id: 'b', name: 'b', itemId: 'box' });
+	yield* ada.CreateCopy({ id: 'c', itemId: 'box' });
+	const { reply } = yield* ada.AddSupply({ itemId: ['box'], boxId: ['b'], wish: '' });
+	const [link = ''] = reply.ids;
+	yield* patiently(ada.SupplyDetails({ id: link }), (found) => found !== null);
+	yield* patiently(ada.ItemDetails({ id: AWAY }), (found) => found?.record.archived === true);
+	yield* stop;
+	const next = yield* serve({ checks });
+	const exported = next.ada.ItemExport({ ...everything, fields: ['note', 'pieces'] });
+	yield* Effect.retry(exported, { schedule: Schedule.spaced('50 millis') });
+	return { ...next, link };
+});
+type Older = Effect.Success<ReturnType<typeof openOlder>>;
+
+let older: Older;
+let strict: Older;
+beforeAll(async () => {
+	const postgres = await Effect.runPromise(
+		Effect.provideService(startPostgres, Scope.Scope, scope)
+	);
+	[older, strict] = await Effect.runPromise(
+		Effect.all([openOlder(postgres, 'fields'), openOlder(postgres, 'record')], {
+			concurrency: 2
+		}).pipe(Effect.provideService(Scope.Scope, scope))
+	);
+}, LONG);
+afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
+
+type Said = { readonly problems: ReadonlyArray<{ readonly fields: readonly string[] }> };
+const saidTo = (asked: Effect.Effect<unknown, unknown>) =>
+	Effect.runPromise(
+		Effect.exit(asked).pipe(
+			Effect.map((exit) => {
+				if (Exit.isSuccess(exit)) return 'accepted';
+				const failure = Cause.squash(exit.cause);
+				return typeof failure === 'object' && failure !== null && 'problems' in failure
+					? (failure as Said).problems
+					: String(failure);
+			})
+		)
+	);
+
+describe.each(['fields', 'record'] as const)('after a stricter check of the %s', (checks) => {
+	const shop = () => (checks === 'fields' ? older : strict);
+	const stored = (id: string) =>
+		Effect.map(shop().ada.ItemDetails({ id }), (found) => found?.record);
+
+	test('an old record stays in the list, in each filter and in the export', () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const { ada } = shop();
+				const names = (asked: object) =>
+					Effect.map(ada.ItemPage({ ...everything, take: 50, ...asked }), ({ entries }) =>
+						entries.map(({ record }) => record.id)
+					);
+				const up = yield* names({ sort: { by: 'pieces', descending: false } });
+				const down = yield* names({ sort: { by: 'pieces', descending: true } });
+				expect([up.at(-1), down[0]]).toEqual(['good', 'good']);
+				expect(yield* names({ filters: { tags: ['seaside'] } })).toContain('list');
+				expect(yield* names({ filters: { tags: ['seaside'] } })).not.toContain('good');
+				const { rows } = yield* ada.ItemExport({ ...everything, fields: ['note', 'pieces'] });
+				expect(rows.find(({ record }) => record.id === 'list')?.record).toMatchObject({
+					note: '',
+					pieces: -1
+				});
+				const { figure } = yield* ada.ItemTally({
+					search: '',
+					filters: {},
+					by: null,
+					sum: 'pieces'
+				});
+				expect(figure?.now).toBe(-8);
+			})
+		));
+
+	test('a person changes another field, and the old value stays', () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const { ada } = shop();
+				yield* ada.UpdateItem({ id: 'old', revision: 1, changes: { name: 'renamed' } });
+				yield* ada.CallItem({ id: 'call', name: 'called' });
+				const old = { note: '', pieces: -1, tags: ['seaside'], revision: 2 };
+				yield* patiently(stored('old'), (found) => found?.name === 'renamed');
+				yield* patiently(stored('call'), (found) => found?.name === 'called');
+				expect(yield* stored('old')).toMatchObject(old);
+				expect(yield* stored('call')).toMatchObject(old);
+			})
+		));
+
+	test('a person archives, restores and deletes an old record', () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const { ada } = shop();
+				yield* ada.ArchiveItem({ id: 'shelve' });
+				yield* ada.RestoreItem({ id: 'shelve' });
+				yield* ada.RestoreItem({ id: AWAY });
+				yield* ada.ArchiveItem({ id: 'drop' });
+				yield* ada.DeleteItem({ id: 'drop' });
+				yield* patiently(stored(AWAY), (found) => found?.archived === false);
+				yield* patiently(ada.ItemDetails({ id: 'shelve' }), (found) => found?.history.length === 3);
+				expect(yield* stored(AWAY)).toMatchObject({ note: '' });
+				expect(yield* stored('shelve')).toMatchObject({ archived: false, note: '' });
+				yield* patiently(ada.ItemDetails({ id: 'drop' }), (found) => found?.removed === true);
+			})
+		));
+
+	test('a run works through the old records', () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const { ada, ended } = shop();
+				yield* ada.CallItemOnMany({ id: 'call', chosen: { ids: IN_RUN }, name: 'run' });
+				expect(yield* ended('call')).toMatchObject({ stands: { how: 'done' }, done: 2 });
+			})
+		));
+
+	test('an import reads the rows of old records', () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const row = (line: number, id: string, values: Readonly<Record<string, string>>) => ({
+					line,
+					id,
+					own: id,
+					values,
+					names: {},
+					unread: []
+				});
+				const answers = yield* shop().ada.PilasterImportCheck({
+					of: 'Items',
+					rows: [
+						row(2, 'file-1', { name: 'by file' }),
+						row(3, 'file-2', { name: 'by file', note: '' }),
+						row(4, 'good', { note: '' })
+					]
+				});
+				expect(answers).toMatchObject([
+					{ values: { name: 'by file' }, refusals: [] },
+					{ values: { name: 'by file' }, refusals: [] },
+					{ refusals: [{ fields: ['note'], text: SENTENCES[checks] }] }
+				]);
+			})
+		));
+
+	test.each([
+		['creates a record', ({ ada }) => ada.CreateItem({ ...GOOD, note: '', id: 'n', name: 'n' })],
+		['changes a field', ({ ada }) => ada.UpdateItem({ id: 'good', revision: 1, changes: EMPTY })],
+		['runs an own action', ({ ada }) => ada.EmptyItem({ id: 'good', name: 'x' })],
+		['runs one that names no refusal', ({ ada }) => ada.WipeItem({ id: 'good', name: 'x' })],
+		[
+			'brings a record with a script',
+			({ here, ItemRecord }) => {
+				const row = { ...GOOD, note: '', id: 'moved', name: 'moved', createdAt: 1 };
+				const by = { commandId: 'move', by: { id: 'move', name: 'Move' } };
+				return Effect.flatMap(here(ItemRecord.bring([row], by)), ({ left: [first] }) =>
+					first ? Effect.fail(first) : Effect.void
+				);
+			}
+		]
+	] as ReadonlyArray<readonly [string, (shop: Older) => Effect.Effect<unknown, unknown>]>)(
+		'nobody writes the value anew who %s',
+		async (_, ask) => {
+			const said = await saidTo(Effect.suspend(() => ask(shop())));
+			expect(JSON.stringify(said)).toMatch(REASONS[checks]);
+		}
+	);
+
+	test('a reference and a link keep an old record', () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const { ada, link } = shop();
+				yield* ada.UpdateBox({ id: 'b', revision: 1, changes: { name: 'bb' } });
+				yield* ada.CreateBox({ id: 'b2', name: 'b2', itemId: 'list' });
+				yield* ada.UpdateCopy({ id: 'c', revision: 1, changes: { itemId: 'box' } });
+				yield* ada.RemoveSupply({ id: link });
+			})
+		));
+});
+
+test('a copy does not take an old value that its own field refuses today', async () => {
+	expect(await saidTo(older.ada.CreateCopy({ id: 'c2', itemId: 'list' }))).toEqual([
+		{ fields: ['itemId'], text: 'Note does not take the value of this Item. Choose another one.' }
+	]);
+});
+
+test('the log tells a developer which command puts a refused value into a field', async () => {
+	await saidTo(older.ada.WipeItem({ id: 'good', name: 'x' }));
+	expect(older.told.join('\n')).toContain(
+		'WipeItem puts a value in note of Item that its schema refuses.'
+	);
+});
+
+test('the choices of a field follow an old value, and never one of another type', () => {
+	const Boat = Schema.Struct({
+		id: Schema.String,
+		crew: Schema.Int.check(Schema.isGreaterThan(0)),
+		berthId: Schema.String
+	});
+	expect(followedFrom(Boat, 'berthId', { crew: 0 })).toEqual({ crew: 0 });
+	expect(followedFrom(Boat, 'berthId', { crew: '0' })).toEqual({});
+});

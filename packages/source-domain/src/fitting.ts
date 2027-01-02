@@ -17,6 +17,7 @@ import {
 	readsHidden,
 	refuse,
 	relationsOf,
+	storedOf,
 	useIn,
 	type Offer,
 	type Others,
@@ -90,7 +91,9 @@ export const followedFrom = (schema: RecordSchema, path: string, sent: Values): 
 	const read = (field: string, value: unknown) =>
 		field === 'id'
 			? Option.liftPredicate((id: unknown) => typeof id === 'string')(value)
-			: Option.liftPredicate(Schema.is(Schema.toType(ownIn(fields, field) ?? Schema.Never)))(value);
+			: Option.liftPredicate(
+					Schema.is(Schema.toType(storedOf(ownIn(fields, field) ?? Schema.Never)))
+				)(value);
 	return Object.fromEntries(
 		Object.entries(sent).flatMap(([field, value]) =>
 			Option.match(read(field, value), { onNone: () => [], onSome: (known) => [[field, known]] })
