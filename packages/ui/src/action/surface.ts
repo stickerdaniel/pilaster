@@ -239,8 +239,9 @@ export const surfaceOf = (
 				),
 			Opened: ($) => $.set({ ...$.model, leaving: null, released: false, closing: false }),
 			ChangedPhone: ($, { phone }) => {
-				const next = $.set({ ...$.model, phone });
-				return phone && !lateDrawer() ? next.run(BringDrawer.make({})) : next;
+				const drawer = lateDrawer() !== undefined;
+				const next = $.set({ ...$.model, phone, drawer });
+				return phone && !drawer ? next.run(BringDrawer.make({})) : next;
 			},
 			BroughtDrawer: ($) => $.set({ ...$.model, drawer: lateDrawer() !== undefined }),
 			ChangedWide: ($, { wide }) => $.set({ ...$.model, wide }),

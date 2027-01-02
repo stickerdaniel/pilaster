@@ -1,5 +1,16 @@
 import { expect, type Page } from '@playwright/test';
-import { codeWith, firstFocus, loadsOf, open, openBoard, set, test, three, visit } from './demo.ts';
+import {
+	codeWith,
+	drawn,
+	firstFocus,
+	loadsOf,
+	open,
+	openBoard,
+	set,
+	test,
+	three,
+	visit
+} from './demo.ts';
 
 const [booking] = three.bookings as [(typeof three.bookings)[number]];
 const RECORD = `/bookings/${booking.id}`;
@@ -89,6 +100,49 @@ test('a form keeps its text when its window becomes narrow and the drawer comes 
 	await expect.poll(() => asked.length).toBe(1);
 	await expect(reason(page)).toHaveValue('Choir');
 	release();
+	await expect(drawer(page)).toBeVisible();
+	await expect(reason(page)).toHaveValue('Choir');
+});
+
+const holdWidth = async (page: Page) => {
+	await page.addInitScript(() => {
+		const listen = MediaQueryList.prototype.addEventListener;
+		const { promise, resolve } = Promise.withResolvers<void>();
+		window.addEventListener('width told', () => resolve(), { once: true });
+		MediaQueryList.prototype.addEventListener = function (
+			this: MediaQueryList,
+			type: string,
+			tell: EventListener
+		) {
+			listen.call(this, type, (event) => void promise.then(() => tell.call(this, event)));
+		};
+	});
+	return () => page.evaluate(() => void window.dispatchEvent(new Event('width told')));
+};
+
+test('a form moves into the drawer when the next form brought it before the form knew of the narrow window', async ({
+	page,
+	few
+}) => {
+	await page.setViewportSize(WIDE);
+	const tellWidth = await holdWidth(page);
+	const { asked, release } = await holdDrawer(page);
+	const near = Promise.withResolvers<void>();
+	await page.route('**/assets/tip-*.js', async (route) => {
+		await near.promise;
+		await route.fallback();
+	});
+	await open(page, few, { path: `${RECORD}/edit` });
+	await firstFocus(page);
+	await reason(page).fill('Choir');
+	await page.setViewportSize(PHONE);
+	near.resolve();
+	await expect.poll(() => asked.length).toBe(1);
+	const arrives = page.waitForResponse(asked[0] ?? '');
+	release();
+	await (await arrives).finished();
+	await drawn(page);
+	await tellWidth();
 	await expect(drawer(page)).toBeVisible();
 	await expect(reason(page)).toHaveValue('Choir');
 });
