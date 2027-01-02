@@ -410,6 +410,8 @@ export const bringWith = ({
 		return steps;
 	};
 
+	const SERVICES_MISSING = `${name} has unique values, and bring asks its other records for them. Build the server with resources.guards, and give its services to bring`;
+
 	const isHeld = (state: unknown): state is Held =>
 		typeof state === 'object' && state !== null && 'record' in state;
 
@@ -439,6 +441,7 @@ export const bringWith = ({
 			const prints = printsIn(unique, record);
 			if (prints.length === 0) return Infinity;
 			const { seenBy } = yield* Effect.promise(() => import('./taken-live.ts'));
+			const { withHandedPlaces } = yield* Effect.promise(() => import('./reader.ts'));
 			const seen = yield* Effect.forEach(prints, (each) =>
 				seenBy({
 					...each,
@@ -447,7 +450,7 @@ export const bringWith = ({
 					record,
 					patience: Effect.succeed(PATIENCE)
 				})
-			);
+			).pipe(withHandedPlaces(SERVICES_MISSING));
 			const problems = seen.flatMap(({ unique, holder, coming, isFilling }): readonly Problem[] => {
 				const { fields } = unique;
 				const other = holder?.id ?? coming;

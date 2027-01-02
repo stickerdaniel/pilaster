@@ -5,9 +5,15 @@ import * as Stream from 'effect/Stream';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Tooltip, TooltipContent } from '#repo/components/internal';
-import { CELL, CHANGE } from './cells.ts';
+import { CELL, CellSpot, CHANGE, keyOf } from './cells.ts';
+import { spotOf } from './watch-cells.ts';
 
-const Hint = Schema.Struct({ id: Schema.String, text: Schema.String, press: Schema.String });
+const Hint = Schema.Struct({
+	id: Schema.String,
+	text: Schema.String,
+	press: Schema.String,
+	spot: CellSpot
+});
 type Hint = typeof Hint.Type;
 
 let ids = 0;
@@ -20,7 +26,7 @@ const hintAt = (cell: HTMLElement | null, pointed: Element | null): Hint | null 
 	if (pointed && button && !isWhole && !button.contains(pointed)) return null;
 	const anchor = (isWhole ? null : button) ?? cell;
 	anchor.id ||= `cell-hint-${++ids}`;
-	return { id: anchor.id, text, press: cell.dataset['press'] ?? '' };
+	return { id: anchor.id, text, press: cell.dataset['press'] ?? '', spot: spotOf(cell) };
 };
 
 const cellOf = (target: EventTarget | null) =>
@@ -71,6 +77,7 @@ const HintsMessage = UiSchema.TaggedEnum({ Pointed: { hint: Schema.NullOr(Hint) 
 
 export const CellHints = Html.component({
 	name: 'CellHints',
+	props: Schema.Struct({ told: Schema.NullOr(CellSpot) }),
 	model: Schema.Struct({ hint: Schema.NullOr(Hint) }),
 	message: HintsMessage,
 	restore: false
@@ -83,6 +90,7 @@ export const CellHints = Html.component({
 			.onMount(WatchHints().pipe(Mount.map((hint) => HintsMessage.Pointed({ hint }))))
 			.children(
 				hint &&
+					(h.props.told === null || keyOf(h.props.told) !== keyOf(hint.spot)) &&
 					Tooltip(h, {
 						key: hint.id,
 						props: { open: true, anchor: hint.id, side: 'bottom', sideOffset: 8 },

@@ -47,6 +47,7 @@ import {
 	readSeen,
 	RECORD_OF_PART,
 	referredIn,
+	refuse,
 	secretsIn,
 	tellsWaiting,
 	textsOf,
@@ -118,6 +119,7 @@ import {
 	termIn,
 	type Order,
 	RecordStore,
+	StoreOfGuards,
 	type Referred,
 	type Related,
 	type Selection,
@@ -208,27 +210,33 @@ export const openRows = ({ shape }: Listed) =>
 
 const opened = new WeakMap<object, Map<Listed, Rows>>();
 
-const storeOfGuards = Effect.flatMap(
-	Effect.serviceOption(RecordStore),
-	Option.match({
-		onNone: () =>
-			Effect.die(
-				new Error('The guards read the order of a list. Provide them with the layer of RecordStore')
-			),
-		onSome: Effect.succeed
-	})
-);
+const giving =
+	(store: RecordStore['Service']) =>
+	<A, E, R>(asked: Effect.Effect<A, E, R>) =>
+		Effect.provideService(asked, RecordStore, store);
 
-export const withStoreOfGuards = <A, E, R>(asked: Effect.Effect<A, E, R>) =>
-	Effect.flatMap(storeOfGuards, (store) => Effect.provideService(asked, RecordStore, store));
+export const openPlacesForGuards = Effect.map(RecordStore, giving);
+
+export const withHandedPlaces =
+	(mistake: string) =>
+	<A, E, R>(asked: Effect.Effect<A, E, R>) =>
+		Effect.gen(function* () {
+			const handed = yield* Effect.serviceOption(StoreOfGuards);
+			const own = yield* Effect.serviceOption(RecordStore);
+			const store = Option.getOrElse(
+				Option.orElse(handed, () => own),
+				() => refuse(mistake)
+			);
+			return yield* giving(store)(asked);
+		});
 
 export const openPlaces = Effect.fnUntraced(function* (listed: Listed) {
-	const store = yield* storeOfGuards;
+	const store = yield* RecordStore;
 	const tables = opened.get(store) ?? new Map<Listed, Rows>();
 	opened.set(store, tables);
 	const known = tables.get(listed);
 	if (known) return known;
-	const table = yield* Effect.provideService(openRows(listed), RecordStore, store);
+	const table = yield* openRows(listed);
 	tables.set(listed, table);
 	return table;
 });

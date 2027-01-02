@@ -20,7 +20,8 @@ export default defineConfig({
 		setupFiles: [
 			inside('test-day.setup.ts'),
 			inside('test-language.setup.ts'),
-			inside('packages/source-domain/src/testing/runs.setup.ts')
+			inside('packages/source-domain/src/testing/runs.setup.ts'),
+			inside('packages/source-domain/src/testing/requests.setup.ts')
 		],
 		testTimeout: 60_000,
 		hookTimeout: 60_000

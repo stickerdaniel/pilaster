@@ -26,6 +26,7 @@ import {
 	type Input,
 	type StandingFor
 } from './standing.ts';
+import type { RecordStore } from './store.ts';
 
 interface Held {
 	readonly record: AnyRecord & { readonly revision: number };
@@ -125,14 +126,14 @@ export const guardsOf = (asking: Context.Key<unknown, unknown>) =>
 	Layer.effect(
 		Standings,
 		Effect.map(
-			Effect.context<never>(),
-			(hosts) =>
+			Effect.context<RecordStore>(),
+			(served) =>
 				(effect, { rpc, payload }) =>
 					Effect.gen(function* () {
 						const person = yield* asking as Context.Key<never, unknown>;
 						const { input } = payload as { readonly input: Input };
 						const read = standings.get(rpc) ?? refuse(`${rpc._tag} refers to no record`);
-						const standing = yield* Effect.provideContext(read(person, input), hosts);
+						const standing = yield* Effect.provideContext(read(person, input), served);
 						return yield* Effect.provideService(effect, Standing, standing);
 					})
 		)

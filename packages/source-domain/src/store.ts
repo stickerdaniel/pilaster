@@ -298,6 +298,11 @@ export class RecordStore extends Context.Service<
 	);
 }
 
+export class StoreOfGuards extends Context.Service<StoreOfGuards, RecordStore['Service']>()(
+	'source-domain/StoreOfGuards'
+) {}
+export const storeOfGuardsLive = Layer.effect(StoreOfGuards, RecordStore);
+
 export const openRunRows = Effect.map(RecordStore, ({ runs }) => runs);
 export const openDeletions = Effect.map(RecordStore, ({ deletions }) => deletions);
 export const openHereRows = Effect.map(RecordStore, ({ here }) => here);
