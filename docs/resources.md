@@ -437,7 +437,8 @@ On the page of a product, the list has the title "Suppliers", and each name in i
 - A link from before `derives` has an empty copy. It gets its fee when a script removes it and adds it again.
 - A link that was removed can be made again. It keeps its [history](#links-in-the-history). The removal of a link with `derives` has no "Undo", because the new link would copy the fee of today.
 - `title` is the second field of `between` when you leave it out, and both fields are filters. The list stands in the menu once the resource has a `group`.
-- A link holds no [file](files.md) and takes no [import from a file](import.md). It has no [copy](#copy-a-record) either, because a pair has one link. `exports`, `lenses`, `calendar` and `actions` work as for every resource.
+- A link holds no [file](files.md) and takes no [import from a file](import.md). It has no [copy](#copy-a-record) either, because a pair has one link. `exports`, `lenses` and `calendar` work as for every resource.
+- A link has no `commands` of its own, so the start refuses an action of yours with [`many: true`](actions.md#run-it-on-many-records) on it. A pair that people work on, such as an enrolment that gets an invoice, is a record of its own with both references and [`unique: [['studentId', 'courseId']]`](fields.md#several-fields-together).
 - Both fields of `between` can refer to the same resource, such as a product and its spare part. The panel leaves the record of the page out of the choice, and the server takes a link of a record with itself from a script unless your project checks it.
 - A field cannot refer to a link. Refer to one of its two records.
 
