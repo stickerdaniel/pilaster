@@ -12,6 +12,7 @@ import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import { Activity, DurableClock } from 'effect/workflow';
+import type { WorkflowEngine, WorkflowInstance } from 'effect/workflow/WorkflowEngine';
 import {
 	givenFrom,
 	readIssues,
@@ -26,6 +27,7 @@ import {
 import type { Setup } from './aggregate.ts';
 import { codecOfAsked, codecOfChosen, jsonOf } from './begin-run.ts';
 import { existingIn, mayImport } from './import-deciding.ts';
+import { implement } from './handling.ts';
 import { importerOf, type Importer, type Sender } from './import-live.ts';
 import { receivingOf } from './import-receiving.ts';
 import { saidIn } from './import-texts.ts';
@@ -42,6 +44,7 @@ import {
 } from './own-rows.ts';
 import { personNow } from './person-now.ts';
 import {
+	openPlacesForGuards,
 	readerOf,
 	RightMissing,
 	type Filtered,
@@ -336,6 +339,7 @@ const workOf = (
 	Effect.gen(function* () {
 		const { session, person: asking, holds } = setup;
 		const served = yield* Effect.context<never>();
+		const withPlaces = yield* openPlacesForGuards;
 		const pace = yield* RunPace;
 		const { waits } = pace;
 		const runs = yield* PilasterRun;
@@ -716,7 +720,7 @@ const workOf = (
 					Effect.andThen(
 						sending
 							.send(command, { commandId: `${key}/${id}/${mark}` })
-							.pipe(withStanding(action.command, person, command as never))
+							.pipe(withStanding(action.command, person, command as never), withPlaces)
 					),
 					Effect.provideService(asking as unknown as Context.Key<never, unknown>, person),
 					Effect.provideService(WhileFilling, 'pauses'),
@@ -1068,12 +1072,6 @@ const resultOf = (setup: Setup<never, never>, { PilasterRun }: Runs, { works, se
 		});
 	});
 
-interface Declared {
-	readonly toLayer: (build: unknown) => Layer.Layer<never>;
-}
-
-const implement = (declared: unknown, build: unknown) => (declared as Declared).toLayer(build);
-
 export const runsLive = (setup: Setup<never, never>, runs: Runs, offers: Offers) =>
 	Layer.mergeAll(
 		checkServed(
@@ -1091,7 +1089,7 @@ export const runsLive = (setup: Setup<never, never>, runs: Runs, offers: Offers)
 						Effect.asVoid(work.start(event.id, {}))
 			)
 		),
-		implement(PilasterRunWork, workOf(setup, runs, offers)),
+		implement<WorkflowEngine | WorkflowInstance>(PilasterRunWork, workOf(setup, runs, offers)),
 		implement(runs.PilasterRunAnswer, answerOf(setup, runs, offers)),
 		implement(runs.PilasterResult, resultOf(setup, runs, offers))
 	);
