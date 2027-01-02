@@ -145,6 +145,7 @@ export const ListProps = Schema.Struct({
 	kept: Kept,
 	views: Schema.optional(Kept),
 	letters: Schema.Boolean,
+	busy: Schema.optional(Schema.Boolean),
 	available: Schema.NullOr(Alone),
 	ended: Schema.Array(EndedRun),
 	exporting: Schema.Boolean,
@@ -1053,14 +1054,15 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				ListMessage.MovedFilter({
 					state: openedBy(filter, null, openerId('', null), chosenIn(props))
 				});
-			const keys: ReadonlyArray<readonly [string, typeof ListMessage.Type]> = props.letters
-				? [
-						...(needsButton(entriesOf(kit, filtersIn(props)))
-							? [[FILTER_KEY, openedFilter()] as const]
-							: []),
-						...(takesNew(props) ? [[NEW_KEY, ListMessage.ClickedNew()] as const] : [])
-					]
-				: [];
+			const keys: ReadonlyArray<readonly [string, typeof ListMessage.Type]> =
+				props.letters && !props.busy
+					? [
+							...(needsButton(entriesOf(kit, filtersIn(props)))
+								? [[FILTER_KEY, openedFilter()] as const]
+								: []),
+							...(takesNew(props) ? [[NEW_KEY, ListMessage.ClickedNew()] as const] : [])
+						]
+					: [];
 			return [
 				keys.length > 0 &&
 					HtmlSubscription.shortcuts(

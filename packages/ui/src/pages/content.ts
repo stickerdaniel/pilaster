@@ -224,6 +224,7 @@ export const contentOf =
 					kept,
 					views: shown.views,
 					letters: shown.letters,
+					busy: shown.busy,
 					available: availableFor(spot.resource),
 					ended: endedFor(spot.resource, PAGE_ITSELF),
 					exporting: shown.exporting,

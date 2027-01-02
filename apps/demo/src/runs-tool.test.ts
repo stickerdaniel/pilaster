@@ -158,7 +158,9 @@ describe('the button of the own actions', () => {
 				expect(label(session)).toBe('Your actions, 3 left out');
 				yield* press(session, opener);
 				expect(rows(session)).toHaveLength(2);
-				yield* session.expect(Locator.inside(panel, Locator.text('Earlier'))).toBeAbsent();
+				yield* session
+					.expect(Locator.inside(panel, Locator.text('Earlier', { exact: false })))
+					.toBeAbsent();
 				yield* press(session, Locator.inside(panel, button('Close')));
 				yield* session.expect(panel).toBeAbsent();
 				expect(label(session)).toBe('Your actions');

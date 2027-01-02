@@ -19,12 +19,12 @@
 	"dependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.88",
 		"@pilaster/core": "workspace:*",
-		"effect": "4.2.1"
+		"effect": "4.2.3"
 	},
 	"devDependencies": {
 		"@alchemy.run/effect-cluster": "2.0.0-beta.88",
-		"@effect/platform-node": "4.2.1",
-		"@effect/sql-pg": "4.2.1",
+		"@effect/platform-node": "4.2.3",
+		"@effect/sql-pg": "4.2.3",
 		"alchemy": "2.0.0-beta.88"
 	}
 }

@@ -337,7 +337,7 @@ describe('what a person types', () => {
 				yield* search(session, 'Brmble');
 				yield* session.expect(Locator.text('No match for "Brmble"')).toExist();
 				yield* session.type(field, '');
-				yield* session.expect(Locator.text('No match for "Brmble"')).toBeAbsent();
+				yield* session.expect(Locator.text('No match for "Brmble"', { exact: false })).toBeAbsent();
 			})
 		));
 });
@@ -393,7 +393,7 @@ describe('a server that has trouble', () => {
 				);
 				yield* search(session, 'brmble');
 				expect(options(session)).toEqual(['Repairs did not answer. Try again']);
-				yield* session.expect(Locator.text('No match for "brmble"')).toBeAbsent();
+				yield* session.expect(Locator.text('No match for "brmble"', { exact: false })).toBeAbsent();
 			})
 		));
 

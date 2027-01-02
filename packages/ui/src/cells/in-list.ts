@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema';
 import { Command, Mount, Router, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { cn } from '#repo/components/internal';
-import { FocusInPlace } from '../focus.ts';
+import { FocusInPlace } from '../focus-in-form.ts';
 import { plainRow, valuesOf, type Kit } from '../pages/kit.ts';
 import type { AnyRoutes } from '../pages/routes.ts';
 import { applySaved, type SavedChange } from '../pages/saved.ts';

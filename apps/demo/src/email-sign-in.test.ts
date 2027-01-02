@@ -54,7 +54,7 @@ test('an empty form names what is missing and asks nobody', () =>
 			yield* session.expect(Locator.text('Enter your email.')).toExist();
 			yield* session.expect(Locator.text('Enter your password.')).toExist();
 			yield* session.type(email, 'ada@example.com');
-			yield* session.expect(Locator.text('Enter your email.')).toBeAbsent();
+			yield* session.expect(Locator.text('Enter your email.', { exact: false })).toBeAbsent();
 			yield* session.click(button('Sign in'));
 			expect(given).toEqual([]);
 		})

@@ -29,7 +29,7 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 type Session = Pick<Effect.Success<ReturnType<typeof visit>>, 'root'>;
 
 const input = (name: string) => Locator.inside(surface, HtmlLocator.label(name));
-const inForm = (text: string) => Locator.inside(surface, Locator.text(text));
+const inForm = (text: string) => Locator.inside(surface, Locator.text(text, { exact: false }));
 const KEEP = button('Save and keep editing');
 const question = HtmlLocator.role('alertdialog');
 const SAVED = inForm('All changes saved');
@@ -37,7 +37,7 @@ const GROUPS = ['Details', 'Texts', 'Booking rules'];
 const UNUSED = 'Not in use: members cannot book.';
 const unused = Locator.inside(
 	surface,
-	Locator.and(HtmlLocator.role('status'), Locator.text(UNUSED))
+	Locator.and(HtmlLocator.role('status'), Locator.text(UNUSED, { exact: false }))
 );
 
 const textsOf = (nodes: ReadonlyArray<Parameters<typeof Locator.textOf>[0]>) =>

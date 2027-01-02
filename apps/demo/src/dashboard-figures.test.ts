@@ -213,7 +213,7 @@ test('the keys walk from day to day, and the chart is one stop with a name', () 
 				'Bookings held over time, last 30 days, per day'
 			);
 			const day = 'Jan 4, 2027, 0 bookings';
-			yield* session.expect(Locator.text(day)).toBeAbsent();
+			yield* session.expect(Locator.text(day, { exact: false })).toBeAbsent();
 			yield* session.focus(chart);
 			yield* session.keydown(chart, 'ArrowLeft');
 			expect(barAt(session)).toBe(day);
@@ -223,7 +223,7 @@ test('the keys walk from day to day, and the chart is one stop with a name', () 
 			yield* session.keydown(chart, 'End');
 			expect(barAt(session)).toBe('Jan 5, 2027, 1 booking');
 			yield* session.blur(chart);
-			yield* session.expect(Locator.text('Jan 5, 2027, 1 booking')).toBeAbsent();
+			yield* session.expect(Locator.text('Jan 5, 2027, 1 booking', { exact: false })).toBeAbsent();
 		})
 	));
 

@@ -125,7 +125,10 @@ test('occupied times are named, and the others are booked once the person leaves
 			yield* session.type(HtmlLocator.label('New bookings'), '3');
 			yield* session.click(button('Repeat booking'));
 			yield* session.answered;
-			const named = Locator.inside(surface, Locator.text('The room is occupied on Feb 14.'));
+			const named = Locator.inside(
+				surface,
+				Locator.text('The room is occupied on Feb 14.', { exact: false })
+			);
 			yield* session.expect(named).toExist();
 			yield* session.click(HtmlLocator.label('Leave out occupied times'));
 			yield* session.expect(named).toBeAbsent();
@@ -149,7 +152,9 @@ test('a repetition without a free time is refused also when occupied times are l
 			yield* session.click(HtmlLocator.label('Leave out occupied times'));
 			yield* session.click(button('Repeat booking'));
 			yield* session.answered;
-			yield* session.expect(Locator.inside(surface, Locator.text('No time is free.'))).toExist();
+			yield* session
+				.expect(Locator.inside(surface, Locator.text('No time is free.', { exact: false })))
+				.toExist();
 		})
 	));
 

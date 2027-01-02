@@ -331,7 +331,9 @@ test('a page whose parts are all taken out leaves the names out of the question'
 			yield* allBut(session, 100);
 			yield* act(session, '130');
 			yield* session.expect(Locator.inside(surface, Locator.text('130 selected parts'))).toExist();
-			yield* session.expect(Locator.inside(surface, Locator.text('more'))).toBeAbsent();
+			yield* session
+				.expect(Locator.inside(surface, Locator.text('more', { exact: false })))
+				.toBeAbsent();
 			expect(
 				session.root.all(Locator.inside(surface, Locator.tag('p'))).map(Locator.textOf)
 			).toEqual(['130 selected parts']);

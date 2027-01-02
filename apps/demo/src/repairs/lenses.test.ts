@@ -51,7 +51,7 @@ const define = (changes: object) => Object.assign(Object.getPrototypeOf(Repairs)
 afterEach(() => void define({ inMenu, access, sorts, sort, lenses }));
 
 const heading = HtmlLocator.role('heading', { level: 1 });
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 const link = (name: string) => HtmlLocator.role('link', { name });
 const area = (name: string) => HtmlLocator.role('navigation', { name });
 const press = (session: Session, target: Target) =>

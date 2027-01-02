@@ -12,7 +12,7 @@ import { dateTime } from './date-time.ts';
 import { duration } from './duration.ts';
 import { counted, file, held, parts, picture } from './held-parts.ts';
 import { id } from './id.ts';
-import { late } from './late.ts';
+import { late, lateInput } from './late.ts';
 import { longText } from './long-text.ts';
 import { markdown } from './markdown.ts';
 import { markup } from './markup.ts';
@@ -32,14 +32,14 @@ export const fieldTypes = {
 	number,
 	boolean,
 	choice,
-	choices,
-	tags,
+	choices: lateInput('choices', choices),
+	tags: lateInput('tags', tags),
 	date,
 	dateTime,
 	time,
 	duration,
 	relation,
-	relations,
+	relations: lateInput('relations', relations),
 	parts,
 	address: late('address', {
 		...held<Lines>(({ value }) => Object.values(value).filter(Boolean).join(', ')),
@@ -57,7 +57,7 @@ export const fieldTypes = {
 	url: late('url', text),
 	email: late('email', text),
 	slug: late('slug', text),
-	secret: late('secret', secret),
+	secret: lateInput('secret', secret),
 	code: late('code', longText),
 	country: late('country', text),
 	entries: late('entries', {

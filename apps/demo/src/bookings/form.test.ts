@@ -33,7 +33,7 @@ const teams = person.teamIds.map((id) => recordOf(set.teams, id).name);
 const question = HtmlLocator.role('alertdialog');
 const alerts = HtmlLocator.role('alert');
 const times = (start: number, end: number) => period(start, end).replaceAll('\u00a0', ' ');
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 
 type Session = Effect.Success<ReturnType<typeof visit>>;
 

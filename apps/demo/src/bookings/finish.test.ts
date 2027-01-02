@@ -113,7 +113,7 @@ test('the page offers Finish from the start to the end without a click', () =>
 			const { url } = yield* demoAt(start - 10 * MINUTE);
 			const session = yield* visit(url, { url: `/bookings/${bookingId}` });
 			yield* session.answered;
-			const reason = Locator.text(`It starts ${momentOf(start, Date.now())}.`);
+			const reason = Locator.text(`It starts ${momentOf(start, Date.now())}.`, { exact: false });
 			const finish = button('Finish');
 			yield* session.expect(reason).toExist();
 			yield* session.expect(finish).toHaveAttribute('aria-disabled', 'true');

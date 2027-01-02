@@ -490,7 +490,9 @@ test.each(['Rejected', 'Unknown'])(
 				for (const shape of ['narrow', 'wide']) {
 					expect([shape, pinnedIn(session)]).toEqual([shape, FIRST]);
 					expect([shape, alertsIn(session)]).toEqual([shape, [expect.stringMatching(/pins/)]]);
-					yield* session.expect(Locator.text('Repairs, number 2 of 5')).toBeAbsent();
+					yield* session
+						.expect(Locator.text('Repairs, number 2 of 5', { exact: false }))
+						.toBeAbsent();
 					yield* press(session, 'Toggle sidebar');
 				}
 			})

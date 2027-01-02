@@ -161,7 +161,8 @@ const kinds: Record<string, Kind> = {
 			['lan', lanterns],
 			['lantern', lanterns]
 		],
-		taken: (page) => button(page, 'Room: Lantern Lab'),
+		taken: (page) =>
+			page.getByRole('button', { name: 'Room: Lantern Lab', exact: true, includeHidden: true }),
 		after: (input) => expect(input).toHaveValue('lantern'),
 		afterEscape: gone
 	},

@@ -83,7 +83,9 @@ test('the office changes a price of a size in the form, and the reception finds 
 			const other = yield* visit(url, { url: `/parts/${id}/edit`, person: RECEPTION });
 			yield* other.answered;
 			yield* other.expect(Locator.inside(surface, HtmlLocator.label('Name'))).toExist();
-			yield* other.expect(Locator.inside(surface, Locator.text('Sizes'))).toBeAbsent();
+			yield* other
+				.expect(Locator.inside(surface, Locator.text('Sizes', { exact: false })))
+				.toBeAbsent();
 			yield* other.type(HtmlLocator.label('Name'), 'Screws');
 			yield* other.click(HtmlLocator.role('button', { name: 'Save' }));
 			yield* other.answered;
@@ -131,7 +133,7 @@ test('the reception finds no trace of the sizes', () =>
 			});
 			yield* session.follow('/parts');
 			yield* session.answered;
-			yield* session.expect(Locator.text('Sizes')).toBeAbsent();
+			yield* session.expect(Locator.text('Sizes', { exact: false })).toBeAbsent();
 			expect(traffic.map(({ answered }) => answered).join()).not.toMatch(/× \d+ mm|Order/);
 		})
 	));

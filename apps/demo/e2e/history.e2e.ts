@@ -12,8 +12,8 @@ const forms = (page: Page) => page.getByRole('dialog', { name: /^(New|Edit) / })
 const reason = (page: Page) => page.getByLabel('Reason');
 const sidebar = (page: Page, name: string) =>
 	page
-		.getByRole('navigation', { name: 'Menu' })
-		.getByRole('link', { name: new RegExp(`^${name}( \\S+ waiting)?$`) });
+		.getByRole('navigation', { name: 'Menu', includeHidden: true })
+		.getByRole('link', { name: new RegExp(`^${name}( \\S+ waiting)?$`), includeHidden: true });
 const jump = (page: Page, steps: number) => page.evaluate((by) => history.go(by), steps);
 
 const editFromList = async (page: Page, name: string) => {
