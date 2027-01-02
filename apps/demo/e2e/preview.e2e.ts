@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { manifest, open, set, tabTo, test, visit } from './demo.ts';
+import { manifest, open, set, standsStill, tabTo, test, visit } from './demo.ts';
 
 const LONG_NAME = 'Amber Lab with two fume hoods and a sink behind the door';
 const { roomId: ROOM, name: ROOM_NAME } = manifest.R4;
@@ -46,6 +46,7 @@ test('a name shows its record beside it, and the pointer moves into the card', a
 	expect(reads).toHaveLength(0);
 	await page.clock.resume();
 	await expect(card(page)).toContainText('Capacity');
+	await standsStill(page);
 	expect((await card(page).boundingBox())?.width).toBe(304);
 	await expect.poll(() => reads.length).toBe(1);
 	expect(new URL(page.url()).pathname).toBe('/bookings');
@@ -105,6 +106,7 @@ test('the card keeps its size when the answer arrives', async ({ page, few }) =>
 	await room(page, 0).hover();
 	await expect(card(page)).toContainText('Capacity');
 	await expect(card(page)).not.toContainText('Photo studio');
+	await standsStill(page);
 	const waiting = await card(page).boundingBox();
 	answer();
 	await expect(card(page)).toContainText('Photo studio');
@@ -122,6 +124,7 @@ test('a formatted text that nobody has written leaves no blank lines in the card
 		await page.locator('dl').getByRole('link').first().hover();
 		const text = card(page).getByRole('definition').nth(3);
 		await expect(text).toHaveText(oldText === '' ? '-' : /One\s*Two\s*Three/);
+		await standsStill(page);
 		heights.push((await text.boundingBox())?.height);
 	}
 	expect(heights).toEqual([24, 76]);
