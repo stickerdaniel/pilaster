@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { open, set, tabTo, test, three } from './demo.ts';
+import { open, set, standsStill, tabTo, test, three } from './demo.ts';
 import { contrastOf } from './contrast.ts';
 
 const LONG_WORD = 'Donaudampfschifffahrtsgesellschaftskapitänspatent'.repeat(2);
@@ -87,7 +87,7 @@ test('a popup casts its shadow without a box around it', async ({ page, start })
 	expect(await isBare(part(page, 'dropdown-menu-content'))).toEqual(bare);
 });
 
-test('a tip holds a long word, and its arrow points from it', async ({ page, start }) => {
+test('a tip holds a long word', async ({ page, start }) => {
 	const persons = set.persons.map((person) =>
 		person.id === three.bookings[0]?.personId ? { ...person, name: LONG_WORD } : person
 	);
@@ -99,10 +99,27 @@ test('a tip holds a long word, and its arrow points from it', async ({ page, sta
 	await expect
 		.poll(() => tip.evaluate((node) => node.scrollWidth - node.clientWidth))
 		.toBeLessThanOrEqual(0);
-	const [box, arrow] = [await boxOf(tip), await boxOf(tip.locator('> div'))];
-	const middle = arrow.y + arrow.height / 2;
-	expect(middle).toBeGreaterThan(box.y);
-	expect(middle).toBeLessThan(box.y + box.height);
+});
+
+test('the arrow of a tip stands at its edge, above a button and beside the sidebar', async ({
+	page,
+	start
+}) => {
+	await open(page, await start(few), { path: '/overview' });
+	const tip = part(page, 'tooltip-content');
+	const middles = async (side: string) => {
+		await expect(tip).toHaveAttribute('data-side', side);
+		await standsStill(page);
+		const [box, arrow] = [await boxOf(tip), await boxOf(tip.locator('> div'))];
+		return { box, x: arrow.x + arrow.width / 2, y: arrow.y + arrow.height / 2 };
+	};
+	await page.getByRole('button', { name: 'About Bookings held' }).focus();
+	const above = await middles('top');
+	expect(above.y).toBeLessThan(above.box.y + above.box.height);
+	await page.getByRole('button', { name: 'Toggle sidebar' }).click();
+	await page.locator('#sidebar').getByRole('link', { name: 'Repairs', exact: true }).hover();
+	const beside = await middles('right');
+	expect(beside.x).toBeGreaterThan(beside.box.x);
 });
 
 test('a person can select the text of a tip beside the sidebar', async ({ page, start }) => {
@@ -124,7 +141,7 @@ test('a tip leaves the page with its button', async ({ page, start }) => {
 });
 
 test('a filter stays inside of a low window', async ({ page, start }) => {
-	await page.setViewportSize({ width: 1440, height: 400 });
+	await page.setViewportSize({ width: 1440, height: 340 });
 	await open(page, await start(few), { path: '/bookings' });
 	await tabTo(page.getByRole('button', { name: /^Filter/ }));
 	await page.keyboard.press('Enter');
@@ -135,7 +152,7 @@ test('a filter stays inside of a low window', async ({ page, start }) => {
 	await expect
 		.poll(async () => {
 			const { y, height } = await boxOf(popup);
-			return y >= 0 && y + height <= 400;
+			return y >= 0 && y + height <= 340;
 		})
 		.toBe(true);
 });

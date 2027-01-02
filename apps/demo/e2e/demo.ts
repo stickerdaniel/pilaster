@@ -286,7 +286,8 @@ export const dialogIn = (page: Page) =>
 export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
 
-const POPUPS = '[role=dialog], [role=menu], [role=listbox], [data-slot=preview-card-content]';
+const POPUPS =
+	'[role=dialog], [role=menu], [role=listbox], [data-slot=preview-card-content], [data-slot=tooltip-content]';
 
 export const standsStill = async (page: Page) => {
 	await expect(page.locator(`:is(${POPUPS})[data-starting-style]`)).toHaveCount(0);
