@@ -127,6 +127,10 @@
 			],
 			"digest": "67991b6cc7f9d35efa404fb96439035349d89df90bd9a5cf396d16aa3279cc9e"
 		},
+		"kbd": {
+			"takes": ["kbd"],
+			"digest": "e3d437973a83693bf03f6f3358b0b839dda2aef17bee791a1362b237d456acb8"
+		},
 		"label": {
 			"takes": ["label"],
 			"digest": "2f3d0fd06654754f5b56ea55e7b7c6f5ee47ab36f4258bcfd7b55d25653c8263"

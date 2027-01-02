@@ -7,6 +7,7 @@ import { UndoKeys } from '../undo-keys.ts';
 import { cn } from './utils.ts';
 import { Button } from './button.ts';
 import { CircleAlertIcon, CircleCheckIcon, Icon, XIcon } from './icon.ts';
+import { Kbd } from './kbd.ts';
 
 export { ToastProvider };
 
@@ -145,10 +146,8 @@ export const Toaster = <Msg>(
 										.children(
 											'Undo',
 											hasKey &&
-												h.kbd
-													.class(
-														'font-sans text-xs font-normal text-muted-foreground max-md:hidden'
-													)
+												Kbd(h)
+													.class('max-md:hidden')
 													.attr('aria-hidden', 'true')
 													.onMount(UndoKeys())
 													.children('Ctrl Z')
