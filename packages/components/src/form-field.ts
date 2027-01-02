@@ -1,5 +1,6 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
+import { ClippedText, RevealClippedText } from './clipped-text.ts';
 import { Badge } from './shadcn/badge.ts';
 import { CLASHES, ClashNote, MarkedClash, type Clash } from './shadcn/clash.ts';
 import { FieldDescription, FieldError, fieldLabelClass, FieldRoot } from './shadcn/field.ts';
@@ -8,6 +9,7 @@ import { cn } from './shadcn/utils.ts';
 interface Notes<Msg> {
 	readonly id: string;
 	readonly help?: string | undefined;
+	readonly clips?: boolean | undefined;
 	readonly error?: string | undefined;
 	readonly repeats?: boolean | undefined;
 	readonly reserved?: readonly string[] | undefined;
@@ -34,11 +36,12 @@ const NOTE = 'col-start-1 row-start-1 text-sm leading-normal text-pretty wrap-an
 
 export const FieldNotes = <Msg>(
 	h: Html.H<Msg>,
-	{ id, help, error, repeats, reserved = [], clash }: Notes<Msg>
+	{ id, help, clips, error, repeats, reserved = [], clash }: Notes<Msg>
 ) => {
 	const said = clash?.text ?? error;
 	if (said === undefined && help === undefined && reserved.length === 0) return false;
 	const how = { id: noteOf(id), tells: !repeats };
+	const isCut = clips === true && said === undefined && help !== undefined;
 	const note = clash
 		? error === undefined
 			? h.div
@@ -50,12 +53,16 @@ export const FieldNotes = <Msg>(
 			? FieldError(h, { class: NOTE })
 					.attrs({ id: noteOf(id), role: repeats ? undefined : 'alert' })
 					.children(error)
-			: help !== undefined && FieldDescription(h, { class: NOTE }).id(noteOf(id)).children(help);
+			: help !== undefined &&
+				FieldDescription(h, { class: NOTE })
+					.id(noteOf(id))
+					.children(isCut ? ClippedText(h, help).id(`${noteOf(id)}-text`) : help);
 	return h.div.class('grid grid-cols-1').children(
 		reserved
 			.filter((each) => said !== undefined || each !== help)
 			.map((each) => h.p.class(`${NOTE} invisible`).children(each)),
-		note
+		note,
+		isCut && RevealClippedText(h, { key: noteOf(id) })
 	);
 };
 
