@@ -545,6 +545,27 @@ test('a moved Start and a longer End of two people are a conflict that keeps the
 		})
 	));
 
+test('two new ends of two people ask for a choice of the whole time', () =>
+	run(
+		Effect.gen(function* () {
+			const { url, client } = yield* startDemo(few);
+			const { a, b } = yield* twoEdits(url);
+			yield* a.type(input('End'), toInput(target.end + HOUR));
+			yield* b.type(input('End'), toInput(target.end + 2 * HOUR));
+			yield* save(a);
+			yield* save(b);
+			yield* b.expect(input('End')).toHaveValue(toInput(target.end + 2 * HOUR));
+			yield* b.click(button('Use theirs for start'));
+			yield* b.expect(input('End')).toHaveValue(toInput(target.end + HOUR));
+			yield* save(b);
+			yield* b.expect(surface).toBeAbsent();
+			expect(yield* client.BookingRecord({ bookingId: target.id })).toMatchObject({
+				start: target.start,
+				end: target.end + HOUR
+			});
+		})
+	));
+
 test('a new person and a new team of two people are a conflict', () =>
 	run(
 		Effect.gen(function* () {
