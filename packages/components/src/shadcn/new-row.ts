@@ -1,5 +1,6 @@
 import type { Html } from 'effect/ui/html';
-import { NEW, ROW, type ComboboxParts } from './combobox.ts';
+import { ROW } from '../list-classes.ts';
+import { NEW, type ComboboxParts } from './combobox.ts';
 import { Icon, PlusIcon } from './icon.ts';
 
 export const newRow = (adds: string, term: string, isSettled: boolean) => {

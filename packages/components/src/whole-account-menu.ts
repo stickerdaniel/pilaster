@@ -8,7 +8,15 @@ import { Menu } from 'effect/ui/kit';
 import { AccountEvents, accountMark, AccountProps, accountTrigger } from './account-menu.ts';
 import { Anchor, anchorLabel } from './anchor.ts';
 import { CheckIcon, Icon } from './shadcn/icon.ts';
-import { MENU_ITEM, MENU_POPUP, MENU_POSITIONER, MENU_SEPARATOR } from './shadcn/menu-classes.ts';
+import {
+	MENU_ITEM,
+	MENU_HEADING,
+	MENU_POPUP,
+	MENU_POSITIONER,
+	MENU_RADIO_ITEM,
+	MENU_RADIO_MARK,
+	MENU_SEPARATOR
+} from './menu-classes.ts';
 import { PressAgain, TakeOver } from './shadcn/take-over.ts';
 import { cn } from './shadcn/utils.ts';
 import { Kept } from './shadcn/waiting.ts';
@@ -70,7 +78,8 @@ export const WholeAccountMenu = Html.component({
 	],
 	view: (h, { open, theme }) => {
 		const { id, kept, side, narrow, links, signOut } = h.props;
-		const item = cn(MENU_ITEM, side === 'top' && 'min-h-10');
+		const height = side === 'top' && 'min-h-10';
+		const item = cn(MENU_ITEM, 'whitespace-nowrap', height);
 		return Menu(h, {
 			props: {
 				open,
@@ -107,58 +116,63 @@ export const WholeAccountMenu = Html.component({
 							.trigger({ element: h.button.attr('id', id) })
 							.class(accountTrigger(narrow))
 							.children(h.slots.person, accountMark(h, narrow)),
-						menu.positioner(h.div.class(MENU_POSITIONER)).children(
-							menu
-								.popup(
-									h.div.class(
-										cn(
-											MENU_POPUP,
-											'max-h-(--available-height) overflow-y-auto',
-											side === 'top' ? 'w-(--anchor-width)' : 'max-w-80 min-w-56'
+						menu
+							.positioner(h.div.class(MENU_POSITIONER))
+							.attr('data-slot', 'dropdown-menu-positioner')
+							.children(
+								menu
+									.popup(
+										h.div.class(
+											cn(MENU_POPUP, side === 'top' ? 'w-(--anchor-width)' : 'max-w-80 min-w-56')
 										)
 									)
-								)
-								.attr('data-slot', 'dropdown-menu-content')
-								.children(
-									links.map((link) =>
+									.attr('data-slot', 'dropdown-menu-content')
+									.children(
+										links.map((link) =>
+											menu
+												.linkItem({
+													element: Anchor(h, link).class(item),
+													value: `link ${link.title}`,
+													closeOnClick: true
+												})
+												.children(anchorLabel(h, link.title, link))
+										),
+										menu.item({ element: h.div.class(item), value: KEYS }).children('Keys'),
+										menu.separator(h.div.class(MENU_SEPARATOR)),
+										menu.group({ element: h.div, group: THEME }).children(
+											menu
+												.groupLabel({
+													element: h.div.class(MENU_HEADING),
+													group: THEME
+												})
+												.children('Theme'),
+											Theme.literals.map((each) =>
+												menu
+													.radioItem({
+														element: h.div.class(cn(MENU_RADIO_ITEM, height)),
+														value: each
+													})
+													.children(
+														THEME_NAMES[each],
+														menu
+															.radioItemIndicator({
+																element: h.span.class(MENU_RADIO_MARK),
+																value: each
+															})
+															?.children(Icon(h, CheckIcon))
+													)
+											)
+										),
+										menu.separator(h.div.class(MENU_SEPARATOR)),
 										menu
 											.linkItem({
-												element: Anchor(h, link).class(item),
-												value: `link ${link.title}`,
+												element: h.a.attr('href', signOut).class(item),
+												value: SIGN_OUT,
 												closeOnClick: true
 											})
-											.children(anchorLabel(h, link.title, link))
-									),
-									menu.item({ element: h.div.class(item), value: KEYS }).children('Keys'),
-									menu.separator(h.div.class(MENU_SEPARATOR)),
-									menu.group({ element: h.div, group: THEME }).children(
-										menu
-											.groupLabel({
-												element: h.div.class('px-2 py-1.5 text-xs text-muted-foreground'),
-												group: THEME
-											})
-											.children('Theme'),
-										Theme.literals.map((each) =>
-											menu
-												.radioItem({ element: h.div.class(item), value: each })
-												.children(
-													THEME_NAMES[each],
-													menu
-														.radioItemIndicator({ element: h.span.class('ml-auto'), value: each })
-														?.children(Icon(h, CheckIcon, 'size-4 text-muted-foreground'))
-												)
-										)
-									),
-									menu.separator(h.div.class(MENU_SEPARATOR)),
-									menu
-										.linkItem({
-											element: h.a.attr('href', signOut).class(item),
-											value: SIGN_OUT,
-											closeOnClick: true
-										})
-										.children('Sign out')
-								)
-						)
+											.children('Sign out')
+									)
+							)
 					)
 		});
 	}

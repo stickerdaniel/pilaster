@@ -10,12 +10,22 @@ import {
 	ComboboxProps,
 	ItemDetail,
 	NEW,
-	ROW,
 	type ComboboxParts
 } from './combobox.ts';
 import { CheckIcon, Icon, SearchIcon } from './icon.ts';
 import { PressAgain, TakeOver } from './take-over.ts';
 import { TRIGGER } from '../choosing-classes.ts';
+import {
+	COMBOBOX_LIST,
+	COMBOBOX_POPUP,
+	COMBOBOX_POSITIONER,
+	NOTHING_FOUND,
+	ROW,
+	ROW_MARK,
+	SEARCH,
+	SEARCH_ICON,
+	SEARCH_INPUT
+} from '../list-classes.ts';
 import { Kept } from './waiting.ts';
 
 const ComboboxMessage = UiSchema.TaggedEnum({
@@ -33,30 +43,25 @@ export const ComboboxPopup = <Msg>(
 	search: View.Children<Msg, never>[number],
 	items: ReadonlyArray<View.Content<Msg>>
 ) =>
-	combobox.positioner(h.div.class('m-0 overflow-visible border-0 bg-transparent p-0')).children(
-		combobox
-			.popup(
-				h.div.class(
-					'flex max-h-(--available-height) w-(--anchor-width) flex-col overflow-hidden rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden'
+	combobox
+		.positioner(h.div.class(COMBOBOX_POSITIONER))
+		.attr('data-slot', 'combobox-positioner')
+		.children(
+			combobox
+				.popup(h.div.class(COMBOBOX_POPUP))
+				.attrs({ 'data-slot': 'combobox-content', 'data-chips': 'true', 'aria-label': label })
+				.children(
+					search,
+					h.div
+						.class(NOTHING_FOUND)
+						.attrs({ 'data-slot': 'combobox-empty', role: 'status' })
+						.children((combobox.items[0]?.value ?? NEW) === NEW && empty),
+					combobox
+						.list(h.div.class(COMBOBOX_LIST))
+						.attrs({ 'data-slot': 'combobox-list', 'aria-label': label })
+						.children(items)
 				)
-			)
-			.attrs({ 'data-slot': 'combobox-content', 'aria-label': label })
-			.children(
-				search,
-				h.div
-					.class('px-4 py-6 text-center text-sm text-pretty empty:hidden')
-					.attr('role', 'status')
-					.children((combobox.items[0]?.value ?? NEW) === NEW && empty),
-				combobox
-					.list(
-						h.div.class(
-							'max-h-72 min-h-0 scroll-py-1 overflow-y-auto overscroll-contain p-1 has-[>.sticky]:scroll-pb-13 data-empty:p-0'
-						)
-					)
-					.attr('aria-label', label)
-					.children(items)
-			)
-	);
+		);
 
 const Box = Html.ref('WholeComboboxBox', 'div');
 
@@ -147,25 +152,19 @@ export const WholeCombobox = Html.component({
 							combobox,
 							{ label, empty: h.props.empty },
 							h.div
-								.class(
-									searchable
-										? 'm-1 mb-0 flex h-9 shrink-0 items-center gap-2 rounded-lg border border-input/30 bg-input/30 px-2 md:h-8'
-										: 'sr-only'
-								)
+								.class(searchable ? SEARCH : 'sr-only')
+								.attr('data-slot', searchable ? 'input-group' : undefined)
 								.children(
-									Icon(h, SearchIcon, 'size-4 shrink-0 opacity-50'),
-									combobox
-										.input(
-											h.input.class(
-												'w-full min-w-0 bg-transparent text-base outline-hidden placeholder:text-muted-foreground md:text-sm'
-											)
-										)
-										.attrs({
-											form: 'none',
-											inputmode: searchable ? undefined : 'none',
-											'aria-label': `Search ${label.toLowerCase()}`,
-											placeholder: 'Search...'
-										})
+									h.div
+										.class(SEARCH_ICON)
+										.attrs({ 'data-slot': 'input-group-addon', 'data-align': 'inline-start' })
+										.children(Icon(h, SearchIcon)),
+									combobox.input(h.input.class(SEARCH_INPUT)).attrs({
+										form: 'none',
+										inputmode: searchable ? undefined : 'none',
+										'aria-label': `Search ${label.toLowerCase()}`,
+										placeholder: 'Search...'
+									})
 								),
 							combobox.items.map((item) => {
 								const { initials, lang, detail, draw } =
@@ -187,10 +186,10 @@ export const WholeCombobox = Html.component({
 											),
 										combobox
 											.itemIndicator({
-												element: h.span.class('absolute end-2 flex items-center'),
+												element: h.span.class(ROW_MARK),
 												value: item.value
 											})
-											?.children(Icon(h, CheckIcon, 'size-4'))
+											?.children(Icon(h, CheckIcon))
 									);
 							})
 						)

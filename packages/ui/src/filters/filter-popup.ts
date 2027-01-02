@@ -291,7 +291,7 @@ export const filterPopupOf = (kit: Kit) => {
 							PopoverContent(h, popover, {
 								shows: field ?? '',
 								class: cn(
-									'overflow-hidden',
+									'gap-0 overflow-hidden p-0',
 									narrowing === 'day' || narrowing === 'time' ? 'w-110' : 'w-64'
 								)
 							})

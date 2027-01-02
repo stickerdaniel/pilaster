@@ -7,7 +7,7 @@ import { KeepSide, OpenSide } from '../keep-side.ts';
 import { Button } from './button.ts';
 import { MenuEvents, menuFace, MenuProps } from './dropdown-menu.ts';
 import { ExternalLinkIcon, Icon } from './icon.ts';
-import { MENU_ITEM, MENU_POPUP, MENU_POSITIONER, MENU_SEPARATOR } from './menu-classes.ts';
+import { MENU_ITEM, MENU_POPUP, MENU_POSITIONER, MENU_SEPARATOR } from '../menu-classes.ts';
 import { PressAgain, TakeOver } from './take-over.ts';
 import { cn } from './utils.ts';
 import { Kept } from './waiting.ts';
@@ -114,95 +114,92 @@ export const WholeMenu = Html.component({
 						})
 							.attr('aria-label', h.props.label)
 							.children(...menuFace(h, h.props)),
-						menu.positioner(h.div.class(MENU_POSITIONER)).children(
-							menu
-								.popup(
-									h.div.class(
-										cn(
-											MENU_POPUP,
-											'flex max-h-(--available-height) flex-col overflow-y-auto text-left'
-										)
-									)
-								)
-								.attr('data-slot', 'dropdown-menu-content')
-								.forward((popup) =>
-									open
-										? popup.onMount(
-												KeepSide({ trigger: h.props.id, side }).pipe(
-													Mount.map((side) => MenuMessage.TookSide({ side }))
+						menu
+							.positioner(h.div.class(MENU_POSITIONER))
+							.attr('data-slot', 'dropdown-menu-positioner')
+							.children(
+								menu
+									.popup(h.div.class(cn(MENU_POPUP, 'flex flex-col')))
+									.attr('data-slot', 'dropdown-menu-content')
+									.forward((popup) =>
+										open
+											? popup.onMount(
+													KeepSide({ trigger: h.props.id, side }).pipe(
+														Mount.map((side) => MenuMessage.TookSide({ side }))
+													)
 												)
-											)
-										: popup
-								)
-								.children(
-									items.flatMap(
-										({
-											value,
-											label,
-											danger,
-											apart,
-											icon,
-											closed,
-											atFoot,
-											note,
-											hint,
-											link,
-											keepsIcon,
-											beside
-										}) => [
-											...(apart ? [menu.separator(h.div.class(MENU_SEPARATOR))] : []),
-											link
-												? menu
-														.linkItem({
-															element: Anchor(h, link).class(MENU_ITEM),
-															value,
-															closeOnClick: true
-														})
-														.children(
-															anchorLabel(h, label, link),
-															beside !== undefined && [
-																' ',
-																h.span
-																	.class('ml-auto pl-6 text-xs font-medium tabular-nums')
-																	.children(beside)
-															],
-															keepsIcon && link.opens === 'here' && placeOfIcon(h)
-														)
-												: menu
-														.item({
-															element: h.div.class(
-																cn(
-																	MENU_ITEM,
-																	'data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20',
-																	'max-w-64 wrap-anywhere whitespace-normal',
-																	note !== undefined && 'flex-col items-start gap-0.5',
-																	atFoot && [FOOT, items.length > 1 && 'w-0 min-w-full']
-																)
-															),
-															value
-														})
-														.attr('data-variant', danger ? 'destructive' : 'default')
-														.children(
-															icon &&
-																Icon(h, icon, cn('size-4', !danger && 'text-muted-foreground')),
-															note === undefined
-																? closed && !atFoot
-																	? h.span.class('opacity-50').children(label)
-																	: hint
+											: popup
+									)
+									.children(
+										items.flatMap(
+											({
+												value,
+												label,
+												danger,
+												apart,
+												icon,
+												atFoot,
+												note,
+												hint,
+												link,
+												keepsIcon,
+												beside
+											}) => [
+												...(apart ? [menu.separator(h.div.class(MENU_SEPARATOR))] : []),
+												link
+													? menu
+															.linkItem({
+																element: Anchor(h, link).class(cn(MENU_ITEM, 'whitespace-nowrap')),
+																value,
+																closeOnClick: true
+															})
+															.attr('data-slot', 'dropdown-menu-item')
+															.children(
+																anchorLabel(h, label, link),
+																beside !== undefined && [
+																	' ',
+																	h.span
+																		.class('ml-auto pl-6 text-xs font-medium tabular-nums')
+																		.children(beside)
+																],
+																keepsIcon && link.opens === 'here' && placeOfIcon(h)
+															)
+													: menu
+															.item({
+																element: h.div.class(
+																	cn(
+																		MENU_ITEM,
+																		'max-w-64 wrap-anywhere',
+																		note !== undefined && 'flex-col items-start gap-0.5',
+																		(note !== undefined || atFoot) && 'data-disabled:opacity-100',
+																		atFoot && [FOOT, items.length > 1 && 'w-0 min-w-full']
+																	)
+																),
+																value
+															})
+															.attrs({
+																'data-slot': 'dropdown-menu-item',
+																'data-variant': danger ? 'destructive' : 'default'
+															})
+															.children(
+																icon &&
+																	Icon(h, icon, cn('size-4', !danger && 'text-muted-foreground')),
+																note === undefined
+																	? hint
 																		? h.span
 																				.class('flex flex-col gap-0.5')
 																				.children(label, h.span.class(HINT).children(hint))
 																		: label
-																: [
-																		h.span.class('opacity-50').children(label),
-																		h.span.class(HINT).children(note)
-																	],
-															keepsIcon && placeOfIcon(h)
-														)
-										]
+																	: [
+																			h.span.class('opacity-50').children(label),
+																			h.span.class(HINT).children(note)
+																		],
+																keepsIcon && placeOfIcon(h)
+															)
+											]
+										)
 									)
-								)
-						)
+							)
 					)
 		});
 	}

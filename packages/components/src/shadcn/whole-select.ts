@@ -3,6 +3,14 @@ import { Command, UiSchema, type Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Select as SelectPrimitive, type SelectItem } from 'effect/ui/kit';
 import { SELECT_ICON, SELECT_TEXT, TRIGGER } from '../choosing-classes.ts';
+import {
+	SELECT_LIST,
+	SELECT_MARK,
+	SELECT_POPUP,
+	SELECT_POSITIONER,
+	SELECT_ROW,
+	SELECT_ROW_TEXT
+} from '../list-classes.ts';
 import { CheckIcon, ChevronDownIcon, Icon } from './icon.ts';
 import { SelectEvents, SelectProps } from './select.ts';
 import { PressAgain, TakeOver } from './take-over.ts';
@@ -22,40 +30,29 @@ export const SelectContent = <Msg>(
 	select: SelectParts,
 	items: readonly SelectItem[]
 ) =>
-	select.positioner(h.div.class('m-0 overflow-visible border-0 bg-transparent p-0')).children(
-		select
-			.popup(
-				h.div.class(
-					'relative isolate z-50 max-h-(--available-height) min-w-36 overflow-x-hidden overflow-y-auto rounded-md bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10'
-				)
-			)
-			.attr('data-slot', 'select-content')
-			.children(
-				select.list(h.div.class('w-full min-w-(--anchor-width) p-1')).children(
-					items.map(({ value, label }) =>
-						select
-							.item({
-								element: h.div.class(
-									"relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-								),
-								value
-							})
-							.attr('data-slot', 'select-item')
-							.children(
-								select
-									.itemIndicator({
-										element: h.span.class(
-											'absolute end-2 flex size-3.5 items-center justify-center'
-										),
-										value
-									})
-									?.children(Icon(h, CheckIcon)),
-								select.itemText(h.div).children(label)
-							)
+	select
+		.positioner(h.div.class(SELECT_POSITIONER))
+		.attr('data-slot', 'select-positioner')
+		.children(
+			select
+				.popup(h.div.class(SELECT_POPUP))
+				.attrs({ 'data-slot': 'select-content', 'data-align-trigger': 'false' })
+				.children(
+					select.list(h.div.class(SELECT_LIST)).children(
+						items.map(({ value, label }) =>
+							select
+								.item({ element: h.div.class(SELECT_ROW), value })
+								.attr('data-slot', 'select-item')
+								.children(
+									select.itemText(h.div.class(SELECT_ROW_TEXT)).children(label),
+									select
+										.itemIndicator({ element: h.span.class(SELECT_MARK), value })
+										?.children(Icon(h, CheckIcon))
+								)
+						)
 					)
 				)
-			)
-	);
+		);
 
 const Box = Html.ref('WholeSelectBox', 'div');
 

@@ -1209,7 +1209,7 @@ export const calendarPageOf = (
 										},
 										onEmit: onAside,
 										view: (popover) =>
-											PopoverContent(h, popover, { class: 'w-57 gap-4 p-4' })
+											PopoverContent(h, popover, { class: 'w-57' })
 												.attr('aria-label', asideTitle)
 												.children(side(popover))
 									})),

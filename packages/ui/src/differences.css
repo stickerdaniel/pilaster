@@ -25,6 +25,29 @@
 		width: var(--slider-indicator-size);
 	}
 
+	[data-slot$='-positioner'] {
+		overflow: visible;
+		margin: 0;
+		border: 0;
+		background: transparent;
+		padding: 0;
+		color: inherit;
+	}
+
+	[data-hides][data-anchor-hidden] {
+		visibility: hidden;
+	}
+
+	[data-slot='popover-content'] {
+		max-height: var(--available-height);
+	}
+
+	[data-slot='tooltip-content'] {
+		position: relative;
+		overflow-wrap: anywhere;
+		user-select: text;
+	}
+
 	@media (forced-colors: active) {
 		:is(.outline-none:focus-visible, [data-slot='slider-thumb']:has(:focus-visible)) {
 			outline: 2px solid !important;
