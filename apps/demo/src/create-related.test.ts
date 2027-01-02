@@ -386,11 +386,7 @@ test('an upload goes on behind the second form, and the first form saves its fil
 		yield* page.expect(onItsWay).toExist();
 		expect(uploads.cut).toEqual([]);
 		yield* release;
-		yield* page.until(
-			Effect.promise(async () => {
-				while (page.root.all(onItsWay).length > 0) await pause(2);
-			})
-		);
+		yield* page.eventually(() => page.root.all(onItsWay).length === 0);
 		yield* page.press(inside('Edit Fair', button('Save')));
 		const found = yield* page.client.EventDetails({ id: 'fair' });
 		expect(found?.record).toMatchObject({
@@ -455,11 +451,7 @@ test('a save that waits for an upload stops for the second form, and nothing typ
 		yield* page.ask(inside('Edit Fair', field('Location')), 'location', 'Harbour');
 		yield* page.type(name, 'Harbour View');
 		yield* release;
-		yield* page.until(
-			Effect.promise(async () => {
-				while (page.root.all(Locator.inside(fair, onItsWay)).length > 0) await pause(2);
-			})
-		);
+		yield* page.eventually(() => page.root.all(Locator.inside(fair, onItsWay)).length === 0);
 		yield* page.answered;
 		yield* page.expect(fair).toExist();
 		yield* page.expect(name).toHaveValue('Harbour View');

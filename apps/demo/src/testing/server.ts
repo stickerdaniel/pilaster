@@ -10,19 +10,21 @@ import * as Domain from '@alchemy.run/domain';
 import * as Effect from 'effect/Effect';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpEffect from 'effect/http/HttpEffect';
+import * as Latch from 'effect/Latch';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as References from 'effect/References';
 import * as Schema from 'effect/Schema';
 import * as Tracer from 'effect/Tracer';
-import type { Notice, RecordStore } from '#repo/source-domain';
+import { RecordStore, type Notice } from '#repo/source-domain';
 import { FileStore, FolderFiles } from '#repo/source-domain/files';
 import { actAs } from '../acting.ts';
 import { endSessionsOf } from '../acting-live.ts';
 import { DemoApi, layerDemo } from '../demo.ts';
 import type { FixtureSet } from '../fixtures.ts';
 import { Records } from '../records.ts';
-import { BookingIndexGate, Tables } from '../tables.ts';
+import { Tables } from '../tables.ts';
+import { rowsBehind } from '../../../../packages/source-domain/src/testing/store.ts';
 import { DIST } from './dist.ts';
 import { checkKeys } from './known-keys.ts';
 import { naming, readable } from './readable.ts';
@@ -212,9 +214,13 @@ const observeReads = () => {
 	};
 };
 
-export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Layer<RecordStore>) {
+export const startDemo = Effect.fn(function* (
+	set: FixtureSet,
+	store: Layer.Layer<RecordStore> = RecordStore.layerMemory
+) {
+	const rows = Latch.makeUnsafe(true);
 	yield* checkKeys(set);
-	const services = yield* Layer.build(layerDemo(set, store)).pipe(
+	const services = yield* Layer.build(layerDemo(set, rowsBehind(rows)(store))).pipe(
 		Effect.catchDefect((defect) => Effect.die(readable(defect))),
 		Effect.provideService(References.MinimumLogLevel, 'Warn')
 	);
@@ -227,11 +233,10 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 		at,
 		(exchange) => noteCommits(services, commitsIn(exchange))
 	);
-	const bookingIndex = yield* Effect.provide(BookingIndexGate, services);
 	const clientOf = (person: string) =>
 		DemoApi.clientHttp(connection.url).pipe(
 			Effect.provide([FetchHttpClient.layer, actAs(person)]),
-			Effect.map((client) => naming(withRows(client, DemoApi, services)))
+			Effect.map((client) => naming(withRows(client, DemoApi, services, rows)))
 		);
 	let written = 0;
 	const changePerson = (
@@ -261,7 +266,7 @@ export const startDemo = Effect.fn(function* (set: FixtureSet, store?: Layer.Lay
 				Effect.flatMap(Records.Notices, (notices) => notices.send(notice)),
 				services
 			),
-		bookingIndex,
+		rows,
 		nextRead,
 		loseKeyOf: (subject: string) =>
 			Effect.provide(

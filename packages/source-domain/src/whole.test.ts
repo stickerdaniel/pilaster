@@ -14,7 +14,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { connect } from './connect.ts';
 import { FileStore } from './files/index.ts';
-import { ListFilling, RecordMissing, RecordStore, snapshotOf } from './index.ts';
+import { ListFilling, RecordMissing, type RecordStore, snapshotOf } from './index.ts';
 import { listedFor } from './origin.ts';
 import { DELETIONS_NAME } from './postgres-deletions.ts';
 import { layerPostgres } from './postgres.ts';
@@ -26,6 +26,7 @@ import { makeTime } from './testing/time.ts';
 import { makeBucket, PDF } from './testing/tools.ts';
 import { carry, guardsLive, MaySeeShelves, Records, SignedIn } from './testing/workshop.ts';
 import { whole } from './whole-live.ts';
+import { storeWith } from './testing/store.ts';
 
 const LONG = 90_000;
 const GUEST_TABLE = /^Inn\.GuestTableProjection\//;
@@ -139,15 +140,6 @@ const everyGuest = {
 	after: null
 } as const;
 
-const storeWith = (
-	store: Layer.Layer<RecordStore>,
-	change: (kept: RecordStore['Service']) => Partial<RecordStore['Service']>
-) =>
-	Layer.effect(
-		RecordStore,
-		Effect.map(RecordStore, (kept) => RecordStore.of({ ...kept, ...change(kept) }))
-	).pipe(Layer.provide(store));
-
 const journalWith =
 	(change: (journal: Journal) => Partial<Journal>) =>
 	({ journalOf }: RecordStore['Service']) => ({
@@ -185,7 +177,7 @@ const openInn = Effect.gen(function* () {
 	}: Release & {
 		readonly host?: string;
 		readonly stalled?: RegExp;
-		readonly change?: Parameters<typeof storeWith>[1];
+		readonly change?: Parameters<typeof storeWith>[0];
 	} = {}) {
 		const server = yield* Scope.make();
 		yield* Effect.addFinalizer(() => Scope.close(server, Exit.void));
@@ -200,7 +192,7 @@ const openInn = Effect.gen(function* () {
 							stalled.test(`${object} ${method}`) ? Effect.never : Effect.void
 					}).pipe(Layer.provide(database), Layer.orDie)
 				),
-				Layer.provideMerge(storeWith(layerPostgres(database, { model: InnApi.model }), change)),
+				Layer.provideMerge(storeWith(change)(layerPostgres(database, { model: InnApi.model }))),
 				Layer.provideMerge(Layer.succeed(FileStore, makeBucket().store)),
 				Layer.provideMerge(plainVault),
 				Layer.provideMerge(

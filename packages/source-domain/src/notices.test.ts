@@ -16,6 +16,7 @@ import { RecordStore } from './store.ts';
 import { writingTo } from './testing/log.ts';
 import { startPostgres, tablesIn } from './testing/postgres.ts';
 import { MayList, MayReport, openReports, Records, type OpenReports } from './testing/reports.ts';
+import { storeWith } from './testing/store.ts';
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -65,24 +66,18 @@ const bound = ({ add, newest, dropFor, dropBefore, forget }: NoticeRows): Notice
 	dropBefore,
 	forget
 });
-const storeWith = <E, R>(store: Layer.Layer<RecordStore, E, R>, { notices, asks }: Seams) =>
-	Layer.effect(
-		RecordStore,
-		Effect.map(RecordStore, (rows) =>
-			RecordStore.of({
-				...rows,
-				notices: { ...bound(rows.notices), ...notices?.(rows.notices) },
-				table: (shape) =>
-					Effect.map(rows.table(shape), (opened) => ({
-						...opened,
-						all: (...asked) => {
-							asks?.(shape.name);
-							return opened.all(...asked);
-						}
-					}))
-			})
-		)
-	).pipe(Layer.provide(store));
+const seamsIn = ({ notices, asks }: Seams) =>
+	storeWith((rows) => ({
+		notices: { ...bound(rows.notices), ...notices?.(rows.notices) },
+		table: (shape) =>
+			Effect.map(rows.table(shape), (opened) => ({
+				...opened,
+				all: (...asked) => {
+					asks?.(shape.name);
+					return opened.all(...asked);
+				}
+			}))
+	}));
 
 const inPostgres = Effect.gen(function* () {
 	const { client } = yield* postgres.emptyDatabase;
@@ -363,7 +358,7 @@ describe.each([
 					const asked: string[] = [];
 					const { store } = yield* base;
 					const reports = yield* openReports({
-						store: storeWith(store, { asks: (table) => asked.push(table) })
+						store: seamsIn({ asks: (table) => asked.push(table) })(store)
 					});
 					yield* reports.stock(some(1000, (index) => ({ id: `p-${index}` })));
 					const { notices } = yield* reports.here(RecordStore);
@@ -465,7 +460,7 @@ test.each([
 	run(
 		Effect.gen(function* () {
 			const reports = yield* openReports({
-				store: storeWith(RecordStore.layerMemory, { notices: () => ({ newest: () => newest }) })
+				store: seamsIn({ notices: () => ({ newest: () => newest }) })(RecordStore.layerMemory)
 			});
 			const lines: string[] = [];
 			const pulse = yield* Effect.provide(
@@ -579,9 +574,9 @@ test('a run ends when its notice cannot be sent, and the log says so', () =>
 	run(
 		Effect.gen(function* () {
 			const reports = yield* openReports({
-				store: storeWith(RecordStore.layerMemory, {
+				store: seamsIn({
 					notices: () => ({ add: () => Effect.die(new Error('no table of notices')) })
-				})
+				})(RecordStore.layerMemory)
 			});
 			yield* reports.ada.StockText({ id: 'count', of: 'all' });
 			expect(yield* reports.ended('count')).toMatchObject({ how: 'done' });

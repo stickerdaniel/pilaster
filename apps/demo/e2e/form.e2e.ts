@@ -700,14 +700,14 @@ test('a booking that reaches the list 40 seconds late stands there by itself, an
 	await open(page, demo);
 	await button(page, 'New booking').click();
 	await fill(page, free);
-	await Effect.runPromise(Latch.close(demo.bookingIndex));
+	await Effect.runPromise(Latch.close(demo.rows));
 	await button(page, 'Create booking').click();
 	await expect(page.getByText('BK-9 created')).toBeVisible();
 	await expect(notice).toBeVisible({ timeout: 15_000 });
 	await page.clock.runFor(30_000);
 	await expect(notice).toBeVisible();
 	await expect(made).toHaveCount(0);
-	await Effect.runPromise(Latch.open(demo.bookingIndex));
+	await Effect.runPromise(Latch.open(demo.rows));
 	await page.clock.runFor(3000);
 	await expect(made).toBeVisible();
 	await expect(notice).toHaveCount(0);

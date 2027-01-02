@@ -224,7 +224,7 @@ export const openShop = Effect.gen(function* () {
 	});
 	yield* Effect.forEach(Object.keys(PEOPLE) as readonly Role[], (role) => rank(role, role));
 	const line = yield* Latch.make(true);
-	const inProcess = besideThePage(ShopApi, services);
+	const inProcess = besideThePage(ShopApi, services, line);
 	const client = withRows(
 		yield* Effect.provide(
 			ShopApi.clientInProcess,
@@ -237,9 +237,7 @@ export const openShop = Effect.gen(function* () {
 		services
 	);
 	const asCaller = Layer.unwrap(
-		Effect.map(Caller, ({ token }) =>
-			inProcess.pipe(Layer.provide(carry(Effect.andThen(Latch.await(line), token))))
-		)
+		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);
 	const gates = {
 		check: Latch.makeUnsafe(true),

@@ -1,6 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
 import * as Context from 'effect/Context';
-import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
@@ -239,22 +238,6 @@ export const openMembers = Effect.fn(function* ({
 });
 export type OpenMembers = Effect.Success<ReturnType<typeof openMembers>>;
 export type Jump = Effect.Success<typeof makeTime>['jump'];
-
-type Changed = (store: RecordStore['Service']) => Partial<RecordStore['Service']>;
-export const storeWith = (change: Changed) => (store: Layer.Layer<RecordStore, unknown>) =>
-	Layer.effect(
-		RecordStore,
-		Effect.map(RecordStore, (held) => RecordStore.of({ ...held, ...change(held) }))
-	).pipe(Layer.provide(store));
-
-export const rowsHeld = (isOpen: Deferred.Deferred<void>) =>
-	storeWith(({ table }) => ({
-		table: (shape) =>
-			Effect.map(table(shape), (opened) => ({
-				...opened,
-				write: (writes) => Effect.andThen(Deferred.await(isOpen), opened.write(writes))
-			}))
-	}));
 
 export const refusedOnceFull = (
 	{ ada }: OpenMembers,

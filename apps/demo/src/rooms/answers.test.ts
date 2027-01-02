@@ -15,7 +15,7 @@ import { Demo, DemoHandlers } from '../demo.ts';
 import { FilesLive } from '../files.ts';
 import { generateRecords } from '../testing/records.ts';
 import { RoomAdded, RoomRecord } from '../room.ts';
-import { BookingIndexGate, Tables } from '../tables.ts';
+import { Tables } from '../tables.ts';
 import { MemorySecrets } from '../vault.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
@@ -135,7 +135,7 @@ test('each run has a new key, and the server is sent its hash alone', () =>
 test('a run stores the hash of the key and answers without the key', () => {
 	const story = Story.make(Demo, {
 		layer: DemoHandlers.pipe(
-			Layer.provide(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, FilesLive)),
+			Layer.provide(Layer.mergeAll(Tables.layer, FilesLive)),
 			Layer.provide([RecordStore.layerMemory, MemorySecrets])
 		)
 	});

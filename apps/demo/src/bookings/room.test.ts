@@ -23,7 +23,7 @@ import type { TeamBooking } from '../fixtures.ts';
 import { generateRecords } from '../testing/records.ts';
 import { BookingList, BookingRecord, type BookingDetails } from '../queries.ts';
 import { RoomAdded, RoomRecord } from '../room.ts';
-import { BookingIndexGate, Tables } from '../tables.ts';
+import { Tables } from '../tables.ts';
 import { MemorySecrets } from '../vault.ts';
 import { button, surface, visit } from '../testing/app.ts';
 import { startDemo } from '../testing/server.ts';
@@ -197,7 +197,7 @@ test('events of the old room that come last change nothing', () => {
 	});
 	const story = Story.make(Demo, {
 		layer: DemoHandlers.pipe(
-			Layer.provide(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, FilesLive)),
+			Layer.provide(Layer.mergeAll(Tables.layer, FilesLive)),
 			Layer.provide([RecordStore.layerMemory, MemorySecrets])
 		)
 	});
@@ -280,21 +280,21 @@ const save = Effect.fn(function* (session: Session) {
 test('the list shows the new room at once, also while its projection waits', () =>
 	run(
 		Effect.gen(function* () {
-			const { url, bookingIndex, nextRead } = yield* startDemo(few);
+			const { url, rows, nextRead } = yield* startDemo(few);
 			const session = yield* visit(url, { person: '4' });
 			yield* session.pick(bookingId, 'Edit');
 			yield* session.answered;
 			yield* session.expect(picker).toHaveText(roomNamed(from));
 			yield* chooseRoom(session, to);
 			yield* session.expect(Locator.text(`Was ${roomNamed(from)}`)).toExist();
-			yield* Latch.close(bookingIndex);
+			yield* Latch.close(rows);
 			const before = session.root.frames().length;
 			const read = yield* nextRead('BookingPage');
 			yield* session.click(button('Save'));
 			yield* session.until(read.waitsOrAnswered);
 			yield* session.expect(surface).toBeAbsent();
 			expect(session.rowOf(bookingId)).toContain(roomNamed(to));
-			yield* Latch.open(bookingIndex);
+			yield* Latch.open(rows);
 			yield* session.answered;
 			expect(session.rowOf(bookingId)).toContain(roomNamed(to));
 			const names = new RegExp(`${roomNamed(from)}|${roomNamed(to)}`);

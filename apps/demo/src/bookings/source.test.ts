@@ -89,7 +89,7 @@ test('a source reads pages, totals, one record and the choices of a field', () =
 test('a source sends every command, and its next read holds the change', () =>
 	run(
 		Effect.gen(function* () {
-			const { url, bookingIndex, nextRead } = yield* startDemo(few);
+			const { url, rows, nextRead } = yield* startDemo(few);
 			const source = yield* sourceFor(url, '1');
 			const start = target.end + HOUR;
 			const { roomId, personId, teamId } = target;
@@ -109,12 +109,12 @@ test('a source sends every command, and its next read holds the change', () =>
 			);
 			expect(created.reply.booking?.code).toBe('NEW-1');
 
-			yield* Latch.close(bookingIndex);
+			yield* Latch.close(rows);
 			yield* source.run(Confirm, place, once('b'));
 			const read = yield* nextRead('BookingPage');
 			const waiting = yield* Effect.forkScoped(source.list(listing, null));
 			yield* read.waitsOrAnswered;
-			yield* Latch.open(bookingIndex);
+			yield* Latch.open(rows);
 			const { entries } = yield* Fiber.join(waiting);
 			const shown = entries.find(({ record }) => record.id === target.id);
 			expect(shown?.record.status).toBe('confirmed');

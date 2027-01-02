@@ -28,6 +28,7 @@ import { GuardsLive, Sessions } from '../acting-live.ts';
 import { personWith } from '../ChoosePerson.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
+import { rowsBehind } from '../../../../packages/source-domain/src/testing/store.ts';
 import { besideThePage } from './beside-the-page.ts';
 import { visit } from './app.ts';
 import { withRows } from './rows.ts';
@@ -353,28 +354,13 @@ class TradeAdmin extends Admin.Panel('TradeAdmin', {
 
 const trade = connect(TradeApi);
 
-const storeBehind = (rows: Latch.Latch) =>
-	Layer.effect(
-		RecordStore,
-		Effect.map(RecordStore, (kept) =>
-			RecordStore.of({
-				...kept,
-				table: (shape) =>
-					Effect.map(kept.table(shape), (table) => ({
-						...table,
-						write: (written) => Effect.andThen(Latch.await(rows), table.write(written))
-					}))
-			})
-		)
-	).pipe(Layer.provide(RecordStore.layerMemory));
-
 const serverBehind = (rows: Latch.Latch) =>
 	resources.guards.pipe(
 		Layer.provideMerge(Trade.layer(resources.layer)),
 		Layer.provide(Domain.InMemory),
 		Layer.provideMerge(GuardsLive),
 		Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
-		Layer.provideMerge(storeBehind(rows)),
+		Layer.provideMerge(rowsBehind(rows)(RecordStore.layerMemory)),
 		Layer.provideMerge(
 			Layer.succeed(Records.People, { now: (id) => Effect.succeed(personWith(id)) })
 		)
@@ -401,7 +387,8 @@ export const openTrade = Effect.gen(function* () {
 			Layer.merge(Layer.succeedContext(services), carry(Effect.succeed('1:script')))
 		),
 		TradeApi,
-		services
+		services,
+		rows
 	);
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
@@ -410,35 +397,16 @@ export const openTrade = Effect.gen(function* () {
 	const heard: Heard[] = [];
 	const answers = Latch.makeUnsafe(true);
 	const shipments: Array<typeof Shipment.Type> = [];
-	let running = 0;
-	const tracked = <A, E, R>(asked: Effect.Effect<A, E, R>) =>
-		Effect.acquireUseRelease(
-			Effect.sync(() => (running += 1)),
-			() => asked,
-			() => Effect.sync(() => (running -= 1))
-		);
-	const tracking = <S extends object>(source: S) =>
-		Object.fromEntries(
-			Object.entries(source).map(([name, read]) => [
-				name,
-				typeof read !== 'function'
-					? read
-					: (...asked: readonly unknown[]) => {
-							const answer: unknown = read(...asked);
-							return Effect.isEffect(answer) ? tracked(answer) : answer;
-						}
-			])
-		) as S;
 	const listening = <R extends (typeof made)[number]>(resource: R) => {
 		const { Source } = queriesOf(resource as Admin.AnyResource);
 		return Layer.effect(
 			Source,
 			Effect.map(Source, (source) => ({
-				...tracking(source),
+				...source,
 				total: (filtered: Admin.Filtered<Admin.AnyResource>) =>
 					Effect.suspend(() => {
 						heard.push({ resource: resource.resourceName, filters: filtered.filters });
-						return tracked(Effect.andThen(Latch.await(answers), source.total(filtered)));
+						return Effect.andThen(Latch.await(answers), source.total(filtered));
 					})
 			}))
 		);
@@ -485,15 +453,9 @@ export const openTrade = Effect.gen(function* () {
 	});
 	const open = Effect.fn(function* (url: string, role: Role = 'office', measured = false) {
 		const session = yield* visit('', { url, person: PEOPLE[role].id, views, store, measured });
-		const answered = Effect.gen(function* () {
-			for (let quiet = 0; quiet < 3; quiet = running === 0 ? quiet + 1 : 0) {
-				yield* Effect.sleep('2 millis');
-				yield* session.answered;
-			}
-		});
-		yield* answered;
+		yield* session.answered;
 		heard.length = 0;
-		return { ...session, answered };
+		return session;
 	});
 	return { client, open, heard, answers, rows, shipments, store };
 });

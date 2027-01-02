@@ -46,7 +46,7 @@ import { Rooms } from './rooms/Rooms.ts';
 import { BookingDetailLive, QueriesLive } from './queries-live.ts';
 import { BookingIndex, DirectoryIndex } from './indexes.ts';
 import { RequestsLive } from './rooms/requests-live.ts';
-import { BookingIndexGate, BookingIndexLive, DirectoryIndexLive, Tables } from './tables.ts';
+import { BookingIndexLive, DirectoryIndexLive, Tables } from './tables.ts';
 import { MemorySecrets } from './vault.ts';
 
 export { Demo, DemoApi };
@@ -296,7 +296,7 @@ export const hostDemo = <Host, HostError, HostNeeds, StoreError, StoreNeeds>(
 		Layer.provide(host),
 		Layer.provideMerge(FilesLive),
 		Layer.provideMerge(GuardsLive),
-		Layer.provideMerge(Layer.mergeAll(Tables.layer, BookingIndexGate.layer, Sessions.layer)),
+		Layer.provideMerge(Layer.mergeAll(Tables.layer, Sessions.layer)),
 		Layer.provideMerge(stores)
 	);
 
