@@ -365,7 +365,10 @@ describe('brought', () => {
 			})
 		));
 
-	test('a row that stays out leaves the value to a second script with the same row', () =>
+	test.each([
+		['before its first value', 1],
+		['between its two values', 2]
+	])('a second script with the same row %s keeps the value that both bring', (_, stop) =>
 		run(
 			Effect.gen(function* () {
 				const serve = yield* clubOn(postgres);
@@ -384,7 +387,7 @@ describe('brought', () => {
 							if (method !== 'importEvents') return Effect.void;
 							if (object.endsWith('.MemberAggregate/brought')) return waitAt(second);
 							claims += 1;
-							return claims === 1 ? waitAt(first) : Effect.void;
+							return claims === stop ? waitAt(first) : Effect.void;
 						})
 				});
 				const bring = (number: number) =>
@@ -401,7 +404,8 @@ describe('brought', () => {
 				expect(yield* Fiber.join(fast)).toMatchObject({ brought: 1, left: [] });
 				expect(yield* holdersOf(X, ['brought', 'typed'])).toEqual(['brought']);
 			})
-		));
+		)
+	);
 
 	test('a script that stopped halfway goes on at once', () =>
 		run(
