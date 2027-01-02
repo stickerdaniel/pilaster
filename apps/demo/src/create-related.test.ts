@@ -213,14 +213,62 @@ test('a taken name of a hidden location shows no name and no way to it', () =>
 		yield* page.ask(inside(ROOM, field('Location')), 'location', 'vault nine');
 		yield* page.press(create);
 		yield* page.expect(inside(LOCATION, alert)).toHaveText('This name is taken.');
+		yield* page.settled;
 		yield* page.expect(Locator.text('Vault Nine')).toBeAbsent();
 		yield* page.expect(HtmlLocator.role('button', { name: /^Use / })).toBeAbsent();
 		yield* page.expect(dialog(LOCATION)).toExist();
 	}).pipe(Effect.scoped, Effect.runPromise));
 
-test('a location that its creator cannot see leaves the field empty and says so', () =>
+test('the name of an archived location is refused, and only who may see it reads why', () =>
 	Effect.gen(function* () {
-		const page = yield* open('/rooms/new', { role: 'reception' });
+		const has = [
+			['port', 'Harbour'],
+			['vault', 'Vault Nine', true]
+		] as const;
+		for (const [role, typed, text] of [
+			['office', 'harbour', 'An archived location has this name.'],
+			['reception', 'vault nine', 'This name is taken.']
+		] as const) {
+			const page = yield* open('/rooms/new', { role, has });
+			for (const [id] of has) yield* page.client.ArchiveLocation({ id });
+			yield* page.ask(inside(ROOM, field('Location')), 'location', typed);
+			yield* page.press(create);
+			yield* page.expect(inside(LOCATION, alert)).toHaveText(text);
+			yield* page.settled;
+			yield* page.expect(HtmlLocator.role('button', { name: /^Use / })).toBeAbsent();
+		}
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a name that nobody can look up yet keeps the form, and the next press saves it', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
+		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Harbour');
+		yield* Latch.close(page.gates.full);
+		yield* page.press(create);
+		yield* page
+			.expect(inside(LOCATION, alert))
+			.toHaveText('The list of locations is still being filled. Try again in a few minutes.');
+		yield* page.expect(name).toHaveValue('Harbour');
+		yield* Latch.open(page.gates.full);
+		yield* page.press(create);
+		yield* page.expect(dialog(LOCATION)).toBeAbsent();
+		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Harbour');
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a copy of a location leaves the name to the person, and the page names a taken one', () =>
+	Effect.gen(function* () {
+		const has = [['vault', 'Vault Nine', true]] as const;
+		const page = yield* open('/locations/new?copy-of=vault', { has });
+		yield* page.expect(HtmlLocator.role('checkbox', { name: 'Secret' })).toBeChecked();
+		yield* page.expect(name).toHaveValue('');
+		yield* page.type(name, 'Vault Nine');
+		yield* page.press(create);
+		yield* page.expect(inside(LOCATION, alert)).toHaveText('This name is taken.');
+	}).pipe(Effect.scoped, Effect.runPromise));
+
+test('a location that does not fit the room leaves the field empty and says so', () =>
+	Effect.gen(function* () {
+		const page = yield* open('/rooms/new');
 		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Vault');
 		yield* page.press(inside(LOCATION, HtmlLocator.role('checkbox', { name: 'Secret' })));
 		yield* page.press(create);
@@ -374,7 +422,7 @@ test('nobody leaves the page before the new location is chosen, and one command 
 
 test('a page that was left takes the second form and its note along', () =>
 	Effect.gen(function* () {
-		const page = yield* open('/rooms/new', { role: 'reception' });
+		const page = yield* open('/rooms/new');
 		const hidden = 'The location exists, and you cannot choose it here.';
 		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Vault');
 		yield* page.press(inside(LOCATION, HtmlLocator.role('checkbox', { name: 'Secret' })));
@@ -460,9 +508,9 @@ test('a new location is chosen where more names match than the list shows', () =
 		yield* page.expect(Locator.text('It stays')).toExist();
 	}).pipe(Effect.scoped, Effect.runPromise));
 
-test('a hidden location is told apart in a list longer than one answer', () =>
+test('a location that does not fit is told apart in a list longer than one answer', () =>
 	Effect.gen(function* () {
-		const page = yield* open('/rooms/new', { role: 'reception', has: offices(55) });
+		const page = yield* open('/rooms/new', { has: offices(55) });
 		yield* page.ask(inside(ROOM, field('Location')), 'location', 'Vault');
 		yield* page.press(inside(LOCATION, HtmlLocator.role('checkbox', { name: 'Secret' })));
 		yield* page.press(create);

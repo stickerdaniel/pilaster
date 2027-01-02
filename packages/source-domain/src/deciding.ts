@@ -62,6 +62,7 @@ import {
 	RecordMissing,
 	RecordNotArchived,
 	RecordOutOfSight,
+	RecordTaken,
 	RecordUnfit,
 	ReferenceRefused,
 	type ChangedMeanwhile,
@@ -77,6 +78,7 @@ import {
 	type AnySighted
 } from './sight.ts';
 import { Standing, type Gone, type Lost } from './standing.ts';
+import { PilasterValueTaken, placeOf, printOf, type Taken, type SoleField } from './taken.ts';
 import { tell } from './told.ts';
 import { usesWith, type Sources } from './using.ts';
 
@@ -147,6 +149,13 @@ export interface Sent {
 	readonly reads: Reads;
 }
 
+interface Taking {
+	readonly id: string;
+	readonly held: unknown;
+	readonly events: readonly unknown[];
+	readonly taken: readonly Read[] | undefined;
+}
+
 type EventClass = new (snapshot: Snapshot) => object;
 
 export interface Rules {
@@ -165,6 +174,7 @@ export interface Rules {
 	readonly ordering?: Ordering | undefined;
 	readonly readings?: SecretParts | undefined;
 	readonly name: string;
+	readonly unique?: readonly SoleField[];
 	readonly rejects: Readonly<Record<'update' | 'archive' | 'restore', readonly unknown[]>>;
 	readonly restoring: string;
 }
@@ -211,6 +221,21 @@ const heldNow = Effect.map(Effect.serviceOption(Standing), (standing) =>
 	standing._tag === 'None' ? undefined : (standing.value.held ?? [])
 );
 
+const takenNow = (tag: string) =>
+	Effect.map(Effect.serviceOption(Standing), (standing) =>
+		standing._tag === 'None'
+			? refuse(
+					`${tag} came without the records that may have its value. Provide Standings, or send it through the Api of the model`
+				)
+			: (standing.value.taken ?? [])
+	);
+
+const madeNow = Effect.map(
+	Effect.serviceOption(Standing),
+	(standing): readonly string[] =>
+		(standing._tag === 'Some' ? standing.value.made : undefined) ?? []
+);
+
 const goneNow = Effect.map(Effect.serviceOption(Standing), (standing): readonly Gone[] =>
 	standing._tag === 'None' ? [] : standing.value.gone
 );
@@ -231,6 +256,7 @@ export const decidingWith = ({
 	ordering,
 	readings,
 	name,
+	unique = [],
 	rejects,
 	restoring
 }: Rules) => {
@@ -361,9 +387,11 @@ export const decidingWith = ({
 		brought: Sources['brought']
 	) {
 		const untouched = initialsOf(schema);
-		const sent = editable.filter((field) => input[field] !== undefined);
+		const made = yield* madeNow;
+		const sent = editable.filter((field) => input[field] !== undefined && !made.includes(field));
 		const asked = {
 			...unsentIn(schema, useIn(shown).when),
+			...Struct.pick(input, made),
 			...settled(untouched, Struct.pick(input, sent)),
 			id: input.id,
 			...kept
@@ -797,5 +825,43 @@ export const decidingWith = ({
 		);
 	};
 
-	return { decide: decideStep, begin, checkValues, checkLength, choicesIn, broughtFrom, guarded };
+	const take = Effect.fnUntraced(function* (tag: string, { id, held, events, taken = [] }: Taking) {
+		const [changed] = events as ReadonlyArray<Partial<Snapshot>>;
+		const record = changed?.record;
+		if (!record) return [];
+		const stored = (held as Partial<Held> | null)?.record;
+		const claims: unknown[] = [];
+		for (const each of unique) {
+			const print = printOf(each, record as Values);
+			if (print === undefined || (stored && printOf(each, stored) === print)) continue;
+			const { field } = each;
+			const place = placeOf(name, each, print);
+			const claim = taken.find((read) => read.id === place);
+			if (!claim)
+				return refuse(
+					`${tag} changes ${field} of ${name}, which is unique. Take ${field} as an input of the command, with the value that it saves`
+				);
+			const seen = (yield* takenNow(tag)).find((each) => each.place === place);
+			if (!seen) return refuse(`${tag} came without the record that may have its ${field}`);
+			const { turn } = claim.state as Taken;
+			if (seen.refusal || turn !== seen.turn)
+				return yield* new RecordTaken({ field, ...(seen.refusal ?? { id: '' }) });
+			const by = [...seen.beside, id];
+			claims.push(
+				claim.record(new PilasterValueTaken({ by, revision: record.revision, until: null }))
+			);
+		}
+		return claims;
+	});
+
+	return {
+		take,
+		decide: decideStep,
+		begin,
+		checkValues,
+		checkLength,
+		choicesIn,
+		broughtFrom,
+		guarded
+	};
 };

@@ -5,9 +5,9 @@ import type { Fragment } from 'effect/sql/Statement';
 import { refuse } from '#repo/core/internal';
 import { KINDS, type Kind } from './flat.ts';
 import { answersIn } from './held.ts';
+import { LAST_LETTER } from './paging.ts';
 
 const PRIVATE_PLANE = 0x100000;
-const LAST_CODE_POINT = '\u{10FFFF}';
 const TYPES = { string: 'text', number: 'float8', boolean: 'boolean' } as const;
 
 export const typeOf = (kind: Kind | undefined) => (kind ? TYPES[kind] : 'jsonb');
@@ -33,14 +33,14 @@ export const restored = (text: string) =>
 	);
 
 export const ordered = (text: string) =>
-	storable(text).replace(/[\uE000-\uFFFF]/g, `${LAST_CODE_POINT}$&`);
+	storable(text).replace(/[\uE000-\uFFFF]/g, `${LAST_LETTER}$&`);
 
 export const disordered = (text: string) =>
 	restored(text.replace(/\u{10FFFF}([\uE000-\uFFFF])/gu, '$1'));
 
 export const orderedIn = (sql: SqlClient, text: Fragment) =>
 	sql`(CASE WHEN octet_length(${text}) = length(${text}) THEN ${text}
-		ELSE regexp_replace(${text}, ${'([\uE000-\uFFFF])'}, ${`${LAST_CODE_POINT}\\1`}, 'g') END)`;
+		ELSE regexp_replace(${text}, ${'([\uE000-\uFFFF])'}, ${`${LAST_LETTER}\\1`}, 'g') END)`;
 
 const isObject = (value: unknown): value is object =>
 	typeof value === 'object' &&
@@ -112,7 +112,7 @@ export const filtersOn = (sql: SqlClient, placeOf: (field: string) => Place) => 
 		const at = read(place, kind);
 		if (!at) return never;
 		if (typeof value === 'number') return holds(place.indexed ?? at, sql`${sign} ${value}::float8`);
-		const key = sql`regexp_replace(${at}, ${'([\\uE000-\\uFFFF])'}, ${`${LAST_CODE_POINT}\\1`}, 'g')`;
+		const key = sql`regexp_replace(${at}, ${'([\\uE000-\\uFFFF])'}, ${`${LAST_LETTER}\\1`}, 'g')`;
 		return sql`(${at} IS NOT NULL AND ${key} COLLATE "C" ${sign} ${ordered(String(operand))})`;
 	};
 

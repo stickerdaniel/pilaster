@@ -39,6 +39,8 @@ import { chosenFrom, type Listed } from './origin.ts';
 import { DIGITS, placeAt, TIME } from './places.ts';
 import type { RecordUnfit } from './refusals.ts';
 import { withTexts } from './secrets.ts';
+import { hostOf } from './standing-of.ts';
+import { PilasterTaken, PilasterValueTaken, printsIn, type SoleField } from './taken.ts';
 
 export interface Problem {
 	readonly fields: readonly string[];
@@ -141,7 +143,7 @@ interface Hosted {
 	readonly get: (id: string) => Effect.Effect<unknown>;
 	readonly import: (
 		id: string,
-		events: ReadonlyArray<{ readonly event: object; readonly at: DateTime.Utc }>,
+		events: readonly object[],
 		options: { readonly commandId: string; readonly expectedVersion: number }
 	) => Effect.Effect<unknown, UnexpectedVersion | ImportOutOfOrder>;
 }
@@ -157,13 +159,18 @@ interface Rules {
 	readonly checkLength: (record: Values) => Effect.Effect<void, RecordUnfit>;
 	readonly archives: boolean;
 	readonly ordering: Ordering | undefined;
+	readonly unique: readonly SoleField[];
 	readonly events: Readonly<Record<'Created' | 'Updated' | 'Archived', unknown>>;
 }
 
 const AT_ONCE = { concurrency: 8 } as const;
+const HELD_FOR = 3_600_000;
+const LEAST_LEFT = 300_000;
+const PATIENCE = 60_000;
 const MOST_PLACES = DIGITS.length ** TIME;
 const TIMES = ['createdAt', 'changedAt', 'archivedAt'] as const;
 const LATE = 'This time lies ahead of the clock of the server.';
+const FILLING = 'The list is still being filled. Start the script again in a few minutes.';
 
 const thrownIn = (defect: unknown) =>
 	defect instanceof Error && Cause.isCause(defect.cause) ? Cause.squash(defect.cause) : defect;
@@ -201,6 +208,7 @@ export const bringWith = ({
 	checkLength,
 	archives,
 	ordering,
+	unique,
 	events: { Created, Updated, Archived }
 }: Rules) => {
 	const inputs = Schema.Struct({
@@ -399,12 +407,56 @@ export const bringWith = ({
 	const isHeld = (state: unknown): state is Held =>
 		typeof state === 'object' && state !== null && 'record' in state;
 
+	const takenText = (id: string) => `${name} ${id} has this value, and no two may have the same.`;
+
+	const claim = (record: Recorded, commandId: string): Effect.Effect<Problem | number> =>
+		Effect.gen(function* () {
+			const prints = printsIn(unique, record);
+			if (prints.length === 0) return Infinity;
+			const { seenBy } = yield* Effect.promise(() => import('./taken-live.ts'));
+			const seen = yield* Effect.forEach(prints, (each) =>
+				seenBy({
+					...each,
+					aggregate: () => aggregate as never,
+					shown,
+					record,
+					patience: Effect.succeed(PATIENCE)
+				})
+			);
+			const problems = seen.flatMap(({ unique: { field }, holder, coming, isFilling }) => {
+				const other = holder?.id ?? coming;
+				if (other !== undefined) return [at(field, takenText(other))];
+				return isFilling ? [at(field, FILLING)] : [];
+			});
+			const [problem] = problems;
+			if (problem) return problem;
+			const until = (yield* Clock.currentTimeMillis) + HELD_FOR;
+			const taken = (yield* hostOf(PilasterTaken)) as unknown as Hosted;
+			const { id, revision } = record;
+			for (const { place, turn, beside } of seen)
+				yield* taken.import(
+					place,
+					[new PilasterValueTaken({ by: [...beside, id], revision, until })],
+					{ commandId: `${commandId}/${id}/${turn}`, expectedVersion: turn }
+				);
+			return until;
+		}).pipe(
+			Effect.catchTags({
+				UnexpectedVersion: () => claim(record, commandId),
+				ImportOutOfOrder: Effect.die
+			})
+		);
+
 	const writeTo = (host: Hosted, row: Row, record: Recorded, by: Actor, commandId: string) => {
 		const from = (version: number): Waiting['write'] =>
 			Effect.gen(function* () {
 				const state = yield* host.get(record.id);
 				if (deletedIn(state) || isHeld(state)) return 'there' as const;
-				yield* host.import(record.id, eventsOf(row, yield* sealed(row, record), by), {
+				const until = yield* claim(record, commandId);
+				if (typeof until === 'object') return until;
+				const events = eventsOf(row, yield* sealed(row, record), by);
+				if (until - (yield* Clock.currentTimeMillis) < LEAST_LEFT) return yield* from(version);
+				yield* host.import(record.id, events, {
 					commandId: `${commandId}/${record.id}`,
 					expectedVersion: version
 				});
@@ -479,6 +531,7 @@ export const bringWith = ({
 				if (fields.length > 0) differs.push({ of: name, id, fields });
 			};
 			const { refused: refusedBefore, waiting } = Moved.partsOf(before);
+			const alike = new Map<string, string>();
 			const former = new Map(waiting.map((each) => [keyOf(each.of, each.id), each]));
 			for (const { id, row, record, problems = [], held, isDeleted } of judged) {
 				if (isDeleted) {
@@ -496,7 +549,20 @@ export const bringWith = ({
 				if (problems.length > 0 || !record) leave(id, problems);
 				else if (first)
 					compare(id, first.record, isGiven(first.row.archivedAt), row, record, first.row);
-				else fresh.set(id, { row, record });
+				else {
+					const prints = printsIn(unique, record).map(
+						({ unique: { field }, print }) => [field, `${field} ${print}`] as const
+					);
+					const same = prints.flatMap(([field, key]) => {
+						const other = alike.get(key);
+						return other === undefined ? [] : [at(field, `The row ${other} has the same value.`)];
+					});
+					if (same.length > 0) leave(id, same);
+					else {
+						for (const [, key] of prints) alike.set(key, id);
+						fresh.set(id, { row, record });
+					}
+				}
 			}
 
 			const wanted = new Map([...fresh].map(([id, { record }]) => [id, wantedBy(record)]));

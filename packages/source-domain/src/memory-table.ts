@@ -2,7 +2,7 @@ import { matches } from '@alchemy.run/domain/Filter';
 import * as Effect from 'effect/Effect';
 import type { RecordSchema } from '#repo/core/internal';
 import type { NamedLinks } from './deletion-rows.ts';
-import { cellOf, positionOf } from './paging.ts';
+import { alikeOf, cellOf, positionOf } from './paging.ts';
 import { deletedWith, LINK, SEQ_LENGTH } from './past-rows.ts';
 import { bySize, pagesIn, searchedIn, sortKindOf, sortedIn, termsIn } from './rows-in-order.ts';
 import {
@@ -149,7 +149,7 @@ export const memoryTable = <Row extends AnyRow>(
 		return (row: Row) =>
 			matches(where, row) && among.every(([field, ids]) => ids.has(String(cellOf(row, field))));
 	};
-	const rowsIn = ({ search, contains, either, asked, ...chosen }: Selection<Row>) => {
+	const rowsIn = ({ search, contains, either, asked, alike = {}, ...chosen }: Selection<Row>) => {
 		const isChosen = isIn(chosen);
 		const branches = either?.map(isIn);
 		const conditions = asked?.map((each) => holdsAsked(rowsOf, each)) ?? [];
@@ -157,6 +157,9 @@ export const memoryTable = <Row extends AnyRow>(
 		return [...kept.values()].flatMap(({ row }) =>
 			row &&
 			isChosen(row) &&
+			Object.entries(alike).every(
+				([field, value]) => alikeOf(cellOf(row, field)) === alikeOf(value)
+			) &&
 			(branches?.some((isInBranch) => isInBranch(row)) ?? true) &&
 			conditions.every((isHeld) => isHeld(row)) &&
 			(!isFound || isFound(row)) &&

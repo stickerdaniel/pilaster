@@ -61,7 +61,7 @@ import type { OpenLine, Settled } from './run-rows.ts';
 import { IMPORT, knownRun, PilasterRunMissing, type KnownRun, type Runs } from './run.ts';
 import { fitsSecret } from './secrets.ts';
 import { withheldFrom, type AnyRecord } from './sight.ts';
-import { withStanding } from './standing.ts';
+import { WhileFilling, withStanding } from './standing.ts';
 import { openRunRows } from './store.ts';
 
 type Rejected = { readonly _tag: string };
@@ -263,20 +263,23 @@ export const importerOf = (
 					version: 0,
 					record: (event) => event
 				}));
-			const keys = keyOf(command);
-			const read = yield* Effect.forEach(Object.keys(reads), (name) => {
-				const ids = keys[name] ?? [];
-				const reading: Effect.Effect<Read | readonly Read[]> =
-					typeof ids === 'string' ? readAt(name)(ids) : Effect.forEach(ids, readAt(name));
-				return Effect.map(reading, (found) => [name, found] as const);
-			});
-			const now = DateTime.makeUnsafe(yield* Clock.currentTimeMillis);
-			const decided = decide(Object.fromEntries(read) as never, command, {
-				commandId: 'check',
-				now
-			});
-			const said = yield* (decided as Effect.Effect<unknown, Rejected>).pipe(
+			const said = yield* Effect.gen(function* () {
+				const keys = keyOf(command);
+				const read = yield* Effect.forEach(Object.keys(reads), (name) => {
+					const ids = keys[name] ?? [];
+					const reading: Effect.Effect<Read | readonly Read[]> =
+						typeof ids === 'string' ? readAt(name)(ids) : Effect.forEach(ids, readAt(name));
+					return Effect.map(reading, (found) => [name, found] as const);
+				});
+				const now = DateTime.makeUnsafe(yield* Clock.currentTimeMillis);
+				const decided = decide(Object.fromEntries(read) as never, command, {
+					commandId: 'check',
+					now
+				});
+				return yield* decided as Effect.Effect<unknown, Rejected>;
+			}).pipe(
 				withStanding(action.command, person, command),
+				Effect.provideService(WhileFilling, 'passes'),
 				Effect.provideService(asking, person),
 				Effect.result
 			);

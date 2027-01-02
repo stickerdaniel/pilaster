@@ -17,15 +17,7 @@ import {
 } from '#repo/source-domain';
 import { FileStore, type FileHead } from '#repo/source-domain/files';
 import { Caller, pagesOf, queriesOf } from '#repo/ui';
-import {
-	acting,
-	ActingPerson,
-	carry,
-	CurrentPerson,
-	holds,
-	MayCreate,
-	MayOpenRooms
-} from '../acting.ts';
+import { ActingPerson, carry, CurrentPerson, holds, MayCreate, MayOpenRooms } from '../acting.ts';
 import { GuardsLive, PeopleLive, Sessions } from '../acting-live.ts';
 import { Records } from '../records.ts';
 import { Tables } from '../tables.ts';
@@ -47,58 +39,15 @@ const Location = Schema.Struct({ id: Schema.String, name: Filled, secret: Schema
 class LocationRecord extends Records.Aggregate('Location', {
 	schema: Location,
 	right: MayCreate,
-	sees: ({ role }) => (role === 'office' ? {} : { secret: false })
-}) {}
-
-class NameTaken extends Domain.Event('NameTaken', { id: Schema.String }) {}
-
-class LocationName extends Domain.Aggregate('LocationName', {
-	id: Schema.String,
-	state: Schema.NullOr(Schema.String),
-	initial: null,
-	events: [NameTaken],
-	evolve: { NameTaken: (_, { id }) => id }
-}) {}
-
-class AddLocation extends Domain.Command('AddLocation', {
-	middleware: [ActingPerson, MayCreate],
-	input: Location.fields,
-	events: [LocationRecord.Created, NameTaken],
-	rejects: [RecordTaken],
-	reply: { location: Schema.NullOr(LocationRecord.schema) }
-}) {}
-
-class LocationAddition extends Domain.Decision(AddLocation, {
-	reads: { location: LocationRecord, name: LocationName },
-	keyOf: ({ id, name }) => ({ location: id, name: name.trim().toLowerCase() }),
-	decide: Effect.fn(function* ({ location, name }, input) {
-		if (name.state !== null) return yield* new RecordTaken({ field: 'name', id: name.state });
-		const record = { ...input, revision: 1, archived: false };
-		return [
-			location.record(new LocationRecord.Created({ record, by: yield* acting })),
-			name.record(new NameTaken({ id: input.id }))
-		];
-	}),
-	reply: (_, [created]) => ({
-		location:
-			created && 'record' in created ? { ...created.record, addedAt: 0, changedAt: 0 } : null
-	})
-}) {}
-
-class CreateLocation extends Admin.Action('Create', {
-	command: AddLocation,
-	right: MayCreate,
-	title: 'New location',
-	submit: 'Create location',
-	given: { id: Admin.NewId },
-	saves: ({ location }) => location
+	sees: ({ role }) => (role === 'office' ? {} : { secret: false }),
+	unique: ['name']
 }) {}
 
 class Locations extends Records.Resource('Locations', {
 	from: LocationRecord,
 	right: MayOpenRooms,
 	title: 'name',
-	create: CreateLocation
+	copies: true
 }) {}
 
 const Room = Schema.Struct({
@@ -113,7 +62,11 @@ const Room = Schema.Struct({
 	lift: Schema.Boolean
 });
 
-class RoomRecord extends Records.Aggregate('Room', { schema: Room, right: MayCreate }) {}
+class RoomRecord extends Records.Aggregate('Room', {
+	schema: Room,
+	right: MayCreate,
+	offers: { locationId: { where: () => ({ secret: false }) } }
+}) {}
 
 class Rooms extends Records.Resource('Rooms', {
 	from: RoomRecord,
@@ -206,16 +159,11 @@ class Events extends Records.Resource('Events', {
 }) {}
 
 const resources = Records.all(Events, Rooms, Locations, Sponsors);
-class Venue extends Domain.Model('Venue', {
-	...resources,
-	aggregates: [...resources.aggregates, LocationName],
-	decisions: [...resources.decisions, LocationAddition]
-}) {}
+class Venue extends Domain.Model('Venue', resources) {}
 class VenueApi extends Domain.Api('VenueApi', { model: Venue }) {}
 class VenueAdmin extends Admin.Panel('VenueAdmin', {
 	serves: VenueApi,
-	resources: [Events, Rooms, Locations, Sponsors],
-	leftOut: [LocationRecord.Create]
+	resources: [Events, Rooms, Locations, Sponsors]
 }) {}
 
 const venue = connect(VenueApi);
@@ -234,6 +182,8 @@ const files = Layer.sync(FileStore, () => {
 		removeFolder: () => Effect.void
 	};
 });
+
+const FILLING = new RecordTaken({ field: 'name', id: '', reason: 'filling' });
 
 const server = resources.guards.pipe(
 	Layer.provideMerge(Venue.layer(resources.layer)),
@@ -271,7 +221,11 @@ export const openVenue = Effect.gen(function* () {
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);
-	const gates = { creates: Latch.makeUnsafe(true), choices: Latch.makeUnsafe(true) };
+	const gates = {
+		creates: Latch.makeUnsafe(true),
+		choices: Latch.makeUnsafe(true),
+		full: Latch.makeUnsafe(true)
+	};
 	const sent: Array<{ readonly name: string; readonly input: unknown }> = [];
 	const { Source } = queriesOf(Locations);
 	const { Source: RoomSource } = queriesOf(Rooms);
@@ -283,7 +237,14 @@ export const openVenue = Effect.gen(function* () {
 				...source,
 				run: ((...asked) => {
 					sent.push({ name: asked[0].actionName, input: asked[1] });
-					return Effect.andThen(Latch.await(gates.creates), source.run(...asked));
+					return Effect.andThen(
+						Latch.await(gates.creates),
+						Effect.suspend(() =>
+							Latch.isOpen(gates.full)
+								? source.run(...asked)
+								: (Effect.fail({ _tag: 'Rejected', rejection: FILLING }) as never)
+						)
+					);
 				}) as typeof source.run
 			}))
 		),
@@ -322,7 +283,7 @@ export const openVenue = Effect.gen(function* () {
 		account: ({ name }) => ({ name, detail: 'Venue' })
 	});
 	const addLocation = (id: string, name: string, secret = false) =>
-		Effect.andThen(client.AddLocation({ id, name, secret }), ({ commits }) =>
+		Effect.andThen(client.CreateLocation({ id, name, secret }), ({ commits }) =>
 			client.LocationDetails({ id }, { atLeast: commits })
 		);
 	const addEvent = (id: string, title: string) => {

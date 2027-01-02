@@ -14,6 +14,7 @@ export type Copies = Readonly<Record<string, string>>;
 export interface Use {
 	readonly when: Conditions;
 	readonly derives: Copies;
+	readonly unique?: readonly string[];
 }
 
 const NOTHING: Use = { when: {}, derives: {} };
