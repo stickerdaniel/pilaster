@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { dayOf } from '../src/day.ts';
 import { generateFixtures } from '../src/fixtures.ts';
-import { drawn, holdTasks, holdTasksFromLink, open, tabTo, test } from './demo.ts';
+import { dialogIn, drawn, holdTasks, holdTasksFromLink, open, tabTo, test } from './demo.ts';
 
 const HOUR = 3_600_000;
 const now = Math.floor(Date.now() / HOUR) * HOUR;
@@ -66,7 +66,7 @@ for (const viewport of [
 		await page.keyboard.press('Enter');
 		await expect(heading(page)).toHaveText('Overdue');
 		await expect(page).toHaveURL(/\/overdue$/);
-		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(dialogIn(page)).toHaveCount(0);
 		await expect(titles(page)).toHaveCount(9);
 		if (!isPhone) {
 			await expect(lens).toHaveAttribute('aria-current', 'page');

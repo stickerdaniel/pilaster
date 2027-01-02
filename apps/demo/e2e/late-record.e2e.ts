@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import {
 	account,
+	dialogIn,
 	drawn,
 	firstFocus,
 	holdBack,
@@ -190,11 +191,11 @@ test('a form that a person asks for early opens with its code, and closes to its
 	await open(page, few);
 	await button(page, 'New booking').click();
 	await expect(page).toHaveURL(/\/bookings\/new$/);
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	release();
 	await firstFocus(page);
 	await page.keyboard.press('Escape');
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await expect(button(page, 'New booking')).toBeFocused();
 });
 
@@ -212,7 +213,7 @@ test('a page stays in sight until the form that covers it has its code, and gets
 	await firstFocus(page);
 	await expect(button(page, 'New room')).toHaveCount(0);
 	await button(page, 'Cancel').click();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await expect(button(page, 'New room')).toBeFocused();
 });
 

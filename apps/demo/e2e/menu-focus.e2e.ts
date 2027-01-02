@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { firstFocus, holdTasks, open, set, test } from './demo.ts';
+import { dialogIn, firstFocus, holdTasks, open, set, test } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1440, height: 900 };
@@ -9,7 +9,6 @@ const confirmed = set.bookings.find(({ status }) => status === 'confirmed')!;
 const few = { ...set, bookings: [confirmed], repairs: [] };
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const surface = (page: Page) => page.getByRole('dialog');
 const question = (page: Page) => page.getByRole('alertdialog');
 
 const drawEvery = (page: Page, wait: number) =>
@@ -22,7 +21,7 @@ const drawEvery = (page: Page, wait: number) =>
 const pick = async (page: Page, menu: string, item: string) => {
 	await button(page, menu).click();
 	await page.getByRole('menuitem', { name: item, exact: true }).click();
-	await expect(surface(page)).toBeInViewport({ ratio: 1 });
+	await expect(dialogIn(page)).toBeInViewport({ ratio: 1 });
 	await firstFocus(page);
 };
 
@@ -51,7 +50,7 @@ const CLOSINGS: ReadonlyArray<readonly [string, (page: Page) => Promise<void>]> 
 ];
 
 const swipeDown = async (page: Page) => {
-	const box = await surface(page).boundingBox();
+	const box = await dialogIn(page).boundingBox();
 	if (!box) throw new Error('the sheet has no box');
 	const finger = await page.context().newCDPSession(page);
 	const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', share: number) =>
@@ -85,7 +84,7 @@ for (const wait of [0, 40])
 					await test.step(round, async () => {
 						await pick(page, 'More actions', 'Edit');
 						await close(page);
-						await expect(surface(page)).toHaveCount(0);
+						await expect(dialogIn(page)).toHaveCount(0);
 						await expect(button(page, 'More actions')).toBeFocused();
 					});
 			});
@@ -108,7 +107,7 @@ for (const wait of [0, 40])
 					await test.step(round, async () => {
 						await pick(page, 'More actions', 'Resend code');
 						await close(page);
-						await expect(surface(page)).toHaveCount(0);
+						await expect(dialogIn(page)).toHaveCount(0);
 						await expect(button(page, 'More actions')).toBeFocused();
 					});
 			});
@@ -126,7 +125,7 @@ for (const wait of [0, 40])
 				await test.step(round, async () => {
 					await pick(page, menu, 'Resend code');
 					await button(page, 'Cancel').click();
-					await expect(surface(page)).toHaveCount(0);
+					await expect(dialogIn(page)).toHaveCount(0);
 					await expect(button(page, menu)).toBeFocused();
 				});
 		});
@@ -152,6 +151,6 @@ for (const viewport of [PHONE, DESKTOP])
 		await expect(page.getByRole('alertdialog').locator(':focus')).toHaveCount(1);
 		await button(page, 'Discard').click();
 		await tasks.release();
-		await expect(surface(page)).toHaveCount(0);
+		await expect(dialogIn(page)).toHaveCount(0);
 		await expect(opener).toBeFocused();
 	});
