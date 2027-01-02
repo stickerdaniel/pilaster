@@ -65,6 +65,7 @@ export { CALENDAR_PARTS } from './calendar.ts';
 export { unguarded } from './cell.ts';
 export { labelOf } from './choice.ts';
 export { NO_CHECKS, readIssues, type RecordChecks } from './check.ts';
+export { misfitsIn } from './misfit.ts';
 export { missingText, unfitIn, type Unfit } from './unfit.ts';
 export {
 	addressFields,
@@ -146,8 +147,10 @@ export {
 	referencesIn,
 	followingIn,
 	relationOf,
+	declaredIn,
 	seenIn,
 	storedIn,
+	storedOf,
 	typeFor,
 	unsetOf,
 	type FieldOutline

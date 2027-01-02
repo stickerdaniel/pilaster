@@ -43,7 +43,7 @@ export const readIssues = (issue: SchemaIssue.Issue) => {
 	return { issues };
 };
 
-const filtersIn = (checks: ReadonlyArray<SchemaAST.Checks[number]>): readonly Filter[] =>
+export const filtersIn = (checks: ReadonlyArray<SchemaAST.Checks[number]>): readonly Filter[] =>
 	checks.flatMap((check) => (check._tag === 'FilterGroup' ? filtersIn(check.checks) : [check]));
 
 const checksIn = (ast: SchemaAST.AST): readonly Filter[] => [

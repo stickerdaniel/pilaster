@@ -377,7 +377,6 @@ export const decidingWith = ({
 	const checkNeeded = fitOf(guarded, NO_CHECKS, mayRead);
 	const fixedFor = (fields: readonly string[]) =>
 		Object.fromEntries(fields.map((field) => [field, unusedValueOf(shown, field)]));
-	const checkStored = fitOf(guarded, checks, mayOpen);
 	const fits = fitsWith({ name, guarded, shown, holds, mayOpen });
 	const uses = usesWith({ guarded, shown });
 
@@ -592,9 +591,7 @@ export const decidingWith = ({
 		const { person, ...found } = yield* open(held, rejects.restore);
 		const lost = yield* standingNow(restoring, found.record.revision);
 		yield* checkLost(person, found.record, lost);
-		const restored = next(found, { archived: false });
-		yield* checkStored(person, restored);
-		return signed(Restored, restored, person);
+		return signed(Restored, next(found, { archived: false }), person);
 	});
 
 	const remove = Effect.fn(function* (
@@ -757,11 +754,18 @@ export const decidingWith = ({
 							`${command.tag} puts a secret in ${problem?.fields[0]} that was sealed for another record. Seal it for ${name}/ and the id of this record, and add the rejection RecordUnfit to the command`
 						)
 					);
-			yield* checkFit(person, edited, found.record, sent, {
+			const unfitting = checkFit(person, edited, found.record, sent, {
 				asked,
 				problems: used.unfit,
 				sendersOf: used.sendersOf
 			});
+			yield* command.rejects.includes(RecordUnfit as never)
+				? unfitting
+				: Effect.catch(unfitting, ({ problems: [problem] }) =>
+						refuse(
+							`${command.tag} puts a value in ${problem?.fields[0]} of ${name} that its schema refuses. ${problem?.text} Check the input of the command, or add the rejection RecordUnfit to it`
+						)
+					);
 			return signed(command.events[0], edited, person);
 		});
 

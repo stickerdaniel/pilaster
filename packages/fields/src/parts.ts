@@ -49,6 +49,9 @@ export const Columns = <Msg>(
 			)
 		);
 
+export const keysOf = (ids: readonly string[]) =>
+	ids.map((id, index) => (ids.indexOf(id) === index ? id : `${id}\n${index}`));
+
 export const Chips = <Msg>(
 	h: Html.H<Msg>,
 	chips: ReadonlyArray<{
@@ -59,12 +62,13 @@ export const Chips = <Msg>(
 		readonly archived?: boolean | undefined;
 	}>,
 	target?: string
-) =>
-	h.ul.class('flex flex-wrap gap-1').children(
-		chips.map(({ id, name, lang, href, archived }) => {
+) => {
+	const keys = keysOf(chips.map(({ id }) => id));
+	return h.ul.class('flex flex-wrap gap-1').children(
+		chips.map(({ id, name, lang, href, archived }, index) => {
 			const text = previewed(h.span.children(name), target, id);
 			return h.li
-				.key(id)
+				.key(keys[index] ?? id)
 				.class(
 					'max-w-full rounded-4xl bg-secondary px-2 py-0.5 text-xs font-medium wrap-anywhere text-secondary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50'
 				)
@@ -86,6 +90,7 @@ export const Chips = <Msg>(
 				);
 		})
 	);
+};
 
 export const controlOf = <Msg>(entered: Entered<Msg>) => {
 	const { field, missing, id, draft, readOnly, help, error, repeats, reserved, clash, read, bare } =

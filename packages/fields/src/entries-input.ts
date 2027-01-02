@@ -77,11 +77,11 @@ const isOf =
 
 const rowsFrom = (draft: string, former: RowsModel): RowsModel => {
 	const typed = typedIn(draft);
-	const rows = typed.map(([key, value], index) => ({
-		id: former.rows.find(isOf(key))?.id ?? former.next + index,
-		key,
-		value
-	}));
+	const rows = typed.map(([key, value], index) => {
+		const isFirst = typed.findIndex(([other]) => other === key) === index;
+		const kept = isFirst ? former.rows.find(isOf(key)) : undefined;
+		return { id: kept?.id ?? former.next + index, key, value };
+	});
 	return { rows, next: former.next + typed.length, sent: draft };
 };
 

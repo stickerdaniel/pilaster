@@ -5,7 +5,8 @@ export type List = readonly string[];
 
 export const listIn = (draft: string): List => (draft === '' ? [] : JSON.parse(draft));
 
-export const draftOf = (list: List) => (list.length === 0 ? '' : JSON.stringify(list));
+export const draftOf = (list: List) =>
+	list.length === 0 ? '' : JSON.stringify([...new Set(list)]);
 
 const and = (labels: List) =>
 	labels.length < 2 ? labels.join('') : `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`;

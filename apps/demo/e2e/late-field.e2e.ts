@@ -72,7 +72,7 @@ test('a person reads that the choices did not arrive and keeps the other fields'
 }) => {
 	await page.route('**/assets/late-inputs*.js', (route) => route.abort());
 	await open(page, few, { path: '/repairs/new' });
-	const absent = page.getByRole('textbox', { name: TAGS });
+	const absent = page.getByRole('textbox', { name: /^Tags/ });
 	await expect(absent).toHaveAccessibleDescription(
 		'The choices did not arrive. Reload the page to try again.'
 	);

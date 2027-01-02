@@ -32,6 +32,7 @@ import {
 	partsOf,
 	refuse,
 	seenIn,
+	declaredIn,
 	storedIn,
 	textsOf,
 	TIMES,
@@ -273,9 +274,14 @@ const flatOf = new WeakMap<Schema.Constraint, RecordSchema>();
 
 export const recordOf = <S extends RecordSchema>(schema: S & Flat<S>): Recorded<S> => {
 	if (CHECKED) checkFlat(schema);
-	const record = Schema.Struct({ ...storedIn(schema.fields), ...KEPT }) as unknown as Recorded<S>;
-	flatOf.set(record, schema);
-	return record;
+	return Schema.Struct({ ...declaredIn(schema.fields), ...KEPT }) as unknown as Recorded<S>;
+};
+
+const storedOf = <S extends RecordSchema>(schema: S & Flat<S>): Recorded<S> => {
+	if (CHECKED) checkFlat(schema);
+	const stored = Schema.Struct({ ...storedIn(schema.fields), ...KEPT }) as unknown as Recorded<S>;
+	flatOf.set(stored, schema);
+	return stored;
 };
 
 export type Linked<F extends Schema.Struct.Fields> = Schema.Struct<
@@ -285,10 +291,12 @@ export type Linked<F extends Schema.Struct.Fields> = Schema.Struct<
 
 export const linkedOf = <F extends Schema.Struct.Fields>(schema: RecordSchema) => {
 	if (CHECKED) checkFlat(schema);
-	return Schema.Struct({
-		...storedIn(schema.fields),
-		revision: KEPT.revision
-	}) as unknown as Linked<F>;
+	const withRevision = (fields: Schema.Struct.Fields) =>
+		Schema.Struct({ ...fields, revision: KEPT.revision }) as unknown as Linked<F>;
+	return {
+		record: withRevision(declaredIn(schema.fields)),
+		stored: withRevision(storedIn(schema.fields))
+	};
 };
 
 export type LinkedAt<F extends Schema.Struct.Fields> = Schema.Struct<
@@ -314,7 +322,7 @@ export const Actor = Schema.Struct({ id: Schema.String, name: Schema.String });
 export type Actor = typeof Actor.Type;
 
 export const snapshotOf = <S extends RecordSchema>(schema: S & Flat<S>) => ({
-	record: recordOf<S>(schema),
+	record: storedOf<S>(schema),
 	by: Actor
 });
 

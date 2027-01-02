@@ -514,13 +514,14 @@ const workOf = (
 			{ offered, person }: Allowed<Offered>,
 			ids: readonly string[]
 		) {
-			const found = yield* offered.reader.known(person, { ids });
+			const unread = new Set<string>();
+			const found = yield* offered.reader.known(person, { ids, unread });
 			const lines = yield* Effect.forEach(found, (row) => lineOf(key, offered, row));
 			const known = new Map(lines.map((line) => [line.id, line]));
-			return [...new Set(ids)].map(
-				(id): PlannedLine =>
-					known.get(id) ?? { id, input: null, settled: { outcome: 'gone', reason: null } }
-			);
+			return [...new Set(ids)].map((id): PlannedLine => {
+				const outcome = unread.has(id) ? 'failed' : 'gone';
+				return known.get(id) ?? { id, input: null, settled: { outcome, reason: null } };
+			});
 		});
 
 		const matchingLines = Effect.fnUntraced(function* (
@@ -961,10 +962,17 @@ const answerOf = (
 			ids: readonly string[]
 		) {
 			if (!offered) return null;
+			const unread = new Set<string>();
 			const found = yield* Effect.forEach(chunksOf(ids), (ids) =>
-				offered.reader.titles(person, { ids })
+				offered.reader.titles(person, { ids, unread })
 			).pipe(Effect.catchTag('RightMissing', () => Effect.succeed(null)));
-			return found && new Map(found.flat().map(({ id, title }) => [id, title]));
+			return (
+				found &&
+				new Map<string, string | null>([
+					...[...unread].map((id) => [id, null] as const),
+					...found.flat().map(({ id, title }) => [id, title] as const)
+				])
+			);
 		});
 
 		const textOf = Effect.fnUntraced(function* (

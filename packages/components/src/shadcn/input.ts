@@ -14,7 +14,7 @@ export const Input = <Msg>(
 	return (props.value === undefined ? own : InputPrimitive(h, { props, onUpdate }))
 		.class(
 			cn(
-				'h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-2.5 py-1 text-base shadow-xs outline-hidden transition-field-colors placeholder:text-muted-foreground read-only:opacity-50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
+				'h-9 w-full min-w-0 supports-[-webkit-touch-callout:none]:appearance-none rounded-md border border-input bg-transparent px-2.5 py-1 text-base shadow-xs outline-hidden transition-field-colors placeholder:text-muted-foreground read-only:opacity-50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40',
 				options.class
 			)
 		)

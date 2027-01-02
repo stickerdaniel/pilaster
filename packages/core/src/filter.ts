@@ -4,7 +4,7 @@ import * as SchemaAST from 'effect/SchemaAST';
 import * as SchemaGetter from 'effect/SchemaGetter';
 import { acceptsNull, hasDefault, isEmpty, itemsOf, present } from './ast.ts';
 import { holdsEntries, type ListOfEntries } from './entries.ts';
-import { holdsReferences, holdsSeveral, kindSetFor, relationOf } from './field.ts';
+import { holdsReferences, holdsSeveral, kindSetFor, relationOf, storedOf } from './field.ts';
 import { fileIn, type IsAttachment } from './file.ts';
 import { midnight } from './day.ts';
 import { textsOf, type TextsOf } from './languages.ts';
@@ -194,7 +194,7 @@ const mayBeEmpty = (schema: Schema.Constraint) => {
 
 export const valueOf = (field: Schema.Constraint, format: Format): Schema.Constraint => {
 	const [item] = holdsReferences(field) || holdsSeveral(field) ? itemsOf(field.ast) : [];
-	if (item) return orEmpty(Schema.make(item), format);
+	if (item) return orEmpty(storedOf(Schema.make(item)), format);
 	const narrowing = narrowingOf(field);
 	const plain = hasDefault(field) ? Schema.toType(field) : field;
 	const value: Schema.Constraint = narrowing ? FORMATS[format][narrowing] : plain;

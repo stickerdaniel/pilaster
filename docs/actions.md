@@ -475,13 +475,12 @@ Archive runs on the click for one record that no other record names, and a messa
 
 Later, a person with the `right` of the aggregate restores the record on its page, in the menu of its row, or for a selection of archived records. Restore [runs on the click](#run-it-on-the-click). Each value is back, and the history says "Restored" with the name. A record that refers to an archived one shows the mark "Archived" beside its name.
 
-The rules of today decide, not those of the day when the record was made:
+The record comes back with the values that it had, also when a [check has become stricter](storage.md#when-a-check-gets-stricter) since. Two states stop it:
 
-| The record                                | What the person reads                                                               |
-| ----------------------------------------- | ----------------------------------------------------------------------------------- |
-| refers to a record that is archived       | "Parts: Hinge is archived. Restore that one first."                                 |
-| breaks a check over several fields        | the field and the text of the check. The record stays archived, so create a new one |
-| is back, because somebody else was faster | "This repair is back already, so there is nothing to restore."                      |
+| The record                                | What the person reads                                          |
+| ----------------------------------------- | -------------------------------------------------------------- |
+| refers to a record that is archived       | "Parts: Hinge is archived. Restore that one first."            |
+| is back, because somebody else was faster | "This repair is back already, so there is nothing to restore." |
 
 `resources.guards` in the server reads the records that it refers to. The type of the server names it when it is missing.
 
@@ -791,7 +790,7 @@ export const sendAllPacked = Effect.gen(function* () {
 
 `done` counts the records that the command changed. `leftOut` groups the others by their reason, with a sentence, a count and the first 50 records of each. `again` has up to 1,000 ids that a new run can take, first those that a canceled run did not reach. `input` has the values that the person typed. `PilasterCancelRun` ends a run. What is done stays done.
 
-A record that somebody else changed, archived or closed to the person is left out with its reason. A command that dies is tried four times within 36 seconds, and then the record counts as failed. A record whose own value does not fit the command counts as failed at once, and the log of the server names the record and the field. The run keeps the values of a rejection of your own for 7 days, so give it IDs and no names. Each record runs through your command by itself, so your policies see one event for each record.
+A record that somebody else changed, archived or closed to the person is left out with its reason. A command that dies is tried four times within 36 seconds, and then the record counts as failed. A record whose own value does not fit the command counts as failed at once, and the log of the server names the record and the field. So does a record that the server [cannot read any more](storage.md#when-a-check-gets-stricter), and the run names it by its ID to a person who sees every record. The run keeps the values of a rejection of your own for 7 days, so give it IDs and no names. Each record runs through your command by itself, so your policies see one event for each record.
 
 Runs take turns of 40 records on all servers together. When a deploy stops their runner, they [pause for up to 45 seconds](storage.md#where-a-run-stands) and go on. This costs each record that was being sent one of its four attempts, and a [work](#work-that-takes-minutes) one of its own four.
 
