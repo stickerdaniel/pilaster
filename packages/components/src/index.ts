@@ -17,8 +17,8 @@ export {
 	type FileDropParts,
 	type FileLimits,
 	type RefusedFile
-} from './shadcn/file-drop.ts';
-export { FileRow, FileRowsHeader, type FilePicture, type FileState } from './shadcn/file-row.ts';
+} from './file-drop.ts';
+export { FileRow, FileRowsHeader, type FilePicture, type FileState } from './file-row.ts';
 export {
 	ArchiveIcon,
 	ArrowDownIcon,
@@ -50,13 +50,13 @@ export {
 	XIcon,
 	Trash2Icon,
 	type IconData
-} from './shadcn/icon.ts';
-export { BoldIcon, CodeXmlIcon, ItalicIcon } from './shadcn/editor-icons.ts';
-export { ChevronUpIcon, GripVerticalIcon } from './shadcn/order-icons.ts';
-export { DownloadIcon } from './shadcn/download-icon.ts';
-export { CameraIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './shadcn/file-icons.ts';
+} from './icon.ts';
+export { BoldIcon, CodeXmlIcon, ItalicIcon } from './editor-icons.ts';
+export { ChevronUpIcon, GripVerticalIcon } from './order-icons.ts';
+export { DownloadIcon } from './download-icon.ts';
+export { CameraIcon, ImageIcon, ImagePlusIcon, UndoIcon } from './file-icons.ts';
 export { Input } from './shadcn/input.ts';
-export { KeyIcon } from './shadcn/key-icon.ts';
+export { KeyIcon } from './key-icon.ts';
 export { Kbd } from './shadcn/kbd.ts';
 export { Popover, PopoverContent } from './shadcn/popover.ts';
 export { Progress } from './shadcn/progress.ts';
@@ -67,5 +67,5 @@ export {
 	SortableListItem,
 	SortableListStatus,
 	SortableListSteps
-} from './shadcn/sortable-list.ts';
+} from './sortable-list.ts';
 export { cn } from './shadcn/utils.ts';

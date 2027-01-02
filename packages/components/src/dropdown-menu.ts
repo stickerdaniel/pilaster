@@ -1,8 +1,8 @@
 import * as Schema from 'effect/Schema';
 import { UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Destination } from '../anchor.ts';
-import { buttonClass } from './button.ts';
+import { Destination } from './anchor.ts';
+import { buttonClass } from './shadcn/button.ts';
 import { ChevronDownIcon, EllipsisVerticalIcon, Icon, IconShapes } from './icon.ts';
 import { hasMenus, WholeMenu } from './late-menus.ts';
 import { Kept, UNTOUCHED, Waiting } from './waiting.ts';

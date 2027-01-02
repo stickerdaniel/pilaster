@@ -1,6 +1,6 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { ChevronDownIcon, Icon } from './icon.ts';
+import { ChevronDownIcon, Icon } from '../icon.ts';
 import { cn } from './utils.ts';
 import {
 	nativeSelect,

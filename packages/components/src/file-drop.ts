@@ -6,13 +6,13 @@ import * as Stream from 'effect/Stream';
 import { Subscription, UiSchema, type View } from 'effect/ui';
 import { Html, HtmlFiles } from 'effect/ui/html';
 import { type ButtonElement, FileDrop as FileDropPrimitive } from 'effect/ui/kit';
-import { PasteAtFocus } from '../paste-at-focus.ts';
-import { Button } from './button.ts';
-import { labelOf, noteOf } from '../form-field.ts';
+import { PasteAtFocus } from './paste-at-focus.ts';
+import { Button } from './shadcn/button.ts';
+import { labelOf, noteOf } from './form-field.ts';
 import { sizeText } from './file-size.ts';
 import { CameraIcon, ImageIcon, ImagePlusIcon } from './file-icons.ts';
 import { FileTextIcon, Icon, PlusIcon } from './icon.ts';
-import { cn } from './utils.ts';
+import { cn } from './shadcn/utils.ts';
 
 export interface FileLimits {
 	readonly accept?: readonly string[];

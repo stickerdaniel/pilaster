@@ -7,7 +7,7 @@ import { Html } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
 import { AccountEvents, accountMark, AccountProps, accountTrigger } from './account-menu.ts';
 import { Anchor, anchorLabel } from './anchor.ts';
-import { CheckIcon, Icon } from './shadcn/icon.ts';
+import { CheckIcon, Icon } from './icon.ts';
 import {
 	MENU_ITEM,
 	MENU_HEADING,
@@ -17,9 +17,9 @@ import {
 	MENU_RADIO_MARK,
 	MENU_SEPARATOR
 } from './menu-classes.ts';
-import { PressAgain, TakeOver } from './shadcn/take-over.ts';
+import { PressAgain, TakeOver } from './take-over.ts';
 import { cn } from './shadcn/utils.ts';
-import { Kept } from './shadcn/waiting.ts';
+import { Kept } from './waiting.ts';
 import { ChooseTheme, isTheme, Theme, Themes } from './theme.ts';
 
 const AccountMessage = UiSchema.TaggedEnum({

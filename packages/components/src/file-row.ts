@@ -5,14 +5,14 @@ import * as Stream from 'effect/Stream';
 import { Mount, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Avatar as Loaded } from 'effect/ui/kit';
-import { ClippedText } from '../clipped-text.ts';
-import { Button } from './button.ts';
+import { ClippedText } from './clipped-text.ts';
+import { Button } from './shadcn/button.ts';
 import { partText, sizeText } from './file-size.ts';
 import { DownloadIcon } from './download-icon.ts';
 import { CropIcon, ImageIcon, UndoIcon } from './file-icons.ts';
 import { CircleAlertIcon, FileTextIcon, Icon, Trash2Icon, XIcon, type IconData } from './icon.ts';
-import { Progress } from './progress.ts';
-import { cn } from './utils.ts';
+import { Progress } from './shadcn/progress.ts';
+import { cn } from './shadcn/utils.ts';
 
 export type FileState<Msg> =
 	| { readonly _tag: 'Waiting' }

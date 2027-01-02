@@ -2,7 +2,7 @@ import * as Schema from 'effect/Schema';
 import { UiSchema, type Component, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import type { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
-import { Avatar } from './avatar.ts';
+import { Avatar } from './shadcn/avatar.ts';
 import { ChevronsUpDownIcon, Icon } from './icon.ts';
 import { hasChoosing, WholeCombobox } from './late-choosing.ts';
 import { Kept, UNTOUCHED, Waiting } from './waiting.ts';

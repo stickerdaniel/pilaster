@@ -2,10 +2,10 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { Command, Mount, UiSchema, type Component } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
-import { CHIP_INPUT, CHIPS, TRIGGER } from '../choosing-classes.ts';
+import { CHIP_INPUT, CHIPS, TRIGGER } from './choosing-classes.ts';
 import { LateChoosing } from './late-choosing.ts';
 import { LateMenus } from './late-menus.ts';
-import { cn } from './utils.ts';
+import { cn } from './shadcn/utils.ts';
 
 export const Kept = Schema.Struct({
 	focused: Schema.Boolean,
