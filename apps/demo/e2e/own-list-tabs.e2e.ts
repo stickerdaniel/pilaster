@@ -380,6 +380,7 @@ test('two tabs keep both pins when the browser has no room left to store them', 
 			}
 		});
 	});
+	await filmPins(context);
 	const other = await twoTabs(page, context);
 	await press(page, 'Keys');
 	await expectServer(page, [...FIRST, 'Keys']);
@@ -387,5 +388,8 @@ test('two tabs keep both pins when the browser has no room left to store them', 
 	const pins = [...FIRST, 'Keys', 'Vouchers'];
 	await expectServer(other, pins);
 	await context.clock.runFor(31_000);
-	for (const tab of [page, other]) await expectPins(tab, pins);
+	for (const tab of [page, other]) {
+		await expectPins(tab, pins);
+		expect(await seenPins(tab)).not.toContain('');
+	}
 });
