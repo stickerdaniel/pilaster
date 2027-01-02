@@ -156,3 +156,34 @@ test('a filter stays inside of a low window', async ({ page, start }) => {
 		})
 		.toBe(true);
 });
+
+for (const [what, path, role, name] of [
+	['menu', '/bookings', 'button', /^Actions for/],
+	['filter', '/bookings', 'button', 'All statuses'],
+	['select', '/bookings', 'combobox', 'Rows per page'],
+	['dialog', '/repairs?cost=..200', 'button', 'Save view']
+] as const)
+	test(`a ${what} that has faded out does not come back`, async ({ page, start }) => {
+		const { settled } = await open(page, await start(few), { path });
+		await settled();
+		await page.getByRole(role, { name }).first().click();
+		const popup = page.locator('[data-slot$=-content][data-open]').filter({ visible: true });
+		await expect(popup).toHaveCount(1);
+		const shown = await popup.evaluateHandle(async (node) => {
+			await Promise.all(node.getAnimations().map(({ finished }) => finished));
+			const strengths: number[] = [];
+			const look = () => {
+				if (node.getClientRects().length === 0) return;
+				strengths.push(Number(getComputedStyle(node).opacity));
+				requestAnimationFrame(look);
+			};
+			look();
+			return strengths;
+		});
+		await page.keyboard.press('Escape');
+		await expect(popup).toHaveCount(0);
+		await expect(page.locator('[data-slot$=-content][data-closed]:visible')).toHaveCount(0);
+		const strengths = await shown.jsonValue();
+		expect(strengths.at(0)).toBe(1);
+		expect(strengths.at(-1)).toBeLessThan(0.5);
+	});

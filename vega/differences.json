@@ -23,6 +23,10 @@
 		"reason": "The kit draws a popup with popover, and the browser gives such an element a white box that cuts off its shadow.",
 		"rule": "@layer components { overflow: visible; margin: 0; border: 0; background: transparent; padding: 0; color: inherit; }"
 	},
+	"[data-closed]": {
+		"reason": "The kit takes a popup off the page one frame after it has faded out, and in that frame it would be back in full.",
+		"rule": "@layer components { --tw-animation-fill-mode: forwards; }"
+	},
 	"[data-hides][data-anchor-hidden]": {
 		"reason": "A tip would float over the page after its button has scrolled away.",
 		"rule": "@layer components { visibility: hidden; }"
