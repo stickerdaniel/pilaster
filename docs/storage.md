@@ -682,6 +682,80 @@ WHERE object LIKE '%.PartAggregate/%' AND key LIKE 'outbox:%';
 
 The other release cannot deliver a save that is left. The page of its record, the list and the exports then stay as they were, also after later changes of this record.
 
+### Rename a field
+
+For another word on the screen, set the `title` of the field and keep its name. For another name in the code, take two releases and a script. Here `topic` of a lesson becomes `subject`.
+
+The first release has both fields. `subject` gets an empty first value, `readOnly` closes `topic` to everybody, and `version` goes up by one:
+
+```ts lessons.ts
+import * as Domain from '@alchemy.run/domain';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Lesson = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty()),
+	topic: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(''))),
+	subject: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed('')))
+});
+
+export class LessonRecord extends Records.Aggregate('Lesson', {
+	schema: Lesson,
+	right: SignedIn,
+	access: { topic: { readOnly: () => true } }
+}) {}
+
+export class Lessons extends Records.Resource('Lessons', {
+	from: LessonRecord,
+	version: 1,
+	right: SignedIn,
+	title: 'name'
+}) {}
+
+export const resources = Records.all(Lessons);
+export class School extends Domain.Model('School', resources) {}
+export class SchoolApi extends Domain.Api('SchoolApi', { model: School }) {}
+```
+
+The script copies each topic into an empty subject, and a subject that somebody typed stays. An archived lesson takes no change, so the script restores it first and archives it again:
+
+```ts copy-topics.ts
+import * as Effect from 'effect/Effect';
+import { SchoolApi } from './lessons.ts';
+
+export const copyTopics = Effect.gen(function* () {
+	const school = yield* SchoolApi.Client;
+	let copied = 0;
+	let after: string | null = null;
+	do {
+		const page: Effect.Success<ReturnType<typeof school.LessonPage>> = yield* school.LessonPage({
+			search: '',
+			filters: { archived: [false, true] },
+			sort: { by: 'id', descending: false },
+			take: 100,
+			after
+		});
+		for (const { record } of page.entries) {
+			const { id, topic, subject, archived, revision = 1 } = record;
+			if (topic === '' || subject !== '') continue;
+			if (archived) yield* school.RestoreLesson({ id });
+			yield* school.UpdateLesson({ id, revision, changes: { subject: topic } });
+			if (archived) yield* school.ArchiveLesson({ id });
+			copied += 1;
+		}
+		after = page.next;
+	} while (after !== null);
+	return copied;
+});
+```
+
+1. Deploy the first release, and wait until the list is full.
+2. [Run the script](import.md#run-a-script) until it answers 0. Each copy is an entry in the history of its lesson.
+3. Take `topic` and its rule out of the code, raise `version` again, and deploy the second release. `subject` keeps its first value, because the events from before the script lack it.
+
 ### After a rollback
 
 An older release writes its changes into the older table alone. When the newer release starts again, its server compares each table with the events and writes the rows that are missing or old. It does the same after a deploy with several runners, where an older one served beside a newer one. Afterwards it looks for records that were saved in between: each second in the first five minutes after its start, then every 30 seconds, and at the start of each export. During a deploy, a save can reach the list with such a look, so it can take 30 seconds on a server that has run for longer.
