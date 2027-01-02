@@ -365,10 +365,49 @@ describe('brought', () => {
 			})
 		));
 
+	test('a script whose row comes too early leaves the value to one that writes the row later', () =>
+		run(
+			Effect.gen(function* () {
+				const server = yield* makeTime;
+				yield* Effect.gen(function* () {
+					const script = yield* makeTime;
+					yield* script.jump('10 minutes');
+					const reached = yield* Deferred.make<void>();
+					const isOpen = yield* Deferred.make<void>();
+					let writes = 0;
+					const serve = yield* clubOn(postgres);
+					const { ada, here, MemberRecord, holdersOf } = yield* serve({
+						hold: (object, method) =>
+							Effect.suspend(() => {
+								if (method !== 'importEvents' || !object.endsWith('.MemberAggregate/brought'))
+									return Effect.void;
+								writes += 1;
+								return writes === 1
+									? Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(isOpen))
+									: Effect.void;
+							})
+					});
+					const early = [{ ...row, createdAt: server.now() + 300_000 }];
+					const bring = here(MemberRecord.bring(early, { commandId: 'move' })).pipe(
+						Effect.provideService(Clock.Clock, script.clock)
+					);
+					const first = yield* Effect.forkChild(bring);
+					yield* Deferred.await(reached);
+					expect(yield* bring).toMatchObject({ brought: 0, left: [{ id: 'brought' }] });
+					expect(yield* Effect.flip(ada.CreateMember(typed))).toEqual(taken(''));
+					yield* server.jump('6 minutes');
+					yield* Deferred.succeed(isOpen, undefined);
+					expect(yield* Fiber.join(first)).toMatchObject({ brought: 1, left: [] });
+					expect(yield* holdersOf(X, ['brought', 'typed'])).toEqual(['brought']);
+				}).pipe(Effect.provideService(Clock.Clock, server.clock));
+			})
+		));
+
 	test.each([
-		['before its first value', 1],
-		['between its two values', 2]
-	])('a second script with the same row %s keeps the value that both bring', (_, stop) =>
+		['before its first value, and the other claims both', 1],
+		['between its two values, and the other claims both', 2],
+		['between its two values, after the other claimed both', 4]
+	])('of two scripts with one row, one loses a value %s', (_, stop) =>
 		run(
 			Effect.gen(function* () {
 				const serve = yield* clubOn(postgres);
@@ -376,31 +415,35 @@ describe('brought', () => {
 					reached: Deferred.make<void>(),
 					isOpen: Deferred.make<void>()
 				});
-				const first = yield* gate;
-				const second = yield* gate;
-				const waitAt = ({ reached, isOpen }: typeof first) =>
+				const claim = yield* gate;
+				const write = yield* gate;
+				const waitAt = ({ reached, isOpen }: typeof claim) =>
 					Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(isOpen));
 				let claims = 0;
 				const { ada, here, MemberRecord, holdersOf } = yield* serve({
 					hold: (object, method) =>
 						Effect.suspend(() => {
 							if (method !== 'importEvents') return Effect.void;
-							if (object.endsWith('.MemberAggregate/brought')) return waitAt(second);
+							if (object.endsWith('.MemberAggregate/brought')) return waitAt(write);
 							claims += 1;
-							return claims === stop ? waitAt(first) : Effect.void;
+							return claims === stop ? waitAt(claim) : Effect.void;
 						})
 				});
-				const bring = (number: number) =>
-					Effect.forkChild(here(MemberRecord.bring([{ ...row, number }], { commandId: 'move' })));
-				const late = yield* bring(7);
-				yield* Deferred.await(first.reached);
-				const fast = yield* bring(8);
-				yield* Deferred.await(second.reached);
+				const bring = (number: number, { reached }: typeof claim) =>
+					Effect.tap(
+						Effect.forkChild(here(MemberRecord.bring([{ ...row, number }], { commandId: 'move' }))),
+						Deferred.await(reached)
+					);
+				const loses = bring(7, claim);
+				const stays = bring(8, write);
+				const { late, fast } = yield* Effect.all(
+					stop === 4 ? { fast: stays, late: loses } : { late: loses, fast: stays }
+				);
 				yield* ada.CreateMember({ id: 'faster', name: 'F', number: 7 });
-				yield* Deferred.succeed(first.isOpen, undefined);
+				yield* Deferred.succeed(claim.isOpen, undefined);
 				expect(yield* Fiber.join(late)).toMatchObject({ brought: 0, left: [{ id: 'brought' }] });
 				expect(yield* Effect.flip(ada.CreateMember(typed))).toEqual(taken(''));
-				yield* Deferred.succeed(second.isOpen, undefined);
+				yield* Deferred.succeed(write.isOpen, undefined);
 				expect(yield* Fiber.join(fast)).toMatchObject({ brought: 1, left: [] });
 				expect(yield* holdersOf(X, ['brought', 'typed'])).toEqual(['brought']);
 			})

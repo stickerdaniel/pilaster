@@ -40,7 +40,7 @@ import { DIGITS, placeAt, TIME } from './places.ts';
 import type { RecordUnfit } from './refusals.ts';
 import { withTexts } from './secrets.ts';
 import { hostOf } from './standing-of.ts';
-import { PilasterTaken, PilasterValueTaken, printsIn, type Sole } from './taken.ts';
+import { PilasterTaken, PilasterValueTaken, printsIn, type Sole, type Taken } from './taken.ts';
 
 export interface Problem {
 	readonly fields: readonly string[];
@@ -73,10 +73,11 @@ interface Waiting {
 	readonly write: Effect.Effect<'written' | 'there' | Problem>;
 }
 
-interface Claim {
-	readonly place: string;
+type Claim = Omit<Taken, 'turn'>;
+
+interface Claimed {
 	readonly turn: number;
-	readonly by: readonly string[];
+	readonly former: Claim;
 }
 
 const keyOf = (of: string, id: string) => JSON.stringify([of, id]);
@@ -419,15 +420,15 @@ export const bringWith = ({
 	const takenText = (id: string, unique: Sole) =>
 		`${name} ${id} has ${unique.fields.length === 1 ? 'this' : 'these'} ${valueIn(unique)}, and no two may have the same.`;
 
-	const claimUntil = Effect.fnUntraced(function* (
-		until: number,
-		{ place, turn, by }: Claim,
-		{ id, revision }: Recorded,
+	const write = Effect.fnUntraced(function* (
+		place: string,
+		turn: number,
+		claim: Claim,
 		commandId: string
 	) {
 		const taken = (yield* hostOf(PilasterTaken)) as unknown as Hosted;
-		yield* taken.import(place, [new PilasterValueTaken({ by, revision, until })], {
-			commandId: `${commandId}/${id}/${crypto.randomUUID()}`,
+		yield* taken.import(place, [new PilasterValueTaken(claim)], {
+			commandId: `${commandId}/${crypto.randomUUID()}`,
 			expectedVersion: turn
 		});
 	});
@@ -435,7 +436,7 @@ export const bringWith = ({
 	const claim = (
 		record: Recorded,
 		commandId: string,
-		claimed: Map<string, Claim>
+		claimed: Map<string, Claimed>
 	): Effect.Effect<Problem | number> =>
 		Effect.gen(function* () {
 			const prints = printsIn(unique, record);
@@ -460,10 +461,14 @@ export const bringWith = ({
 			const [problem] = problems;
 			if (problem) return problem;
 			const until = (yield* Clock.currentTimeMillis) + HELD_FOR;
-			for (const { place, turn, beside } of seen) {
-				const by = [...beside, record.id];
-				yield* claimUntil(until, { place, turn, by }, record, commandId);
-				claimed.set(place, { place, turn: turn + 1, by });
+			const { id, revision } = record;
+			for (const { place, turn, beside, former } of seen) {
+				const own = claimed.get(place);
+				yield* write(place, turn, { by: [...beside, id], revision, until }, `${commandId}/${id}`);
+				claimed.set(place, {
+					turn: turn + 1,
+					former: own?.turn === turn ? own.former : former
+				});
 			}
 			return until;
 		}).pipe(
@@ -473,11 +478,11 @@ export const bringWith = ({
 			})
 		);
 
-	const giveBack = (record: Recorded, commandId: string, claimed: Map<string, Claim>) =>
+	const giveBack = (claimed: Map<string, Claimed>, commandId: string) =>
 		Effect.forEach(
-			claimed.values(),
-			(each) =>
-				claimUntil(0, each, record, commandId).pipe(
+			claimed,
+			([place, { turn, former }]) =>
+				write(place, turn, former, commandId).pipe(
 					Effect.catchTags({
 						UnexpectedVersion: () => Effect.void,
 						ImportOutOfOrder: Effect.die
@@ -487,7 +492,7 @@ export const bringWith = ({
 		);
 
 	const writeTo = (host: Hosted, row: Row, record: Recorded, by: Actor, commandId: string) => {
-		const claimed = new Map<string, Claim>();
+		const claimed = new Map<string, Claimed>();
 		const from = (version: number): Waiting['write'] =>
 			Effect.gen(function* () {
 				const state = yield* host.get(record.id);
@@ -516,7 +521,7 @@ export const bringWith = ({
 				})
 			);
 		return Effect.tap(from(0), (end) =>
-			typeof end === 'object' ? giveBack(record, commandId, claimed) : Effect.void
+			typeof end === 'object' ? giveBack(claimed, `${commandId}/${record.id}`) : Effect.void
 		);
 	};
 
