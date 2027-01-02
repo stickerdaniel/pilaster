@@ -1,0 +1,83 @@
+name: Random walk
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: random-walk
+  cancel-in-progress: false
+
+jobs:
+  walk:
+    name: Walk
+    if: github.repository == 'stickerdaniel/pilaster'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      found: ${{ steps.walk.outputs.found }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - id: walk
+        run: |
+          set -euo pipefail
+          code=0
+          bun run test:properties --seconds 600 --out "$RUNNER_TEMP/walk" || code=$?
+          case $code in
+            0) ;;
+            2) echo found=true >> "$GITHUB_OUTPUT" ;;
+            *) exit "$code" ;;
+          esac
+      - if: steps.walk.outputs.found == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: found
+          path: ${{ runner.temp }}/walk/*/found
+          if-no-files-found: error
+          retention-days: 30
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: logs
+          path: ${{ runner.temp }}/walk/*/*.log
+          retention-days: 7
+
+  report:
+    name: Report
+    needs: walk
+    if: needs.walk.outputs.found == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: found
+          path: found
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh label create random-walk --description 'Found by the random walk through the demo' --force
+          for file in found/*.md; do
+            name=$(basename "$file" .md)
+            title="Random walk: $name is broken"
+            printf '\nCommit %s. The trace and the pictures are in the artifact of the [run](%s) for 30 days.\n' "$GITHUB_SHA" "$RUN" >> "$file"
+            number=$(gh issue list --state open --label random-walk --limit 100 --json number,title |
+              jq -r --arg title "$title" 'map(select(.title == $title)) | .[0].number // empty')
+            if [ -n "$number" ]; then
+              gh issue comment "$number" --body-file "$file"
+            else
+              gh issue create --title "$title" --label random-walk --body-file "$file"
+            fi
+          done
