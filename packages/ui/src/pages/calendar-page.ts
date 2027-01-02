@@ -308,8 +308,8 @@ export const calendarPageOf = (
 		Effect.as(ReadWeek.invalidate(), Component.noop)
 	);
 
-	const newOffer = ({ available }: CalendarProps) =>
-		!available ? undefined : kit.createOffer(available);
+	const newOffer = ({ available, person }: CalendarProps) =>
+		available && kit.mayCreate(person) ? kit.createOffer(available) : undefined;
 	const takesNew = (props: CalendarProps, { entered }: CalendarModel) => {
 		const offer = newOffer(props);
 		return (

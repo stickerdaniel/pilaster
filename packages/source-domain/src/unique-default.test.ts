@@ -173,6 +173,25 @@ test('an import without the column gives each record a value of its own', () =>
 		})
 	));
 
+test.each([
+	['one made for each record', 'code', {}, {}],
+	['one that the row names', 'code', { code: 'mine' }, { code: 'mine' }],
+	['one that is the same for each record', 'rank', {}, { rank: 5 }]
+] as const)('the check tells of %s what the import will store', (_, unique, named, told) =>
+	run(
+		Effect.gen(function* () {
+			const { ada } = yield* openOrders(unique);
+			const row = { line: 2, id: null, own: 'row', names: {}, unread: [] };
+			const values = { title: 'One', ...named };
+			const [checked] = yield* ada.PilasterImportCheck({
+				of: 'Orders',
+				rows: [{ ...row, values }]
+			});
+			expect(checked?.unique).toEqual(told);
+		})
+	)
+);
+
 test('a script without the value holds the one that it writes', () =>
 	run(
 		Effect.gen(function* () {

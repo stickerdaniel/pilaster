@@ -1,7 +1,7 @@
-import type * as Domain from '@alchemy.run/domain';
 import { matches } from '@alchemy.run/domain/Filter';
 import * as DateTime from 'effect/DateTime';
 import { accessOf, hides, LIST_PLACE, type RecordSchema, type Rule } from '#repo/core/internal';
+import type { WhereOf } from './filter.ts';
 
 export type RulesOn<F extends PropertyKey, Person, Values> = {
 	readonly [Field in F]?: Rule<Person, Values>;
@@ -14,7 +14,7 @@ export type Checked<Ac, F extends PropertyKey, Person, Values> = {
 };
 
 export interface Rules<S extends RecordSchema, Person> {
-	readonly sees?: ((person: Person) => Domain.Filter<S['Type']>) | undefined;
+	readonly sees?: ((person: Person) => WhereOf<S['Type']>) | undefined;
 	readonly access?: RulesOn<keyof S['fields'], Person, S['Type']> | undefined;
 }
 
@@ -35,7 +35,7 @@ interface Sighted<S extends RecordSchema, Person> extends Rules<S, Person> {
 }
 
 export type AnyRecord = { readonly id: string } & { readonly [field in string]?: unknown };
-export type Where = Domain.Filter<{ readonly id: string }>;
+export type Where = WhereOf<{ readonly id: string }>;
 export type AnySighted = Sighted<RecordSchema, never>;
 
 const everything: Where = {};

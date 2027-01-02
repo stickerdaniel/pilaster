@@ -1,4 +1,3 @@
-import type * as Domain from '@alchemy.run/domain';
 import type * as Schema from 'effect/Schema';
 import {
 	fieldsOfPart,
@@ -16,11 +15,12 @@ import {
 	type SecretOf,
 	type TargetOf
 } from '#repo/core/internal';
+import type { WhereOf } from './filter.ts';
 import { kindOf } from './flat.ts';
 import type { WhereWith } from './others.ts';
 
 type Stamp = 'createdAt' | 'changedAt' | 'archivedAt' | 'archivedBy';
-type Fitting<S extends RecordSchema> = Domain.Filter<Omit<S['Type'], ListOf<S> | Stamp>>;
+type Fitting<S extends RecordSchema> = WhereOf<Omit<S['Type'], ListOf<S> | Stamp>>;
 
 type HolderOf<S extends RecordSchema, Path> = Path extends `${infer List}.${string}`
 	? List extends keyof S['fields']

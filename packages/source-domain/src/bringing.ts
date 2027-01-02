@@ -24,7 +24,8 @@ import {
 	type RecordChecks,
 	type RecordSchema,
 	type Relation,
-	type SecretOf
+	type SecretOf,
+	type Sole
 } from '#repo/core/internal';
 import type { Held } from './deciding.ts';
 import { BROKEN, brokenBy } from './broken-check.ts';
@@ -40,7 +41,7 @@ import { DIGITS, placeAt, TIME } from './places.ts';
 import type { RecordUnfit } from './refusals.ts';
 import { withTexts } from './secrets.ts';
 import { hostOf } from './standing-of.ts';
-import { PilasterTaken, PilasterValueTaken, printsIn, type Sole, type Taken } from './taken.ts';
+import { PilasterTaken, PilasterValueTaken, printsIn, type Taken } from './taken.ts';
 
 export interface Problem {
 	readonly fields: readonly string[];

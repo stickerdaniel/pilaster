@@ -137,7 +137,7 @@ export const Picker = Html.component({
 				],
 				chosen: chosen && itemOf(chosen),
 				filtered: asks && settled,
-				searchable: !!offer?.row || !first?.complete || first.entries.length > FEW,
+				searchable: term !== '' || !!offer?.row || !first?.complete || first.entries.length > FEW,
 				disabled: control.disabled,
 				readonly: control.readonly,
 				invalid: control.invalid,

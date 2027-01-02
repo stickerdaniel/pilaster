@@ -76,7 +76,8 @@ const NEW = {
 	followed: {},
 	archived: false,
 	refusals: [],
-	reason: null
+	reason: null,
+	unique: {}
 } satisfies Partial<Answer>;
 const answers = (book: Book, answer: (asked: Asked) => Partial<Answer> = () => ({})) => {
 	const turns: Asked[] = [];
@@ -127,6 +128,22 @@ test('a SKU that stands twice keeps the later rows out and names the line of the
 	expect(groups[0]?.rows.flatMap(faultsOf).map(({ whole }) => whole)).toEqual([
 		'The SKU stands in line 2 too.',
 		'The SKU stands in line 2 too.'
+	]);
+});
+
+test('two new rows that both get one value the record starts with go in once', async () => {
+	const unique = [{ fields: ['price'], exact: [] }];
+	const schema = Admin.keepUse(Schema.Struct({ id: Schema.String, ...FIELDS }), {
+		when: {},
+		derives: {},
+		unique
+	});
+	const book = await bookWith([['Mug'], ['Cup']], ['Name'], { ...takes, schema });
+	answers(book, () => ({ unique: { price: 5 } }));
+	const { counts, groups, faultsOf } = summaryOf(book);
+	expect(counts).toMatchObject({ new: 1, wrong: 1 });
+	expect(groups.flatMap(({ rows }) => rows.flatMap(faultsOf)).map(({ whole }) => whole)).toEqual([
+		'The Price stands in line 2 too.'
 	]);
 });
 

@@ -56,7 +56,7 @@ export class Invoices extends Records.Resource('Invoices', {
 }) {}
 ```
 
-`where` gets the person who asks and the time of the server, in milliseconds. The types check it against the schema. The rows, the count, the numbers and a run on everything use the same `where`.
+`where` gets the person who asks and the time of the server, in milliseconds. The types check it against the schema. `state: { in: ['booked', 'here'] }` asks for one of several values, in each `where` and in [`sees`](rights.md#which-records-a-person-sees) too. The rows, the count, the numbers and a run on everything use the same `where`.
 
 `archivedBy` holds the name of a person, so two people with one name share the lens `ArchivedByMe`.
 

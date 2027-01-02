@@ -1,5 +1,3 @@
-import type * as Domain from '@alchemy.run/domain';
-import type { FieldFilter } from '@alchemy.run/domain/Filter';
 import {
 	CHECKED,
 	listMistake,
@@ -15,6 +13,7 @@ import {
 	type RecordSchema,
 	type ReferenceOf
 } from '#repo/core/internal';
+import type { FieldWhere, WhereOf } from './filter.ts';
 import {
 	endsBeside,
 	listedBy,
@@ -30,7 +29,7 @@ type SchemaIn<O> = O extends From ? O['schema'] : never;
 type Plain<S extends RecordSchema> = Omit<S['Type'], ListOf<S>>;
 
 export type WhereWith<S extends RecordSchema, Of, But = never> = {
-	readonly [Name in Exclude<keyof Plain<S>, But> | Extract<keyof Of, string>]?: FieldFilter<
+	readonly [Name in Exclude<keyof Plain<S>, But> | Extract<keyof Of, string>]?: FieldWhere<
 		Name extends keyof Plain<S> ? Plain<S>[Name] : boolean
 	>;
 } & {
@@ -43,7 +42,7 @@ export type Has<Of, Person> = {
 	readonly [Name in keyof Of]: {
 		readonly of: () => Of[Name];
 		readonly through: string;
-		readonly where?: (asked: LensAsked<Person>) => Domain.Filter<Plain<SchemaIn<Of[Name]>>>;
+		readonly where?: (asked: LensAsked<Person>) => WhereOf<Plain<SchemaIn<Of[Name]>>>;
 	};
 };
 

@@ -10,11 +10,12 @@ export const copiedFrom = (kit: Kit, entries: readonly Entry[], from: AnyRow, pe
 	const { record } = from;
 	const mayHide = kit.mayHide(person);
 	const { unique = [] } = useIn(kit.resource.schema);
+	const alone = unique.flatMap(({ fields }) => (fields.length === 1 ? fields : []));
 	const taken = entries.filter(
 		(entry) =>
 			entry.asked &&
 			!staysOut(entry.field) &&
-			!unique.includes(ownerOf(entry)) &&
+			!alone.includes(ownerOf(entry)) &&
 			!(entry.field.relation && mayHide(ownerOf(entry))) &&
 			isOfType(entry, valueIn(record, entry.field))
 	);

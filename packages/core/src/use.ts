@@ -2,6 +2,7 @@ import * as Schema from 'effect/Schema';
 import { acceptsNull, hasDefault } from './ast.ts';
 import { emptyValueOf } from './field.ts';
 import type { RecordSchema } from './record.ts';
+import type { Sole } from './unique.ts';
 
 export interface Condition {
 	readonly while: Readonly<Record<string, readonly unknown[]>>;
@@ -14,7 +15,7 @@ export type Copies = Readonly<Record<string, string>>;
 export interface Use {
 	readonly when: Conditions;
 	readonly derives: Copies;
-	readonly unique?: readonly string[];
+	readonly unique?: readonly Sole[];
 }
 
 const NOTHING: Use = { when: {}, derives: {} };

@@ -4,7 +4,7 @@ import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
-import { CHECKED, refuse, type RecordSchema, type Right } from '#repo/core/internal';
+import { CHECKED, refuse, type RecordSchema, type Right, type Sole } from '#repo/core/internal';
 import type * as GapLive from './gap-live.ts';
 import type * as HeldLive from './held-live.ts';
 import { late } from './late.ts';
@@ -13,7 +13,6 @@ import type { Ordering } from './ordering.ts';
 import { HOLDER } from './refusals.ts';
 import type * as StandingOf from './standing-of.ts';
 import type { RecordStore } from './store.ts';
-import type { Sole } from './taken.ts';
 import type * as TakenLive from './taken-live.ts';
 
 const Lost = Schema.Struct({

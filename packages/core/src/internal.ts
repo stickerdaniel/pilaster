@@ -12,6 +12,7 @@ export {
 	mayHide,
 	mayShow,
 	seenBy,
+	mayCreate,
 	staysClosed,
 	strictest,
 	type PersonOf
@@ -378,6 +379,7 @@ export {
 	type Conditions,
 	type Use
 } from './use.ts';
+export { printOf, type Sole } from './unique.ts';
 export { countriesIn, countryIn, isEmailAddress, isWebAddress } from './texts.ts';
 export { isPlural, nounOf, pluralOf, withArticle, wordsOf } from './words.ts';
 export { ADDRESS_PARTS, COPY_OF, SAVED_VIEW } from './address-names.ts';

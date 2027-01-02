@@ -37,6 +37,7 @@ import {
 } from '#repo/core/internal';
 import { readFor, ruleMistake, type DecisionFor, type AskerKey, type Setup } from './aggregate.ts';
 import type { Read } from './deciding.ts';
+import type { WhereOf } from './filter.ts';
 import {
 	Actor,
 	changesOf,
@@ -139,7 +140,7 @@ export interface LinkOptions<
 	readonly schema: Schema.Struct<F> & WithoutId<F>;
 	readonly between: B & TwoEnds<B>;
 	readonly right: W;
-	readonly sees?: (person: Person) => Domain.Filter<LinkValues<F>>;
+	readonly sees?: (person: Person) => WhereOf<LinkValues<F>>;
 	readonly access?: RulesOn<Ruled<F, B>, Person, LinkValues<F>>;
 	readonly offers?: OffersIn;
 	readonly when?: WhenOn<WithId<F>>;

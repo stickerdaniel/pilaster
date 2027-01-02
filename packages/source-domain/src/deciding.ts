@@ -34,7 +34,9 @@ import {
 	type Command,
 	type RecordChecks,
 	type RecordSchema,
-	type Relation
+	type Relation,
+	type Sole,
+	printOf
 } from '#repo/core/internal';
 import { heldFilesIn, lastAskedIn, type Attaching, type HeldFile } from './attaching.ts';
 import { deletedIn, type DeletedState, type Deletion } from './deletion.ts';
@@ -78,14 +80,7 @@ import {
 	type AnySighted
 } from './sight.ts';
 import { Standing, type Gone, type Lost } from './standing.ts';
-import {
-	PilasterValueTaken,
-	placeOf,
-	printOf,
-	unreadMistake,
-	type Sole,
-	type Taken
-} from './taken.ts';
+import { PilasterValueTaken, placeOf, unreadMistake, type Taken } from './taken.ts';
 import { tell } from './told.ts';
 import { usesWith, type Sources } from './using.ts';
 

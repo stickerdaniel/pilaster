@@ -45,6 +45,8 @@ class Crews extends Records.Resource('Crews', {
 	title: 'name'
 }) {}
 
+const isGuest = ({ person }: { readonly person: { readonly role: string } }) =>
+	person.role === 'guest';
 const none = Effect.succeed(null);
 const Member = Schema.Struct({
 	id: Schema.String,
@@ -63,6 +65,7 @@ interface Release {
 	readonly listName?: string;
 	readonly isUnique?: boolean;
 	readonly unique?: readonly Unique[];
+	readonly number?: 'hidden' | 'readOnly';
 	readonly version?: number;
 }
 
@@ -71,6 +74,7 @@ const membersAt = ({
 	listName = `${name}s`,
 	isUnique = true,
 	unique = ['email', 'number'],
+	number = 'readOnly',
 	version = 0
 }: Release) => {
 	class Moved extends Domain.Event(`${name}Moved` as 'MemberMoved', snapshotOf(Member)) {}
@@ -115,7 +119,7 @@ const membersAt = ({
 		right: MayBorrow,
 		deletes: MaySeeShelves,
 		sees: ({ role }) => (role === 'staff' ? {} : { hidden: false }),
-		access: { number: { readOnly: ({ person }) => person.role === 'guest' } },
+		access: { number: { [number]: isGuest } },
 		commands: [Move, Guess, Seat, Join],
 		decide: {
 			[move]: (_: Member, { email }: { readonly email: string }) => ({ email }),

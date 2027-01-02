@@ -1,7 +1,7 @@
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Struct from 'effect/Struct';
-import { hasDefault, initialOf } from '#repo/core/internal';
+import { hasDefault, initialOf, printOf, type Sole } from '#repo/core/internal';
 import { deletedIn } from './deletion.ts';
 import { isFull, PATIENCE } from './full-live.ts';
 import { guardOf } from './guard.ts';
@@ -12,15 +12,7 @@ import { withheldFrom, type AnyRecord } from './sight.ts';
 import { hostOf, NOTHING, recordOf } from './standing-of.ts';
 import type { Input, Sending, StandingFor, TakenSeen, Taking } from './standing.ts';
 import { commandWith } from './strict.ts';
-import {
-	PilasterTaken,
-	placeOf,
-	printOf,
-	printsIn,
-	valuesSent,
-	type Taken,
-	type Sole
-} from './taken.ts';
+import { PilasterTaken, placeOf, printsIn, valuesSent, type Taken } from './taken.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 type Stored = AnyRecord & { readonly revision: number; readonly archived?: boolean };

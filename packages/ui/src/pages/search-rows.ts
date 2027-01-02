@@ -112,7 +112,7 @@ export const searchRowsOf = (
 	});
 
 	const onList = (kit: Kit, { resource, available }: Here, person: string): Group => {
-		const create = kit.createOffer(available);
+		const create = kit.mayCreate(person) && kit.createOffer(available);
 		return {
 			id: 'here',
 			title: 'On this list',

@@ -43,6 +43,7 @@ import {
 	partsIn,
 	referencesIn,
 	seenBy,
+	mayCreate,
 	staysClosed,
 	storedIn,
 	shapeFor,
@@ -311,8 +312,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 		create &&
 		Object.assign(Object.create(create), { actionName: DUPLICATE, title: DUPLICATE });
 	const isCopy = (action: string) => Boolean(copy) && action === DUPLICATE;
+	const mayCreateAs = (person: string) => mayCreate(acts, personOf(person), holds(person));
 	const copyFor = (person: string) =>
-		copy && holds(person)(copy.right) && entry.mayOpen(person, 'record') ? [copy] : [];
+		copy && mayCreateAs(person) && entry.mayOpen(person, 'record') ? [copy] : [];
 	const opens = lens && isOwn(lens) ? lens.record.by : undefined;
 	const fields: Record<string, AnyBoundField> = {};
 	const shapes = new Map(
@@ -750,7 +752,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			return move && holds(person)(move.right) ? move : undefined;
 		},
 		mayDo: ({ right }: AnyAction, person: string) => holds(person)(right),
-		mayCreate: (person: string) => create !== undefined && holds(person)(create.right),
+		mayCreate: mayCreateAs,
 		aloneFor: (person: string) => alone.filter(({ right }) => holds(person)(right)),
 		mayAct: (person: string) => hasRecordLinks(acts) || onRowFor(person).length > 0,
 		referencesFor: (person: string) =>

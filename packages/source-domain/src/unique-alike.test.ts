@@ -5,8 +5,8 @@ import * as Layer from 'effect/Layer';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { printOf } from '#repo/core/internal';
 import { RecordStore } from './store.ts';
-import { printOf } from './taken.ts';
 import { openPlaces } from './testing/erasing.ts';
 import { startPostgres, tablesAlone } from './testing/postgres.ts';
 

@@ -6,6 +6,7 @@ import {
 	conditionOf,
 	equalsIn,
 	labelOfList,
+	mayCreate,
 	namesIn,
 	offersIn,
 	pathOf,
@@ -202,9 +203,11 @@ export const addingOf = (
 	const asks: Adding['asks'] = (field, draft) =>
 		field?.creates === true && idsIn(draft).includes(NEW);
 	const offerFor = (field: AnyBoundField): Offer | undefined => {
-		const { create, noun } = targetOf(field) ?? {};
-		if (!field.creates || !create?.saves || !noun || depth >= MOST_LAYERS - 1) return undefined;
-		return kit.setup.holds(person)(create.right)
+		const target = targetOf(field);
+		if (!field.creates || !target?.create?.saves || depth >= MOST_LAYERS - 1) return undefined;
+		const { noun } = target;
+		const { personOf, holds } = kit.setup;
+		return mayCreate(target, personOf(person), holds(person))
 			? { row: (term, isSettled) => newRow(`New ${noun.one}`, term, isSettled) }
 			: { empty: `No matches. You can choose ${withArticle(noun.one)}, but not create one.` };
 	};

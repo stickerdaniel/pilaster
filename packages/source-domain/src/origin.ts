@@ -37,6 +37,7 @@ import type { Ordering } from './ordering.ts';
 import { checkJoining } from './own-names.ts';
 import type { SecretParts } from './secret-parts.ts';
 import { markedBy } from './secret-marks.ts';
+import type { WhereOf } from './filter.ts';
 import type { TableShape } from './store.ts';
 import type { Suggests } from './suggests.ts';
 import type { AnyRecord, AnySighted, Checked, Rules, RulesOn, Where } from './sight.ts';
@@ -50,7 +51,7 @@ export interface ByHand<
 	readonly schema: S;
 	readonly record: (event: Domain.Aggregate.EventOf<A>) => S['Type'];
 	readonly checks?: RecordChecks;
-	readonly choosable?: Domain.Filter<S['Type']>;
+	readonly choosable?: WhereOf<S['Type']>;
 	readonly removedBy?: readonly string[];
 	readonly message?: (event: Domain.Aggregate.EventOf<A>) => string | null;
 }

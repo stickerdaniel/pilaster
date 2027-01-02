@@ -110,7 +110,9 @@ export const filterOptionsOf = (kit: Kit) =>
 				items: searches ? offered : known,
 				chosen: chosen.map(({ value }) => value),
 				text,
-				searchable: asks ? !first?.complete || first.entries.length > FEW : items.length > FEW,
+				searchable:
+					text.trim() !== '' ||
+					(asks ? !first?.complete || first.entries.length > FEW : items.length > FEW),
 				filtered: searches && settled,
 				onType: (text) => OptionsMessage.Typed({ text }),
 				onPick: (values) =>
