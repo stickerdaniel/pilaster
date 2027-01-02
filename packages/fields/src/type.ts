@@ -112,6 +112,7 @@ export interface FieldType<Value> {
 	told?(had: boolean, has: boolean): string;
 	input<Msg>(h: Html.H<Msg>, entered: Entered<Msg>): View.Content<Msg, ReadChoices>;
 	preload?(field: Field): Promise<void>;
+	readonly waits?: boolean;
 	load?(): Promise<void>;
 	filter?<Msg>(h: Html.H<Msg>, filtered: Filtered<Msg, Value>): View.Content<Msg>;
 	draft(value: Value, field: Field): string;

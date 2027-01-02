@@ -44,6 +44,9 @@ const explaining = (payload: Payload) =>
 		}
 	};
 
+const instances = new WeakMap<object, object>();
+export const commandWith = (input: object) => instances.get(input) ?? input;
+
 const strict = (call: unknown, takes?: Command) => {
 	const Declared = call as Call;
 	let served: Served | undefined;
@@ -59,6 +62,10 @@ const strict = (call: unknown, takes?: Command) => {
 		return Declared.rpc.setPayload(explaining(payload as unknown as Payload)) as unknown as Served;
 	};
 	return class extends Declared {
+		constructor(...given: readonly unknown[]) {
+			super(...given);
+			if (given[0] instanceof Object) instances.set(given[0], this);
+		}
 		static override get rpc() {
 			return (served ??= refusing());
 		}
@@ -101,33 +108,40 @@ export const checkSecretsOf = (name: string, command: unknown) => {
 	Object.defineProperty(Declared, 'rpc', { configurable: true, get: () => served });
 };
 
-const Commits = Schema.Array(
-	Schema.Struct({
-		stream: Schema.String,
-		version: Schema.Number,
-		sig: Schema.optional(Schema.String)
-	})
-);
+interface Commit {
+	readonly stream: string;
+	readonly version: number;
+	readonly sig?: string | undefined;
+}
+interface Receipt extends Commit {
+	readonly commits: readonly Commit[];
+}
+
+export const toldWithout = (aggregateName: string, rpc: Served): Served => {
+	const receipt = rpc.successSchema as unknown as Schema.Codec<Receipt>;
+	const isTold = ({ stream }: Commit) => !stream.startsWith(`${aggregateName}/`);
+	return rpc.setSuccess(
+		receipt.pipe(
+			Schema.decodeTo(
+				Schema.toType(receipt),
+				SchemaTransformation.transform({
+					decode: (told: Receipt) => told,
+					encode: (whole: Receipt): Receipt => {
+						const commits = whole.commits.filter(isTold);
+						return { ...whole, ...(commits[0] ?? whole), commits };
+					}
+				})
+			)
+		)
+	) as unknown as Served;
+};
 
 export const withoutCommitsOf = <C>(aggregateName: string, command: C): C => {
 	const Declared = command as unknown as Call;
-	const told = Commits.pipe(
-		Schema.decodeTo(
-			Commits,
-			SchemaTransformation.transform({
-				decode: (commits) => commits,
-				encode: (commits) => commits.filter(({ stream }) => !stream.startsWith(`${aggregateName}/`))
-			})
-		)
-	);
 	let served: Served | undefined;
 	return class extends Declared {
 		static override get rpc() {
-			const { rpc } = Declared;
-			const { fields } = rpc.successSchema as unknown as Schema.Struct<Fields>;
-			return (served ??= rpc.setSuccess(
-				Schema.Struct({ ...fields, commits: told })
-			) as unknown as Served);
+			return (served ??= toldWithout(aggregateName, Declared.rpc));
 		}
 	} as unknown as C;
 };
