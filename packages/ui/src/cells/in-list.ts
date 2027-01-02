@@ -82,20 +82,21 @@ export const editorsOf = (kit: Kit) => {
 		return drawn;
 	};
 
-	const arrived = new Set<string>();
-	const isReady = (field: string) => lateCells() !== undefined && arrived.has(field);
-	const loadField = async (field: string) => {
-		await (kit.update && kit.inputs(kit.update)[field]?.preload?.());
-		arrived.add(field);
+	const inputs = () => (kit.update ? kit.inputs(kit.update) : {});
+	const waits = (field: string) => inputs()[field]?.waits === true;
+	let hasFields = false;
+	const loadFields = async () => {
+		await Promise.all(editInList.filter(waits).map((field) => inputs()[field]?.preload?.()));
+		hasFields = true;
 	};
+	const isReady = (field: string) => lateCells() !== undefined && (hasFields || !waits(field));
 	const LoadEditor = Command.make('LoadEditor', { args: { field: Schema.String } }, ({ field }) =>
-		Effect.promise(() => {
-			const fields = editInList.map(loadField);
-			return Promise.all([loadCells(), fields[editInList.indexOf(field)]]).then(
+		Effect.promise(() =>
+			Promise.all([loadCells(), waits(field) && loadFields()]).then(
 				() => true,
 				() => false
-			);
-		})
+			)
+		)
 	);
 
 	const placed = ({ long, ...listed }: Listed): Listed => ({

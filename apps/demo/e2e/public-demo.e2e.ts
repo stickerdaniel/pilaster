@@ -240,21 +240,26 @@ const WAYS_IN: Record<string, (page: Page, lamp: Locator) => Promise<void>> = {
 	'Shift+Tab in the cell beside it': (page) => page.keyboard.press('Shift+Tab')
 };
 
-for (const [way, goesIn] of Object.entries(WAYS_IN))
+const openLamp = async (page: Page, address: string) => {
+	const { promise, resolve: release } = Promise.withResolvers<void>();
+	await page.route('**/assets/late-inputs*.js', async (route) => {
+		await promise;
+		await route.continue();
+	});
+	await open(page, address, 'products');
+	const lamp = rows(page).filter({ hasText: 'Desk lamp' });
+	await lamp.locator('[data-cell="stock"]').press('Enter');
+	await expect(lamp.getByRole('spinbutton')).toBeFocused();
+	return { lamp, release };
+};
+
+for (const [way, goesIn] of Object.entries(WAYS_IN)) {
 	test(`what a person types after ${way} waits for the code of the field`, async ({
 		page,
 		address
 	}) => {
-		const { promise: arrives, resolve: release } = Promise.withResolvers<void>();
-		await page.route('**/assets/late-inputs*.js', async (route) => {
-			await arrives;
-			await route.continue();
-		});
-		await open(page, address, 'products');
-		const lamp = rows(page).filter({ hasText: 'Desk lamp' });
+		const { lamp, release } = await openLamp(page, address);
 		const below = lamp.locator('+ tr').locator('[data-cell="price"]');
-		await lamp.locator('[data-cell="stock"]').press('Enter');
-		await expect(lamp.getByRole('spinbutton')).toBeFocused();
 		await goesIn(page, lamp);
 		await page.keyboard.type('121');
 		await page.keyboard.press('Enter');
@@ -267,6 +272,24 @@ for (const [way, goesIn] of Object.entries(WAYS_IN))
 		await expect(below).toHaveText('€50.00');
 		await page.keyboard.press('Escape');
 	});
+
+	test(`a price that a person types after ${way} stays whole when the code of the field arrives halfway`, async ({
+		page,
+		address
+	}) => {
+		const { lamp, release } = await openLamp(page, address);
+		const price = lamp.locator('[data-cell="price"]');
+		await goesIn(page, lamp);
+		await page.keyboard.type('12');
+		release();
+		await expect(price.getByRole('textbox')).toBeEditable();
+		await page.keyboard.type('1');
+		await expect(price.getByRole('textbox')).toHaveValue('121');
+		await page.keyboard.press('Enter');
+		await expect(price).toHaveText('€121.00');
+		await page.keyboard.press('Escape');
+	});
+}
 
 test('the address follows the shop below /demo', async ({ page, address }) => {
 	await open(page, address, 'products');
