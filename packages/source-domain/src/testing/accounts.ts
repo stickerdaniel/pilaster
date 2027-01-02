@@ -203,6 +203,8 @@ const guardsLive = Layer.mergeAll(
 	})
 );
 
+const plainly = (_: string, value: unknown) => (typeof value === 'bigint' ? String(value) : value);
+
 const watching = () => {
 	const spans: Tracer.NativeSpan[] = [];
 	const tracer = Tracer.make({
@@ -216,12 +218,10 @@ const watching = () => {
 		layer: Layer.succeed(Tracer.Tracer, tracer),
 		told: () =>
 			spans.map(({ name, attributes, events, status }) =>
-				JSON.stringify([
-					name,
-					[...attributes],
-					events,
-					status._tag === 'Ended' ? String(status.exit) : ''
-				])
+				JSON.stringify(
+					[name, [...attributes], events, status._tag === 'Ended' ? String(status.exit) : ''],
+					plainly
+				)
 			)
 	};
 };
