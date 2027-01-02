@@ -168,6 +168,7 @@ const asksFor = (body: string, tags: readonly string[]) =>
 
 const settles = (page: Page, held: readonly string[]) => {
 	const loading = new Set<Request>();
+	let isLeaving = false;
 	let changed = Date.now();
 	const loaded: string[] = [];
 	const ends = (request: Request) => {
@@ -175,8 +176,14 @@ const settles = (page: Page, held: readonly string[]) => {
 	};
 	page.on('request', (request) => {
 		if (isStream(request) || asksFor(request.postData() ?? '', held)) return;
-		if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loading.clear();
+		if (request.isNavigationRequest() && request.frame() === page.mainFrame()) isLeaving = true;
 		loading.add(request);
+		changed = Date.now();
+	});
+	page.on('framenavigated', (frame) => {
+		if (!isLeaving || frame !== page.mainFrame()) return;
+		loading.clear();
+		isLeaving = false;
 		changed = Date.now();
 	});
 	page.on('requestfinished', (request) => {
