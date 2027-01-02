@@ -3,7 +3,7 @@ import { DrawerContent as PlainDrawerContent, type DrawerParts } from './shadcn/
 import { cn } from './shadcn/utils.ts';
 
 const ON_KEYBOARD =
-	'data-[swipe-direction=down]:bottom-(--drawer-keyboard-inset,0px) data-[swipe-axis=y]:[--drawer-content-max-height:min(80dvh,100dvh-var(--drawer-keyboard-inset,0px)-0.75rem)]';
+	'data-[swipe-direction=down]:bottom-(--drawer-keyboard-inset,0px) data-[swipe-axis=y]:[--drawer-content-max-height:min(100dvh-6rem,100dvh-var(--drawer-keyboard-inset,0px)-0.75rem)]';
 const AT_REST = '[--background:var(--popover)] [--drawer-swipe-progress:0]';
 const CLEAR = 'bg-transparent supports-backdrop-filter:backdrop-blur-none';
 

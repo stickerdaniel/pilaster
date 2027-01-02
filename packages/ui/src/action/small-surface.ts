@@ -99,7 +99,7 @@ export const SmallSurface = surfaceOf((h, { placed, phone, leaving }) => {
 		Button(h, {
 			variant: 'ghost',
 			size: 'icon-sm',
-			class: cn('absolute', phone ? 'top-6.5 right-2 size-10' : 'top-3 right-3'),
+			class: cn('absolute', phone ? 'top-4 right-2 size-10' : 'top-3 right-3'),
 			element: parts.close(h.button),
 			props: { disabled: isSending }
 		})

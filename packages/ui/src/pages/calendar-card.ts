@@ -197,7 +197,7 @@ export const calendarCardOf = (kit: Kit, calendar: Calendar, entries: CalendarEn
 			const close = Button(h, {
 				variant: 'ghost',
 				size: 'icon-sm',
-				class: phone ? cn(TAP_ICON, 'absolute top-6.5 right-2') : 'ml-auto shrink-0',
+				class: phone ? cn(TAP_ICON, 'absolute top-4 right-2') : 'ml-auto shrink-0',
 				element: parts.close(h.button)
 			})
 				.attr('aria-label', 'Close')
