@@ -595,6 +595,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			rows: recordsIn(page).map(({ id, row }) => ({
 				id,
 				title: kit.titleOf(row, props.person),
+				second: kit.subtitleOf(row, props.person),
 				row: row.id
 			})),
 			near: new Set(neighbours.flatMap(({ result }) => recordsIn(result).map(({ row }) => row.id)))

@@ -255,9 +255,12 @@ export class Customers extends Records.Resource('Customers', {
 
 A person reads the line in the list, on the page, in the preview of a link, in the search over all resources, and where they choose a customer in a form or a filter. A number stands there with the name of its field, such as `Seats 10`.
 
+The question before an action on several records names them by their titles. Where two of them have the same title, each has its line in brackets, such as `Kim Lee (kim@north.example)`.
+
 - The line is left out where the field already has a column or a row. Take the field out of `list` and `detail` to see the line there.
 - A person from whom the field is [hidden](rights.md) sees the title alone, and so do they for a record without a value.
-- The field is a short text, a number, a time, a date, a choice, an email address, a slug, a country or an amount. Every other kind stops the admin at the start with a message.
+- The field is a short text, a number, a time, a date, a choice, an email address, a slug, a country, an amount or a [relation](fields.md#from-an-annotation) to one record. Every other kind stops the admin at the start with a message.
+- A relation shows the name of the related record, such as the course of an enrolment. A person who may not see that name reads the title alone. Where a person chooses such an enrolment in a form or a filter, it has the title alone too.
 - In a list, a [cell of your own](#change-a-cell-or-a-page) for the title has no second line.
 - A source of your own sends the value as `detail` beside the `id` and the `label` of a choice. Without it a form and a filter show the title alone.
 
