@@ -26,28 +26,24 @@ test('the label of a field with an error is red, and those around it stay dark',
 });
 
 test('a list with an error colors its own name and leaves its lines dark', async ({ page }) => {
-	const four = [LAMP, BACKDROP, RING, STAND];
 	await openBoard(page, '/studios/s', 'e2e/studio.html');
 	await expect(page.getByRole('heading', { level: 1, name: 'Amber Studio' })).toBeVisible();
-	await page.evaluate(
-		([more, fewer]) =>
-			window.house
-				.change({ kind: 'meeting', extras: more })
-				.then(() => window.house.change({ kind: 'photo', extras: fewer })),
-		[partsChange(FIRST.extras, four), partsChange(four, [RING])] as const
-	);
-	const back = page.getByRole('button', { name: /^Go back to this/ });
-	await expect(back).toHaveCount(2);
-	await back.first().click();
-	const dialog = page.getByRole('dialog', { name: /^Go back to / });
-	await dialog.getByRole('checkbox', { name: 'Kind' }).click();
-	await page.getByRole('button', { name: 'Bring back 1 value', exact: true }).click();
-	const list = dialog.getByRole('group', { name: 'Extras' });
-	const error = list.getByText('A photo studio has at most 3 extras.');
-	await expect(error).toBeVisible();
-	const red = await colorOf(error);
+	const extras = partsChange(FIRST.extras, [LAMP, BACKDROP, RING, STAND]);
+	await page.evaluate((extras) => window.house.change({ extras }), extras);
+	await page.getByRole('button', { name: 'Edit', exact: true }).click();
+	const list = page.getByRole('group', { name: /^Extras/ });
+	const dark = await colorOf(nameOf(list, 'Extras'));
+	await page.getByRole('combobox', { name: 'Kind' }).click();
+	await page.getByRole('option', { name: 'Photo studio' }).click();
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	const red = await colorOf(list.getByText('A photo studio has at most 3 extras.'));
+	expect(red).not.toBe(dark);
 	await expect(nameOf(list, 'Extras')).toHaveCSS('color', red);
+	await expect(nameOf(page.getByRole('region', { name: 'Equipment' }), 'Price factor')).toHaveCSS(
+		'color',
+		dark
+	);
 	const lines = list.getByRole('listitem');
 	await expect(lines).toHaveCount(4);
-	for (const line of await lines.all()) await expect(line).not.toHaveCSS('color', red);
+	for (const line of await lines.all()) await expect(line).toHaveCSS('color', dark);
 });
