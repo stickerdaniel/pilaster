@@ -599,6 +599,53 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 - The server needs `resources.guards` beside the layer of the model. Without it, the start stops and says so.
 - While servers of the release before `has` still run, a save with such a field is refused, and nothing is lost.
 
+### Free between two times
+
+A room has one lesson at a time. The offer follows both times of the lesson, and the inner `where` counts the lessons that overlap them:
+
+```ts lessons.ts
+import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
+import { Records } from './records.ts';
+import { SignedIn } from './session.ts';
+
+const Room = Schema.Struct({ id: Schema.String, name: Schema.String });
+
+export class RoomRecord extends Records.Aggregate('Room', { schema: Room, right: SignedIn }) {}
+
+const time = Schema.Number.annotate({ admin: { kind: 'dateTime' } });
+
+const Lesson = Schema.Struct({
+	id: Schema.String,
+	subject: Schema.String,
+	start: time,
+	end: time,
+	roomId: Schema.String.pipe(Admin.refersTo(() => RoomRecord.schema))
+});
+
+export class LessonRecord extends Records.Aggregate('Lesson', {
+	schema: Lesson,
+	right: SignedIn,
+	offers: {
+		roomId: {
+			follows: ['start', 'end'],
+			has: {
+				taken: {
+					through: 'roomId',
+					where: ({ record }) => ({ start: { lt: record.end }, end: { gt: record.start } })
+				}
+			},
+			where: () => ({ taken: false }),
+			because: 'A room has one lesson at a time.'
+		}
+	}
+}) {}
+```
+
+- A lesson can begin in the minute in which another one ends. An archived lesson takes no room.
+- The server asks again at each save, also after a move in a [calendar](calendars.md#move-a-record). The refusal says "Aula does not fit. A room has one lesson at a time. Choose another one."
+- Two people who save at the same moment can both get the room. Where that must never happen, one record has to hold the [rule over the others](actions.md#a-rule-over-other-records).
+
 ## A secret
 
 `Admin.Secret` is a field for a password, a token or a PIN that your team has to read again. The server encrypts the text before it stores it. A list, a page, a file and a search have only "Set" or "Empty".
@@ -633,7 +680,7 @@ export class Mailboxes extends Records.Resource('Mailboxes', {
 
 The server needs the [layer with the keys](storage.md#the-keys-of-secrets) beside the store.
 
-- The form has an empty password input with "Set" or "Empty" at its label. An empty input keeps the value, and with `Schema.NullOr` the button "Remove" empties it. A save that changes a secret has no ["Undo"](actions.md#take-back-a-change): the server gives the former value to nobody.
+- The form has an empty password input with "Set" or "Empty" at its label. An empty input keeps the value, and with `Schema.NullOr` the button "Remove" empties it. A save that replaces or removes a secret has no ["Undo"](actions.md#take-back-a-change): the server gives the former value to nobody.
 - The page has a mark in place of each secret, such as `sealed.` with 16 characters. A form, a script and an import refuse a text of this shape as a new secret, so a record that is sent back as it was read loses no password.
 - An empty text or nothing but spaces is refused. Send `null` to remove a value.
 - [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use) can ask for a secret or empty it, as for each other field. The emptied value stays encrypted in the events until somebody chooses ["Delete for good"](storage.md#delete-a-record-for-good). The other secrets of the record still open. The start refuses a secret as the field that decides, and an `else` for a secret, because a fixed value would stand in the code.

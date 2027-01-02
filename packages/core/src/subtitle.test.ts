@@ -17,6 +17,9 @@ const Crate = Schema.Struct({
 	notes: Schema.String.annotate({ admin: { kind: 'longText' } }),
 	label: text(Schema.String),
 	inside: Schema.String.annotate({ admin: { relation: (): Admin.RecordSchema => Crate } }),
+	beside: Schema.Array(
+		Schema.String.annotate({ admin: { relation: (): Admin.RecordSchema => Crate } })
+	),
 	tags: Admin.Tags({ most: 3 }),
 	manual: Schema.NullOr(Admin.Attachment({ accept: ['application/pdf'], most: '1 MB' }))
 });
@@ -30,18 +33,18 @@ const cratesWith = (subtitle: string) =>
 		subtitle: subtitle as 'id'
 	});
 
-test.each(['id', 'made', 'weight', 'origin', 'price', 'color'])(
+test.each(['id', 'made', 'weight', 'origin', 'price', 'color', 'inside'])(
 	'the field %s can stand below the title',
 	(field) => {
 		expect(cratesWith(field).subtitle).toBe(field);
 	}
 );
 
-test.each(['state', 'open', 'notes', 'label', 'inside', 'tags', 'manual', 'name'])(
+test.each(['state', 'open', 'notes', 'label', 'beside', 'tags', 'manual', 'name'])(
 	'the field %s below the title stops the admin at the start with one sentence',
 	(field) => {
 		expect(() => cratesWith(field)).toThrow(
-			`The subtitle of Crates is ${field}. Use another short text, a number, a time or a choice`
+			`The subtitle of Crates is ${field}. Use another short text, a number, a time, a choice or one reference`
 		);
 	}
 );

@@ -5,7 +5,6 @@ import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 import * as Schema from 'effect/Schema';
 
 const Person = Schema.Struct({ id: Schema.String, name: Schema.String });
-export const PEOPLE: ReadonlyArray<typeof Person.Type> = [{ id: 'ada', name: 'Ada' }];
 
 export class CurrentPerson extends Domain.RequestContext<CurrentPerson>()(
 	'CurrentPerson',
