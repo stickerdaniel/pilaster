@@ -9,7 +9,8 @@ test.use({ timezoneId: 'Europe/Berlin', viewport: { width: 1440, height: 900 } }
 const button = (page: Page, name: string | RegExp) =>
 	page.getByRole('button', { name, exact: typeof name === 'string' });
 const region = (page: Page) => page.getByRole('region', { name: /^Calendar, / });
-const heading = (page: Page) => page.getByRole('main').getByRole('heading', { level: 1 });
+const heading = (page: Page) =>
+	page.getByRole('main').getByRole('heading', { level: 1, includeHidden: true });
 const card = (page: Page, name: string) => page.getByRole('dialog', { name });
 const side = (page: Page) => page.getByRole('complementary', { name: 'Month and rooms' });
 const small = (page: Page) => page.getByRole('main').getByRole('grid');

@@ -26,7 +26,7 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 
 type Session = Effect.Success<ReturnType<typeof visit>>;
 
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 const both = HtmlLocator.role('navigation', { name: 'Repairs' });
 const way = (name: string) =>
 	Locator.inside(both, HtmlLocator.role('link', { name: new RegExp(`^${name}`) }));

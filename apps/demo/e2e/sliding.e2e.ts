@@ -22,10 +22,12 @@ const slideTo = (part: Locator, heightsLeft: number) =>
 				for (const slide of slides) slide.currentTime = time;
 				return element.getBoundingClientRect();
 			};
-			const { top, height } = at(length - 1);
+			const first = at(0);
+			const { left, top, height } = at(length - 1);
+			if (first.left === left && first.top === top) return false;
 			for (let time = 0; time < length; time += length / 1000)
 				if (at(time).top <= top + heightsLeft * height) break;
-			return slides.length;
+			return true;
 		},
 		{ heightsLeft, length: LENGTH }
 	);
@@ -46,7 +48,7 @@ const pressAsItSlides = async (
 	part: Locator,
 	{ heightsLeft = 0.9, aside = 0 } = {}
 ) => {
-	await expect.poll(() => slideTo(part, heightsLeft)).toBeGreaterThan(0);
+	await expect.poll(() => slideTo(part, heightsLeft)).toBe(true);
 	const before = await placeOf(part);
 	const x = before.x + before.width - 4;
 	const y = before.y + before.height / 4;
@@ -64,7 +66,7 @@ const openAtRest = async (page: Page) => {
 	await hold(page, 'dialog-content');
 	await button(page, 'New booking').click();
 	const cancel = button(page, 'Cancel');
-	await expect.poll(() => slideTo(cancel, 0)).toBeGreaterThan(0);
+	await expect.poll(() => slideTo(cancel, 0)).toBe(true);
 	await endSlide(cancel);
 	return cancel;
 };

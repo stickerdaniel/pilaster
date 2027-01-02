@@ -487,7 +487,7 @@ test('a person from whom a field is hidden meets no filter by it and no name of 
 			yield* session.follow('/rooms?icom=true&type=lab');
 			yield* session.answered;
 			for (const title of ['Intercom', 'Type'])
-				yield* session.expect(Locator.text(title)).toBeAbsent();
+				yield* session.expect(Locator.text(title, { exact: false })).toBeAbsent();
 			expect(
 				textsOf(session, HtmlLocator.role('button', { name: /^(Intercom|Type|Clear)/ }))
 			).toEqual([]);

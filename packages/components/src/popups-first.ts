@@ -21,14 +21,19 @@ export const PopupsFirst = Mount.make('PopupsFirst', {}, (messages: HTMLElement)
 				stayOffField(messages, controller.signal);
 				returnFocus(messages, controller.signal);
 				let opened: readonly HTMLElement[] = [];
+				let isRaising = false;
 				const raise = () => {
 					opened = opened.filter((popup) => popup.matches(':popover-open'));
 					const dialog = opened.findLastIndex((popup) => popup.matches(DIALOG));
+					isRaising = true;
 					for (const popup of opened.slice(dialog + 1)) showAgain(popup);
+					isRaising = false;
 				};
 				document.addEventListener(
 					'beforetoggle',
-					({ target, newState }) => {
+					(event) => {
+						if (isRaising) return event.stopPropagation();
+						const { target, newState } = event;
 						if (!(target instanceof HTMLElement)) return;
 						if (target === messages) {
 							if (newState === 'open') queueMicrotask(raise);

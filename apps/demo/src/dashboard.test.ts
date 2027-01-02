@@ -572,7 +572,9 @@ test('a tab leaves when the server takes the right to its numbers away', () =>
 test('without the right to the first dashboard, its page leads to the others', () =>
 	run(
 		Effect.gen(function* () {
-			const denial = Locator.text('You do not have the right to see these numbers.');
+			const denial = Locator.text('You do not have the right to see these numbers.', {
+				exact: false
+			});
 			const { url, makeMember } = yield* startDemo(few);
 			const views = panelWith(boardOf('Waiting', [OpenRepairs]), boardOf('Overview', [Held]));
 			const session = yield* opens(url, { views });

@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { atNow, block, CALENDAR, drawnWeek } from './calendar.ts';
 import { open, set, standsStill, test } from './demo.ts';
+import { fingerOn } from './finger.ts';
 
 const PHONE = { width: 390, height: 844 };
 const KEYBOARD = 336;
@@ -54,6 +55,23 @@ test('a drawer stands on the keyboard of a phone and fits above it', async ({ pa
 		KEYBOARD
 	);
 	await expect.poll(edges).toEqual({ bottom: PHONE.height - KEYBOARD, isBelowTheTop: true });
+});
+
+test.describe('with a finger', () => {
+	test.use({ hasTouch: true });
+
+	test('a drawer follows the finger that pulls it', async ({ page, start, browserName }) => {
+		test.skip(browserName !== 'chromium', 'The other browsers take no touch from a test');
+		await open(page, await start(few), { path: '/rooms' });
+		await page.getByRole('button', { name: 'Columns' }).click();
+		await expect(drawer(page)).toBeVisible();
+		await standsStill(page);
+		const top = () => drawer(page).evaluate((element) => element.getBoundingClientRect().top);
+		const rest = await top();
+		const finger = await fingerOn(page, browserName, PHONE.width / 2, rest + 8);
+		for (const way of [20, 60, 100]) await finger.move(rest + 8 + way);
+		await expect.poll(top).toBe(rest + 100);
+	});
 });
 
 const crosses = {

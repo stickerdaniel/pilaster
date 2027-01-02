@@ -10,10 +10,14 @@ const VIEWPORTS = [
 const RECEPTION = '10';
 const HELD = 'Bookings held, last 7 days';
 
-const button = (page: Page) => page.getByRole('button', { name: 'Columns', exact: true });
+const button = (page: Page) =>
+	page.getByRole('button', { name: 'Columns', exact: true, includeHidden: true });
 const popup = (page: Page) => page.getByRole('dialog', { name: 'Columns' });
 const box = (page: Page, name: string) => popup(page).getByRole('checkbox', { name, exact: true });
-const head = (page: Page, name: string) => page.getByRole('columnheader', { name, exact: true });
+const head = (page: Page, name: string) =>
+	page
+		.getByRole('columnheader', { includeHidden: true })
+		.filter({ has: page.getByText(name, { exact: true }) });
 const table = (page: Page) => page.locator('[data-slot=table-container]');
 
 const keep = (page: Page, entries: Readonly<Record<string, object | number>>) =>
@@ -23,7 +27,7 @@ const keep = (page: Page, entries: Readonly<Record<string, object | number>>) =>
 	}, entries);
 
 const boxesOf = (page: Page) =>
-	page.getByRole('columnheader').evaluateAll((heads) =>
+	page.getByRole('columnheader', { includeHidden: true }).evaluateAll((heads) =>
 		Object.fromEntries(
 			heads.map((node) => {
 				const { width } = node.getBoundingClientRect();

@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import { button, surface } from './testing/app.ts';
 import { GUEST, OFFICE, openYard } from './testing/crates.ts';
 
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 const badge = Locator.attr('data-slot', 'badge');
 const oak = { id: 'oak', name: 'Oak crate' };
 const pine = { id: 'pine', name: 'Pine crate' };

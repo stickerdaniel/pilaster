@@ -55,7 +55,7 @@ const fill = Effect.fn(function* (
 
 const trigger = (name: string) => HtmlLocator.role('combobox', { name });
 const search = (name: string) => HtmlLocator.label(`Search ${name}`);
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 
 test('a picker whose first answer holds every record filters in the browser', () =>
 	run(

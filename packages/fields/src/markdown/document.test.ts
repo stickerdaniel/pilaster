@@ -83,6 +83,7 @@ test.each([
 	'&copy; 2027 &amp; &lt;b&gt; &#8364;',
 	'5 * 3 * 2 = 30, snake_case_name, a < b > c, [x], 50 % ~ 60 %, at 10:30',
 	'漢字**太字**漢字 🔧**🔧**🔧 é*é*é',
+	'A line\n[with a note]: and its text',
 	'Ends with a line break.\n\n\n',
 	'Windows\r\n\r\n- line\r\n- ends'
 ])('the editor gives %j back with the same content', (text) => {
@@ -107,6 +108,8 @@ test.each([
 	['<div>\n\nA block\n\n</div>', 'HTML'],
 	['Before <!-- hidden --> after', 'HTML'],
 	['[a reference][one]\n\n[one]: https://example.com', 'a special link or mark'],
+	['Text\n\n[unused]: https://example.com', 'a special link or mark'],
+	['- one\n\n  [in a list]: /rooms', 'a special link or mark'],
 	['A note[^1]\n\n[^1]: The note', 'a special link or mark'],
 	['[run](javascript:alert(1))', 'a special link or mark'],
 	['[call](tel:+49241)', 'a link that does not open here'],

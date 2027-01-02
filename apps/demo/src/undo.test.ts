@@ -549,7 +549,7 @@ test('a field that lasts shows its sentence before the save, and the message has
 		Effect.gen(function* () {
 			const stall = yield* openStall();
 			const session = yield* open(stall);
-			yield* session.expect(Locator.text(LASTING)).toBeAbsent();
+			yield* session.expect(Locator.text(LASTING, { exact: false })).toBeAbsent();
 			yield* session.type(input('Day'), '2027-02-01');
 			yield* session.expect(surface).toHaveText(new RegExp(`Was 2027-01-04\\. ${LASTING}`));
 			yield* session.save();

@@ -50,3 +50,34 @@ test('a person who left a field whose code still loads stays where they went', a
 	await expect(firstKey(page)).toBeVisible();
 	await expect(name).toBeFocused();
 });
+
+const TAGS = 'Tags (optional)';
+const tags = (page: Page) => page.getByRole('combobox', { name: TAGS, exact: true });
+
+test('a form waits for the code of its tags and takes one at once', async ({ page, few }) => {
+	const release = await holdFields(page);
+	const asked = page.waitForRequest('**/assets/late-inputs*.js');
+	await open(page, few, { path: '/repairs/new' });
+	await asked;
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	release();
+	await expect(page.getByRole('dialog')).toBeVisible();
+	await tags(page).click();
+	await page.keyboard.type('Night');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('button', { name: 'Remove Night' })).toBeVisible();
+});
+
+test('a person reads that the choices did not arrive and keeps the other fields', async ({
+	page,
+	few
+}) => {
+	await page.route('**/assets/late-inputs*.js', (route) => route.abort());
+	await open(page, few, { path: '/repairs/new' });
+	const absent = page.getByRole('textbox', { name: /^Tags/ });
+	await expect(absent).toHaveAccessibleDescription(
+		'The choices did not arrive. Reload the page to try again.'
+	);
+	await expect(absent).not.toBeEditable();
+	await expect(page.getByRole('textbox', { name: 'Title' })).toBeEditable();
+});

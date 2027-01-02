@@ -102,7 +102,7 @@ test('a person from whom the value of one record is hidden reads the others', ()
 			yield* session.follow('/locations/1');
 			yield* session.answered;
 			expect(heading(session)).toEqual([NAME]);
-			yield* session.expect(Locator.text('pantry-east')).toBeAbsent();
+			yield* session.expect(Locator.text('pantry-east', { exact: false })).toBeAbsent();
 		})
 	));
 
