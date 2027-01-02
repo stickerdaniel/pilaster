@@ -618,7 +618,7 @@ await Effect.runPromise(findOldTools.pipe(Effect.provide(DatabaseLive)));
 
 It names each record with its fields, such as `t-7 Expected a value with a length of at least 1 at ["name"]`. Correct them on their pages, with an [import](import.md) that has their IDs, or with a [run over many](actions.md#run-it-on-many-records). Restore an archived one first.
 
-A change of the type is more than a check: a text becomes a number, a choice loses a value, or a new field has no first value. The server cannot read such a record any more. The script names it too, with "Missing key" for a field without a first value. Raise `version`, so that the list lacks these records alone. The address of such a record answers "Internal server error".
+A change of the type is more than a check: a text becomes a number, a choice loses a value, or a new field has no first value. The server cannot read such a record any more. The script names it too, with "Missing key" for a field without a first value. Raise `version`, so that the list lacks these records alone. The address of such a record answers "Internal server error", and a run that somebody started over it ends and counts it as failed.
 
 A [`Domain.Decision` of your own](actions.md#a-rule-over-other-records) that records `ToolRecord.Created` or `ToolRecord.Updated` passes the checks of the schema by. Give its `input` the fields of the schema, such as `name: Tool.fields.name`.
 
