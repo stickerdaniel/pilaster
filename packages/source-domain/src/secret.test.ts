@@ -19,7 +19,7 @@ import {
 } from './testing/accounts.ts';
 import { layerSecrets } from './secret-keys.ts';
 import { markedBy } from './secret-marks.ts';
-import { databaseOf, eventually, openPlaces } from './testing/erasing.ts';
+import { databaseForgettingRuns, eventually, openPlaces } from './testing/erasing.ts';
 import { TABLE } from '@alchemy.run/effect-cluster/ObjectHost';
 import * as Redacted from 'effect/Redacted';
 import * as Option from 'effect/Option';
@@ -326,7 +326,7 @@ test('a person from whom the field is hidden gets no mark and cannot set it', ()
 test('a script brings a password that lies sealed, and a row that does not fit is told without it', () =>
 	run(
 		Effect.gen(function* () {
-			const database = yield* databaseOf(openAccounts as never)(postgres);
+			const database = yield* databaseForgettingRuns(openAccounts as never)(postgres);
 			const accounts = (yield* database.serve()) as unknown as OpenAccounts;
 			const { ada, here, AccountRecord } = accounts;
 			const row = (id: string, password: string | null) => ({
@@ -376,7 +376,7 @@ const MARKED = 'sealed.D+mR/QQRtkJ1jbzQ';
 test('a text that looks like a mark becomes no password on any way in', () =>
 	run(
 		Effect.gen(function* () {
-			const database = yield* databaseOf(openAccounts as never)(postgres);
+			const database = yield* databaseForgettingRuns(openAccounts as never)(postgres);
 			const accounts = (yield* database.serve()) as unknown as OpenAccounts;
 			const { ada, here, AccountRecord } = accounts;
 			yield* create(ada, 'post');
@@ -607,7 +607,7 @@ test('an import that one server began with a password ends on the next server', 
 test('a file that a script sends with a password leaves its text nowhere', () =>
 	run(
 		Effect.gen(function* () {
-			const database = yield* databaseOf(openAccounts as never)(postgres);
+			const database = yield* databaseForgettingRuns(openAccounts as never)(postgres);
 			const accounts = (yield* database.serve()) as unknown as OpenAccounts;
 			const { ada, heard } = accounts;
 			const id = 'import-mail';
@@ -910,9 +910,9 @@ const servedWith = (at: Database, client: Layer.Layer<SqlClient, unknown>) => {
 			Scope.Scope
 		>;
 };
-type Database = Effect.Success<ReturnType<ReturnType<typeof databaseOf>>>;
+type Database = Effect.Success<ReturnType<ReturnType<typeof databaseForgettingRuns>>>;
 const openBoth = Effect.gen(function* () {
-	const database = yield* databaseOf(openAccounts as never)(postgres);
+	const database = yield* databaseForgettingRuns(openAccounts as never)(postgres);
 	const keys = yield* openPlaces(postgres);
 	return { database, keys, serve: servedWith(database, keys.database) };
 });

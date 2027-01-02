@@ -140,7 +140,7 @@ interface Hosting {
 	readonly host: NonNullable<NonNullable<Parameters<typeof openShop>[0]>['host']>;
 }
 
-export const databaseOf = <Options extends object, Shop, E>(
+export const databaseForgettingRuns = <Options extends object, Shop, E>(
 	open: (options: Options & Hosting) => Effect.Effect<Shop, E, Scope.Scope>
 ) =>
 	Effect.fn(function* (postgres: Postgres) {
@@ -182,7 +182,7 @@ export const databaseOf = <Options extends object, Shop, E>(
 			serve
 		};
 	});
-export const openDatabase = databaseOf<
+export const openDatabase = databaseForgettingRuns<
 	Release & Pick<Serving, 'clock' | 'heard' | 'onRunner'>,
 	OpenShop,
 	unknown
