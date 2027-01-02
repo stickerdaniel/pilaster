@@ -40,21 +40,39 @@ for (const look of ['light', 'dark'] as const)
 		expect((await aboveThePage(page)).join()).not.toMatch(/blur|0\.1/);
 	});
 
-test('a drawer stands on the keyboard of a phone and fits above it', async ({ page, start }) => {
+test('a drawer stands on the keyboard of a phone, and fills the screen again without it', async ({
+	page,
+	start
+}) => {
 	await open(page, await start(few), { path: '/bookings/new' });
 	await expect(drawer(page)).toBeVisible();
 	const edges = () =>
 		drawer(page).evaluate((element) => {
 			const { top, bottom } = element.getBoundingClientRect();
-			return { bottom, isBelowTheTop: top > 0 };
+			return { top, bottom };
 		});
-	await expect.poll(edges).toEqual({ bottom: PHONE.height, isBelowTheTop: true });
-	await drawer(page).evaluate(
-		({ parentElement }, keyboard) =>
-			parentElement?.style.setProperty('--drawer-keyboard-inset', `${keyboard}px`),
-		KEYBOARD
-	);
-	await expect.poll(edges).toEqual({ bottom: PHONE.height - KEYBOARD, isBelowTheTop: true });
+	const keyboard = (height: number) =>
+		drawer(page).evaluate(
+			({ parentElement }, height) =>
+				parentElement?.style.setProperty('--drawer-keyboard-inset', `${height}px`),
+			height
+		);
+	const full = { top: 96, bottom: PHONE.height };
+	await expect.poll(edges).toEqual(full);
+	await keyboard(KEYBOARD);
+	await expect.poll(edges).toEqual({ top: 12, bottom: PHONE.height - KEYBOARD });
+	await keyboard(0);
+	await expect.poll(edges).toEqual(full);
+});
+
+test('the drawer of the filters grows with the filter it shows', async ({ page, start }) => {
+	const { settled } = await open(page, await start(few), { path: '/rooms' });
+	await settled();
+	await page.getByRole('button', { name: 'Filter', exact: true }).click();
+	await expect(drawer(page)).toBeVisible();
+	await standsStill(page);
+	await page.getByRole('option', { name: 'Coins per hour', exact: true }).click();
+	await expect(drawer(page).getByText('Has a value')).toBeInViewport({ ratio: 1 });
 });
 
 test.describe('with a finger', () => {
