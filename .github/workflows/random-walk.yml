@@ -30,16 +30,18 @@ jobs:
           set -euo pipefail
           code=0
           bun run test:properties --seconds 600 --out "$RUNNER_TEMP/walk" || code=$?
-          case $code in
-            0) ;;
-            2) echo found=true >> "$GITHUB_OUTPUT" ;;
-            *) exit "$code" ;;
-          esac
-      - if: steps.walk.outputs.found == 'true'
+          found=("$RUNNER_TEMP"/walk/*/found)
+          if [ -d "${found[0]}" ]; then
+            mv "${found[0]}" "$RUNNER_TEMP/found"
+            echo found=true >> "$GITHUB_OUTPUT"
+          fi
+          [ "$code" -ne 2 ] || [ -d "$RUNNER_TEMP/found" ]
+          [ "$code" -eq 2 ] || exit "$code"
+      - if: always() && steps.walk.outputs.found == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: found
-          path: ${{ runner.temp }}/walk/*/found
+          path: ${{ runner.temp }}/found
           if-no-files-found: error
           retention-days: 30
       - if: failure()
@@ -52,7 +54,7 @@ jobs:
   report:
     name: Report
     needs: walk
-    if: needs.walk.outputs.found == 'true'
+    if: ${{ !cancelled() && needs.walk.outputs.found == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -69,8 +71,10 @@ jobs:
         run: |
           set -euo pipefail
           gh label create random-walk --description 'Found by the random walk through the demo' --force
+          shopt -s failglob
           for file in found/*.md; do
             name=$(basename "$file" .md)
+            [[ $name =~ ^[A-Za-z]+$ ]]
             title="Random walk: $name is broken"
             printf '\nCommit %s. The trace and the pictures are in the artifact of the [run](%s) for 30 days.\n' "$GITHUB_SHA" "$RUN" >> "$file"
             number=$(gh issue list --state open --label random-walk --limit 100 --json number,title |

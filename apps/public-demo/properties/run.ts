@@ -215,6 +215,7 @@ for (const [name, [says, happened]] of Object.entries(PROPERTIES)) {
 	console.log(`  ${join(folder, 'found', name)}.md`);
 }
 console.log('tool ended with', ends);
-const isWhole = states.length > 0 && ends.every((end) => end === HELD || end === VIOLATED);
 const found = states.some(({ broken }) => broken.length > 0);
-process.exitCode = found ? VIOLATED : isWhole ? HELD : UNFINISHED;
+const isWhole =
+	states.length > 0 && ends.every((end) => end === HELD || (end === VIOLATED && found));
+process.exitCode = !isWhole ? UNFINISHED : found ? VIOLATED : HELD;
