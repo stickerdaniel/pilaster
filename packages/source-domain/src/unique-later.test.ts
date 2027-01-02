@@ -435,7 +435,7 @@ describe('brought', () => {
 			})
 		));
 
-	test('a script gives a value back to a person with the same ID whose save is halfway through', () =>
+	test('a script leaves a value to a person with the same ID whose save is halfway through', () =>
 		run(
 			Effect.gen(function* () {
 				const claim = yield* gate;
@@ -462,6 +462,49 @@ describe('brought', () => {
 				yield* Deferred.succeed(commit.isOpen, undefined);
 				yield* Fiber.join(saving);
 				expect(yield* holdersOf(X, ['brought', 'typed'])).toEqual(['brought']);
+			})
+		));
+
+	test('a script leaves a value to an edit of the same ID that is halfway through', () =>
+		run(
+			Effect.gen(function* () {
+				const time = yield* makeTime;
+				yield* Effect.gen(function* () {
+					const [look, commit, write] = yield* Effect.all([gate, gate, gate]);
+					let isEdited = false;
+					let looks = 0;
+					const serve = yield* clubOn(postgres, { name: 'Visitor' });
+					const { ada, here, MemberRecord, holdersOf } = yield* serve({
+						hold: (object, method) =>
+							Effect.suspend(() => {
+								if (method === 'state' && object.includes('PilasterTaken'))
+									return (looks += 1) === 1 ? waitAt(look) : Effect.void;
+								if (!object.endsWith('/brought')) return Effect.void;
+								if (method === 'importEvents') return waitAt(write);
+								return isEdited && method === 'txCommit' ? waitAt(commit) : Effect.void;
+							})
+					});
+					const bringing = yield* Effect.forkChild(
+						here(MemberRecord.bring([row], { commandId: 'move' }))
+					);
+					yield* Deferred.await(look.reached);
+					yield* ada.CreateMember({ ...typed, id: 'brought', email: 'old@club.test' });
+					isEdited = true;
+					const editing = yield* Effect.forkChild(
+						ada.UpdateMember({ id: 'brought', revision: 1, changes: { email: X } })
+					);
+					yield* Deferred.await(commit.reached);
+					yield* Deferred.succeed(look.isOpen, undefined);
+					yield* Deferred.await(write.reached);
+					expect(yield* Effect.flip(ada.CreateMember(typed))).toEqual(taken(''));
+					yield* time.jump('61 minutes');
+					expect(yield* Effect.flip(ada.CreateMember(typed))).toEqual(taken(''));
+					yield* Deferred.succeed(commit.isOpen, undefined);
+					yield* Fiber.join(editing);
+					yield* Deferred.succeed(write.isOpen, undefined);
+					expect(yield* Fiber.join(bringing)).toMatchObject({ brought: 0, left: [] });
+					expect(yield* holdersOf(X, ['brought', 'typed'])).toEqual(['brought']);
+				}).pipe(Effect.provideService(Clock.Clock, time.clock));
 			})
 		));
 

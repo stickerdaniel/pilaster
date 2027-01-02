@@ -464,6 +464,8 @@ export const bringWith = ({
 			const { id, revision } = record;
 			const places = new Map(seen.map((each) => [each.place, each]));
 			for (const [place, { turn, beside, former }] of places) {
+				const isFromSave = former.until === null && former.by.at(-1) === id;
+				if (isFromSave) continue;
 				const own = claimed.get(place);
 				yield* write(place, turn, { by: [...beside, id], revision, until }, `${commandId}/${id}`);
 				claimed.set(place, {
