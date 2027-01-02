@@ -8,7 +8,7 @@ import {
 	scroll,
 	viewports
 } from '@antithesishq/bombadil/browser/defaults/actions';
-import { activated, ENTER, focus, isUnsettled, SPACE } from './cells.ts';
+import { activated, ENTER, focus, isUnsettled, page, SPACE } from './cells.ts';
 
 const TAB = 9;
 const ESCAPE = 27;
@@ -36,7 +36,7 @@ export const walkWithout = (
 		[5, hovers],
 		[10, scroll],
 		[10, navigation],
-		[4, viewports],
+		[4, viewports.when(() => !page.current.isCovered)],
 		[8, press(ESCAPE)],
 		[40, press(TAB)],
 		[

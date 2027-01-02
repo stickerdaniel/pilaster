@@ -9,6 +9,8 @@ import { openBuilt } from '../preview.ts';
 
 const FOUND = 1;
 const UNFINISHED = 2;
+const HELD = 0;
+const VIOLATED = 2;
 const SCREENS = { desktop: [1280, 800], phone: [390, 844] } as const;
 const TOOL = join(import.meta.dirname, '../node_modules/.bin/bombadil');
 
@@ -134,5 +136,6 @@ for (const [name, happened] of Object.entries(HAPPENED)) {
 	for (const { at, path } of broken.slice(0, 3)) console.log(`  ${path}, bombadil trace ${at}`);
 }
 console.log('tool ended with', ends);
+const isWhole = states.length > 0 && ends.every((end) => end === HELD || end === VIOLATED);
 const found = states.some(({ broken }) => broken.length > 0);
-process.exitCode = found ? FOUND : states.length === 0 ? UNFINISHED : 0;
+process.exitCode = found ? FOUND : isWhole ? 0 : UNFINISHED;

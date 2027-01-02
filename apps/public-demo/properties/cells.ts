@@ -18,18 +18,17 @@ export const activated = extract(({ lastAction }) => pressed(lastAction, ENTER, 
 
 const OPEN = 'dialog[open], [role=dialog], [role=alertdialog], [role=menu], [role=listbox]';
 
+const isShown = (element: Element) => {
+	const { width, height } = element.getBoundingClientRect();
+	return width > 0 && height > 0 && getComputedStyle(element).visibility !== 'hidden';
+};
+export const shownText = ({ body }: Document) =>
+	body && isShown(body) ? body.innerText.trim() : '';
+
 export const page = extract(({ document, window }) => {
 	const root = document.documentElement;
-	const isShown = (element: Element) => {
-		const { width, height } = element.getBoundingClientRect();
-		return width > 0 && height > 0 && window.getComputedStyle(element).visibility !== 'hidden';
-	};
 	return {
-		isEmpty:
-			!isShown(root) ||
-			!document.body ||
-			!isShown(document.body) ||
-			document.body.innerText.trim() === '',
+		isEmpty: shownText(document) === '',
 		isTooWide: root.scrollWidth > window.innerWidth + 1,
 		isLocked: [root, document.body].some(
 			(element) => element && `${element.style.overflow}${element.style.overflowX}` !== ''

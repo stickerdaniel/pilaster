@@ -1,5 +1,6 @@
 import { always, eventually, now } from '@antithesishq/bombadil';
 import { extract } from '@antithesishq/bombadil/browser';
+import { shownText } from './cells.ts';
 import { walkWithout } from './walk.ts';
 
 export * from './general.ts';
@@ -9,7 +10,7 @@ const FAILED =
 
 const shop = extract(({ document }) => ({
 	isOpen: document.querySelector('#app main') !== null,
-	hasFailed: FAILED.test(document.body?.innerText ?? '')
+	hasFailed: FAILED.test(shownText(document))
 }));
 
 export const serverAnswers = always(() => !shop.current.hasFailed);
