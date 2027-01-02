@@ -4,6 +4,7 @@ import { open, set, test } from './demo.ts';
 const few = { ...set, bookings: set.bookings.slice(0, 12) };
 const colorsOf = (day: Locator) =>
 	day.evaluate((node) => {
+		for (const change of node.getAnimations()) change.finish();
 		const { backgroundColor, color } = getComputedStyle(node);
 		return [backgroundColor, color];
 	});
@@ -41,6 +42,6 @@ for (const look of ['light', 'dark'] as const)
 		await page.mouse.move(1, 1);
 		const atRest = await colorsOf(today);
 		await today.hover();
-		await page.waitForTimeout(300);
+		await expect.poll(() => today.evaluate((day) => day.matches(':hover'))).toBe(true);
 		expect(await colorsOf(today)).toEqual(atRest);
 	});
