@@ -635,14 +635,15 @@ export class LessonRecord extends Records.Aggregate('Lesson', {
 					where: ({ record }) => ({ start: { lt: record.end }, end: { gt: record.start } })
 				}
 			},
-			where: () => ({ taken: false })
+			where: () => ({ taken: false }),
+			because: 'A room has one lesson at a time.'
 		}
 	}
 }) {}
 ```
 
 - A lesson can begin in the minute in which another one ends. An archived lesson takes no room.
-- The server asks again at each save, also after a move in a [calendar](calendars.md#move-a-record). The refusal says "Aula does not fit the start and end. Choose a room that fits the start and end."
+- The server asks again at each save, also after a move in a [calendar](calendars.md#move-a-record). The refusal says "Aula does not fit. A room has one lesson at a time. Choose another one."
 - Two people who save at the same moment can both get the room. Where that must never happen, one record has to hold the [rule over the others](actions.md#a-rule-over-other-records).
 
 ## A secret
