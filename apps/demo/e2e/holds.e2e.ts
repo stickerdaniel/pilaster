@@ -48,15 +48,15 @@ test('a text that no loaded code has is told', async ({ page, few }) => {
 test('a route that a test sets before it opens a board holds the code of the board', async ({
 	page
 }) => {
-	const asked = Promise.withResolvers<void>();
+	const asked: string[] = [];
 	const code = Promise.withResolvers<void>();
 	await page.route('**/assets/*.js', async (route) => {
-		asked.resolve();
+		asked.push(route.request().url());
 		await code.promise;
 		await route.fallback();
 	});
 	const opens = openBoard(page, '/places');
-	await asked.promise;
+	await expect.poll(() => asked.length).toBeGreaterThan(0);
 	await expect(page.getByText('Board 2.3')).toHaveCount(0);
 	code.resolve();
 	await opens;
