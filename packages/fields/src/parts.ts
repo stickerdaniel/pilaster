@@ -26,6 +26,14 @@ export const Language = Schema.Struct({ code: Schema.String, name: Schema.String
 
 export const Offered = Schema.optional(Schema.Unknown as unknown as Schema.Codec<Offer, unknown>);
 
+export const noneText = (
+	{ offer, because }: { readonly offer?: Offer | undefined; readonly because?: string | undefined },
+	first: { readonly entries: readonly unknown[] } | undefined
+) =>
+	because && first?.entries.length === 0
+		? `No matches. ${because}`
+		: (offer?.empty ?? 'No matches.');
+
 export const Columns = <Msg>(
 	h: Html.H<Msg>,
 	texts: readonly TextIn[],

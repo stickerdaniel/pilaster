@@ -151,6 +151,7 @@ interface Taken {
 const SOMEBODY = 'Somebody';
 const UNSEEN = 'This does not fit with a value that you may not see.';
 const LONG = 80;
+const and = new Intl.ListFormat('en');
 
 const shortened = (text: string) =>
 	text.length > LONG ? `${text.slice(0, LONG).trim()}...` : text;
@@ -181,114 +182,133 @@ const heldAt = (fields: Schema.Struct.Fields, path: string) => {
 	return { title: title.toLowerCase(), isReference: (within ?? held).relation !== undefined };
 };
 
+const reasonAt = (schema: Admin.RecordSchema, path: string) => {
+	const [list = '', , inner] = path.split('.');
+	return Admin.offersIn(schema)[inner === undefined ? path : Admin.pathOf(list, inner)]?.because;
+};
+
 export const misfitText = (
-	fields: Schema.Struct.Fields,
+	schema: Admin.RecordSchema,
 	field: string,
 	name: string,
 	{ follows, sent }: NonNullable<Chosen['chosen'][number]['unfit']>
 ) => {
+	const { fields } = schema;
 	const { title } = heldAt(fields, field);
 	const followed = follows.map((path) => heldAt(fields, path));
-	const others = followed.map((each) => each.title).join(' and ');
+	const [first, ...more] = followed;
+	const others =
+		first && more.length === 0
+			? `the ${first.title}`
+			: and.format(
+					follows.map((path) => {
+						const { field, title = field.title } = fieldAt(fields, path);
+						return title;
+					})
+				);
 	if (field === '')
-		return `A value that you may not see depends on the ${others}. Ask somebody who may change it.`;
-	if (!sent) return `Choose the ${title} again, because it depends on the ${others}.`;
-	if (follows.length === 0) return `${name} cannot be chosen here. Choose another one.`;
-	const wanted = followed.every(({ isReference }) => isReference)
-		? `of this ${others}`
-		: `that fits the ${others}`;
-	return `${name} does not fit the ${others}. Choose ${Admin.withArticle(title)} ${wanted}.`;
+		return `A value that you may not see depends on ${others}. Ask somebody who may change it.`;
+	if (!sent) return `Choose the ${title} again, because it depends on ${others}.`;
+	const because = reasonAt(schema, field);
+	if (because) return `${name} does not fit. ${because} Choose another one.`;
+	if (!first) return `${name} cannot be chosen here. Choose another one.`;
+	if (more.length > 0) return `${name} does not fit ${others}. Choose another one.`;
+	const wanted = first.isReference ? `of this ${first.title}` : `that fits ${others}`;
+	return `${name} does not fit ${others}. Choose ${Admin.withArticle(title)} ${wanted}.`;
 };
 
-const refusalsFor = ({ one, other }: Admin.Noun, fields: Schema.Struct.Fields): Refusals => ({
-	RecordExists: {
-		at: ['id'],
-		text: () => `Another ${one} has this ID already. Close this form and create the ${one} again.`
-	},
-	RecordTaken: {
-		at: ({ field }: { readonly field: string }) => [field],
-		text: ({ field, others = [], reason }: Taken) => {
-			if (reason === 'filling')
-				return `The list of ${other} is still being filled. Try again in a few minutes.`;
-			const held = others.map((each) => heldAt(fields, each));
-			const plain = held.filter(({ isReference }) => !isReference);
-			const what = [heldAt(fields, field), ...plain].map(({ title }) => title).join(' and ');
-			const places = held.filter(({ isReference }) => isReference);
-			const where = places.map(({ title }, at) => ` ${at === 0 ? 'in' : 'and'} this ${title}`);
-			return reason === 'archived'
-				? `An archived ${one} has this ${what}${where.join('')}.`
-				: `This ${what} ${plain.length > 0 ? 'are' : 'is'} taken${where.join('')}.`;
+const refusalsFor = ({ one, other }: Admin.Noun, schema: Admin.RecordSchema): Refusals => {
+	const { fields } = schema;
+	return {
+		RecordExists: {
+			at: ['id'],
+			text: () => `Another ${one} has this ID already. Close this form and create the ${one} again.`
+		},
+		RecordTaken: {
+			at: ({ field }: { readonly field: string }) => [field],
+			text: ({ field, others = [], reason }: Taken) => {
+				if (reason === 'filling')
+					return `The list of ${other} is still being filled. Try again in a few minutes.`;
+				const held = others.map((each) => heldAt(fields, each));
+				const plain = held.filter(({ isReference }) => !isReference);
+				const what = [heldAt(fields, field), ...plain].map(({ title }) => title).join(' and ');
+				const places = held.filter(({ isReference }) => isReference);
+				const where = places.map(({ title }, at) => ` ${at === 0 ? 'in' : 'and'} this ${title}`);
+				return reason === 'archived'
+					? `An archived ${one} has this ${what}${where.join('')}.`
+					: `This ${what} ${plain.length > 0 ? 'are' : 'is'} taken${where.join('')}.`;
+			}
+		},
+		RecordIdRefused: {
+			at: ['id'],
+			text: ({ reason }: { readonly reason: string }) => `A ${one} cannot have this ID: ${reason}.`
+		},
+		RecordMissing: { current: () => null, text: () => `This ${one} is gone.` },
+		OrderChanged: { text: () => 'The list has changed.' },
+		GapFull: { text: () => 'Move both neighbours first.' },
+		RecordArchived: {
+			current: () => ({ archived: true }),
+			text: ({ by }: { readonly by: string }) =>
+				`${by || SOMEBODY} archived it. Nobody can change an archived ${one}.`
+		},
+		RecordNotArchived: {
+			current: () => ({ archived: false }),
+			text: () => `This ${one} is back already, so there is nothing to restore.`
+		},
+		FieldClosed: {
+			at: ({ field }: { readonly field: string }) => [field],
+			text: () => 'You do not have the right to set this.'
+		},
+		RecordOutOfSight: {
+			at: ({ fields }: { readonly fields: readonly string[] }) => fields,
+			text: () => `With this, you could not open the ${one} yourself any more.`
+		},
+		FileRefused: {
+			at: ({ field }: Refused) => [Admin.ownerOf(fields, field)],
+			text: ({ text }: Refused) => text
+		},
+		ReferenceRefused: {
+			each: (refused: Chosen) => refused.chosen.map((each) => ({ ...refused, chosen: [each] })),
+			at: ({ chosen }: Chosen) => chosen.map(({ field }) => field),
+			text: ({ chosen }: Chosen, { label }: Admin.About) =>
+				chosen
+					.map(({ field, id, isRemoved, unfit }) => {
+						if (unfit) return misfitText(schema, field, label(field, id), unfit);
+						return isRemoved
+							? `You can no longer remove ${label(field, id)}. You can still save the rest.`
+							: `${label(field, id)} can no longer be chosen. Choose another one.`;
+					})
+					.join(' ')
+		},
+		LinkExists: {
+			each: (refused: Linked) => refused.chosen.map((each) => ({ ...refused, chosen: [each] })),
+			at: ({ chosen }: Linked) => chosen.map(({ field }) => field),
+			text: ({ chosen }: Linked, { label }: Admin.About) =>
+				chosen
+					.map(({ field, id, other }) =>
+						other
+							? `${label(field, id)} is linked with ${label(other.field, other.id)} already.`
+							: `${label(field, id)} is linked already. Choose another one.`
+					)
+					.join(' ')
+		},
+		RecordUnfit: {
+			each: (unfit: Unfit) => unfit.problems.map((problem) => ({ ...unfit, problems: [problem] })),
+			at: ({ problems }: Unfit) => problems.flatMap(({ fields }) => fields),
+			text: ({ problems }: Unfit) => problems.map(({ text }) => text ?? UNSEEN).join(' ')
+		},
+		ChangedMeanwhile: {
+			current: ({ record }: Conflict) => ('revision' in record ? record : undefined),
+			each: (conflict: Conflict) =>
+				conflict.changes.map((change) => ({ ...conflict, changes: [change] })),
+			at: ({ changes }: Conflict) => changes.map(({ field }) => field),
+			text: (conflict: Conflict, about: Admin.About) =>
+				'revision' in conflict.record
+					? changedText(conflict, about, fields)
+					: `${changedText(conflict, about, fields)} Close this form and open the ${one} again.`
 		}
-	},
-	RecordIdRefused: {
-		at: ['id'],
-		text: ({ reason }: { readonly reason: string }) => `A ${one} cannot have this ID: ${reason}.`
-	},
-	RecordMissing: { current: () => null, text: () => `This ${one} is gone.` },
-	OrderChanged: { text: () => 'The list has changed.' },
-	GapFull: { text: () => 'Move both neighbours first.' },
-	RecordArchived: {
-		current: () => ({ archived: true }),
-		text: ({ by }: { readonly by: string }) =>
-			`${by || SOMEBODY} archived it. Nobody can change an archived ${one}.`
-	},
-	RecordNotArchived: {
-		current: () => ({ archived: false }),
-		text: () => `This ${one} is back already, so there is nothing to restore.`
-	},
-	FieldClosed: {
-		at: ({ field }: { readonly field: string }) => [field],
-		text: () => 'You do not have the right to set this.'
-	},
-	RecordOutOfSight: {
-		at: ({ fields }: { readonly fields: readonly string[] }) => fields,
-		text: () => `With this, you could not open the ${one} yourself any more.`
-	},
-	FileRefused: {
-		at: ({ field }: Refused) => [Admin.ownerOf(fields, field)],
-		text: ({ text }: Refused) => text
-	},
-	ReferenceRefused: {
-		each: (refused: Chosen) => refused.chosen.map((each) => ({ ...refused, chosen: [each] })),
-		at: ({ chosen }: Chosen) => chosen.map(({ field }) => field),
-		text: ({ chosen }: Chosen, { label }: Admin.About) =>
-			chosen
-				.map(({ field, id, isRemoved, unfit }) => {
-					if (unfit) return misfitText(fields, field, label(field, id), unfit);
-					return isRemoved
-						? `You can no longer remove ${label(field, id)}. You can still save the rest.`
-						: `${label(field, id)} can no longer be chosen. Choose another one.`;
-				})
-				.join(' ')
-	},
-	LinkExists: {
-		each: (refused: Linked) => refused.chosen.map((each) => ({ ...refused, chosen: [each] })),
-		at: ({ chosen }: Linked) => chosen.map(({ field }) => field),
-		text: ({ chosen }: Linked, { label }: Admin.About) =>
-			chosen
-				.map(({ field, id, other }) =>
-					other
-						? `${label(field, id)} is linked with ${label(other.field, other.id)} already.`
-						: `${label(field, id)} is linked already. Choose another one.`
-				)
-				.join(' ')
-	},
-	RecordUnfit: {
-		each: (unfit: Unfit) => unfit.problems.map((problem) => ({ ...unfit, problems: [problem] })),
-		at: ({ problems }: Unfit) => problems.flatMap(({ fields }) => fields),
-		text: ({ problems }: Unfit) => problems.map(({ text }) => text ?? UNSEEN).join(' ')
-	},
-	ChangedMeanwhile: {
-		current: ({ record }: Conflict) => ('revision' in record ? record : undefined),
-		each: (conflict: Conflict) =>
-			conflict.changes.map((change) => ({ ...conflict, changes: [change] })),
-		at: ({ changes }: Conflict) => changes.map(({ field }) => field),
-		text: (conflict: Conflict, about: Admin.About) =>
-			'revision' in conflict.record
-				? changedText(conflict, about, fields)
-				: `${changedText(conflict, about, fields)} Close this form and open the ${one} again.`
-	}
-});
+	};
+};
 
 const unique = (texts: readonly string[]) => [...new Set(texts)];
 
@@ -309,13 +329,13 @@ export const titlesAt = (fields: Schema.Struct.Fields, paths: readonly string[])
 	return titles.length === 0 ? '' : `${unique(titles).join(', ')}: `;
 };
 
-const refusalsToRestore = (noun: Admin.Noun, fields: Schema.Struct.Fields): Refusals => ({
-	...refusalsFor(noun, fields),
+const refusalsToRestore = (noun: Admin.Noun, schema: Admin.RecordSchema): Refusals => ({
+	...refusalsFor(noun, schema),
 	ReferenceRefused: {
 		text: ({ chosen }: Chosen, { label }: Admin.About) =>
 			unique(
 				chosen.map(({ field, id, isGone }) => {
-					const at = titlesAt(fields, field === '' ? [] : [field]);
+					const at = titlesAt(schema.fields, field === '' ? [] : [field]);
 					if (isGone)
 						return `${at}The record named here is gone. Create a new ${noun.one} without it.`;
 					if (id === '')
@@ -328,27 +348,31 @@ const refusalsToRestore = (noun: Admin.Noun, fields: Schema.Struct.Fields): Refu
 	RecordUnfit: {
 		text: ({ problems }: Unfit) =>
 			[
-				...problems.map(({ fields: at, text }) => `${titlesAt(fields, at)}${text ?? UNSEEN}`),
+				...problems.map(
+					({ fields: at, text }) => `${titlesAt(schema.fields, at)}${text ?? UNSEEN}`
+				),
 				`Nobody can change an archived ${noun.one}, so create a new one.`
 			].join(' ')
 	}
 });
 
-const refusalsToDelete = (noun: Admin.Noun, fields: Schema.Struct.Fields): Refusals => ({
-	...refusalsFor(noun, fields),
+const refusalsToDelete = (noun: Admin.Noun, schema: Admin.RecordSchema): Refusals => ({
+	...refusalsFor(noun, schema),
 	RecordNotArchived: {
 		current: () => ({ archived: false }),
 		text: () => `This ${noun.one} is active. Archive it before you delete it.`
 	}
 });
 
+const NO_RECORD: Admin.RecordSchema = Schema.Struct({ id: Schema.String });
+
 const refusalsOf = (
 	{ rejects }: Pick<Admin.Command, 'rejects'>,
 	noun: Admin.Noun,
-	fields: Schema.Struct.Fields = {},
+	schema: Admin.RecordSchema = NO_RECORD,
 	refusalsWith = refusalsFor
 ) => {
-	const texts = Object.entries(refusalsWith(noun, fields));
+	const texts = Object.entries(refusalsWith(noun, schema));
 	const named = rejects.map((rejection) => (rejection as unknown as { tag: string }).tag);
 	return Object.fromEntries(texts.filter(([tag]) => named.includes(tag)));
 };
@@ -377,7 +401,7 @@ export const withTexts = <A extends Admin.AnyAction | undefined>(
 	if (!action) return action;
 	const { command, refusals } = action;
 	const rejects = command.rejects.filter((rejection) => OURS.includes(rejection));
-	const texts = { ...refusalsOf({ ...command, rejects }, noun, action.on?.fields), ...refusals };
+	const texts = { ...refusalsOf({ ...command, rejects }, noun, action.on), ...refusals };
 	return Object.assign(Object.create(action), { refusals: texts });
 };
 
@@ -407,7 +431,7 @@ const createWith = (
 	command: Admin.Command,
 	right: Admin.Right,
 	noun: Admin.Noun,
-	fields: Schema.Struct.Fields
+	schema: Admin.RecordSchema
 ) =>
 	Admin.Action('Create', {
 		command,
@@ -415,7 +439,7 @@ const createWith = (
 		title: `Create ${noun.one}`,
 		given: { id: Admin.NewId },
 		saves,
-		refusals: refusalsOf(command, noun, fields)
+		refusals: refusalsOf(command, noun, schema)
 	} as never);
 
 const updateWith = (
@@ -434,7 +458,7 @@ const updateWith = (
 			when: { archived: [false] },
 			given: { id: 'id', revision: 'revision' },
 			saves: savesOn(on),
-			refusals: refusalsOf(command, noun, on.fields)
+			refusals: refusalsOf(command, noun, on)
 		} as never),
 		{ changed }
 	);
@@ -480,7 +504,7 @@ const restoreWith = (
 		submit: `Restore ${noun.one}`,
 		given: { id: 'id' },
 		restores: true,
-		refusals: refusalsOf(command, noun, on.fields, refusalsToRestore)
+		refusals: refusalsOf(command, noun, on, refusalsToRestore)
 	} as never);
 
 export const moveFor = ({ Reorder, writes, schema }: Written, noun: Admin.Noun) =>
@@ -517,7 +541,7 @@ const deleteWith = (
 		removes: true,
 		done: 'deleted',
 		text: () => 'Nobody will be able to restore it.',
-		refusals: refusalsOf(command, noun, on.fields, refusalsToDelete)
+		refusals: refusalsOf(command, noun, on, refusalsToDelete)
 	} as never);
 
 export const actionsFor = <const O extends Written, M extends OnMany = never>(
@@ -527,7 +551,7 @@ export const actionsFor = <const O extends Written, M extends OnMany = never>(
 ) => {
 	const isOnMany = (name: OnMany) => onMany.some((each) => each === name);
 	return {
-		create: createWith(Create, writes, noun, schema.fields),
+		create: createWith(Create, writes, noun, schema),
 		update: updateWith(Update, writes, schema, noun),
 		archive:
 			Archive &&
@@ -591,7 +615,7 @@ const addWith = (
 	right: Admin.Right,
 	noun: Admin.Noun,
 	[first, second]: WrittenLink['between'],
-	fields: Schema.Struct.Fields
+	schema: Admin.RecordSchema
 ) =>
 	Admin.Action('Add', {
 		command,
@@ -604,7 +628,7 @@ const addWith = (
 			return pair ? { id, [first]: pair[0], [second]: pair[1] } : null;
 		},
 		done: 'added',
-		refusals: refusalsOf(command, noun, fields)
+		refusals: refusalsOf(command, noun, schema)
 	} as never);
 
 const editWith = (
@@ -621,7 +645,7 @@ const editWith = (
 		submit: 'Save',
 		given: { id: 'id', revision: 'revision' },
 		saves: savesOn(on),
-		refusals: refusalsOf(command, noun, on.fields)
+		refusals: refusalsOf(command, noun, on)
 	} as never);
 
 const removeWith = (
@@ -652,7 +676,7 @@ export const linkActionsFor = <const O extends WrittenLink>(
 	noun: Admin.Noun
 ) =>
 	({
-		create: addWith(Add, writes, noun, between, schema.fields),
+		create: addWith(Add, writes, noun, between, schema),
 		update: editable.length > 0 ? editWith(Update, writes, schema, noun) : undefined,
 		archive: undefined,
 		restore: undefined,

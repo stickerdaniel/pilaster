@@ -464,8 +464,9 @@ test.each([
 	[
 		'deskId',
 		{ deskId: { where, follow: ['floor'] } },
-		'with follow. It takes follows, has and where'
+		'with follow. It takes follows, has, where and because'
 	],
+	['deskId', { deskId: { where, because: ' ' } }, 'with an empty because'],
 	['deskIds', { deskIds: { where, follows: ['floor'] } }, 'a list of references'],
 	['deskId', { deskId: { where, follows: ['flor'] } }, 'which follows flor'],
 	['deskId', { deskId: { where, follows: ['floor'] } }, 'floor has the rule hidden'],

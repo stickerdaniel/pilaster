@@ -67,7 +67,8 @@ export const RelationInput = <Msg>(
 				autofocus,
 				opens: entered.opens ?? false,
 				side: entered.side,
-				offer: entered.offer
+				offer: entered.offer,
+				because: field.because
 			},
 			onEmit: {
 				Opened: () => onOpen?.(),

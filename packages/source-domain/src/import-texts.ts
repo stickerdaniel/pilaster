@@ -62,7 +62,7 @@ export const importTextsOf = ({ listed, by, create, update }: Importing) => {
 			chosen.map(({ field, unfit }) => ({
 				fields: field === '' ? [] : [field],
 				text: unfit
-					? misfitText(fields, field, 'The record named here', unfit)
+					? misfitText(schema, field, 'The record named here', unfit)
 					: 'The record named here can no longer be chosen.'
 			})),
 		ChangedMeanwhile: ({ changes }: InstanceType<ChangedMeanwhile<never>>) =>

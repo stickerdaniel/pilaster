@@ -18,6 +18,7 @@ export interface Offer {
 	readonly follows?: readonly string[];
 	readonly has?: { readonly [name in string]: OfferedOther };
 	readonly where: (asked: Asked) => object;
+	readonly because?: string;
 }
 export type OffersIn = Readonly<Record<string, Offer>>;
 
@@ -85,7 +86,7 @@ export const withHeldInParts = (
 	};
 };
 
-interface Held extends Pick<FieldOutline, 'id' | 'follows' | 'offered'> {
+interface Held extends Pick<FieldOutline, 'id' | 'follows' | 'offered' | 'because'> {
 	readonly parts?: { readonly fields: readonly Held[] } | undefined;
 }
 
@@ -94,7 +95,7 @@ const offeredAt = <F extends Held>(offers: OffersIn, path: string, field: F): F 
 	const { parts } = field;
 	return {
 		...field,
-		...(offer && { offered: true, follows: offer.follows ?? [] }),
+		...(offer && { offered: true, follows: offer.follows ?? [], because: offer.because }),
 		...(parts && {
 			parts: {
 				...parts,

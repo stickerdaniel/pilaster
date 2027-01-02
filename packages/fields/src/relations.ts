@@ -86,7 +86,8 @@ export const relations: FieldType<List> = {
 					invalid,
 					describedBy,
 					autofocus,
-					offer: entered.offer
+					offer: entered.offer,
+					because: field.because
 				},
 				onEmit: {
 					Opened: () => onOpen?.(),

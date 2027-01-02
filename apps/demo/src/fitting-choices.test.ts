@@ -200,6 +200,54 @@ test('a room that closed while the form was open is refused at its field', () =>
 		})
 	));
 
+const twoLessons = Effect.gen(function* () {
+	const page = yield* start('/lessons');
+	yield* page.client.CreateHall({ id: 'aula', name: 'Aula', seats: 50 });
+	yield* page.lessonIn('First', 'aula', 9);
+	yield* page.lessonIn('Second', null, 11);
+	const form = yield* page.open('/lessons/Second/edit');
+	const press = (at: Locator.Locator) => Effect.andThen(form.click(at), form.answered);
+	return { ...form, press, lessonIn: page.lessonIn };
+});
+
+test('an empty choice says why nothing fits once the project gives the reason', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* twoLessons;
+			yield* form.type(input('From'), '9');
+			yield* form.type(input('To'), '10');
+			yield* form.answered;
+			yield* form.press(picker('Hall (optional)'));
+			yield* form.expect(Locator.text('No matches. A hall has one lesson at a time.')).toExist();
+			yield* form.press(picker('Side (optional)'));
+			yield* form.expect(Locator.text('No matches.')).toExist();
+		})
+	));
+
+for (const { which, field, text } of [
+	{
+		which: 'the sentence of the project',
+		field: 'Hall (optional)',
+		text: 'Aula does not fit. A hall has one lesson at a time. Choose another one.'
+	},
+	{
+		which: 'the names of both fields',
+		field: 'Side (optional)',
+		text: 'Aula does not fit From and To. Choose another one.'
+	}
+])
+	test(`a hall that somebody took while the form was open is refused with ${which}`, () =>
+		run(
+			Effect.gen(function* () {
+				const form = yield* twoLessons;
+				yield* form.press(picker(field));
+				yield* form.press(option('Aula'));
+				yield* form.lessonIn('Third', 'aula', 11);
+				yield* form.press(within(button('Save')));
+				yield* form.expect(alert).toHaveText(text);
+			})
+		));
+
 const signInAgain = (page: Page, meanwhile: Effect.Effect<unknown, unknown>) =>
 	Effect.gen(function* () {
 		const signIn = HtmlLocator.role('alertdialog', { name: 'Your session has ended' });
