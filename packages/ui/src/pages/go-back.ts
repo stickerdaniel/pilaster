@@ -26,7 +26,7 @@ import { lateAnswer } from '../action/late-answer.ts';
 import { Run } from '../action/run.ts';
 import { Surface } from '../action/surface.ts';
 import { SAVED } from '../cells/cells.ts';
-import { FocusFirstClash, FocusInput } from '../focus.ts';
+import { FocusFirstClash, FocusInput } from '../focus-in-form.ts';
 import { Attempt, refusalIn } from '../resource/resource-queries.ts';
 import { ARCHIVED } from './archive.ts';
 import {

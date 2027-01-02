@@ -156,12 +156,12 @@ test('a field that a rule both hides and locks is hidden on every page and in ev
 			yield* session.follow('/rooms/2');
 			yield* session.answered;
 			yield* session.expect(heading).toExist();
-			yield* session.expect(Locator.text('Coins per hour')).toBeAbsent();
+			yield* session.expect(Locator.text('Coins per hour', { exact: false })).toBeAbsent();
 			for (const path of ['/rooms/2/edit', '/rooms/new']) {
 				yield* session.follow(path);
 				yield* session.answered;
 				yield* session.expect(named).toExist();
-				yield* session.expect(Locator.text('Coins per hour')).toBeAbsent();
+				yield* session.expect(Locator.text('Coins per hour', { exact: false })).toBeAbsent();
 				yield* session.expect(locked).toBeAbsent();
 			}
 			const client = yield* clientOf(OFFICE);
@@ -302,7 +302,7 @@ test('typed input whose right is gone stays with a message and is never taken as
 				expect(texts(session, surface)[0]).not.toContain('Was 9');
 			}
 			expect(session.commandIds('ChangeRoom')).toEqual([]);
-			yield* session.expect(Locator.text('Amber Workshop saved')).toBeAbsent();
+			yield* session.expect(Locator.text('Amber Workshop saved', { exact: false })).toBeAbsent();
 		})
 	));
 

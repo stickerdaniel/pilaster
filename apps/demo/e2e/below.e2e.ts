@@ -11,6 +11,7 @@ const pathOf = (page: Page) => new URL(page.url()).pathname;
 test('every link of a panel under /admin stays there', async ({ page, start }) => {
 	const demo = await start(few);
 	const { settled } = await open(page, demo, { path: '/admin', file });
+	await settled(/\.js$/);
 	const [room] = set.rooms;
 	for (const path of [
 		'/admin',

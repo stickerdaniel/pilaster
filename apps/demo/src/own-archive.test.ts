@@ -5,7 +5,7 @@ import { expect, test } from 'vitest';
 import { button } from './testing/app.ts';
 import { GUEST, openYard } from './testing/crates.ts';
 
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 const badge = Locator.attr('data-slot', 'badge');
 
 test('an action of the project archives in the place of Archive, and Undo brings the record back', () =>

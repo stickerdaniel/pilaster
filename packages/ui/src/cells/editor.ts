@@ -2,7 +2,6 @@ import * as Schema from 'effect/Schema';
 import { Command, Mount, Router, UiSchema, type Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { CircleAlertIcon, CLASHES, cn, Icon, noteOf, UserPenIcon } from '#repo/components/internal';
-import { blockLeaving } from '../action/block-leaving.ts';
 import { warnBeforeClosing } from '../action/warn-before-closing.ts';
 import { draftsOf, entriesOf } from '../pages/entries.ts';
 import { AnyRow, labelsOf, valuesOf, type Kit } from '../pages/kit.ts';
@@ -278,7 +277,8 @@ export const cellEditorOf = (kit: Kit) => {
 						picks: EditorMessage.StartedToPick,
 						drops: EditorMessage.Dropped
 					}),
-				isTyped && blockLeaving((attempt) => EditorMessage.StoppedLeaving({ attempt })),
+				isTyped &&
+					Router.blocked('surface', (attempt) => EditorMessage.StoppedLeaving({ attempt })),
 				isTyped && warnBeforeClosing
 			];
 		},

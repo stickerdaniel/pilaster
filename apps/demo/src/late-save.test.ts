@@ -15,7 +15,7 @@ type Session = Effect.Success<ReturnType<Trade['open']>>;
 quickTries();
 const saved = savedFiles();
 const linesOf = linesSaved(saved);
-const BEHIND = Locator.text('Saved. The list is not up to date yet.');
+const BEHIND = Locator.text('Saved. The list is not up to date yet.', { exact: false });
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 	Effect.runPromise(Effect.scoped(scenario));

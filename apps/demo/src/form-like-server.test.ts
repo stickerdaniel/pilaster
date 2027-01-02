@@ -163,7 +163,7 @@ test('the answer for a record names a field that a hidden value locks, and the f
 		const session = yield* visit('/orders/bread/edit', GUEST);
 		yield* session.expect(input('Note')).toHaveAttribute('readonly', '');
 		yield* session.expect(input('Cost')).toBeAbsent();
-		yield* session.expect(Locator.text('500')).toBeAbsent();
+		yield* session.expect(Locator.text('500', { exact: false })).toBeAbsent();
 		yield* client.CreateOrder({ ...plain, id: 'cake', cost: 50 });
 		const cheap = yield* visit('/orders/cake/edit', GUEST);
 		yield* cheap.expect(input('Note (optional)')).toHaveAttribute('readonly', false);
@@ -197,7 +197,7 @@ test.each([
 		yield* session.submit('Create order');
 		yield* session.expect(Locator.text(message)).toExist();
 		const [made] = yield* all;
-		yield* session.expect(Locator.text(`${made?.id} created`)).toBeAbsent();
+		yield* session.expect(Locator.text(`${made?.id} created`, { exact: false })).toBeAbsent();
 	}).pipe(Effect.scoped, Effect.runPromise)
 );
 

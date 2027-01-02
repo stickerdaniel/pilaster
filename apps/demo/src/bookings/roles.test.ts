@@ -173,7 +173,7 @@ test('a room that gets an intercom tells a porter nothing that its bookings had 
 			const session = yield* visit(url, { person: PORTER, url: pageOf(inside) });
 			yield* session.answered;
 			yield* session.expect(heading).toHaveText(inside.code);
-			yield* session.expect(Locator.text(noted.reason)).toBeAbsent();
+			yield* session.expect(Locator.text(noted.reason, { exact: false })).toBeAbsent();
 		})
 	));
 

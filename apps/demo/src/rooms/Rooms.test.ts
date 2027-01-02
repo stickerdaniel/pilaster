@@ -34,7 +34,7 @@ const actionsOnPage = HtmlLocator.role('group', { name: 'Actions' });
 const input = (label: string) => HtmlLocator.label(label);
 const link = (name: string) => HtmlLocator.role('link', { name });
 const intercom = HtmlLocator.role('checkbox', { name: 'Intercom' });
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 const alerts = (session: Session) =>
 	session.root.all(HtmlLocator.role('alert')).map(Locator.textOf);
 const headers = (session: Session) =>

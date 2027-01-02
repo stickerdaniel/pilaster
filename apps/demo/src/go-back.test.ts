@@ -458,7 +458,7 @@ test('an entry has no button when the update asks for more than the record holds
 			const { commits } = yield* client.WritePlate({ id: 'a', text: 'Second', because: 'New' });
 			yield* client.PlateDetails({ id: 'a' }, { atLeast: commits });
 			const session = yield* open(house, 'office', '/plates/a');
-			yield* session.expect(Locator.text('History')).toExist();
+			yield* session.expect(Locator.text('History', { exact: false })).toExist();
 			yield* session.expect(back).toBeAbsent();
 		})
 	));

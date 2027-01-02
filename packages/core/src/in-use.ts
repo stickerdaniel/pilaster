@@ -1,7 +1,7 @@
 import * as Equal from 'effect/Equal';
 import { memoize } from 'effect/Function';
 import * as Schema from 'effect/Schema';
-import type { Unfit } from './check.ts';
+import type { Unfit } from './unfit.ts';
 import { labelOf } from './choice.ts';
 import { emptyValueOf, everyValueOf, fieldOf } from './field.ts';
 import type { Kind } from './kind.ts';

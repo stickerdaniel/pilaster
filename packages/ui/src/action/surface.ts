@@ -24,15 +24,14 @@ import {
 } from '#repo/components/internal';
 import { WhoIsHere } from '#repo/core/internal';
 import {
-	Focus,
 	FocusFirstClash,
 	FocusInPlace,
 	KeepFocusInSight,
 	WatchBarHeight
-} from '../focus.ts';
+} from '../focus-in-form.ts';
+import { Focus } from '../focus.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
 import { whoEdits } from '../pages/who-edits.ts';
-import { blockLeaving } from './block-leaving.ts';
 import { awaitsDrawer, lateDrawer, loadDrawer, NARROW } from './late-drawer.ts';
 import { Run } from './run.ts';
 
@@ -294,7 +293,7 @@ export const surfaceOf = (
 				!released &&
 				!saved &&
 				(dirty || run._tag === 'Sending') &&
-				blockLeaving((attempt) => SurfaceMessage.RequestedLeave({ attempt })),
+				Router.blocked('surface', (attempt) => SurfaceMessage.RequestedLeave({ attempt })),
 			open &&
 				(keeps || creates) &&
 				!leaving &&

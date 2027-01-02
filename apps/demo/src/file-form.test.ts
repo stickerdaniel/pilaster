@@ -99,7 +99,9 @@ test('a person makes a record with two files, and the save waits for both', () =
 			yield* session.drop(placeFor('Pictures'), { files: [png('front.png')] });
 			yield* session.click(within(button('Create machine')));
 			yield* session.wait('1 second');
-			yield* session.expect(within(Locator.text('Saving will start after them.'))).toExist();
+			yield* session
+				.expect(within(Locator.text('Saving will start after them.', { exact: false })))
+				.toExist();
 			expect(yield* recordsOf(hall)).toEqual([]);
 			yield* release;
 			yield* session.eventually(() => !isOpen(session));
