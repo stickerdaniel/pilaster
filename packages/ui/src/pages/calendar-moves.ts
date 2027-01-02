@@ -24,7 +24,9 @@ export const calendarMovesOf = (
 ) => {
 	const { resourceName, schema } = kit.resource;
 	const asked = kit.update ? Object.entries(kit.inputs(kit.update as AnyAction)) : [];
-	const asksMore = asked.some(([id, { optional }]) => !optional && !(id in schema.fields));
+	const asksMore = asked.some(
+		([id, { optional, within }]) => !optional && !((within?.of ?? id) in schema.fields)
+	);
 
 	const isCopied =
 		beside !== undefined &&
