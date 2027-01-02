@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { databaseOf, eventually } from './testing/erasing.ts';
+import { databaseOf, eventually, held } from './testing/erasing.ts';
 import { askedOf, rowOf } from './testing/files.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { later, openSchool } from './testing/school.ts';
@@ -150,22 +150,38 @@ test(
 	() =>
 		run((database) =>
 			Effect.gen(function* () {
-				const { ada, createTasks, tasks, listed, Tasks } = yield* database.serve();
+				const nextLook = yield* held;
+				const looks = yield* held;
+				let areHeld = false;
+				const { ada, createTasks, tasks, listed, Tasks } = yield* database.serve({
+					before: (step, aggregate) =>
+						step === 'look' && aggregate === 'Task' && areHeld
+							? Effect.andThen(nextLook.open, looks.wait)
+							: Effect.void
+				});
 				yield* tasks(yield* createTasks('a', 'b'));
 				const { commits: changed } = yield* later(
 					ada.UpdateTask({ id: 'b', revision: 1, changes: { name: 'B' } })
 				);
 				yield* tasks(changed);
 				const before = yield* ada.TaskDetails({ id: 'b' });
+				areHeld = true;
+				yield* nextLook.wait;
 				yield* database.sql`DELETE FROM "Tasks" WHERE id = 'b'`;
 				const { commits: atLeast } = yield* later(
 					ada.ReorderTask({ id: 'b', after: null, before: 'a' })
 				);
-				const { entries } = yield* ada.TaskPage(listed(Tasks, {}), { atLeast });
-				expect(entries.map(({ record }) => record.id)).toEqual(['b', 'a']);
-				expect(entries[0]?.record).not.toHaveProperty('changedAt');
+				const page = Effect.map(ada.TaskPage(listed(Tasks, {}), { atLeast }), ({ entries }) =>
+					entries.map(({ record }) => record)
+				);
+				const moved = yield* page;
+				expect(moved.map(({ id }) => id)).toEqual(['b', 'a']);
+				expect(moved[0]).not.toHaveProperty('changedAt');
 				const after = yield* ada.TaskDetails({ id: 'b' }, { atLeast });
 				expect(after?.record.changedAt).toBe(before?.record.changedAt);
+				yield* looks.open;
+				const [mended] = yield* eventually(page, ([first]) => first?.changedAt !== undefined);
+				expect(mended).toMatchObject({ id: 'b', changedAt: before?.record.changedAt });
 			})
 		),
 	LONG
