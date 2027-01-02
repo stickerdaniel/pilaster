@@ -12,7 +12,6 @@ import {
 	cn,
 	Drawer,
 	DrawerContent,
-	DrawerHandle,
 	failedToast,
 	Icon,
 	ListChecksIcon,
@@ -663,7 +662,6 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 								},
 								view: (drawer) =>
 									DrawerContent(h, drawer).children(
-										DrawerHandle(h),
 										contents(
 											[drawer.title(heading).children(TITLE)],
 											[

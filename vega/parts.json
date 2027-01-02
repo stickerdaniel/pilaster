@@ -78,6 +78,16 @@
 			"takes": ["dialog-overlay", "dialog-content"],
 			"digest": "e8ceca0e76f0f621d7f65a60e10ec81458742f184309ceb25665acccaf4c939a"
 		},
+		"drawer": {
+			"takes": [
+				"drawer-overlay",
+				"drawer-swipe-handle",
+				"drawer-viewport",
+				"drawer-popup",
+				"drawer-content"
+			],
+			"digest": "30eac1bfa0e3bb0a615a7180415e7b4f86a3c0ebadfeaac939d6bcac0eda1a2e"
+		},
 		"dropdown-menu": {
 			"takes": [
 				"positioner as dropdownMenuPositioner",

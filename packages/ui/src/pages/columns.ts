@@ -6,7 +6,6 @@ import {
 	Checkbox,
 	Drawer,
 	DrawerContent,
-	DrawerHandle,
 	Icon,
 	Popover,
 	PopoverContent,
@@ -123,7 +122,6 @@ export const columnsPopupOf = (kit: Kit) => {
 						onEmit: { ...onEmit, Snapped: () => undefined },
 						view: (drawer) =>
 							DrawerContent(h, drawer).children(
-								DrawerHandle(h),
 								h.div.class('flex shrink-0 items-center justify-between py-3 pr-3 pl-4').children(
 									drawer.title(h.h2.class('text-base font-medium')).children('Columns'),
 									Button(h, {

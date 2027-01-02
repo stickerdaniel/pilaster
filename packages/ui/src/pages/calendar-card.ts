@@ -7,7 +7,6 @@ import {
 	cn,
 	Drawer,
 	DrawerContent,
-	DrawerHandle,
 	DropdownMenu,
 	Icon,
 	Popover,
@@ -225,11 +224,7 @@ export const calendarCardOf = (kit: Kit, calendar: Calendar, entries: CalendarEn
 					key: `card ${entry.id}`,
 					props: { open: true },
 					onEmit: { ...onEmit, Snapped: () => undefined },
-					view: (drawer) =>
-						DrawerContent(h, drawer, { class: 'relative' }).children(
-							DrawerHandle(h),
-							contents(drawer)
-						)
+					view: (drawer) => DrawerContent(h, drawer).children(contents(drawer))
 				})
 			: Popover(h, {
 					key: `card ${anchor}`,

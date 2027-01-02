@@ -492,7 +492,6 @@ export const Surface = surfaceOf((h, { placed, phone, drawer, wide, leaving }) =
 	};
 
 	const content = (parts: SurfaceParts): Contents => [
-		sheet?.DrawerHandle(h),
 		form(parts),
 		frame !== 'sheet' &&
 			!paged &&

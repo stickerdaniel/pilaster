@@ -11,7 +11,6 @@ import {
 	SurfaceContent,
 	Drawer,
 	DrawerContent,
-	DrawerHandle,
 	Icon,
 	Kbd,
 	MinusIcon,
@@ -590,7 +589,7 @@ export const CutPictures = Html.component({
 					key: 'sheet',
 					props: { open },
 					onEmit: { ...onEmit, Snapped: () => undefined },
-					view: (drawer) => DrawerContent(h, drawer).children(DrawerHandle(h), ...content(drawer))
+					view: (drawer) => DrawerContent(h, drawer).children(...content(drawer))
 				})
 			: Dialog(h, {
 					key: 'dialog',

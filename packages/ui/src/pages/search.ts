@@ -15,7 +15,6 @@ import {
 	SurfaceContent,
 	Drawer,
 	DrawerContent,
-	DrawerHandle,
 	Icon,
 	Kbd,
 	SearchIcon,
@@ -455,11 +454,9 @@ export const searchOf = (
 							props: { ...props, virtualKeyboard: true },
 							onEmit: { ...onEmit, Snapped: () => undefined },
 							view: (drawer) =>
-								DrawerContent(h, drawer, { class: 'h-full' }).children(
-									DrawerHandle(h),
-									title(drawer),
-									contents(drawer)
-								)
+								DrawerContent(h, drawer, {
+									class: '[--drawer-content-height:var(--drawer-content-max-height)]'
+								}).children(title(drawer), contents(drawer))
 						})
 					: Dialog(h, {
 							key: 'dialog',

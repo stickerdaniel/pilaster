@@ -9,7 +9,6 @@ import {
 	cn,
 	Drawer,
 	DrawerContent,
-	DrawerHandle,
 	Icon,
 	SCROLL_RING,
 	ScrollStop,
@@ -152,7 +151,6 @@ export const numbersOf = (kit: Kit, routes: AnyRoutes, place: 'list' | 'record')
 				},
 				view: (parts) =>
 					DrawerContent(h, parts).children(
-						DrawerHandle(h),
 						h.div.class('flex shrink-0 items-center justify-between py-3 pr-3 pl-4').children(
 							parts.title(h.h2.class('text-base font-medium')).children('Numbers'),
 							Button(h, {
