@@ -235,6 +235,7 @@ test('each entry of Features opens a page that does what the entry names', async
 const WAYS_IN: Record<string, (page: Page, lamp: Locator) => Promise<void>> = {
 	'Enter on the cell': async (page, lamp) => {
 		await page.keyboard.press('Escape');
+		await expect(lamp.locator('[data-cell="stock"]')).toBeFocused();
 		await lamp.locator('[data-cell="price"]').press('Enter');
 	},
 	'Shift+Tab in the cell beside it': (page) => page.keyboard.press('Shift+Tab')
