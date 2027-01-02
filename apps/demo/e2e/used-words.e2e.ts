@@ -1,5 +1,5 @@
 import { devices, expect, type Locator, type Page } from '@playwright/test';
-import { codeWith, openBoard, tabTo, test } from './demo.ts';
+import { codeWith, openBoard, standsStill, tabTo, test } from './demo.ts';
 import { catchPickers } from './picker.ts';
 
 const FILE = 'e2e/lodge.html';
@@ -372,6 +372,7 @@ test.describe('on a phone', () => {
 		const city = field(form(page), 'City');
 		await page.keyboard.type('ber');
 		await expect(offers(page)).toHaveCount(4);
+		await standsStill(page);
 		const [list, input] = [await page.getByRole('listbox').boundingBox(), await city.boundingBox()];
 		expect(list?.width).toBeCloseTo(input?.width ?? 0, 0);
 		expect((list?.x ?? 0) + (list?.width ?? 0)).toBeLessThanOrEqual(PHONE.width);

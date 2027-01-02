@@ -109,6 +109,8 @@ for (const { what, path, trigger } of MENUS)
 		const { x, y, text, byKey } = await restOn(page, trigger(page), 2);
 		await reports.forget();
 		await openByKey(page, trigger(page));
+		await standsStill(page);
+		await page.mouse.move(x, y);
 		await reports.comes(text);
 		await expect(marked(page)).toHaveText(byKey);
 		await page.mouse.move(x + 2, y);

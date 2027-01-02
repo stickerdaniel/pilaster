@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { firstFocus, open, quotedSet, set, test } from './demo.ts';
+import { firstFocus, open, quotedSet, set, standsStill, test } from './demo.ts';
 
 const [first] = set.parts as [(typeof set.parts)[number]];
 const full = {
@@ -250,6 +250,7 @@ test('a person keeps their place in a long popover when a panel opens by itself'
 	await last.focus();
 	await expect(last).toBeInViewport({ ratio: 1 });
 	await expect(columns.first()).not.toBeInViewport();
+	await standsStill(page);
 	const { y } = await boxOf(last);
 	await markFirst(columns);
 	await openPanel();
