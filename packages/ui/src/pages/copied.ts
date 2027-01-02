@@ -1,15 +1,10 @@
-import { useIn } from '#repo/core/internal';
-import {
-	accepts,
-	accessIn,
-	draftsOf,
-	openIn,
-	ownerOf,
-	staysOut,
-	valueIn,
-	type Entry
-} from './entries.ts';
+import * as Schema from 'effect/Schema';
+import { storedOf, useIn } from '#repo/core/internal';
+import { accessIn, draftsOf, openIn, ownerOf, staysOut, valueIn, type Entry } from './entries.ts';
 import { labelsOf, type AnyRow, type Kit } from './kit.ts';
+
+const isOfType = ({ field: { schema } }: Entry, value: unknown) =>
+	Schema.is(Schema.toType(storedOf(schema)))(value);
 
 export const copiedFrom = (kit: Kit, entries: readonly Entry[], from: AnyRow, person: string) => {
 	const { record } = from;
@@ -21,7 +16,7 @@ export const copiedFrom = (kit: Kit, entries: readonly Entry[], from: AnyRow, pe
 			!staysOut(entry.field) &&
 			!unique.includes(ownerOf(entry)) &&
 			!(entry.field.relation && mayHide(ownerOf(entry))) &&
-			accepts(entry, valueIn(record, entry.field))
+			isOfType(entry, valueIn(record, entry.field))
 	);
 	const blank = draftsOf(entries, null);
 	const drafts = {

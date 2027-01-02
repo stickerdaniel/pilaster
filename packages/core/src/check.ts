@@ -58,9 +58,26 @@ export const readIssues = (issue: SchemaIssue.Issue) => {
 	return { issues };
 };
 
+const NO_FIT = 'This value does not fit the field.';
+
+export const refusalsOf = (schema: Schema.Constraint, value: unknown): readonly string[] => {
+	const read = Schema.decodeUnknownResult(Schema.toType(schema) as Schema.Codec<unknown>)(value, {
+		errors: 'all'
+	});
+	if (Result.isSuccess(read)) return [];
+	const messages = readIssues(read.failure.issue).issues.map(({ message }) => message || NO_FIT);
+	return [...new Set(messages)];
+};
+
+export const isRefused = (schema: Schema.Constraint | undefined, value: unknown) =>
+	schema !== undefined &&
+	Result.isFailure(
+		Schema.decodeUnknownResult(Schema.toType(schema) as Schema.Codec<unknown>)(value)
+	);
+
 const NO_REASON = 'These values do not fit together.';
 
-const filtersIn = (checks: ReadonlyArray<SchemaAST.Checks[number]>): readonly Filter[] =>
+export const filtersIn = (checks: ReadonlyArray<SchemaAST.Checks[number]>): readonly Filter[] =>
 	checks.flatMap((check) => (check._tag === 'FilterGroup' ? filtersIn(check.checks) : [check]));
 
 const checksIn = (ast: SchemaAST.AST): readonly Filter[] => [
@@ -83,7 +100,7 @@ const answerOf = (
 	values: Values,
 	fields: readonly string[],
 	knows: (field: string) => boolean,
-	mayThrow: boolean
+	mayThrow: (reads: ReadonlySet<string>) => boolean
 ) => {
 	const reads = new Set<string>();
 	let lacks = false;
@@ -118,7 +135,7 @@ const answerOf = (
 		const answer = asked(watched, { errors: 'all' });
 		return lacks ? undefined : { reads: [...reads], answer };
 	} catch (failure) {
-		if (lacks || mayThrow) return undefined;
+		if (lacks || mayThrow(reads)) return undefined;
 		throw failure;
 	}
 };
@@ -200,7 +217,9 @@ export const unfitIn = (
 	const found: Unfit[] = [];
 	let isBroken = false;
 	for (const filter of filters) {
-		const asked = answerOf(filter, values, names, knows, isBroken);
+		const mayThrow = (reads: ReadonlySet<string>) =>
+			isBroken || [...reads].some((field) => isRefused(fields[field], values[field]));
+		const asked = answerOf(filter, values, names, knows, mayThrow);
 		if (asked && Result.isSuccess(asked.answer)) continue;
 		if (asked && Result.isFailure(asked.answer)) {
 			const { reads, answer } = asked;

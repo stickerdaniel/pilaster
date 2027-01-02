@@ -62,7 +62,7 @@ describe('what a list of parts takes', () => {
 	test('a list that grew before its limit fell still reads', () => {
 		const kept = Admin.storedIn({ sizes: Admin.Parts(Size, { title: 'name', most: 1 }) });
 		expect(accepts(Schema.Struct(kept), { sizes: [size('s'), size('m')] })).toBe(true);
-		expect(accepts(Schema.Struct(kept), { sizes: [size('s'), size('s')] })).toBe(false);
+		expect(accepts(Schema.Struct(kept), { sizes: [{ id: 's' }] })).toBe(false);
 	});
 });
 

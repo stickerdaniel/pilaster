@@ -27,7 +27,7 @@ import {
 	type AnyAction
 } from '#repo/core/internal';
 import { SAVED } from '../cells/cells.ts';
-import { draftsOf, entriesOf, wholeTitleOf } from '../pages/entries.ts';
+import { draftsOf, entriesOf, ownProblemsIn, wholeTitleOf } from '../pages/entries.ts';
 import { Before, labelsOf, valuesOf, type AnyRow, type Kit, type Values } from '../pages/kit.ts';
 import { refusalOn } from '../pages/refusals.ts';
 import { revisionIn, SavedChange } from '../pages/saved.ts';
@@ -190,16 +190,35 @@ const refusedText = (
 		(answer.rejection as { readonly _tag: string })._tag === 'LinkExists';
 	if (isLinked) return ['Somebody linked them again', 'Their link stays as it is.'];
 	if (answer._tag === 'Denied') return [STAYS, `You can no longer change this ${one}.`];
-	if (answer._tag === 'Invalid' || !offer?.action)
-		return [STAYS, 'The server does not accept the former value.'];
+	if (!offer?.action) return [STAYS, 'The server does not accept the former value.'];
 	const { action, record } = offer;
-	const entries = entriesOf(kit, action, record && row.record);
-	const { rejection } = answer;
 	const newest = {
 		...row,
 		record: record ?? row.record,
 		labels: { ...row.labels, ...change.labels }
 	} as AnyRow;
+	const entries = entriesOf(kit, action, record && row.record);
+	const staysAt = ([path = '', ...others]: readonly string[], { record, labels }: AnyRow) => {
+		const isOne = others.length === 0 && path !== '';
+		const text = isOne ? textAt(kit, path, valuesOf(record), labels) : undefined;
+		return text === undefined ? STAYS : `${titleAt(kit, path)} stays ${text}`;
+	};
+	if (answer._tag === 'Invalid') {
+		const { inputs } = answer;
+		const own = ownProblemsIn(entries, draftsOf(entries, row));
+		const reasons = inputs.map(({ input, message = fieldAt(kit, input).invalid }) => {
+			const said = own.find((problem) => problem.inputs.includes(input))?.message ?? message;
+			return inputs.length === 1 ? said : `${titleAt(kit, input)}: ${said}`;
+		});
+		return [
+			staysAt(
+				inputs.map(({ input }) => input),
+				newest
+			),
+			reasons.join(' ')
+		];
+	}
+	const { rejection } = answer;
 	const typed = { drafts: draftsOf(entries, row), labels: labelsOf(row) };
 	const { refused, told, now } = refusalOn(
 		kit,
@@ -208,18 +227,17 @@ const refusedText = (
 		answer
 	);
 	const paths = told.flatMap(({ at }) => at);
-	const [path = '', ...others] = paths;
-	const staysAt = (values: Values, labels: object) => {
-		const text = others.length === 0 && path !== '' ? textAt(kit, path, values, labels) : undefined;
-		return text === undefined ? STAYS : `${titleAt(kit, path)} stays ${text}`;
-	};
+	const [path = ''] = paths;
 	if (refused._tag === 'ChangedMeanwhile') {
 		const isAlone = changed.length === 1;
 		const says = told.map(({ at: [path = ''], by = 'Somebody' }) =>
 			isAlone ? `${by} changed it meanwhile.` : `${by} changed ${titleAt(kit, path)} meanwhile.`
 		);
 		const isSeen = now !== null && path in spread(kit.resource.schema.fields, valuesOf(now));
-		const title = isAlone && isSeen ? staysAt(valuesOf(now), answer.labels) : STAYS;
+		const title =
+			isAlone && isSeen
+				? staysAt(paths, { ...newest, record: now, labels: answer.labels } as AnyRow)
+				: STAYS;
 		return [title, [...new Set(says)].join(' ')];
 	}
 	if (refused._tag === 'FieldClosed') return [STAYS, `${titleAt(kit, path)} is closed to you now.`];
@@ -230,7 +248,7 @@ const refusedText = (
 				told.find(({ at }) => at.includes(field)) && nameOf(kit, field, id, [row, newest]);
 			return `${name ?? id} can no longer be ${isRemoved ? 'removed' : 'chosen'}.`;
 		});
-		return [staysAt(valuesOf(newest.record), newest.labels), names.join(' ')];
+		return [staysAt(paths, newest), names.join(' ')];
 	}
 	return [STAYS, told.map(({ message }) => message).join(' ')];
 };

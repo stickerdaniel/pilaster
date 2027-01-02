@@ -469,7 +469,7 @@ export const bringSupplies = Effect.gen(function* () {
 });
 ```
 
-A second run with the same links changes nothing. A pair that is linked already keeps its values, and a pair with a deleted record is left out, also one that was deleted before the link existed. `bring` asks no person, no right and no check, so read the values with your schema first. A field that a row leaves out gets the value that it has when a person adds the link. Use it in place of a plain `import` of `SupplyAdded`, which leaves out the lists that a deletion reads.
+A second run with the same links changes nothing. A pair that is linked already keeps its values, and a pair with a deleted record is left out, also one that was deleted before the link existed. `bring` asks no person and no right. When the schema refuses a value of a new link, `bring` writes none of the links and ends with an error that names each refused pair, its field and the reason. A check that throws over a new link refuses it too. A field that a row leaves out gets the value that it has when a person adds the link. Use it in place of a plain `import` of `SupplyAdded`, which leaves out the lists that a deletion reads.
 
 A project that has a record for each pair moves over in three steps:
 

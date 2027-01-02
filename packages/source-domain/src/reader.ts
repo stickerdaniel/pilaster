@@ -106,6 +106,7 @@ import {
 	nothing,
 	rowsFor,
 	seenPartOf,
+	seesAll,
 	withheldFrom,
 	type AnyRecord,
 	type AnySighted,
@@ -141,6 +142,11 @@ export type Log<N extends string> = Effect.Effect<
 	never,
 	ViewKey<`${N}Log`>
 >;
+
+interface NamedIds {
+	readonly ids: readonly string[];
+	readonly unread?: Set<string>;
+}
 
 export interface Filtered {
 	readonly search: string;
@@ -916,15 +922,43 @@ export const readerOf = <N extends string>(
 			return { ...record, ...Struct.pick(newestIn(entries) ?? record, ['createdAt']) };
 		});
 
-		const inSight = Effect.fn(function* (asker: Person, ids: readonly string[]) {
+		const unlessUnread = <A, E, R, B>(
+			read: Effect.Effect<A, E, R>,
+			otherwise: (failure: Schema.SchemaError) => Effect.Effect<B>
+		) =>
+			Effect.catchDefect(read, (defect) =>
+				Schema.isSchemaError(defect) ? otherwise(defect) : Effect.die(defect)
+			);
+
+		const inSight = Effect.fn(function* (
+			asker: Person,
+			ids: readonly string[],
+			unread?: Set<string>
+		) {
 			const asked = [...new Set(ids)];
 			const where: Where = { id: { in: asked } };
-			const held = new Map((yield* own.all({ where })).map((record) => [record.id, record]));
+			const all = own.all({ where });
+			const rows = yield* unread ? unlessUnread(all, () => Effect.succeed([])) : all;
+			const held = new Map(rows.map((record) => [record.id, record]));
+			const seesEach = ends.length === 0 && seesAll(sighted, asker);
+			const latest = (id: string) =>
+				unread
+					? unlessUnread(latestOf(id), (failure) => {
+							if (seesEach) unread.add(id);
+							return Effect.as(
+								Effect.logError(
+									`The record ${id} of ${resourceName} cannot be read with this schema`,
+									failure
+								),
+								undefined
+							);
+						})
+					: latestOf(id);
 			const found = yield* Effect.forEach(
 				asked,
 				(id) => {
 					const record = held.get(id);
-					return record ? Effect.succeed(record) : latestOf(id);
+					return record ? Effect.succeed(record) : latest(id);
 				},
 				{ concurrency: LOOKUPS_AT_ONCE }
 			);
@@ -978,21 +1012,15 @@ export const readerOf = <N extends string>(
 			return [...listed, ...wanted(inTime).filter(({ key }) => !found.has(key))];
 		});
 
-		const known = Effect.fn(function* (
-			asker: Person,
-			{ ids }: { readonly ids: readonly string[] }
-		) {
-			const records = yield* Effect.forEach(yield* inSight(asker, ids), sinceItsStart, {
+		const known = Effect.fn(function* (asker: Person, { ids, unread }: NamedIds) {
+			const records = yield* Effect.forEach(yield* inSight(asker, ids, unread), sinceItsStart, {
 				concurrency: LOOKUPS_AT_ONCE
 			});
 			return yield* rowsOf(asker, records);
 		});
 
-		const titles = Effect.fn(function* (
-			asker: Person,
-			{ ids }: { readonly ids: readonly string[] }
-		) {
-			const records = yield* inSight(asker, ids);
+		const titles = Effect.fn(function* (asker: Person, { ids, unread }: NamedIds) {
+			const records = yield* inSight(asker, ids, unread);
 			return records.map((record) => {
 				const isWithheld = withheldFrom(sighted, asker, record).includes(listed.title);
 				return { id: record.id, title: isWithheld ? null : titleIn(listed, record) };

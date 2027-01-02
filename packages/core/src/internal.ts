@@ -72,6 +72,7 @@ export {
 	type RecordChecks,
 	type Unfit
 } from './check.ts';
+export { misfitsIn } from './misfit.ts';
 export {
 	addressFields,
 	ALL_ROWS,
@@ -152,8 +153,10 @@ export {
 	referencesIn,
 	followingIn,
 	relationOf,
+	declaredIn,
 	seenIn,
 	storedIn,
+	storedOf,
 	typeFor,
 	unsetOf,
 	type FieldOutline

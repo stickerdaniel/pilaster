@@ -155,7 +155,7 @@ test('code may stand in several languages, and a value that is the same everywhe
 	}
 });
 
-test('a stored record keeps values from before, and only the checks of these kinds step back', () => {
+test('a stored record keeps values from before each check, and not those of another type', () => {
 	const fields = {
 		page: Schema.NullOr(Admin.Url().annotate({ title: 'Page' })),
 		contact: Admin.Email()
@@ -170,10 +170,10 @@ test('a stored record keeps values from before, and only the checks of these kin
 	expect(read(old)).toEqual(old);
 	expect(Schema.encodeUnknownSync(Kept)(old)).toEqual(old);
 	expect(read({ page: null, name: 'A' })).toEqual({ page: null, contact: 'a@b.c', name: 'A' });
-	expect(() => read({ ...old, contact: 'longer' })).toThrow();
-	expect(() => read({ ...old, price: -1 })).toThrow();
+	for (const older of [{ contact: 'longer' }, { price: -1 }, { name: '' }])
+		expect(read({ ...old, ...older })).toEqual({ ...old, ...older });
 	expect(() => read({ ...old, page: 7 })).toThrow();
-	expect(() => read({ ...old, name: '' })).toThrow();
+	expect(() => read({ ...old, name: undefined })).toThrow();
 	expect(Admin.fieldOf('page', Kept.fields.page)).toMatchObject({ kind: 'url', title: 'Page' });
 	expect(takes(fields.page, old.page)).toBe(false);
 });

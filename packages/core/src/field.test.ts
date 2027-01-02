@@ -167,3 +167,11 @@ test.each([
 	const refused = Result.isFailure(input) ? Admin.refusedInputs(Price, input.failure) : [];
 	expect(refused.map(({ message }) => message)).toEqual(messages);
 });
+
+test('a field whose check breaks over an empty text starts without a value', () => {
+	const notX = Schema.makeFilter(
+		(code: string) => (code[0] as string).toUpperCase() !== 'X' || 'X is taken.'
+	);
+	expect(Admin.initialOf(Schema.String.check(notX))).toBeUndefined();
+	expect(Admin.initialOf(Schema.NullOr(Schema.String.check(notX)))).toBeNull();
+});
