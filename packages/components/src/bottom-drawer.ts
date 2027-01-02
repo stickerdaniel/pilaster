@@ -5,7 +5,7 @@ import { cn } from './shadcn/utils.ts';
 const ON_KEYBOARD =
 	'data-[swipe-direction=down]:bottom-(--drawer-keyboard-inset,0px) data-[swipe-axis=y]:[--drawer-content-max-height:min(100dvh-6rem,100dvh-var(--drawer-keyboard-inset,0px)-0.75rem)]';
 const AT_REST = '[--background:var(--popover)] [--drawer-swipe-progress:0]';
-const AS_HIGH_AS_ITS_CONTENT = '[--drawer-content-height:auto]';
+const AS_HIGH_AS_ITS_CONTENT = '[--drawer-content-height:calc-size(auto,round(up,size,1px))]';
 const CLEAR = 'bg-transparent supports-backdrop-filter:backdrop-blur-none';
 
 export const DrawerContent = <Msg>(
