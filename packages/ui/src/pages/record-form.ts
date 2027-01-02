@@ -585,7 +585,7 @@ export const recordFormOf = (
 		const isEdited = before !== undefined && model.drafts[id] !== before;
 		if (model.row && actionIn(model) === kit.update && isEdited) {
 			const owner = ownerOf(entry);
-			const lasting = kit.lastingIn([owner]);
+			const lasting = kit.lastingIn([owner], valuesOf(model.row.record));
 			return [
 				`Was ${textOf(before, model.base.labels[id]) || 'empty'}`,
 				...(lasting === '' ? [] : [lasting])
@@ -1290,7 +1290,7 @@ export const recordFormOf = (
 				const owners = all.flatMap((entry) =>
 					edited.includes(entry.field.id) ? [ownerOf(entry)] : []
 				);
-				const lasting = before && !names ? kit.lastingIn(owners) : '';
+				const lasting = before && !names ? kit.lastingIn(owners, valuesOf(before.row.record)) : '';
 				const offers = made && !opens && live === ofRecord;
 				const waits = opens && isOnItsPage && live === ofRecord;
 				const toastOf = offers ? lastingToast : waits ? openToast : successToast;

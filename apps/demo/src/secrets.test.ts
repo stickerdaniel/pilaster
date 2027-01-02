@@ -67,6 +67,24 @@ test('a changed or removed secret has no Undo, and its value stays', () =>
 		})
 	));
 
+test('the first value of a secret says nothing of a former one, and Undo empties the field again', () =>
+	run(
+		Effect.gen(function* () {
+			const { open, read } = yield* openPost();
+			const emptying = yield* open('/mailboxes/info/edit');
+			yield* emptying.press(remove);
+			yield* emptying.submit('Save');
+
+			const session = yield* open('/mailboxes/info/edit');
+			yield* session.type(input('Recovery code (optional)'), CODE);
+			yield* session.submit('Save');
+			expect(yield* read('recovery')).toBe(CODE);
+			expect(session.root.text()).not.toContain(LASTS);
+			yield* session.press(button('Undo'));
+			expect(yield* read('recovery')).toBeNull();
+		})
+	));
+
 const pickDoor = (session: Session, name: string) =>
 	Effect.andThen(
 		session.press(picker('Door')),

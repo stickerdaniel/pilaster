@@ -324,10 +324,14 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const field = (id: string): AnyBoundField =>
 		(fields[id] ??= withPicture(bound.field(resource, id)));
 
-	const lastingIn = (ids: readonly string[]) =>
-		[...new Set(ids.flatMap((id) => (id in schema.fields ? (field(id).lasting ?? []) : [])))].join(
-			' '
-		);
+	const lastingAt = (id: string, former: Values) => {
+		if (!(id in schema.fields)) return [];
+		const { kind, lasting } = field(id);
+		const isLost = kind === 'secret' && former[id] !== null;
+		return lasting ?? (isLost ? 'Its former value cannot come back.' : []);
+	};
+	const lastingIn = (ids: readonly string[], former: Values) =>
+		[...new Set(ids.flatMap((id) => lastingAt(id, former)))].join(' ');
 
 	const badge = resource.detail
 		.filter((id) => id !== resource.title)
