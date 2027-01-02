@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { SELECT_ICON, SELECT_TEXT } from '../choosing-classes.ts';
+import { SELECT_ICON, SELECT_TEXT } from './choosing-classes.ts';
 import { ChevronDownIcon, Icon } from './icon.ts';
 import { hasChoosing, WholeSelect } from './late-choosing.ts';
 import { Kept, UNTOUCHED, Waiting } from './waiting.ts';

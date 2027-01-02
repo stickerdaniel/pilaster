@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 import type { Html } from 'effect/ui/html';
-import { ExternalLinkIcon, Icon, LinkIcon } from './shadcn/icon.ts';
+import { ExternalLinkIcon, Icon, LinkIcon } from './icon.ts';
 
 export const Destination = Schema.Struct({
 	href: Schema.String,

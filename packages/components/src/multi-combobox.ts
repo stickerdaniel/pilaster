@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { CHIP, CHIP_REMOVE } from '../choosing-classes.ts';
+import { CHIP, CHIP_REMOVE } from './choosing-classes.ts';
 import { Drawn } from './combobox.ts';
 import { Icon, XIcon } from './icon.ts';
 import { hasChoosing, WholeMultiCombobox } from './late-choosing.ts';

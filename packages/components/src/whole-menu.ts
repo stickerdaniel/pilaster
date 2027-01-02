@@ -2,14 +2,14 @@ import * as Schema from 'effect/Schema';
 import { Command, Mount, UiSchema } from 'effect/ui';
 import { Html, HtmlCommand } from 'effect/ui/html';
 import { Menu } from 'effect/ui/kit';
-import { Anchor, anchorLabel } from '../anchor.ts';
-import { KeepSide, OpenSide } from '../keep-side.ts';
-import { Button } from './button.ts';
+import { Anchor, anchorLabel } from './anchor.ts';
+import { KeepSide, OpenSide } from './keep-side.ts';
+import { Button } from './shadcn/button.ts';
 import { MenuEvents, menuFace, MenuProps } from './dropdown-menu.ts';
 import { ExternalLinkIcon, Icon } from './icon.ts';
-import { MENU_ITEM, MENU_POPUP, MENU_POSITIONER, MENU_SEPARATOR } from '../menu-classes.ts';
+import { MENU_ITEM, MENU_POPUP, MENU_POSITIONER, MENU_SEPARATOR } from './menu-classes.ts';
 import { PressAgain, TakeOver } from './take-over.ts';
-import { cn } from './utils.ts';
+import { cn } from './shadcn/utils.ts';
 import { Kept } from './waiting.ts';
 
 const MenuMessage = UiSchema.TaggedEnum({

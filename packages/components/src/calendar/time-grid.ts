@@ -1,7 +1,7 @@
 import * as Effect from 'effect/Effect';
 import { Component, Mount, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { CircleAlertIcon, Icon } from '../shadcn/icon.ts';
+import { CircleAlertIcon, Icon } from '../icon.ts';
 import { cn } from '../shadcn/utils.ts';
 import { wallAt } from './days.ts';
 import { EditTimes } from './edit-times.ts';

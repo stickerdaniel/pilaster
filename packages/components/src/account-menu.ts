@@ -2,10 +2,10 @@ import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Destination } from './anchor.ts';
-import { ChevronsUpDownIcon, Icon } from './shadcn/icon.ts';
-import { hasMenus, WholeAccountMenu } from './shadcn/late-menus.ts';
+import { ChevronsUpDownIcon, Icon } from './icon.ts';
+import { hasMenus, WholeAccountMenu } from './late-menus.ts';
 import { cn } from './shadcn/utils.ts';
-import { Kept, UNTOUCHED, Waiting } from './shadcn/waiting.ts';
+import { Kept, UNTOUCHED, Waiting } from './waiting.ts';
 
 export const AccountEvents = UiSchema.TaggedEnum({ Left: {}, AskedForKeys: {} });
 
