@@ -118,6 +118,23 @@ test('until the source answers a term, only records that match it can be picked'
 		})
 	));
 
+test('a word typed before the first answer stays in sight with the few records that come', () =>
+	run(
+		Effect.gen(function* () {
+			const form = yield* fill('shelfId', { slow: true });
+			const unseen = Locator.inside(Locator.attr('class', 'sr-only'), search('shelf'));
+			yield* form.click(trigger('Shelf'));
+			yield* form.type(search('shelf'), 'nobody');
+			yield* form.wait('2 seconds');
+			yield* form.expect(shown('No matches.')).toExist();
+			yield* form.expect(unseen).toBeAbsent();
+			yield* form.expect(search('shelf')).toHaveValue('nobody');
+			yield* form.type(search('shelf'), '');
+			expect(form.offered()).toEqual(['North wall', 'Reading room', 'Archive']);
+			yield* form.expect(unseen).toExist();
+		})
+	));
+
 test('a source that fails is asked again, and the picker says so meanwhile', () =>
 	run(
 		Effect.gen(function* () {
