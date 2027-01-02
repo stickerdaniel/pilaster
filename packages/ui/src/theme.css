@@ -58,7 +58,6 @@
 	--calendar-tint: 12%;
 	--calendar-tint-hover: 20%;
 	--calendar-text: 85%;
-	--destructive-text: color-mix(in oklab, var(--destructive) 85%, black);
 	--success-text: color-mix(in oklab, var(--success) 85%, black);
 	--warning-text: color-mix(in oklab, var(--warning) 85%, black);
 	--motion-duration-base: 200ms;
@@ -104,7 +103,6 @@
 	--calendar-tint: 22%;
 	--calendar-tint-hover: 32%;
 	--calendar-text: 100%;
-	--destructive-text: var(--destructive);
 	--success-text: var(--success);
 	--warning-text: var(--warning);
 }
@@ -144,7 +142,6 @@
 	--color-success: var(--success);
 	--color-warning: var(--warning);
 	--color-chart: var(--chart);
-	--color-destructive-text: var(--destructive-text);
 	--color-success-text: var(--success-text);
 	--color-warning-text: var(--warning-text);
 }
@@ -235,12 +232,6 @@
 
 @utility transition-control-colors {
 	transition-property: color, background-color, border-color, box-shadow;
-	transition-timing-function: var(--default-transition-timing-function);
-	transition-duration: var(--default-transition-duration);
-}
-
-@utility transition-field-colors {
-	transition-property: color, box-shadow;
 	transition-timing-function: var(--default-transition-timing-function);
 	transition-duration: var(--default-transition-duration);
 }

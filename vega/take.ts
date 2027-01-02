@@ -45,10 +45,11 @@ const camel = (name: string) =>
 
 const pick = (takes: readonly string[], found: ReadonlyMap<string, string>) => {
 	const picked: Classes = {};
-	for (const name of takes) {
+	for (const take of takes) {
+		const [name = '', alias = name] = take.split(' as ');
 		const text = found.get(name);
 		if (text === undefined) throw new Error(`shadcn has no classes for ${name}`);
-		const [first = '', ...rest] = name.split('.');
+		const [first = '', ...rest] = alias.split('.');
 		const last = rest.pop();
 		if (last === undefined) {
 			picked[camel(first)] = text;

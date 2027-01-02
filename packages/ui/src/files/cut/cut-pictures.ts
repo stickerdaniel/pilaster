@@ -497,6 +497,7 @@ export const CutPictures = Html.component({
 						h.span.class('mr-1 font-medium').attr('aria-hidden', 'true').children('Size'),
 						step(MinusIcon, 'Smaller', -SIZE_STEP, share < 0.5),
 						Slider(h, {
+							class: 'mx-2 min-w-0 flex-1',
 							label: 'Size',
 							text: `${width} × ${height} pixels`,
 							value: Math.round(share),

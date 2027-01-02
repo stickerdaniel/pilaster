@@ -49,7 +49,7 @@ export const cellsFoot = <Msg>(
 			lost &&
 				h.p
 					.key('lost')
-					.class('text-sm text-destructive-text')
+					.class('text-sm text-destructive')
 					.attr('role', 'alert')
 					.children('The editor did not arrive. Reload the page to try again.'),
 			unsaved > 0 &&

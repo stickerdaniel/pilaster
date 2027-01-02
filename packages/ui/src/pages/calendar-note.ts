@@ -43,7 +43,7 @@ export const CalendarNote = <Msg>(
 			})
 				.attrs({ role: 'group', 'aria-label': 'Not moved', 'aria-modal': undefined })
 				.children(
-					h.p.class('text-pretty text-destructive-text').attr('role', 'alert').children(reason),
+					h.p.class('text-pretty text-destructive').attr('role', 'alert').children(reason),
 					onAgain !== undefined &&
 						h.div.children(
 							Button(h, {

@@ -15,7 +15,7 @@ import {
 } from './combobox.ts';
 import { CheckIcon, Icon, SearchIcon } from './icon.ts';
 import { PressAgain, TakeOver } from './take-over.ts';
-import { TRIGGER } from './trigger-classes.ts';
+import { TRIGGER } from '../choosing-classes.ts';
 import { Kept } from './waiting.ts';
 
 const ComboboxMessage = UiSchema.TaggedEnum({

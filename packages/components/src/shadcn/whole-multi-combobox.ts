@@ -4,12 +4,11 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
 import { isFoundBy, wholeFirst } from '#repo/core/internal';
-import { BOX, CHIP, MULTI_INPUT } from './choosing-classes.ts';
+import { CHIP, CHIP_INPUT, CHIP_REMOVE, CHIPS } from '../choosing-classes.ts';
 import { ItemDetail, NEW } from './combobox.ts';
 import { CheckIcon, Icon, XIcon } from './icon.ts';
 import { MultiComboboxEvents, MultiComboboxProps } from './multi-combobox.ts';
 import { PressAgain, TakeOver } from './take-over.ts';
-import { CHIP_REMOVE } from './trigger-classes.ts';
 import { cn } from './utils.ts';
 import { Kept } from './waiting.ts';
 import { ComboboxPopup } from './whole-combobox.ts';
@@ -119,7 +118,7 @@ export const WholeMultiCombobox = Html.component({
 					.onMount(TakeOver({ id, kept: h.props.kept }))
 					.children(
 						combobox
-							.chips(h.div.class(BOX))
+							.chips(h.div.class(CHIPS))
 							.attrs({
 								id: box,
 								'data-slot': 'combobox-chips',
@@ -131,7 +130,7 @@ export const WholeMultiCombobox = Html.component({
 								chosen.map(({ value, label, lang }) =>
 									combobox
 										.chip({
-											element: h.div.class(cn(CHIP, !readonly && 'pr-0')),
+											element: h.div.class(CHIP),
 											value
 										})
 										.key(value)
@@ -144,11 +143,15 @@ export const WholeMultiCombobox = Html.component({
 														element: h.button.class(CHIP_REMOVE),
 														value
 													})
-													.attr('aria-label', `Remove ${label}`)
-													.children(Icon(h, XIcon, 'size-3.5'))
+													.attrs({
+														'data-slot': 'combobox-chip-remove',
+														'aria-label': `Remove ${label}`
+													})
+													.children(Icon(h, XIcon))
 										)
 								),
-								combobox.input(h.input.class(MULTI_INPUT)).attrs({
+								combobox.input(h.input.class(CHIP_INPUT)).attrs({
+									'data-slot': 'combobox-chip-input',
 									form: 'none',
 									'aria-invalid': invalid ? 'true' : undefined,
 									'aria-describedby': describedBy,

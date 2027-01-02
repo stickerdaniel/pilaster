@@ -1,120 +1,21 @@
-import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { Badge } from './badge.ts';
-import { CLASHES, ClashNote, MarkedClash, type Clash } from './clash.ts';
 import { cn } from './utils.ts';
+import { fieldDescription, fieldError, fieldLabel, fieldVariants } from './vega/field.ts';
+import { label } from './vega/label.ts';
 
-interface Notes<Msg> {
-	readonly id: string;
-	readonly help?: string | undefined;
-	readonly error?: string | undefined;
-	readonly repeats?: boolean | undefined;
-	readonly reserved?: readonly string[] | undefined;
-	readonly clash?: Clash<Msg> | undefined;
+interface Look {
+	readonly class?: string | undefined;
 }
 
-interface FieldOptions<Msg> extends Notes<Msg> {
-	readonly label: string;
-	readonly language?: string | undefined;
-	readonly optional?: boolean;
-	readonly isGroup?: boolean;
-	readonly missing?: boolean;
-	readonly left?: number | undefined;
-	readonly read?: string | undefined;
-	readonly bare?: boolean | undefined;
-}
+export const FieldRoot = <Msg>(h: Html.H<Msg>, options: Look = {}) =>
+	h.div
+		.class(cn(fieldVariants.base, fieldVariants.orientation.vertical, options.class))
+		.attr('data-slot', 'field');
 
-export const labelOf = (id: string) => `${id}-label`;
-export const noteOf = (id: string) => `${id}-note`;
-export const leftOf = (id: string) => `${id}-left`;
+export const fieldLabelClass = cn(label, fieldLabel);
 
-const NOTE = 'col-start-1 row-start-1 text-sm text-pretty wrap-anywhere';
+export const FieldDescription = <Msg>(h: Html.H<Msg>, options: Look = {}) =>
+	h.p.class(cn(fieldDescription, options.class)).attr('data-slot', 'field-description');
 
-export const FieldNotes = <Msg>(
-	h: Html.H<Msg>,
-	{ id, help, error, repeats, reserved = [], clash }: Notes<Msg>
-) => {
-	const said = clash?.text ?? error;
-	if (said === undefined && help === undefined && reserved.length === 0) return false;
-	const how = { id: noteOf(id), tells: !repeats };
-	const note = clash
-		? error === undefined
-			? h.div
-					.class('col-start-1 row-start-1')
-					.attr('data-clash', '')
-					.children(MarkedClash(h, clash, how))
-			: h.div.class(`${NOTE} text-destructive`).children(ClashNote(h, clash, how))
-		: error !== undefined
-			? h.p
-					.class(`${NOTE} text-destructive`)
-					.attrs({ id: noteOf(id), role: repeats ? undefined : 'alert' })
-					.children(error)
-			: help !== undefined &&
-				h.p.class(`${NOTE} text-muted-foreground`).id(noteOf(id)).children(help);
-	return h.div.class('grid grid-cols-1').children(
-		note,
-		reserved
-			.filter((each) => said !== undefined || each !== help)
-			.map((each) => h.p.class(`${NOTE} invisible`).children(each))
-	);
-};
-
-export const MissingBadge = <Msg>(h: Html.H<Msg>) =>
-	Badge(h, { variant: 'warning' }).attr('data-slot', 'missing').children('Missing');
-
-const lettersLeft = (left: number) =>
-	`${Math.abs(left).toLocaleString('en')} ${Math.abs(left) === 1 ? 'character' : 'characters'} ${left < 0 ? 'too many' : 'left'}`;
-
-export const Field = <Msg, R = never>(
-	h: Html.H<Msg>,
-	{ label, language, optional, isGroup, missing, left, read, bare, ...notes }: FieldOptions<Msg>,
-	...control: View.Children<Msg, R>
-) => {
-	if (bare)
-		return h.div
-			.class('contents')
-			.attr('data-slot', 'field')
-			.children(
-				h.label
-					.class('sr-only')
-					.attrs({ id: labelOf(notes.id), for: notes.id })
-					.children(label),
-				...control
-			);
-	const about = [language, optional === true && 'optional'].filter(Boolean).join(', ');
-	return h.div
-		.class(
-			cn(
-				'relative flex min-w-0 flex-col gap-3',
-				notes.error === undefined && notes.clash && CLASHES
-			)
-		)
-		.attr('data-slot', 'field')
-		.children(
-			h.div.class('flex items-baseline justify-between gap-3').children(
-				(isGroup === true ? h.span : h.label.attr('for', notes.id))
-					.class('w-fit text-sm leading-snug font-medium')
-					.attrs({ id: labelOf(notes.id) })
-					.children(
-						label,
-						about !== '' &&
-							h.span.class('font-normal text-muted-foreground').children(` (${about})`)
-					),
-				missing === true
-					? h.span.class('-my-1').id(leftOf(notes.id)).children(MissingBadge(h))
-					: (read ?? left) !== undefined &&
-							h.span
-								.class(
-									cn(
-										'shrink-0 text-xs text-muted-foreground tabular-nums',
-										left !== undefined && left < 0 && 'text-destructive'
-									)
-								)
-								.id(leftOf(notes.id))
-								.attr('aria-live', read === undefined ? undefined : 'polite')
-								.children(read ?? lettersLeft(left ?? 0))
-			),
-			...control,
-			FieldNotes(h, notes)
-		);
-};
+export const FieldError = <Msg>(h: Html.H<Msg>, options: Look = {}) =>
+	h.div.class(cn(fieldError, options.class)).attr('data-slot', 'field-error');

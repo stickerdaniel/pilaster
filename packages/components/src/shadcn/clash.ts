@@ -89,7 +89,7 @@ export const MarkedClash = <Msg>(
 	how?: { readonly id?: string | undefined; readonly tells?: boolean }
 ) =>
 	h.div
-		.class('flex gap-2 text-sm')
+		.class('flex gap-2 text-sm leading-normal')
 		.children(
 			Icon(h, UserPenIcon, 'mt-0.5 size-4 shrink-0 text-warning-text'),
 			h.div.class('min-w-0 flex-1').children(ClashNote(h, clash, how))

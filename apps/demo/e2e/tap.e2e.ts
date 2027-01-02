@@ -72,6 +72,30 @@ for (const { what, path, name, person, opens, look } of [
 		await context.close();
 	});
 
+test('a press below the cross of a tag on a touch screen takes the tag away', async ({
+	browser,
+	start
+}) => {
+	const context = await browser.newContext({
+		viewport: { width: 390, height: 844 },
+		hasTouch: true
+	});
+	const page = await context.newPage();
+	const [repair] = set.repairs;
+	const { settled } = await open(page, await start(few), { path: `/repairs/${repair?.id}/edit` });
+	await settled();
+	const crosses = page.getByRole('toolbar', { name: 'Tags' }).getByRole('button');
+	await expect(crosses).toHaveCount(repair?.tags.length ?? 0);
+	await crosses.first().scrollIntoViewIfNeeded();
+	const box = await crosses.first().boundingBox();
+	if (!box) throw new Error('nothing is shown there');
+	expect(box.height).toBe(24);
+	await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 15);
+	await expect(crosses).toHaveCount((repair?.tags.length ?? 0) - 1);
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+	await context.close();
+});
+
 test('a menu stays open when a person holds the mouse beside its icon', async ({
 	browser,
 	start

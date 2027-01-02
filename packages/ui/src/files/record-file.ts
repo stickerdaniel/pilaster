@@ -83,7 +83,7 @@ export const recordFileOf = (kit: Kit) => {
 							.children(Icon(h, DownloadIcon))
 				),
 				failure !== '' &&
-					h.p.class('text-sm text-destructive-text').attr('role', 'alert').children(failure)
+					h.p.class('text-sm text-destructive').attr('role', 'alert').children(failure)
 			);
 		}
 	});

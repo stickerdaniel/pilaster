@@ -464,7 +464,7 @@ export const ViewBar = Html.component({
 							.class(
 								cn(
 									'flex min-h-10 w-full items-center gap-2 rounded-md px-2 text-left outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
-									value === 'remove' && 'text-destructive-text'
+									value === 'remove' && 'text-destructive'
 								)
 							)
 							.attr('type', 'button')

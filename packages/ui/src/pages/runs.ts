@@ -369,7 +369,7 @@ export const runRowOf = (kitOf: KitOf) => {
 				trouble !== null &&
 				h.p
 					.key('trouble')
-					.class('mt-2 text-pretty text-destructive-text')
+					.class('mt-2 text-pretty text-destructive')
 					.attr('role', 'alert')
 					.children(TROUBLES[trouble]);
 			const row = h.li

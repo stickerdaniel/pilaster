@@ -10,13 +10,62 @@
 				"buttonVariants.size.default",
 				"buttonVariants.size.sm",
 				"buttonVariants.size.icon",
-				"buttonVariants.size.icon-sm"
+				"buttonVariants.size.icon-sm",
+				"buttonVariants.size.icon-xs"
 			],
-			"digest": "28834d59f2ebc384aa627dc7d7573fc64d622a8cc6bddccd4b90edee327879be"
+			"digest": "1aef7f030b7a66339c8cda811d61d8ce6088da00a02820b396f130c88da6f014"
+		},
+		"checkbox": {
+			"takes": ["checkbox", "checkbox-indicator"],
+			"digest": "b6a6a297ed3c9fa7956ae73670eb83529c3a527d179d6a84abed3a2d5f1d2b70"
+		},
+		"combobox": {
+			"takes": ["combobox-chips", "combobox-chip", "combobox-chip-remove", "combobox-chip-input"],
+			"digest": "86a2ca50f3d942838e78d2e11c1ac9c13625dbdaeb7034f9d81b112f8759682c"
 		},
 		"dialog": {
 			"takes": ["dialog-overlay", "dialog-content"],
 			"digest": "e8ceca0e76f0f621d7f65a60e10ec81458742f184309ceb25665acccaf4c939a"
+		},
+		"field": {
+			"takes": [
+				"fieldVariants.base",
+				"fieldVariants.orientation.vertical",
+				"field-label",
+				"field-description",
+				"field-error"
+			],
+			"digest": "db956cad0cd78a4f7b5881434924aa84454de6cc39fa1ab1d21f3949120ce13f"
+		},
+		"input": {
+			"takes": ["input"],
+			"digest": "50c675d6cfda7f5da0a2736ab008be82ccb38e2548ff7c79e1c6b79ce262f527"
+		},
+		"label": {
+			"takes": ["label"],
+			"digest": "2f3d0fd06654754f5b56ea55e7b7c6f5ee47ab36f4258bcfd7b55d25653c8263"
+		},
+		"native-select": {
+			"takes": [
+				"native-select-wrapper",
+				"native-select",
+				"native-select-icon",
+				"native-select-option"
+			],
+			"digest": "0b8d784fedc14f2612c112d26d6c87ac20476d5c9e99b5ea3d4919e79a6591c5"
+		},
+		"radio-group": {
+			"takes": [
+				"radio-group",
+				"radio-group-item",
+				"radio-group-indicator",
+				"span as radioGroupDot"
+			],
+			"digest": "2a12967bed34fa81aef48c4e42123c3f07f44ae3366d4a066c8f0a80bb23e989"
+		},
+		"select": {
+			"takes": ["select-trigger", "select-value", "iconPlaceholder as selectIcon"],
+			"digest": "81786e93d9cbe43185a3dd834b3c9320020a612dece4b74e83bdbf5cad33239e"
 		},
 		"sheet": {
 			"takes": ["sheet-overlay", "sheet-content"],
@@ -25,6 +74,24 @@
 		"skeleton": {
 			"takes": ["skeleton"],
 			"digest": "a9f8ac6d5d7eb64a05473b333077e56a0440a2204567d4ce5476505dddf7b5ab"
+		},
+		"slider": {
+			"takes": [
+				"slider",
+				"control as sliderControl",
+				"slider-track",
+				"slider-range",
+				"slider-thumb"
+			],
+			"digest": "1852e424aa643baa2747540a3e926142ddabfd01b2c27bd9b1092d36f19f3918"
+		},
+		"switch": {
+			"takes": ["switch as switchRoot", "switch-thumb"],
+			"digest": "8d584247627437bb5c08ef2d4f1b34d6ba10b2220979a073ab81785c9daf74f2"
+		},
+		"textarea": {
+			"takes": ["textarea"],
+			"digest": "7a942a75baa251a899de032e2cbcd5509e1c1a8de41790bd89647d3e6473be79"
 		}
 	},
 	"styles": {
@@ -33,13 +100,12 @@
 			"@custom-variant data-closed",
 			"@custom-variant data-checked",
 			"@custom-variant data-unchecked",
-			"@custom-variant data-selected",
 			"@custom-variant data-disabled",
 			"@custom-variant data-active",
 			"@custom-variant data-horizontal",
 			"@custom-variant data-vertical",
 			"@utility no-scrollbar"
 		],
-		"digest": "3bc5d0f6c09436572a4d8dbddef3cf21172627f9375c766d81cb94f6eec5e363"
+		"digest": "6ba37ee3f06cf1ac464281b7dac4266c7b0aa6548d6a8717e6edd5023d59999d"
 	}
 }

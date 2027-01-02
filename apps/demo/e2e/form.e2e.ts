@@ -669,6 +669,24 @@ test('on a phone the sheet scrolls its inputs alone, and the pickers work by tou
 	await context.close();
 });
 
+for (const path of ['/locations/new', '/parts/new', `/repairs/${set.repairs[0]?.id}/edit`])
+	test(`a phone stays at its zoom in each field of ${path.split('/')[1]}`, async ({
+		page,
+		start: serve
+	}) => {
+		await page.setViewportSize(PHONE);
+		const { settled } = await open(page, await serve(few), { path });
+		await settled();
+		const sizes = await page
+			.getByRole('main')
+			.locator('input:not([type=checkbox], [type=file]), textarea, select')
+			.evaluateAll((fields) =>
+				fields.map((field) => Number.parseFloat(getComputedStyle(field).fontSize))
+			);
+		expect(sizes.length).toBeGreaterThan(2);
+		expect(Math.min(...sizes)).toBeGreaterThanOrEqual(16);
+	});
+
 test('one digit too many in the year keeps the form, and the corrected date is saved', async ({
 	page,
 	start: serve,

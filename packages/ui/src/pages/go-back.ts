@@ -557,7 +557,7 @@ export const goBackOf = (kit: Kit) => {
 						: h.p
 								.key('reason')
 								.id(entry ? noteOf(h.id(id)) : note)
-								.class('col-[3/-1] pt-4 pr-2.5 text-pretty text-destructive-text')
+								.class('col-[3/-1] pt-4 pr-2.5 text-pretty text-destructive')
 								.attr('role', 'alert')
 								.children(trouble.message)),
 				told.length > 0 &&

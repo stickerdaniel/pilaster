@@ -292,7 +292,7 @@ export const FileRow = <Msg, R = never>(
 			.class('flex items-center justify-between gap-3')
 			.children(
 				h.p
-					.class('text-sm text-pretty text-destructive-text')
+					.class('text-sm text-pretty text-destructive')
 					.attr('role', 'alert')
 					.children(h.span.class('sr-only').children(`${name}: `), state.reason),
 				_tag === 'Failed' &&
@@ -313,7 +313,7 @@ export const FileRow = <Msg, R = never>(
 		.class(
 			cn(
 				'relative grid shrink-0 place-content-center overflow-hidden rounded-sm bg-muted text-muted-foreground after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-border',
-				_tag === 'Refused' && 'bg-destructive/10 text-destructive-text',
+				_tag === 'Refused' && 'bg-destructive/10 text-destructive',
 				_tag !== 'There' && '[&_:is(canvas,img)]:opacity-55',
 				_tag === 'Removed' && '[&_:is(canvas,img)]:grayscale',
 				onCut === undefined ? cn('row-start-1', at.col, side) : 'size-full'
@@ -398,10 +398,7 @@ export const FileRow = <Msg, R = never>(
 								.children(ClippedText(h, name)),
 							h.span
 								.class(
-									cn(
-										'text-xs text-muted-foreground tabular-nums',
-										isWrong && 'text-destructive-text'
-									)
+									cn('text-xs text-muted-foreground tabular-nums', isWrong && 'text-destructive')
 								)
 								.children(line),
 							(_tag === 'Waiting' || _tag === 'Sending' || _tag === 'Failed') &&

@@ -2,11 +2,10 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema, type Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Select as SelectPrimitive, type SelectItem } from 'effect/ui/kit';
-import { SELECT_TEXT } from './choosing-classes.ts';
+import { SELECT_ICON, SELECT_TEXT, TRIGGER } from '../choosing-classes.ts';
 import { CheckIcon, ChevronDownIcon, Icon } from './icon.ts';
 import { SelectEvents, SelectProps } from './select.ts';
 import { PressAgain, TakeOver } from './take-over.ts';
-import { TRIGGER } from './trigger-classes.ts';
 import { Kept } from './waiting.ts';
 
 const SelectMessage = UiSchema.TaggedEnum({
@@ -123,7 +122,7 @@ export const WholeSelect = Html.component({
 							})
 							.children(
 								select.value(h.span.class(SELECT_TEXT)).attr('data-slot', 'select-value'),
-								Icon(h, ChevronDownIcon, 'text-muted-foreground')
+								Icon(h, ChevronDownIcon, SELECT_ICON)
 							),
 						SelectContent(h, select, h.props.items)
 					)

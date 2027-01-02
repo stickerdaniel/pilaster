@@ -347,7 +347,7 @@ const fileInputOf = (kit: Kit) => {
 					}),
 					askForParts(h, asked, { cuts, most }, Message.Cut),
 					failure !== '' &&
-						h.p.class('text-sm text-destructive-text').attr('role', 'alert').children(failure),
+						h.p.class('text-sm text-destructive').attr('role', 'alert').children(failure),
 					h.p.class('sr-only').attr('role', 'status').children(said)
 				);
 		}

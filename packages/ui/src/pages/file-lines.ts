@@ -449,10 +449,7 @@ const fileLineOf = (kit: Kit) => {
 					}),
 					askForParts(h, asked, { cuts, most: size }, LineMessage.Cut),
 					failure !== '' &&
-						h.p
-							.class('px-3 pb-3 text-sm text-destructive-text')
-							.attr('role', 'alert')
-							.children(failure),
+						h.p.class('px-3 pb-3 text-sm text-destructive').attr('role', 'alert').children(failure),
 					isSaved &&
 						fullView(
 							h,

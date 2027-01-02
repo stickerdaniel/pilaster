@@ -128,7 +128,7 @@ export const pictureViewOf = (kit: Whole) =>
 							),
 						failure !== '' &&
 							h.p
-								.class('shrink-0 border-t px-4 py-3 text-destructive-text')
+								.class('shrink-0 border-t px-4 py-3 text-destructive')
 								.attr('role', 'alert')
 								.children(failure),
 						h.div.class('shrink-0 border-t p-4 md:hidden').children(save('h-10 w-full'))

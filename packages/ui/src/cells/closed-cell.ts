@@ -62,8 +62,7 @@ export const typedOver = <Row extends AnyRow>(kit: Kit, row: Row, cell: Cell): R
 const signOf = <Msg>(h: Html.H<Msg>, cell: Cell, side: string) => {
 	const { stands, late } = cell;
 	if (stands === 'taken') return Icon(h, UserPenIcon, cn(MARK, side, 'text-warning-text'));
-	if (stands === 'refused')
-		return Icon(h, CircleAlertIcon, cn(MARK, side, 'text-destructive-text'));
+	if (stands === 'refused') return Icon(h, CircleAlertIcon, cn(MARK, side, 'text-destructive'));
 	if (stands === 'saved') return Icon(h, CheckIcon, 'size-3.5 shrink-0 text-success-text');
 	return Icon(h, CircleDashedIcon, cn('size-3.5 shrink-0 text-muted-foreground', !late && LATE));
 };

@@ -13,7 +13,6 @@ const STYLE = `
 	--destructive: oklch(0.577 0.245 27.325);
 	--warning: oklch(0.554 0.135 66.442);
 	--border: oklch(0.92 0.004 286.32);
-	--destructive-text: color-mix(in oklab, var(--destructive) 85%, black);
 	--warning-text: color-mix(in oklab, var(--warning) 85%, black);
 	--tint: 10%;
 }
@@ -28,7 +27,6 @@ const STYLE = `
 		--destructive: oklch(0.704 0.191 22.216);
 		--warning: oklch(0.795 0.184 86.047);
 		--border: oklch(1 0 0 / 10%);
-		--destructive-text: var(--destructive);
 		--warning-text: var(--warning);
 		--tint: 20%;
 	}
@@ -52,7 +50,7 @@ dl { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px;
 dl div { display: flex; flex-direction: column-reverse; justify-content: flex-end; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
 dt { color: var(--muted-foreground); }
 dd { font-size: 24px; line-height: 32px; font-weight: 600; font-variant-numeric: tabular-nums; }
-dd.opens { color: var(--destructive-text); }
+dd.opens { color: var(--destructive); }
 dd.closes { color: var(--warning-text); }
 .frame { border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
@@ -62,7 +60,7 @@ td { padding: 10px 8px; vertical-align: top; white-space: pre-line; overflow-wra
 tbody tr { border-top: 1px solid var(--border); }
 .badges { display: flex; flex-wrap: wrap; gap: 4px; }
 .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 26px; background: var(--secondary); color: var(--secondary-foreground); font-size: 12px; font-weight: 500; white-space: nowrap; }
-.badge.opens { background: color-mix(in oklab, var(--destructive) var(--tint), transparent); color: var(--destructive-text); }
+.badge.opens { background: color-mix(in oklab, var(--destructive) var(--tint), transparent); color: var(--destructive); }
 .badge.closes { background: color-mix(in oklab, var(--warning) var(--tint), transparent); color: var(--warning-text); }
 @media (max-width: 1023px) {
 	main { gap: 32px; padding: 24px 16px; }
