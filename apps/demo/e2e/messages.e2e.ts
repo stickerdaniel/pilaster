@@ -265,7 +265,7 @@ test('a person reaches a list and a question that open over a panel', async ({ p
 	await settled();
 	const openPanel = await planOnAll(page);
 	await openPanel();
-	const panel = page.getByRole('dialog', { name: 'Your actions' });
+	const panel = page.getByRole('dialog', { name: 'Your actions', includeHidden: true });
 	await button(page, 'Columns').click();
 	const columns = page.getByRole('dialog', { name: 'Columns' });
 	const hidden = columns
