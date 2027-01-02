@@ -302,6 +302,7 @@ The form says which record it copies, and nothing is stored before the person sa
 | a value from a default that `Effect.sync` makes for each record, such as a code or a time, in a part too | what every new record or part starts with                                  |
 | a slug, a file or a picture, in a part too                                                               | an empty field                                                             |
 | a value that [one record alone](fields.md#one-value-one-record) may have                                 | an empty field                                                             |
+| values that are [unique together](fields.md#several-fields-together)                                     | the same values. The person changes one of them before they save           |
 | parts whose `title` is a file, such as the pictures of a product                                         | no part                                                                    |
 | a field that is [hidden](rights.md) or read only, and a relation that a rule hides on some records       | the value every new record starts with                                     |
 
