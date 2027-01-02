@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { atNow, block, CALENDAR, drawnWeek, fromNow } from './calendar.ts';
-import { holdBack, open, standsStill, tabTo, test, type Demo } from './demo.ts';
+import { dialogIn, holdBack, open, standsStill, tabTo, test, type Demo } from './demo.ts';
 
 test.use({ timezoneId: 'Europe/Berlin', viewport: { width: 1440, height: 900 } });
 
@@ -329,7 +329,7 @@ test('a member finds no way to book, and the reception books but edits nothing',
 	await block(page, /^Client visit, Loft, Monday/).focus();
 	await page.keyboard.press('e');
 	await page.keyboard.press('Delete');
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await pressAt(day(page, '2026-12-30'), 14.2);
 	await expect(form(page)).toBeVisible();
 	expect(visited.filter((url) => url.includes('/edit'))).toEqual([]);

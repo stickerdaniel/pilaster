@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { openBoard, test } from './demo.ts';
+import { dialogIn, openBoard, test } from './demo.ts';
 
 const open = (page: Page, path: string) => openBoard(page, path, 'e2e/workshop.html');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -128,7 +128,7 @@ test('a rental from the page of a kind starts with the values of this kind', asy
 	await expect(input(page, 'Price')).toHaveValue('20');
 	expect(new Set(await asked(page))).toEqual(new Set(['boat']));
 	await page.keyboard.press('Escape');
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await button(page, 'New rental').click();
 	await input(page, 'Name').fill('Lake');
 	await expect(input(page, 'Longest')).toHaveValue('90');
