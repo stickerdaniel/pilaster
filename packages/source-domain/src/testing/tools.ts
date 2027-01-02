@@ -91,8 +91,22 @@ const Renamed = Schema.Struct({
 export const SEALED = 'Sealed';
 const stateOf = <const S extends string>(states: readonly ['new', ...S[]]) =>
 	Schema.Literals(states).pipe(Schema.withDecodingDefaultKey(Effect.succeed('new' as const)));
+const startsWith = (word: string) =>
+	Schema.makeFilter(
+		({ name }: { readonly name: string }) => name.startsWith(word) || `Name the file ${word}.`
+	);
 const RELEASES = {
 	first: { schema: Tool, version: 0 },
+	strict: {
+		schema: Schema.Struct({
+			...Tool.fields,
+			manual: Schema.NullOr(
+				Admin.Attachment({ accept: ['application/pdf'], most: 500 }).check(startsWith('Manual'))
+			),
+			photo: Schema.NullOr(Admin.Picture({ most: '1 MB' }).check(startsWith('Photo')))
+		}),
+		version: 0
+	},
 	renamed: { schema: Renamed, version: 1 },
 	used: { schema: Schema.Struct({ ...Tool.fields, state: stateOf(['new', 'used']) }), version: 2 },
 	broken: {

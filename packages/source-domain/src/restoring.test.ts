@@ -136,10 +136,10 @@ test('a record stays archived while the record it refers to is archived, and the
 		})
 	));
 
-test('a record that breaks a check of today stays archived, and the answer names the check', () =>
+test('a record from before a check comes back with its old values', () =>
 	run(
 		Effect.gen(function* () {
-			const { ada, as, context } = yield* stocked;
+			const { ada, context } = yield* stocked;
 			const labels = yield* Effect.provideContext(Labels.from, context);
 			const by = { id: 'ada', name: 'Ada' };
 			const loud = { id: 'horn', name: 'Loud', tone: 'calm' };
@@ -151,15 +151,17 @@ test('a record that breaks a check of today stays archived, and the answer names
 				],
 				{ commandId: 'earlier' }
 			);
-			const refused = yield* Effect.flip(ada.client.RestoreLabel({ id: 'horn' }));
-			expect(refused).toMatchObject({ _tag: 'RecordUnfit' });
-			expect(textOf(restoreOf(Labels), refused)).toBe(
-				'Loud is not calm. Nobody can change an archived label, so create a new one.'
-			);
-			const pia = yield* as('pia');
-			const unread = yield* Effect.flip(pia.client.RestoreLabel({ id: 'horn' }));
-			expect(unread).toMatchObject({ problems: [{ fields: [], text: null }] });
-			expect((yield* labels.get('horn'))?.record).toMatchObject({ archived: true, revision: 2 });
+			yield* ada.client.RestoreLabel({ id: 'horn' });
+			expect((yield* labels.get('horn'))?.record).toEqual({
+				...loud,
+				revision: 3,
+				archived: false
+			});
+			expect(
+				yield* Effect.flip(
+					ada.client.UpdateLabel({ id: 'horn', revision: 3, changes: { name: 'L'.repeat(20) } })
+				)
+			).toMatchObject({ _tag: 'RecordUnfit' });
 		})
 	));
 
@@ -353,17 +355,11 @@ test('a run restores every archived record, and names the ones that the rules of
 				}),
 				Effect.timeout('20 seconds')
 			);
-			expect(answer).toMatchObject({ action: 'Restore', done: 12 });
-			expect(answer.leftOut.map(({ text, records }) => [records[0]?.title, text])).toEqual(
-				expect.arrayContaining([
-					[
-						'Blank',
-						'Title: A poster needs a title. Nobody can change an archived poster, so create a new one.'
-					],
-					['Poster 13', 'Rack: The record named here is archived. Restore that one first.']
-				])
-			);
-			expect(yield* client.PosterCount(everything)).toBe(12);
+			expect(answer).toMatchObject({ action: 'Restore', done: 13 });
+			expect(answer.leftOut.map(({ text, records }) => [records[0]?.title, text])).toEqual([
+				['Poster 13', 'Rack: The record named here is archived. Restore that one first.']
+			]);
+			expect(yield* client.PosterCount(everything)).toBe(13);
 			const found = yield* client.PosterDetails({ id: 'poster-0' });
 			expect(found?.history.map(({ title }) => title)).toEqual(['Restored', 'Archived']);
 		})

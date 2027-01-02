@@ -4,7 +4,6 @@ import * as Latch from 'effect/Latch';
 import * as Schedule from 'effect/Schedule';
 import { journalFor, lookOf, type Look } from './filled.ts';
 import type { Listed } from './origin.ts';
-import { withStoreOfGuards } from './reader.ts';
 import { STILL_FILLS, WhileFilling } from './standing.ts';
 import { openEventsInMemory } from './store.ts';
 import { whole } from './whole-live.ts';
@@ -56,7 +55,10 @@ const lookFor = (listed: Listed, look: Look, wait: Wait) => {
 	);
 };
 
-const isFullWithin = Effect.fnUntraced(function* (listed: Listed, patience: Effect.Effect<number>) {
+export const isFull = Effect.fnUntraced(function* (
+	listed: Listed,
+	patience: Effect.Effect<number> = Effect.succeed(PATIENCE)
+) {
 	const manner = yield* WhileFilling;
 	if (manner === 'passes' || (yield* openEventsInMemory)) return true;
 	const { look } = yield* lookOf(listed);
@@ -79,6 +81,3 @@ const isFullWithin = Effect.fnUntraced(function* (listed: Listed, patience: Effe
 	if (left > 0) yield* Effect.timeoutOption(wait.full.await, left);
 	return Latch.isOpen(wait.full);
 });
-
-export const isFull = (listed: Listed, patience = Effect.succeed(PATIENCE)) =>
-	withStoreOfGuards(isFullWithin(listed, patience));

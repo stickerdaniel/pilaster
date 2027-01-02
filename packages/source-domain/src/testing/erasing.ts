@@ -24,12 +24,16 @@ export interface Serving extends Release {
 	readonly hold?: Seams['hold'];
 	readonly heard?: string[];
 	readonly onRunner?: boolean;
-	readonly before?: (step: Step) => Effect.Effect<void>;
+	readonly before?: (step: Step, aggregate?: string) => Effect.Effect<void>;
 	readonly fillsTables?: boolean;
 }
 
-const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boolean) => {
-	const each = <Rows extends object>(rows: Rows, names: Readonly<Partial<Record<string, Step>>>) =>
+const steppedBy = (before: NonNullable<Serving['before']>, fillsTables: boolean) => {
+	const each = <Rows extends object>(
+		rows: Rows,
+		names: Readonly<Partial<Record<string, Step>>>,
+		aggregate?: string
+	) =>
 		new Proxy(rows, {
 			get: (_, method: string) => {
 				const call = rows[method as keyof Rows] as (...args: unknown[]) => Effect.Effect<unknown>;
@@ -37,7 +41,7 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 				return step
 					? (...args: unknown[]) =>
 							Effect.andThen(
-								before(step),
+								before(step, aggregate),
 								Effect.suspend(() => call(...args))
 							)
 					: call;
@@ -62,7 +66,8 @@ const steppedBy = (before: (step: Step) => Effect.Effect<void>, fillsTables: boo
 					journalOf: (aggregate) =>
 						Effect.map(
 							journalOf(aggregate),
-							(journal) => journal && each(journal, { page: 'look' })
+							(journal) =>
+								journal && each(journal, { page: 'look', since: 'look' }, aggregate.aggregateName)
 						),
 					notices: each(notices, { dropFor: 'dropNotices' })
 				})

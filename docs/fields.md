@@ -172,7 +172,7 @@ export const Supplier = Schema.Struct({
 - A phone shows a pad of digits for an amount that starts at 0 or more, such as `Admin.Money('EUR').check(Schema.isGreaterThanOrEqualTo(0))`. Every other amount can be negative, and gets the keyboard with a minus.
 - A field has one currency. When each record has its own, store the amount as a number with `Admin.isDecimal(2)`, and the currency as an `Admin.Choice` beside it.
 - `Languages.text` takes `Admin.Code`. An address, a slug or a country is the same in every language, so it stands beside the texts.
-- When a field with old values gets one of these kinds, the old values stay readable, and an address that does not fit is shown as a text. The check holds for each new value. A handwritten event keeps the check, so take its record from `snapshotOf`.
+- When a field with old values gets one of these kinds, the old values stay readable, and an address that does not fit is shown as a text. The check holds for each new value, also for one that an action of your own works out. `Admin.Money('EUR')` refuses a price with three decimals, so round it in `decide`. A handwritten event keeps the check, so take its record from `snapshotOf`.
 
 ## Postal addresses, keys and values
 

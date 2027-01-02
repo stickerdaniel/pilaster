@@ -2,6 +2,7 @@ import type { Component } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Drawer } from 'effect/ui/kit';
 import { PopupPortal } from '../popup-portal.ts';
+import { RAISED, VEIL } from './over-page.ts';
 import { cn } from './utils.ts';
 
 export { Drawer };
@@ -20,7 +21,8 @@ export const DrawerContent = <Msg>(
 		.popup(
 			h.div.class(
 				cn(
-					'pointer-events-auto flex max-h-full w-full translate-y-(--drawer-swipe-movement-y) flex-col overflow-hidden rounded-t-xl border-t bg-background text-sm text-foreground outline-hidden select-text motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)] data-ending-style:translate-y-full data-starting-style:translate-y-full data-swiping:duration-0',
+					'pointer-events-auto flex max-h-full w-full translate-y-(--drawer-swipe-movement-y) flex-col overflow-hidden rounded-t-xl border-t text-sm outline-hidden select-text motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.32,0.72,0,1)] data-ending-style:translate-y-full data-starting-style:translate-y-full data-swiping:duration-0',
+					RAISED,
 					extra
 				)
 			)
@@ -32,7 +34,7 @@ export const DrawerContent = <Msg>(
 					h.div.class(
 						cn(
 							'fixed inset-0 z-50 opacity-[calc(1-var(--drawer-swipe-progress,0))] transition-opacity duration-300 data-ending-style:opacity-0 data-starting-style:opacity-0 data-swiping:duration-0',
-							dims && 'bg-black/10'
+							dims && VEIL
 						)
 					)
 				),

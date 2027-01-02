@@ -12,7 +12,8 @@ import {
 	PinIcon,
 	PopupPortal,
 	SearchIcon,
-	XIcon
+	XIcon,
+	RAISED
 } from '#repo/components/internal';
 import { folded } from '#repo/core/internal';
 import { dayOfYear } from '#repo/fields/internal';
@@ -42,8 +43,7 @@ const HIT = 'data-hit';
 
 const SIDEBAR = { wide: '18rem', narrow: '3rem' };
 const EDGE = '0.5rem';
-const BESIDE =
-	'overflow-hidden rounded-xl bg-background text-foreground shadow-lg ring-1 ring-foreground/10';
+const BESIDE = `${RAISED} overflow-hidden rounded-xl shadow-lg ring-1 ring-foreground/10`;
 const IN_DRAWER = 'inset-y-0 left-0 w-72 border-r bg-sidebar p-2 text-sidebar-foreground';
 
 const MoveAmongHits = Mount.make('MoveAmongHits', {}, (panel: HTMLElement) =>

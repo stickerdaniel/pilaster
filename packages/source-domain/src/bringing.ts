@@ -1,6 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
 import type { ImportOutOfOrder, UnexpectedVersion } from '@alchemy.run/domain/Aggregate';
-import * as Cause from 'effect/Cause';
 import * as Clock from 'effect/Clock';
 import type * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
@@ -28,6 +27,7 @@ import {
 	type SecretOf
 } from '#repo/core/internal';
 import type { Held } from './deciding.ts';
+import { BROKEN, brokenBy } from './broken-check.ts';
 import { deletedIn } from './deletion.ts';
 import { unfitFile, unfitSmall } from './files/filing.ts';
 import { FileStore, folderOf, isKey, SMALL_TYPE, smallOf } from './files/store.ts';
@@ -172,9 +172,6 @@ const TIMES = ['createdAt', 'changedAt', 'archivedAt'] as const;
 const LATE = 'This time lies ahead of the clock of the server.';
 const FILLING = 'The list is still being filled. Start the script again in a few minutes.';
 
-const thrownIn = (defect: unknown) =>
-	defect instanceof Error && Cause.isCause(defect.cause) ? Cause.squash(defect.cause) : defect;
-const BROKEN = 'A check of the schema broke';
 const TEXT = Domain.Sealed(Schema.String);
 const isGiven = (value: unknown) => value !== undefined && value !== null;
 const at = (field: string, text: string): Problem => ({ fields: [field], text });
@@ -336,7 +333,7 @@ export const bringWith = ({
 				Effect.succeed([
 					{
 						fields: [],
-						text: secrets.length > 0 ? BROKEN : `${BROKEN}: ${String(thrownIn(defect))}`
+						text: secrets.length > 0 ? BROKEN : brokenBy(defect)
 					}
 				])
 			)
@@ -404,6 +401,8 @@ export const bringWith = ({
 		return steps;
 	};
 
+	const SERVICES_MISSING = `${name} has unique values, and bring asks its other records for them. Build the server with resources.guards, and give its services to bring`;
+
 	const isHeld = (state: unknown): state is Held =>
 		typeof state === 'object' && state !== null && 'record' in state;
 
@@ -416,6 +415,7 @@ export const bringWith = ({
 			const prints = printsIn(unique, record);
 			if (prints.length === 0) return Infinity;
 			const { seenBy } = yield* Effect.promise(() => import('./taken-live.ts'));
+			const { withHandedPlaces } = yield* Effect.promise(() => import('./reader.ts'));
 			const seen = yield* Effect.forEach(prints, (each) =>
 				seenBy({
 					...each,
@@ -424,7 +424,7 @@ export const bringWith = ({
 					record,
 					patience: Effect.succeed(PATIENCE)
 				})
-			);
+			).pipe(withHandedPlaces(SERVICES_MISSING));
 			const problems = seen.flatMap(({ unique, holder, coming, isFilling }): readonly Problem[] => {
 				const { fields } = unique;
 				const other = holder?.id ?? coming;

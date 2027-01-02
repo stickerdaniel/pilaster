@@ -2,6 +2,7 @@ import type { Component } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { AlertDialog, Dialog } from 'effect/ui/kit';
 import { PopupPortal } from '../popup-portal.ts';
+import { RAISED, VEIL } from './over-page.ts';
 import { cn } from './utils.ts';
 
 export { AlertDialog, Dialog };
@@ -9,7 +10,7 @@ export { AlertDialog, Dialog };
 export type DialogParts = Component.Headless.Parts<typeof Dialog>;
 
 const BOX =
-	'z-50 flex flex-col bg-background text-sm text-foreground outline-hidden select-text duration-200 ease-(--motion-ease-out)';
+	'z-50 flex flex-col text-sm outline-hidden select-text duration-200 ease-(--motion-ease-out)';
 
 const SHAPES = {
 	dialog:
@@ -31,14 +32,26 @@ export const DialogContent = <Msg>(
 	options: { readonly shape: Shape; readonly class?: string }
 ) =>
 	dialog
-		.popup(h.div.class(cn(BOX, SHAPES[options.shape], options.class)))
+		.popup(
+			h.div.class(
+				cn(
+					BOX,
+					isInPlace(options.shape) ? 'bg-background text-foreground' : RAISED,
+					SHAPES[options.shape],
+					options.class
+				)
+			)
+		)
 		.attrs({ 'data-slot': 'dialog-content', 'data-shape': options.shape })
 		.forward((popup) => {
 			return PopupPortal(h, dialog, () => [
 				!isInPlace(options.shape) &&
 					dialog.backdrop(
 						h.div.class(
-							'fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0'
+							cn(
+								'fixed inset-0 z-50 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0',
+								VEIL
+							)
 						)
 					),
 				popup

@@ -326,7 +326,7 @@ const buildLink = <
 	const own: Fields = options.schema.fields;
 	if (CHECKED) checkOwn(name, own);
 	const schema = Schema.Struct({ id: Schema.String, ...own }) as unknown as WithId<F>;
-	const record = linkedOf<F>(schema);
+	const { record, stored } = linkedOf<F>(schema);
 	const shown = keepUse(keepOffers(linkedAtOf<F>(record), offers), use);
 	if (CHECKED) {
 		checkOffers(name, shown, between as never);
@@ -346,7 +346,7 @@ const buildLink = <
 		if (!(field in own)) refuse(ruleMistake(field));
 	}
 
-	const events = partsOf<N, F>(name, record, between);
+	const events = partsOf<N, F>(name, stored, between);
 	const { Added, Updated, Removed, Deleted, Emptied, End, Grew } = events;
 	const parts: LinkParts = { between, ...(events as unknown as Omit<LinkParts, 'between'>) };
 	const middleware = [...new Set<Right>([session, right])] as unknown as readonly [Session, W];
@@ -464,7 +464,7 @@ const buildLink = <
 		}
 	);
 
-	const held = Schema.Struct({ record, touched: Schema.Array(Touch) });
+	const held = Schema.Struct({ record: stored, touched: Schema.Array(Touch) });
 	const state = Schema.NullOr(Schema.Union([LinkEnded, held]));
 	const aggregate = Domain.Aggregate<
 		N,
@@ -590,7 +590,7 @@ const buildLink = <
 			bringTo(
 				aggregate as never,
 				parts,
-				{ schema, shown },
+				{ name, schema, shown, checks },
 				(field) => targetOf(field).origin.aggregate
 			)
 	);

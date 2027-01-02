@@ -31,6 +31,7 @@ import {
 	sentOf,
 	staysOut,
 	type Drafts,
+	type Entry,
 	type Problem
 } from './entries.ts';
 import { valuesOf, type Labels, type Values } from './kit.ts';
@@ -202,9 +203,19 @@ export const partDraftsOf = (field: AnyBoundField) => {
 
 	const problems = (draft: string, before: string): readonly Problem[] => {
 		const { added, changed } = changesIn(draft, before);
+		const held = rowsById(rowsIn(before));
+		const typedInto = ({ id, drafts }: PartRow) => {
+			const former = held.get(id)?.drafts;
+			if (!former) return inner;
+			const isOther = ({ field }: Entry) => drafts[field.id] !== former[field.id];
+			const owners = new Set(inner.filter(isOther).map(ownerOf));
+			return inner.filter((entry) =>
+				entry.field.language === undefined ? owners.has(ownerOf(entry)) : isOther(entry)
+			);
+		};
 		return thereIn(rowsIn(draft)).flatMap((row) =>
 			[...added, ...changed].some(({ id }) => id === row.id)
-				? ownProblemsIn(inner, row.drafts).map(({ inputs, message }) => ({
+				? ownProblemsIn(typedInto(row), row.drafts).map(({ inputs, message }) => ({
 						inputs: [list],
 						keys: inputs.map((input) => keyOfPart(row.id, input)),
 						message
