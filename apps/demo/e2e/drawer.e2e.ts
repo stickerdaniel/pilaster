@@ -40,30 +40,74 @@ for (const look of ['light', 'dark'] as const)
 		expect((await aboveThePage(page)).join()).not.toMatch(/blur|0\.1/);
 	});
 
-test('a drawer stands on the keyboard of a phone, and fills the screen again without it', async ({
-	page,
-	start
-}) => {
-	await open(page, await start(few), { path: '/bookings/new' });
-	await expect(drawer(page)).toBeVisible();
-	const edges = () =>
-		drawer(page).evaluate((element) => {
-			const { top, bottom } = element.getBoundingClientRect();
-			return { top, bottom };
+const keyboardCovers = (page: Page, covered: number) =>
+	page.evaluate((covered) => {
+		const screen = window.visualViewport;
+		if (!screen) throw new Error('No visual viewport');
+		Object.defineProperty(screen, 'height', {
+			configurable: true,
+			get: () => window.innerHeight - covered
 		});
-	const keyboard = (height: number) =>
-		drawer(page).evaluate(
-			({ parentElement }, height) =>
-				parentElement?.style.setProperty('--drawer-keyboard-inset', `${height}px`),
-			height
-		);
-	const full = { top: 96, bottom: PHONE.height };
-	await expect.poll(edges).toEqual(full);
-	await keyboard(KEYBOARD);
-	await expect.poll(edges).toEqual({ top: 12, bottom: PHONE.height - KEYBOARD });
-	await keyboard(0);
-	await expect.poll(edges).toEqual(full);
-});
+		screen.dispatchEvent(new Event('resize'));
+	}, covered);
+
+const edgesOf = (part: Locator) =>
+	part.evaluate((element) => {
+		const { top, bottom } = element.getBoundingClientRect();
+		return { top, bottom };
+	});
+
+const typed = {
+	'the form': {
+		path: '/bookings/new',
+		show: (page: Page) => expect(drawer(page)).toBeVisible(),
+		field: 'Reason (optional)',
+		button: 'Create booking'
+	},
+	'a single value': {
+		path: '/rooms',
+		show: (page: Page) =>
+			page.getByRole('button', { name: 'Change "Capacity" row by row' }).click(),
+		field: 'Capacity',
+		button: 'Save and next'
+	},
+	'a filter': {
+		path: '/rooms',
+		show: async (page: Page) => {
+			await page.getByRole('button', { name: 'Filter', exact: true }).click();
+			await page.getByRole('option', { name: 'Coins per hour', exact: true }).click();
+		},
+		field: 'At most',
+		button: /^Show \d+ rooms$/
+	}
+};
+
+for (const [name, { path, show, field, button }] of Object.entries(typed))
+	test(`the drawer of ${name} stands on the keyboard of a phone, and returns without it`, async ({
+		page,
+		start
+	}) => {
+		const { settled } = await open(page, await start(few), { path });
+		await settled();
+		await show(page);
+		const input = drawer(page).getByLabel(field, { exact: true });
+		await input.focus();
+		await standsStill(page);
+		const full = await edgesOf(drawer(page));
+		expect(full.bottom).toBe(PHONE.height);
+		await keyboardCovers(page, KEYBOARD);
+		await expect
+			.poll(async () => (await edgesOf(drawer(page))).bottom)
+			.toBe(PHONE.height - KEYBOARD);
+		expect((await edgesOf(drawer(page))).top).toBeGreaterThanOrEqual(12);
+		await expect(input).toBeInViewport({ ratio: 1 });
+		for (const part of [input, drawer(page).getByRole('button', { name: button })])
+			await expect
+				.poll(async () => (await edgesOf(part)).bottom)
+				.toBeLessThan(PHONE.height - KEYBOARD);
+		await keyboardCovers(page, 0);
+		await expect.poll(() => edgesOf(drawer(page))).toEqual(full);
+	});
 
 test('the drawer of the filters grows with the filter it shows', async ({ page, start }) => {
 	const { settled } = await open(page, await start(few), { path: '/rooms' });
