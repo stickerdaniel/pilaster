@@ -17,8 +17,11 @@ import * as Redacted from 'effect/Redacted';
 import * as Option from 'effect/Option';
 import * as Stream from 'effect/Stream';
 import type { SqlClient } from 'effect/sql/SqlClient';
-import type * as Layer from 'effect/Layer';
-import { startPostgres } from './testing/postgres.ts';
+import type * as Duration from 'effect/Duration';
+import * as Layer from 'effect/Layer';
+import { durableProcessWith } from './testing/one-process.ts';
+import { startPostgres, tablesIn } from './testing/postgres.ts';
+import { makeTime } from './testing/time.ts';
 
 const scope = Scope.makeUnsafe();
 let postgres: Effect.Success<typeof startPostgres>;
@@ -62,8 +65,13 @@ const stateOf = ({ AccountRecord, here }: OpenAccounts, id: string) =>
 		),
 		(held) => held?.record
 	);
+interface Box {
+	readonly subject: string;
+	readonly box: string;
+}
 interface Held {
-	readonly password: { readonly subject: string; readonly box: string } | null;
+	readonly password: Box | null;
+	readonly recovery: Box | null;
 }
 const boxPartsOf = (accounts: OpenAccounts, id: string) =>
 	Effect.map(stateOf(accounts, id), (record) => record?.password?.box.split('.') ?? []);
@@ -418,6 +426,167 @@ test('a text that looks like a mark becomes no password on any way in', () =>
 			expect(yield* read('post')).toBe(FIRST);
 			expect(yield* read('three')).toBe(SECOND);
 			expect(accounts.heard.join('\n')).not.toMatch(new RegExp(`${MARKER}|sealed`));
+		})
+	));
+
+interface Sent {
+	readonly id: string;
+	readonly revision?: number;
+	readonly name?: unknown;
+	readonly password: unknown;
+}
+const UNFIT = 'Password: Enter a valid password.';
+
+const rowsOf = (sent: readonly Sent[]) =>
+	sent.map(({ id, revision = null, name = `Mail ${id}`, password }, at) => ({
+		line: at + 2,
+		id,
+		revision,
+		met: [],
+		values: { name, password },
+		cells: [''],
+		reason: null
+	}));
+const reasonsOfCheck = (client: Client, sent: readonly Sent[]) =>
+	Effect.map(
+		client.PilasterImportCheck({
+			of: 'Accounts',
+			rows: rowsOf(sent).map(({ line, id, values }) => ({
+				line,
+				id,
+				values,
+				own: `own-${id}`,
+				names: {},
+				unread: []
+			}))
+		} as never),
+		(rows) => rows.map(({ reason }) => reason)
+	);
+const startImport = (client: Client, id: string, rows: number, parts = 1) =>
+	client.AccountImport({
+		id,
+		file: 'mail.csv',
+		columns: ['Name'],
+		rows,
+		parts,
+		existing: 'change'
+	} as never);
+const giveRows = (client: Client, id: string, part: number, sent: readonly Sent[]) =>
+	client.PilasterImportRows({ id, part, rows: rowsOf(sent) } as never);
+const reasonsOfImport = Effect.fn(function* (client: Client, id: string, sent: readonly Sent[]) {
+	yield* startImport(client, id, sent.length);
+	yield* giveRows(client, id, 0, sent);
+	yield* hasEnded(client, id);
+	const { rows } = yield* client.PilasterImportLeft({ id, after: null } as never);
+	const reasons = new Map(rows.map(({ line, reason }) => [line, reason]));
+	return sent.map((_, at) => reasons.get(at + 2) ?? null);
+});
+const hasEnded = (client: Client, id: string) =>
+	eventually(client.PilasterRunAnswer({ id } as never), ({ stands }) => stands._tag === 'Ended');
+const passwordOf = (client: Client, id: string) =>
+	Effect.map(client.AccountSecret({ id, field: 'password' }), (text) => Redacted.value(text!));
+
+test('the check of an import says of each password what the import says', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, heard } = yield* openAccounts();
+			const given = [
+				['good', plain('good', FIRST), null],
+				['none', null, null],
+				['short', plain('short', 'Quag'), UNFIT],
+				['broken', plain('broken', `${MARKER}-unreadable`), UNFIT],
+				['marked', plain('marked', MARKED), UNFIT],
+				['bare', SECOND, UNFIT],
+				['loose', { subject: 'Account/loose', box: SECOND }, UNFIT],
+				[
+					'foreign',
+					plain('good', SECOND),
+					'Password: This value was sealed for another record. Type it here again.'
+				]
+			] as const;
+			const sent = given.map(([id, password]) => ({ id, password }));
+			const reasons = given.map(([, , reason]) => reason);
+			expect(yield* reasonsOfCheck(ada, sent)).toEqual(reasons);
+			expect(yield* reasonsOfImport(ada, 'import-same', sent)).toEqual(reasons);
+			expect(heard.join('\n')).not.toMatch(new RegExp(`${MARKER}|sealed`));
+		})
+	));
+
+test('an import and its check refuse each sealed password with the same words', () =>
+	run(
+		Effect.gen(function* () {
+			const accounts = yield* openAccounts();
+			const { ada } = accounts;
+			yield* create(ada, 'bank', { recovery: plain('bank', 'Quag') });
+			yield* create(ada, 'post', { recovery: plain('post', SECOND) });
+			const max = yield* accounts.as('max');
+			const [bank, post] = [yield* stateOf(accounts, 'bank'), yield* stateOf(accounts, 'post')];
+			const sent = [
+				{ id: 'fits', password: bank?.password },
+				{ id: 'short', password: bank?.recovery },
+				{ id: 'more', password: { ...bank?.recovery, more: true } },
+				{ id: 'made-up', password: { subject: 'Account/made-up', box: 'v1.a.b' } },
+				{ id: 'post', revision: 1, password: post?.recovery },
+				{ id: 'bank', revision: 1, password: bank?.password },
+				{ id: 'good', password: plain('good', SECOND) }
+			];
+			const reasons = [...Array<string>(6).fill(UNFIT), null];
+			expect(yield* reasonsOfCheck(max, sent)).toEqual(reasons);
+			expect(yield* reasonsOfImport(max, 'import-sealed', sent)).toEqual(reasons);
+			expect(yield* passwordOf(max, 'post')).toBe(FIRST);
+			expect(yield* passwordOf(max, 'good')).toBe(SECOND);
+		})
+	));
+
+test('a sealed password in the column of the name leaves the name as it was', () =>
+	run(
+		Effect.gen(function* () {
+			const accounts = yield* openAccounts();
+			const { ada } = accounts;
+			yield* create(ada, 'post');
+			const before = yield* stateOf(accounts, 'post');
+			const sent = [{ id: 'post', revision: 1, name: before?.password, password: null }];
+			const reasons = ['Name: Enter a valid name.'];
+			expect(yield* reasonsOfCheck(ada, sent)).toEqual(reasons);
+			expect(yield* reasonsOfImport(ada, 'import-name', sent)).toEqual(reasons);
+			expect(yield* stateOf(accounts, 'post')).toEqual(before);
+		})
+	));
+
+test('an import that one server began with a password ends on the next server', () =>
+	run(
+		Effect.gen(function* () {
+			const { database, placesOf } = yield* openPlaces(postgres);
+			const keys = yield* openPlaces(postgres);
+			const root = { name: '2027', key: Redacted.make('the root key of these tests') };
+			const serve = Effect.fnUntraced(function* (later: Duration.Input) {
+				const { clock, jump } = yield* makeTime;
+				yield* jump(later);
+				const server = yield* Scope.make();
+				yield* Effect.addFinalizer(() => Scope.close(server, Exit.void));
+				const { ada } = yield* openAccounts({
+					clock,
+					vault: layerSecrets({ root, client: keys.database }),
+					store: tablesIn(database),
+					host: durableProcessWith({ isOff: () => false }).pipe(
+						Layer.provide(database),
+						Layer.orDie
+					)
+				}).pipe(Scope.provide(server));
+				return { ada, stop: Scope.close(server, Exit.void) };
+			});
+			const id = 'import-later';
+			const first = yield* serve(0);
+			yield* startImport(first.ada, id, 2, 2);
+			yield* giveRows(first.ada, id, 0, [{ id: 'one', password: plain('one', FIRST) }]);
+			yield* first.stop;
+			expect(yield* placesOf('Account/one')).not.toEqual([]);
+			expect(yield* placesOf(FIRST)).toEqual([]);
+			const { ada } = yield* serve('70 seconds');
+			yield* giveRows(ada, id, 1, [{ id: 'two', password: plain('two', SECOND) }]);
+			yield* hasEnded(ada, id);
+			expect(yield* passwordOf(ada, 'one')).toBe(FIRST);
+			expect(yield* passwordOf(ada, 'two')).toBe(SECOND);
 		})
 	));
 
