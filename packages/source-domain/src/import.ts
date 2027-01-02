@@ -24,7 +24,7 @@ import {
 	type ManyAction
 } from './run.ts';
 import { rightsIn } from './standing.ts';
-import { isOfImport, StrictCommand, StrictQuery } from './strict.ts';
+import { isOfImport, StrictCommand, StrictQuery, takingNewSecrets } from './strict.ts';
 
 export const MOST_ROWS = 500;
 const [MOST_PARTS, MOST_COLUMNS, MOST_WHOLE] = [1000, 100, 2 ** 31 - 1];
@@ -185,35 +185,39 @@ export const importsOf = <Session extends Right, Person extends Actor>(
 		decidingWith({ asking, holds: holds as never })
 	);
 	const GiveRows = Object.assign(
-		StrictCommand(
-			'PilasterImportRows',
-			{
-				middleware: [session] as readonly [Session],
-				input: { id: Schema.String, part: Schema.Int, rows: upTo(ImportRow, MOST_ROWS) },
-				events: [PilasterPartGiven, PilasterRowsGiven],
-				rejects: [PilasterRunMissing, PilasterRunOver, PilasterImportRefused]
-			},
-			{
-				description: FOR_TOOLS
-					? `A part of an import of your own, with at most ${MOST_ROWS} rows. The first part is 0.`
-					: ''
-			}
+		takingNewSecrets(
+			StrictCommand(
+				'PilasterImportRows',
+				{
+					middleware: [session] as readonly [Session],
+					input: { id: Schema.String, part: Schema.Int, rows: upTo(ImportRow, MOST_ROWS) },
+					events: [PilasterPartGiven, PilasterRowsGiven],
+					rejects: [PilasterRunMissing, PilasterRunOver, PilasterImportRefused]
+				},
+				{
+					description: FOR_TOOLS
+						? `A part of an import of your own, with at most ${MOST_ROWS} rows. The first part is 0.`
+						: ''
+				}
+			)
 		),
 		{ servesPanel: true as const }
 	);
-	const PilasterImportCheck = StrictQuery(
-		'PilasterImportCheck',
-		{
-			middleware: [session] as readonly [Session],
-			input: { of: Schema.String, rows: Rows },
-			success: Checked,
-			rejects: [PilasterImportRefused]
-		},
-		{
-			description: FOR_TOOLS
-				? `What an import would do with up to ${MOST_ROWS} rows. Nothing will be written.`
-				: ''
-		}
+	const PilasterImportCheck = takingNewSecrets(
+		StrictQuery(
+			'PilasterImportCheck',
+			{
+				middleware: [session] as readonly [Session],
+				input: { of: Schema.String, rows: Rows },
+				success: Checked,
+				rejects: [PilasterImportRefused]
+			},
+			{
+				description: FOR_TOOLS
+					? `What an import would do with up to ${MOST_ROWS} rows. Nothing will be written.`
+					: ''
+			}
+		)
 	);
 	const PilasterImportLeft = StrictQuery(
 		'PilasterImportLeft',

@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Record from 'effect/Record';
 import * as Schema from 'effect/Schema';
 import {
 	hasDefault,
@@ -16,6 +17,11 @@ import {
 type Fields = Schema.Struct.Fields;
 
 export const isBox = Schema.is(SecretBox);
+const isNew = (value: unknown): value is SecretBox =>
+	isBox(value) && value.box.startsWith(PLAIN_BOX);
+
+export const withoutSealed = <V>(values: { readonly [field in string]: V }) =>
+	Record.map(values, (value) => (isBox(value) && !isNew(value) ? '' : value));
 
 const withSecrets = (
 	fields: Fields,
@@ -73,7 +79,7 @@ const mistakeOf = (
 	inner: Schema.Codec<string>,
 	subject: string | undefined
 ) => {
-	if (!isBox(value) || !value.box.startsWith(PLAIN_BOX))
+	if (!isNew(value))
 		return `${field} takes a new value, as { subject, box } with ${PLAIN_BOX} and the text as JSON in box`;
 	if (subject !== undefined && value.subject !== subject)
 		return `${field} belongs to the record beside it, so its subject is ${subject}`;

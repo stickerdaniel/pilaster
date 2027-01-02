@@ -7,7 +7,7 @@ import * as SchemaTransformation from 'effect/SchemaTransformation';
 import * as Struct from 'effect/Struct';
 import { CHECKED, type Command } from '#repo/core/internal';
 import type { GeneratedCommand } from './generated.ts';
-import { secretsCheck } from './secrets.ts';
+import { secretsCheck, withoutSealed } from './secrets.ts';
 
 type Fields = Schema.Struct.Fields;
 type Payload = Schema.Struct<{ readonly input: Schema.Struct<Fields> }>;
@@ -115,6 +115,40 @@ export const checkSecretsOf = (name: string, command: unknown) => {
 	const payload = Schema.Struct({ ...rest, input: input.check(fitting as never) });
 	const served = rpc.setPayload(explaining(payload as unknown as Payload));
 	Object.defineProperty(Declared, 'rpc', { configurable: true, get: () => served });
+};
+
+interface RowsInput {
+	readonly rows: ReadonlyArray<{ readonly values: { readonly [field in string]: Schema.Json } }>;
+}
+
+export const takingNewSecrets = <C>(call: C): C => {
+	const Declared = call as unknown as Call;
+	let served: Served | undefined;
+	const emptying = () => {
+		const { input, ...rest } = Declared.rpc.payloadSchema.fields;
+		const given = input as unknown as Schema.Codec<RowsInput>;
+		const payload = Schema.Struct({
+			...rest,
+			input: given.pipe(
+				Schema.decodeTo(
+					Schema.toType(given),
+					SchemaTransformation.transform({
+						decode: (sent: RowsInput): RowsInput => ({
+							...sent,
+							rows: sent.rows.map((row) => ({ ...row, values: withoutSealed(row.values) }))
+						}),
+						encode: (sent: RowsInput) => sent
+					})
+				)
+			)
+		});
+		return Declared.rpc.setPayload(explaining(payload as unknown as Payload)) as unknown as Served;
+	};
+	return class extends Declared {
+		static override get rpc() {
+			return (served ??= emptying());
+		}
+	} as unknown as C;
 };
 
 interface Commit {
