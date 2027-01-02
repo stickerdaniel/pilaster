@@ -69,8 +69,10 @@ const readerOf = Effect.fnUntraced(function* ({ panel: { resources }, bound }: S
 			(yield* Effect.isSuccess(Effect.tryPromise(() => bound.load(target, [subtitle]))));
 		const lineOf = (detail: Schema.Json | undefined) => {
 			if (detail === undefined || !isReady) return '';
+			const field = bound.field(target, subtitle);
+			if (field.relation) return typeof detail === 'string' ? detail : '';
 			const value = Option.liftThrowable(decodedIn)(target, subtitle, detail);
-			return lineText(bound.field(target, subtitle), Option.getOrUndefined(value));
+			return lineText(field, Option.getOrUndefined(value));
 		};
 		const told: Choices = {
 			entries: entries.map(({ detail, ...entry }) => {

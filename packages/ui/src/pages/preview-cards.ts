@@ -169,7 +169,9 @@ const cardOf = (kit: Kit) => {
 
 			const values = found ? valuesIn(found) : {};
 			const mayHide = kit.mayHide(person);
-			const fields = shownIn(groupsOf(person, values, found?.withheld)).slice(0, FIRST);
+			const fields = shownIn(groupsOf(person, values, found?.withheld))
+				.filter(({ id, relation }) => !relation || id !== resource.title)
+				.slice(0, FIRST);
 			const beside = fields.map(({ id }) => id);
 			const second = found ? kit.subtitleOf(found, person, beside) : '';
 			const title = found ? kit.titleOf(found, person) : related.name;

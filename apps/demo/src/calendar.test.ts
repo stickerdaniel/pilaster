@@ -645,8 +645,8 @@ describe('a record that somebody deletes for good', () => {
 				const session = yield* open(WEEK);
 				const when = 'Wednesday, January 6, 9 – 10am';
 				expect(entries(session)).toEqual([
-					`Ada Lane, Ben Moss, South, ${when}`,
-					`Ada Lane, North, ${when}`
+					`Ada Lane, Ben Moss, Both, South, ${when}`,
+					`Ada Lane, Morning, North, ${when}`
 				]);
 				yield* client.ArchiveClient({ id: 'ada' });
 				yield* client.ArchiveBay({ id: 'a' });
@@ -657,7 +657,7 @@ describe('a record that somebody deletes for good', () => {
 				yield* session.setVisible(true);
 				yield* session.answered;
 				expect(entries(session)).toEqual([
-					`Ben Moss, Deleted, South, ${when}`,
+					`Ben Moss, Deleted, Both, South, ${when}`,
 					`Morning, Deleted, ${when}`
 				]);
 				expect(ticks(session)).toEqual(['South x', 'Deleted x']);
@@ -755,7 +755,7 @@ describe('the bookings of the demo', () => {
 				);
 				expect(ticks(session).slice(0, -1)).not.toContain(`${closedRoom?.name} x`);
 				expect(ticks(session).at(-1)).toBe(`${closedRoom?.name} x`);
-				expect(entries(session).map((said) => said?.split(', ')[1])).toEqual([
+				expect(entries(session).map((said) => said?.split(', ')[2])).toEqual([
 					first?.name,
 					closedRoom?.name
 				]);

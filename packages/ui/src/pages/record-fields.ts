@@ -21,7 +21,7 @@ export const recordFieldsOf = (kit: Kit) => {
 	const { resource } = kit;
 	const shown = resource.detail
 		.map(kit.field)
-		.filter(({ id, texts }) => id !== resource.title || texts.length > 0);
+		.filter(({ id, texts, relation }) => id !== resource.title || texts.length > 0 || relation);
 	const listed = shown.filter((field) => field !== kit.badge);
 	const lastIds = listed.length - listed.findLastIndex(({ as }) => as !== 'id') - 1;
 	const times = keepsTimes(resource.schema)

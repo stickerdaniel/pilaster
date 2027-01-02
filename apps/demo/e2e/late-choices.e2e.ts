@@ -150,6 +150,22 @@ test('a tag that a person types ahead of the code is added', async ({ page }) =>
 	await expect(tags).toHaveValue('Quiet');
 });
 
+test('a person who types on while the code arrives has the letters in their order', async ({
+	page
+}) => {
+	const { chooser, form, release } = await openGallery(page);
+	const tags = chooser('Tags (optional)');
+	await tags.click();
+	await page.keyboard.type('Nig');
+	const frames = await holdFrames(page);
+	release();
+	await expect(tags.and(page.locator('[data-combobox-input]'))).toBeFocused();
+	await page.keyboard.type('ht');
+	await page.keyboard.press('Enter');
+	await frames.release();
+	await expect(form('Empty').getByRole('button', { name: 'Remove Night' })).toBeVisible();
+});
+
 test('a person removes a tag ahead of the code', async ({ page }) => {
 	const { form, release } = await openGallery(page);
 	const remove = (name: string) => form('Filled').getByRole('button', { name: `Remove ${name}` });

@@ -80,6 +80,7 @@ import { checkOffered } from './others.ts';
 import type { KeyOf, ReadAlone } from './own-rows.ts';
 import {
 	list,
+	belowTitleOf,
 	listedByConditions,
 	listedByOffers,
 	offersOf,
@@ -621,7 +622,10 @@ export const resourceWith =
 			offers: () => {
 				if (CHECKED) checkOffered(listed);
 				return [
-					...offersOf(listed).map(({ target }) => target.rows),
+					...offersOf(listed).flatMap(({ target }) => [
+						target.rows,
+						...(belowTitleOf(target)?.target.waits ?? [])
+					]),
 					...listedByOffers(listed).flatMap(({ waits }) => waits),
 					...(link || tagsIn(schema).length > 0 || offersUsedIn(schema.fields).length > 0
 						? [listed.rows]

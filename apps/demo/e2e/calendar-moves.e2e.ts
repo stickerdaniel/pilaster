@@ -56,7 +56,7 @@ test('a person drags a booking to another day and time, and Undo brings it back'
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	const [column, next] = await Promise.all([
 		boxOf(day(page, '2026-12-28')),
 		boxOf(day(page, '2026-12-29'))
@@ -66,12 +66,16 @@ test('a person drags a booking to another day and time, and Undo brings it back'
 	await expect(ghost(page)).toHaveText('Client visit1 – 3:30pm');
 	await expect(visitOf).toHaveCSS('opacity', '0.5');
 	await drag.drop();
-	await expect(block(page, 'Client visit, Loft, Tuesday, December 29, 1 – 3:30pm')).toBeFocused();
+	await expect(
+		block(page, /^Client visit, .+, Loft, Tuesday, December 29, 1 – 3:30pm$/)
+	).toBeFocused();
 	await expect(ghost(page)).toHaveCount(0);
 	const toast = page.getByText('Moved to Tue, 1 – 3:30pm');
 	await expect(toast).toBeVisible();
 	await page.getByRole('button', { name: 'Undo' }).click();
-	await expect(block(page, 'Client visit, Loft, Monday, December 28, 12 – 2:30pm')).toBeVisible();
+	await expect(
+		block(page, /^Client visit, .+, Loft, Monday, December 28, 12 – 2:30pm$/)
+	).toBeVisible();
 	await expect(page.getByText('Moved back to Mon, 12 – 2:30pm')).toBeVisible();
 	await expect.poll(() => startOf(demo, 'Client visit')).toBe(hourOn(0, 12));
 });
@@ -81,7 +85,7 @@ test('from the release on the booking stands in its new place in each frame', as
 	start: serve
 }) => {
 	await start(page, await serve(drawnWeek));
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	const drag = await grab(page, visitOf);
 	await drag.by(0, HOUR * 4);
 	await expect(ghost(page)).toHaveText('Client visit4 – 6:30pm');
@@ -111,7 +115,7 @@ test('Escape during a drag puts the block back, and the click after it opens not
 	start: serve
 }) => {
 	await start(page, await serve(drawnWeek));
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	const drag = await grab(page, visitOf);
 	await drag.by(0, HOUR * 2);
 	await expect(ghost(page)).toBeVisible();
@@ -119,32 +123,34 @@ test('Escape during a drag puts the block back, and the click after it opens not
 	await expect(ghost(page)).toHaveCount(0);
 	await drag.drop();
 	await expect(visitOf).toHaveAccessibleName(
-		'Client visit, Loft, Monday, December 28, 12 – 2:30pm'
+		/^Client visit, .+, Loft, Monday, December 28, 12 – 2:30pm$/
 	);
 	await expect(page.getByRole('dialog', { name: 'Client visit' })).toHaveCount(0);
 });
 
 test('the lower edge changes the end in steps of 15 minutes', async ({ page, start: serve }) => {
 	await start(page, await serve(drawnWeek));
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	const drag = await grab(page, visitOf, 'end');
 	await drag.by(0, HOUR * 0.75 + 4);
 	await expect(ghost(page)).toHaveText('Client visit12 – 3:15pm');
 	await drag.drop();
 	await expect(visitOf).toHaveAccessibleName(
-		'Client visit, Loft, Monday, December 28, 12 – 3:15pm'
+		/^Client visit, .+, Loft, Monday, December 28, 12 – 3:15pm$/
 	);
 	await expect(page.getByText('Moved to Mon, 12 – 3:15pm')).toBeVisible();
 });
 
 test('a day among its rooms takes a booking into another room', async ({ page, start: serve }) => {
 	await start(page, await serve(drawnWeek), '?view=day&day=2026-12-28');
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	const [from, to] = await Promise.all([boxOf(room(page, 'Loft')), boxOf(room(page, 'Studio'))]);
 	const drag = await grab(page, visitOf);
 	await drag.by(to.x - from.x, 0);
 	await drag.drop();
-	await expect(block(page, 'Client visit, Studio, Monday, December 28, 12 – 2:30pm')).toBeFocused();
+	await expect(
+		block(page, /^Client visit, .+, Studio, Monday, December 28, 12 – 2:30pm$/)
+	).toBeFocused();
 	await expect(page.getByText('Moved to Mon, 12 – 2:30pm, Studio')).toBeVisible();
 });
 
@@ -154,7 +160,7 @@ test('the keys alone move a booking to another day and room and extend it, and e
 }) => {
 	await start(page, await serve(drawnWeek));
 	const said = page.locator('[data-slot=calendar-said]');
-	await block(page, /^Client visit, Loft/).focus();
+	await block(page, /^Client visit, .+, Loft/).focus();
 	await page.keyboard.press('Space');
 	await expect(said).toContainText('Lifted.');
 	await page.keyboard.press('ArrowRight');
@@ -163,14 +169,14 @@ test('the keys alone move a booking to another day and room and extend it, and e
 	await page.keyboard.press('Shift+ArrowDown');
 	await expect(said).toHaveText('Tuesday, December 29, 12:15 – 3pm, Loft');
 	await page.keyboard.press('Space');
-	const moved = block(page, 'Client visit, Loft, Tuesday, December 29, 12:15 – 3pm');
+	const moved = block(page, /^Client visit, .+, Loft, Tuesday, December 29, 12:15 – 3pm$/);
 	await expect(moved).toBeFocused();
 	await expect(page.getByRole('dialog', { name: 'Client visit' })).toHaveCount(0);
 	await expect(page.getByText('Moved to Tue, 12:15 – 3pm')).toBeVisible();
 
 	await page.keyboard.press('d');
 	await page.keyboard.press('j');
-	const amongRooms = block(page, /^Client visit, Loft, Tuesday/);
+	const amongRooms = block(page, /^Client visit, .+, Loft, Tuesday/);
 	await amongRooms.focus();
 	await page.keyboard.press('Space');
 	await page.keyboard.press('ArrowRight');
@@ -181,7 +187,7 @@ test('the keys alone move a booking to another day and room and extend it, and e
 	await page.keyboard.press('Space');
 	for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight']) await page.keyboard.press(key);
 	await page.keyboard.press('Enter');
-	await expect(block(page, /^Client visit, Workshop, Tuesday/)).toBeFocused();
+	await expect(block(page, /^Client visit, .+, Workshop, Tuesday/)).toBeFocused();
 	await expect(page.getByRole('dialog', { name: 'Client visit' })).toHaveCount(0);
 });
 
@@ -201,7 +207,7 @@ test('an occupied time puts the block back and says why at the block', async ({
 	await drag.drop();
 	await expect(note(page).getByRole('alert')).toHaveText(/^The room is occupied on /);
 	await expect(visitOf).toHaveAccessibleName(
-		'Client visit, Loft, Monday, December 28, 12 – 2:30pm'
+		/^Client visit, .+, Loft, Monday, December 28, 12 – 2:30pm$/
 	);
 	await expect(visitOf).toBeFocused();
 	await expect(note(page).getByRole('button')).toHaveCount(0);
@@ -217,7 +223,7 @@ test('a booking that somebody changed meanwhile goes back and says so', async ({
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await expect(visitOf).toBeVisible();
 	const { id, roomId } = planned('Client visit');
 	await Effect.runPromise(
@@ -232,7 +238,9 @@ test('a booking that somebody changed meanwhile goes back and says so', async ({
 	await drag.by(0, HOUR * 4);
 	await drag.drop();
 	await expect(note(page).getByRole('alert')).toBeVisible();
-	await expect(visitOf).toHaveAccessibleName('Client visit, Loft, Monday, December 28, 1 – 2pm');
+	await expect(visitOf).toHaveAccessibleName(
+		/^Client visit, .+, Loft, Monday, December 28, 1 – 2pm$/
+	);
 	expect(await startOf(demo, 'Client visit')).toBe(hourOn(0, 13));
 });
 
@@ -260,7 +268,7 @@ test('a second move that waits behind a refused one goes back with it', async ({
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await visitOf.focus();
 	await changeVisit(demo, EVENING);
 	const saves = await holdBack(page, 'ChangeBooking');
@@ -282,7 +290,7 @@ test('an Undo that waits behind a refused move brings nothing back', async ({
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await visitOf.focus();
 	const weeks = await holdBack(page, 'BookingPage');
 	await press(page, 'Space', 'ArrowDown', 'Enter');
@@ -313,7 +321,7 @@ test('Undo takes back a move on its way, and what somebody else set before it st
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await visitOf.focus();
 	const weeks = await holdBack(page, 'BookingPage');
 	await nudge(page, visitOf);
@@ -338,8 +346,8 @@ test('Undo takes back the move on its way, and the one before it of another book
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
-	const lunch = block(page, /^Team lunch, Kiln Hall/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
+	const lunch = block(page, /^Team lunch, .+, Kiln Hall/);
 	await nudge(page, visitOf);
 	await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
 	const saves = await holdBack(page, 'ChangeBooking');
@@ -358,8 +366,8 @@ for (const when of ['while the earlier one is on its way', 'when the earlier one
 	test(`Undo takes back the later of two moves ${when}`, async ({ page, start: serve }) => {
 		const demo = await serve(drawnWeek);
 		await start(page, demo);
-		const visitOf = block(page, /^Client visit, Loft/);
-		const lunch = block(page, /^Team lunch, Kiln Hall/);
+		const visitOf = block(page, /^Client visit, .+, Loft/);
+		const lunch = block(page, /^Team lunch, .+, Kiln Hall/);
 		const visit = `"bookingId":"${planned('Client visit').id}"`;
 		const { held, release } = await holdBack(page, 'ChangeBooking', visit);
 		await nudge(page, visitOf);
@@ -388,7 +396,7 @@ test('Undo right after the first move takes it back, and a second one does nothi
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	const saves = await holdBack(page, 'ChangeBooking');
 	await nudge(page, visitOf);
 	await expect(visitOf).toHaveAccessibleName(/12:15 – 2:45pm$/);
@@ -404,7 +412,7 @@ test('Undo right after the first move takes it back, and a second one does nothi
 test('Undo of the third of three quick moves leaves the second', async ({ page, start: serve }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	const saves = await holdBack(page, 'ChangeBooking');
 	for (const place of [/12:15 – 2:45pm$/, /12:30 – 3pm$/, /12:45 – 3:15pm$/]) {
 		await nudge(page, visitOf);
@@ -422,7 +430,7 @@ test('Undo of a move that waited behind a refused one leads to the last saved pl
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const planning = block(page, /^Week planning, Harbor Room/);
+	const planning = block(page, /^Week planning, .+, Harbor Room/);
 	const saves = await holdBack(page, 'ChangeBooking');
 	await planning.focus();
 	const occupied = Array.from({ length: 14 }, () => 'ArrowDown');
@@ -445,7 +453,7 @@ for (const way of ['pointer', 'keyboard'] as const)
 	}) => {
 		const demo = await serve(drawnWeek);
 		await start(page, demo);
-		const visitOf = block(page, /^Client visit, Loft/);
+		const visitOf = block(page, /^Client visit, .+, Loft/);
 		const drag = way === 'pointer' ? await grab(page, visitOf) : undefined;
 		if (drag) await drag.by(0, HOUR);
 		else {
@@ -474,7 +482,7 @@ test('a block dragged to another room leaves the room that somebody else chose m
 	await drag.by(to.x - from.x, 0);
 	await changeVisit(demo, { roomId: '4' });
 	await returnToTab(page);
-	await expect(block(page, /^Client visit, Workshop/)).toBeVisible();
+	await expect(block(page, /^Client visit, .+, Workshop/)).toBeVisible();
 	await drag.drop();
 	await expect(note(page).getByRole('alert')).toHaveText(/changed the room to Workshop/);
 	expect(await visitIn(demo)).toMatchObject({ roomId: '4', start: hourOn(0, 12) });
@@ -486,11 +494,11 @@ test('a drag in time is refused when somebody else chose another room meanwhile'
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const drag = await grab(page, block(page, /^Client visit, Loft/));
+	const drag = await grab(page, block(page, /^Client visit, .+, Loft/));
 	await drag.by(0, HOUR * 4);
 	await changeVisit(demo, { roomId: '4' });
 	await returnToTab(page);
-	const visitOf = block(page, /^Client visit, Workshop/);
+	const visitOf = block(page, /^Client visit, .+, Workshop/);
 	await expect(visitOf).toBeVisible();
 	await drag.drop();
 	await expect(note(page).getByRole('alert')).toHaveText(/changed the room to Workshop/);
@@ -504,11 +512,11 @@ test('a drag in time keeps the reason that somebody else wrote meanwhile', async
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const drag = await grab(page, block(page, /^Client visit, Loft/));
+	const drag = await grab(page, block(page, /^Client visit, .+, Loft/));
 	await drag.by(0, HOUR * 4);
 	await changeVisit(demo, { reason: 'Client tour' });
 	await returnToTab(page);
-	const visitOf = block(page, /^Client tour, Loft/);
+	const visitOf = block(page, /^Client tour, .+, Loft/);
 	await expect(visitOf).toBeVisible();
 	await drag.drop();
 	await expect(visitOf).toHaveAccessibleName(/4 – 6:30pm$/);
@@ -522,7 +530,7 @@ test('a drag goes through when the week is read again without a change', async (
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	const drag = await grab(page, visitOf);
 	await drag.by(0, HOUR * 4);
 	await readAgain(page);
@@ -537,7 +545,7 @@ test('a block lifted before the move before it is saved goes on from there', asy
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await visitOf.focus();
 	const saves = await holdBack(page, 'ChangeBooking');
 	await press(page, 'Space', 'ArrowDown', 'Enter');
@@ -557,7 +565,7 @@ test('a block lifted over a move that is refused then leaves the change of someb
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await visitOf.focus();
 	const saves = await holdBack(page, 'ChangeBooking');
 	await press(page, 'Space', 'ArrowDown', 'Enter');
@@ -583,7 +591,7 @@ test('a move back to the old place before the answer is saved after it', async (
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await visitOf.focus();
 	const saves = await holdBack(page, 'ChangeBooking');
 	await press(page, 'Space', 'ArrowDown', 'Enter');
@@ -600,10 +608,10 @@ test('a move back to the old place before the answer is saved after it', async (
 const DAY = '?view=day&day=2026-12-28';
 const dropIn = async (page: Page, name: string) => {
 	const [loft, to] = await Promise.all([boxOf(room(page, 'Loft')), boxOf(room(page, name))]);
-	const drag = await grab(page, block(page, /^Client visit, Loft/));
+	const drag = await grab(page, block(page, /^Client visit, .+, Loft/));
 	await drag.by(to.x - loft.x, 0);
 	await drag.drop();
-	await expect(block(page, new RegExp(`^Client visit, ${name}`))).toBeFocused();
+	await expect(block(page, new RegExp(`^Client visit, .+, ${name}`))).toBeFocused();
 };
 
 test('a move that waits keeps its room when a new time follows', async ({ page, start: serve }) => {
@@ -633,14 +641,14 @@ test('a room that is occupied is told, also when a new time waits behind it', as
 	await press(page, 'Space', 'ArrowDown', 'Enter');
 	saves.release();
 	await expect(note(page).getByRole('alert')).toHaveText(/occupied/);
-	await expect(block(page, /^Client visit, Loft, .* 12 – 2:30pm$/)).toHaveCount(1);
+	await expect(block(page, /^Client visit, .+, Loft, .* 12 – 2:30pm$/)).toHaveCount(1);
 	expect(await visitIn(demo)).toMatchObject({ start: hourOn(0, 12), revision: 2 });
 });
 
 test('a move behind one whose answer got lost goes through', async ({ page, start: serve }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await visitOf.focus();
 	const gate = Promise.withResolvers<void>();
 	const commands: string[] = [];
@@ -671,7 +679,7 @@ test('a refused move counts as no unsaved value on another page', async ({
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	await block(page, /^Client visit, Loft/).focus();
+	await block(page, /^Client visit, .+, Loft/).focus();
 	await changeVisit(demo, EVENING);
 	const saves = await holdBack(page, 'ChangeBooking');
 	await press(page, 'Space', 'ArrowDown', 'Enter');
@@ -691,7 +699,7 @@ test('a lost connection puts the block back, and the next try moves it', async (
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await expect(visitOf).toBeVisible();
 	await page.route('**/api/', (route) =>
 		route.request().postData()?.includes('"tag":"ChangeBooking"') ? route.abort() : route.continue()
@@ -714,7 +722,7 @@ test('a next try that comes after a change of somebody else is refused for good'
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await visitOf.focus();
 	await page.route('**/api/', (route) =>
 		route.request().postData()?.includes('"tag":"ChangeBooking"') ? route.abort() : route.continue()
@@ -735,7 +743,7 @@ test('a move whose answer got lost shows as soon as the week is read again', asy
 }) => {
 	const demo = await serve(drawnWeek);
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft/);
+	const visitOf = block(page, /^Client visit, .+, Loft/);
 	await expect(visitOf).toBeVisible();
 	await page.route('**/api/', async (route) => {
 		if (!route.request().postData()?.includes('"tag":"ChangeBooking"')) return route.continue();
@@ -767,7 +775,7 @@ test('a person whose right ends with the calendar open moves nothing, and hears 
 		)
 	});
 	await start(page, demo);
-	const visitOf = block(page, /^Client visit, Loft, Monday/);
+	const visitOf = block(page, /^Client visit, .+, Loft, Monday/);
 	await expect(visitOf).toBeVisible();
 	await Effect.runPromise(demo.makeMember('1'));
 	const drag = await grab(page, visitOf);
@@ -802,7 +810,9 @@ test('a member moves their own booking in time, and it stays in its room', async
 	const drag = await grab(page, block(page, /^Client visit, /));
 	await drag.by(to.x - from.x, HOUR);
 	await drag.drop();
-	await expect(block(page, 'Client visit, Loft, Monday, December 28, 1 – 3:30pm')).toBeFocused();
+	await expect(
+		block(page, /^Client visit, .+, Loft, Monday, December 28, 1 – 3:30pm$/)
+	).toBeFocused();
 	await expect.poll(() => startOf(demo, 'Client visit')).toBe(hourOn(0, 13));
 });
 
@@ -825,7 +835,7 @@ test('a move over the change of the clock keeps the length', async ({ page, star
 	await page.keyboard.press('ArrowRight');
 	await expect(ghost(page)).toHaveText('Night shift1 – 5am');
 	await page.keyboard.press('Enter');
-	await expect(block(page, 'Night shift, Loft, Sunday, March 29, 1 – 5am')).toBeFocused();
+	await expect(block(page, /^Night shift, .+, Loft, Sunday, March 29, 1 – 5am$/)).toBeFocused();
 });
 
 test.describe('on a phone', () => {
@@ -852,7 +862,9 @@ test.describe('on a phone', () => {
 		await expect(ghost(page)).toHaveText('Client visit1 – 3:30pm');
 		expect(await region(page).evaluate((node) => node.scrollTop)).toBe(before);
 		await finger.end();
-		await expect(block(page, 'Client visit, Loft, Monday, December 28, 1 – 3:30pm')).toBeVisible();
+		await expect(
+			block(page, /^Client visit, .+, Loft, Monday, December 28, 1 – 3:30pm$/)
+		).toBeVisible();
 		await expect(page.getByText('Moved to Mon, 1 – 3:30pm')).toBeVisible();
 		await expect(page.getByRole('dialog', { name: 'Client visit' })).toHaveCount(0);
 	});
@@ -873,7 +885,7 @@ test.describe('on a phone', () => {
 			.poll(() => region(page).evaluate((node) => node.scrollTop))
 			.toBeGreaterThan(before + 80);
 		await expect(ghost(page)).toHaveCount(0);
-		await expect(block(page, /^Client visit, Loft, .* 12 – 2:30pm$/)).toHaveCount(1);
+		await expect(block(page, /^Client visit, .+, Loft, .* 12 – 2:30pm$/)).toHaveCount(1);
 	});
 
 	test('a finger on the lower edge changes the end', async ({
@@ -888,6 +900,8 @@ test.describe('on a phone', () => {
 		for (const down of [10, 25]) await finger.move(bottom - 8 + down);
 		await expect(ghost(page)).toHaveText('Client visit12 – 3pm');
 		await finger.end();
-		await expect(block(page, 'Client visit, Loft, Monday, December 28, 12 – 3pm')).toBeVisible();
+		await expect(
+			block(page, /^Client visit, .+, Loft, Monday, December 28, 12 – 3pm$/)
+		).toBeVisible();
 	});
 });

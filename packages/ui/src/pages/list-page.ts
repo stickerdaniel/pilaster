@@ -43,7 +43,7 @@ import {
 	type AvailableAlone,
 	type Filtered
 } from '#repo/core/internal';
-import { entriesIn } from '#repo/fields/internal';
+import { entriesIn, ReadChoices, type Choices } from '#repo/fields/internal';
 import { behindSince, changesAfter } from '../action/changes.ts';
 import { ON_A_PHONE, TypedCells } from '../cells/cells.ts';
 import { AnyAct, editorsIn, isEditedInList, KeptEdits, pencilsIn } from '../cells/late-list.ts';
@@ -181,6 +181,7 @@ const ListMessage = UiSchema.TaggedEnum({
 	PausedTyping: { text: Schema.String },
 	PickedSide: { side: Side },
 	PickedLimit: Limit.fields,
+	OpenedMenu: { asks: Schema.Array(ReadChoices.args) },
 	MovedFilter: { state: FilterState },
 	ChangedFilter: Limit.fields,
 	ClearedFilters: { fields: Schema.Array(Schema.String), to: Schema.String },
@@ -231,6 +232,18 @@ interface TableRow extends AnyRow {
 	readonly id: string;
 	readonly readAt?: number;
 }
+
+type Asked = typeof ReadChoices.args.Type;
+interface Seconds {
+	readonly get: (
+		asked: Asked
+	) => Option.Option<{ readonly result: AsyncResult.AsyncResult<Choices, unknown> }>;
+}
+
+const detailIn = (seconds: Seconds, asked: Asked) =>
+	Option.getOrUndefined(
+		Option.flatMap(seconds.get(asked), ({ result }) => AsyncResult.value(result))
+	)?.entries[0]?.detail;
 
 export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const { resource, queries, noun } = kit;
@@ -524,7 +537,11 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 	const offersMenu = (person: string, through?: string) =>
 		kit.mayAct(person) || narrowableFor(person, through).length > 0;
 
-	const narrowingsOn = ({ record, labels, withheld }: TableRow, props: RowsProps) => {
+	const narrowingsOn = (
+		{ record, labels, withheld }: TableRow,
+		props: RowsProps,
+		seconds: Seconds
+	) => {
 		const { person, within } = props;
 		const held = valuesOf(record);
 		const chosen = chosenIn(props);
@@ -537,12 +554,23 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				kit.field(field).kind === 'relations'
 					? entriesIn({ value: idsIn(held[field]), label })
 					: [{ id: held[field], name: label }];
-			return each.flatMap(({ id, name }) => (isChosen(id) ? [] : [{ field, name, values: [id] }]));
+			const showsDetail = kit.showsDetail(field, person);
+			return each.flatMap(({ id, name }) => {
+				if (isChosen(id)) return [];
+				const asks = showsDetail && [
+					{ resource: resource.resourceName, field, search: '', chosen: String(id) }
+				];
+				return [{ field, name, values: [id], asks: asks || [] }];
+			});
 		});
-		return found.map(({ field, name, values }) => {
+		return found.map(({ field, name, values, asks }) => {
 			const isShared = found.some((other) => other.field !== field && other.name === name);
-			const label = `Only ${name}${isShared ? ` (${kit.field(field).title.toLowerCase()})` : ''}`;
-			return { field, values, label };
+			const apart = [
+				...asks.map((each) => detailIn(seconds, each)),
+				isShared && kit.field(field).title.toLowerCase()
+			].filter(Boolean);
+			const label = `Only ${name}${apart.length > 0 ? ` (${apart.join(', ')})` : ''}`;
+			return { field, values, label, asks };
 		});
 	};
 
@@ -742,6 +770,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			typing: Schema.NullOr(Schema.String),
 			acted: Schema.NullOr(Acted),
 			limit: Schema.NullOr(Limit),
+			asks: Schema.Array(ReadChoices.args),
 			columns: Schema.NullOr(Schema.Boolean),
 			onView: ColumnsOnView,
 			filter: FilterState,
@@ -781,6 +810,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 				queryMany: queries.ReadPage,
 				args: ({ props, model, queries }) => neighboursOf(props, queries.page, longIn(props, model))
 			},
+			seconds: { queryMany: ReadChoices, args: ({ model }) => model.asks },
 			named: {
 				queryMany: queries.ReadPage,
 				args: ({ props }) => (kit.mayOpen(props.person, 'list') ? namesIn(props) : [])
@@ -832,6 +862,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 			typing: null,
 			acted: null,
 			limit: null,
+			asks: [],
 			columns: null,
 			onView: null,
 			filter: CLOSED,
@@ -883,6 +914,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						patch({ search: text }, addressOf($.props).search === '' ? 'push' : 'replace')
 					),
 				PickedSide: ({ side }) => $.run(patch(searchOf(side))),
+				OpenedMenu: ({ asks }) => $.evolve({ asks: () => asks }),
 				PickedLimit: (limit) => $.evolve({ limit: () => limit }).run(filterBy(limit)),
 				MovedFilter: ({ state }) => $.evolve({ filter: () => state }),
 				ChangedFilter: (narrowing) =>
@@ -1528,7 +1560,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 						actions:
 							(offersMenu(person, within?.through) || order?.isShown === true) &&
 							((row, index) => {
-								const narrowings = narrowingsOn(row, h.props);
+								const narrowings = narrowingsOn(row, h.props, h.queries.seconds);
 								return RowMenu(h, {
 									key: `actions-${row.id}`,
 									row,
@@ -1542,6 +1574,10 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 											danger: false
 										}))
 									],
+									onOpened: () => {
+										const asks = narrowings.flatMap(({ asks }) => asks);
+										return asks.length > 0 ? ListMessage.OpenedMenu({ asks }) : undefined;
+									},
 									onPicked: (value) => {
 										const asked = movable?.asked(value, row, index);
 										if (asked) return asked;

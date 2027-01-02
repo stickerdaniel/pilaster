@@ -70,7 +70,10 @@ test('a click on free time books it, and the booking stands where it was drawn',
 	await expect(form(page).getByRole('combobox', { name: 'Room' })).toHaveText('Harbor Room');
 	await expect.poll(() => roomNote(page)).toBe('"12 seats"');
 	await form(page).getByRole('button', { name: 'Create booking' }).click();
-	const made = block(page, 'Pricing talk, Harbor Room, Wednesday, December 30, 2 – 3pm, Requested');
+	const made = block(
+		page,
+		/^Pricing talk, .+, Harbor Room, Wednesday, December 30, 2 – 3pm, Requested$/
+	);
 	await expect(made).toBeFocused();
 	await expect(added(page)).toHaveCount(0);
 	await expect(form(page)).toHaveCount(0);
@@ -99,7 +102,7 @@ test('the focus reaches the new booking when the week comes late', async ({
 	await expect(added(page)).toHaveText('Pricing talk2 – 3pm');
 	isHeld = false;
 	for (const go of reads) go();
-	await expect(block(page, /^Pricing talk, Harbor Room/)).toBeFocused();
+	await expect(block(page, /^Pricing talk, .+, Harbor Room/)).toBeFocused();
 	await expect(added(page)).toHaveCount(0);
 });
 
@@ -208,7 +211,7 @@ test('a new booking that somebody removes at once is gone before the week is rea
 	await pressAt(room(page, 'Loft'), 14.2);
 	await fill(page);
 	await form(page).getByRole('button', { name: 'Create booking' }).click();
-	const made = block(page, /^Pricing talk, Loft/);
+	const made = block(page, /^Pricing talk, .+, Loft/);
 	await expect(made).toBeFocused();
 	await expect(added(page)).toHaveCount(0);
 	const weeks = await holdBack(page, 'BookingPage');
@@ -237,7 +240,7 @@ test('an occupied time stands at the times, and the form keeps what is typed', a
 	await form(page).getByLabel('End').fill('15:00');
 	await expect(form(page).getByRole('alert')).toHaveCount(0);
 	await form(page).getByRole('button', { name: 'Create booking' }).click();
-	await expect(block(page, /^Pricing talk, Kiln Hall, .* 2 – 3pm/)).toBeVisible();
+	await expect(block(page, /^Pricing talk, .+, Kiln Hall, .* 2 – 3pm/)).toBeVisible();
 });
 
 test('an answer that never comes keeps the form, and sending again books once', async ({
@@ -260,7 +263,7 @@ test('an answer that never comes keeps the form, and sending again books once', 
 	await page.unroute('**/api/');
 	await again.click();
 	await expect(form(page)).toHaveCount(0);
-	await expect(block(page, /^Pricing talk, Loft/)).toHaveCount(1);
+	await expect(block(page, /^Pricing talk, .+, Loft/)).toHaveCount(1);
 });
 
 test('the keyboard alone books, edits and removes', async ({ page, start: serve }) => {
@@ -285,7 +288,7 @@ test('the keyboard alone books, edits and removes', async ({ page, start: serve 
 	}
 	await tabTo(form(page).getByRole('button', { name: 'Create booking' }));
 	await page.keyboard.press('Enter');
-	const made = block(page, /^Pricing talk, Kiln Hall/);
+	const made = block(page, /^Pricing talk, .+, Kiln Hall/);
 	await expect(made).toBeFocused();
 	await page.keyboard.press('Delete');
 	const question = page.getByRole('dialog', { name: /^Remove/ });
@@ -304,7 +307,7 @@ test('the keyboard alone books, edits and removes', async ({ page, start: serve 
 
 test('the keys edit and remove the booking whose card is open', async ({ page, start: serve }) => {
 	await start(page, await serve(drawnWeek));
-	const visit = block(page, /^Client visit, Loft, Monday/);
+	const visit = block(page, /^Client visit, .+, Loft, Monday/);
 	await visit.click();
 	await expect(page.getByRole('dialog', { name: 'Client visit' })).toBeVisible();
 	await page.keyboard.press('Delete');
@@ -327,7 +330,7 @@ test('a member finds no way to book, and the reception books but edits nothing',
 	await start(page, demo, '', reception);
 	const visited: string[] = [];
 	page.on('framenavigated', (frame) => visited.push(frame.url()));
-	await block(page, /^Client visit, Loft, Monday/).focus();
+	await block(page, /^Client visit, .+, Loft, Monday/).focus();
 	await page.keyboard.press('e');
 	await page.keyboard.press('Delete');
 	await expect(dialogIn(page)).toHaveCount(0);
@@ -361,6 +364,6 @@ for (const height of [844, 664])
 			expect((await topOf(form(page))) - (await topOf(added(page)))).toBeGreaterThan(20);
 			await fill(page);
 			await form(page).getByRole('button', { name: 'Create booking' }).tap();
-			await expect(block(page, /^Pricing talk, Harbor Room, .* 2 – 3pm/)).toBeVisible();
+			await expect(block(page, /^Pricing talk, .+, Harbor Room, .* 2 – 3pm/)).toBeVisible();
 		});
 	});

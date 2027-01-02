@@ -141,7 +141,7 @@ export const calendarEntriesOf = (kit: Kit, calendar: Calendar) => {
 			to: Number(values[end]),
 			title: first?.text ?? kit.titleOf(row, person),
 			place: room?.name,
-			detail: next?.text,
+			detail: next?.id === beside ? undefined : next?.text,
 			color: room?.color ?? 1,
 			outlined: markOf(row, person)
 		};
