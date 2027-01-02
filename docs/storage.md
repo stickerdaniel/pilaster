@@ -232,6 +232,7 @@ node src/add-account.ts grace 'Grace Hopper' grace@example.com |
 - `DELETE FROM accounts WHERE id = 'grace'` closes the page of this person with their next request, and it stops their runs. Give the `id` to nobody else, because the history and the runs know the person by it.
 - A role is one more column, in both queries and in the class of the person in `session.ts`.
 - The route takes any number of tries, and the server works on two at once. Many tries at once make every other sign-in wait, so limit them in the web server in front of it.
+- Port 3000 of the stack is open on every address of the machine, over plain `http`. Close it in the firewall, so that everybody comes through the web server and its limit.
 
 With an identity provider, the hashes and `add-account.ts` go. The route opens a session for the person that the provider names, and `accounts.find` still says who this person is now. Forgotten passwords and a second factor are the work of the provider.
 
