@@ -76,6 +76,7 @@ export interface FieldOutline {
 	readonly creates: boolean | undefined;
 	readonly follows: readonly string[];
 	readonly offered?: boolean;
+	readonly because?: string | undefined;
 	readonly offersUsed?: true | undefined;
 	readonly from: string | undefined;
 	readonly any?: 'title' | undefined;
