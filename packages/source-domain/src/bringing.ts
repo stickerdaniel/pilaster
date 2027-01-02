@@ -462,7 +462,8 @@ export const bringWith = ({
 			if (problem) return problem;
 			const until = (yield* Clock.currentTimeMillis) + HELD_FOR;
 			const { id, revision } = record;
-			for (const { place, turn, beside, former } of seen) {
+			const places = new Map(seen.map((each) => [each.place, each]));
+			for (const [place, { turn, beside, former }] of places) {
 				const own = claimed.get(place);
 				yield* write(place, turn, { by: [...beside, id], revision, until }, `${commandId}/${id}`);
 				claimed.set(place, {
