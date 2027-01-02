@@ -14,11 +14,13 @@ const kind = (page: Page) => choice(page, 'Kind');
 const pick = async (page: Page, name: string, among = 'Kind') => {
 	await choice(page, among).click();
 	await page.getByRole('option', { name, exact: true }).click();
+	await expect(page.getByRole('option')).toHaveCount(0);
 	await expect(choice(page, among)).toHaveText(name);
 };
 const clear = async (page: Page) => {
 	await kind(page).click();
 	await page.getByRole('option', { name: 'None', exact: true }).click();
+	await expect(page.getByRole('option')).toHaveCount(0);
 	await expect(kind(page)).toHaveText('Choose a kind');
 };
 const asked = (page: Page) => page.evaluate(() => window.workshop.asked());
