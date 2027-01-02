@@ -47,6 +47,7 @@ export const late = <Value>(name: Late, early: FieldType<Value>): FieldType<Valu
 		parse: (...given) => now().parse(...given),
 		load,
 		preload: LateInput.preload,
+		waits: true,
 		input: <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
 			let input: View.Content<Msg, ReadChoices> | undefined;
 			return placeInput(h, {

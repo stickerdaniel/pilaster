@@ -11,7 +11,7 @@ import { PRODUCT_NAME, type HereWord } from '#repo/core/internal';
 import type { HereRows } from './here-rows.ts';
 import { RecordStore } from './store.ts';
 import { openMarket } from './testing/market.ts';
-import { startPostgres, tablesIn } from './testing/postgres.ts';
+import { startPostgres, tablesAlone, tablesIn } from './testing/postgres.ts';
 import { makeTime } from './testing/time.ts';
 
 const TABLE = `${PRODUCT_NAME}_here`;
@@ -367,7 +367,7 @@ describe('the table of those who edit', () => {
 				const { client } = yield* postgres.emptyDatabase;
 				const sql = Context.get(yield* Layer.build(client), SqlClient);
 				const serverOf = Effect.map(
-					Layer.build(tablesIn(Layer.fresh(client))),
+					Layer.build(tablesAlone(Layer.fresh(client))),
 					(context): HereRows => Context.get(context, RecordStore).here
 				);
 				const place = { ...tabOf('ada'), id: 'mug' };
@@ -409,7 +409,7 @@ describe('the table of those who edit', () => {
 			Effect.gen(function* () {
 				const { client } = yield* postgres.emptyDatabase;
 				const serverOf = Effect.map(
-					Layer.build(tablesIn(Layer.fresh(client))),
+					Layer.build(tablesAlone(Layer.fresh(client))),
 					(context): HereRows => Context.get(context, RecordStore).here
 				);
 				const [one, two] = [yield* serverOf, yield* serverOf];

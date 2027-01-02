@@ -11,10 +11,13 @@ import * as Tracer from 'effect/Tracer';
 import { SqlClient } from 'effect/sql/SqlClient';
 import { layerPostgres } from '../postgres.ts';
 import { RecordStore } from '../store.ts';
-import { Hosted } from './hosted.ts';
+import { Hosted, Nobody } from './hosted.ts';
 
 export const tablesIn = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
 	Layer.unwrap(Effect.map(Hosted, (model) => layerPostgres(client, { model })));
+
+export const tablesAlone = <E, R>(client: Layer.Layer<SqlClient, E, R>) =>
+	layerPostgres(client, { model: Nobody });
 
 export const rowsAt = (sql: SqlClient, resource: string, version = 0) =>
 	sql<{ readonly id: string; readonly row: string | null; readonly seen: string }>`
@@ -128,7 +131,7 @@ export const startPostgres = Effect.gen(function* () {
 			return {
 				url: Redacted.make(own.href),
 				client,
-				store: Layer.provide(besideMemory, tablesIn(client))
+				store: Layer.provide(besideMemory, tablesAlone(client))
 			};
 		})
 	};

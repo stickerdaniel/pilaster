@@ -21,7 +21,7 @@ import {
 	type RecordSchema
 } from '#repo/core/internal';
 import { RecordStore, type Selection, type TableShape } from './store.ts';
-import { startPostgres, tablesIn } from './testing/postgres.ts';
+import { startPostgres, tablesAlone } from './testing/postgres.ts';
 import { openWorkshop, CratesPerShelf } from './testing/workshop.ts';
 
 const Part = Schema.Struct({
@@ -76,8 +76,8 @@ const write = (price: number, seq: number, stream = 'Part/a') => ({
 test('two runners that open the table and write the same events at once keep the newest row', async () => {
 	const { client } = await run(postgres.emptyDatabase);
 	const [one, two] = await Promise.all([
-		openTable(tablesIn(client)),
-		openTable(tablesIn(Layer.fresh(client)))
+		openTable(tablesAlone(client)),
+		openTable(tablesAlone(Layer.fresh(client)))
 	]);
 	const events = Array.from({ length: 40 }, (_, index) => write(index + 1, index + 1));
 	await Promise.all(
@@ -90,11 +90,11 @@ test('two runners that open the table and write the same events at once keep the
 
 test('a table made for other fields is neither read nor written, and says what differs', async () => {
 	const { client } = await run(postgres.emptyDatabase);
-	const old = await openTable(tablesIn(client));
+	const old = await openTable(tablesAlone(client));
 	await run(old.write([write(3, 1)]));
 	const { price, ...kept } = Part.fields;
 	const schema = Schema.Struct({ ...kept, cost: price });
-	const changed = await openTable(tablesIn(Layer.fresh(client)), {
+	const changed = await openTable(tablesAlone(Layer.fresh(client)), {
 		schema,
 		sorts: ['cost']
 	});
@@ -115,7 +115,7 @@ test.each([
 ])('a table made before %s says so before it reads', async (_, languages, missing) => {
 	const { client } = await run(postgres.emptyDatabase);
 	const open = (names: Readonly<Record<string, string>>) =>
-		openTable(tablesIn(Layer.fresh(client)), {
+		openTable(tablesAlone(Layer.fresh(client)), {
 			schema: Schema.Struct({ id: Schema.String, title: Languages(names).text(Schema.String) }),
 			sorts: ['title']
 		});
@@ -134,7 +134,7 @@ test('a field that comes to stored parts needs a first value, and the table says
 	const open = (more: Schema.Struct.Fields) => {
 		const part = Schema.Struct({ ...Size.fields, ...more }) as unknown as typeof Size;
 		const schema = Schema.Struct({ id: Schema.String, sizes: Parts(part, { title: 'name' }) });
-		return openTable(tablesIn(Layer.fresh(client)), { schema, sorts: ['id'] });
+		return openTable(tablesAlone(Layer.fresh(client)), { schema, sorts: ['id'] });
 	};
 	const sizes = [{ id: 'm', name: 'M' }];
 	const old = await open({});
@@ -152,7 +152,7 @@ test('a field that comes to stored parts needs a first value, and the table says
 test('a table whose order an older admin stored says so before it reads', async () => {
 	const { client } = await run(postgres.emptyDatabase);
 	const sql = await run(Effect.provide(SqlClient, await run(Layer.build(client))));
-	const old = await openTable(tablesIn(client));
+	const old = await openTable(tablesAlone(client));
 	await run(old.write([write(3, 1)]));
 	for (const [now, before] of [
 		['order.id', 'sort.id'],
@@ -163,7 +163,7 @@ test('a table whose order an older admin stored says so before it reads', async 
 		await run(
 			sql`ALTER TABLE "Parts" RENAME COLUMN ${sql.literal(`"${now}"`)} TO ${sql.literal(`"${before}"`)}`
 		);
-	const opened = await openTable(tablesIn(Layer.fresh(client)));
+	const opened = await openTable(tablesAlone(Layer.fresh(client)));
 	for (const ask of [opened.page(everything, BY_NAME, null, 5), opened.write([write(4, 2)])]) {
 		const asked = await run(Effect.exit(Effect.asVoid<unknown, unknown, never>(ask)));
 		expect(String(asked)).toMatch(/The table Parts .*Raise the version of its resource by one/);
@@ -172,9 +172,9 @@ test('a table whose order an older admin stored says so before it reads', async 
 
 test('a new sort on the same fields keeps the rows', async () => {
 	const { client } = await run(postgres.emptyDatabase);
-	const old = await openTable(tablesIn(client), { sorts: [] });
+	const old = await openTable(tablesAlone(client), { sorts: [] });
 	await run(old.write([write(3, 1)]));
-	const sorted = await openTable(tablesIn(Layer.fresh(client)));
+	const sorted = await openTable(tablesAlone(Layer.fresh(client)));
 	expect(await run(sorted.all(everything))).toEqual([write(3, 1).row]);
 });
 
@@ -200,7 +200,7 @@ test('a panel on an older table gets the new index of a link, loses the old one,
 	const rows: Array<typeof row> = [];
 	const open = async (more: Partial<TableShape<typeof schema>>) => {
 		const of = { name: 'Keys', schema, search: [], sorts: ['id'], ...more };
-		const table = await openTable(tablesIn(Layer.fresh(client)), of);
+		const table = await openTable(tablesAlone(Layer.fresh(client)), of);
 		expect(await run(table.all({ where: { roomId: 'attic' } }))).toEqual(rows);
 		const found = await run(
 			sql<{ readonly made: string }>`SELECT indexdef AS made FROM pg_indexes
@@ -235,7 +235,7 @@ test('an older table gets the archived mark into the index of its reference, and
 	const byRoom = sql<{ readonly name: string; readonly made: string }>`
 		SELECT indexname AS name, indexdef AS made FROM pg_indexes
 		WHERE schemaname = current_schema() AND indexdef LIKE '%btree ("value.roomId"%'`;
-	const table = await openTable(tablesIn(client), of);
+	const table = await openTable(tablesAlone(client), of);
 	await run(table.write([{ id: 'b', row, stream: 'Booking/b', seq: 1 }]));
 	for (const { name } of await run(byRoom)) await run(sql`DROP INDEX ${sql(name)}`);
 	await run(sql`CREATE INDEX "3523662922 Bookings roomId id" ON "Bookings" ("value.roomId", "order.id", id)
@@ -245,7 +245,7 @@ test('an older table gets the archived mark into the index of its reference, and
 		['archived', 'id'],
 		['id', 'archived']
 	]) {
-		const later = await openTable(tablesIn(Layer.fresh(client)), { ...of, sorts });
+		const later = await openTable(tablesAlone(Layer.fresh(client)), { ...of, sorts });
 		expect(await run(later.all({ where: { roomId: 'attic' } }))).toEqual([row]);
 		const found = await run(byRoom);
 		expect(found.map(({ made }) => made.replace(/^.*USING btree /su, ''))).toEqual([
@@ -260,7 +260,7 @@ test('the store opens no connection before the first call, and finds a database 
 	const later = Layer.unwrap(
 		Effect.suspend(() => (isUp ? Effect.succeed(client) : Effect.fail('no database yet')))
 	);
-	const table = await openTable(tablesIn(later));
+	const table = await openTable(tablesAlone(later));
 	expect(String(await run(Effect.exit(table.count(everything))))).toContain('no database yet');
 	isUp = true;
 	expect(await run(table.count(everything))).toBe(0);
@@ -447,7 +447,7 @@ const watched = async (isAsked = (text: string) => text.includes('SELECT')) => {
 				return statement;
 			})
 		);
-	return { sql, plans, explained, store: tablesIn(Layer.succeed(SqlClient, sql)) };
+	return { sql, plans, explained, store: tablesAlone(Layer.succeed(SqlClient, sql)) };
 };
 
 test('a page in the middle of a long list reads its own rows only, by an index', async () => {
@@ -722,7 +722,7 @@ test('a row whose write began before the deletion goes with it', async () => {
 	const { client } = await run(postgres.emptyDatabase);
 	const context = await run(Layer.build(client));
 	const sql = Context.get(context, SqlClient);
-	const store = await run(Layer.build(tablesIn(Layer.succeedContext(context))));
+	const store = await run(Layer.build(tablesAlone(Layer.succeedContext(context))));
 	const { deletions, table: open } = Context.get(store, RecordStore);
 	const of = { aggregate: 'Part', resource: 'Parts' };
 	const table = await run(open({ ...shape, of }));
@@ -768,7 +768,7 @@ const openStore = Effect.gen(function* () {
 	const { client } = yield* postgres.emptyDatabase;
 	const context = yield* Layer.build(client);
 	const sql = Context.get(context, SqlClient);
-	const store = yield* Layer.build(tablesIn(Layer.succeedContext(context)));
+	const store = yield* Layer.build(tablesAlone(Layer.succeedContext(context)));
 	return { sql, ...Context.get(store, RecordStore) };
 });
 
@@ -849,7 +849,7 @@ const olderStock = async () => {
 	const kinds = Effect.map(indexes, (found) =>
 		found.map(({ made }) => (made.includes('value.archived') ? 'new' : 'old')).sort()
 	);
-	const table = await openTable(tablesIn(client), stocked);
+	const table = await openTable(tablesAlone(client), stocked);
 	await run(table.write(stock(100)));
 	for (const { name } of await run(indexes)) await run(sql`DROP INDEX ${sql(name)}`);
 	await run(
@@ -857,7 +857,7 @@ const olderStock = async () => {
 	);
 	expect(await run(kinds)).toEqual(['old']);
 	const start = Effect.gen(function* () {
-		const context = yield* Layer.build(tablesIn(Layer.fresh(client)));
+		const context = yield* Layer.build(tablesAlone(Layer.fresh(client)));
 		const opened = yield* Context.get(context, RecordStore).table({
 			...shape,
 			...stocked
@@ -898,7 +898,7 @@ const openAsking = async (store: Layer.Layer<RecordStore, unknown>) => {
 
 test('a refused cursor as the first question over other records leaves the table in place', async () => {
 	const { client } = await run(postgres.emptyDatabase);
-	const { table, unused } = await openAsking(tablesIn(client));
+	const { table, unused } = await openAsking(tablesAlone(client));
 	const refused = await run(Effect.flip(table.page(unused, BY_NAME, 'no cursor', 5)));
 	expect(refused).toMatchObject({ _tag: 'CursorRefused' });
 	expect(await run(table.count(unused))).toBe(0);
@@ -919,7 +919,7 @@ test.each(['unused', 'named'] as const)(
 			)
 		);
 		await run(sql`SELECT set_config('search_path', ${here!.at}, false)`);
-		const { table, ...questions } = await openAsking(tablesIn(Layer.succeed(SqlClient, sql)));
+		const { table, ...questions } = await openAsking(tablesAlone(Layer.succeed(SqlClient, sql)));
 		const settings = `SELECT current_setting('jit') AS jit, current_setting('plan_cache_mode') AS plans`;
 		const before = await run(sql.unsafe(settings));
 		const during: unknown[] = [];
@@ -948,7 +948,7 @@ test('lists over other records that come while a save opens an older table all a
 		startupParameters: { search_path: here!.at },
 		maxConnections: 2
 	});
-	const { table, unused } = await openAsking(tablesIn(few));
+	const { table, unused } = await openAsking(tablesAlone(few));
 	const answered = await run(
 		Effect.gen(function* () {
 			const locked = yield* Deferred.make<void>();
@@ -978,7 +978,7 @@ test('lists over other records that come while a save opens an older table all a
 test('a list whose filters begin to ask other records gets an index for it, and loses it with the last one', async () => {
 	const { sql, client } = await olderStock();
 	const besideOf = async (asks: boolean) => {
-		const table = await openTable(tablesIn(Layer.fresh(client)), { ...stocked, asks });
+		const table = await openTable(tablesAlone(Layer.fresh(client)), { ...stocked, asks });
 		expect(await run(table.count(inStock))).toBe(98);
 		const found = await run(
 			sql<{ readonly made: string }>`SELECT indexdef AS made FROM pg_indexes
@@ -1000,7 +1000,7 @@ test('a first start leaves the index of another deployment whose schema stands b
 	);
 	const search_path = schemas.map(([found]) => found!.at).join(',');
 	const both = PgClient.layer({ url: postgres.url, startupParameters: { search_path } });
-	const table = await openTable(tablesIn(both), stocked);
+	const table = await openTable(tablesAlone(both), stocked);
 	expect(await run(table.count(inStock))).toBe(0);
 	expect(await run(kinds)).toEqual(['old']);
 });
@@ -1008,7 +1008,7 @@ test('a first start leaves the index of another deployment whose schema stands b
 test('a list that changes its first sort, and changes it back, has one index for each sort', async () => {
 	const { sql, client } = await olderStock();
 	const besideOf = async (sorts: readonly string[]) => {
-		const table = await openTable(tablesIn(Layer.fresh(client)), { ...stocked, sorts });
+		const table = await openTable(tablesAlone(Layer.fresh(client)), { ...stocked, sorts });
 		expect(await run(table.count(inStock))).toBe(98);
 		const found = await run(
 			sql<{ readonly made: string }>`SELECT indexdef AS made FROM pg_indexes
