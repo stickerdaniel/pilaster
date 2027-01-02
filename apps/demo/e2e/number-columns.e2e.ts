@@ -79,8 +79,12 @@ for (const viewport of [WIDE, PHONE])
 		await expect(cost.cells.filter({ hasText: /^-$/ }).first()).toBeAttached();
 		await expect(cost.cells.filter({ hasText: /\d/ }).first()).toBeAttached();
 		await expectOneEdge(cost, 'right');
+		const asked = page.waitForRequest((request) =>
+			Boolean(request.postData()?.includes('"tag":"RepairPage"'))
+		);
 		await cost.head.getByRole('button', { name: 'Cost in coins', exact: true }).click();
 		await expect(cost.head).not.toHaveAttribute('aria-sort', 'none');
+		await asked;
 		await settled();
 		await expectOneEdge(cost, 'right');
 	});
