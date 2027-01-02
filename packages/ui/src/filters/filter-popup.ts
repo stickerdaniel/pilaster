@@ -240,7 +240,7 @@ export const filterPopupOf = (kit: Kit) => {
 			return phone
 				? Drawer(h, {
 						key: 'drawer',
-						props,
+						props: { ...props, virtualKeyboard: true },
 						onEmit: { ...onEmit, Snapped: () => undefined },
 						view: (drawer) =>
 							DrawerContent(h, drawer).children(
