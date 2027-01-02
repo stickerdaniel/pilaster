@@ -14,6 +14,7 @@ import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
 import {
 	passedIn,
+	isMadeAtEachCall,
 	isUnusedValue,
 	leadingTo,
 	offersIn,
@@ -419,6 +420,9 @@ export const importerOf = (
 			const { derives, unique = [] } = useIn(listed.origin.sighted.schema);
 			const copies = Object.keys(derives);
 			const alone = unique.flatMap((each) => each.fields);
+			const madeOnSave = alone.filter((field) =>
+				isMadeAtEachCall(listed.origin.sighted.schema.fields[field] ?? Schema.Never)
+			);
 
 			const answerOf = Effect.fnUntraced(function* ({ row, met, how }: (typeof meetings)[number]) {
 				const { line, values, lost, matched, unread } = row;
@@ -465,7 +469,12 @@ export const importerOf = (
 						id: given.id,
 						values,
 						followed: Struct.pick((made ?? {}) as ImportRow['values'], copies.filter(isShown)),
-						unique: Struct.pick((made ?? {}) as ImportRow['values'], alone.filter(isShown)),
+						unique: Struct.pick(
+							(made ?? {}) as ImportRow['values'],
+							alone.filter(
+								(field) => isShown(field) && (field in values || !madeOnSave.includes(field))
+							)
+						),
 						...told(refusals)
 					} satisfies ImportChecked;
 				}
