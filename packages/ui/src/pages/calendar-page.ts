@@ -1175,7 +1175,7 @@ export const calendarPageOf = (
 							(phone
 								? Drawer(h, {
 										key: 'aside drawer',
-										props: { open: aside, id: POPUP },
+										props: { open: aside, id: POPUP, virtualKeyboard: true },
 										onEmit: { ...onAside, Snapped: () => undefined },
 										view: (drawer) =>
 											DrawerContent(h, drawer).children(

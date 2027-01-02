@@ -79,6 +79,12 @@ const typed = {
 		},
 		field: 'At most',
 		button: /^Show \d+ rooms$/
+	},
+	'the rooms of the calendar': {
+		path: CALENDAR,
+		show: (page: Page) => page.getByRole('button', { name: 'Month and rooms' }).click(),
+		field: 'Find a room',
+		button: 'Close'
 	}
 };
 
