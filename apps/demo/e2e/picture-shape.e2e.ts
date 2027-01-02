@@ -465,7 +465,9 @@ test('"Save" waits for the picture that the browser still opens, and for its par
 	arrived.resolve();
 	await expect(frame(page)).toBeFocused();
 	await page.keyboard.press('Enter');
-	await expect(button(page, 'Save')).toBeHidden();
+	await expect(
+		page.getByRole('button', { name: 'Save', exact: true, includeHidden: true })
+	).toBeHidden();
 	expect((await recordOf(few))?.photo).toMatchObject({ name: 'bench.jpg' });
 });
 

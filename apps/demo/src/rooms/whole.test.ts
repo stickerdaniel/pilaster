@@ -396,7 +396,9 @@ test('a text that another input locks stays, and the form says that it will not 
 		const { url } = yield* startDemo(few);
 		const session = yield* app.visit(url, { person: '4', url: '/rooms/new' });
 		const lockedNotes = HtmlLocator.label('Notes');
-		const warning = Locator.text('You can no longer change this. It will not be saved.');
+		const warning = Locator.text('You can no longer change this. It will not be saved.', {
+			exact: false
+		});
 		yield* session.answered;
 		yield* session.type(name, 'Attic');
 		yield* session.type(capacity, '4');

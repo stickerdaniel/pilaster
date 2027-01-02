@@ -1,13 +1,14 @@
 import * as Equal from 'effect/Equal';
 import * as Schema from 'effect/Schema';
 import { itemsOf, present } from './ast.ts';
-import { filtersIn, isRefused, refusalsOf, type Unfit } from './check.ts';
+import { filtersIn } from './check.ts';
 import { holdsEntries, pairsOf } from './entries.ts';
 import { holdsReferences } from './field.ts';
 import { textsOf, valuesIn } from './languages.ts';
 import { pathOf, pathOfPart } from './paths.ts';
 import { byId, partsIn, partsOf } from './part-list.ts';
 import { idsIn } from './reference-list.ts';
+import { isRefused, refusalsOf, type Unfit } from './unfit.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 

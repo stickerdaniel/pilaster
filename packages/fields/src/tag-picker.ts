@@ -4,10 +4,12 @@ import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { MultiCombobox } from '#repo/components/internal';
+import { Field, MultiCombobox } from '#repo/components/internal';
 import { folded } from '#repo/core/internal';
 import { Follows, isRefused, ReadAgain, ReadChoices, type Choices } from './choices.ts';
-import type { List } from './list.ts';
+import { draftOf, listIn, type List } from './list.ts';
+import { controlOf, LockedInput } from './parts.ts';
+import type { Entered } from './type.ts';
 
 const TagMessage = UiSchema.TaggedEnum({
 	Opened: {},
@@ -44,7 +46,7 @@ const withTerm = (tags: List, term: string, most: number | undefined, reads: Rea
 	return term === '' || tags.includes(tag) || isFull(tags, most) ? tags : [...tags, tag];
 };
 
-export const TagPicker = Html.component({
+const TagPicker = Html.component({
 	name: 'TagPicker',
 	props: Schema.Struct({
 		id: Schema.String,
@@ -158,3 +160,31 @@ export const TagPicker = Html.component({
 		});
 	}
 });
+
+export const TagsInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
+	if (entered.readOnly) return LockedInput(h, entered);
+	const { field, id, draft, resource, form, follows, busy, autofocus, onChange } = entered;
+	const { options, invalid, describedBy } = controlOf(entered);
+	return Field(
+		h,
+		options,
+		TagPicker(h, {
+			key: field.id,
+			props: {
+				id,
+				resource,
+				form,
+				field: field.id,
+				follows,
+				title: field.title,
+				tags: listIn(draft),
+				most: field.most,
+				readonly: busy,
+				invalid,
+				describedBy,
+				autofocus
+			},
+			onEmit: { Picked: ({ tags }) => onChange(draftOf(tags)) }
+		})
+	);
+};

@@ -9,13 +9,21 @@ import * as Config from 'effect/Config';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
+import * as HttpEffect from 'effect/http/HttpEffect';
 import * as HttpRouter from 'effect/http/HttpRouter';
 import * as HttpServer from 'effect/http/HttpServer';
 import * as HttpServerResponse from 'effect/http/HttpServerResponse';
 import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
 import type * as Scope from 'effect/Scope';
-import { FileStore, FileWriter, folderRoute, layerFolder, layerS3 } from '../files/index.ts';
+import {
+	FileStore,
+	FileWriter,
+	FolderFiles,
+	folderRoute,
+	layerFolder,
+	layerS3
+} from '../files/index.ts';
 import { startS3 } from './s3.ts';
 import { makeTime } from './time.ts';
 
@@ -67,6 +75,7 @@ export const openFolder = Effect.fnUntraced(function* (
 		store: Context.get(context, FileStore),
 		writer: Context.get(context, FileWriter),
 		origin: `http://127.0.0.1:${port}`,
+		answer: HttpEffect.toWebHandler(Context.get(context, FolderFiles).answer),
 		folder
 	};
 });

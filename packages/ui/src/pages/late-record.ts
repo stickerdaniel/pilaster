@@ -1,7 +1,7 @@
 import { Component } from 'effect/ui';
 import { loadChoosing } from '#repo/components/internal';
 import type { AnyAction } from '#repo/core/internal';
-import type { AnyBoundField } from '#repo/fields/internal';
+import { loadInputs, type AnyBoundField } from '#repo/fields/internal';
 import { loadDrawerHere } from '../action/late-drawer.ts';
 import { loadCells } from '../cells/late-cells.ts';
 import { weighs, type Kit } from './kit.ts';
@@ -16,6 +16,9 @@ const loadFiles = (isNeeded: boolean) => (isNeeded ? import('../files/late-files
 
 const holdsFile = (fields: readonly AnyBoundField[]): boolean =>
 	fields.some(({ kind, columns }) => kind === 'file' || holdsFile(columns));
+const PICKS_SEVERAL = ['choices', 'relations', 'tags'];
+const picksSeveral = ({ kind, columns }: AnyBoundField): boolean =>
+	PICKS_SEVERAL.includes(kind) || columns.some(picksSeveral);
 const isFile = ({ parts, columns }: AnyBoundField) =>
 	holdsFile(columns.filter(({ id }) => id === parts?.title));
 
@@ -52,6 +55,7 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 		files: boolean,
 		several: boolean,
 		copies: boolean,
+		picks: boolean,
 		loadLanguages: ReturnType<typeof loadSwitchFor>,
 		leaving?: AnyAction
 	) =>
@@ -66,6 +70,7 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 				copies ? import('./copied.ts') : undefined,
 				loadUseFor(resource),
 				loadLanguages?.(),
+				picks && loadInputs(),
 				loadDrawerHere()
 			]).then(([{ recordFormOf }, lines, held, rows, hangs, links, copied]) => {
 				const files = held?.filesFor(kit);
@@ -80,12 +85,22 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 		const files = holdsFile(inputs);
 		const several = inputs.some(isFile);
 		const copies = resource.copies && actions.includes(create);
+		const picks = inputs.some(picksSeveral);
 		const loadLanguages = loadSwitchFor(kit, inputs);
 		const leaving =
 			actions.length === 1 ? actions.find((action) => action && weighs(action)) : undefined;
 		const held = several ? 'WithSeveralFiles' : files ? 'WithFiles' : '';
-		const kind = `${parts ? 'WithParts' : ''}${held}${copies ? 'WithCopies' : ''}${loadLanguages ? 'WithLanguages' : ''}${leaving?.actionName ?? ''}`;
-		return (forms[kind] ??= formWith(kind, parts, files, several, copies, loadLanguages, leaving));
+		const kind = `${parts ? 'WithParts' : ''}${held}${copies ? 'WithCopies' : ''}${picks ? 'WithPickers' : ''}${loadLanguages ? 'WithLanguages' : ''}${leaving?.actionName ?? ''}`;
+		return (forms[kind] ??= formWith(
+			kind,
+			parts,
+			files,
+			several,
+			copies,
+			picks,
+			loadLanguages,
+			leaving
+		));
 	};
 	const Form = formFor();
 	return {
@@ -112,9 +127,10 @@ export const lateRecordOf = (kit: Kit, routes: AnyRoutes) => {
 		RecordPage,
 		formFor,
 		preloadForms: () =>
-			Promise.all(
-				[Form, formFor(create, update, ...resource.actions)].map((form) => form.preload())
-			)
+			Promise.all([
+				...[Form, formFor(create, update, ...resource.actions)].map((form) => form.preload()),
+				linkKinds.length > 0 && loadInputs()
+			])
 	};
 };
 export type LateRecord = ReturnType<typeof lateRecordOf>;

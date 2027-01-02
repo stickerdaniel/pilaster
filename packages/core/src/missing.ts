@@ -1,4 +1,4 @@
-import { missingText } from './check.ts';
+import { missingText } from './unfit.ts';
 import type { Field } from './field.ts';
 import { inLanguage } from './languages.ts';
 import { withArticle } from './words.ts';

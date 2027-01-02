@@ -184,8 +184,10 @@ test('a session that ends at the save keeps the input, and the same person saves
 			const record = client.BookingRecord({ bookingId: target.id });
 			expect((yield* record)?.revision).toBe(target.revision);
 			yield* Effect.repeat(session.wait('2 seconds'), { times: 15 });
-			yield* session.expect(Locator.text('No answer yet')).toBeAbsent();
-			yield* session.expect(Locator.text('No answer from the server')).toBeAbsent();
+			yield* session.expect(Locator.text('No answer yet', { exact: false })).toBeAbsent();
+			yield* session
+				.expect(Locator.text('No answer from the server', { exact: false }))
+				.toBeAbsent();
 
 			yield* session.click(button(`Sign in as ${nameOf('4')}`));
 			yield* session.answered;
@@ -1186,7 +1188,9 @@ test('a kept list says that it may be old while the server does not answer', () 
 	run(
 		Effect.gen(function* () {
 			const { url, client, cut, restore } = yield* startDemo(few);
-			const notice = Locator.text('The list may not be up to date. Trying again.');
+			const notice = Locator.text('The list may not be up to date. Trying again.', {
+				exact: false
+			});
 			const session = yield* visit(url);
 			yield* session.answered;
 			yield* session.follow('/rooms');
@@ -1211,7 +1215,9 @@ test('a kept page of a record says that it may be old while the server does not 
 	run(
 		Effect.gen(function* () {
 			const { url, client, cut, restore } = yield* startDemo(few);
-			const notice = Locator.text('This page may not be up to date. Trying again.');
+			const notice = Locator.text('This page may not be up to date. Trying again.', {
+				exact: false
+			});
 			const session = yield* visit(url, { url: `/bookings/${target.id}` });
 			yield* session.answered;
 			yield* session.expect(notice).toBeAbsent();

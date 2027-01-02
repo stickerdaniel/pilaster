@@ -28,7 +28,7 @@ const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
 type Session = Effect.Success<ReturnType<typeof visit>>;
 type Demo = Effect.Success<ReturnType<typeof startDemo>>;
 
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 const alert = HtmlLocator.role('alert');
 const parts = HtmlLocator.role('combobox', { name: 'Parts (optional)' });
 const box = Locator.attr('aria-label', 'Parts');

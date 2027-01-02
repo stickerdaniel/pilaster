@@ -20,7 +20,7 @@
 		"@pilaster/components": "workspace:*",
 		"@pilaster/core": "workspace:*",
 		"@pilaster/fields": "workspace:*",
-		"effect": "4.2.1",
+		"effect": "4.2.3",
 		"tw-animate-css": "1.5.0"
 	}
 }

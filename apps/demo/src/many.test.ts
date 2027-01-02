@@ -36,7 +36,7 @@ type Target = Parameters<typeof Locator.inside>[1];
 const { right } = Repairs;
 afterEach(() => void Object.assign(Object.getPrototypeOf(Repairs), { right }));
 
-const shown = (text: string) => Locator.text(text);
+const shown = (text: string) => Locator.text(text, { exact: false });
 const headBox = HtmlLocator.role('checkbox', { name: 'Select all rows' });
 const item = (name: string) => HtmlLocator.role('menuitem', { name });
 const namesIn = (session: Session, options: { readonly checked?: boolean } = {}) =>
