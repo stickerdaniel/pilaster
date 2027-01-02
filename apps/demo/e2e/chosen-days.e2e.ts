@@ -31,3 +31,16 @@ for (const look of ['light', 'dark'] as const)
 		expect(between[0]).not.toBe(alone[0]);
 		expect(between[0]).not.toBe(plain[0]);
 	});
+
+for (const look of ['light', 'dark'] as const)
+	test(`today keeps its color under the pointer in the ${look} look`, async ({ page, start }) => {
+		await page.emulateMedia({ colorScheme: look });
+		const { settled } = await open(page, await start(few), { path: '/bookings/calendar' });
+		await settled(/./);
+		const today = page.locator('[data-slot=calendar] [data-today]');
+		await page.mouse.move(1, 1);
+		const atRest = await colorsOf(today);
+		await today.hover();
+		await page.waitForTimeout(300);
+		expect(await colorsOf(today)).toEqual(atRest);
+	});
