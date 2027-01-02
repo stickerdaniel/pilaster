@@ -133,7 +133,7 @@ test('a person presses what a menu shows in the place of a message', async ({ pa
 });
 
 test('a person types and picks in a list that opens over a message', async ({ page, start }) => {
-	await page.setViewportSize({ width: 800, height: 600 });
+	await page.setViewportSize({ width: 800, height: 570 });
 	await open(page, await start(few));
 	await removeWithMessage(page);
 	await button(page, 'New booking').click();

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { drawn, open, openBoard, set, test } from './demo.ts';
+import { drawn, open, openBoard, set, standsStill, test } from './demo.ts';
 import { catchPickers } from './picker.ts';
 
 const booking = set.bookings.find(({ status }) => status === 'confirmed')!;
@@ -70,6 +70,7 @@ const restOn = async (page: Page, trigger: Locator, at: number) => {
 	const entry = entries(page).nth(at);
 	const text = await entry.innerText();
 	expect(text).not.toBe(byKey);
+	await standsStill(page);
 	const { x, y, width, height } = (await entry.boundingBox())!;
 	const place = { x: x + width / 2, y: y + height / 2 };
 	await page.mouse.move(place.x, place.y);

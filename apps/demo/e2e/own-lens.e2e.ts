@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { drawn, holdBack, open, returnToTab, set, test, type Demo } from './demo.ts';
+import { drawn, holdBack, open, returnToTab, set, standsStill, test, type Demo } from './demo.ts';
 
 const HOUR = 3_600_000;
 const ROUND = 16_000;
@@ -268,6 +268,7 @@ for (const viewport of [
 			) as [Locator, Locator];
 			await expect(close).toBeInViewport({ ratio: 1 });
 			await expect(edit).toHaveAttribute('aria-disabled', 'true');
+			await standsStill(page);
 			const waiting = await placesOf(page);
 			answer();
 			await expect(edit).not.toHaveAttribute('aria-disabled', 'true');
@@ -322,7 +323,7 @@ for (const width of [1440, 390])
 			await button.click();
 			const items = page.getByRole('menuitem');
 			await expect(items).toHaveCount(4);
-			await drawn(page);
+			await standsStill(page);
 			const waiting = await placesOf(page);
 			const at = (await button.boundingBox())?.y ?? 0;
 			expect(Number(waiting[0]?.[2]) > at).toBe(side === 'below');
