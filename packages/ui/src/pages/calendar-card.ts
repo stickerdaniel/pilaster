@@ -7,7 +7,6 @@ import {
 	cn,
 	Drawer,
 	DrawerContent,
-	DrawerHandle,
 	DropdownMenu,
 	Icon,
 	Popover,
@@ -198,7 +197,7 @@ export const calendarCardOf = (kit: Kit, calendar: Calendar, entries: CalendarEn
 			const close = Button(h, {
 				variant: 'ghost',
 				size: 'icon-sm',
-				class: phone ? cn(TAP_ICON, 'absolute top-6.5 right-2') : 'ml-auto shrink-0',
+				class: phone ? cn(TAP_ICON, 'absolute top-4 right-2') : 'ml-auto shrink-0',
 				element: parts.close(h.button)
 			})
 				.attr('aria-label', 'Close')
@@ -225,11 +224,7 @@ export const calendarCardOf = (kit: Kit, calendar: Calendar, entries: CalendarEn
 					key: `card ${entry.id}`,
 					props: { open: true },
 					onEmit: { ...onEmit, Snapped: () => undefined },
-					view: (drawer) =>
-						DrawerContent(h, drawer, { class: 'relative' }).children(
-							DrawerHandle(h),
-							contents(drawer)
-						)
+					view: (drawer) => DrawerContent(h, drawer).children(contents(drawer))
 				})
 			: Popover(h, {
 					key: `card ${anchor}`,

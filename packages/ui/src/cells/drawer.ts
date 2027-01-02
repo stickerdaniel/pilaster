@@ -2,7 +2,7 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import { Component, Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Drawer, DrawerContent, DrawerHandle } from '#repo/components/internal';
+import { Drawer, DrawerContent } from '#repo/components/internal';
 import type { Kit } from '../pages/kit.ts';
 import { CELL, CellSpot, To } from './cells.ts';
 import { cellEditorOf, EditorProps } from './editor.ts';
@@ -57,25 +57,25 @@ export const cellDrawerOf = (kit: Kit) => {
 					Snapped: () => undefined
 				},
 				view: (drawer) =>
-					DrawerContent(h, drawer, { dims: false })
-						.attr('aria-label', shown ? kit.field(shown.field).title : '')
-						.children(
-							DrawerHandle(h),
-							shown &&
-								h
-									.el('template')
-									.key(`show ${shown.box}`)
-									.onMount(ShowCell({ spot: { id: shown.row.record.id, field: shown.field } })),
-							shown &&
-								CellEditor(h, {
-									key: shown.box,
-									props: { ...shown, leaves },
-									onEmit: {
-										Closed: ({ to }) => DrawerMessage.Closed({ to }),
-										OpenedForm: () => DrawerMessage.OpenedForm()
-									}
-								})
-						)
+					DrawerContent(h, drawer, {
+						dims: false,
+						label: shown ? kit.field(shown.field).title : ''
+					}).children(
+						shown &&
+							h
+								.el('template')
+								.key(`show ${shown.box}`)
+								.onMount(ShowCell({ spot: { id: shown.row.record.id, field: shown.field } })),
+						shown &&
+							CellEditor(h, {
+								key: shown.box,
+								props: { ...shown, leaves },
+								onEmit: {
+									Closed: ({ to }) => DrawerMessage.Closed({ to }),
+									OpenedForm: () => DrawerMessage.OpenedForm()
+								}
+							})
+					)
 			})
 	});
 };

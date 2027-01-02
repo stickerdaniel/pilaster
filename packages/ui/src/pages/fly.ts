@@ -20,7 +20,7 @@ const shrink = (surface: Element, target: Element) => {
 	const [from, to] = [surface.getBoundingClientRect(), target.getBoundingClientRect()];
 	for (const animation of surface.getAnimations()) animation.cancel();
 	const [start, end] = [middleOf(from), middleOf(to)];
-	const held = { translate, scale: '1' };
+	const held = { translate, scale: '1', transformOrigin: 'center' };
 	surface.animate(
 		[
 			{ ...held, transform: 'none', opacity: 1 },
