@@ -74,7 +74,8 @@ export { PassEscapeOn } from './shadcn/whole-multi-combobox.ts';
 export { AlertDialog, Dialog, type DialogParts } from './shadcn/dialog.ts';
 export { isInPlace, SurfaceContent } from './surface-content.ts';
 export { RAISED } from './shadcn/over-page.ts';
-export { Drawer, DrawerContent, DrawerHandle } from './shadcn/drawer.ts';
+export { Drawer } from './shadcn/drawer.ts';
+export { DrawerContent } from './bottom-drawer.ts';
 export { DropdownMenu } from './shadcn/dropdown-menu.ts';
 export { Field, FieldNotes, labelOf, leftOf, MissingBadge, noteOf } from './form-field.ts';
 export {

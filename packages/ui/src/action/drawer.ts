@@ -1,1 +1,1 @@
-export { Drawer, DrawerContent, DrawerHandle } from '#repo/components/internal';
+export { Drawer, DrawerContent } from '#repo/components/internal';

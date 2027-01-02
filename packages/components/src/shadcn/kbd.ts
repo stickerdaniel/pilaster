@@ -1,8 +1,4 @@
 import type { Html } from 'effect/ui/html';
+import { kbd } from './vega/kbd.ts';
 
-export const Kbd = <Msg>(h: Html.H<Msg>) =>
-	h.kbd
-		.class(
-			'inline-flex h-5 min-w-5 items-center justify-center rounded-sm border bg-background px-1 font-sans text-xs font-medium text-muted-foreground'
-		)
-		.attr('data-slot', 'kbd');
+export const Kbd = <Msg>(h: Html.H<Msg>) => h.kbd.class(kbd).attr('data-slot', 'kbd');

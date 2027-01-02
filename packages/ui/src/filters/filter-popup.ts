@@ -6,7 +6,6 @@ import {
 	cn,
 	Drawer,
 	DrawerContent,
-	DrawerHandle,
 	Icon,
 	Popover,
 	PopoverContent,
@@ -244,7 +243,6 @@ export const filterPopupOf = (kit: Kit) => {
 						onEmit: { ...onEmit, Snapped: () => undefined },
 						view: (drawer) =>
 							DrawerContent(h, drawer).children(
-								DrawerHandle(h),
 								h.div.class('flex shrink-0 items-center justify-between pt-3 pr-3 pl-4').children(
 									drawer.title(h.h2.class('text-base font-medium')).children(title),
 									Button(h, {

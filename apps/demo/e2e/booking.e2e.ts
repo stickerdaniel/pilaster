@@ -443,7 +443,7 @@ test('the docked panel leaves the fields in place and usable', async ({ page, fu
 	await expect(surface(page)).toBeVisible();
 });
 
-test('the bottom sheet stays under 80% of the height and scrolls its input alone', async ({
+test('the bottom sheet leaves 96 px of the page above it and scrolls its input alone', async ({
 	page,
 	full
 }) => {
@@ -453,7 +453,7 @@ test('the bottom sheet stays under 80% of the height and scrolls its input alone
 	const sheet = page.locator('[data-slot=drawer-content]');
 	await expect
 		.poll(async () => (await sheet.boundingBox())?.height ?? 999)
-		.toBeLessThanOrEqual(400);
+		.toBeLessThanOrEqual(500 - 96);
 	await expect(surface(page).getByRole('heading')).toBeInViewport({ ratio: 1 });
 	await expect(page.getByRole('button', { name: 'Decline booking' })).toBeInViewport({ ratio: 1 });
 	expect(await reason(page).evaluate((node) => getComputedStyle(node).fontSize)).toBe('16px');

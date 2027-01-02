@@ -12,7 +12,7 @@ import { digestOf, digestOfStyles, SHADCN, UI } from './take.ts';
 const { parts, styles } = taken;
 const ROOT = join(import.meta.dirname, '..');
 const THEME = join(UI, 'theme.css');
-const NEVER_HERE = new Set(['data-state', 'data-inset']);
+const NEVER_HERE = new Set(['data-state', 'data-inset', 'data-snap-points']);
 const COMPARES = new Set([
 	ts.SyntaxKind.EqualsEqualsEqualsToken,
 	ts.SyntaxKind.ExclamationEqualsEqualsToken

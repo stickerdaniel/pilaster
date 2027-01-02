@@ -24,7 +24,6 @@ import {
 	cn,
 	Drawer,
 	DrawerContent,
-	DrawerHandle,
 	colorOf,
 	entryId,
 	EntryRef,
@@ -1179,15 +1178,14 @@ export const calendarPageOf = (
 										props: { open: aside, id: POPUP },
 										onEmit: { ...onAside, Snapped: () => undefined },
 										view: (drawer) =>
-											DrawerContent(h, drawer, { class: 'relative' }).children(
-												DrawerHandle(h),
+											DrawerContent(h, drawer).children(
 												drawer
 													.title(h.h2.class('shrink-0 p-4 text-center font-medium'))
 													.children(asideTitle),
 												Button(h, {
 													variant: 'ghost',
 													size: 'icon-sm',
-													class: 'absolute top-6.5 right-2 size-10',
+													class: 'absolute top-4 right-2 size-10',
 													element: drawer.close(h.button)
 												})
 													.attr('aria-label', 'Close')

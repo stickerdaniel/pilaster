@@ -16,6 +16,7 @@ import {
 	Icon,
 	Input,
 	ItalicIcon,
+	Kbd,
 	labelOf,
 	LinkIcon,
 	ListIcon,
@@ -605,15 +606,15 @@ export const FormattedEditor = Html.component({
 				),
 			h.p
 				.class(
-					'absolute top-full mt-1.75 hidden items-center gap-1 text-xs/5 text-muted-foreground md:peer-has-[[role=textbox]:focus,textarea:focus]:flex [&>kbd]:rounded-sm [&>kbd]:border [&>kbd]:px-1.25 [&>kbd]:font-sans [&>kbd]:leading-4.5 [&>kbd]:font-medium'
+					'absolute top-full mt-1.75 hidden items-center gap-1 text-xs/5 text-muted-foreground md:peer-has-[[role=textbox]:focus,textarea:focus]:flex'
 				)
 				.id(`${id}-keys`)
 				.children(
-					h.kbd.children('Tab'),
+					Kbd(h).children('Tab'),
 					' leaves the text',
 					h.span.class('w-2.5'),
-					h.kbd.children('Shift'),
-					h.kbd.children('Tab'),
+					Kbd(h).children('Shift'),
+					Kbd(h).children('Tab'),
 					' goes to the buttons'
 				)
 		);

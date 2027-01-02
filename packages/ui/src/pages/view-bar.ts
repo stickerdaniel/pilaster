@@ -10,7 +10,6 @@ import {
 	cn,
 	Drawer,
 	DrawerContent,
-	DrawerHandle,
 	DropdownMenu,
 	failedToast,
 	Icon,
@@ -609,7 +608,6 @@ export const ViewBar = Html.component({
 							},
 							view: (drawer) =>
 								DrawerContent(h, drawer).children(
-									DrawerHandle(h),
 									drawer.title(h.h2.class('sr-only')).children(label),
 									h.ul.class('flex flex-col px-2 pt-2.5').children(items.map(sheetRow)),
 									h.p.class('mt-2 border-t px-4 py-3 text-xs text-muted-foreground').children(foot)

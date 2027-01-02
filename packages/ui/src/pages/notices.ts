@@ -17,7 +17,6 @@ import {
 	Dialog,
 	Drawer,
 	DrawerContent,
-	DrawerHandle,
 	Icon,
 	PopupPortal,
 	Skeleton,
@@ -450,7 +449,6 @@ export const NoticesPanel = Html.component({
 					onEmit: { ...onEmit, Snapped: () => undefined },
 					view: (drawer) =>
 						DrawerContent(h, drawer).children(
-							DrawerHandle(h),
 							contents((heading) => drawer.initialFocus(drawer.title(heading))),
 							drawer.close(h.button).class('sr-only').attr('type', 'button').children('Close')
 						)
