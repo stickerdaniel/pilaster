@@ -58,6 +58,14 @@ test.each(CASES)('a person who may not fill in $what: may create is $may', (each
 	expect(mayCreate(closed, each.field, each.input)).toBe(each.may);
 });
 
+test.each([
+	['a choice', Schema.Literals(['small', 'large'])],
+	['a text', Filled]
+])('%s that is fixed once it is set is filled in for a new record', (_, field) => {
+	const readOnly = ({ values }: { values: { name?: unknown } }) => !!values.name;
+	expect(mayCreate({ readOnly }, field)).toBe(true);
+});
+
 test('a person without the right creates nothing', () => {
 	expect(mayCreate({}, Filled, Filled, false)).toBe(false);
 });

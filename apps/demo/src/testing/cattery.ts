@@ -23,9 +23,16 @@ const PEOPLE = [
 
 interface Cat {
 	readonly tame: boolean;
+	readonly kind: 'tom' | 'queen';
 }
 type Closing = Admin.Rule<{ readonly role: string }, Cat>;
-export const rules: { name?: Closing; note?: Closing; tame?: Closing; catId?: Closing } = {};
+export const rules: {
+	name?: Closing;
+	note?: Closing;
+	tame?: Closing;
+	kind?: Closing;
+	catId?: Closing;
+} = {};
 export const fromKeeper = ({ person }: { readonly person: { readonly role: string } }) =>
 	person.role === 'reception';
 
@@ -44,6 +51,7 @@ const Cat = Schema.Struct({
 	chip: Schema.NullOr(Schema.String),
 	note: Schema.NullOr(Schema.String),
 	tame: Schema.Boolean,
+	kind: Schema.Literals(['tom', 'queen']),
 	ownerId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => OwnerRecord.schema)))
 });
 class CatRecord extends Records.Aggregate('Cat', {
@@ -59,6 +67,9 @@ class CatRecord extends Records.Aggregate('Cat', {
 		},
 		get tame() {
 			return rules.tame;
+		},
+		get kind() {
+			return rules.kind;
 		}
 	}
 }) {}
@@ -130,7 +141,14 @@ export const openCattery = Effect.gen(function* () {
 	);
 	yield* client.CreateOwner({ id: 'emil', name: 'Emil Diehl' });
 	yield* client.CreateOwner({ id: 'finn', name: 'Finn Maurer' });
-	yield* client.CreateCat({ id: 'c1', name: 'Misty', chip: 'A-1', tame: true, ownerId: 'emil' });
+	yield* client.CreateCat({
+		id: 'c1',
+		name: 'Misty',
+		chip: 'A-1',
+		tame: true,
+		kind: 'queen',
+		ownerId: 'emil'
+	});
 	const asCaller = Layer.unwrap(
 		Effect.map(Caller, ({ token }) => inProcess.pipe(Layer.provide(carry(token))))
 	);

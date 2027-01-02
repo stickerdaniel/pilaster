@@ -7,7 +7,7 @@ import { button, visit } from './testing/app.ts';
 import { fromKeeper, KEEPER, OFFICE, openCattery, rules } from './testing/cattery.ts';
 
 afterEach(() => {
-	for (const field of ['name', 'note', 'tame', 'catId'] as const) delete rules[field];
+	for (const field of ['name', 'note', 'tame', 'kind', 'catId'] as const) delete rules[field];
 });
 
 const run = <A, E>(scenario: Effect.Effect<A, E, Scope.Scope>) =>
@@ -25,6 +25,8 @@ const press = (session: Session, at: Locator.Locator) =>
 	Effect.andThen(session.click(at), session.answered);
 const texts = (session: Session, where: Locator.Locator) =>
 	session.root.all(where).map(Locator.textOf);
+
+const fixedOnceSet: typeof rules.kind = { readOnly: ({ values }) => values.kind !== undefined };
 
 const offers = {
 	'a list': Effect.fn(function* (person: string) {
@@ -104,7 +106,8 @@ test.each([
 	[
 		'a name that another tick opens',
 		() => (rules.name = { readOnly: (viewed) => fromKeeper(viewed) && viewed.values.tame !== true })
-	]
+	],
+	['a kind that is fixed once it is set', () => (rules.kind = fixedOnceSet)]
 ])('a person who may not fill in %s still gets a new cat', (_, close) =>
 	run(
 		Effect.gen(function* () {
@@ -112,4 +115,32 @@ test.each([
 			expect(yield* offers['a list'](KEEPER)).toHaveLength(1);
 		})
 	)
+);
+
+test.each([
+	['New cat', button('New cat'), undefined],
+	['Duplicate', button('Actions for Misty'), HtmlLocator.role('menuitem', { name: 'Duplicate' })]
+] as const)(
+	'"%s" asks for the kind that is fixed once it is set, and the cat is stored',
+	(_, start, then) =>
+		run(
+			Effect.gen(function* () {
+				rules.kind = fixedOnceSet;
+				const { views, client } = yield* openCattery;
+				const session = yield* visit('', { url: '/cats', person: KEEPER, views, measured: true });
+				yield* session.answered;
+				yield* press(session, start);
+				if (then) yield* press(session, then);
+				yield* session.type(HtmlLocator.label('Name'), 'Kit');
+				yield* press(session, HtmlLocator.role('combobox', { name: 'Kind' }));
+				yield* press(session, HtmlLocator.role('option', { name: 'Tom' }));
+				yield* press(session, button('Create cat'));
+				const asked = { search: '', filters: {}, sort: { by: 'id', descending: false }, take: 25 };
+				const { entries } = yield* client.CatPage({ ...asked, after: null } as never);
+				expect(entries.map(({ record }) => [record.name, record.kind])).toContainEqual([
+					'Kit',
+					'tom'
+				]);
+			})
+		)
 );
