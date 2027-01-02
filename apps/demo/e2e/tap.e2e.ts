@@ -128,3 +128,24 @@ test('a menu stays open when a person holds the mouse beside its icon', async ({
 	await page.unrouteAll({ behavior: 'ignoreErrors' });
 	await context.close();
 });
+
+for (const path of ['/repairs', '/overview'])
+	test(`a tap on the name of the admin shows the overview without the sidebar from ${path}`, async ({
+		browser,
+		start
+	}) => {
+		const context = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			hasTouch: true
+		});
+		const page = await context.newPage();
+		await open(page, await start(few), { path });
+		await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+		await button(page, 'Open sidebar').tap();
+		await sidebar(page).getByRole('link', { name: 'Pilaster admin' }).tap();
+		await expect(sidebar(page)).toHaveCount(0);
+		await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+		await expect(button(page, 'Open sidebar')).toBeFocused();
+		await page.unrouteAll({ behavior: 'ignoreErrors' });
+		await context.close();
+	});
