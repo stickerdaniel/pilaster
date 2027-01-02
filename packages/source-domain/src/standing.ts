@@ -12,6 +12,7 @@ import type { Holds } from './named.ts';
 import type { Ordering } from './ordering.ts';
 import { HOLDER } from './refusals.ts';
 import type * as StandingOf from './standing-of.ts';
+import type { RecordStore } from './store.ts';
 import type { Sole } from './taken.ts';
 import type * as TakenLive from './taken-live.ts';
 
@@ -88,7 +89,10 @@ export type Sending = 'create' | 'update' | Domain.Command.Any;
 
 export type Input = { readonly id: string } & { readonly [input in string]?: unknown };
 
-export type StandingFor = (person: unknown, input: Input) => Effect.Effect<typeof Standing.Service>;
+export type StandingFor = (
+	person: unknown,
+	input: Input
+) => Effect.Effect<typeof Standing.Service, never, RecordStore>;
 
 export const standings = new WeakMap<object, StandingFor>();
 
@@ -172,7 +176,7 @@ export const WhileFilling = Context.Reference<'waits' | 'pauses' | 'passes'>(
 
 export const withStanding =
 	(command: object, person: unknown, input: Input) =>
-	<A, E, R>(send: Effect.Effect<A, E, R>) => {
+	<A, E, R>(send: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | RecordStore> => {
 		const read = standings.get(command);
 		if (!read) return send;
 		return Effect.flatMap(read(person, input), (standing) =>

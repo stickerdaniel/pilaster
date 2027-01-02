@@ -52,6 +52,9 @@ export const noteText = <Msg>(
 const BOX =
 	'max-w-[calc(100vw-2rem)] rounded-md bg-popover p-3 text-left text-sm font-normal whitespace-normal text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden';
 
+const UNDER_CARD =
+	'group-has-[[data-popup-open]]/cell:pointer-events-none group-has-[[data-popup-open]]/cell:opacity-0';
+
 const boxed = <Msg>(
 	h: Html.H<Msg>,
 	{
@@ -87,7 +90,7 @@ const boxed = <Msg>(
 			popover.portal(h.div)?.children(
 				popover.positioner(h.div).children(
 					popover
-						.popup(h.div.class(cn(BOX, size)))
+						.popup(h.div.class(cn(BOX, UNDER_CARD, size)))
 						.attrs({ role: 'group', 'aria-label': label, 'aria-modal': undefined })
 						.children(...content)
 				)

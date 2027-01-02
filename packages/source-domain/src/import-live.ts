@@ -32,6 +32,7 @@ import {
 } from '#repo/core/internal';
 import type { Setup } from './aggregate.ts';
 import type { Read } from './deciding.ts';
+import { implement } from './handling.ts';
 import { checkImport } from './import-checks.ts';
 import { existingIn, mayImport, rightsFor } from './import-deciding.ts';
 import { keyIn, looksOf } from './import-looks.ts';
@@ -55,7 +56,7 @@ import {
 } from './import.ts';
 import { nameOfRead } from './named.ts';
 import { decisionOn } from './origin.ts';
-import { readerOf, type Person } from './reader.ts';
+import { openPlacesForGuards, readerOf, type Person } from './reader.ts';
 import { contestedIn, type Claim } from './run-claims.ts';
 import type { OpenLine, Settled } from './run-rows.ts';
 import { IMPORT, knownRun, PilasterRunMissing, type KnownRun, type Runs } from './run.ts';
@@ -90,6 +91,7 @@ export const importerOf = (
 	Effect.gen(function* () {
 		const { listed, log, by, create, update } = importing;
 		const asking = setup.person as Context.Key<never, Person>;
+		const withPlaces = yield* openPlacesForGuards;
 		const reader = yield* readerOf(setup, listed, log);
 		const looks = yield* looksOf(setup, importing, reader);
 		const texts = importTextsOf(importing);
@@ -279,6 +281,7 @@ export const importerOf = (
 				return yield* decided as Effect.Effect<unknown, Rejected>;
 			}).pipe(
 				withStanding(action.command, person, command),
+				withPlaces,
 				Effect.provideService(WhileFilling, 'passes'),
 				Effect.provideService(asking, person),
 				Effect.result
@@ -651,8 +654,6 @@ export const importsLive = (
 			} satisfies ImportLeft;
 		});
 	});
-	const implement = (declared: unknown, build: unknown) =>
-		(declared as { readonly toLayer: (build: unknown) => Layer.Layer<never> }).toLayer(build);
 	return Layer.mergeAll(
 		implement(PilasterImportCheck, checking),
 		implement(PilasterImportLeft, leaving)

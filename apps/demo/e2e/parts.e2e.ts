@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { firstFocus, open, quotedSet, set, tabTo, test } from './demo.ts';
+import { dialogIn, firstFocus, open, quotedSet, set, tabTo, test } from './demo.ts';
 
 const few = { ...quotedSet, bookings: set.bookings.slice(0, 8) };
 const [target] = set.repairs as [(typeof set.repairs)[number]];
@@ -33,7 +33,7 @@ for (const width of [1440, 390])
 		await expect(list).toHaveCount(0);
 		await tabTo(button(page, 'Save'));
 		await page.keyboard.press('Enter');
-		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(dialogIn(page)).toHaveCount(0);
 
 		await expect(page.getByText('Parts: Fuse added, Wood screws removed')).toBeVisible();
 		const links = page.getByRole('definition').getByRole('link');

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, quotedSet, set, tabTo, test } from './demo.ts';
+import { dialogIn, open, quotedSet, set, tabTo, test } from './demo.ts';
 
 const few = { ...quotedSet, bookings: set.bookings.slice(0, 8) };
 const ARCHIVED = '/repairs?archived=true';
@@ -8,7 +8,6 @@ const [target] = set.repairs.filter(({ archived }) => archived) as [(typeof set.
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
-const dialog = (page: Page) => page.getByRole('dialog');
 const titles = (page: Page) => page.locator('tbody tr').getByRole('link');
 
 for (const width of [1440, 390]) {
@@ -19,7 +18,7 @@ for (const width of [1440, 390]) {
 		await page.keyboard.press('Enter');
 		await expect(page.getByText(`${target.title} is restored`)).toBeVisible();
 		await expect(button(page, 'Restore')).toHaveCount(0);
-		await expect(dialog(page)).toHaveCount(0);
+		await expect(dialogIn(page)).toHaveCount(0);
 		await expect(heading(page)).toBeFocused();
 	});
 
@@ -36,7 +35,7 @@ for (const width of [1440, 390]) {
 		await expect(page.getByRole('menuitem', { name: 'Restore' })).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(titles(page).filter({ hasText: title })).toHaveCount(0);
-		await expect(dialog(page)).toHaveCount(0);
+		await expect(dialogIn(page)).toHaveCount(0);
 		await expect(titles(page).filter({ hasText: next })).toBeFocused();
 	});
 }
@@ -51,10 +50,10 @@ test('the focus returns to Restore from the dialog that says why a repair stays 
 	await open(page, demo, { path: `/repairs/${target.id}` });
 	await tabTo(button(page, 'Restore'));
 	await page.keyboard.press('Enter');
-	await expect(dialog(page).getByRole('alert')).toContainText('Restore that one first.');
-	await expect(dialog(page).locator(':focus')).toHaveCount(1);
+	await expect(dialogIn(page).getByRole('alert')).toContainText('Restore that one first.');
+	await expect(dialogIn(page).locator(':focus')).toHaveCount(1);
 	await page.keyboard.press('Escape');
-	await expect(dialog(page)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await expect(button(page, 'Restore')).toBeFocused();
 });
 

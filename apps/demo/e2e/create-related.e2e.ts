@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { openBoard, tabTo, test } from './demo.ts';
+import { drawn, openBoard, tabTo, test } from './demo.ts';
 
 const PHONE = { width: 390, height: 844 };
 
@@ -393,6 +393,67 @@ test('a location chosen in the list is held to the name of the room', async ({ p
 	await row(page, 'Annex').click();
 	await expect(page.getByText(LOCATED).filter({ visible: true }).first()).toBeVisible();
 	expect(await page.evaluate(() => window.venue.locationOf('namesake'))).toBe('loft');
+});
+
+const tooltip = (page: Page) => page.locator('[data-slot=tooltip-content]');
+const atLocation = async (page: Page) => {
+	const cell = (await openHalls(page)).and(page.locator('[data-cell=locationId]'));
+	return {
+		cell,
+		message: cell.getByRole('group', { name: 'Not saved' }),
+		pencil: cell.getByRole('button', { name: 'Change "Location" of Hall', exact: true })
+	};
+};
+
+test('a person with the keyboard sees the message at a cell alone', async ({ page }) => {
+	const { cell, message, pencil } = await atLocation(page);
+	await cell.focus();
+	await page.keyboard.press('ArrowRight');
+	await page.keyboard.press('ArrowLeft');
+	await expect(tooltip(page)).toContainText('Change "Location"');
+	await page.keyboard.press('Enter');
+	await expect(row(page, 'Annex')).toBeVisible();
+	await page.keyboard.type('Annex');
+	await page.keyboard.press('Enter');
+	await expect(message).toContainText(LOCATED);
+	await expect(cell).toBeFocused();
+	await expect(pencil).toBeVisible();
+	await expect(tooltip(page)).toHaveCount(0);
+	await page.keyboard.press('ArrowUp');
+	await expect(tooltip(page)).toContainText('Change "Location"');
+	await expect(message).toBeVisible();
+});
+
+test('a person with the mouse on the pencil sees the message at the cell alone', async ({
+	page
+}) => {
+	const { cell, message, pencil } = await atLocation(page);
+	await cell.hover();
+	await pencil.hover();
+	await expect(tooltip(page)).toContainText('Change "Location"');
+	await pencil.click();
+	await row(page, 'Annex').click();
+	await expect(message).toContainText(LOCATED);
+	await cell.hover();
+	await pencil.hover();
+	await drawn(page);
+	await expect(tooltip(page)).toHaveCount(0);
+});
+
+test('the message at a cell makes way for the preview of the name in it, and comes back', async ({
+	page
+}) => {
+	const { cell, message } = await atLocation(page);
+	await cell.focus();
+	await page.keyboard.press('Enter');
+	await row(page, 'Annex').click();
+	await expect(message).toHaveCSS('opacity', '1');
+	await cell.getByText('Annex', { exact: true }).hover();
+	await expect(page.locator('[data-slot=preview-card-content]')).toContainText('Annex');
+	await expect(message).toHaveCSS('opacity', '0');
+	await page.getByRole('heading', { level: 1 }).hover();
+	await expect(page.locator('[data-slot=preview-card-content]')).toHaveCount(0);
+	await expect(message).toHaveCSS('opacity', '1');
 });
 
 test('a taken name is as red as a missing one, and its way out is not', async ({ page }) => {

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { DIST } from '../src/testing/dist.ts';
-import { open, openBoard, tabTo, test } from './demo.ts';
+import { dialogIn, open, openBoard, tabTo, test } from './demo.ts';
 import { fingerOn } from './finger.ts';
 import {
 	button,
@@ -328,7 +328,7 @@ test.describe('on a phone', () => {
 		await page.clock.install();
 		await openDrawer(page);
 		await page.keyboard.press('Escape');
-		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(dialogIn(page)).toHaveCount(0);
 		expect(await askedInThreeTurns()).toBeLessThan(2);
 		const closed = await questions();
 		await button(page, 'Open sidebar').tap();
@@ -351,7 +351,7 @@ test.describe('on a phone', () => {
 		await button(page, 'All resources').tap();
 		await panel(page).getByRole('link', { name: 'Vouchers' }).tap();
 		await expect(heading(page, 'Vouchers')).toBeVisible();
-		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(dialogIn(page)).toHaveCount(0);
 	});
 });
 

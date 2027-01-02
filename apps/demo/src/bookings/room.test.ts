@@ -325,7 +325,7 @@ test('a new room and a new reason of two people both stay', () =>
 		})
 	));
 
-test('a new room of one person stops the new time of another until they choose', () =>
+test('a new time goes with the new room of another person, after they read of it', () =>
 	run(
 		Effect.gen(function* () {
 			const { url, client } = yield* startDemo(few);
@@ -337,9 +337,8 @@ test('a new room of one person stops the new time of another until they choose',
 			yield* b
 				.expect(alert)
 				.toHaveText(`${personNamed('4')} changed the room to ${roomNamed(to)} while you typed.`);
-			yield* b.expect(picker).toHaveText(roomNamed(from));
-			yield* b.click(button(`Use ${roomNamed(to)} for room`));
 			yield* b.expect(picker).toHaveText(roomNamed(to));
+			yield* b.expect(button(`Use ${roomNamed(to)} for room`)).toBeAbsent();
 			yield* save(b);
 			yield* b.expect(surface).toBeAbsent();
 			expect(yield* client.BookingRecord({ bookingId })).toMatchObject({

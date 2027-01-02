@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import type { Booking } from '../src/booking.ts';
 import {
+	dialogIn,
 	drawn,
 	firstFocus,
 	holdTasks,
@@ -128,7 +129,7 @@ test('an action that a person asks for while the browser still goes back stays o
 	await expect(page).toHaveURL(new RegExp(`${RECORD}$`));
 	await page.goBack();
 	await button(page, 'Discard').click();
-	await expect(surface(page, /./)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await expect(page).toHaveURL(new RegExp(`${LIST}$`));
 });
 
@@ -145,7 +146,7 @@ test('a person who goes back one page further meanwhile stays there', async ({ p
 	await jumps.release(-1);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rooms');
 	await drawn(page);
-	await expect(surface(page, /./)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await expect(page).toHaveURL(/\/rooms$/);
 	await button(page, 'New room').click();
 	await firstFocus(page);
@@ -174,7 +175,7 @@ test('a link in the menu that a person presses while the browser still goes back
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rooms');
 	await drawn(page);
 	await expect(page).toHaveURL(/\/rooms$/);
-	await expect(surface(page, /./)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await button(page, 'New room').click();
 	await firstFocus(page);
 	await page.keyboard.press('Escape');
@@ -182,7 +183,7 @@ test('a link in the menu that a person presses while the browser still goes back
 	await page.goBack();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bookings');
 	await expect(page).toHaveURL(new RegExp(`${LIST}$`));
-	await expect(surface(page, /./)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 });
 
 test('a link that a person presses lands on its page also when the browser goes back to the finished form', async ({
@@ -201,10 +202,10 @@ test('a link that a person presses lands on its page also when the browser goes 
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rooms');
 	await drawn(page);
 	await expect(page).toHaveURL(/\/rooms$/);
-	await expect(surface(page, /./)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await page.goBack();
 	await expect(page).toHaveURL(new RegExp(`${LIST}$`));
-	await expect(surface(page, /./)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 });
 
 const CLOSING = '[role=dialog][data-ending-style]';
@@ -227,7 +228,7 @@ test('a person saves two forms in a row and returns to the list, without a finis
 	await firstFocus(page);
 	expect(await lengthOf(page)).toBe(entries);
 	await page.keyboard.press('Escape');
-	await expect(surface(page, /./)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await expect(page).toHaveURL(new RegExp(`${LIST}$`));
 	await page.goBack();
 	await expect(page).toHaveURL(/\/rooms$/);
@@ -434,7 +435,7 @@ test('a link that a person presses as the form of a deleted record closes leads 
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bays');
 	await drawn(page);
 	await expect(page).toHaveURL(/\/bays$/);
-	await expect(surface(page, /./)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await page.goBack();
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Shifts');
 });

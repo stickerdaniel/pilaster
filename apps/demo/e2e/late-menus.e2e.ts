@@ -3,6 +3,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import {
 	account,
 	codeWith,
+	type Demo,
+	dialogIn,
 	drawn,
 	holdFrames,
 	leaveAndReturn,
@@ -12,8 +14,7 @@ import {
 	sendAtOnce,
 	set,
 	tabTo,
-	test,
-	type Demo
+	test
 } from './demo.ts';
 import { openHouse } from './house-menu.ts';
 
@@ -201,7 +202,7 @@ test('Enter that a person holds down opens the menu and picks nothing', async ({
 	await page.keyboard.up('Enter');
 	release();
 	await expect(enabled(page).first()).toBeFocused();
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 });
 
 test('Escape ahead of the code takes the press back', async ({ page, start: serve }) => {
