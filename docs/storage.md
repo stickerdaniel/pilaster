@@ -128,6 +128,8 @@ The deploy starts Postgres, the runners and the server in the Docker of your ter
 bunx alchemy deploy src/stack.ts
 ```
 
+Alchemy shows its plan and asks for a yes. In CI nobody can answer, so add `--yes` there.
+
 The server answers on port 3000. Serve the folder `dist` of `bunx vite build` with a web server, and pass `/api` on to this port.
 
 The lists and the pages follow a change a moment later, because they are filled from the events. A script that reads right after a change can get the record from before it. The answer to a generated command has the new `revision`, so the script can wait for it.
