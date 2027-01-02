@@ -88,7 +88,9 @@ const openFolder = Effect.fnUntraced(function* ({ folder, at = '/api/files' }: F
 			'verify'
 		])
 	);
-	const alone = (yield* Semaphore.make(1)).withPermit;
+	const turn = yield* Semaphore.make(1);
+	const alone = <A, E, R>(change: Effect.Effect<A, E, R>) =>
+		turn.withPermit(Effect.uninterruptible(change));
 	yield* files
 		.makeDirectory(folder, { recursive: true, mode: 0o700 })
 		.pipe(

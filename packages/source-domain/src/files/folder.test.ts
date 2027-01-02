@@ -110,7 +110,8 @@ test('an upload that fails at any step leaves no file, and the next one works', 
 test('a server that is killed at any step of an upload leaves a whole file or none', async () => {
 	const run = setUp();
 	for (let step = 1; ; step += 1) {
-		const disk = breaking(Effect.never);
+		const pause = Promise.withResolvers<void>();
+		const disk = breaking(Effect.promise(() => pause.promise));
 		const opened = await run(Effect.flatMap(temporary, (at) => openFolder(at, disk.changed)));
 		disk.after(step);
 		const stop = new AbortController();
@@ -126,6 +127,7 @@ test('a server that is killed at any step of an upload leaves a whole file or no
 		const killed = await run(temporary);
 		await cp(opened.folder, killed, { recursive: true });
 		stop.abort();
+		pause.resolve();
 		await upload;
 		const next = await run(openFolder(killed));
 		const head = await run(next.store.head('a/front'));
@@ -157,6 +159,39 @@ test('a server that is killed during an upload leaves no bytes after its next st
 	await run(openFolder(killed));
 	expect(await filesIn(killed)).toEqual([]);
 });
+
+test.for(['makeDirectory', 'writeFileString', 'rename'] as const)(
+	'a server that stops during the step %s of an upload stores the whole file first',
+	async (step) => {
+		const run = setUp();
+		const [reached, pause] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+		let isUploading = false;
+		const slow = (files: FileSystem.FileSystem) => {
+			const act = files[step] as (...asked: unknown[]) => Effect.Effect<unknown>;
+			return {
+				[step]: (...asked: unknown[]) =>
+					Effect.promise(async () => {
+						if (isUploading) reached.resolve();
+						if (isUploading) await pause.promise;
+						return Effect.runPromise(act(...asked));
+					})
+			};
+		};
+		const folder = await run(temporary);
+		const server = Scope.makeUnsafe();
+		const opened = await run(Effect.provideService(openFolder(folder, slow), Scope.Scope, server));
+		isUploading = true;
+		const stop = new AbortController();
+		const upload = uploading(run, opened, stop.signal).catch(() => 'stopped');
+		await reached.promise;
+		stop.abort();
+		expect(await upload).toBe('stopped');
+		const left = run(Scope.close(server, Exit.void)).then(() => filesIn(folder));
+		await new Promise((next) => setTimeout(next, 200));
+		pause.resolve();
+		expect((await left).map(({ name }) => name)).toEqual(['front', 'front']);
+	}
+);
 
 test('a removal that fails at any step is complete the second time', async () => {
 	const run = setUp();
