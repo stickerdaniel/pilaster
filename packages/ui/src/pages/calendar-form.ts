@@ -130,7 +130,7 @@ export const smallLookOf = ({ start, end, beside, name }: Calendar): Look => {
 				.children(
 					Field(
 						h,
-						{ id, label, read },
+						{ id, label, read, invalid: isInvalid },
 						Input(h, {
 							class: cn(value === '' && 'text-muted-foreground', 'max-md:h-10'),
 							props: { value },

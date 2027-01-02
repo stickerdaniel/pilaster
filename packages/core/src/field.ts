@@ -628,7 +628,7 @@ export const fieldOf = (id: string, ...schemas: readonly Schema.Constraint[]): F
 		syntax,
 		isStored: false,
 		whenEmpty: whenEmpty ?? (kind === 'secret' ? 'Empty' : undefined),
-		lasting: lasting ?? (kind === 'secret' ? 'Its former value cannot come back.' : undefined),
+		lasting,
 		initial: schemas
 			.filter((each) => !isMadeAtEachCall(each))
 			.map(defaultOf)

@@ -192,6 +192,8 @@ The rule stands in `decide` too, because the record can change after the menu op
 
 ## A rule over other records
 
+A form can [offer the bikes that are free](fields.md#free-between-two-times) on the days of a booking, and the server asks again at each save. Two people who save at the same moment can both get the bike. This section has the way for a rule that also holds then.
+
 The rule in `decide` and the check of a schema read one record. "Nobody else has the bike on these days" compares several bookings, so they stand in one record: the bike has its bookings as [parts](fields.md#parts-of-a-record), and the check of the bike reads them all.
 
 ```ts bikes.ts

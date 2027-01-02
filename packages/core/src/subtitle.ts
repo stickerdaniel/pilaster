@@ -27,8 +27,11 @@ export const fitsInLine = (
 
 export const checkSubtitle = (resource: AnyResource) => {
 	const { resourceName, title, subtitle } = resource;
-	if (subtitle !== undefined && (subtitle === title || !fitsInLine(resource, subtitle)))
+	if (
+		subtitle !== undefined &&
+		(subtitle === title || !fitsInLine(resource, subtitle, ['relation']))
+	)
 		refuse(
-			`The subtitle of ${resourceName} is ${subtitle}. Use another short text, a number, a time or a choice`
+			`The subtitle of ${resourceName} is ${subtitle}. Use another short text, a number, a time, a choice or one reference`
 		);
 };

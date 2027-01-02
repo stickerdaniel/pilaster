@@ -1089,7 +1089,12 @@ const partLinesOf = (
 						!several &&
 						h.p
 							.id(labelOf(id))
-							.class('text-sm leading-snug font-medium')
+							.class(
+								cn(
+									'text-sm leading-snug font-medium',
+									about.error !== undefined && 'text-destructive'
+								)
+							)
 							.children(
 								title,
 								h.span
@@ -1104,6 +1109,7 @@ const partLinesOf = (
 									form,
 									named,
 									title,
+									invalid: about.error !== undefined,
 									count: there.length,
 									rows: rows.length,
 									busy,

@@ -7,10 +7,13 @@ interface Look {
 	readonly class?: string | undefined;
 }
 
-export const FieldRoot = <Msg>(h: Html.H<Msg>, options: Look = {}) =>
+export const FieldRoot = <Msg>(
+	h: Html.H<Msg>,
+	options: Look & { readonly invalid?: boolean } = {}
+) =>
 	h.div
 		.class(cn(fieldVariants.base, fieldVariants.orientation.vertical, options.class))
-		.attr('data-slot', 'field');
+		.attrs({ 'data-slot': 'field', 'data-invalid': options.invalid ? 'true' : undefined });
 
 export const fieldLabelClass = cn(label, fieldLabel);
 

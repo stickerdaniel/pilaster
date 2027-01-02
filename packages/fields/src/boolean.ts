@@ -33,6 +33,7 @@ export const boolean: FieldType<boolean> = {
 				Checkbox(h, {
 					id: options.id,
 					label: options.label,
+					class: cn(!options.bare && invalid && 'text-destructive'),
 					word: options.bare ? yesOrNo(checked) : undefined,
 					checked,
 					readonly: entered.readOnly || entered.busy,
