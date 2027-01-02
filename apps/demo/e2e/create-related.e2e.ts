@@ -440,6 +440,22 @@ test('a person with the mouse on the pencil sees the message at the cell alone',
 	await expect(tooltip(page)).toHaveCount(0);
 });
 
+test('the message at a cell makes way for the preview of the name in it, and comes back', async ({
+	page
+}) => {
+	const { cell, message } = await atLocation(page);
+	await cell.focus();
+	await page.keyboard.press('Enter');
+	await row(page, 'Annex').click();
+	await expect(message).toHaveCSS('opacity', '1');
+	await cell.getByText('Annex', { exact: true }).hover();
+	await expect(page.locator('[data-slot=preview-card-content]')).toContainText('Annex');
+	await expect(message).toHaveCSS('opacity', '0');
+	await page.getByRole('heading', { level: 1 }).hover();
+	await expect(page.locator('[data-slot=preview-card-content]')).toHaveCount(0);
+	await expect(message).toHaveCSS('opacity', '1');
+});
+
 test('a taken name is as red as a missing one, and its way out is not', async ({ page }) => {
 	await openAt(page, '/rooms/new');
 	await ask(page, field(room(page)), 'Harbour');
