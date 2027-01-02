@@ -132,6 +132,107 @@ The server answers on port 3000. Serve the folder `dist` of `bunx vite build` wi
 
 The lists and the pages follow a change a moment later, because they are filled from the events. A script that reads right after a change can get the record from before it. The answer to a generated command has the new `revision`, so the script can wait for it.
 
+### Accounts
+
+The example keeps its one account in the code, in `accounts.ts`. In a real project the accounts come from your identity provider or from a table. Three places read them:
+
+- the route `/api/sign-in`, with an email and a password
+- `SignedInLive`, at each request
+- [`Records.People`](rights.md#who-a-run-works-for), while a run or an import works. `Layer.succeed(Records.People, { now: accounts.find })` is its layer here
+
+The server and the runners both have `CLUSTER_DATABASE_URL`, and a table of your own can stand beside the others. For the sign-in of the example, `accounts.ts` gets this content:
+
+```ts accounts.ts
+import { PgClient } from '@effect/sql-pg';
+import * as Config from 'effect/Config';
+import * as Context from 'effect/Context';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import * as Scope from 'effect/Scope';
+import { matches, type Kept } from './passwords.ts';
+
+interface Person {
+	readonly id: string;
+	readonly name: string;
+}
+
+const opened = Layer.build(
+	PgClient.layerConfig({ url: Config.Redacted('CLUSTER_DATABASE_URL') })
+).pipe(
+	Effect.map((built) => Context.get(built, PgClient.PgClient)),
+	Scope.provide(Scope.makeUnsafe()),
+	Effect.cachedWithTTL((exit) => (Exit.isSuccess(exit) ? Duration.infinity : 0)),
+	Effect.runSync
+);
+
+export const accounts = {
+	signIn: (email: string, password: string) =>
+		Effect.gen(function* () {
+			const sql = yield* opened;
+			const [account] = yield* sql<Person & Kept>`
+				SELECT id, name, salt, hash FROM accounts WHERE email = ${email.trim().toLowerCase()}`;
+			const fits = yield* matches(password, account);
+			return account && fits ? { id: account.id, name: account.name } : undefined;
+		}).pipe(Effect.orDie),
+	find: (id = '') =>
+		Effect.gen(function* () {
+			const sql = yield* opened;
+			const [person] = yield* sql<Person>`SELECT id, name FROM accounts WHERE id = ${id}`;
+			return person;
+		}).pipe(Effect.orDie)
+};
+```
+
+[`passwords.ts`](../examples/shop/src/passwords.ts) of the example stays as it is. It keeps a `scrypt` hash and a salt of its own for each person, and compares them in constant time. An unknown email costs the same work as a wrong password and gets the same answer, so nobody learns from it who has an account.
+
+`add-account.ts` makes a password and prints the SQL for one person. The password goes to your terminal alone, and the database gets its hash:
+
+```ts add-account.ts
+import { randomBytes } from 'node:crypto';
+import * as Effect from 'effect/Effect';
+import { keep } from './passwords.ts';
+
+const [id, name, email] = process.argv.slice(2);
+if (!id || !name || !email) throw new Error('Give an id, a name and an email');
+
+const password = randomBytes(15).toString('base64url');
+const { salt, hash } = await Effect.runPromise(keep(password));
+const text = (value: string) => `'${value.replaceAll("'", "''")}'`;
+const bytes = (value: Uint8Array) => `'\\x${Buffer.from(value).toString('hex')}'`;
+const values = [text(id), text(name), text(email.trim().toLowerCase()), bytes(salt), bytes(hash)];
+
+console.error(`The password of ${email} is ${password}`);
+console.log(`
+CREATE TABLE IF NOT EXISTS accounts (
+	id text PRIMARY KEY,
+	name text NOT NULL,
+	email text NOT NULL UNIQUE,
+	salt bytea NOT NULL,
+	hash bytea NOT NULL
+);
+INSERT INTO accounts (id, name, email, salt, hash) VALUES (${values.join(', ')})
+ON CONFLICT (id) DO UPDATE SET
+	name = excluded.name, email = excluded.email, salt = excluded.salt, hash = excluded.hash;
+`);
+```
+
+After the first deploy, hand the SQL to the Postgres of the stack:
+
+```sh
+node src/add-account.ts grace 'Grace Hopper' grace@example.com |
+	docker exec --interactive "$(docker ps --quiet --filter name=records)" psql --username postgres cluster
+```
+
+- The first call makes the table. Until then nobody can sign in, and the route answers with the status 500.
+- A second call with the same `id` gives this person a new password. Their open sessions stay.
+- `DELETE FROM accounts WHERE id = 'grace'` closes the page of this person with their next request, and it stops their runs. Give the `id` to nobody else, because the history and the runs know the person by it.
+- A role is one more column, in both queries and in the class of the person in `session.ts`.
+- The route takes any number of tries. Limit them in the web server in front of it.
+
+With an identity provider, the hashes and `add-account.ts` go. The route opens a session for the person that the provider names, and `accounts.find` still says who this person is now. Forgotten passwords and a second factor are the work of the provider.
+
 ### Sessions
 
 The example keeps its sessions in the memory of the server, so everybody signs in again after a deploy. With a sign-in of your own, keep its sessions in a database. For the sign-in of the example, `session-store.ts` gets this content:
@@ -170,7 +271,9 @@ export const sessions = {
 	},
 	personOf: (token: string) =>
 		Effect.flatMap(opened, ({ get }) => get(hashOf(token))).pipe(
-			Effect.map((found) => (found && 'person' in found ? found.person : undefined)),
+			Effect.map((found) =>
+				found && 'person' in found && typeof found.person === 'string' ? found.person : undefined
+			),
 			Effect.orDie
 		),
 	close: (token: string) =>
