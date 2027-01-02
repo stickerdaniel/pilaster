@@ -191,7 +191,9 @@ export const isEmptied = (before: Selection, after: Selection) =>
 
 export const boxFor = (selection: Selection, seen: InSight): 'none' | 'some' | 'ticked' => {
 	if (isNone(selection, seen)) return 'none';
-	return (countOf(selection, seen) ?? 0) < (seen.total ?? 0) ? 'some' : 'ticked';
+	const count = countOf(selection, seen);
+	if (count === null) return exceptIn(selection).length > 0 ? 'some' : 'ticked';
+	return count < (seen.total ?? 0) ? 'some' : 'ticked';
 };
 
 export const exceptIn = ({ everything, marked }: Selection) =>
