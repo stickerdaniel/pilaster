@@ -6,6 +6,7 @@ if (!first) throw new Error('The records have no repair');
 const TITLE = 'The door of the small workshop on the second floor sticks in its frame';
 const DESCRIPTION =
 	'The lower hinge came loose after the delivery on Monday. Two screws are missing and the frame has a crack beside the lock. Please bring longer screws and wood glue, and check the other door as well.';
+const SIZE = 'GALVANIZED STEEL WITH COUNTERSUNK HEADS';
 const ONE_LINE = 24;
 
 const edit = async (page: Page, start: Start, title: string) => {
@@ -48,6 +49,26 @@ test('a short former value is whole on the page and takes no stop of the Tab key
 
 test.describe('on a phone', () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+	test('a long former value in a list takes one line and tells its whole text', async ({
+		page,
+		start
+	}) => {
+		const [part, ...rest] = set.parts;
+		if (!part) throw new Error('The records have no part');
+		const sizes = [{ id: 'steel', name: SIZE, price: null, pack: 10 }];
+		const parts = [{ ...part, sizes }, ...rest];
+		const { settled } = await open(page, await start({ ...three, parts }), {
+			path: `/parts/${part.id}/edit`
+		});
+		await settled();
+		const name = page.getByRole('group', { name: /^Sizes/ }).getByRole('textbox', { name: 'Name' });
+		await page.getByRole('button', { name: new RegExp(SIZE) }).click();
+		await name.fill('Brass');
+		expect(await heightOf(former(page, SIZE))).toBeLessThan(ONE_LINE);
+		await former(page, SIZE).tap();
+		await tellsBeside(page, SIZE);
+	});
 
 	test('a long former value takes one line and tells its whole text by Tab and by tap', async ({
 		page,
