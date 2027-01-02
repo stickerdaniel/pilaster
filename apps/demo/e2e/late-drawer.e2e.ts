@@ -151,13 +151,11 @@ test('only a form in three languages waits for their switch, and says it when it
 	page
 }) => {
 	const asked: string[] = [];
-	await openBoard(page, '/orders/new');
-	await firstFocus(page);
 	await page.route(SWITCH, (route) => {
 		asked.push(route.request().url());
 		return route.abort();
 	});
-	await visit(page, '/orders/new');
+	await openBoard(page, '/orders/new');
 	await firstFocus(page);
 	expect(asked).toEqual([]);
 	await visit(page, '/exhibits/new');
@@ -172,10 +170,8 @@ test('a person on a phone who goes back before the drawer is there sees no other
 	page
 }) => {
 	await page.setViewportSize(PHONE);
-	await openBoard(page, '/studios/s', 'e2e/studio.html');
 	const { asked, release } = await holdDrawer(page);
-	await visit(page, '/studios/s');
-	await page.evaluate(() => window.started);
+	await openBoard(page, '/studios/s', 'e2e/studio.html');
 	await page.evaluate(() => window.house.change({ capacity: 4 }, 'reception'));
 	await expect.poll(() => asked.length).toBe(1);
 	const code = page.waitForResponse('**/assets/go-back-*.js');

@@ -45,10 +45,22 @@ test('a text that no loaded code has is told', async ({ page, few }) => {
 	expect(unmetHolds()).toEqual(['NoSuchText']);
 });
 
-test('a route that the one of a board hides is told', async ({ page }) => {
-	await page.route('**/assets/*.js', (route) => route.abort());
-	await openBoard(page, '/');
-	expect(unmetHolds()).toEqual(['**/assets/*.js']);
+test('a route that a test sets before it opens a board holds the code of the board', async ({
+	page
+}) => {
+	const asked = Promise.withResolvers<void>();
+	const code = Promise.withResolvers<void>();
+	await page.route('**/assets/*.js', async (route) => {
+		asked.resolve();
+		await code.promise;
+		await route.fallback();
+	});
+	const opens = openBoard(page, '/places');
+	await asked.promise;
+	await expect(page.getByText('Board 2.3')).toHaveCount(0);
+	code.resolve();
+	await opens;
+	await expect(page.getByText('Board 2.3')).toBeVisible();
 });
 
 test('a route of another tab is told', async ({ page, context, few }) => {

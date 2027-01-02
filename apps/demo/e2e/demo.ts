@@ -150,9 +150,11 @@ export const openBoard = async (
 	origin = ORIGIN
 ) => {
 	await signIn(page, signedInOnBoard(person));
-	await page.route(`${origin}/**`, (route) =>
-		route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, file) })
-	);
+	await page
+		.context()
+		.route(`${origin}/**`, (route) =>
+			route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, file) })
+		);
 	await page.goto(`${origin}${path}`);
 	await page.evaluate(() => window.started);
 };
@@ -502,7 +504,8 @@ export const test = base.extend<{ few: Demo; start: Start }, { full: Demo }>({
 		if (LATE > 0) await stall(page, LATE);
 		await use(page);
 		if (test.info().status === 'passed') await eachHoldIsMet();
-		void page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
+		for (const routed of [page, page.context()])
+			void routed.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
 	},
 	full: [
 		({ browser }, use) => serve(browser, async (start) => use(await start(quotedSet))),
