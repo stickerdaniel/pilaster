@@ -6,6 +6,7 @@ import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import * as Admin from '#repo/core/internal';
 import { FieldClosed, RecordMissing, RecordTaken, snapshotOf } from './index.ts';
+import { placesIn, solesOf } from './taken.ts';
 import { clubOn, openMembers } from './testing/members.ts';
 import { startPostgres } from './testing/postgres.ts';
 import { MaySeeShelves, Records, SignedIn } from './testing/workshop.ts';
@@ -133,6 +134,21 @@ test('an import with the crew alone leaves out a member whose number is taken th
 		})
 	));
 
+test('nobody sends along which values the server reads', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, recordOf } = yield* openMembers({ unique });
+			yield* ada.CreateCrew({ id: 'red', name: 'Red' });
+			yield* ada.CreateMember({ id: 'a', name: 'A', number: 7, crewId: 'red' });
+			yield* ada.CreateMember({ id: 'b', name: 'B', number: 7 });
+			const sent = yield* Effect.exit(
+				ada.UpdateMember({ ...moving('b', 'red'), places: [] } as never)
+			);
+			expect(String(Exit.isFailure(sent) && sent.cause)).toContain('places');
+			expect(yield* recordOf('b')).toMatchObject({ crewId: null, revision: 1 });
+		})
+	));
+
 const Player = Schema.Struct({
 	id: Schema.String,
 	firstName: Schema.String,
@@ -140,6 +156,18 @@ const Player = Schema.Struct({
 	clubId: Schema.NullOr(Schema.String.pipe(Admin.refersTo((): Admin.RecordSchema => Player))),
 	season: Schema.Int.annotate({ title: 'Year' }),
 	born: Schema.String.annotate({ admin: { kind: 'date' } })
+});
+
+test('two releases that list the fields in another order read the same value', () => {
+	const placeIn = (fields: readonly string[], values: object) =>
+		placesIn('Player', solesOf(Player, [fields]), { ...values });
+	const ada = { firstName: 'Ada', lastName: 'Bo' };
+	const [place] = placeIn(['firstName', 'lastName'], ada);
+	expect(place).toBeDefined();
+	expect(placeIn(['lastName', 'firstName'], ada)).toEqual([place]);
+	expect(placeIn(['firstName', 'lastName'], { firstName: 'Bo', lastName: 'Ada' })).not.toEqual([
+		place
+	]);
 });
 
 test.each([

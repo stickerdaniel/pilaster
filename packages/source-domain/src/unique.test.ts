@@ -349,3 +349,20 @@ test('a person who may not set the number moves a member to another crew', () =>
 			expect(yield* Effect.flip(gil.UpdateMember(both))).toMatchObject({ _tag: 'FieldClosed' });
 		})
 	));
+
+test('a person who may not open the member reads the conflict at the crew that they sent', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, pia, recordOf } = yield* openMembers({ unique: IN_CREW });
+			yield* ada.CreateCrew({ id: 'red', name: 'Red' });
+			yield* ada.CreateMember({ id: 'a', name: 'A', number: 7 });
+			between.run = () => ada.UpdateMember({ id: 'a', revision: 1, changes: { number: 8 } });
+			const moved = { id: 'a', revision: 1, changes: { crewId: 'red' } };
+			expect({ ...(yield* Effect.flip(pia.UpdateMember(moved))) }).toEqual({
+				_tag: 'ChangedMeanwhile',
+				record: {},
+				changes: [{ field: 'crewId' }]
+			});
+			expect(yield* recordOf('a')).toMatchObject({ number: 8, crewId: null });
+		})
+	));

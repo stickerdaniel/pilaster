@@ -28,7 +28,15 @@ import { Hosted } from './hosted.ts';
 import { oneProcessWith, type Seams } from './one-process.ts';
 import { tablesIn } from './postgres.ts';
 import type { makeTime } from './time.ts';
-import { carry, guardsLive, MaySeeShelves, Records, SignedIn, type PersonId } from './workshop.ts';
+import {
+	carry,
+	guardsLive,
+	MayBorrow,
+	MaySeeShelves,
+	Records,
+	SignedIn,
+	type PersonId
+} from './workshop.ts';
 
 const Crew = Schema.Struct({ id: Schema.String, name: Schema.String });
 class CrewRecord extends Records.Aggregate('Crew', { schema: Crew, right: MaySeeShelves }) {}
@@ -105,7 +113,7 @@ const membersAt = ({
 	class Join extends Domain.Command(join, { ...seating, input: { id: Schema.String, crewId } }) {}
 	class MemberRecord extends Records.Aggregate(name as 'Member', {
 		schema: Member,
-		right: MaySeeShelves,
+		right: MayBorrow,
 		deletes: MaySeeShelves,
 		sees: ({ role }) => (role === 'staff' ? {} : { hidden: false }),
 		access: { number: { readOnly: ({ person }) => person.role === 'guest' } },
@@ -179,7 +187,7 @@ export const openMembers = Effect.fn(function* ({
 			Effect.provideContext(context),
 			Effect.map((client) => calledAs(name, client))
 		);
-	const [ada, bo, gil] = yield* Effect.all([as('ada'), as('bo'), as('gil')]);
+	const [ada, bo, gil, pia] = yield* Effect.all([as('ada'), as('bo'), as('gil'), as('pia')]);
 	const here = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, context);
 	const claimed = (email: string) =>
 		here(
@@ -219,6 +227,7 @@ export const openMembers = Effect.fn(function* ({
 		ada,
 		bo,
 		gil,
+		pia,
 		here,
 		claimed,
 		recordOf,
