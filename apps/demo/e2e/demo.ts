@@ -150,9 +150,11 @@ export const openBoard = async (
 	origin = ORIGIN
 ) => {
 	await signIn(page, signedInOnBoard(person));
-	await page.route(`${origin}/**`, (route) =>
-		route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, file) })
-	);
+	await page
+		.context()
+		.route(`${origin}/**`, (route) =>
+			route.fulfill({ path: fileFor(new URL(route.request().url()).pathname, file) })
+		);
 	await page.goto(`${origin}${path}`);
 	await page.evaluate(() => window.started);
 };
@@ -277,6 +279,9 @@ export const returnToTab = (page: Page) =>
 			document.dispatchEvent(new Event('visibilitychange'));
 		}
 	});
+
+export const dialogIn = (page: Page) =>
+	page.getByRole('dialog').and(page.locator(':not([data-slot=toast])'));
 
 export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
@@ -469,7 +474,7 @@ export const tabTo = async (target: Locator) => {
 };
 
 export const placesIn = (page: Page, those = 'input, textarea, button, label, [role=textbox]') =>
-	page.getByRole('dialog').evaluate((dialog, those) => {
+	dialogIn(page).evaluate((dialog, those) => {
 		dialog.scrollTo(0, 0);
 		const seen = [...dialog.querySelectorAll<HTMLElement>(those)].filter((element) =>
 			element.checkVisibility()
@@ -502,7 +507,8 @@ export const test = base.extend<{ few: Demo; start: Start }, { full: Demo }>({
 		if (LATE > 0) await stall(page, LATE);
 		await use(page);
 		if (test.info().status === 'passed') await eachHoldIsMet();
-		void page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
+		for (const routed of [page, page.context()])
+			void routed.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => undefined);
 	},
 	full: [
 		({ browser }, use) => serve(browser, async (start) => use(await start(quotedSet))),

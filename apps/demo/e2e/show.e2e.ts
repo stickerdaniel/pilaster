@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
-import { open, set, tabTo, test } from './demo.ts';
+import { dialogIn, open, set, tabTo, test } from './demo.ts';
 
 const [first] = set.parts as [(typeof set.parts)[number]];
 const NAMES = ['Anchor', 'Bracket', 'Clamp', 'Dowel'];
@@ -20,7 +20,6 @@ const SHOW = 'Show to everybody';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const titles = (page: Page) => page.locator('tbody tr').getByRole('link');
-const dialog = (page: Page) => page.locator('[role=dialog]:not([data-slot=toast])');
 const messages = (page: Page) => page.locator('[data-slot=toast]');
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const commands = (page: Page) => {
@@ -63,7 +62,7 @@ for (const width of [1440, 390]) {
 		await expect(messages(page)).toHaveText('Clamp is shown to everybody');
 		await expect(titles(page)).toHaveText(['Dowel', 'Bracket', 'Anchor', 'Clamp']);
 		await expect(button(page, 'Actions for Clamp')).toBeFocused();
-		await expect(dialog(page)).toHaveCount(0);
+		await expect(dialogIn(page)).toHaveCount(0);
 		expect(await spokenIn(page, 'Clamp is shown to everybody')).toBe(1);
 		await expect(messages(page)).toBeInViewport({ ratio: 1 });
 	});
@@ -136,11 +135,11 @@ test('two refusals stand in a dialog each, and the focus returns to the row', as
 	await expect(page.getByRole('menuitem')).toHaveCount(0);
 	await showFromRow(page, 'Bracket');
 	answer();
-	const reasons = dialog(page).getByRole('alert');
+	const reasons = dialogIn(page).getByRole('alert');
 	await expect(reasons).toHaveCount(2);
 	for (const left of [1, 0]) {
 		await page.keyboard.press('Escape');
-		await expect(dialog(page)).toHaveCount(left);
+		await expect(dialogIn(page)).toHaveCount(left);
 	}
 	await expect(button(page, 'Actions for Bracket')).toBeFocused();
 	await expect(titles(page)).toHaveText(NAMES);

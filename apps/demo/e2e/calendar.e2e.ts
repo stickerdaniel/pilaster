@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { atNow, block, bookedSet, CALENDAR, drawnRooms, drawnWeek, hourOn } from './calendar.ts';
-import { account, open, returnToTab, set, standsStill, test, visit } from './demo.ts';
+import { account, dialogIn, open, returnToTab, set, standsStill, test, visit } from './demo.ts';
 import { stall } from './stall.ts';
 
 test.use({ timezoneId: 'Europe/Berlin', viewport: { width: 1440, height: 900 } });
@@ -198,7 +198,7 @@ test('the switch turns the keys with one letter off on each page, also after a r
 
 	const deaf = async () => {
 		for (const key of ['?', '/', 'd', 'm', 'f', 'c']) await page.keyboard.press(key);
-		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(dialogIn(page)).toHaveCount(0);
 		await expect(page.getByRole('searchbox').and(page.locator(':focus'))).toHaveCount(0);
 	};
 	await deaf();

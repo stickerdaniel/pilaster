@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { openBoard, test } from './demo.ts';
+import { dialogIn, openBoard, test } from './demo.ts';
 import type {} from './events.ts';
 
 const PAGE = 'e2e/events.html';
@@ -139,7 +139,7 @@ test('a section says why it is empty, and one without a text is absent', async (
 test('a refusal at a field that the form left out shows the field', async ({ page }) => {
 	await openBoard(page, '/events/garden', PAGE);
 	await button(page, 'Offer').click();
-	const form = page.getByRole('dialog');
+	const form = dialogIn(page);
 	await expect(form.getByRole('textbox', { name: 'Contact' })).toBeVisible();
 	await expect(field(page, 'Price')).toHaveCount(0);
 	await button(page, 'Offer event').click();
