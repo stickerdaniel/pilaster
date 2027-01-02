@@ -295,7 +295,7 @@ export const lineText = (
 	value: unknown,
 	label?: string | undefined
 ) => {
-	if (value === undefined || value === null) return '';
+	if (value === undefined || value === null || (kind === 'relation' && !label)) return '';
 	const shown = text({ value: value as never, label });
 	return shown !== '' && kind === 'number' ? `${title} ${shown}` : shown;
 };
@@ -631,9 +631,9 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			return other ? `${named}, ${other}` : named;
 		},
 		subtitleOf: (
-			{ record, withheld }: State,
+			{ record, withheld, labels }: Pick<AnyRow, 'record' | 'withheld' | 'labels'>,
 			person: string,
-			beside: readonly string[]
+			beside: readonly string[] = []
 		): string => {
 			const { subtitle } = resource;
 			const values = valuesOf(record);
@@ -641,7 +641,7 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 				beside.includes(subtitle) ||
 				isHidden(subtitle, person, values, withheld)
 				? ''
-				: lineText(field(subtitle), values[subtitle]);
+				: lineText(field(subtitle), values[subtitle], labelsOf({ labels })[subtitle]);
 		},
 		langOf: field(resource.title).langOf,
 		veilOf,
