@@ -20,6 +20,7 @@ interface FieldOptions<Msg> extends Notes<Msg> {
 	readonly optional?: boolean;
 	readonly isGroup?: boolean;
 	readonly missing?: boolean;
+	readonly invalid?: boolean;
 	readonly left?: number | undefined;
 	readonly read?: string | undefined;
 	readonly bare?: boolean | undefined;
@@ -66,7 +67,18 @@ const lettersLeft = (left: number) =>
 
 export const Field = <Msg, R = never>(
 	h: Html.H<Msg>,
-	{ label, language, optional, isGroup, missing, left, read, bare, ...notes }: FieldOptions<Msg>,
+	{
+		label,
+		language,
+		optional,
+		isGroup,
+		missing,
+		invalid,
+		left,
+		read,
+		bare,
+		...notes
+	}: FieldOptions<Msg>,
 	...control: View.Children<Msg, R>
 ) => {
 	if (bare)
@@ -81,12 +93,14 @@ export const Field = <Msg, R = never>(
 				...control
 			);
 	const about = [language, optional === true && 'optional'].filter(Boolean).join(', ');
+	const isInvalid = invalid ?? notes.error !== undefined;
 	return FieldRoot(h, {
-		class: cn('relative min-w-0', notes.error === undefined && notes.clash && CLASHES)
+		class: cn('relative min-w-0', notes.error === undefined && notes.clash && CLASHES),
+		invalid: isInvalid && !isGroup
 	}).children(
 		h.div.class('flex items-baseline justify-between gap-3').children(
 			(isGroup === true ? h.span : h.label.attr('for', notes.id))
-				.class(fieldLabelClass)
+				.class(cn(fieldLabelClass, isInvalid && isGroup && 'text-destructive'))
 				.attrs({ id: labelOf(notes.id) })
 				.children(
 					h.span.children(
