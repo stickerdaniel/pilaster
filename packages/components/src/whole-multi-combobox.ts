@@ -4,13 +4,13 @@ import { Command, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
 import { isFoundBy, wholeFirst } from '#repo/core/internal';
-import { CHIP, CHIP_INPUT, CHIP_REMOVE, CHIPS } from '../choosing-classes.ts';
-import { TICK, TICK_BOX, TICK_ROW } from '../list-classes.ts';
+import { CHIP, CHIP_INPUT, CHIP_REMOVE, CHIPS } from './choosing-classes.ts';
+import { TICK, TICK_BOX, TICK_ROW } from './list-classes.ts';
 import { ItemDetail, NEW } from './combobox.ts';
 import { CheckIcon, Icon, XIcon } from './icon.ts';
 import { MultiComboboxEvents, MultiComboboxProps } from './multi-combobox.ts';
 import { PressAgain, TakeOver } from './take-over.ts';
-import { cn } from './utils.ts';
+import { cn } from './shadcn/utils.ts';
 import { Kept } from './waiting.ts';
 import { ComboboxPopup } from './whole-combobox.ts';
 

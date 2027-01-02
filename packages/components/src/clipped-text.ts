@@ -4,7 +4,7 @@ import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 import { Mount, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { LateTip } from './shadcn/late-tip.ts';
+import { LateTip } from './late-tip.ts';
 
 const SELECTOR = '[data-slot=clipped-text]';
 

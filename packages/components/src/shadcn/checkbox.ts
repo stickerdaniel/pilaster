@@ -1,7 +1,7 @@
 import type { Component } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Checkbox as CheckboxPrimitive } from 'effect/ui/kit';
-import { CheckIcon, Icon, MinusIcon } from './icon.ts';
+import { CheckIcon, Icon, MinusIcon } from '../icon.ts';
 import { cn } from './utils.ts';
 import { checkbox, checkboxIndicator } from './vega/checkbox.ts';
 

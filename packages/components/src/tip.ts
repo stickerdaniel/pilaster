@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema';
 import { UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
-import { Tooltip, TooltipContent } from './tooltip.ts';
+import { Tooltip, TooltipContent } from './shadcn/tooltip.ts';
 
 const TipEvents = UiSchema.TaggedEnum({ Closed: {} });
 

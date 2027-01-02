@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { clashChoices } from './shadcn/clash.ts';
+import { clashChoices } from './clash.ts';
 
 const on = { theirs: 'theirs', mine: 'mine' };
 const LONG = 'A text of more than thirty-two letters';

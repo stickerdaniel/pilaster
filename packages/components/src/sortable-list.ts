@@ -2,12 +2,12 @@ import * as Effect from 'effect/Effect';
 import { Component, Mount } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { SortableList, type SortableListAnnouncement } from 'effect/ui/kit';
-import { SlideRows } from '../slide-rows.ts';
-import { buttonClass } from './button.ts';
+import { SlideRows } from './slide-rows.ts';
+import { buttonClass } from './shadcn/button.ts';
 import { ChevronDownIcon, Icon } from './icon.ts';
 import { ChevronUpIcon, GripVerticalIcon } from './order-icons.ts';
-import type { TableBody, TableRow } from './table.ts';
-import { cn } from './utils.ts';
+import type { TableBody, TableRow } from './shadcn/table.ts';
+import { cn } from './shadcn/utils.ts';
 
 export { SortableList };
 

@@ -2,7 +2,7 @@ import * as Schema from 'effect/Schema';
 import { Command, UiSchema, type Component } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Select as SelectPrimitive, type SelectItem } from 'effect/ui/kit';
-import { SELECT_ICON, SELECT_TEXT, TRIGGER } from '../choosing-classes.ts';
+import { SELECT_ICON, SELECT_TEXT, TRIGGER } from './choosing-classes.ts';
 import {
 	SELECT_LIST,
 	SELECT_MARK,
@@ -10,7 +10,7 @@ import {
 	SELECT_POSITIONER,
 	SELECT_ROW,
 	SELECT_ROW_TEXT
-} from '../list-classes.ts';
+} from './list-classes.ts';
 import { CheckIcon, ChevronDownIcon, Icon } from './icon.ts';
 import { SelectEvents, SelectProps } from './select.ts';
 import { PressAgain, TakeOver } from './take-over.ts';

@@ -5,7 +5,7 @@ import { Calendar as CalendarPrimitive } from 'effect/ui/kit';
 import { TIME_LANGUAGE } from '../region.ts';
 import { Button } from '../shadcn/button.ts';
 import { CalendarDay } from '../shadcn/calendar.ts';
-import { ChevronLeftIcon, ChevronRightIcon, Icon } from '../shadcn/icon.ts';
+import { ChevronLeftIcon, ChevronRightIcon, Icon } from '../icon.ts';
 import { cn } from '../shadcn/utils.ts';
 import { CALENDAR, GRID, MONTH, STEP, WEEK, WEEKDAY, WEEKDAYS } from './month-classes.ts';
 
