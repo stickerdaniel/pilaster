@@ -87,10 +87,18 @@ const walk = (address: string, folder: string, name: string, [width, height]: re
 		const tool = spawn(
 			TOOL,
 			[
-				...['browser', 'fuzz', '--headless', '--instrument-javascript', ''],
-				...['--width', `${width}`, '--height', `${height}`],
-				...['--time-limit-fuzz', `${values.seconds}s`, '--time-limit-run', '60s'],
-				...['--output-path', join(folder, `${name}.bin`), '--allow-url', `${address}*`],
+				'browser',
+				'fuzz',
+				'--headless',
+				...Object.entries({
+					'instrument-javascript': '',
+					width,
+					height,
+					'time-limit-fuzz': `${values.seconds}s`,
+					'time-limit-run': '60s',
+					'output-path': join(folder, `${name}.bin`),
+					'allow-url': `${address}*`
+				}).flatMap(([option, value]) => [`--${option}`, `${value}`]),
 				...(values.first ? ['--exit-on-violation'] : []),
 				`${address}sales`,
 				join(import.meta.dirname, 'shop.ts')
