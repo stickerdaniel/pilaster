@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import { expect, type Page } from '@playwright/test';
-import { firstFocus, open, standsStill, tabTo, test, type Demo } from './demo.ts';
+import { dialogIn, firstFocus, open, standsStill, tabTo, test, type Demo } from './demo.ts';
 
 const LIST = '/repairs?internal=false&sort=cost.desc';
 const button = (page: Page, name: string | RegExp) =>
@@ -202,7 +202,7 @@ test.describe('on a phone', () => {
 		await expect(inMenu(page, 'Repairs')).toBeVisible();
 		await expect(inMenu(page, 'Public')).toHaveCount(0);
 		await page.keyboard.press('Escape');
-		await expect(page.getByRole('dialog')).toHaveCount(0);
+		await expect(dialogIn(page)).toHaveCount(0);
 		await keep(few, {});
 		await button(page, 'Open sidebar').tap();
 		await expect(inMenu(page, 'Public')).toBeVisible({ timeout: 10_000 });

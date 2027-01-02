@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { atNow, block, CALENDAR, drawnWeek } from './calendar.ts';
-import { drawn, holdFrames, holdTasks, open, set, test, type Demo } from './demo.ts';
+import { dialogIn, drawn, holdFrames, holdTasks, open, set, test, type Demo } from './demo.ts';
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -15,7 +15,6 @@ const few = { ...set, bookings: [requested, confirmed], repairs };
 
 const button = (page: Page, name: string | RegExp) =>
 	page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
-const dialog = (page: Page) => page.getByRole('dialog');
 const menu = (page: Page) => page.getByRole('menu').filter({ visible: true });
 const item = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true });
 const rowMenu = (page: Page) => button(page, `Actions for BK-${confirmed.id}`);
@@ -50,20 +49,20 @@ const planOnAll = async (page: Page) => {
 	await page.getByRole('checkbox', { name: 'Select all rows' }).click();
 	await button(page, /^Actions for \d+ selected repairs$/).click();
 	await page.getByRole('menuitem', { name: /^Plan / }).click();
-	await dialog(page).getByLabel('Due on').fill('2027-03-01');
-	await dialog(page)
+	await dialogIn(page).getByLabel('Due on').fill('2027-03-01');
+	await dialogIn(page)
 		.getByRole('button', { name: /^Plan / })
 		.press('Enter');
-	await expect(dialog(page)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await expect(button(page, /^Your actions/)).toBeVisible();
 };
 
 const bookAndLeave = async (page: Page) => {
 	await button(page, 'New booking').click();
-	await expect(dialog(page).locator(':focus')).toHaveCount(1);
+	await expect(dialogIn(page).locator(':focus')).toHaveCount(1);
 	await drawn(page);
 	await page.keyboard.press('Escape');
-	await expect(dialog(page)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 };
 
 const PLACES: readonly Place[] = [
@@ -150,9 +149,9 @@ const PLACES: readonly Place[] = [
 		first: async (page) => {
 			await button(page, 'Open sidebar').focus();
 			await page.keyboard.press('Enter');
-			await expect(dialog(page).locator(':focus')).toHaveCount(1);
+			await expect(dialogIn(page).locator(':focus')).toHaveCount(1);
 		},
-		from: (page) => dialog(page).getByRole('button', { name: /Office$/ }),
+		from: (page) => dialogIn(page).getByRole('button', { name: /Office$/ }),
 		popup: menu
 	}
 ];
@@ -165,7 +164,7 @@ const start = async (page: Page, demo: Demo, path: string, shape?: 'dialog') => 
 	return { tasks, settled };
 };
 
-for (const { what, on, path, first, from, returnsTo = from, popup = dialog, booked } of PLACES)
+for (const { what, on, path, first, from, returnsTo = from, popup = dialogIn, booked } of PLACES)
 	for (const viewport of on)
 		test(`a key right after ${what} opens reaches it at ${viewport.width} px`, async ({
 			page,
@@ -203,7 +202,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 		await button(page, 'Decline').focus();
 		await tasks.fromNextPopup();
 		await page.keyboard.press('Enter');
-		await expect(dialog(page)).toBeVisible();
+		await expect(dialogIn(page)).toBeVisible();
 		await page.keyboard.type('The heating');
 		await tasks.release();
 		await page.keyboard.type(' is broken.');
@@ -220,11 +219,11 @@ test('a key reaches the sidebar that opens while the page still loads', async ({
 	await open(page, await serve(few), { path: '/rooms' });
 	await button(page, 'Open sidebar').focus();
 	await page.keyboard.press('Enter');
-	await expect(dialog(page)).toBeVisible();
-	expect(await holdsFocus(dialog(page))).toBe(true);
+	await expect(dialogIn(page)).toBeVisible();
+	expect(await holdsFocus(dialogIn(page))).toBe(true);
 	await tasks.release();
 	await page.keyboard.press('Escape');
-	await expect(dialog(page)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await expect(button(page, 'Open sidebar')).toBeFocused();
 });
 
@@ -245,7 +244,7 @@ test('Escape leads back to the runs while the list lets go of its selection', as
 	const selected = page.getByRole('button', { name: /^Actions for \d+ selected repairs$/ });
 	await button(page, /^Your actions/).focus();
 	await page.keyboard.press('Enter');
-	await expect(dialog(page).locator(':focus')).toHaveCount(1);
+	await expect(dialogIn(page).locator(':focus')).toHaveCount(1);
 	await expect(selected).toHaveCount(1);
 	const frames = await holdFrames(page);
 	await page.keyboard.press('Escape');
@@ -253,7 +252,7 @@ test('Escape leads back to the runs while the list lets go of its selection', as
 	list.resolve();
 	await expect(selected).toHaveCount(0);
 	await frames.release();
-	await expect(dialog(page)).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	await expect(button(page, /^Your actions/)).toBeFocused();
 });
 
@@ -314,7 +313,7 @@ test('an entry of the calendar that is half in sight stays there when a key open
 	await expect(entry).not.toBeInViewport({ ratio: 1 });
 	const before = await scrolled(page);
 	await page.keyboard.press('Enter');
-	await expect(dialog(page).locator(':focus')).toHaveCount(1);
+	await expect(dialogIn(page).locator(':focus')).toHaveCount(1);
 	await drawn(page);
 	expect(await scrolled(page)).toEqual(before);
 });
@@ -337,14 +336,14 @@ for (const device of ['phone', 'laptop'])
 					matchMedia.call(window, query.includes('pointer:coarse') ? 'not all' : query);
 			});
 		const { tasks } = await start(page, await serve(few), '/rooms');
-		const links = dialog(page).locator('a:focus, button:focus');
+		const links = dialogIn(page).locator('a:focus, button:focus');
 		await expect(button(page, 'Open sidebar')).toBeVisible();
 		await tasks.fromNextPopup();
 		await button(page, 'Open sidebar').tap();
-		await expect(dialog(page)).toBeVisible();
+		await expect(dialogIn(page)).toBeVisible();
 		await expect(links).toHaveCount(0);
 		await tasks.release();
-		await expect(dialog(page)).toBeFocused();
+		await expect(dialogIn(page)).toBeFocused();
 		await expect(links).toHaveCount(0);
 		await page.unrouteAll({ behavior: 'ignoreErrors' });
 		await context.close();

@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import {
 	codeWith,
+	dialogIn,
 	drawn,
 	firstFocus,
 	loadsOf,
@@ -69,7 +70,7 @@ test('the drawer of a phone is on its way together with the form, which opens in
 	form.resolve();
 	await editOnPhone(page);
 	await expect(page).toHaveURL(/\/edit$/);
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	release();
 	await firstFocus(page);
 	await expect(drawer(page)).toBeVisible();
@@ -178,7 +179,7 @@ test('a person on a phone who goes back before the drawer is there sees no other
 	await page.getByRole('button', { name: /^Go back to this/ }).click();
 	await code;
 	await page.waitForTimeout(500);
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 	release();
 	await firstFocus(page);
 	await expect(drawer(page)).toBeVisible();

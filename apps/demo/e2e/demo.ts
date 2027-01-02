@@ -280,6 +280,9 @@ export const returnToTab = (page: Page) =>
 		}
 	});
 
+export const dialogIn = (page: Page) =>
+	page.getByRole('dialog').and(page.locator(':not([data-slot=toast])'));
+
 export const firstFocus = (page: Page) =>
 	expect(page.locator('[role=dialog] :focus')).toHaveCount(1);
 
@@ -471,7 +474,7 @@ export const tabTo = async (target: Locator) => {
 };
 
 export const placesIn = (page: Page, those = 'input, textarea, button, label, [role=textbox]') =>
-	page.getByRole('dialog').evaluate((dialog, those) => {
+	dialogIn(page).evaluate((dialog, those) => {
 		dialog.scrollTo(0, 0);
 		const seen = [...dialog.querySelectorAll<HTMLElement>(those)].filter((element) =>
 			element.checkVisibility()

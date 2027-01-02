@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import {
+	dialogIn,
 	EDITOR,
 	firstFocus,
 	loadsOf,
@@ -404,7 +405,7 @@ test('a text in the style of another editor keeps its bytes until somebody chang
 	await toggle(page).click();
 	await editor(page).click();
 	await page.keyboard.press('Escape');
-	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(dialogIn(page)).toHaveCount(0);
 });
 
 test('Undo brings back what the person typed after they took the value of somebody else', async ({

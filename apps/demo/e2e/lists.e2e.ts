@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { toInput } from '../src/bookings/format.ts';
-import { firstFocus, manifest, open, set, test } from './demo.ts';
+import { dialogIn, firstFocus, manifest, open, set, test } from './demo.ts';
 
 const HOUR = 3_600_000;
 const { roomId, bookingIds } = manifest.R4;
@@ -15,7 +15,6 @@ const VIEWPORTS = [
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const list = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
-const form = (page: Page) => page.locator('[role=dialog]:not([data-slot=toast])');
 const codesIn = (page: Page) => list(page, 'Bookings').locator('tbody a');
 const boxOf = (page: Page, selector: string) =>
 	page.locator(selector).evaluate((node) => {
@@ -81,7 +80,7 @@ for (const viewport of VIEWPORTS) {
 		await firstFocus(page);
 		await expect(page).toHaveURL(new RegExp(`/bookings/new\\?roomId=${roomId}$`));
 		await page.keyboard.press('Escape');
-		await expect(form(page)).toHaveCount(0);
+		await expect(dialogIn(page)).toHaveCount(0);
 		await expect(page).toHaveURL(new RegExp(`${PAGE}$`));
 		await expect(create).toBeFocused();
 
@@ -94,11 +93,11 @@ for (const viewport of VIEWPORTS) {
 		await page.getByRole('option').first().click();
 		const free = (own?.end ?? 0) + HOUR;
 		await page.getByLabel('Start').fill(toInput(free));
-		await form(page)
+		await dialogIn(page)
 			.getByLabel('End')
 			.fill(toInput(free + HOUR));
 		await button(page, 'Create booking').click();
-		await expect(form(page)).toHaveCount(0);
+		await expect(dialogIn(page)).toHaveCount(0);
 		await expect(codesIn(page)).toHaveText([own?.code ?? '', 'BK-9']);
 		await expect(page).toHaveURL(new RegExp(`${PAGE}$`));
 		await expect(create).toBeFocused();
