@@ -599,6 +599,37 @@ test('the rows that refer to one record come from an index, and no other row is 
 	expect(most(plans)).toBeLessThanOrEqual(ON_SHELF);
 }, 30_000);
 
+test.each([
+	['one value', { name: 'part 7' }, 1],
+	['two values together', { price: 7, shelfId: '7' }, 10]
+])(
+	'the rows that share %s come from an index, and no other row is read',
+	async (_, alike, many) => {
+		const { sql, plans, explained, store } = await watched();
+		const Shelf = Schema.Struct({ id: Schema.String, name: Schema.String });
+		const shelfId = Schema.String.pipe(refersTo(() => Shelf));
+		const Stored = Schema.Struct({ ...Part.fields, shelfId });
+		const unique = [['name'], ['price', 'shelfId']];
+		const table = await openTable(store, { name: 'Stored', schema: Stored, unique });
+		await run(
+			table.write(
+				Array.from({ length: 3000 }, (_, index) => {
+					const id = `${index}`;
+					const row = { id, name: `part ${id}`, price: index % 100, shelfId: `${index % 30}` };
+					return { id, row, stream: `Stored/${id}`, seq: 1 };
+				})
+			)
+		);
+		await run(sql`ANALYZE`);
+		expect(await run(explained(table.all({ where: {}, alike })))).toHaveLength(many);
+		const read = plans
+			.flatMap(nodesIn)
+			.map((node) => node['Actual Rows'] + (node['Rows Removed by Filter'] ?? 0));
+		expect(Math.max(...read)).toBe(many);
+	},
+	30_000
+);
+
 test('the rows of one week come from an index, and no row that ended before it is read', async () => {
 	const { sql, plans, explained, store } = await watched();
 	const time = Schema.Int.annotate({ admin: { kind: 'dateTime' } });
