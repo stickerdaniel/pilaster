@@ -147,6 +147,8 @@ test('with the accounts of the page in Postgres, a person signs in until the pas
 		const grace = { id: 'grace', name: "Grace O'Hopper" };
 		const email = 'grace@example.com';
 
+		const secret = yield* add('ada', 'Ada', 'ada@example.com');
+		const { token: other } = JSON.parse((yield* shop.signIn('ada@example.com', secret)).body);
 		const first = yield* add(grace.id, grace.name, 'Grace@example.com');
 		const { status, body } = yield* shop.signIn(` ${email}`, first);
 		const { person, token } = JSON.parse(body);
@@ -158,6 +160,12 @@ test('with the accounts of the page in Postgres, a person signs in until the pas
 		const second = yield* add(grace.id, grace.name, email);
 		expect((yield* shop.signIn(email, first)).status).toBe(401);
 		expect((yield* shop.signIn(email, second)).status).toBe(200);
+
+		expect(yield* shop.sessions.personOf(token)).toBe('grace');
+		const page = yield* Effect.promise(() => readFile(join(ROOT, 'docs/storage.md'), 'utf8'));
+		yield* query(/^DELETE FROM effect_persistence\n.*?;$/ms.exec(page)?.[0] ?? 'no statement');
+		expect(yield* shop.sessions.personOf(token)).toBeUndefined();
+		expect(yield* shop.sessions.personOf(other)).toBe('ada');
 
 		yield* query(`DELETE FROM accounts WHERE id = 'grace'`);
 		expect(yield* shop.accounts.find('grace')).toBeUndefined();

@@ -228,8 +228,8 @@ node src/add-account.ts grace 'Grace Hopper' grace@example.com |
 ```
 
 - The first call makes the table. Until then nobody can sign in, and the route answers with the status 500.
-- A second call with the same `id` gives this person a new password. Their open sessions stay.
-- `DELETE FROM accounts WHERE id = 'grace'` closes the page of this person with their next request, and it stops their runs. Give the `id` to nobody else, because the history and the runs know the person by it.
+- A second call with the same `id` gives this person a new password. Their open sessions stay, until you [end them](#sessions).
+- `DELETE FROM accounts WHERE id = 'grace'` closes the page of this person with their next request, and it stops their runs. An account that comes back with this `id` opens its former sessions again, so [end them](#sessions) too. Give the `id` to nobody else, because the history and the runs know the person by it.
 - A role is one more column, in both queries and in the class of the person in `session.ts`.
 - The route takes any number of tries, and the server works on two at once. Many tries at once make every other sign-in wait, so limit them in the web server in front of it.
 - Port 3000 of the stack is open on every address of the machine, over plain `http`. Close it in the firewall, so that everybody comes through the web server and its limit.
@@ -285,6 +285,13 @@ export const sessions = {
 ```
 
 The table `effect_persistence` has a hash of each token, and only the browser has the token itself. A session ends after 7 days. When Postgres does not answer while a person signs out, their session stays open until then.
+
+After a lost laptop, and for an account that goes, this statement signs a person out everywhere:
+
+```sql
+DELETE FROM effect_persistence
+WHERE store_id = 'sessions' AND value::jsonb ->> 'person' = 'grace';
+```
 
 ### Files beside Postgres
 
