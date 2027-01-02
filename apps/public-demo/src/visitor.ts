@@ -1,3 +1,4 @@
+import './storage.ts';
 import { PEOPLE } from '../../../examples/sales/src/session.ts';
 
 const SESSION = 'admin/session';
