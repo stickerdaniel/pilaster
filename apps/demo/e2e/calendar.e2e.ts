@@ -262,6 +262,7 @@ test('the card stands beside its booking, hides with it, and an action in it cha
 	const opened = card(page, 'Laser cutting');
 	await expect(opened).toContainText('Wed, Dec 30, 6 – 7:30pm');
 	await expect(opened).toContainText('Workshop10 seats');
+	await standsStill(page);
 	const [place, beside] = await Promise.all([boxOf(talk), boxOf(opened)]);
 	expect(beside.width).toBe(336);
 	expect(beside.x - (place.x + place.width)).toBeCloseTo(8, 0);

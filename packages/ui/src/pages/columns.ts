@@ -142,7 +142,7 @@ export const columnsPopupOf = (kit: Kit) => {
 						props: { ...props, align: 'end', sideOffset: 4 },
 						onEmit,
 						view: (popover) =>
-							PopoverContent(h, popover, { class: 'w-64' })
+							PopoverContent(h, popover, { class: 'w-64 gap-0 p-0' })
 								.attr('aria-label', 'Columns')
 								.children(contents())
 					});

@@ -198,6 +198,7 @@ const FormModel = Schema.Struct({
 	labels: Texts,
 	base: Schema.Struct({ drafts: Texts, labels: Texts }),
 	help: Texts,
+	clipped: Names,
 	notes: Schema.Record(Schema.String, Names),
 	problems: Schema.Array(
 		Schema.Struct({
@@ -316,6 +317,7 @@ const withoutLines = <Group extends { readonly items: readonly Entry[] }>(group:
 	];
 };
 
+const ONE_LINE = 'Was';
 const NO_LONGER = 'You can no longer change this. It will not be saved.';
 
 const chosenRecords = <Msg>(
@@ -571,6 +573,15 @@ export const recordFormOf = (
 		);
 	};
 
+	const formerOf = (model: FormModel, { field, lines }: Entry, before: string | undefined) => {
+		const { id, kind, textOf } = field;
+		const draft = model.drafts[id];
+		if (lines || kind === 'secret' || before === undefined || draft === before) return undefined;
+		if (kind === 'file' && [draft, before].includes('')) return undefined;
+		if (!model.row || actionIn(model) !== kit.update) return undefined;
+		return `Was ${textOf(before, model.base.labels[id]) || 'empty'}`;
+	};
+
 	const helpFor = (
 		model: FormModel,
 		entry: Entry,
@@ -578,18 +589,13 @@ export const recordFormOf = (
 		results: ReadSoFar
 	) => {
 		const { field, lines } = entry;
-		const { id, title, help, follows, textOf } = field;
+		const { id, title, help, follows } = field;
 		if (lines) return help;
-		if (field.kind === 'secret') return help;
-		if (field.kind === 'file' && [model.drafts[id], before].includes('')) return help;
-		const isEdited = before !== undefined && model.drafts[id] !== before;
-		if (model.row && actionIn(model) === kit.update && isEdited) {
+		const former = formerOf(model, entry, before);
+		if (model.row && former !== undefined) {
 			const owner = ownerOf(entry);
 			const lasting = kit.lastingIn([owner], valuesOf(model.row.record));
-			return [
-				`Was ${textOf(before, model.base.labels[id]) || 'empty'}`,
-				...(lasting === '' ? [] : [lasting])
-			].join('. ');
+			return lasting === '' ? former : `${former}. ${lasting}`;
 		}
 		if (help !== undefined) return help;
 		const linked = linking(model)?.helpAt(id, model.seen);
@@ -707,14 +713,19 @@ export const recordFormOf = (
 				return text === undefined ? [] : [[id, text]];
 			})
 		);
+		const clipped = entries.flatMap((entry) => {
+			const { id } = entry.field;
+			const former = formerOf(model, entry, before[id]);
+			return former !== undefined && former === help[id] ? [id] : [];
+		});
 		const notes = Object.fromEntries(
 			entries.map(({ field: { id } }) => {
 				const shown = model.notes[id] ?? [];
-				const text = help[id];
+				const text = clipped.includes(id) ? ONE_LINE : help[id];
 				return [id, text === undefined || shown.includes(text) ? shown : [...shown, text]];
 			})
 		);
-		return { ...model, help, notes, stopped: model.stopped && isUploading(model) };
+		return { ...model, help, clipped, notes, stopped: model.stopped && isUploading(model) };
 	};
 
 	const runOf = (model: FormModel) => {
@@ -783,6 +794,7 @@ export const recordFormOf = (
 			labels: { ...base.labels, ...labels },
 			base,
 			help: {},
+			clipped: [],
 			notes: {},
 			problems: [],
 			went: { turn: round, key: null },
@@ -1591,7 +1603,7 @@ export const recordFormOf = (
 				)
 		],
 		view: (h, model) => {
-			const { open, seen, row, newest, now, help, notes, again, answer, adding } = model;
+			const { open, seen, row, newest, now, help, clipped, notes, again, answer, adding } = model;
 			const view = viewOf(model);
 			const { action, entries, absent, found, access, open: openEntries, changed, lost } = view;
 			const problems: readonly Problem[] = [...view.losses, ...model.problems];
@@ -1778,6 +1790,7 @@ export const recordFormOf = (
 					busy,
 					autofocus: !paged && entry === first,
 					help: isLost ? undefined : isShut ? NO_KEY : help[id],
+					clips: clipped.includes(id),
 					reserved: isLost ? undefined : notes[id],
 					error: clash ? undefined : problem?.message,
 					repeats: noted !== id,

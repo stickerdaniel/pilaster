@@ -23,9 +23,33 @@
 			"takes": ["combobox-chips", "combobox-chip", "combobox-chip-remove", "combobox-chip-input"],
 			"digest": "86a2ca50f3d942838e78d2e11c1ac9c13625dbdaeb7034f9d81b112f8759682c"
 		},
+		"combobox-popup": {
+			"from": "combobox",
+			"takes": [
+				"positioner as comboboxPositioner",
+				"combobox-content",
+				"combobox-list",
+				"combobox-item",
+				"span as comboboxItemIndicator",
+				"combobox-empty"
+			],
+			"digest": "2a706d5bac5addb07a978e96a6a345ff89930e451a961aa3b04fc77f4da47888"
+		},
 		"dialog": {
 			"takes": ["dialog-overlay", "dialog-content"],
 			"digest": "e8ceca0e76f0f621d7f65a60e10ec81458742f184309ceb25665acccaf4c939a"
+		},
+		"dropdown-menu": {
+			"takes": [
+				"positioner as dropdownMenuPositioner",
+				"dropdown-menu-content",
+				"dropdown-menu-label",
+				"dropdown-menu-item",
+				"dropdown-menu-radio-item",
+				"dropdown-menu-radio-item-indicator",
+				"dropdown-menu-separator"
+			],
+			"digest": "23668562d7bbae706c5bee107d3d7dfb0d7c3f2663f1bedfb9cc2674f570b191"
 		},
 		"field": {
 			"takes": [
@@ -37,9 +61,22 @@
 			],
 			"digest": "db956cad0cd78a4f7b5881434924aa84454de6cc39fa1ab1d21f3949120ce13f"
 		},
+		"hover-card": {
+			"takes": ["positioner as hoverCardPositioner", "hover-card-content"],
+			"digest": "a337c9db957f967c915278b1b483295a526609af25ec58f4b14543f5f86a75c9"
+		},
 		"input": {
 			"takes": ["input"],
 			"digest": "50c675d6cfda7f5da0a2736ab008be82ccb38e2548ff7c79e1c6b79ce262f527"
+		},
+		"input-group": {
+			"takes": [
+				"input-group",
+				"inputGroupAddonVariants.base",
+				"inputGroupAddonVariants.align.inline-start",
+				"input-group-control"
+			],
+			"digest": "67991b6cc7f9d35efa404fb96439035349d89df90bd9a5cf396d16aa3279cc9e"
 		},
 		"label": {
 			"takes": ["label"],
@@ -54,6 +91,10 @@
 			],
 			"digest": "0b8d784fedc14f2612c112d26d6c87ac20476d5c9e99b5ea3d4919e79a6591c5"
 		},
+		"popover": {
+			"takes": ["positioner as popoverPositioner", "popover-content"],
+			"digest": "ebc42d73eceec62e6ccb3981c4aea66cb9be941d2d6a8037ef6678c87bd2d207"
+		},
 		"radio-group": {
 			"takes": [
 				"radio-group",
@@ -66,6 +107,18 @@
 		"select": {
 			"takes": ["select-trigger", "select-value", "iconPlaceholder as selectIcon"],
 			"digest": "81786e93d9cbe43185a3dd834b3c9320020a612dece4b74e83bdbf5cad33239e"
+		},
+		"select-popup": {
+			"from": "select",
+			"takes": [
+				"positioner as selectPositioner",
+				"select-content",
+				"select-group",
+				"select-item",
+				"itemText as selectItemText",
+				"span as selectItemIndicator"
+			],
+			"digest": "8e3d2e6fc42ba5e69b7d5855f6fbe84b49a9d3ace6acf5ffb9ff60eff177788d"
 		},
 		"sheet": {
 			"takes": ["sheet-overlay", "sheet-content"],
@@ -92,6 +145,10 @@
 		"textarea": {
 			"takes": ["textarea"],
 			"digest": "7a942a75baa251a899de032e2cbcd5509e1c1a8de41790bd89647d3e6473be79"
+		},
+		"tooltip": {
+			"takes": ["positioner as tooltipPositioner", "tooltip-content", "arrow as tooltipArrow"],
+			"digest": "c6492d128a47ec7d4ecb47322b0c4577781fc9b44f477872084a39cf1a1eb9ec"
 		}
 	},
 	"styles": {

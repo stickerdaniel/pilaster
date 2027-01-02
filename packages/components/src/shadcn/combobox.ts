@@ -13,9 +13,6 @@ export const ComboboxEvents = UiSchema.TaggedEnum({
 	Picked: { value: Schema.String }
 });
 
-export const ROW =
-	'relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground';
-
 export type ComboboxParts = Component.Headless.Parts<typeof ComboboxPrimitive>;
 
 export const NEW = '+';

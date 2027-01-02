@@ -51,6 +51,7 @@ export const KeepSide = Mount.makeStream(
 						grown.observe(popup, { childList: true, subtree: true });
 						window.addEventListener('resize', forget);
 						popup.style.marginInlineEnd = '';
+						popup.style.transitionProperty = 'none';
 						look();
 						return () => {
 							cancelAnimationFrame(frame);

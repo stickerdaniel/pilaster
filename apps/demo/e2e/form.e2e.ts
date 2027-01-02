@@ -412,12 +412,11 @@ test('while a field is edited, the fields below move once at most', async ({
 			{ step: () => end(page).fill(toInput(grouped.end)), notes: 0 }
 		])
 	);
-	once(
-		await places(reason(page), [
-			{ step: () => code(page).fill('EVENT-8'), notes: 1 },
-			{ step: () => code(page).fill(long.code), notes: 0 }
-		])
-	);
+	const besideOtherNote = await places(reason(page), [
+		{ step: () => code(page).fill('EVENT-8'), notes: 1 },
+		{ step: () => code(page).fill(long.code), notes: 0 }
+	]);
+	expect(new Set(besideOtherNote).size).toBe(1);
 	const pick = (person: string) => () => choose(page, 'Person', nameOf(set.persons, person));
 	once(
 		await places(start(page), [

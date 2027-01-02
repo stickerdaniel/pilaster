@@ -12,6 +12,7 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: /^Go back to / }
 const pick = async (page: Page, field: RegExp, option: string) => {
 	await page.getByRole('dialog').getByRole('combobox', { name: field }).click();
 	await page.getByRole('option', { name: option, exact: true }).click();
+	await expect(page.getByRole('option')).toHaveCount(0);
 };
 const openWorkshop = (page: Page, path: string) => openBoard(page, path, 'e2e/workshop.html');
 

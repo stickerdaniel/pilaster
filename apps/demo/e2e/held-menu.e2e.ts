@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import * as Effect from 'effect/Effect';
 import { atNow, block, CALENDAR, drawnWeek, hourOn } from './calendar.ts';
-import { drawn, open, returnToTab, test } from './demo.ts';
+import { drawn, open, returnToTab, standsStill, test } from './demo.ts';
 
 test.use({ timezoneId: 'Europe/Berlin', viewport: { width: 1000, height: 900 } });
 
@@ -51,7 +51,7 @@ for (const { where, path, openMenu, aim, asks } of [
 		await open(page, demo, { path });
 		await openMenu(page);
 		await expect(items(page).filter({ hasText: 'Remove' })).toBeVisible();
-		await drawn(page);
+		await standsStill(page);
 		const before = await placesOf(page);
 		await Effect.runPromise(
 			demo.client.ConfirmBooking({ bookingId: cutting.id, roomId: cutting.roomId })

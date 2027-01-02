@@ -92,7 +92,7 @@ Start `bunx vite` in the same folder of a second terminal, open the address that
 
 A project of your own takes the package from the clone too. Install it with `bun add <path of the clone>/release/dist/pilaster-0.0.0.tgz` in place of `bun add pilaster`.
 
-If you change Pilaster, `bun run screens` will take a picture of every screen of the demo in `apps/demo` and write one page with all of them.
+If you change Pilaster, `bun run screens` will take a picture of every screen of the demo in `apps/demo` and write one page with all of them. `bun run test:properties` will walk through the demo in `apps/public-demo` at random.
 
 With version 0.1, you install `pilaster` with [Effect](https://effect.website) 4 and [Alchemy Domain](https://www.npmjs.com/package/@alchemy.run/domain):
 

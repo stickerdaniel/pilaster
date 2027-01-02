@@ -6,6 +6,7 @@ import { blocksOf } from './blocks-of.ts';
 import { classesOf } from './classes-of.ts';
 
 export interface Part {
+	readonly from?: string;
 	readonly takes: readonly string[];
 	readonly digest: string;
 }
@@ -63,7 +64,7 @@ const pick = (takes: readonly string[], found: ReadonlyMap<string, string>) => {
 };
 
 const takeClasses = async ([name, part]: readonly [string, Part]) => {
-	const answer = await fetched(`${CLASSES}/${name}.json`);
+	const answer = await fetched(`${CLASSES}/${part.from ?? name}.json`);
 	const { files }: { readonly files: ReadonlyArray<{ readonly content: string }> } =
 		await answer.json();
 	const classes = pick(part.takes, classesOf(files.map(({ content }) => content).join('\n')));

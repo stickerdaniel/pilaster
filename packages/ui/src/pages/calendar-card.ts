@@ -244,7 +244,7 @@ export const calendarCardOf = (kit: Kit, calendar: Calendar, entries: CalendarEn
 					onEmit,
 					view: (popover) =>
 						PopoverContent(h, popover, {
-							class: 'w-84 overflow-hidden rounded-lg',
+							class: 'w-84 gap-0 overflow-hidden rounded-lg p-0',
 							hidesWithAnchor: true
 						}).children(contents(popover))
 				});

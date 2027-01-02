@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { codeWith, open, tabTo, test, visit } from './demo.ts';
+import { codeWith, open, standsStill, tabTo, test, visit } from './demo.ts';
 
 const PART = 'Kept in this browser';
 const VIEWPORTS = [
@@ -61,6 +61,7 @@ for (const viewport of VIEWPORTS) {
 		await expect(button(page)).toHaveAttribute('aria-expanded', 'true');
 		await expect(box(page, 'Title')).toHaveAccessibleDescription('Always shown');
 		if (viewport.width >= 768) {
+			await standsStill(page);
 			const [above, below] = [await button(page).boundingBox(), await popup(page).boundingBox()];
 			const right = (box: typeof above) => box && Math.round(box.x + box.width);
 			expect(right(below)).toBe(right(above));

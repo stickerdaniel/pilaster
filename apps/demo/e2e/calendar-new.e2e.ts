@@ -290,6 +290,7 @@ test('the keyboard alone books, edits and removes', async ({ page, start: serve 
 	await page.keyboard.press('Delete');
 	const question = page.getByRole('dialog', { name: /^Remove/ });
 	await question.getByRole('button', { name: 'Keep booking' }).press('Enter');
+	await expect(question).toHaveCount(0);
 	await expect(made).toBeFocused();
 	await page.keyboard.press('e');
 	await expect(page.getByRole('dialog', { name: /^Edit/ })).toBeVisible();

@@ -686,7 +686,7 @@ export const runsToolOf = (desks: ReadonlyMap<string, Desk>) => {
 								},
 								view: (popover) =>
 									PopoverContent(h, popover, {
-										class: 'w-110 overflow-hidden rounded-xl'
+										class: 'w-110 gap-0 overflow-hidden rounded-xl p-0'
 									}).children(
 										contents(
 											[popover.title(heading).children(TITLE)],

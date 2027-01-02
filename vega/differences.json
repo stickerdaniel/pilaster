@@ -19,6 +19,22 @@
 		"reason": "The kit hands out the place as a variable and leaves the style open.",
 		"rule": "@layer components { position: absolute; left: var(--slider-indicator-start); width: var(--slider-indicator-size); }"
 	},
+	"[data-slot$='-positioner']": {
+		"reason": "The kit draws a popup with popover, and the browser gives such an element a white box that cuts off its shadow.",
+		"rule": "@layer components { overflow: visible; margin: 0; border: 0; background: transparent; padding: 0; color: inherit; }"
+	},
+	"[data-hides][data-anchor-hidden]": {
+		"reason": "A tip would float over the page after its button has scrolled away.",
+		"rule": "@layer components { visibility: hidden; }"
+	},
+	"[data-slot='popover-content']": {
+		"reason": "A filter that is longer than the window scrolls inside of its popover.",
+		"rule": "@layer components { max-height: var(--available-height); }"
+	},
+	"[data-slot='tooltip-content']": {
+		"reason": "A person selects the text of a tip, a long word would run out of it, and its arrow would stand beside it.",
+		"rule": "@layer components { position: relative; overflow-wrap: anywhere; user-select: text; }"
+	},
 	":is(.outline-none:focus-visible, [data-slot='slider-thumb']:has(:focus-visible))": {
 		"reason": "Windows draws no shadow in its contrast themes, and the focus of shadcn is a shadow.",
 		"rule": "@layer components @media (forced-colors: active) { outline: 2px solid !important; outline-offset: 2px !important; }"

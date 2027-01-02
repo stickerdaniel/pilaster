@@ -831,13 +831,14 @@ const partLinesOf = (
 				const former = held.get(row.id)?.drafts[field.id];
 				const was = former === undefined || former === draft ? undefined : former;
 				const sides = sidesOf(row, field);
-				const isTaken = field.kind === 'file' && draft === '';
+				const isFormer = was !== undefined && (field.kind !== 'file' || draft !== '');
 				const about = {
 					id: inputId(id, row.id, field.id),
 					form,
 					optional,
 					busy,
-					help: was === undefined || isTaken ? field.help : `Was ${sides.theirs}`,
+					help: isFormer ? `Was ${sides.theirs}` : field.help,
+					clips: isFormer,
 					...notesFor(notes, inLanguage(wholeTitleOf(field).toLowerCase(), own), sides)
 				};
 				const typed = (draft: string, name = '', upload?: Starts) =>
