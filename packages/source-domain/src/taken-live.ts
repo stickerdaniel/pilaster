@@ -83,7 +83,8 @@ export const seenBy = Effect.fnUntraced(function* ({
 			? [id]
 			: [];
 	});
-	const seen = { unique, place, turn: claim.turn, beside, coming, isFilling: false };
+	const { turn, ...former } = claim;
+	const seen = { unique, place, turn, former, beside, coming, isFilling: false };
 	const holder = holders.find(({ record }) => isHeldBy(record));
 	const listed = listedFor(shown);
 	if (holder || coming !== undefined || !listed) return { ...seen, holder };
