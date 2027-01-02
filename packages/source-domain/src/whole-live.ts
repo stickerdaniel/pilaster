@@ -7,7 +7,7 @@ import * as Result from 'effect/Result';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
 import { isFilled, isFilledByDomain, isWhole, journalFor, lookOf } from './filled.ts';
-import { isOnRunner } from './on-runner.ts';
+import { isOnServer } from './on-server.ts';
 import type { AnyEvent, Listed } from './origin.ts';
 import { pastRowsOf } from './past-live.ts';
 import { ENDED, LINK, WHAT } from './past-rows.ts';
@@ -318,7 +318,7 @@ export const whole = Effect.fnUntraced(function* (
 export const wholeLive = (listed: Listed) =>
 	Layer.effectDiscard(
 		Effect.gen(function* () {
-			if ((yield* isFilledByDomain(listed)) || (yield* isOnRunner)) return;
+			if ((yield* isFilledByDomain(listed)) || !(yield* isOnServer)) return;
 			const { look } = yield* lookOf(listed);
 			yield* look.alone
 				.withPermits(1)(lookAgain(listed))
