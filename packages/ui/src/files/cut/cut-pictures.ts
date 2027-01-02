@@ -8,7 +8,7 @@ import {
 	Button,
 	cn,
 	Dialog,
-	DialogContent,
+	SurfaceContent,
 	Drawer,
 	DrawerContent,
 	DrawerHandle,
@@ -596,7 +596,7 @@ export const CutPictures = Html.component({
 					props: { open },
 					onEmit,
 					view: (dialog) =>
-						DialogContent(h, dialog, { shape: 'dialog', class: 'sm:max-w-2xl' }).children(
+						SurfaceContent(h, dialog, { shape: 'dialog', class: 'sm:max-w-2xl' }).children(
 							...content(dialog),
 							Button(h, {
 								variant: 'ghost',

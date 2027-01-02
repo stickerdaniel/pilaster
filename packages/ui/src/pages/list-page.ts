@@ -1305,7 +1305,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 							Button(h, {
 								variant: 'outline',
 								size: 'default',
-								class: 'max-md:w-9 max-md:px-0 aria-expanded:bg-muted',
+								class: 'max-md:w-9 max-md:px-0',
 								onPress: ListMessage.OpenedColumns({ open: !columns })
 							})
 								.key('columns')
@@ -1399,7 +1399,7 @@ export const listPageOf = (kit: Kit, routes: AnyRoutes) => {
 									Button(h, {
 										variant: 'outline',
 										size: 'default',
-										class: 'aria-expanded:bg-muted max-md:-my-1 max-md:h-10',
+										class: 'max-md:-my-1 max-md:h-10',
 										onPress: ListMessage.ToggledNumbers({ open: !isOpen })
 									})
 										.attr('aria-expanded', `${isOpen}`)

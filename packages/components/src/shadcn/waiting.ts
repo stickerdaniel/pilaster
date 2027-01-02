@@ -69,7 +69,7 @@ const WaitingProps = Schema.Struct({
 	look: Schema.Literals(['select', 'combobox', 'chips', 'menu']),
 	class: Schema.optionalKey(Schema.String),
 	subject: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
-	size: Schema.optionalKey(Schema.Literals(['default', 'sm'])),
+	size: Schema.optionalKey(Schema.Literals(['default', 'sm', 'icon', 'icon-sm'])),
 	label: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
 	placeholder: Schema.optionalKey(Schema.UndefinedOr(Schema.String)),
 	loads: Schema.Boolean,
@@ -229,7 +229,7 @@ export const Waiting = Html.component({
 						'aria-haspopup': POPUPS[look],
 						'aria-label': look === 'combobox' ? undefined : label,
 						'data-slot': `${look}-trigger`,
-						'data-size': isMenu ? undefined : (h.props.size ?? 'default'),
+						'data-size': h.props.size ?? 'default',
 						'data-disabled': flag(disabled),
 						'data-readonly': flag(readonly)
 					})

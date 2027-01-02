@@ -4,7 +4,7 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import { Command, type View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { Button, ChevronRightIcon, cn, Icon } from '#repo/components/internal';
+import { Button, ChevronRightIcon, cn, Icon, UNFOLDED } from '#repo/components/internal';
 import { ListHeading } from './list-page.ts';
 
 const FOLDED = 'folded-lists';
@@ -63,7 +63,7 @@ export const listSection = <Msg, R>(
 					Button(h, {
 						variant: 'ghost',
 						size: 'sm',
-						class: '-ml-2 gap-1.5 px-2 text-lg font-semibold',
+						class: cn('-ml-2 gap-1.5 px-2 text-lg font-semibold', UNFOLDED.ghost),
 						onPress: onToggle
 					})
 						.ref(ListHeading.at(name))
