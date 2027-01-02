@@ -45,8 +45,12 @@ const reportsOf = async (page: Page) => {
 		comes,
 		forget: () => page.evaluate(() => void (window.late.held = [])),
 		hold: () => page.evaluate(() => void (window.late = { held: [], isHeld: true })),
-		release: async (entry: string) => {
-			await comes(entry);
+		release: async (typed: string) => {
+			await expect
+				.poll(() => page.evaluate(() => window.late.held.at(-1)?.entry.textContent ?? ''))
+				.toMatch(/./);
+			expect(await page.evaluate(() => window.late.held.at(-1)?.entry.textContent)).not.toBe(typed);
+			await drawn(page);
 			await page.evaluate(() => {
 				window.late.isHeld = false;
 				const { entry, event } = window.late.held.at(-1)!;
@@ -130,11 +134,11 @@ test.describe('an import', () => {
 	}) => {
 		const reports = await reportsOf(page);
 		const column = await openColumn(page);
-		const { text } = await restOn(page, column, 4);
+		await restOn(page, column, 4);
 		await reports.hold();
 		await openByKey(page, column);
 		await page.keyboard.type('Supp');
-		await reports.release(text);
+		await reports.release('Supplier');
 		await page.keyboard.press('Enter');
 		await expect(column).toHaveText('Supplier');
 	});
