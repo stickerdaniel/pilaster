@@ -131,9 +131,9 @@ export const undoFrom = (kit: Kit, { change, before }: Pick<Back, 'change' | 'be
 	const { resource, update } = kit;
 	const owners = ownersOf(kit, before);
 	if (hasCopied(kit, owners)) return undefined;
-	const lasting = kit.lastingIn(owners);
-	if (lasting !== '') return { lasting };
 	const stored = valuesOf(row.record);
+	const lasting = kit.lastingIn(owners, stored);
+	if (lasting !== '') return { lasting };
 	const sent = mergedInto(resource.schema.fields, stored, change.record ?? {});
 	const withheld: readonly string[] = row.withheld ?? [];
 	const revision = revisionIn(resource, stored);

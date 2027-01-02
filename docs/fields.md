@@ -631,7 +631,7 @@ export class Mailboxes extends Records.Resource('Mailboxes', {
 
 The server needs the [layer with the keys](storage.md#the-keys-of-secrets) beside the store.
 
-- The form has an empty password input with "Set" or "Empty" at its label. An empty input keeps the value, and with `Schema.NullOr` the button "Remove" empties it. A save that changes a secret has no ["Undo"](actions.md#take-back-a-change): the server gives the former value to nobody.
+- The form has an empty password input with "Set" or "Empty" at its label. An empty input keeps the value, and with `Schema.NullOr` the button "Remove" empties it. A save that replaces or removes a secret has no ["Undo"](actions.md#take-back-a-change): the server gives the former value to nobody.
 - The page has a mark in place of each secret, such as `sealed.` with 16 characters. A form, a script and an import refuse a text of this shape as a new secret, so a record that is sent back as it was read loses no password.
 - An empty text or nothing but spaces is refused. Send `null` to remove a value.
 - [`when`](resources.md#fill-in-a-field-only-while-it-is-in-use) can ask for a secret or empty it, as for each other field. The emptied value stays encrypted in the events until somebody chooses ["Delete for good"](storage.md#delete-a-record-for-good). The other secrets of the record still open. The start refuses a secret as the field that decides, and an `else` for a secret, because a fixed value would stand in the code.
