@@ -363,9 +363,17 @@ for (const [holder, id, secret, person, text] of [
 	});
 
 const LOCATED = 'This name is taken in this location.';
+const openHalls = async (page: Page) => {
+	await openAt(page, '/events');
+	await page.evaluate(() => window.venue.addHalls());
+	await page.getByRole('link', { name: 'Rooms', exact: true }).click();
+	return page.locator('[data-row=namesake]').filter({ visible: true });
+};
 
 test('a room that moves to its namesake stays, and the name says why', async ({ page }) => {
-	await openAt(page, '/rooms/namesake/edit');
+	const halls = await openHalls(page);
+	await halls.getByRole('link', { name: 'Hall' }).click();
+	await page.getByRole('button', { name: 'Edit', exact: true }).click();
 	const room = form(page, 'Edit Hall');
 	await field(room).click();
 	await row(page, 'Annex').click();
@@ -379,9 +387,8 @@ test('a room that moves to its namesake stays, and the name says why', async ({ 
 });
 
 test('a location chosen in the list is held to the name of the room', async ({ page }) => {
-	await openAt(page, '/rooms');
-	const cell = page.locator('[data-row=namesake][data-cell=locationId]').filter({ visible: true });
-	await cell.focus();
+	const halls = await openHalls(page);
+	await halls.and(page.locator('[data-cell=locationId]')).focus();
 	await page.keyboard.press('Enter');
 	await row(page, 'Annex').click();
 	await expect(page.getByText(LOCATED).filter({ visible: true }).first()).toBeVisible();

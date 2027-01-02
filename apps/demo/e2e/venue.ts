@@ -7,10 +7,14 @@ type Venue = Effect.Success<typeof openVenue>;
 
 const LOCATIONS = ['Annex', 'Courtyard', 'Gallery', 'Loft', 'Pavilion', 'Quay', 'Terrace'];
 
-const handleOn = ({ gates, sent, addLocation, client }: Venue) => ({
+const handleOn = ({ gates, sent, addLocation, addRoom, client }: Venue) => ({
 	sent: () => sent.length,
 	add: (id: string, name: string, secret = false) =>
 		Effect.runPromise(addLocation(id, name, secret)),
+	addHalls: () =>
+		Effect.runPromise(
+			Effect.andThen(addRoom('hall', 'Hall', 'annex'), addRoom('namesake', 'Hall', 'loft'))
+		),
 	locationOf: async (id: string) =>
 		(await Effect.runPromise(client.RoomDetails({ id })))?.record.locationId,
 	archive: (id: string) => Effect.runPromise(client.ArchiveLocation({ id })),
@@ -26,10 +30,8 @@ declare global {
 
 const filled = Effect.tap(
 	openVenue,
-	Effect.fnUntraced(function* ({ addLocation, addRoom, addEvent }) {
+	Effect.fnUntraced(function* ({ addLocation, addEvent }) {
 		for (const name of LOCATIONS) yield* addLocation(name.toLowerCase(), name);
-		yield* addRoom('hall', 'Hall', 'annex');
-		yield* addRoom('namesake', 'Hall', 'loft');
 		yield* addEvent('fair', 'Fair');
 	})
 );
