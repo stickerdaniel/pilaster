@@ -2,6 +2,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { contrastOf } from './contrast.ts';
 import { dialogIn, open, tabTo, test } from './demo.ts';
 
+test.use({ blur: true });
+
 const GLOW = 'color-mix(in oklab, var(--ring) 50%, transparent)';
 
 for (const colorScheme of ['light', 'dark'] as const)
@@ -101,3 +103,41 @@ for (const colorScheme of ['light', 'dark'] as const)
 		await expect(button).toHaveAttribute('aria-expanded', 'false');
 		await expect.poll(fill).toBe(unfolded);
 	});
+
+const sharpnessOf = async (
+	page: Page,
+	clip: { x: number; y: number; width: number; height: number }
+) => {
+	const picture = (await page.screenshot({ clip, caret: 'hide' })).toString('base64');
+	return page.evaluate(async (picture) => {
+		const bytes = Uint8Array.from(atob(picture), (letter) => letter.charCodeAt(0));
+		const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+		const { width, height } = image;
+		const pixels = new OffscreenCanvas(width, height).getContext(
+			'2d'
+		) as OffscreenCanvasRenderingContext2D;
+		pixels.drawImage(image, 0, 0);
+		const { data } = pixels.getImageData(0, 0, width, height);
+		const greens = Array.from({ length: width * height }, (_, at) => data[at * 4 + 1] ?? 0);
+		const steps = greens.map((green, at) =>
+			at % width ? Math.abs(green - (greens[at - 1] ?? 0)) : 0
+		);
+		return Math.max(...steps);
+	}, picture);
+};
+
+test('a person cannot read the form behind a question', async ({ page, full, browserName }) => {
+	test.skip(browserName !== 'chromium', 'Only Chromium shows the blur in a picture');
+	await open(page, full, { path: '/locations/new' });
+	const code = page.getByLabel('Postal code');
+	await code.fill('52062 AMBER');
+	const cancel = page.getByRole('button', { name: 'Cancel' });
+	await cancel.scrollIntoViewIfNeeded();
+	const box = await code.boundingBox();
+	if (!box) throw new Error('nothing is shown there');
+	const text = { x: box.x + 6, y: box.y + 6, width: 90, height: box.height - 12 };
+	const readable = await sharpnessOf(page, text);
+	await cancel.click();
+	await expect(page.getByRole('alertdialog', { name: 'Discard what you typed?' })).toBeVisible();
+	await expect.poll(() => sharpnessOf(page, text)).toBeLessThan(readable / 4);
+});

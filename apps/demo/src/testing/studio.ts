@@ -108,7 +108,8 @@ class Studios extends Records.Resource('Studios', {
 	from: StudioRecord,
 	right: MayListBookings,
 	title: 'name',
-	list: ['name', 'capacity', 'kind']
+	list: ['name', 'capacity', 'kind'],
+	sections: { Equipment: ['priceFactor', 'extras'] }
 }) {}
 
 const Plate = Schema.Struct({ id: Schema.String, name: Schema.String, text: Schema.String });

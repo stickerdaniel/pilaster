@@ -5,13 +5,14 @@ import { HtmlLocator } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 import { expect, test } from 'vitest';
 import { button, surface } from './testing/app.ts';
+import { quickTries } from './testing/quick-tries.ts';
 import { linesSaved, savedFiles } from './testing/saved.ts';
 import { openTrade } from './testing/suppliers.ts';
 
 type Trade = Effect.Success<typeof openTrade>;
 type Session = Effect.Success<ReturnType<Trade['open']>>;
 
-const LATE = 90_000;
+quickTries();
 const saved = savedFiles();
 const linesOf = linesSaved(saved);
 const BEHIND = Locator.text('Saved. The list is not up to date yet.');
@@ -84,8 +85,7 @@ test.concurrent.each([
 					'The number of products is unknown right now.'
 				);
 			})
-		),
-	LATE
+		)
 );
 
 test.concurrent(
@@ -112,64 +112,53 @@ test.concurrent(
 				yield* session.expect(BEHIND).toBeAbsent();
 				expect(session.rows().join()).toContain('Brio');
 			})
-		),
-	LATE
+		)
 );
 
-test.concurrent(
-	'the short list of the dashboard says so while it lacks an own product',
-	() =>
-		run(
-			Effect.gen(function* () {
-				const { session } = yield* openWithLateProduct;
-				yield* visits(session, '/');
-				const card = HtmlLocator.role('region', { name: 'On order' });
-				expect(textsIn(session, card).join()).toMatch(/Mug.*Not up to date/);
-			})
-		),
-	LATE
+test.concurrent('the short list of the dashboard says so while it lacks an own product', () =>
+	run(
+		Effect.gen(function* () {
+			const { session } = yield* openWithLateProduct;
+			yield* visits(session, '/');
+			const card = HtmlLocator.role('region', { name: 'On order' });
+			expect(textsIn(session, card).join()).toMatch(/Mug.*Not up to date/);
+		})
+	)
 );
 
-test.concurrent(
-	'a filter offers the records it knows while an own one is late',
-	() =>
-		run(
-			Effect.gen(function* () {
-				const { client, open, rows } = yield* openTrade;
-				const { commits } = yield* client.CreateClerk({ id: 'ada', name: 'Ada' });
-				yield* client.ClerkDetails({ id: 'ada' }, { atLeast: commits });
-				const session = yield* open('/clerks/new', 'office', true);
-				yield* session.type(HtmlLocator.label('Name (optional)'), 'Ben');
-				yield* Latch.close(rows);
-				yield* session.click(button('Create clerk'));
-				yield* session.answered;
-				yield* visits(session, '/tickets');
-				yield* session.click(button('All resolvers'));
-				yield* session.answered;
-				expect(textsIn(session, option)).toContain('Ada');
-				expect(textsIn(session, option)).not.toContain('Ben');
-			})
-		),
-	LATE
+test.concurrent('a filter offers the records it knows while an own one is late', () =>
+	run(
+		Effect.gen(function* () {
+			const { client, open, rows } = yield* openTrade;
+			const { commits } = yield* client.CreateClerk({ id: 'ada', name: 'Ada' });
+			yield* client.ClerkDetails({ id: 'ada' }, { atLeast: commits });
+			const session = yield* open('/clerks/new', 'office', true);
+			yield* session.type(HtmlLocator.label('Name (optional)'), 'Ben');
+			yield* Latch.close(rows);
+			yield* session.click(button('Create clerk'));
+			yield* session.answered;
+			yield* visits(session, '/tickets');
+			yield* session.click(button('All resolvers'));
+			yield* session.answered;
+			expect(textsIn(session, option)).toContain('Ada');
+			expect(textsIn(session, option)).not.toContain('Ben');
+		})
+	)
 );
 
-test(
-	'an export waits for an own product that is late, and the file has it',
-	() =>
-		run(
-			Effect.gen(function* () {
-				const { session, rows } = yield* openWithLateProduct;
-				yield* visits(session, '/products');
-				yield* session.expect(BEHIND).toExist();
-				expect(session.rows()).toHaveLength(1);
-				yield* session.click(button('Export 1 product'));
-				yield* session.progressed;
-				expect(saved).toEqual([]);
-				yield* Latch.open(rows);
-				yield* session.wait('1 second');
-				yield* session.answered;
-				expect((yield* linesOf).join()).toContain('Mug with a lid');
-			})
-		),
-	LATE
-);
+test('an export waits for an own product that is late, and the file has it', () =>
+	run(
+		Effect.gen(function* () {
+			const { session, rows } = yield* openWithLateProduct;
+			yield* visits(session, '/products');
+			yield* session.expect(BEHIND).toExist();
+			expect(session.rows()).toHaveLength(1);
+			yield* session.click(button('Export 1 product'));
+			yield* session.progressed;
+			expect(saved).toEqual([]);
+			yield* Latch.open(rows);
+			yield* session.wait('1 second');
+			yield* session.answered;
+			expect((yield* linesOf).join()).toContain('Mug with a lid');
+		})
+	));
