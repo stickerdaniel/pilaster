@@ -398,6 +398,13 @@ export const offersOf = (resource: Listed): ReadonlyArray<Pick<Reference, 'field
 	return [...named].map(([field, target]) => ({ field, target }));
 };
 
+export const belowTitleOf = (listed: Listed) => {
+	const { subtitle } = listed.resource();
+	return subtitle === undefined
+		? undefined
+		: referencesOf(listed).find(({ field }) => field === subtitle);
+};
+
 export const decisionOn = (aggregate: object, command: unknown) => {
 	const { decisions = [] } = aggregate as { readonly decisions?: readonly Domain.Decision.Any[] };
 	return decisions.find((each) => (each.command as unknown) === command);

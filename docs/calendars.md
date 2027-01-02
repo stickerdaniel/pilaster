@@ -61,15 +61,15 @@ Each van has a colour and a column of its own in the day. A visit that a custome
 
 `start` and `end` are required.
 
-| Option     | What it sets                                                                                  | Without it                  |
-| ---------- | --------------------------------------------------------------------------------------------- | --------------------------- |
-| `start`    | the field with the time a record begins                                                       |                             |
-| `end`      | the field with the time it ends                                                               |                             |
-| `beside`   | a relation to one record. Its records stand side by side in a day, each with a colour         | one column and one colour   |
-| `name`     | the fields that may name a record. The first one with a value names it, the next one is below | the `title` of the resource |
-| `outlined` | the values of a field that give a record an outline                                           | no outline                  |
-| `where`    | the values of a field that a record needs to be in the calendar                               | every record                |
-| `title`    | the heading and the entry in the menu                                                         | `Calendar`                  |
+| Option     | What it sets                                                                                               | Without it                  |
+| ---------- | ---------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `start`    | the field with the time a record begins                                                                    |                             |
+| `end`      | the field with the time it ends                                                                            |                             |
+| `beside`   | a relation to one record. Its records stand side by side in a day, each with a colour                      | one column and one colour   |
+| `name`     | the fields that may name a record. The first one with a value names it, the next one is beside or below it | the `title` of the resource |
+| `outlined` | the values of a field that give a record an outline                                                        | no outline                  |
+| `where`    | the values of a field that a record needs to be in the calendar                                            | every record                |
+| `title`    | the heading and the entry in the menu                                                                      | `Calendar`                  |
 
 `start` and `end` always have a value. The start stops at a field that can be empty, because a record without an end would be in the list and in no week.
 
@@ -81,9 +81,9 @@ A resource [with queries of your own](dashboards.md#a-resource-with-queries-of-y
 
 ## What a person does there
 
-A person takes a day, a week or a month, and steps to the next one. They tick the records of `beside` that they want to see. The browser keeps the ticks and the view for their next visit.
+A person takes a day, a week or a month, and steps to the next one. They tick the records of `beside` that they want to see. Each tick has the [`subtitle`](resources.md#tell-two-records-of-one-name-apart) of its record below the name. The browser keeps the ticks and the view for their next visit.
 
-A record of 24 hours or more stands above the hours, and so does one that covers a whole day. Two records at the same time stand side by side. The times are those of the zone of the browser, and the corner of the grid names it. The hours read "2 PM" or "14:00", as [the region of the browser](fields.md) writes them.
+A record of 24 hours or more stands above the hours, and so does one that covers a whole day. It is a bar with the first two fields of `name` and the name of its record of `beside`, such as "Bella, Emil Diehl, Box 1". A block in the hours has one more line when it is high enough: in a week the record of `beside`, and otherwise the second field. The card of each record has both. Two records at the same time stand side by side. The times are those of the zone of the browser, and the corner of the grid names it. The hours read "2 PM" or "14:00", as [the region of the browser](fields.md) writes them.
 
 A click on a record opens a card with the fields of `list` and the [actions](actions.md) that the person may run. The calendar reads its records again after a change, when the person comes back to the tab, and once a minute.
 

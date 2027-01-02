@@ -19,7 +19,6 @@ import {
 	folded,
 	hitOf,
 	holdsReferences,
-	relationOf,
 	holdsSeveral,
 	inOrder,
 	copiedFrom,
@@ -74,6 +73,7 @@ import { deletionIn } from './deleted.ts';
 import { changesWith } from './history-changes.ts';
 import { entriesOf, type Past } from './history.ts';
 import {
+	belowTitleOf,
 	listedByConditions,
 	listedByOffers,
 	offersOf,
@@ -161,6 +161,10 @@ export interface Leaving {
 
 interface States {
 	readonly get: (id: string) => Effect.Effect<unknown>;
+}
+
+interface NamedBy extends Pick<Reference, 'target' | 'isList'> {
+	readonly table: Rows;
 }
 
 interface Named {
@@ -373,17 +377,6 @@ export const readerOf = <N extends string>(
 			return text ? { note: text } : {};
 		};
 	};
-	const detailFor = (target: Listed, person: Person) => {
-		const resource = target.resource();
-		const { subtitle } = resource;
-		const { schema } = target.origin.sighted;
-		if (subtitle === undefined || relationOf(schema.fields[subtitle] ?? Schema.Never))
-			return () => ({});
-		return (record: AnyRecord) => {
-			const value = seenPartOf(sightedOf(target), person, record)[subtitle] ?? '';
-			return value === '' ? {} : { detail: encodedIn(resource, subtitle, value) };
-		};
-	};
 	const bringsFor = (reference: string, person: Person) => {
 		const { schema } = sighted;
 		const mayHideFrom = mayHide(resource, person);
@@ -437,8 +430,17 @@ export const readerOf = <N extends string>(
 		const secretKeys = yield* secretKeysOf(sighted.schema);
 		const history = yield* log;
 		const deletions = yield* openDeletions;
-		const offers = yield* Effect.forEach(offersOf(listed), ({ field, target }) =>
-			Effect.map(openRows(target), (table) => ({ field, target, table }))
+		const offers = yield* Effect.forEach(
+			offersOf(listed),
+			Effect.fnUntraced(function* ({ field, target }) {
+				const below = belowTitleOf(target);
+				return {
+					field,
+					target,
+					table: yield* openRows(target),
+					below: below && { ...below, table: yield* openRows(below.target) }
+				};
+			})
 		);
 		yield* Effect.forEach([...listedByConditions(listed), ...listedByOffers(listed)], openRows, {
 			discard: true
@@ -497,7 +499,7 @@ export const readerOf = <N extends string>(
 
 		const namesOf = Effect.fn(function* (
 			person: Person,
-			{ target, table, isList }: (typeof references)[number],
+			{ target, table, isList }: NamedBy,
 			ids: readonly string[]
 		) {
 			const named = isNamed(target, person);
@@ -505,8 +507,9 @@ export const readerOf = <N extends string>(
 				return new Map<string, Named>();
 			const found = yield* table.all({
 				where: {
-					AND: [rowsFor(target.origin.sighted, person), { id: { in: [...new Set(ids)] } }]
-				}
+					id: { in: [...new Set(ids)] },
+					AND: [rowsFor(target.origin.sighted, person)]
+				} as Where
 			});
 			const tellsArchived =
 				target.origin.archives && !mayHide(target.resource(), person)('archived');
@@ -521,9 +524,11 @@ export const readerOf = <N extends string>(
 			);
 		});
 
-		const namesIn = Effect.fn(function* (person: Person, field: string, ids: readonly string[]) {
-			const reference = references.find((each) => each.field === field);
-			if (!reference) return { names: new Map<string, Named>(), deleted: [] };
+		const namesBy = Effect.fn(function* (
+			person: Person,
+			reference: NamedBy,
+			ids: readonly string[]
+		) {
 			const names = yield* namesOf(person, reference, ids);
 			const unnamed = [...new Set(ids)].filter((id) => !names.has(id));
 			const deleted = yield* deletedAmong(person, reference.target, unnamed);
@@ -533,6 +538,33 @@ export const readerOf = <N extends string>(
 					...deleted.map((id) => [id, { name: DELETED, isArchived: false }] as const)
 				]),
 				deleted
+			};
+		});
+
+		const namesIn = (person: Person, field: string, ids: readonly string[]) => {
+			const reference = references.find((each) => each.field === field);
+			return reference
+				? namesBy(person, reference, ids)
+				: Effect.succeed({ names: new Map<string, Named>(), deleted: [] });
+		};
+
+		const detailsFor = Effect.fn(function* (
+			person: Person,
+			{ target, below }: (typeof offers)[number],
+			records: readonly AnyRecord[]
+		) {
+			const resource = target.resource();
+			const { subtitle } = resource;
+			if (subtitle === undefined) return () => ({});
+			const valueIn = (record: AnyRecord) =>
+				seenPartOf(sightedOf(target), person, record)[subtitle] ?? '';
+			const ids = records.map((record) => String(valueIn(record))).filter((id) => id !== '');
+			const found = below && (yield* namesBy(person, below, ids));
+			return (record: AnyRecord) => {
+				const value = valueIn(record);
+				const detail = found ? (found.names.get(String(value))?.name ?? '') : value;
+				if (detail === '') return {};
+				return { detail: found ? detail : encodedIn(resource, subtitle, detail) };
 			};
 		});
 
@@ -1501,7 +1533,6 @@ export const readerOf = <N extends string>(
 			];
 			const named = isNamed(target, asker);
 			const noteOn = noteFor(target, asker);
-			const detailOn = detailFor(target, asker);
 			const isSendable = maySend(viewer, field) && !staysClosed(resource, asker, owner);
 			const bringsOn = chosen !== undefined && isSendable ? bringsFor(field, asker) : () => ({});
 			const title = named ? target.title : 'id';
@@ -1524,6 +1555,7 @@ export const readerOf = <N extends string>(
 				...found,
 				...begun.filter(({ id }) => !found.some((record) => record.id === id))
 			];
+			const detailOn = yield* detailsFor(asker, reference, entries);
 			const taken = yield* takenAmong(
 				asker,
 				field,

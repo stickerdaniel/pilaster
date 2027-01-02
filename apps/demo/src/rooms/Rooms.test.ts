@@ -17,8 +17,10 @@ const MEMBER = '6';
 const byName = set.rooms.toSorted((a, b) => (a.name < b.name ? -1 : 1));
 const quiet = byName.find(({ icom }) => !icom) as (typeof byName)[number];
 const ringing = byName.find(({ icom }) => icom) as (typeof byName)[number];
-const locationOf = ({ locationId }: (typeof byName)[number]) =>
-	set.locations.find(({ id }) => id === locationId)?.name;
+const onlyItsLocation = ({ locationId }: (typeof byName)[number]) => {
+	const location = set.locations.find(({ id }) => id === locationId);
+	return `Only ${location?.name} (${location?.slug})`;
+};
 const NOTHING_HELD = '0 bookings in 7 days, day by day: 0, 0, 0, 0, 0, 0, 0';
 const NO_REPAIRS = '0';
 const WEBSITE = 'Room on the website (opens in a new tab)';
@@ -247,7 +249,7 @@ test('a blocked action stays in menu and page with its reason, and does not open
 				'Edit',
 				'Duplicate',
 				WEBSITE,
-				`Only ${locationOf(ringing)}`
+				onlyItsLocation(ringing)
 			]);
 			yield* session
 				.expect(HtmlLocator.role('menuitem', { name: /^Close room/ }))
@@ -338,11 +340,7 @@ test('a hidden field has no column, no sort and no row on the page, and its addr
 			expect(session.rows()[0]).toContain(byName[0]?.name);
 			yield* session.expect(button('New room')).toBeAbsent();
 			const items = yield* menuOf(session, quiet.name);
-			expect(items.map(Locator.textOf)).toEqual([
-				'Calendar link',
-				WEBSITE,
-				`Only ${locationOf(quiet)}`
-			]);
+			expect(items.map(Locator.textOf)).toEqual(['Calendar link', WEBSITE, onlyItsLocation(quiet)]);
 			yield* session.follow(pageOf(quiet));
 			yield* session.answered;
 			yield* session.expect(heading).toHaveText(quiet.name);

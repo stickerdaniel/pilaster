@@ -20,6 +20,7 @@ export const rowMenuOf = (kit: Kit) => {
 			person,
 			saved,
 			others,
+			onOpened,
 			onPicked,
 			onAction
 		}: {
@@ -28,6 +29,7 @@ export const rowMenuOf = (kit: Kit) => {
 			readonly person: string;
 			readonly saved: readonly SavedChange[];
 			readonly others: MenuItems;
+			readonly onOpened: () => Msg | undefined;
 			readonly onPicked: (value: string) => Msg;
 			readonly onAction: (action: string, row: AnyRow) => Msg;
 		}
@@ -39,6 +41,7 @@ export const rowMenuOf = (kit: Kit) => {
 				key,
 				props: { id, label, person, saved, others },
 				onEmit: {
+					Opened: onOpened,
 					Picked: ({ value }) => onPicked(value),
 					PickedAction: ({ action, row }) => onAction(action, row)
 				},
@@ -82,7 +85,7 @@ export const rowMenuOf = (kit: Kit) => {
 				key,
 				props: { label, variant: 'ghost', size: 'icon-sm', items },
 				onEmit: {
-					Opened: () => undefined,
+					Opened: onOpened,
 					Picked: ({ value }) =>
 						others.some((item) => item.value === value)
 							? onPicked(value)

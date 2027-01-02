@@ -37,12 +37,13 @@ export const calendarCardOf = (kit: Kit, calendar: Calendar, entries: CalendarEn
 	const { update } = kit;
 
 	const fieldsOn = (row: AnyRow, person: string) => {
-		const [name] = entries.namesOf(row, person);
+		const [name, next] = entries.namesOf(row, person);
+		const { list } = kit.seenBy(person);
 		const apart = new Set([start, end, name?.id, ...Object.keys(calendar.outlined)]);
 		const values = valuesOf(row.record);
-		return kit
-			.seenBy(person)
-			.list.filter((id) => !apart.has(id) && !kit.isHidden(id, person, values, row.withheld));
+		return [...(next && !list.includes(next.id) ? [next.id] : []), ...list].filter(
+			(id) => !apart.has(id) && !kit.isHidden(id, person, values, row.withheld)
+		);
 	};
 
 	const offersOn = (row: AnyRow) => {

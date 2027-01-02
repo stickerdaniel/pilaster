@@ -6,7 +6,7 @@ import type { Html } from 'effect/ui/html';
 import { cn } from '../shadcn/utils.ts';
 import { wallAt } from './days.ts';
 import { CalendarDot, inColor } from './dot.ts';
-import { EntryButton, gridRef, type CalendarEntry, type EntryEvents } from './entry.ts';
+import { barText, EntryButton, gridRef, type CalendarEntry, type EntryEvents } from './entry.ts';
 import type { MonthDay, Bar } from './layout.ts';
 import { spokenDayOn, shortMonthOn, startText, weekdayOn } from './times.ts';
 import { FRAME, HEAD, REGION, TODAY } from './time-grid.ts';
@@ -205,7 +205,7 @@ export const MonthGrid = <Msg>(
 												left: `calc(${(first / 7) * 100}% + 4px)`,
 												width: `calc(${((last - first + 1) / 7) * 100}% - 8px)`
 											})
-											.children(entry.title)
+											.children(barText(entry))
 									)
 							)
 					)

@@ -16,6 +16,8 @@ import {
 } from './testing/workshop.ts';
 
 const rules = { since: '' };
+const NOTHING_HIDDEN = { name: false, guestId: false, visit: '', guest: '' };
+const hidden = { ...NOTHING_HIDDEN };
 const Guest = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
@@ -27,7 +29,10 @@ const Guest = Schema.Struct({
 class GuestRecord extends Records.Aggregate('Guest', {
 	schema: Guest,
 	right: MayBorrow,
+	deletes: MayBorrow,
+	sees: ({ role }) => (role === 'staff' ? {} : { id: { notIn: [hidden.guest] } }),
 	access: {
+		name: { hidden: ({ person }) => person.role !== 'staff' && hidden.name },
 		born: { hidden: ({ person, values }) => person.role !== 'staff' && values.shy !== false }
 	}
 }) {}
@@ -44,7 +49,19 @@ const Visit = Schema.Struct({
 	id: Schema.String,
 	guestId: Schema.String.pipe(Admin.refersTo(() => GuestRecord.schema))
 });
-class VisitRecord extends Records.Aggregate('Visit', { schema: Visit, right: MayBorrow }) {}
+class VisitRecord extends Records.Aggregate('Visit', {
+	schema: Visit,
+	right: MayBorrow,
+	access: {
+		get guestId() {
+			const isHidden: Admin.Rule<{ readonly role: string }, { readonly id: string }> = {
+				hidden: ({ person, values }) =>
+					person.role !== 'staff' && (hidden.guestId || values.id === hidden.visit)
+			};
+			return hidden.guestId || hidden.visit !== '' ? isHidden : undefined;
+		}
+	}
+}) {}
 class Visits extends Records.Resource('Visits', {
 	from: VisitRecord,
 	right: MayBorrow,
@@ -83,7 +100,8 @@ const open = Effect.gen(function* () {
 		[
 			{ id: 'g1', name: 'Kim Lee', born: '1990-05-01', shy: false },
 			{ id: 'g2', name: 'Kim Lee', born: '2001-11-30', shy: true },
-			{ id: 'g3', name: 'Kim Lee', born: null, shy: false }
+			{ id: 'g3', name: 'Kim Lee', born: null, shy: false },
+			{ id: 'g4', name: 'Mia Ott', born: null, shy: false }
 		],
 		(guest) => ada.CreateGuest(guest)
 	);
@@ -108,7 +126,8 @@ test('a choice has the second line of its record, and none where the record has 
 	expect(await offeredTo('ada')).toEqual([
 		{ id: 'g1', label: 'Kim Lee', detail: '1990-05-01' },
 		{ id: 'g2', label: 'Kim Lee', detail: '2001-11-30' },
-		{ id: 'g3', label: 'Kim Lee' }
+		{ id: 'g3', label: 'Kim Lee' },
+		{ id: 'g4', label: 'Mia Ott' }
 	]);
 });
 
@@ -116,7 +135,8 @@ test('a second line that is hidden on one record looks like an empty one', async
 	expect(await offeredTo('gil')).toEqual([
 		{ id: 'g1', label: 'Kim Lee', detail: '1990-05-01' },
 		{ id: 'g2', label: 'Kim Lee' },
-		{ id: 'g3', label: 'Kim Lee' }
+		{ id: 'g3', label: 'Kim Lee' },
+		{ id: 'g4', label: 'Mia Ott' }
 	]);
 });
 
@@ -124,18 +144,77 @@ test('a person who may not open the records gets neither names nor second lines'
 	expect(await offeredTo('pia')).toEqual([]);
 });
 
-test('a choice of a record with a reference as its second line has the title alone', () =>
+const billed = Effect.fn(function* (person: PersonId) {
+	const as = yield* open;
+	const ada = yield* as('ada');
+	const made = yield* Effect.forEach(['g1', 'g2', 'g4'], (guestId, index) =>
+		ada.CreateVisit({ id: `v${index + 1}`, guestId })
+	);
+	const client = yield* as(person);
+	const choices = (
+		atLeast: (typeof made)[number]['commits'] = made.flatMap(({ commits }) => commits)
+	) =>
+		Effect.map(client.BillChoices({ field: 'visitId', search: '' }, { atLeast }), ({ entries }) =>
+			entries.map(({ id, detail }) => [id, detail])
+		);
+	return { ada, choices };
+});
+const bare = [
+	['v1', undefined],
+	['v2', undefined],
+	['v3', undefined]
+];
+
+test('a choice has the name of the related record as its second line, and the new name at once', () =>
 	run(
 		Effect.gen(function* () {
-			const client = yield* (yield* open)('ada');
-			const { commits } = yield* client.CreateVisit({ id: 'v1', guestId: 'g1' });
-			const { entries } = yield* client.BillChoices(
-				{ field: 'visitId', search: '' },
-				{ atLeast: commits }
-			);
-			expect(entries).toEqual([{ id: 'v1', label: 'v1' }]);
+			const { ada, choices } = yield* billed('ada');
+			expect(yield* choices()).toEqual([
+				['v1', 'Kim Lee'],
+				['v2', 'Kim Lee'],
+				['v3', 'Mia Ott']
+			]);
+			const changes = { name: 'Mia Lang' };
+			const { commits } = yield* ada.UpdateGuest({ id: 'g4', revision: 1, changes });
+			expect((yield* choices(commits))[2]).toEqual(['v3', 'Mia Lang']);
+			yield* ada.ArchiveGuest({ id: 'g4' });
+			const deleted = yield* ada.DeleteGuest({ id: 'g4' });
+			expect((yield* choices(deleted.commits))[2]).toEqual(['v3', 'Deleted']);
 		})
 	));
+
+test('a person without the right to the related records gets no second line', () =>
+	run(
+		Effect.gen(function* () {
+			const { choices } = yield* billed('pia');
+			expect(yield* choices()).toEqual(bare);
+		})
+	));
+
+test.each([
+	['the name of the related record', { name: true }, bare],
+	['the field that names it', { guestId: true }, bare],
+	[
+		'the field on one record alone',
+		{ visit: 'v1' },
+		[bare[0], ['v2', 'Kim Lee'], ['v3', 'Mia Ott']]
+	],
+	['the related record itself', { guest: 'g4' }, [['v1', 'Kim Lee'], ['v2', 'Kim Lee'], bare[2]]]
+])('a person from whom a rule hides %s gets no second line there', (_, hides, expected) =>
+	run(
+		Effect.gen(function* () {
+			yield* Effect.acquireRelease(
+				Effect.sync(() => void Object.assign(hidden, hides)),
+				() => Effect.sync(() => void Object.assign(hidden, NOTHING_HIDDEN))
+			);
+			const { ada, choices } = yield* billed('gil');
+			expect(yield* choices()).toEqual(expected);
+			yield* ada.ArchiveGuest({ id: 'g4' });
+			const { commits } = yield* ada.DeleteGuest({ id: 'g4' });
+			expect((yield* choices(commits)).flat()).not.toContain('Mia Ott');
+		})
+	)
+);
 
 test('a hit of the search tells the second line first, and leaves out a hidden one', () =>
 	run(

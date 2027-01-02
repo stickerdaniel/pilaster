@@ -5,12 +5,12 @@ import { open, set, test, visit } from './demo.ts';
 const DAY_FIRST = {
 	cell: /^\d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}$/,
 	hours: ['09:00', '14:00'],
-	block: /^Client visit, Loft, Monday,? 28 December, 12:00 – 14:30$/
+	block: /^Client visit, .+, Loft, Monday,? 28 December, 12:00 – 14:30$/
 };
 const US = {
 	cell: /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s[AP]M$/,
 	hours: ['9 AM', '2 PM'],
-	block: /^Client visit, Loft, Monday, December 28, 12 – 2:30pm$/
+	block: /^Client visit, .+, Loft, Monday, December 28, 12 – 2:30pm$/
 };
 
 for (const [locale, form] of [

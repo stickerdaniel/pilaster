@@ -35,6 +35,7 @@ import {
 	mayHide,
 	mayRead,
 	mayShow,
+	relationOf,
 	mayUse,
 	Opens,
 	otherEndOf,
@@ -503,6 +504,14 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 	const relatedBy = (relation: unknown) =>
 		panel.resources.find(({ schema }) => schema === relation);
 
+	const mayName = (held: Schema.Constraint, person: string) => {
+		const relation = relationOf(held);
+		const target = relation && relatedBy(relation());
+		return target
+			? mayRead(target, 'record', holds(person)) && !mayHide(target, personOf(person))(target.title)
+			: relation === undefined;
+	};
+
 	const peerOf = (through: string) => {
 		const other = opens === undefined ? otherEndOf(resource, through, panel.resources) : undefined;
 		return other && { end: other.field, noun: other.noun, isShared: other.isShared };
@@ -748,7 +757,8 @@ export const kitOf = (setup: Setup, entry: Entry) => {
 			return (
 				target !== undefined &&
 				subtitle !== undefined &&
-				mayShow(target, personOf(person))(subtitle)
+				mayShow(target, personOf(person))(subtitle) &&
+				mayName(target.schema.fields[subtitle] ?? Schema.Never, person)
 			);
 		},
 		recordHref: (id: string) => routes.print(routeTo(whole.resourceName, 'record', { id })),

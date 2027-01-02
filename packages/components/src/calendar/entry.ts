@@ -29,8 +29,13 @@ export const gridRef = (view: CalendarView) => GridRef.at(view === 'month' ? 'mo
 
 export const entryId = (place: string, id: string) => `entry ${place} ${id}`;
 
+export const barText = ({ title, detail, place }: CalendarEntry, tellsPlace = false) =>
+	[title, detail, tellsPlace && place].filter(Boolean).join(', ');
+
 const spokenText = (entry: CalendarEntry) =>
-	[entry.title, entry.place, spokenSpan(entry), entry.outlined].filter(Boolean).join(', ');
+	[entry.title, entry.detail, entry.place, spokenSpan(entry), entry.outlined]
+		.filter(Boolean)
+		.join(', ');
 
 export interface Moved {
 	readonly id: string;

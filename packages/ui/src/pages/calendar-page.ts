@@ -24,7 +24,6 @@ import {
 	cn,
 	Drawer,
 	DrawerContent,
-	colorOf,
 	entryId,
 	EntryRef,
 	failedToast,
@@ -84,7 +83,7 @@ import {
 	type Offered,
 	type Weeks
 } from './calendar-entries.ts';
-import { roomsFound, type OfferedRoom, type Room } from './calendar-rooms.ts';
+import { roomFrom, roomsFound, type OfferedRoom, type Room } from './calendar-rooms.ts';
 import { calendarMovesOf } from './calendar-moves.ts';
 import { calendarNewOf, NewInCalendar } from './calendar-new.ts';
 import { CalendarNote, Drawn } from './calendar-note.ts';
@@ -142,6 +141,7 @@ type CalendarProps = typeof CalendarProps.Type;
 const Named = Schema.Struct({
 	id: Schema.String,
 	label: Schema.String,
+	detail: Schema.optionalKey(Schema.String),
 	note: Schema.optionalKey(Schema.String)
 });
 
@@ -970,7 +970,7 @@ export const calendarPageOf = (
 				const found = Option.getOrElse(AsyncResult.value(h.queries.found), () => NO_CHOICES);
 				const more = found.entries
 					.filter(({ id }) => !byId.has(id))
-					.map(({ id, label, note }) => ({ id, name: label || id, note, color: colorOf(id) }));
+					.map((choice) => roomFrom(choice));
 				const side = (parts?: { readonly initialFocus: Views.Part<string, [], never> }) =>
 					calendarSide(
 						h,
