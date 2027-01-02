@@ -1,3 +1,4 @@
+import './tasks.ts';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
 import * as HttpRouter from 'effect/http/HttpRouter';
