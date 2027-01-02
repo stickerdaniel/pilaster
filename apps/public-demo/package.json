@@ -17,7 +17,7 @@
 		"@pilaster/fields": "workspace:*",
 		"@pilaster/source-domain": "workspace:*",
 		"@pilaster/ui": "workspace:*",
-		"effect": "4.2.1"
+		"effect": "4.2.3"
 	},
 	"devDependencies": {
 		"@tailwindcss/vite": "4.3.5",

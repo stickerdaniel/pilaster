@@ -97,7 +97,7 @@ If you change Pilaster, `bun run screens` will take a picture of every screen of
 With version 0.1, you install `pilaster` with [Effect](https://effect.website) 4 and [Alchemy Domain](https://www.npmjs.com/package/@alchemy.run/domain):
 
 ```sh
-bun add pilaster effect@4.2.1 @alchemy.run/domain@2.0.0-beta.88 @effect/platform-node@4.2.1
+bun add pilaster effect@4.2.3 @alchemy.run/domain@2.0.0-beta.88 @effect/platform-node@4.2.3
 bun add --dev vite@8.4.4 tailwindcss@4.3.5 @tailwindcss/vite@4.3.5 typescript@6.0.3 @types/node@26.6.12
 ```
 

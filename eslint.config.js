@@ -100,11 +100,7 @@ export default defineConfig(
 				'error',
 				{
 					...sources,
-					allow: [
-						...production.allow,
-						'packages/ui/src/action/block-leaving.ts',
-						'packages/ui/src/resource/presence.ts'
-					]
+					allow: [...production.allow, 'packages/ui/src/resource/presence.ts']
 				}
 			],
 			'local/effect-no-raw-timers': [

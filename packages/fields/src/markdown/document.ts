@@ -103,6 +103,16 @@ const UNKNOWN = {
 	ThematicBreak: 'a dividing line'
 } satisfies Partial<Record<(Markdown.Block | Markdown.Inline)['_tag'], string>>;
 
+const DEFINITION = /^([\s>*+\-\d.)]*\[(?:\\.|[^\]\\])+)\]:/gm;
+
+const definesLinks = (text: string) => {
+	const asWords = text.replace(DEFINITION, '$1\\]:');
+	return (
+		asWords !== text &&
+		JSON.stringify(parsed(asWords).document) !== JSON.stringify(parsed(text).document)
+	);
+};
+
 const read = (text: string) => {
 	const { document, problems } = parsed(text);
 	const foreign: string[] = [];
@@ -167,7 +177,7 @@ const read = (text: string) => {
 	};
 
 	const blocks = document.blocks.flatMap(block);
-	if (/(?<!\\)<!--/.test(text) || problems.length > 0)
+	if (/(?<!\\)<!--/.test(text) || problems.length > 0 || definesLinks(text))
 		foreign.push(HTML.test(text) ? 'HTML' : MARK);
 	return {
 		doc: nodes.doc.create(null, blocks.length === 0 ? [nodes.paragraph.create()] : blocks),

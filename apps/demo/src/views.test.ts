@@ -87,7 +87,7 @@ test('one replaced page opens the generated form, and the list and the bookings 
 		yield* session.follow(`/rooms/${first?.id}`);
 		yield* session.answered;
 		yield* session.expect(heading).toHaveText(`The door of ${first?.name}`);
-		yield* session.expect(Locator.text('History')).toBeAbsent();
+		yield* session.expect(Locator.text('History', { exact: false })).toBeAbsent();
 		yield* session.click(button('Knock'));
 		yield* session.answered;
 		yield* session.type(HtmlLocator.label('Name'), 'Attic');

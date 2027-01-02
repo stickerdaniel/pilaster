@@ -11,6 +11,6 @@
 	},
 	"dependencies": {
 		"@pilaster/core": "workspace:*",
-		"effect": "4.2.1"
+		"effect": "4.2.3"
 	}
 }

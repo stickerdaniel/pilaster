@@ -16,7 +16,7 @@
 	"dependencies": {
 		"@pilaster/components": "workspace:*",
 		"@pilaster/core": "workspace:*",
-		"effect": "4.2.1",
+		"effect": "4.2.3",
 		"prosemirror-commands": "1.7.2",
 		"prosemirror-history": "1.5.3",
 		"prosemirror-keymap": "1.2.3",

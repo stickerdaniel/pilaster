@@ -19,7 +19,7 @@ import {
 } from '#repo/components/internal';
 import { fileIn, type StoredFile } from '#repo/core/internal';
 import type { AnyBoundField } from '#repo/fields/internal';
-import { isInPage, isLost } from '../focus.ts';
+import { isInPage, isLost, moveFocus } from '../focus.ts';
 import type { Kit } from '../pages/kit.ts';
 import {
 	Answer,
@@ -101,7 +101,7 @@ const FocusFile = Command.make('FocusFile', { args: { ref: Renderer.Ref } }, ({ 
 			if (Option.isNone(found) || !isLost()) return;
 			const [row] = found.value.querySelectorAll('[data-slot=file-row]');
 			const within = [...(row ?? found.value).querySelectorAll<HTMLElement>('button')];
-			(row ? within.at(-1) : within[0])?.focus();
+			moveFocus(row ? within.at(-1) : within[0]);
 		})
 	)
 );

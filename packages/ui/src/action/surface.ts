@@ -32,7 +32,6 @@ import {
 } from '../focus.ts';
 import { HEADING, PAGE } from '../pages/parts.ts';
 import { whoEdits } from '../pages/who-edits.ts';
-import { blockLeaving } from './block-leaving.ts';
 import { awaitsDrawer, lateDrawer, loadDrawer, NARROW } from './late-drawer.ts';
 import { Run } from './run.ts';
 
@@ -50,7 +49,6 @@ export const SurfaceMessage = UiSchema.TaggedEnum({
 	ReceivedAnswer: {},
 	ShowedAnswer: {},
 	StartedToClose: {},
-	Released: {},
 	SettledClosed: {}
 });
 export type SurfaceMessage = typeof SurfaceMessage.Type;
@@ -108,8 +106,7 @@ const SurfaceModel = Schema.Struct({
 	drawer: Schema.Boolean,
 	wide: Schema.Boolean,
 	leaving: Schema.NullOr(Schema.Struct({ attempt: Schema.NullOr(Router.Attempt) })),
-	released: Schema.Boolean,
-	closing: Schema.Boolean
+	released: Schema.Boolean
 });
 
 const BringDrawer = Command.make('BringDrawer', {}, () =>
@@ -221,8 +218,7 @@ export const surfaceOf = (
 			drawer: false,
 			wide: true,
 			leaving: null,
-			released: false,
-			closing: false
+			released: false
 		}),
 		onPropsChange: ({ open, answered, run }, previous) => {
 			if (open !== previous.open)
@@ -237,7 +233,7 @@ export const surfaceOf = (
 				$.set({ ...$.model, placed: true, drawer: lateDrawer() !== undefined }).emit(
 					SurfaceEvents.Placed()
 				),
-			Opened: ($) => $.set({ ...$.model, leaving: null, released: false, closing: false }),
+			Opened: ($) => $.set({ ...$.model, leaving: null, released: false }),
 			ChangedPhone: ($, { phone }) => {
 				const drawer = lateDrawer() !== undefined;
 				const next = $.set({ ...$.model, phone, drawer });
@@ -273,13 +269,12 @@ export const surfaceOf = (
 					FocusFirstClash.make({ ref: SurfaceForm }).pipe(Command.asNoop)
 				),
 			ShowedAnswer: ($) => $.run(Focus.make({ ref: titleOf($.props) }).pipe(Command.asNoop)),
-			StartedToClose: ($) => $.set({ ...$.model, closing: !$.props.nested }),
-			Released: ($) => $.set({ ...$.model, closing: false }).emit(SurfaceEvents.Released()),
+			StartedToClose: ($) => ($.props.nested ? $.model : $.emit(SurfaceEvents.Released())),
 			SettledClosed: ($) => $.emit(SurfaceEvents.Settled())
 		},
 		subscriptions: ({
 			props: { open, shape, keeps, creates, dirty, saved, run },
-			model: { released, closing, leaving }
+			model: { released, leaving }
 		}) => [
 			HtmlSubscription.onMediaQuery(NARROW, (phone) => SurfaceMessage.ChangedPhone({ phone })),
 			HtmlSubscription.onMediaQuery('(width >= 80rem)', (wide) =>
@@ -294,7 +289,7 @@ export const surfaceOf = (
 				!released &&
 				!saved &&
 				(dirty || run._tag === 'Sending') &&
-				blockLeaving((attempt) => SurfaceMessage.RequestedLeave({ attempt })),
+				Router.blocked('surface', (attempt) => SurfaceMessage.RequestedLeave({ attempt })),
 			open &&
 				(keeps || creates) &&
 				!leaving &&
@@ -307,18 +302,7 @@ export const surfaceOf = (
 						whileModal: shape !== 'page',
 						message: SurfaceMessage.ClickedSubmit({ keeps })
 					}
-				]),
-			closing &&
-				Subscription.make('release', [], () =>
-					Stream.fromEffect(
-						Router.Router.use((router) =>
-							Effect.yieldNow.pipe(
-								Effect.repeat({ while: router.blocked }),
-								Effect.as(SurfaceMessage.Released())
-							)
-						)
-					)
-				)
+				])
 		],
 		view
 	});

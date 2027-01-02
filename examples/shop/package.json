@@ -10,9 +10,9 @@
 	},
 	"dependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.88",
-		"@effect/platform-node": "4.2.1",
+		"@effect/platform-node": "4.2.3",
 		"pilaster": "file:../../release/dist/pilaster-0.0.0.tgz",
-		"effect": "4.2.1"
+		"effect": "4.2.3"
 	},
 	"devDependencies": {
 		"@tailwindcss/vite": "4.3.5",

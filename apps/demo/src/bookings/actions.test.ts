@@ -177,7 +177,7 @@ test('an action does not compare what is typed with the record', () =>
 			yield* session.click(button('Decline'));
 			yield* session.type(reason, 'The heating is broken.');
 			yield* session.expect(surface).toExist();
-			yield* session.expect(Locator.text('Was empty')).toBeAbsent();
+			yield* session.expect(Locator.text('Was empty', { exact: false })).toBeAbsent();
 		})
 	));
 
@@ -287,7 +287,7 @@ test('a connection cut after the receipt shows the change as saved and the list 
 			const demo = yield* startDemo(few);
 			const session = yield* visit(demo.url);
 			yield* session.answered;
-			const notice = Locator.text('Saved. The list is not up to date yet.');
+			const notice = Locator.text('Saved. The list is not up to date yet.', { exact: false });
 			yield* session.hold();
 			yield* session.pick(requested.id, 'Confirm');
 			yield* session.click(button('Confirm booking'));

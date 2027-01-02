@@ -99,7 +99,7 @@ test.each([
 			const { url, changePerson, makeMember } = yield* startDemo(few);
 			const session = yield* visit(url, { person: ADA, url: at });
 			yield* session.answered;
-			const room = Locator.text(few.rooms[0]?.name ?? '');
+			const room = Locator.text(few.rooms[0]?.name ?? '', { exact: false });
 			expect(session.root.all(room).length).toBeGreaterThan(0);
 			yield* makeMember(ADA);
 			yield* comeBack(session);
@@ -119,7 +119,7 @@ test('an import whose right is gone closes, and opens again with the right', () 
 			const { url, changePerson, makeMember } = yield* startDemo(few);
 			const session = yield* visit(url, { person: ADA, url: '/parts/import' });
 			yield* session.answered;
-			const closed = Locator.text('This page does not exist.');
+			const closed = Locator.text('This page does not exist.', { exact: false });
 			yield* session.expect(closed).toBeAbsent();
 			yield* makeMember(ADA);
 			yield* comeBack(session);
@@ -207,7 +207,7 @@ test('a server that names somebody else closes the page and leaves nothing of th
 			isOther = true;
 			yield* comeBack(session);
 			yield* session.expect(surface).toBeAbsent();
-			yield* session.expect(Locator.text('Pitch rehearsal')).toBeAbsent();
+			yield* session.expect(Locator.text('Pitch rehearsal', { exact: false })).toBeAbsent();
 			expect(session.history.current().url).not.toContain('bookings');
 			expect(own(yield* store.keys)).toEqual([]);
 			expect(keptIn(signedIn).person).toEqual(personWith(OTHER));
@@ -291,7 +291,7 @@ test('a role that a person writes into the browser opens nothing that the server
 			yield* session.answered;
 			expect(whoStands(session)).toContain('Office');
 			yield* session.expect(Locator.text('You do not have the right to see rooms.')).toExist();
-			yield* session.expect(Locator.text(few.rooms[0]?.name ?? '')).toBeAbsent();
+			yield* session.expect(Locator.text(few.rooms[0]?.name ?? '', { exact: false })).toBeAbsent();
 			yield* session.follow('/bookings');
 			yield* session.answered;
 			expect(session.codes()).toEqual(

@@ -25,7 +25,6 @@ import {
 } from '#repo/components/internal';
 import { IMPORT } from '#repo/core/internal';
 import type { ReadChoices } from '#repo/fields/internal';
-import { blockLeaving } from '../action/block-leaving.ts';
 import { untilAnswered } from '../action/run.ts';
 import { warnBeforeClosing } from '../action/warn-before-closing.ts';
 import { FocusIfLost } from '../focus.ts';
@@ -486,7 +485,7 @@ export const importPageOf = (kit: Kit, routes: AnyRoutes) => {
 						)
 					),
 				isKept && warnBeforeClosing,
-				isKept && blockLeaving((attempt) => Message.StoppedLeaving({ attempt }))
+				isKept && Router.blocked('surface', (attempt) => Message.StoppedLeaving({ attempt }))
 			];
 		},
 		view: (h, model) => {

@@ -35,11 +35,14 @@ export const listening = Effect.acquireRelease(
 	(controller) => Effect.sync(() => controller.abort())
 );
 
+const isBehindDialog = (element: HTMLElement) => element.closest('[aria-hidden=true]') !== null;
+
 let isMoving = false;
 
 export const moveFocus = (element: HTMLElement | null | undefined, options?: FocusOptions) => {
+	if (!element || isBehindDialog(element)) return;
 	isMoving = true;
-	element?.focus(options);
+	element.focus(options);
 	isMoving = false;
 };
 
@@ -262,7 +265,8 @@ export const FocusInput = Command.make(
 export const focusHeading = Effect.andThen(
 	afterClosing,
 	Effect.sync(() => {
-		if (isLost()) document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
+		const heading = document.querySelector<HTMLElement>('main h1');
+		if (heading && isLost() && !isBehindDialog(heading)) heading.focus({ preventScroll: true });
 	})
 );
 

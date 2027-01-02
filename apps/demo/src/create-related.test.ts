@@ -201,7 +201,7 @@ test('the second person reads who was faster and takes that location with one pr
 		yield* page.press(inside(LOCATION, button('Use Harbour')));
 		yield* page.expect(dialog(LOCATION)).toBeAbsent();
 		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Harbour');
-		yield* page.expect(Locator.text('It stays')).toBeAbsent();
+		yield* page.expect(Locator.text('It stays', { exact: false })).toBeAbsent();
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('a taken name of a hidden location shows no name and no way to it', () =>
@@ -214,7 +214,7 @@ test('a taken name of a hidden location shows no name and no way to it', () =>
 		yield* page.press(create);
 		yield* page.expect(inside(LOCATION, alert)).toHaveText('This name is taken.');
 		yield* page.settled;
-		yield* page.expect(Locator.text('Vault Nine')).toBeAbsent();
+		yield* page.expect(Locator.text('Vault Nine', { exact: false })).toBeAbsent();
 		yield* page.expect(HtmlLocator.role('button', { name: /^Use / })).toBeAbsent();
 		yield* page.expect(dialog(LOCATION)).toExist();
 	}).pipe(Effect.scoped, Effect.runPromise));
@@ -434,7 +434,7 @@ test('a page that was left takes the second form and its note along', () =>
 		yield* page.answered;
 		yield* page.expect(dialog(ROOM)).toExist();
 		yield* page.expect(dialog(LOCATION)).toBeAbsent();
-		yield* page.expect(Locator.text(hidden)).toBeAbsent();
+		yield* page.expect(Locator.text(hidden, { exact: false })).toBeAbsent();
 	}).pipe(Effect.scoped, Effect.runPromise));
 
 test('a save that waits for an upload stops for the second form, and nothing typed is lost', () =>
@@ -468,7 +468,7 @@ test('a list that never answers holds nobody, and the new location is chosen', (
 		yield* page.wait('2 seconds');
 		yield* page.wait('2 seconds');
 		yield* page.expect(dialog(LOCATION)).toExist();
-		yield* page.expect(Locator.text('Sending it again.')).toBeAbsent();
+		yield* page.expect(Locator.text('Sending it again.', { exact: false })).toBeAbsent();
 		yield* page.wait('1 second');
 		yield* page.expect(dialog(LOCATION)).toBeAbsent();
 		yield* page.expect(inside(ROOM, field('Location'))).toHaveText('Harbour');

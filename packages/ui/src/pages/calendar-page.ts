@@ -68,7 +68,7 @@ import {
 import { ReadChoices } from '#repo/fields/internal';
 import { changesAfter } from '../action/changes.ts';
 import { CellsMessage, TypedCells, type Cells } from '../cells/cells.ts';
-import { FocusIfLost, isLost, nextFrame } from '../focus.ts';
+import { FocusIfLost, isLost, moveFocus, nextFrame } from '../focus.ts';
 import { refusalIn } from '../resource/resource-queries.ts';
 import { weeksOf } from '../resource/week.ts';
 import { calendarCardOf } from './calendar-card.ts';
@@ -228,7 +228,7 @@ const FocusArrived = Command.make('FocusArrived', { args: { id: Schema.String } 
 	Effect.map(nextFrame, () => {
 		const arrived = document.getElementById(id);
 		const grid = arrived?.closest('[role=region]');
-		if (isLost() || document.activeElement === grid) arrived?.focus();
+		if (isLost() || document.activeElement === grid) moveFocus(arrived);
 		return Component.noop;
 	})
 );
