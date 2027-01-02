@@ -72,6 +72,23 @@ test('the keyboard alone saves a view, renames it and removes it, and the focus 
 	await expect(button(page, 'View "For everybody"')).toBeFocused();
 });
 
+for (const [what, search] of [
+	['a filter', 'internal=true&saved_view=public'],
+	['an order', 'internal=false&sort=title.asc&saved_view=public'],
+	['a filter that is gone', 'saved_view=public']
+] as const)
+	test(`a person who takes back ${what} with the keyboard stays beside the view`, async ({
+		page,
+		few
+	}) => {
+		await keep(few, {});
+		await open(page, few, { path: `/repairs?${search}` });
+		await expect(nameOf(page)).toHaveText('Public, changed');
+		await button(page, 'Reset').press('Enter');
+		await expect(nameOf(page)).toHaveText('Public');
+		await expect(button(page, 'View "Public"')).toBeFocused();
+	});
+
 test('a name that is refused has the focus again', async ({ page, few }) => {
 	await keep(few, { id: 'cheap', name: 'Cheap' });
 	await open(page, few, { path: LIST });

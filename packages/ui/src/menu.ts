@@ -153,6 +153,7 @@ export const Menu = Html.component({
 								)
 							)
 							.attr('href', home)
+							.on('click', MenuMessage.Left())
 							.children(
 								logo !== undefined && Logo(h, logo, 'size-5'),
 								isNarrow ? h.span.class('sr-only').children(title) : title

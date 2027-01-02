@@ -62,12 +62,15 @@ const arrangeAs =
 const deskOn = (client: Client, desk: string | null = null) =>
 	Effect.map(client.PilasterPulse({ desk }), (pulse) => pulse.desk);
 
+const pace = { command: 60_000 };
+
 const openPostgres = Effect.gen(function* () {
 	const { client } = yield* postgres.emptyDatabase;
 	const context = yield* Layer.build(client);
 	const database: typeof client = Layer.succeedContext(context);
 	const sql = Context.get(context, SqlClient);
 	const market = yield* openMarket({
+		pace,
 		store: tablesIn(database),
 		host: layerOneProcess.pipe(Layer.provide(database), Layer.orDie)
 	});
@@ -95,7 +98,7 @@ const openPostgres = Effect.gen(function* () {
 const isNowhere = (places: readonly string[]) => places.length === 0;
 
 describe.each([
-	['memory', Effect.suspend(() => openMarket())],
+	['memory', Effect.suspend(() => openMarket({ pace }))],
 	['Postgres', Effect.suspend((): Effect.Effect<Market, unknown, Scope.Scope> => openPostgres)]
 ] as const)('a desk in %s', (_, open) => {
 	test('keeps the pins of two devices that pin at the same moment, and shows both on each', () =>
@@ -319,15 +322,14 @@ describe.each([
 					{ id: 'first', stands: { _tag: 'Working', done: 0, total: 1, beside: 2 } }
 				]);
 				expect(yield* runsOf(yield* as('cy'))).toEqual([]);
-				for (const [client, id] of [
+				const all = [
 					[bo, 'second'],
 					[ada, 'third'],
 					[ada, 'first']
-				] as const) {
-					yield* client.PilasterCancelRun({ id });
-					rule.hangs = () => false;
-					yield* ended(id, client);
-				}
+				] as const;
+				for (const [client, id] of all) yield* client.PilasterCancelRun({ id });
+				rule.hangs = () => false;
+				for (const [client, id] of all) yield* ended(id, client);
 				const [last] = yield* runsOf(bo);
 				expect(last).toMatchObject({
 					count: 1,

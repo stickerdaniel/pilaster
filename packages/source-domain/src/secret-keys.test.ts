@@ -36,7 +36,7 @@ import {
 } from './testing/accounts.ts';
 import { SecretKeys, type KeysNote } from './secret-service.ts';
 import { DELETIONS_NAME } from './postgres-deletions.ts';
-import { databaseOf, eventually, openPlaces } from './testing/erasing.ts';
+import { databaseForgettingRuns, eventually, openPlaces } from './testing/erasing.ts';
 import { writingTo } from './testing/log.ts';
 import { startPostgres, tablesAlone } from './testing/postgres.ts';
 
@@ -496,7 +496,7 @@ const deleted = ({ ada }: OpenAccounts) =>
 		'30 seconds'
 	);
 const openEvents = Effect.gen(function* () {
-	const database = yield* databaseOf(openAccounts as never)(postgres);
+	const database = yield* databaseForgettingRuns(openAccounts as never)(postgres);
 	const { sql } = database;
 	const serve = (vault: ReturnType<typeof layerSecrets>) =>
 		Effect.map(

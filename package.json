@@ -26,6 +26,7 @@
 		"vega": "bun vega/take.ts",
 		"pictures": "bun run --cwd apps/demo pictures",
 		"screens": "bun run --cwd apps/demo screens",
+		"test:properties": "bun run --cwd apps/public-demo test:properties",
 		"check": "bun run --parallel --no-exit-on-error format:check lint types knip test e2e"
 	},
 	"packageManager": "bun@1.5.0",
