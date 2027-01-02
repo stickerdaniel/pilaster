@@ -1,5 +1,6 @@
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
+import * as Struct from 'effect/Struct';
 import { hasDefault, initialOf } from '#repo/core/internal';
 import { deletedIn } from './deletion.ts';
 import { isFull, PATIENCE } from './full-live.ts';
@@ -18,14 +19,14 @@ import {
 	printsIn,
 	valuesSent,
 	type Taken,
-	type SoleField
+	type Sole
 } from './taken.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 type Stored = AnyRecord & { readonly revision: number; readonly archived?: boolean };
 
 interface Asked extends Pick<Taking, 'aggregate' | 'shown'> {
-	readonly unique: SoleField;
+	readonly unique: Sole;
 	readonly print: string;
 	readonly record: Values & { readonly id: string };
 	readonly patience?: Effect.Effect<number>;
@@ -50,7 +51,7 @@ export const seenBy = Effect.fnUntraced(function* ({
 	record,
 	patience
 }: Asked) {
-	const { id: own, [unique.field]: value } = record;
+	const own = record.id;
 	const { aggregateName } = aggregate();
 	const place = placeOf(aggregateName, unique, print);
 	const claim = (yield* (yield* hostOf(PilasterTaken)).get(place)) as Taken;
@@ -91,7 +92,7 @@ export const seenBy = Effect.fnUntraced(function* ({
 	const rows = yield* openPlaces(listed);
 	const alike = yield* rows.all({
 		where: {},
-		alike: { [unique.field]: value as never }
+		alike: Struct.pick(record, unique.fields) as never
 	});
 	for (const row of alike.filter((row) => row.id !== own && isHeldBy(row))) {
 		const { id, state } = yield* read(row.id);
@@ -103,13 +104,21 @@ export const seenBy = Effect.fnUntraced(function* ({
 
 const madeFor = ({ schema, unique }: Taking, input: Input): Values =>
 	Object.fromEntries(
-		unique.flatMap(({ field }) => {
-			const held = schema.fields[field];
-			return held && hasDefault(held) && input[field] === undefined
-				? [[field, initialOf(held)]]
-				: [];
-		})
+		unique
+			.flatMap(({ fields }) => fields)
+			.flatMap((field) => {
+				const held = schema.fields[field];
+				return held && hasDefault(held) && input[field] === undefined
+					? [[field, initialOf(held)]]
+					: [];
+			})
 	);
+
+const unsentIn = (unique: readonly Sole[], sent: Values) => {
+	const isSent = (field: string) => sent[field] !== undefined;
+	const among = unique.flatMap(({ fields }) => (fields.some(isSent) ? fields : []));
+	return among.filter((field) => !isSent(field));
+};
 
 const sentWith = (sending: Sending, input: Input): Values => {
 	if (sending === 'create') return input;
@@ -123,22 +132,30 @@ export const takenOf =
 			const made = sending === 'create' ? madeFor({ ...asked, unique }, input) : {};
 			Object.assign(commandWith(input), made);
 			const sent = sentWith(sending, input);
-			const values = { ...sent, ...made };
+			const stored = yield* Effect.cached(
+				sending === 'create'
+					? Effect.succeed(null)
+					: Effect.map(recordOf(asked.aggregate(), input.id), (record) => record ?? null)
+			);
+			const unsent = sending === 'update' ? unsentIn(unique, sent) : [];
+			const held: Values = (unsent.length > 0 && (yield* stored)) || {};
+			const values = { ...Struct.pick(held, unsent), ...sent, ...made };
 			const listed = listedFor(asked.shown);
 			const patience = Effect.gen(function* () {
 				if (!listed) return PATIENCE;
-				const stored = sending === 'create' ? null : yield* recordOf(asked.aggregate(), input.id);
-				return yield* Effect.match(guardOf(sightedOf(listed)).sets(person, stored ?? null, sent), {
+				return yield* Effect.match(guardOf(sightedOf(listed)).sets(person, yield* stored, sent), {
 					onFailure: () => 0,
 					onSuccess: () => PATIENCE
 				});
 			});
-			const isSeen = ({ state, record }: Holder, { field }: SoleField) =>
+			const isSeen = ({ state, record }: Holder, { fields }: Sole) =>
 				listed !== undefined &&
 				isShownTo(asked.holds, person, listed, state) &&
-				!withheldFrom(sightedOf(listed), person as never, record as never).includes(field);
+				!withheldFrom(sightedOf(listed), person as never, record as never).some((field) =>
+					fields.includes(field)
+				);
 			const refusalOf = (
-				each: SoleField,
+				each: Sole,
 				{ holder, coming, isFilling }: Effect.Success<ReturnType<typeof seenBy>>
 			): TakenSeen['refusal'] => {
 				if (holder && isSeen(holder, each))
@@ -166,5 +183,7 @@ export const takenOf =
 					),
 				{ concurrency: 4 }
 			);
+			if (sending === 'update')
+				Object.assign(commandWith(input), { places: taken.map(({ place }) => place) });
 			return { ...NOTHING, taken, made: Object.keys(made) };
 		});

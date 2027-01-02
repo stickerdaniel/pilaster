@@ -773,27 +773,35 @@ Two people can miss the same factory at the same moment. With [`unique: ['name']
 
 ```ts members.ts
 import * as Schema from 'effect/Schema';
+import * as Admin from 'pilaster';
 import { Records } from './records.ts';
 import { SignedIn } from './session.ts';
+
+const Team = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String.check(Schema.isNonEmpty())
+});
+export class TeamRecord extends Records.Aggregate('Team', { schema: Team, right: SignedIn }) {}
 
 const Member = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String.check(Schema.isNonEmpty()),
 	email: Schema.String,
-	number: Schema.NullOr(Schema.Int)
+	number: Schema.NullOr(Schema.Int),
+	teamId: Schema.NullOr(Schema.String.pipe(Admin.refersTo(() => TeamRecord.schema)))
 });
 
 export class MemberRecord extends Records.Aggregate('Member', {
 	schema: Member,
 	right: SignedIn,
-	unique: ['email', 'number']
+	unique: ['email', ['number', 'teamId']]
 }) {}
 ```
 
-`['email', 'number']` keeps each field apart: no two members have the same email, and no two have the same number.
+No two members have the same email. The inner list keeps its fields [unique together](#several-fields-together): the number 7 can stand once in each team.
 
 - The server checks a value when it changes, in the form, in an import, in a [run over many records](actions.md#run-it-on-many-records) and from a script. Of two people who save the same email at the same moment, the second one reads "This email is taken." at the field.
-- A text counts without the spaces around it and in lower case, so "Ada@club.test " is taken by "ada@club.test". The record keeps what the person typed. "Müller" and "Muller" are two values.
+- A text counts without the spaces around it and in lower case, so `Ada@club.test ` is taken by `ada@club.test`. The record keeps what the person typed. "Müller" and "Muller" are two values.
 - An empty field takes nothing. Any number of members can have no number.
 - A value from a default counts like a typed one. `Effect.sync` can make one for each record, such as a code. A fixed default fits one record alone.
 - An archived member keeps its value, so a restore always passes. A person who may see the member reads "An archived member has this email." Deleting it [for good](storage.md#delete-a-record-for-good) frees the value at once.
@@ -803,9 +811,24 @@ A [command of your own](actions.md) that changes the field takes it as an input 
 
 A [`Domain.Decision` of your own](actions.md#a-rule-over-other-records) that records `MemberRecord.Created` or `MemberRecord.Updated` passes `unique` by, and the server starts with it. Two members can then have the same email. Let `CreateMember`, `UpdateMember` or a command in `commands` of the aggregate write such a field.
 
+### Several fields together
+
+| `unique`                 | What the server refuses                                                    |
+| ------------------------ | -------------------------------------------------------------------------- |
+| `['number', 'teamId']`   | a number that any other member has, and a team that any other member is in |
+| `[['number', 'teamId']]` | a number that another member of the same team has                          |
+
+- The first field of the inner list shows the message: "This number is taken in this team." Without a reference behind it, the message names both: "This first name and last name are taken."
+- Each field counts as it does alone, and a member without a number or without a team takes nothing.
+- A change of one field is held to both. A person who moves a member to another team sends the team alone, and so does an import with that column. The server reads the number that the member has.
+- When somebody else changes the number in the same moment, the person sees both numbers in the form and chooses one. A save without a choice puts back the number that the form opened with.
+- A person who may not set the number can still move the member, as long as the number is free in the new team.
+- A field that [`access`](rights.md#which-fields-a-person-sees) can hide stops the start, because the message would tell its value.
+- A command of your own that changes one of the fields takes each of them as an input.
+
 ### Switch it on later
 
-Add `unique` to an aggregate that has records already, and leave its `version` as it is. At the start the server makes one index for each unique field, which took 131 ms for 100,000 records.
+Add `unique` to an aggregate that has records already, and leave its `version` as it is. At the start the server makes one index for each entry of `unique`, which took 131 ms for 100,000 records.
 
 1. Deploy the release, and wait until 30 seconds after the last server of the release before has stopped. Until then two people can still save the same value, and a person can read "Internal server error" after a save. The record may be saved all the same, so they look for it in the list first.
 2. [Export the list](resources.md#export-a-list), and look for doubles. Two records that share a value from before stay, and a person can change their other fields. Nobody else gets the value while one of them has it.

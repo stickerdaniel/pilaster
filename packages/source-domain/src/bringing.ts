@@ -40,7 +40,7 @@ import { DIGITS, placeAt, TIME } from './places.ts';
 import type { RecordUnfit } from './refusals.ts';
 import { withTexts } from './secrets.ts';
 import { hostOf } from './standing-of.ts';
-import { PilasterTaken, PilasterValueTaken, printsIn, type SoleField } from './taken.ts';
+import { PilasterTaken, PilasterValueTaken, printsIn, type Sole } from './taken.ts';
 
 export interface Problem {
 	readonly fields: readonly string[];
@@ -159,7 +159,7 @@ interface Rules {
 	readonly checkLength: (record: Values) => Effect.Effect<void, RecordUnfit>;
 	readonly archives: boolean;
 	readonly ordering: Ordering | undefined;
-	readonly unique: readonly SoleField[];
+	readonly unique: readonly Sole[];
 	readonly events: Readonly<Record<'Created' | 'Updated' | 'Archived', unknown>>;
 }
 
@@ -407,7 +407,9 @@ export const bringWith = ({
 	const isHeld = (state: unknown): state is Held =>
 		typeof state === 'object' && state !== null && 'record' in state;
 
-	const takenText = (id: string) => `${name} ${id} has this value, and no two may have the same.`;
+	const valueIn = ({ fields }: Sole) => (fields.length === 1 ? 'value' : 'values');
+	const takenText = (id: string, unique: Sole) =>
+		`${name} ${id} has ${unique.fields.length === 1 ? 'this' : 'these'} ${valueIn(unique)}, and no two may have the same.`;
 
 	const claim = (record: Recorded, commandId: string): Effect.Effect<Problem | number> =>
 		Effect.gen(function* () {
@@ -423,10 +425,11 @@ export const bringWith = ({
 					patience: Effect.succeed(PATIENCE)
 				})
 			);
-			const problems = seen.flatMap(({ unique: { field }, holder, coming, isFilling }) => {
+			const problems = seen.flatMap(({ unique, holder, coming, isFilling }): readonly Problem[] => {
+				const { fields } = unique;
 				const other = holder?.id ?? coming;
-				if (other !== undefined) return [at(field, takenText(other))];
-				return isFilling ? [at(field, FILLING)] : [];
+				if (other !== undefined) return [{ fields, text: takenText(other, unique) }];
+				return isFilling ? [{ fields, text: FILLING }] : [];
 			});
 			const [problem] = problems;
 			if (problem) return problem;
@@ -551,11 +554,13 @@ export const bringWith = ({
 					compare(id, first.record, isGiven(first.row.archivedAt), row, record, first.row);
 				else {
 					const prints = printsIn(unique, record).map(
-						({ unique: { field }, print }) => [field, `${field} ${print}`] as const
+						({ unique, print }) => [unique, `${unique.fields.join()} ${print}`] as const
 					);
-					const same = prints.flatMap(([field, key]) => {
+					const same = prints.flatMap(([unique, key]): readonly Problem[] => {
 						const other = alike.get(key);
-						return other === undefined ? [] : [at(field, `The row ${other} has the same value.`)];
+						if (other === undefined) return [];
+						const text = `The row ${other} has the same ${valueIn(unique)}.`;
+						return [{ fields: unique.fields, text }];
 					});
 					if (same.length > 0) leave(id, same);
 					else {

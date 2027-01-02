@@ -60,7 +60,7 @@ const openOrders = Effect.fn(function* (unique: 'code' | 'rank' | 'changes') {
 		here(
 			Effect.flatMap(PilasterTaken, (taken) =>
 				Effect.map(
-					taken.get(placeOf('Order', { field: unique, isExact: false }, value)),
+					taken.get(placeOf('Order', { fields: [unique], exact: [] }, value)),
 					({ by }) => by
 				)
 			)

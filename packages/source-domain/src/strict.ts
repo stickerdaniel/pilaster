@@ -4,6 +4,7 @@ import type * as Rpc from 'effect/rpc/Rpc';
 import * as Schema from 'effect/Schema';
 import * as SchemaIssue from 'effect/SchemaIssue';
 import * as SchemaTransformation from 'effect/SchemaTransformation';
+import * as Struct from 'effect/Struct';
 import { CHECKED, type Command } from '#repo/core/internal';
 import type { GeneratedCommand } from './generated.ts';
 import { secretsCheck } from './secrets.ts';
@@ -47,13 +48,13 @@ const explaining = (payload: Payload) =>
 const instances = new WeakMap<object, object>();
 export const commandWith = (input: object) => instances.get(input) ?? input;
 
-const strict = (call: unknown, takes?: Command) => {
+const strict = (call: unknown, takes?: Command, inner: Fields = {}) => {
 	const Declared = call as Call;
 	let served: Served | undefined;
 	const refusing = () => {
 		const { input, ...rest } = Declared.rpc.payloadSchema.fields;
 		const fitting = CHECKED && takes && secretsCheck(takes);
-		const only = onlyThese(input.fields);
+		const only = onlyThese(Struct.omit(input.fields, Object.keys(inner)));
 		const payload = Schema.Struct({
 			...rest,
 			...('commandId' in rest && { commandId: CallerId }),
@@ -75,9 +76,16 @@ const strict = (call: unknown, takes?: Command) => {
 export const StrictQuery = ((...given: Parameters<typeof Domain.Query>) =>
 	strict(Domain.Query(...given))) as unknown as typeof Domain.Query;
 
-export const StrictCommand = ((...given: Parameters<typeof Domain.Command>) => {
-	const command = Domain.Command(...given);
-	return strict(command, command as unknown as Command);
+export const StrictCommand = ((
+	tag: string,
+	{ input, ...options }: { readonly input?: Fields },
+	annotations?: object,
+	inner: Fields = {}
+) => {
+	const command = Domain.Command(tag, { ...options, input: { ...input, ...inner } }, annotations);
+	return Object.defineProperty(strict(command, command as unknown as Command, inner), 'fields', {
+		value: Struct.omit(command.fields, Object.keys(inner) as never[])
+	});
 }) as unknown as <
 	const Tag extends string,
 	const F extends Fields = Record<never, never>,
@@ -94,7 +102,8 @@ export const StrictCommand = ((...given: Parameters<typeof Domain.Command>) => {
 		readonly rejects?: Rejects;
 		readonly reply?: Reply;
 	},
-	annotations?: { readonly description?: string }
+	annotations?: { readonly description?: string },
+	inner?: Fields
 ) => GeneratedCommand<Tag, F, Events, Rejects, ReplySchema<Reply>, Ms>;
 
 export const checkSecretsOf = (name: string, command: unknown) => {

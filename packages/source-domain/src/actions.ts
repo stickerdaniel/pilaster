@@ -144,6 +144,7 @@ interface Conflict {
 
 interface Taken {
 	readonly field: string;
+	readonly others?: readonly string[];
 	readonly reason?: 'archived' | 'filling';
 }
 
@@ -175,18 +176,19 @@ const changedText = (
 		.join(' ');
 };
 
+const heldAt = (fields: Schema.Struct.Fields, path: string) => {
+	const { field: held, within, title = held.title } = fieldAt(fields, path);
+	return { title: title.toLowerCase(), isReference: (within ?? held).relation !== undefined };
+};
+
 export const misfitText = (
 	fields: Schema.Struct.Fields,
 	field: string,
 	name: string,
 	{ follows, sent }: NonNullable<Chosen['chosen'][number]['unfit']>
 ) => {
-	const heldAt = (path: string) => {
-		const { field: held, within, title = held.title } = fieldAt(fields, path);
-		return { title: title.toLowerCase(), isReference: (within ?? held).relation !== undefined };
-	};
-	const { title } = heldAt(field);
-	const followed = follows.map(heldAt);
+	const { title } = heldAt(fields, field);
+	const followed = follows.map((path) => heldAt(fields, path));
 	const others = followed.map((each) => each.title).join(' and ');
 	if (field === '')
 		return `A value that you may not see depends on the ${others}. Ask somebody who may change it.`;
@@ -205,13 +207,17 @@ const refusalsFor = ({ one, other }: Admin.Noun, fields: Schema.Struct.Fields): 
 	},
 	RecordTaken: {
 		at: ({ field }: { readonly field: string }) => [field],
-		text: ({ field, reason }: Taken) => {
-			const title = Admin.wordsOf(field).toLowerCase();
+		text: ({ field, others = [], reason }: Taken) => {
 			if (reason === 'filling')
 				return `The list of ${other} is still being filled. Try again in a few minutes.`;
+			const held = others.map((each) => heldAt(fields, each));
+			const plain = held.filter(({ isReference }) => !isReference);
+			const what = [heldAt(fields, field), ...plain].map(({ title }) => title).join(' and ');
+			const places = held.filter(({ isReference }) => isReference);
+			const where = places.map(({ title }, at) => ` ${at === 0 ? 'in' : 'and'} this ${title}`);
 			return reason === 'archived'
-				? `An archived ${one} has this ${title}.`
-				: `This ${title} is taken.`;
+				? `An archived ${one} has this ${what}${where.join('')}.`
+				: `This ${what} ${plain.length > 0 ? 'are' : 'is'} taken${where.join('')}.`;
 		}
 	},
 	RecordIdRefused: {

@@ -54,7 +54,7 @@ interface Rule {
 	readonly hidden?: (viewed: never) => unknown;
 	readonly readOnly?: (viewed: never) => unknown;
 }
-type Access = { readonly [field in string]?: Rule };
+export type Access = { readonly [field in string]?: Rule };
 
 const OPTIONS = ['while', 'needed', 'else'];
 

@@ -78,7 +78,14 @@ import {
 	type AnySighted
 } from './sight.ts';
 import { Standing, type Gone, type Lost } from './standing.ts';
-import { PilasterValueTaken, placeOf, printOf, type Taken, type SoleField } from './taken.ts';
+import {
+	PilasterValueTaken,
+	placeOf,
+	printOf,
+	unreadMistake,
+	type Sole,
+	type Taken
+} from './taken.ts';
 import { tell } from './told.ts';
 import { usesWith, type Sources } from './using.ts';
 
@@ -174,7 +181,7 @@ export interface Rules {
 	readonly ordering?: Ordering | undefined;
 	readonly readings?: SecretParts | undefined;
 	readonly name: string;
-	readonly unique?: readonly SoleField[];
+	readonly unique?: readonly Sole[];
 	readonly rejects: Readonly<Record<'update' | 'archive' | 'restore', readonly unknown[]>>;
 	readonly restoring: string;
 }
@@ -452,6 +459,26 @@ export const decidingWith = ({
 		);
 	};
 
+	const movedBeside = Effect.fnUntraced(function* (
+		{ record, touched }: Held,
+		edited: Values,
+		sent: readonly string[]
+	) {
+		const among = unique.flatMap((each) => {
+			const print = printOf(each, edited);
+			const unsent = each.fields.filter((field) => !sent.includes(field));
+			return print === undefined || print === printOf(each, record) || unsent.length === 0
+				? []
+				: [{ place: placeOf(name, each, print), unsent }];
+		});
+		if (among.length === 0) return [];
+		const places = (yield* takenNow(`Update${name}`)).map(({ place }) => place);
+		const moved = among.filter(({ place }) => !places.includes(place));
+		return moved
+			.flatMap(({ unsent }) => unsent)
+			.map((field) => touched.find((each) => each.field === field) ?? { field });
+	});
+
 	const update = Effect.fn(function* (
 		held: Held | null,
 		input: { readonly revision: number; readonly changes: Readonly<Record<string, unknown>> },
@@ -479,13 +506,16 @@ export const decidingWith = ({
 			used
 		);
 		const compared = Struct.pick(edits, [...sent, ...Object.keys(used.claimed)]);
-		const meanwhile = touchedMeanwhile(compared, {
-			stored: found.record,
-			edited,
-			changes: { ...input.changes, ...used.claimed },
-			touched: found.touched,
-			since: input.revision
-		});
+		const meanwhile = [
+			...touchedMeanwhile(compared, {
+				stored: found.record,
+				edited,
+				changes: { ...input.changes, ...used.claimed },
+				touched: found.touched,
+				since: input.revision
+			}),
+			...(yield* movedBeside(found, edited, sent))
+		];
 		if (meanwhile.length > 0)
 			return yield* new ChangedMeanwhile(
 				mayOpen(person)
@@ -496,7 +526,15 @@ export const decidingWith = ({
 							]) as never,
 							changes: meanwhile
 						}
-					: { record: {}, changes: ownAmong(meanwhile, sent, used.causeOf) }
+					: {
+							record: {},
+							changes: ownAmong(meanwhile, sent, (field) => [
+								...used.causeOf(field),
+								...unique
+									.filter(({ fields }) => fields.includes(field))
+									.flatMap(({ fields }) => fields.filter((each) => sent.includes(each)))
+							])
+						}
 			);
 		const moved = Struct.pick(edits, [...sent, ...used.followed]);
 		const fields = new Set(
@@ -834,18 +872,19 @@ export const decidingWith = ({
 		for (const each of unique) {
 			const print = printOf(each, record as Values);
 			if (print === undefined || (stored && printOf(each, stored) === print)) continue;
-			const { field } = each;
+			const [field = '', ...others] = each.fields;
 			const place = placeOf(name, each, print);
 			const claim = taken.find((read) => read.id === place);
-			if (!claim)
-				return refuse(
-					`${tag} changes ${field} of ${name}, which is unique. Take ${field} as an input of the command, with the value that it saves`
-				);
+			if (!claim) return refuse(unreadMistake(tag, name, each));
 			const seen = (yield* takenNow(tag)).find((each) => each.place === place);
 			if (!seen) return refuse(`${tag} came without the record that may have its ${field}`);
 			const { turn } = claim.state as Taken;
 			if (seen.refusal || turn !== seen.turn)
-				return yield* new RecordTaken({ field, ...(seen.refusal ?? { id: '' }) });
+				return yield* new RecordTaken({
+					field,
+					...(others.length > 0 && { others }),
+					...(seen.refusal ?? { id: '' })
+				});
 			const by = [...seen.beside, id];
 			claims.push(
 				claim.record(new PilasterValueTaken({ by, revision: record.revision, until: null }))

@@ -39,7 +39,7 @@ const typedAs = (text: string) => [
 	text.normalize('NFC').toLowerCase(),
 	` ${text}\u2003`
 ];
-const printed = (email: string) => printOf({ field: 'email', isExact: false }, { email });
+const printed = (email: string) => printOf({ fields: ['email'], exact: [] }, { email });
 
 test.each([
 	['memory', () => Effect.succeed(RecordStore.layerMemory)],
@@ -53,7 +53,7 @@ test.each([
 			search: [],
 			filters: [],
 			sorts: ['email'],
-			unique: ['email']
+			unique: [['email']]
 		});
 		const rows = texts(200).map((email, at) => ({ id: `m${at}`, email }));
 		yield* table.write(rows.map((row) => ({ id: row.id, row, stream: `Row/${row.id}`, seq: 1 })));

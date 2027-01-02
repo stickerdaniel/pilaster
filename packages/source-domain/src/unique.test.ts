@@ -52,6 +52,7 @@ const taken = (id: string, more: object = {}) =>
 
 const X = 'x@club.test';
 const Y = 'y@club.test';
+const IN_CREW = [['number', 'crewId']] as const;
 type Open = Effect.Effect<OpenMembers, unknown, Scope.Scope>;
 const places = [
 	{
@@ -191,5 +192,177 @@ test('a number is unique by itself, and a person who may not set it learns nothi
 				id: 'a'
 			});
 			expect(yield* Effect.flip(gil.CreateMember(seven))).toMatchObject({ _tag: 'FieldClosed' });
+		})
+	));
+
+describe.each([
+	{ where: 'in memory', open: openMembers({ unique: IN_CREW }) as Open },
+	...['Member', 'Visitor'].map((name) => ({
+		where: `on Postgres, as a ${name}`,
+		open: Effect.suspend(() =>
+			Effect.flatMap(clubOn(postgres, { name, unique: IN_CREW }), (serve) => serve())
+		) as Open
+	}))
+])('a number within a crew $where', ({ open }) => {
+	const opened = Effect.tap(open, ({ ada }) =>
+		Effect.forEach(['red', 'blue'], (id) => ada.CreateCrew({ id, name: id }))
+	);
+	const member = (id: string, number: number | null, crewId: string | null) => ({
+		id,
+		name: id,
+		number,
+		crewId
+	});
+	const changing = (id: string, revision: number, changes: object) => ({ id, revision, changes });
+	const inCrew = (id: string, more: object = {}) =>
+		expect.objectContaining({
+			_tag: 'RecordTaken',
+			field: 'number',
+			others: ['crewId'],
+			id,
+			...more
+		});
+
+	test('is taken in this crew and free in another one', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* opened;
+				yield* ada.CreateMember(member('a', 7, 'red'));
+				expect(yield* Effect.flip(ada.CreateMember(member('b', 7, 'red')))).toEqual(inCrew('a'));
+				yield* ada.CreateMember(member('b', 7, 'blue'));
+				yield* ada.CreateMember(member('c', 8, 'red'));
+				yield* ada.ArchiveMember({ id: 'a' });
+				expect(yield* Effect.flip(ada.CreateMember(member('d', 7, 'red')))).toEqual(
+					inCrew('a', { reason: 'archived' })
+				);
+			})
+		));
+
+	test('a change of one of the two is held to both', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, recordOf } = yield* opened;
+				yield* ada.CreateMember(member('a', 7, 'red'));
+				yield* ada.CreateMember(member('b', 7, 'blue'));
+				yield* ada.CreateMember(member('c', 8, 'red'));
+				expect(yield* Effect.flip(ada.UpdateMember(changing('b', 1, { crewId: 'red' })))).toEqual(
+					inCrew('a')
+				);
+				expect(yield* Effect.flip(ada.UpdateMember(changing('c', 1, { number: 7 })))).toEqual(
+					inCrew('a')
+				);
+				yield* ada.UpdateMember(changing('a', 1, { crewId: null }));
+				const { reply } = yield* ada.UpdateMember(changing('c', 1, { number: 7 }));
+				expect(reply).toMatchObject({ changed: ['number'] });
+				expect(yield* recordOf('c')).toMatchObject({ number: 7, crewId: 'red', revision: 2 });
+				expect(yield* Effect.flip(ada.UpdateMember(changing('a', 2, { crewId: 'red' })))).toEqual(
+					inCrew('c')
+				);
+			})
+		));
+
+	test('a member without a number or without a crew takes nothing', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada } = yield* opened;
+				yield* ada.CreateMember(member('a', 7, null));
+				yield* ada.CreateMember(member('b', 7, null));
+				yield* ada.CreateMember(member('c', null, 'red'));
+				yield* ada.CreateMember(member('d', null, 'red'));
+				yield* ada.UpdateMember(changing('a', 1, { crewId: 'red' }));
+				expect(yield* Effect.flip(ada.UpdateMember(changing('c', 1, { number: 7 })))).toEqual(
+					inCrew('a')
+				);
+			})
+		));
+
+	test('a number that moves while the crew is saved leaves one member', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, bo, recordOf } = yield* opened;
+				yield* ada.CreateMember(member('a', 7, 'red'));
+				yield* ada.CreateMember(member('b', 8, 'blue'));
+				between.run = () => bo.UpdateMember(changing('b', 1, { number: 7 }));
+				expect(
+					yield* Effect.flip(ada.UpdateMember(changing('b', 1, { crewId: 'red' })))
+				).toMatchObject({
+					_tag: 'ChangedMeanwhile',
+					changes: [{ field: 'number', by: 'Bo', revision: 2 }]
+				});
+				expect(yield* recordOf('b')).toMatchObject({ number: 7, crewId: 'blue' });
+				expect(yield* Effect.flip(ada.UpdateMember(changing('b', 2, { crewId: 'red' })))).toEqual(
+					inCrew('a')
+				);
+			})
+		));
+
+	test('two who move into one crew at the same moment are not both in it', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, bo, recordOf } = yield* opened;
+				yield* ada.CreateMember(member('a', 7, null));
+				yield* ada.CreateMember(member('b', 7, 'blue'));
+				between.run = () => bo.UpdateMember(changing('b', 1, { crewId: 'red' }));
+				expect(yield* Effect.flip(ada.UpdateMember(changing('a', 1, { crewId: 'red' })))).toEqual(
+					inCrew('')
+				);
+				expect(yield* recordOf('a')).toMatchObject({ crewId: null, revision: 1 });
+				expect(yield* recordOf('b')).toMatchObject({ crewId: 'red', revision: 2 });
+			})
+		));
+
+	test('a command of the project takes both, or it saves nothing', () =>
+		run(
+			Effect.gen(function* () {
+				const { ada, recordOf } = yield* opened;
+				yield* ada.CreateMember(member('a', 7, 'red'));
+				yield* ada.CreateMember(member('b', 8, 'blue'));
+				const seated = { id: 'b', number: 7, crewId: 'red' };
+				expect(yield* Effect.flip(ada.SeatMember(seated))).toEqual(inCrew('a'));
+				yield* ada.SeatMember({ ...seated, number: 9 });
+				expect(yield* Effect.flip(ada.CreateMember(member('c', 9, 'red')))).toEqual(inCrew('b'));
+				expect((yield* Effect.exit(ada.JoinMember({ id: 'b', crewId: 'blue' })))._tag).toBe(
+					'Failure'
+				);
+				expect(yield* recordOf('b')).toMatchObject({ crewId: 'red', revision: 2 });
+			})
+		));
+});
+
+test('a person who may not set the number moves a member to another crew', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, gil, recordOf } = yield* openMembers({ unique: IN_CREW });
+			yield* ada.CreateCrew({ id: 'red', name: 'Red' });
+			yield* ada.CreateMember({ id: 'a', name: 'A', number: 7, crewId: 'red' });
+			yield* ada.CreateMember({ id: 'b', name: 'B', number: 7 });
+			yield* ada.CreateMember({ id: 'c', name: 'C', number: 8 });
+			yield* gil.UpdateMember({ id: 'c', revision: 1, changes: { crewId: 'red' } });
+			expect(yield* recordOf('c')).toMatchObject({ number: 8, crewId: 'red' });
+			const moved = { id: 'b', revision: 1, changes: { crewId: 'red' } };
+			expect(yield* Effect.flip(gil.UpdateMember(moved))).toMatchObject({
+				_tag: 'RecordTaken',
+				field: 'number',
+				id: 'a'
+			});
+			const both = { ...moved, changes: { crewId: 'red', number: 9 } };
+			expect(yield* Effect.flip(gil.UpdateMember(both))).toMatchObject({ _tag: 'FieldClosed' });
+		})
+	));
+
+test('a person who may not open the member reads the conflict at the crew that they sent', () =>
+	run(
+		Effect.gen(function* () {
+			const { ada, pia, recordOf } = yield* openMembers({ unique: IN_CREW });
+			yield* ada.CreateCrew({ id: 'red', name: 'Red' });
+			yield* ada.CreateMember({ id: 'a', name: 'A', number: 7 });
+			between.run = () => ada.UpdateMember({ id: 'a', revision: 1, changes: { number: 8 } });
+			const moved = { id: 'a', revision: 1, changes: { crewId: 'red' } };
+			expect({ ...(yield* Effect.flip(pia.UpdateMember(moved))) }).toEqual({
+				_tag: 'ChangedMeanwhile',
+				record: {},
+				changes: [{ field: 'crewId' }]
+			});
+			expect(yield* recordOf('a')).toMatchObject({ number: 8, crewId: null });
 		})
 	));

@@ -19,12 +19,15 @@ import { ownIn } from './offers.ts';
 import { RecordTaken } from './refusals.ts';
 import { needsStanding, Standings, type StandingFor } from './standing.ts';
 import { toldWithout } from './strict.ts';
+import type { Access } from './use.ts';
 
 type Values = Readonly<Record<string, unknown>>;
 
-export interface SoleField {
-	readonly field: string;
-	readonly isExact: boolean;
+export type Unique = string | readonly string[];
+
+export interface Sole {
+	readonly fields: readonly string[];
+	readonly exact: readonly string[];
 }
 
 const CLAIM = {
@@ -53,14 +56,12 @@ export class PilasterTaken extends Domain.Aggregate('PilasterTaken', {
 	}
 }) {}
 
-export const uniqueFieldsOf = (
-	{ fields }: RecordSchema,
-	unique: readonly string[]
-): readonly SoleField[] =>
-	unique.map((field) => ({
-		field,
-		isExact: relationOf(fields[field] ?? Schema.Never) !== undefined
-	}));
+export const solesOf = ({ fields }: RecordSchema, unique: readonly Unique[]): readonly Sole[] =>
+	unique.map((each) => {
+		const among = [each].flat();
+		const isExact = (field: string) => relationOf(fields[field] ?? Schema.Never) !== undefined;
+		return { fields: among, exact: among.filter(isExact) };
+	});
 
 const TIMES = ['date', 'dateTime', 'time', 'duration'];
 
@@ -88,51 +89,71 @@ const unfitFor = (
 export const checkUnique = (
 	name: string,
 	schema: RecordSchema,
-	unique: readonly string[],
-	use: Use
+	unique: readonly Unique[],
+	use: Use,
+	access: Access = {}
 ) => {
-	for (const field of unique) {
-		const why = unfitFor(field, schema, use);
-		if (why !== undefined) refuse(`unique of ${name} has ${field}, ${why}`);
-	}
+	for (const each of unique)
+		for (const field of [each].flat()) {
+			const why = unfitFor(field, schema, use);
+			if (why !== undefined) refuse(`unique of ${name} has ${field}, ${why}`);
+			if (typeof each !== 'string' && ownIn(access, field)?.hidden)
+				refuse(
+					`unique of ${name} has ${each.join(' with ')}, and access can hide ${field}. The answer would tell its value`
+				);
+		}
 };
 
-export const linesOfUnique = (unique: readonly string[]) =>
-	unique.map((field) => ` No two records may have the same ${field}.`).join('');
+export const linesOfUnique = (unique: readonly Unique[]) =>
+	unique
+		.map((each) => ` No two records may have the same ${[each].flat().join(' and ')}.`)
+		.join('');
 
-export const printOf = (
-	{ field, isExact }: SoleField,
-	{ [field]: value }: Values
-): string | undefined => {
+const printIn = (value: unknown, isExact: boolean): string => {
 	if (typeof value === 'number') return String(value);
-	if (typeof value !== 'string') return undefined;
-	return (isExact ? value : value.trim().toLowerCase().normalize('NFC')) || undefined;
+	if (typeof value !== 'string') return '';
+	return isExact ? value : value.trim().toLowerCase().normalize('NFC');
 };
 
-export const placeOf = (name: string, { field }: SoleField, print: string) =>
-	`${name}/${field}/${(Hash.string(print) >>> 0).toString(36)}`;
+export const printOf = ({ fields, exact }: Sole, values: Values): string | undefined => {
+	const prints = fields.toSorted().map((field) => printIn(values[field], exact.includes(field)));
+	if (prints.includes('')) return undefined;
+	return prints.length === 1 ? prints[0] : JSON.stringify(prints);
+};
 
-export const printsIn = (unique: readonly SoleField[], values: Values) =>
+export const placeOf = (name: string, { fields }: Sole, print: string) =>
+	`${name}/${fields.toSorted().join('+')}/${(Hash.string(print) >>> 0).toString(36)}`;
+
+export const printsIn = (unique: readonly Sole[], values: Values) =>
 	unique.flatMap((each) => {
 		const print = printOf(each, values);
 		return print === undefined ? [] : [{ unique: each, print }];
 	});
 
-export const placesIn = (name: string, unique: readonly SoleField[], values: Values) =>
+export const placesIn = (name: string, unique: readonly Sole[], values: Values) =>
 	printsIn(unique, values).map(({ unique, print }) => placeOf(name, unique, print));
+
+export const PLACES = { places: Schema.optionalKey(Schema.Array(Schema.String)) };
+export const placesGiven = (input: object) =>
+	(input as { readonly places?: readonly string[] }).places;
 
 export const valuesSent = (command: unknown, input: object): Values =>
 	Object.fromEntries(inputValuesOf(command as Command, input));
 
-const unsaidMistake = (tag: string, field: string) =>
-	`${tag} takes ${field}, which is unique, so it needs the rejection RecordTaken for a value that another record has`;
+const unsaidMistake = (tag: string, fields: readonly string[]) =>
+	`${tag} takes ${fields.join(' and ')}, which ${fields.length === 1 ? 'is unique' : 'are unique together'}, so it needs the rejection RecordTaken for a value that another record has`;
 
-export const takesValues = (command: unknown, unique: readonly SoleField[], read: StandingFor) => {
+export const unreadMistake = (tag: string, name: string, { fields }: Sole) =>
+	fields.length === 1
+		? `${tag} changes ${fields.join()} of ${name}, which is unique. Take ${fields.join()} as an input of the command, with the value that it saves`
+		: `${tag} changes ${fields.join(' or ')} of ${name}, which are unique together. Take ${fields.join(' and ')} as inputs of the command, with the values that it saves`;
+
+export const takesValues = (command: unknown, unique: readonly Sole[], read: StandingFor) => {
 	const own = command as Command & Domain.Command.Any;
 	const inputs = inputNamesOf(own);
-	const taken = unique.find(({ field }) => inputs.includes(field));
+	const taken = unique.find(({ fields }) => fields.every((field) => inputs.includes(field)));
 	if (!taken) return;
-	if (CHECKED && !own.rejects.includes(RecordTaken)) refuse(unsaidMistake(own.tag, taken.field));
+	if (CHECKED && !own.rejects.includes(RecordTaken)) refuse(unsaidMistake(own.tag, taken.fields));
 	const { rpc, events } = own as unknown as {
 		readonly rpc: {
 			readonly middlewares: ReadonlySet<unknown>;
