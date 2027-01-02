@@ -34,11 +34,13 @@ const LateInput = Component.lazy('LateInput', async () => {
 	return late.LateInput;
 });
 
+export const loadInputs = LateInput.preload;
+
 const placeInput = LateInput as unknown as Place;
 
 export const lateInput = <Value>(name: Late, early: FieldType<Value>): FieldType<Value> => ({
 	...early,
-	preload: LateInput.preload,
+	preload: loadInputs,
 	waits: true,
 	input: <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) => {
 		let input: View.Content<Msg, ReadChoices> | undefined;

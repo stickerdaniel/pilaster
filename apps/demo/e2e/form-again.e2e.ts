@@ -304,13 +304,14 @@ test('a person who opens a record at once is not led past the list when the brow
 	await expect(page).toHaveURL(new RegExp(`${LIST}$`));
 });
 
-const goBackAtOnce = (page: Page) =>
+const goBackAtOnce = (page: Page, pages = 1) =>
 	page.evaluate(
-		() =>
+		(pages) =>
 			new Promise<void>((arrived) => {
 				addEventListener('popstate', () => arrived(), { once: true });
-				history.back();
-			})
+				history.go(-pages);
+			}),
+		pages
 	);
 
 for (const { way, form, first, leave } of LEFT.filter(({ from }) => from === 'the list'))
@@ -334,6 +335,10 @@ for (const { way, form, first, leave } of LEFT.filter(({ from }) => from === 'th
 		await expect(surface(page, form.name)).toHaveCount(0);
 	});
 
+const openList = async (page: Page) => {
+	await page.getByRole('link', { name: 'Bookings' }).first().click();
+	await openNew(page);
+};
 const followToNew = (page: Page) =>
 	page.evaluate((href) => {
 		const link = Object.assign(document.createElement('a'), { href });
@@ -341,24 +346,28 @@ const followToNew = (page: Page) =>
 		link.click();
 	}, NEW.at);
 
-test('a person who goes back from a form that another page led to as the form closes stays on that page', async ({
-	page,
-	start
-}) => {
-	const tasks = await holdTasks(page, CLOSING);
-	await open(page, await start(few), { path: '/rooms' });
-	await followToNew(page);
-	await firstFocus(page);
-	await standsStill(page);
-	await page.keyboard.press('Escape');
-	await expect(page.locator(CLOSING)).toHaveCount(1);
-	await goBackAtOnce(page);
-	await tasks.release();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rooms');
-	await drawn(page);
-	await expect(page).toHaveURL(/\/rooms$/);
-	await expect(surface(page, NEW.name)).toHaveCount(0);
-});
+for (const { what, get, pages } of [
+	{ what: 'two pages at once', get: openList, pages: 2 },
+	{ what: 'from a form that another page led to', get: followToNew, pages: 1 }
+])
+	test(`a person who goes back ${what} as the form closes stays on that page`, async ({
+		page,
+		start
+	}) => {
+		const tasks = await holdTasks(page, CLOSING);
+		await open(page, await start(few), { path: '/rooms' });
+		await get(page);
+		await firstFocus(page);
+		await standsStill(page);
+		await page.keyboard.press('Escape');
+		await expect(page.locator(CLOSING)).toHaveCount(1);
+		await goBackAtOnce(page, pages);
+		await tasks.release();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rooms');
+		await drawn(page);
+		await expect(page).toHaveURL(/\/rooms$/);
+		await expect(surface(page, NEW.name)).toHaveCount(0);
+	});
 
 const holdLateCode = async (page: Page) => {
 	const { promise, resolve } = Promise.withResolvers<void>();

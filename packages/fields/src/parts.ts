@@ -156,6 +156,18 @@ export const LineInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>, attrs?: At
 export const LockedInput = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) =>
 	LineInput(h, { ...entered, draft: entered.text });
 
+export const AbsentChoices = <Msg>(h: Html.H<Msg>, entered: Entered<Msg>) =>
+	LockedInput(
+		h,
+		entered.busy || entered.readOnly
+			? entered
+			: {
+					...entered,
+					readOnly: true,
+					error: 'The choices did not arrive. Reload the page to try again.'
+				}
+	);
+
 export const chooseOne = (title: string) => `Choose ${withArticle(title.toLowerCase())}`;
 
 export const NONE = { value: '', label: 'None' };

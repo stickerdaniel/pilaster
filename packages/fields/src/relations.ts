@@ -1,7 +1,7 @@
 import { ClippedText } from '#repo/components/internal';
 import { inOrder, languageOf, namesIn } from '#repo/core/internal';
 import { draftOf, listType, type List } from './list.ts';
-import { Chips, LockedInput, TextSkeleton } from './parts.ts';
+import { AbsentChoices, Chips, TextSkeleton } from './parts.ts';
 import type { FieldType, Shown } from './type.ts';
 
 export const idsIn = (draft: string): List => {
@@ -46,7 +46,7 @@ export const relations: FieldType<List> = {
 			})),
 			shown.target
 		),
-	input: LockedInput,
+	input: AbsentChoices,
 	draft: (value) => draftOf([...value].sort()),
 	parse: (draft, { nullable }) => (draft === '' && nullable ? undefined : idsIn(draft))
 };

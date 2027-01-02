@@ -1,7 +1,7 @@
 import { ClippedText } from '#repo/components/internal';
 import { labelOf, type Field } from '#repo/core/internal';
 import { draftOf, listType, type List } from './list.ts';
-import { LockedInput, TextSkeleton } from './parts.ts';
+import { AbsentChoices, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
 
 const inOrder = ({ choices }: Field, list: List) => [
@@ -17,7 +17,7 @@ export const choices: FieldType<List> = {
 	skeleton: TextSkeleton,
 	cell: (h, { field, value }) => ClippedText(h, labelsOf(field, value).join(', ')),
 	display: (h, { field, value }) => h.span.children(labelsOf(field, value).join(', ')),
-	input: LockedInput,
+	input: AbsentChoices,
 	draft: (value, field) =>
 		draftOf(inOrder(field, value).filter((each) => field.choices.includes(each)))
 };

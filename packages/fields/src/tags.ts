@@ -1,6 +1,6 @@
 import { ClippedText } from '#repo/components/internal';
 import { draftOf, listType, type List } from './list.ts';
-import { Chips, LockedInput, TextSkeleton } from './parts.ts';
+import { AbsentChoices, Chips, TextSkeleton } from './parts.ts';
 import type { FieldType } from './type.ts';
 
 export const tags: FieldType<List> = {
@@ -12,6 +12,6 @@ export const tags: FieldType<List> = {
 			h,
 			value.map((tag) => ({ id: tag, name: tag }))
 		),
-	input: LockedInput,
+	input: AbsentChoices,
 	draft: draftOf
 };

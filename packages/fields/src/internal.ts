@@ -12,6 +12,7 @@ export {
 	NONE,
 	UNTOLD
 } from './choices.ts';
+export { loadInputs } from './late.ts';
 export { postalOrder } from './postal-order.ts';
 export { Picker } from './picker.ts';
 export { valueAt } from './entry-draft.ts';
