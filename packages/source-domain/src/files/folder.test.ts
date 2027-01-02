@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import type * as FileSystem from 'effect/FileSystem';
 import * as PlatformError from 'effect/PlatformError';
 import * as Redacted from 'effect/Redacted';
@@ -66,19 +67,46 @@ const breaking = (broken: Effect.Effect<void, PlatformError.PlatformError>) => {
 	return { changed, after, isReached: () => reached };
 };
 
+const holding = (step: 'makeDirectory' | 'remove' | 'rename' | 'writeFileString') => {
+	const [reached, pause] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+	let isHeld = false;
+	const changed = (files: FileSystem.FileSystem): Partial<FileSystem.FileSystem> => {
+		const act = files[step] as (...asked: unknown[]) => Effect.Effect<unknown>;
+		return {
+			[step]: (...asked: unknown[]) =>
+				Effect.promise(async () => {
+					if (isHeld) reached.resolve();
+					if (isHeld) await pause.promise;
+					return Effect.runPromise(act(...asked));
+				})
+		};
+	};
+	const hold = () => {
+		isHeld = true;
+	};
+	const goOn = async () => {
+		await new Promise((next) => setTimeout(next, 200));
+		pause.resolve();
+	};
+	return { changed, hold, goOn, reached: reached.promise };
+};
+
 const uploading = async (
 	run: Run,
 	{ store, origin }: Effect.Success<ReturnType<typeof openFolder>>,
-	signal?: AbortSignal
+	signal?: AbortSignal,
+	send: (request: Request) => Promise<Response> = fetch
 ) => {
 	const allowed = await run(store.upload({ key: 'a/front', type: 'image/png', size: 1 }));
 	const url = new URL(Redacted.value(allowed.address), origin);
-	const answer = await fetch(url, {
-		method: 'PUT',
-		headers: allowed.headers,
-		body: 'x',
-		...(signal ? { signal } : {})
-	});
+	const answer = await send(
+		new Request(url, {
+			method: 'PUT',
+			headers: { ...allowed.headers, 'content-length': '1' },
+			body: 'x',
+			...(signal ? { signal } : {})
+		})
+	);
 	return answer.status;
 };
 
@@ -110,7 +138,8 @@ test('an upload that fails at any step leaves no file, and the next one works', 
 test('a server that is killed at any step of an upload leaves a whole file or none', async () => {
 	const run = setUp();
 	for (let step = 1; ; step += 1) {
-		const disk = breaking(Effect.never);
+		const pause = Promise.withResolvers<void>();
+		const disk = breaking(Effect.promise(() => pause.promise));
 		const opened = await run(Effect.flatMap(temporary, (at) => openFolder(at, disk.changed)));
 		disk.after(step);
 		const stop = new AbortController();
@@ -126,6 +155,7 @@ test('a server that is killed at any step of an upload leaves a whole file or no
 		const killed = await run(temporary);
 		await cp(opened.folder, killed, { recursive: true });
 		stop.abort();
+		pause.resolve();
 		await upload;
 		const next = await run(openFolder(killed));
 		const head = await run(next.store.head('a/front'));
@@ -156,6 +186,60 @@ test('a server that is killed during an upload leaves no bytes after its next st
 	expect(await filesIn(killed)).toHaveLength(1);
 	await run(openFolder(killed));
 	expect(await filesIn(killed)).toEqual([]);
+});
+
+const PUBLISH = ['makeDirectory', 'writeFileString', 'rename'] as const;
+const namesIn = async (folder: string) => (await filesIn(folder)).map(({ name }) => name);
+
+test.for(PUBLISH.flatMap((step) => [{ step, by: 'a server' } as const, { step, by: 'a handler' }]))(
+	'$by that stops during the step $step of an upload stores the whole file first',
+	async ({ step, by }) => {
+		const run = setUp();
+		const { changed, hold, goOn, reached } = holding(step);
+		const folder = await run(temporary);
+		const server = Scope.makeUnsafe();
+		const opened = await run(
+			Effect.provideService(openFolder(folder, changed), Scope.Scope, server)
+		);
+		hold();
+		const stop = new AbortController();
+		const upload =
+			by === 'a server'
+				? uploading(run, opened, stop.signal).catch(() => 'stopped')
+				: uploading(run, opened, undefined, opened.answer);
+		await reached;
+		stop.abort();
+		const left = run(Scope.close(server, Exit.void)).then(() => namesIn(folder));
+		await goOn();
+		expect(await left).toEqual(['front', 'front']);
+		await upload;
+	}
+);
+
+test('a removal and a file of the server go to their end when somebody interrupts them', async () => {
+	const run = setUp();
+	const interrupted = async (
+		step: Parameters<typeof holding>[0],
+		act: (opened: Effect.Success<ReturnType<typeof openFolder>>) => Effect.Effect<unknown, unknown>
+	) => {
+		const { changed, hold, goOn, reached } = holding(step);
+		const opened = await run(Effect.flatMap(temporary, (at) => openFolder(at, changed)));
+		expect(await uploading(run, opened)).toBe(200);
+		hold();
+		const acting = Effect.runFork(act(opened));
+		await reached;
+		const left = run(Fiber.interrupt(acting)).then(() => namesIn(opened.folder));
+		await goOn();
+		return left;
+	};
+	expect(await interrupted('remove', ({ store }) => store.remove('a/front'))).toEqual([]);
+	expect(await interrupted('remove', ({ store }) => store.removeFolder('a'))).toEqual([]);
+	const back = { key: 'a/back', type: 'image/png', content: Stream.make(new Uint8Array(1)) };
+	const both = ['back', 'back', 'front', 'front'];
+	for (const step of PUBLISH) {
+		const names = await interrupted(step, ({ writer }) => writer.write(back));
+		expect(names.toSorted()).toEqual(both);
+	}
 });
 
 test('a removal that fails at any step is complete the second time', async () => {

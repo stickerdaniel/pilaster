@@ -1,6 +1,7 @@
 import * as Clock from 'effect/Clock';
 import * as Context from 'effect/Context';
 import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
 import * as Base64Url from 'effect/encoding/Base64Url';
 import * as FileSystem from 'effect/FileSystem';
 import * as HttpRouter from 'effect/http/HttpRouter';
@@ -88,7 +89,10 @@ const openFolder = Effect.fnUntraced(function* ({ folder, at = '/api/files' }: F
 			'verify'
 		])
 	);
-	const alone = (yield* Semaphore.make(1)).withPermit;
+	const open = yield* Effect.scope;
+	const turn = yield* Semaphore.make(1);
+	const alone = <A, E, R>(change: Effect.Effect<A, E, R>) =>
+		turn.withPermit(Effect.uninterruptible(change));
 	yield* files
 		.makeDirectory(folder, { recursive: true, mode: 0o700 })
 		.pipe(
@@ -186,7 +190,12 @@ const openFolder = Effect.fnUntraced(function* ({ folder, at = '/api/files' }: F
 			return yield* Effect.timeoutOrElse(take(permit), {
 				duration: LONGEST_UPLOAD,
 				orElse: () => Effect.succeed(status(408))
-			});
+			}).pipe(
+				Effect.forkIn(open),
+				Effect.flatMap((upload) =>
+					Effect.onInterrupt(Fiber.join(upload), () => Fiber.interrupt(upload))
+				)
+			);
 		if (permit?._tag === 'Open' && method === 'GET') return yield* give(permit);
 		return status(403);
 	}).pipe(Effect.orDie);
