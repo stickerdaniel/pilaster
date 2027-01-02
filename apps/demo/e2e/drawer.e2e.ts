@@ -2,9 +2,9 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { atNow, block, CALENDAR, drawnWeek } from './calendar.ts';
 import { open, set, standsStill, test } from './demo.ts';
 import { fingerOn } from './finger.ts';
+import { KEYBOARD, keyboardCovers } from './keyboard.ts';
 
 const PHONE = { width: 390, height: 844 };
-const KEYBOARD = 336;
 
 test.use({ blur: true, viewport: PHONE });
 
@@ -39,17 +39,6 @@ for (const look of ['light', 'dark'] as const)
 		await standsStill(page);
 		expect((await aboveThePage(page)).join()).not.toMatch(/blur|0\.1/);
 	});
-
-const keyboardCovers = (page: Page, covered: number) =>
-	page.evaluate((covered) => {
-		const screen = window.visualViewport;
-		if (!screen) throw new Error('No visual viewport');
-		Object.defineProperty(screen, 'height', {
-			configurable: true,
-			get: () => window.innerHeight - covered
-		});
-		screen.dispatchEvent(new Event('resize'));
-	}, covered);
 
 const edgesOf = (part: Locator) =>
 	part.evaluate((element) => {
