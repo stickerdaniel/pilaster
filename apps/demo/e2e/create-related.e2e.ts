@@ -164,8 +164,11 @@ test('the last row stays in sight while the list scrolls', async ({ page }) => {
 	for (let presses = 0; presses < 9; presses += 1) await page.keyboard.press('ArrowDown');
 	const highlighted = page.locator('[role=option][data-highlighted]').filter({ visible: true });
 	await expect(highlighted).toHaveText('Place 11');
-	const [item, foot] = [await boxOf(highlighted), await boxOf(last)];
-	expect(item.y + item.height).toBeLessThanOrEqual(foot.y);
+	const roomAboveLast = async () => {
+		const [item, foot] = [await boxOf(highlighted), await boxOf(last)];
+		return foot.y - item.y - item.height;
+	};
+	await expect.poll(roomAboveLast).toBeGreaterThanOrEqual(0);
 	await expect(last).toBeInViewport({ ratio: 1 });
 	const lowest = await page
 		.getByRole('listbox')

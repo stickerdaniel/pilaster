@@ -20,7 +20,7 @@ const still = {
 type Nothing = typeof still.message.Type;
 const never = { init: () => ({}), update: { Nothing: () => ({}) } };
 
-const IN_BAR = 'max-md:h-10 max-[22.5rem]:px-1.5';
+const IN_BAR = 'max-md:h-10 max-[23rem]:px-1.5';
 const ON_BAR = 'hover:bg-background dark:hover:bg-background has-[+_:popover-open]:bg-background';
 const POPUP =
 	'inset-auto top-13 m-0 max-h-[calc(100svh-4rem)] overflow-y-auto rounded-md bg-popover p-1 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden max-md:inset-x-2 max-md:top-15 max-md:w-auto';
@@ -156,7 +156,7 @@ export const barOf = ({ base, product, sign, repository, example, linesOf, lines
 					Button(h, { variant: 'ghost', size: 'sm', class: cn('gap-1.5', IN_BAR, ON_BAR) })
 						.attr('popovertarget', 'code')
 						.children(
-							Icon(h, CodeXmlIcon, 'max-[22.5rem]:hidden'),
+							Icon(h, CodeXmlIcon, 'max-[23rem]:hidden'),
 							'Code',
 							Icon(h, ChevronDownIcon, 'max-md:hidden')
 						),
