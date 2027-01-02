@@ -562,7 +562,10 @@ test.describe('on a phone', () => {
 		await open(page, address, 'orders');
 		await expect(heading(page, 'Orders')).toBeVisible();
 		const width = () => page.evaluate(() => document.documentElement.scrollWidth);
-		expect(await width()).toBe(320);
+		for (const wide of [360, 361, 365, 320]) {
+			await page.setViewportSize({ width: wide, height: 640 });
+			expect(await width()).toBe(wide);
+		}
 		for (const name of ['Features', 'Only you see this', 'Code']) {
 			const button = bar(page).getByRole('button', { name, exact: true });
 			await expect(button).toBeInViewport({ ratio: 1 });
