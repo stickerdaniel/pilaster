@@ -540,7 +540,7 @@ export class BookingRecord extends Records.Aggregate('Booking', {
 - The condition narrows. A person is offered the records that they may see and that fit.
 - A person fills in the followed field first, also when it may be empty. Until then, an empty room reads "Choose a building first". A room leaves the field with the building that a person takes away, and it comes back with it. A record that has a room and no building keeps the room until a person empties it.
 - The form asks the server about the chosen room when the building changes, and the room leaves the field when it does not fit. The only room that fits is filled in. The room that the person chose comes back as soon as it fits again, also in place of the filled-in one. In a part, the room stays in the field, and the server checks it at the save.
-- The server asks the same condition at each save. A form, an [import](import.md), an [agent](agents.md) and a run on many records are refused with `ReferenceRefused`, and the field says "Aula does not fit the building. Choose a room of this building."
+- The server asks the same condition at each save. A form, an [import](import.md), an [agent](agents.md) and a run on many records are refused with `ReferenceRefused`, and the field says "Aula does not fit the building. Choose a room of this building." With [`because`](#offer-the-records-that-are-still-free), it says your own reason.
 - A room that a booking has already stays, also after it closed. A new choice has to fit.
 - A command that changes the building sends the room too, also when it stays the same. The forms, "Undo" and "Go back to this" do so. Without it, the command is refused at the room. A person who may see the room and not change it can send it like this too.
 - A room that `decide` sets by itself, without an input for it, is taken as it is. So is a room that comes from the default value of its field.
@@ -578,7 +578,8 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 	offers: {
 		lockerId: {
 			has: { taken: { through: 'lockerId' } },
-			where: () => ({ taken: false })
+			where: () => ({ taken: false }),
+			because: 'A locker has one rental at a time.'
 		}
 	}
 }) {}
@@ -586,6 +587,7 @@ export class RentalRecord extends Records.Aggregate('Rental', {
 
 `through` is the field that names the locker, here the one of a rental. `of: () => RepairRecord` asks another kind of record. An inner `where` narrows the records that count, and it has the same `record` as the outer one. The answers follow the rules of a [filter over other records](resources.md#ask-the-records-that-name-this-one).
 
+- `because` is the rule in one sentence. When every locker is taken, the choice says "No matches. A locker has one rental at a time." A locker that somebody took in the meantime is refused with "Locker 7 does not fit. A locker has one rental at a time. Choose another one." Each offer takes `because`, also one without `has`.
 - It helps the person who chooses. It is no lock: two people who save at the same moment can both get the locker.
 - A rental never stands in its own way. When another rental has the locker too, it keeps the locker until a field changes that the offer follows.
 - A person is offered a locker whose only rental is hidden from them, and the save takes it. A refusal would tell them about the rental.

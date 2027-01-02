@@ -155,7 +155,45 @@ class Talks extends Records.Resource('Talks', {
 	inMenu: false
 }) {}
 
-const made = [Courses, Rooms, Buildings, Talks, Halls] as const;
+const overlapping = {
+	follows: ['from', 'to'],
+	has: {
+		taken: {
+			through: 'hallId',
+			where: ({ record }: { readonly record: { readonly from: number; readonly to: number } }) => ({
+				from: { lt: record.to },
+				to: { gt: record.from }
+			})
+		}
+	},
+	where: () => ({ taken: false })
+} as const;
+const Lesson = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	from: Schema.Int,
+	to: Schema.Int,
+	hallId: Schema.NullOr(hallId),
+	sideId: Schema.NullOr(sideId)
+});
+class LessonRecord extends Records.Aggregate('Lesson', {
+	schema: Lesson,
+	right,
+	offers: {
+		hallId: { ...overlapping, because: 'A hall has one lesson at a time.' },
+		sideId: overlapping
+	}
+}) {}
+class Lessons extends Records.Resource('Lessons', {
+	from: LessonRecord,
+	right,
+	title: 'name',
+	list: ['name', 'from', 'to', 'hallId'],
+	editInList: ['from', 'to'],
+	inMenu: false
+}) {}
+
+const made = [Courses, Rooms, Buildings, Talks, Lessons, Halls] as const;
 const resources = Records.all(...made);
 class Campus extends Domain.Model('Campus', resources) {}
 class CampusApi extends Domain.Api('CampusApi', { model: Campus }) {}
@@ -246,7 +284,12 @@ export const openCampus = Effect.gen(function* () {
 		const { commits } = yield* client.CreateTalk(talk);
 		yield* client.TalkDetails({ id: 'talk' }, { atLeast: commits });
 	});
+	const lessonIn = Effect.fn(function* (id: string, hallId: string | null, from: number) {
+		const lesson = { id, name: id, from, to: from + 1, hallId, sideId: null };
+		const { commits } = yield* client.CreateLesson(lesson);
+		yield* client.LessonDetails({ id }, { atLeast: commits });
+	});
 	const found = Effect.map(client.CourseDetails({ id: LOGIC.id }), (details) => details);
 	const endSessions = (person: string) => Effect.provide(endSessionsOf(person), services);
-	return { client, views, edit, close, found, talkIn, endSessions };
+	return { client, views, edit, close, found, talkIn, lessonIn, endSessions };
 });

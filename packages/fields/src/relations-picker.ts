@@ -6,7 +6,7 @@ import { Html } from 'effect/ui/html';
 import { MultiCombobox, NEW } from '#repo/components/internal';
 import { labelOfList, languageOf } from '#repo/core/internal';
 import { Choice, isRefused, ReadAgain, ReadChoices } from './choices.ts';
-import { Language, Offered } from './parts.ts';
+import { Language, noneText, Offered } from './parts.ts';
 
 const Ids = Schema.Array(Schema.String);
 const Taken = Schema.Struct({ form: Schema.String, choice: Choice });
@@ -60,7 +60,8 @@ export const RelationsPicker = Html.component({
 		invalid: Schema.Boolean,
 		describedBy: Schema.UndefinedOr(Schema.String),
 		autofocus: Schema.Boolean,
-		offer: Offered
+		offer: Offered,
+		because: Schema.optional(Schema.String)
 	}),
 	model: Schema.Struct({ term: Schema.String, taken: Schema.Array(Taken) }),
 	message: RelationsMessage,
@@ -134,7 +135,7 @@ export const RelationsPicker = Html.component({
 					: AsyncResult.isFailure(answer)
 						? 'Failed to load. Trying again.'
 						: settled
-							? (control.offer?.empty ?? 'No matches.')
+							? noneText(h.props, first)
 							: 'Loading...',
 				items: [
 					...(asks || !first ? found : known).map(itemOf),
