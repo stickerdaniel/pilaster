@@ -5,13 +5,23 @@ let ahead = beginToday();
 
 export { base as testOnRealDay };
 
-export const test = base.extend<{ today: void }>({
+const takeBlurAway = () => {
+	const plain = new CSSStyleSheet();
+	plain.replaceSync('* { backdrop-filter: none !important }');
+	document.adoptedStyleSheets.push(plain);
+};
+
+export type Drawn = { blur: boolean };
+
+export const test = base.extend<{ today: void }, Drawn>({
+	blur: [false, { option: true, scope: 'worker' }],
 	browser: [
-		async ({ browser }, use) => {
+		async ({ browser, blur }, use) => {
 			const open = browser.newContext.bind(browser);
 			browser.newContext = async (options) => {
 				const context = await open(options);
 				await context.addInitScript(moveDate, ahead);
+				if (!blur) await context.addInitScript(takeBlurAway);
 				return context;
 			};
 			await use(browser);
