@@ -48,6 +48,16 @@
 		user-select: text;
 	}
 
+	:is(
+		[data-selected-single],
+		[data-range-start],
+		[data-range-end],
+		[data-slot='calendar'] [data-today]
+	):hover {
+		background-color: var(--primary) !important;
+		color: var(--primary-foreground) !important;
+	}
+
 	@media (forced-colors: active) {
 		:is(.outline-none:focus-visible, [data-slot='slider-thumb']:has(:focus-visible)) {
 			outline: 2px solid !important;

@@ -26,7 +26,7 @@ export const person: FieldType<string> = {
 		h.div
 			.class('flex items-start gap-2')
 			.children(
-				Avatar(h, { fallback: initialsOf(shown.label), class: '-my-0.5 size-6' }),
+				Avatar(h, { fallback: initialsOf(shown.label), size: 'sm', class: '-my-0.5' }),
 				NameOnPage(h, shown)
 			),
 	input: (h, entered) => RelationInput(h, entered, { avatars: true })

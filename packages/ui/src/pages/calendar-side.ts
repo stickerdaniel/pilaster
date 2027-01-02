@@ -1,13 +1,6 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import {
-	Button,
-	Calendar as SmallMonth,
-	CalendarDot,
-	Checkbox,
-	cn,
-	Input
-} from '#repo/components/internal';
+import { Button, CalendarDot, Checkbox, cn, Input, SmallMonth } from '#repo/components/internal';
 import type { Room } from './calendar-rooms.ts';
 
 export const SIDE = 'calendar-side';

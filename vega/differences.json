@@ -35,6 +35,10 @@
 		"reason": "A person selects the text of a tip, a long word would run out of it, and its arrow would stand beside it.",
 		"rule": "@layer components { position: relative; overflow-wrap: anywhere; user-select: text; }"
 	},
+	":is( [data-selected-single], [data-range-start], [data-range-end], [data-slot='calendar'] [data-today] ):hover": {
+		"reason": "In the dark look a day loses its color under the pointer, so today and the day that a person just chose look like any other day.",
+		"rule": "@layer components { background-color: var(--primary) !important; color: var(--primary-foreground) !important; }"
+	},
 	":is(.outline-none:focus-visible, [data-slot='slider-thumb']:has(:focus-visible))": {
 		"reason": "Windows draws no shadow in its contrast themes, and the focus of shadcn is a shadow.",
 		"rule": "@layer components @media (forced-colors: active) { outline: 2px solid !important; outline-offset: 2px !important; }"
