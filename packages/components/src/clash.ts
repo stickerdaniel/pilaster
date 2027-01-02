@@ -1,6 +1,6 @@
 import type { View } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
-import { Button } from './button.ts';
+import { Button } from './shadcn/button.ts';
 import { Icon, UserPenIcon } from './icon.ts';
 
 interface Choice<Msg> {

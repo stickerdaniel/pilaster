@@ -1,6 +1,6 @@
 import { glob, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { __unstable__loadDesignSystem } from '@tailwindcss/node';
 import ts from 'typescript';
 import { expect, test } from 'vitest';
@@ -112,9 +112,10 @@ test('a part is drawn with the classes of shadcn alone', async () => {
 	expect([...new Set(sources.flatMap(partsIn))].sort()).toEqual(Object.keys(parts).sort());
 	const strangers = files.flatMap((file, at) => {
 		const source = sources[at] ?? '';
-		return source.includes("from './vega/")
-			? strangersIn(source).map((each) => `${basename(file)} holds ${each}`)
-			: [];
+		if (dirname(file) !== SHADCN || basename(file) === 'utils.ts') return [];
+		return partsIn(source).length === 0
+			? [`${basename(file)} takes no class of shadcn`]
+			: strangersIn(source).map((each) => `${basename(file)} holds ${each}`);
 	});
 	expect(strangers).toEqual([]);
 });
@@ -143,7 +144,7 @@ test('each class of shadcn gives the rule that it gives in shadcn', async () => 
 test('each state that a class of shadcn waits for is one that a part can have', async () => {
 	const kit = join(createRequire(join(SHADCN, 'button.ts')).resolve('effect/ui/kit'), '..');
 	const sources = await Promise.all(
-		[join(kit, '**/*.js'), join(SHADCN, '*.ts')].map(async (pattern) =>
+		[join(kit, '**/*.js'), join(SHADCN, '{.,..}/*.ts')].map(async (pattern) =>
 			Promise.all((await Array.fromAsync(glob(pattern))).map((file) => readFile(file, 'utf8')))
 		)
 	);

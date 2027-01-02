@@ -3,7 +3,7 @@ import { Command, UiSchema, type View } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { Combobox as ComboboxPrimitive } from 'effect/ui/kit';
 import { isFoundBy, wholeFirst } from '#repo/core/internal';
-import { Avatar } from './avatar.ts';
+import { Avatar } from './shadcn/avatar.ts';
 import {
 	comboboxFace,
 	ComboboxEvents,
@@ -14,7 +14,7 @@ import {
 } from './combobox.ts';
 import { CheckIcon, Icon, SearchIcon } from './icon.ts';
 import { PressAgain, TakeOver } from './take-over.ts';
-import { TRIGGER } from '../choosing-classes.ts';
+import { TRIGGER } from './choosing-classes.ts';
 import {
 	COMBOBOX_LIST,
 	COMBOBOX_POPUP,
@@ -25,7 +25,7 @@ import {
 	SEARCH,
 	SEARCH_ICON,
 	SEARCH_INPUT
-} from '../list-classes.ts';
+} from './list-classes.ts';
 import { Kept } from './waiting.ts';
 
 const ComboboxMessage = UiSchema.TaggedEnum({

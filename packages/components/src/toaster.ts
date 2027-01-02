@@ -1,11 +1,11 @@
 import type { Component } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { ToastProvider } from 'effect/ui/kit';
-import { HoldPress } from '../hold-press.ts';
-import { PopupsFirst } from '../popups-first.ts';
-import { UndoKeys } from '../undo-keys.ts';
-import { cn } from './utils.ts';
-import { Button } from './button.ts';
+import { HoldPress } from './hold-press.ts';
+import { PopupsFirst } from './popups-first.ts';
+import { UndoKeys } from './undo-keys.ts';
+import { cn } from './shadcn/utils.ts';
+import { Button } from './shadcn/button.ts';
 import { CircleAlertIcon, CircleCheckIcon, Icon, XIcon } from './icon.ts';
 
 export { ToastProvider };

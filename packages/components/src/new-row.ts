@@ -1,5 +1,5 @@
 import type { Html } from 'effect/ui/html';
-import { ROW } from '../list-classes.ts';
+import { ROW } from './list-classes.ts';
 import { NEW, type ComboboxParts } from './combobox.ts';
 import { Icon, PlusIcon } from './icon.ts';
 

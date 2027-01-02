@@ -17,7 +17,7 @@ import {
 	type FileState,
 	type IconData
 } from '#repo/components/internal';
-import { EllipsisVerticalIcon } from '../../../packages/components/src/shadcn/icon.ts';
+import { EllipsisVerticalIcon } from '../../../packages/components/src/icon.ts';
 import { sendFile, typeOf } from '../../../packages/ui/src/files/upload.ts';
 import '../src/app.css';
 

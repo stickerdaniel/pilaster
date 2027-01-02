@@ -5,7 +5,7 @@ import { Command, Subscription, UiSchema } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 import { COPY_ANSWERS, copyText, CopyAnswer, readAnswer } from './copying.ts';
 import { Button } from './shadcn/button.ts';
-import { CopyIcon, Icon } from './shadcn/icon.ts';
+import { CopyIcon, Icon } from './icon.ts';
 import { cn } from './shadcn/utils.ts';
 
 const CopyMessage = UiSchema.TaggedEnum({

@@ -1,6 +1,6 @@
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { CheckIcon, CopyIcon, XIcon } from './shadcn/icon.ts';
+import { CheckIcon, CopyIcon, XIcon } from './icon.ts';
 
 export const CopyAnswer = Schema.Literals(['none', 'copied', 'failed']);
 export const COPY_ANSWERS = {

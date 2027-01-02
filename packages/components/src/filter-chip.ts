@@ -1,8 +1,8 @@
 import type { Renderer } from 'effect/ui';
 import type { Html } from 'effect/ui/html';
 import { Button } from './shadcn/button.ts';
-import { ChevronDownIcon, Icon, ListFilterIcon, XIcon } from './shadcn/icon.ts';
-import { Kbd } from './shadcn/kbd.ts';
+import { ChevronDownIcon, Icon, ListFilterIcon, XIcon } from './icon.ts';
+import { Kbd } from './kbd.ts';
 import { cn } from './shadcn/utils.ts';
 
 interface Opener<Msg> {
