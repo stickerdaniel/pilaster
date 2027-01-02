@@ -1,5 +1,6 @@
 import type { Html } from 'effect/ui/html';
 import { Badge as PlainBadge, type BadgeLook } from './shadcn/badge.ts';
+import { cn } from './shadcn/utils.ts';
 
 const looks = {
 	outline: { variant: 'outline' },
@@ -25,5 +26,7 @@ export const BAR_COLORS: Readonly<Record<BadgeVariant, string>> = {
 	warning: 'bg-warning-text'
 };
 
-export const Badge = <Msg>(h: Html.H<Msg>, options: { readonly variant: BadgeVariant }) =>
-	PlainBadge(h, looks[options.variant]);
+export const Badge = <Msg>(h: Html.H<Msg>, options: { readonly variant: BadgeVariant }) => {
+	const { variant, class: colors }: BadgeLook = looks[options.variant];
+	return PlainBadge(h, { variant, class: cn('align-top', colors) });
+};
