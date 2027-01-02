@@ -23,7 +23,10 @@ const AFTER_A_FAILURE = { schedule: Schedule.spaced('10 seconds'), times: 30 };
 const waits = new WeakMap<Look, Wait>();
 
 const lookFor = (listed: Listed, look: Look, wait: Wait) => {
-	const { resourceName, shape } = listed;
+	const {
+		resourceName,
+		shape: { unique = [] }
+	} = listed;
 	const looks = Effect.andThen(whole(listed), Latch.open(wait.full));
 	const isFilling = Effect.map(
 		journalFor(listed),
@@ -33,7 +36,7 @@ const lookFor = (listed: Listed, look: Look, wait: Wait) => {
 		Effect.repeat({ while: (isFilling) => isFilling }),
 		Effect.andThen(
 			Effect.logWarning(
-				`The server cannot tell whether the list ${resourceName} has every record, so nobody can save a new value in ${(shape.unique ?? []).join(' or ')}. It needs the saved events in the database of the tables, and a first value for each new field`
+				`The server cannot tell whether the list ${resourceName} has every record, so nobody can save a new value in ${unique.map((fields) => fields.join(' with ')).join(' or ')}. It needs the saved events in the database of the tables, and a first value for each new field`
 			)
 		)
 	);

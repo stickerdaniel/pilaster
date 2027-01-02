@@ -131,9 +131,11 @@ import {
 	linesOfUnique,
 	PilasterTaken,
 	PilasterValueTaken,
+	PLACES,
+	placesGiven,
 	placesIn,
-	takesValues,
-	uniqueFieldsOf
+	solesOf,
+	takesValues
 } from './taken.ts';
 import { toldBy } from './told.ts';
 import {
@@ -320,12 +322,13 @@ export interface Options<
 	readonly reveals?: Right;
 	readonly when?: WhenOn<S>;
 	readonly derives?: DerivesOn<S, De>;
-	readonly unique?: ReadonlyArray<Exclude<keyof S['fields'], 'id'> & string>;
+	readonly unique?: ReadonlyArray<Alone<S> | readonly [Alone<S>, Alone<S>, ...Array<Alone<S>>]>;
 	readonly commands?: Cs & EachFits<N, S, Session, W, Cs, Archives, Restores, Deletes, Orders>;
 	readonly decide?: Decide<S, Cs>;
 }
 
 type Ruled<S extends RecordSchema> = Exclude<keyof S['fields'], 'id'>;
+type Alone<S extends RecordSchema> = Ruled<S> & string;
 type WithAccess<S extends RecordSchema, Person, Ac> = {
 	readonly access?: Checked<Ac, Ruled<S>, Person, Readable<Recorded<S>>>;
 };
@@ -576,13 +579,14 @@ const buildAggregate = <
 	const schema: S = options.schema;
 	if (CHECKED) checkNames(name, schema.fields);
 	const record = recordOf<S>(options.schema);
-	const shown = keepUse(keepOffers(stampedOf<S>(name, record), offers), { ...use, unique: kept });
+	const alone = kept.filter((each) => typeof each === 'string');
+	const shown = keepUse(keepOffers(stampedOf<S>(name, record), offers), { ...use, unique: alone });
 	if (CHECKED) {
 		checkOffers(name, shown);
 		checkUse(name, schema, use, options.access as never);
-		checkUnique(name, schema, kept, use);
+		checkUnique(name, schema, kept, use, options.access as never);
 	}
-	const unique = uniqueFieldsOf(schema, kept);
+	const unique = solesOf(schema, kept);
 	checkHiddenUse(name, use, options.access as never);
 	const access = withHiddenUse(options.access ?? {}, use) as typeof options.access;
 	checkTold(name, shown, access);
@@ -702,7 +706,8 @@ const buildAggregate = <
 			description: FOR_TOOLS
 				? `Change ${one}. Send only the fields that change, and the revision that you read last. The answer names the fields that this command changed, and a list of keys and values once for each changed key.${linesOfUse(schema, use)}${linesOfUnique(kept)}`
 				: ''
-		}
+		},
+		isUnique ? PLACES : {}
 	);
 	const Update =
 		reads.length > 0 ? needsStanding(claiming(Updating), together(...reads)) : Updating;
@@ -949,7 +954,11 @@ const buildAggregate = <
 					const values = new Map(inputValuesOf(asked, input));
 					return {
 						record: input.id,
-						...(claims && { taken: placesIn(name, unique, Object.fromEntries(values)) }),
+						...(claims && {
+							taken:
+								(step === 'update' && placesGiven(input)) ||
+								placesIn(name, unique, Object.fromEntries(values))
+						}),
 						...Object.fromEntries(
 							relations.map((relation) => [
 								relation.name,

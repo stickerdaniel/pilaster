@@ -300,9 +300,10 @@ const openTable = Effect.fnUntraced(function* (
 		if (key !== undefined)
 			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${key} exactly`))}
 				ON ${table} USING hash (${named(`value.${key}`)}) WHERE ${row} IS NOT NULL`;
-		for (const field of unique)
-			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${field} unique`))}
-				ON ${table} ((${alikeAt(field)})) WHERE ${row} IS NOT NULL`;
+		for (const fields of unique)
+			yield* sql`CREATE INDEX IF NOT EXISTS ${raw(indexName(name, `${fields.join(' ')} unique`))}
+				ON ${table} (${sql.csv(fields.map((field) => sql`(${alikeAt(field)})`))})
+				WHERE ${row} IS NOT NULL`;
 		const kept = orders.map((order) => order.name);
 		const besides = [[], ['id'], ...references.map((field) => [field])].flatMap((last) => [
 			last,

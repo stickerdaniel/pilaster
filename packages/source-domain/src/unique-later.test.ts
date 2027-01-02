@@ -410,7 +410,7 @@ test('two values with the same short hash are two', () =>
 			const alike: string[] = [];
 			for (let at = 0; alike.length === 0; at += 1) {
 				const email = `m${at}@club.test`;
-				const place = placeOf('Member', { field: 'email', isExact: false }, email);
+				const place = placeOf('Member', { fields: ['email'], exact: [] }, email);
 				const other = met.get(place);
 				if (other) alike.push(other, email);
 				met.set(place, email);

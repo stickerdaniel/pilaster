@@ -11,6 +11,7 @@ export const HOLDER = {
 };
 export class RecordTaken extends Domain.Rejection('RecordTaken', {
 	field: Schema.String,
+	others: Schema.optionalKey(Schema.Array(Schema.String)),
 	...HOLDER
 }) {}
 export class RecordIdRefused extends Domain.Rejection('RecordIdRefused', {

@@ -12,7 +12,7 @@ import type { Holds } from './named.ts';
 import type { Ordering } from './ordering.ts';
 import { HOLDER } from './refusals.ts';
 import type * as StandingOf from './standing-of.ts';
-import type { SoleField } from './taken.ts';
+import type { Sole } from './taken.ts';
 import type * as TakenLive from './taken-live.ts';
 
 const Lost = Schema.Struct({
@@ -81,7 +81,7 @@ export interface Placing extends Asked {
 
 export interface Taking extends Asked {
 	readonly shown: RecordSchema;
-	readonly unique: readonly SoleField[];
+	readonly unique: readonly Sole[];
 }
 
 export type Sending = 'create' | 'update' | Domain.Command.Any;

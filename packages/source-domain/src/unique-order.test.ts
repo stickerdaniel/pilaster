@@ -5,7 +5,7 @@ import * as Fiber from 'effect/Fiber';
 import * as Scope from 'effect/Scope';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { endingBefore } from './testing/ending.ts';
-import { clubOn, SORTS, withCrew } from './testing/members.ts';
+import { clubOn, SORTS, TOGETHER, withCrew } from './testing/members.ts';
 import { startPostgres } from './testing/postgres.ts';
 
 const databases = Scope.makeUnsafe();
@@ -23,8 +23,9 @@ const BOTH = ['first', 'second'];
 const STEPS = ['create', 'rename'] as const;
 const OF_THE_RECORDS = /\.(Crew|Member|Visitor|PilasterTaken)Aggregate\//;
 
-describe.concurrent.each(SORTS)('a unique email, $label', (sort) => {
+describe.concurrent.each([...SORTS, ...TOGETHER])('a unique email, $label', (sort) => {
 	const { crewThere, holding } = withCrew(sort);
+	const isPart = sort.unique !== undefined;
 	const taking = (
 		{ ada }: Parameters<typeof crewThere>[0],
 		step: (typeof STEPS)[number],
@@ -32,7 +33,7 @@ describe.concurrent.each(SORTS)('a unique email, $label', (sort) => {
 	): Effect.Effect<unknown, unknown> =>
 		step === 'create'
 			? ada.CreateMember({ id, name: id, ...holding(X) })
-			: ada.UpdateMember({ id, revision: 1, changes: holding(X) });
+			: ada.UpdateMember({ id, revision: 1, changes: isPart ? { email: X } : holding(X) });
 	const ready = Effect.fnUntraced(function* (
 		club: Parameters<typeof crewThere>[0],
 		step: (typeof STEPS)[number]
@@ -40,7 +41,12 @@ describe.concurrent.each(SORTS)('a unique email, $label', (sort) => {
 		yield* crewThere(club);
 		if (step === 'rename')
 			for (const id of BOTH)
-				yield* club.ada.CreateMember({ id, name: id, email: `${id}@old.test` });
+				yield* club.ada.CreateMember({
+					id,
+					name: id,
+					...(isPart && holding('')),
+					email: `${id}@old.test`
+				});
 	});
 
 	test('twenty creates at once leave one member', () =>
@@ -71,7 +77,7 @@ describe.concurrent.each(SORTS)('a unique email, $label', (sort) => {
 							if (method !== 'txCommit' || committed === undefined || !OF_THE_RECORDS.test(object))
 								return Effect.void;
 							committed += 1;
-							return committed === (sort.crew ? 2 : 1)
+							return committed === (sort.crew && !(isPart && step === 'rename') ? 2 : 1)
 								? Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(isOpen))
 								: Effect.void;
 						})

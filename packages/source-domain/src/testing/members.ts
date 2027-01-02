@@ -10,6 +10,7 @@ import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 import * as Admin from '#repo/core/internal';
 import {
+	FieldClosed,
 	RecordArchived,
 	RecordMissing,
 	RecordStore,
@@ -20,7 +21,7 @@ import {
 } from '../index.ts';
 import { listedFor } from '../origin.ts';
 import { isFull } from '../full-live.ts';
-import { PilasterTaken, placeOf } from '../taken.ts';
+import { PilasterTaken, placeOf, type Unique } from '../taken.ts';
 import type { Ending } from './ending.ts';
 import { openPlaces } from './erasing.ts';
 import { Hosted } from './hosted.ts';
@@ -54,6 +55,7 @@ interface Release {
 	readonly name?: string;
 	readonly listName?: string;
 	readonly isUnique?: boolean;
+	readonly unique?: readonly Unique[];
 	readonly version?: number;
 }
 
@@ -61,6 +63,7 @@ const membersAt = ({
 	name = 'Member',
 	listName = `${name}s`,
 	isUnique = true,
+	unique = ['email', 'number'],
 	version = 0
 }: Release) => {
 	class Moved extends Domain.Event(`${name}Moved` as 'MemberMoved', snapshotOf(Member)) {}
@@ -79,18 +82,44 @@ const membersAt = ({
 		events: [Guessed],
 		rejects: [RecordMissing, RecordArchived, RecordUnfit, ReferenceRefused]
 	}) {}
+	class Seated extends Domain.Event(`${name}Seated` as 'MemberSeated', snapshotOf(Member)) {}
+	const seating = {
+		middleware: [SignedIn, MaySeeShelves],
+		events: [Seated],
+		rejects: [
+			RecordMissing,
+			RecordArchived,
+			RecordUnfit,
+			ReferenceRefused,
+			RecordTaken,
+			FieldClosed
+		]
+	} as const;
+	const crewId = Schema.NullOr(Schema.String);
+	const seat = `Seat${name}` as 'SeatMember';
+	class Seat extends Domain.Command(seat, {
+		...seating,
+		input: { id: Schema.String, number: Schema.NullOr(Schema.Int), crewId }
+	}) {}
+	const join = `Join${name}` as 'JoinMember';
+	class Join extends Domain.Command(join, { ...seating, input: { id: Schema.String, crewId } }) {}
 	class MemberRecord extends Records.Aggregate(name as 'Member', {
 		schema: Member,
 		right: MaySeeShelves,
 		deletes: MaySeeShelves,
 		sees: ({ role }) => (role === 'staff' ? {} : { hidden: false }),
 		access: { number: { readOnly: ({ person }) => person.role === 'guest' } },
-		commands: [Move, Guess],
+		commands: [Move, Guess, Seat, Join],
 		decide: {
 			[move]: (_: Member, { email }: { readonly email: string }) => ({ email }),
-			[guess]: (record: Member) => ({ email: `${record.name}@club.test` })
+			[guess]: (record: Member) => ({ email: `${record.name}@club.test` }),
+			[seat]: (_: Member, { number, crewId }: Pick<Member, 'number' | 'crewId'>) => ({
+				number,
+				crewId
+			}),
+			[join]: (_: Member, { crewId }: Pick<Member, 'crewId'>) => ({ crewId })
 		},
-		...(isUnique && { unique: ['email', 'number'] })
+		...(isUnique && { unique: unique as ['email', 'number'] })
 	}) {}
 	class Members extends Records.Resource(listName as 'Members', {
 		from: MemberRecord,
@@ -155,7 +184,7 @@ export const openMembers = Effect.fn(function* ({
 	const claimed = (email: string) =>
 		here(
 			Effect.flatMap(PilasterTaken, (taken) =>
-				taken.get(placeOf(name, { field: 'email', isExact: false }, email))
+				taken.get(placeOf(name, { fields: ['email'], exact: [] }, email))
 			)
 		);
 	const recordOf = (id: string) =>
@@ -321,6 +350,7 @@ interface Sort {
 	readonly label: string;
 	readonly name: string;
 	readonly crew: string | null;
+	readonly unique?: readonly Unique[];
 }
 
 export const SORTS: readonly Sort[] = [
@@ -328,6 +358,12 @@ export const SORTS: readonly Sort[] = [
 	{ label: 'its name after the claim', name: 'Visitor', crew: null },
 	{ label: 'its name before the claim, with a crew', name: 'Member', crew: 'red' },
 	{ label: 'its name after the claim, with a crew', name: 'Visitor', crew: 'red' }
+];
+
+const inCrew = { crew: 'red', unique: [['email', 'crewId']] } as const;
+export const TOGETHER: readonly Sort[] = [
+	{ label: 'its name before the claim, unique in its crew', name: 'Member', ...inCrew },
+	{ label: 'its name after the claim, unique in its crew', name: 'Visitor', ...inCrew }
 ];
 
 export const withCrew = ({ crew }: Sort) => ({
