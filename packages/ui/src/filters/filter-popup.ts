@@ -13,7 +13,7 @@ import {
 } from '#repo/components/internal';
 import { countriesIn, narrowingIn } from '#repo/core/internal';
 import { pageLanguage, type ReadChoices } from '#repo/fields/internal';
-import { FocusFirstInput } from '../focus-in-form.ts';
+import { FocusFirstInputInPlace } from '../focus-in-form.ts';
 import type { Kit } from '../pages/kit.ts';
 import { FilterList, type FilterItem } from './filter-list.ts';
 import { FILLED, filterOptionsOf } from './filter-options.ts';
@@ -125,7 +125,7 @@ export const filterPopupOf = (kit: Kit) => {
 			OpenedField: ($) => {
 				const next = $.evolve({ text: '' });
 				return $.props.state.open && $.model.phone
-					? next.run(FocusFirstInput.make({ ref: Body }).pipe(Command.asNoop))
+					? next.run(FocusFirstInputInPlace.make({ ref: Body }).pipe(Command.asNoop))
 					: next;
 			}
 		},

@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { atNow, block, CALENDAR, drawnWeek } from './calendar.ts';
 import { open, set, standsStill, test } from './demo.ts';
 import { fingerOn } from './finger.ts';
-import { KEYBOARD, keyboardCovers } from './keyboard.ts';
+import { KEYBOARD, keyboardCovers, keyboardOpensWithFocus } from './keyboard.ts';
 
 const PHONE = { width: 390, height: 844 };
 
@@ -103,6 +103,17 @@ for (const [name, { path, show, field, button }] of Object.entries(typed))
 		await keyboardCovers(page, 0);
 		await expect.poll(() => edgesOf(drawer(page))).toEqual(full);
 	});
+
+test('a filter that takes the focus by itself stands on the keyboard', async ({ page, start }) => {
+	const { settled } = await open(page, await start(few), { path: '/rooms' });
+	await settled();
+	await page.getByRole('button', { name: 'Filter', exact: true }).click();
+	await standsStill(page);
+	await keyboardOpensWithFocus(page, KEYBOARD);
+	await page.getByRole('option', { name: 'Coins per hour', exact: true }).click();
+	await expect(drawer(page).getByLabel('At least', { exact: true })).toBeFocused();
+	await expect.poll(async () => (await edgesOf(drawer(page))).bottom).toBe(PHONE.height - KEYBOARD);
+});
 
 test('the drawer of the filters grows with the filter it shows', async ({ page, start }) => {
 	const { settled } = await open(page, await start(few), { path: '/rooms' });
